@@ -1,0 +1,326 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import {
+  Queue,
+  batchDismissable,
+  buildQueue,
+  type QueueHandlers,
+  type QueueItem,
+} from "./views/mission/Queue";
+import { botState } from "./botState";
+
+const botOk = botState({
+  configured: true,
+  restored: false,
+  gateway: {
+    state: "online",
+    attempt: 0,
+    lastError: null,
+    connectedAt: 1,
+    handlerErrors: 0,
+  },
+});
+
+function build(
+  mission: Parameters<typeof buildQueue>[0],
+  bot: Parameters<typeof buildQueue>[1] = botOk,
+) {
+  return buildQueue(mission, bot);
+}
+
+function expiry(
+  id: string,
+  name: string,
+  strikes: number,
+  canReoffer = true,
+  holderId = `p-${name}`,
+): QueueItem {
+  return {
+    id,
+    kind: "Expiry",
+    title: `${name} did not claim track T${id}`,
+    summary: `${name} did not claim track T${id}`,
+    consequence: "Choose what happens next.",
+    at: 0,
+    trackCode: `T${id}`,
+    decision: {
+      id,
+      kind: "Expiry",
+      title: "",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: `T${id}`,
+      canReoffer,
+      holderName: name,
+      holderId,
+      holderStrikes: strikes,
+    },
+  };
+}
+
+function handlers(): QueueHandlers {
+  return {
+    onDecision: vi.fn(),
+    onMarkMissed: vi.fn(),
+    onAppointFillIn: vi.fn(),
+    onPassFillIn: vi.fn(),
+    onLateSeed: vi.fn(),
+    onOpenSettings: vi.fn(),
+    onOpenPlanner: vi.fn(),
+    onReviewSeeds: vi.fn(),
+  };
+}
+
+describe("queue rows", () => {
+  // A row says its state as a badge; its summary opens it.
+  it("shows a Needs a call badge, not an Open button", () => {
+    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
+    render(<Queue items={items} handlers={handlers()} empty={null} />);
+    const list = screen.getByRole("region", { name: "Also waiting" });
+    expect(within(list).queryByRole("button", { name: "Open" })).toBeNull();
+    expect(within(list).getByText("Needs a call").closest(".status-chip")).not.toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: "Open: Noor did not claim track T2" }));
+    expect(
+      screen.getByRole("region", { name: "Noor did not claim track T2" }),
+    ).toBeInTheDocument();
+  });
+
+  // TODO(scenario): map "The Needs a call badge opens its item" after approval.
+  it("opens the item from the Needs a call badge", () => {
+    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
+    render(<Queue items={items} handlers={handlers()} empty={null} />);
+    const list = screen.getByRole("region", { name: "Also waiting" });
+    const badge = within(list).getByRole("button", {
+      name: "Needs a call: Noor did not claim track T2",
+    });
+    // It stays a badge: the pill shape and the warn tone, not a button fill.
+    expect(badge).toHaveClass("status-chip", "status-chip--warn", "queue-row__open");
+    expect(badge).not.toHaveClass("button");
+    fireEvent.click(badge);
+    expect(
+      screen.getByRole("region", { name: "Noor did not claim track T2" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("expiry next step", () => {
+  // scenario: The host decides an expired offer on the Next step card
+  it("shows four equal choices with consequences and no dialog", () => {
+    render(<Queue items={[expiry("1", "Kwame", 1)]} handlers={handlers()} empty={null} />);
+    const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
+    for (const [name, consequence] of [
+      ["Pause Kwame", "No offers until you resume them on Participants."],
+      ["Pause Kwame 24 h", /^Offers to Kwame start again on /],
+      ["Offer again", "Kwame gets T1 again now."],
+      ["Dismiss", "Close this alert. The track stays in the queue."],
+    ] as const) {
+      expect(within(card).getByRole("button", { name })).toHaveClass("button--secondary");
+      expect(within(card).getByText(consequence)).toBeInTheDocument();
+    }
+    expect(card.querySelector(".button--primary")).toBeNull();
+    const cancel = within(card).getByRole("button", { name: "Cancel" });
+    expect(within(card).getByText(
+      "Close this card. The decision stays in the queue.",
+    )).toBeInTheDocument();
+    fireEvent.click(cancel);
+    expect(screen.getByText("Waiting for a call")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // scenario: The host decides an expired offer on the Next step card
+  it("leaves out Offer again when the event does not let the host re-offer", () => {
+    render(
+      <Queue items={[expiry("1", "Kwame", 1, false)]} handlers={handlers()} empty={null} />,
+    );
+    expect(screen.queryByRole("button", { name: "Offer again" })).toBeNull();
+    // Three choices plus Cancel.
+    expect(screen.getAllByRole("button")).toHaveLength(4);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // scenario: The host dismisses all expired offers at once
+  it("dismisses each expired offer once and says what stays", () => {
+    const h = handlers();
+    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1), expiry("3", "Aiko", 0)];
+    render(<Queue items={items} handlers={h} empty={null} />);
+    // The batch action sits in the list header, not among the four choices.
+    const list = screen.getByRole("region", { name: "Also waiting" });
+    const all = within(list).getByRole("button", { name: "Dismiss all 3 expired offers" });
+    expect(all).toHaveClass("link-button");
+    expect(
+      document.getElementById(all.getAttribute("aria-describedby") ?? ""),
+    ).toHaveTextContent(
+      "Close these alerts. The tracks stay in the queue. Each expired offer still counts for that person.",
+    );
+    const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
+    // Four choices plus Cancel.
+    expect(within(card).getAllByRole("button")).toHaveLength(5);
+    fireEvent.click(all);
+    expect(h.onDecision).toHaveBeenCalledTimes(3);
+    for (const item of items) {
+      expect(h.onDecision).toHaveBeenCalledWith(item, "ignore");
+    }
+  });
+
+  // scenario: Dismiss all leaves out a repeat offender
+  it("leaves repeat offenders out of the batch", () => {
+    const items = [
+      expiry("1", "Kwame", 2),
+      expiry("2", "Noor", 1),
+      expiry("3", "Noor", 1, true, "p-Noor"),
+      expiry("4", "Aiko", 1),
+      expiry("5", "Lena", 0),
+    ];
+    expect(batchDismissable(items).map((item) => item.id)).toEqual(["4", "5"]);
+  });
+
+  it("offers no batch when fewer than two offers are safe to dismiss", () => {
+    render(
+      <Queue
+        items={[expiry("1", "Kwame", 2), expiry("2", "Noor", 1)]}
+        handlers={handlers()}
+        empty={null}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /^Dismiss all/ })).toBeNull();
+  });
+});
+
+describe("one card per turn", () => {
+  function mission(decisions: QueueItem["decision"][]): Parameters<typeof buildQueue>[0] {
+    return {
+      event: {
+        mode: "Classic",
+        phase: "exchange-round",
+        round: 2,
+        roundDeadlineAt: 0,
+      },
+      bot: { lock: null, status: "Online", detail: "" },
+      decisions: decisions ?? [],
+      lateSeeds: [],
+      rounds: [
+        {
+          round: 2,
+          kind: "exchange",
+          state: "current",
+          deadlineAt: 0,
+          cells: ["gap"],
+          trackCodes: ["T1"],
+        },
+      ],
+    } as unknown as Parameters<typeof buildQueue>[0];
+  }
+
+  it("keeps one card for a deadline and the gap it leaves", () => {
+    const deadline = {
+      id: "host-a:overdue:1",
+      kind: "Deadline",
+      title: "Kwame missed the deadline for track T1",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: "T1",
+      roundNo: 2,
+      holderName: "Kwame",
+    } as QueueItem["decision"];
+    const items = build(mission([deadline]));
+    expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(1);
+    expect(items[0]!.kind).toBe("Deadline");
+  });
+
+  it("keeps one fill-in card when the engine also has a fill-in decision", () => {
+    const decision = {
+      id: "host-a:fill_in:1",
+      kind: "Fill-in",
+      title: "Track T1 needs a fill-in",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: "T1",
+      roundNo: 2,
+    } as QueueItem["decision"];
+    const items = build(mission([decision]));
+    expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(1);
+    expect(items[0]!.kind).toBe("Fill-in");
+  });
+
+  it("opens the fill-in launcher from the fill-in card", () => {
+    const h = handlers();
+    const decision = {
+      id: "host-a:fill_in:1",
+      kind: "Fill-in",
+      title: "Track T1 needs a fill-in",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: "T1",
+      roundNo: 2,
+    } as QueueItem["decision"];
+    const items = build(mission([decision]));
+    render(<Queue items={items} handlers={h} empty={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Appoint a fill-in" }));
+    expect(h.onAppointFillIn).toHaveBeenCalledWith(items[0]);
+  });
+});
+
+describe("pass-only fill-in card", () => {
+  function mission(passedTurns: { round: number; trackCode: string }[] = []) {
+    return {
+      event: {
+        mode: "Classic",
+        phase: "exchange-round",
+        round: 2,
+        roundDeadlineAt: 0,
+      },
+      bot: { lock: null, status: "Online", detail: "" },
+      decisions: [],
+      lateSeeds: [],
+      rounds: [
+        {
+          round: 2,
+          kind: "exchange",
+          state: "current",
+          deadlineAt: 0,
+          cells: ["gap", "gap"],
+          trackCodes: ["T1", "T2"],
+        },
+      ],
+      passedTurns,
+    } as unknown as Parameters<typeof buildQueue>[0];
+  }
+
+  // TODO(scenario): No fill-in candidate exists, so the card offers the pass (proposal pending approval)
+  it("offers the pass instead of an appointment that cannot succeed", () => {
+    const h = handlers();
+    const decision = {
+      id: "host-a:fill_in:1",
+      kind: "Fill-in",
+      title: "Track T1 needs a fill-in",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: "T1",
+      roundNo: 2,
+      passOnly: true,
+    } as QueueItem["decision"];
+    const items = build(mission());
+    items[0] = { ...items[0]!, decision };
+    render(<Queue items={items} handlers={h} empty={null} />);
+    expect(
+      screen.queryByRole("button", { name: "Appoint a fill-in" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pass the track unchanged" }),
+    );
+    expect(h.onPassFillIn).toHaveBeenCalledWith(items[0]);
+    expect(h.onAppointFillIn).not.toHaveBeenCalled();
+  });
+
+  // TODO(scenario): A passed turn leaves the queue (proposal pending approval)
+  it("hides the gap card after the host passes the turn unchanged", () => {
+    const items = build(mission([{ round: 2, trackCode: "T1" }]));
+    expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(0);
+    expect(items.filter((item) => item.trackCode === "T2")).toHaveLength(1);
+  });
+});

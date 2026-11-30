@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-28",
+  "updated": "2026-11-29",
   "intent": "Machine-readable design policy. The design gate reads this file. Changing a locked rule requires a tracker decision or ADR because it changes the contract.",
   "rules": {
     "raw-color": {
@@ -11,6 +11,11 @@
         "[data-theme=\"light\"]",
         "[data-theme=\"dark\"]"
       ]
+    },
+    "token-parity": {
+      "status": "locked",
+      "description": "Every theme declares the same custom-property names. A token that exists in one theme cannot be missing from the other theme. A name that intentionally exists in one theme needs a dated exemption with a reason in scripts/token-parity.mjs, and a stale exemption fails.",
+      "source": "scripts/token-parity.mjs"
     },
     "important": {
       "status": "locked",
@@ -48,6 +53,10 @@
     "viewport-meta": {
       "status": "locked",
       "description": "A rendered page must declare width=device-width."
+    },
+    "shell": {
+      "status": "locked",
+      "description": "The shell never scrolls. At 1280 and 1024, the first sidebar item, the last utility item, the top bar, and the round band stay fully inside the viewport before and after the main content scrolls. Only the event-step zone and the main content scroll."
     },
     "spacing-scale": {
       "status": "locked",
@@ -116,7 +125,18 @@
       "status": "locked",
       "description": "Every element with the status-chip class contains an icon (svg) and non-empty text. Status never uses color alone."
     },
-    "pink-scope": {
+    "overlap": {
+      "status": "locked",
+      "description": "A text box outside an interactive control must not intersect a visible button, link, input, select, textarea, or summary on the same paint layer. Text in one layer may cover text in another, as a dialog or a popover does. An unbreakable value (an id, a url, a path) that escapes its grid or flex track is the defect this rule catches.",
+      "fixtures": {
+        "overlap-fixture-fail": "must report at least one overlap",
+        "overlap-fixture-pass": "must report no overlap"
+      }
+    },
+    "rule-self-test": {
+      "status": "locked",
+      "description": "Each fixture page in design/pages.json must produce the result its fixture field names. The overlap rule is proven on every run: overlap-fail must report a collision and overlap-pass must report none."
+    },    "pink-scope": {
       "status": "locked",
       "description": "The --brand-pink tokens may appear only in rules whose selectors contain .brand or .reveal. Token definitions are allowed."
     },
@@ -147,22 +167,114 @@
     },
     "unstyled-class": {
       "status": "locked",
-      "description": "A class name used in a TSX className must have a rule in the CSS. A missing rule means lost styles, as after a merge that dropped a block.",
+      "description": "A class name used in a TSX className must have a CSS rule that styles it as the subject: the rightmost compound selector, such as .x, .x:hover, or .card > .x. A class that appears only as an ancestor, such as .error-code in .error-code code, is not styled. A missing rule means lost styles, as after a merge that dropped a block. An allow entry needs a reason.",
       "allow": {
+        "backup-card": "card hook; styled by .card, scopes .backup-card text widths",
+        "backup-card__actions": "action-row hook for tests; styled by .settings-header-actions and the card rhythm",
+        "col-action": "table column hook; .people-table styles its cells",
         "col-code": "table column hook; the table styles its cells",
+        "col-joined": "table column hook; .people-table hides it on narrow screens",
         "col-reason": "table column hook; the table styles its cells",
+        "col-timezone": "table column hook; .people-table hides it on narrow screens",
+        "col-tracks": "table column hook; .people-table styles its cells",
+        "facts": "list hook; styles its dt and dd children",
         "facts-card": "card hook; styled by .card",
+        "form-grid--pairs": "modifier hook; widens a lone last .field in a .form-grid",
         "groups-card": "card hook; styled by .card",
-        "people-table-card": "card hook; styled by .card",
-        "rounds-card": "card hook; styled by .card",
+        "handoff-count": "cell hook; styles its strong value",
+        "join-card": "card hook; styled by .card, scopes its paragraph and meta color",
         "mission": "view hook; styled by .view",
+        "next-call": "card hook; styled by .card inside .queue",
+        "people-table-card": "card hook; styled by .card",
+        "person-away": "meta hook; styled inside .person-cell",
+        "queue__more": "card hook; styled by .card inside .queue",
+        "reveal-credits__seed": "row hook; styles its strong name",
+        "reveal-lineage__gap": "row hook; styles its strong label",
         "reveal-view": "view hook; styled by .view",
-        "review-preview": "details hook; styled by .advanced-settings"
+        "review-preview": "details hook; styled by .advanced-settings",
+        "rounds-card": "card hook; styled by .card",
+        "seed-round-card": "card hook; styled by .card, scopes its subtitle",
+        "state-panel--error": "modifier hook; colors its .state-panel__icon"
       }
     },
     "unrendered-placeholder": {
       "status": "locked",
       "description": "No screen shows a literal {placeholder}. A template value was not filled."
+    },
+    "fixed-overlay": {
+      "status": "locked",
+      "description": "A fixed or sticky element must not cover a text node or a control that scrolls under it. The gate scrolls every scroll container to its end at 1280, 1024, and 640, then measures, because a sticky footer must reserve its height in the content padding. A dialog, a backdrop, and the skip link are not page overlays. It first proves itself on design/fixtures/fixed-overlay-*.html: the covered page must fail and the clear page must pass.",
+      "scroller": ".content",
+      "minOverlapPx": 2,
+      "ignore": "[role=dialog], [role=alertdialog], .dialog-backdrop, .palette-backdrop, .row-menu__panel, .skip-link, [aria-hidden=\"true\"]",
+      "allow": {},
+      "fixtures": {
+        "fail": "design/fixtures/fixed-overlay-covered.html",
+        "pass": "design/fixtures/fixed-overlay-clear.html"
+      }
+    },
+    "text-rhythm": {
+      "status": "locked",
+      "description": "Text and controls keep the spacing rhythm. A label, legend, heading, term, or summary starts a group. It sits at least groupMinPx below the group above (denseMinPx inside a dense list), or at least dividerSideMinPx from each side of a divider, and at least proximityRatio times farther from the group above than from its own help or control. Inside a group (label to control, control to help, heading to subtitle) adjacent boxes are at least pairMinPx apart; paragraph to paragraph is at least proseMinPx. The gate measures every page in design/pages.json at the contrast viewports and self-tests on design/fixtures/text-rhythm-*.html.",
+      "pairMinPx": 2,
+      "groupMinPx": 12,
+      "dividerSideMinPx": 12,
+      "proseMinPx": 8,
+      "denseMinPx": 4,
+      "proximityRatio": 2,
+      "maxReachPx": 40,
+      "fixtures": {
+        "fail": "design/fixtures/text-rhythm-cramped.html",
+        "pass": "design/fixtures/text-rhythm-fixed.html"
+      },
+      "ignore": [
+        "table",
+        "[role=grid]",
+        "[role=menu]",
+        "[role=listbox]",
+        ".nav",
+        ".palette__list",
+        ".row-menu__panel",
+        ".reveal-album__list",
+        ".skeleton",
+        ".skeleton-stack",
+        ".matrix-scroll",
+        ".plan-graph",
+        "svg",
+        "[data-rhythm=ignore]"
+      ],
+      "dense": [
+        "dl.facts",
+        ".rounds__list",
+        ".decision-list",
+        ".activity-list",
+        ".queue__rows",
+        ".reveal-credits",
+        ".reveal-lineage",
+        ".phase-list ol",
+        ".group-list",
+        ".review-grid",
+        ".target-summary",
+        ".restore-options",
+        ".eligible-list",
+        ".ordered-picker"
+      ],
+      "allow": {},
+      "groupStarts": [
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "label",
+        "legend",
+        "dt",
+        "summary",
+        ".field-label",
+        ".eyebrow",
+        ".next-call__head *"
+      ]
     }
   }
 }

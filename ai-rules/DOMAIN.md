@@ -24,7 +24,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Assignment** | The schedule cell that names the track, the round, and the holder. |
 | **Offer** | A claim-first notification with a track code and deadline; no file yet. |
 | **Claim** | The participant actively accepts the offer; the file is sent and the pair becomes "seen". |
-| **Claim cap** | The most tracks one participant claims in an async event. The host sets it in Basics. |
+| **Claim cap** | The most tracks one participant claims, in classic and async events. Classic: the participant sets it with `/swap join` (`max_handoffs`); a dedicated fill-in edit counts toward it, a tier-2 extra turn does not. Async: the host sets it in Basics. Do not say "handoff cap" or "handoff budget". |
 | **Claim reminder** | One DM before the claim window ends. It states the remaining time. A claim cancels it. |
 | **Expiry** | The claim window ends before a claim. The pair is not seen. |
 | **Expiry strike** | One recorded expiry for one participant in one event. A resume clears it. |
@@ -147,6 +147,9 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   fill-in covers the turn. The DM says the track goes on to the next person
   (MSW-121). The engine still names the track state Pool; a rename of that
   state is an open question.
+- The host can pass a stranded or overdue track unchanged. The turn resolves
+  like a submission: a claimed pair is recorded as seen, the track keeps no
+  holder, and the next round can open when every turn is resolved (MSW-243).
 - Once a fill-in claims a slot, the original holder's turn is forfeited by
   default; the host can override with an audit entry.
 
@@ -170,7 +173,7 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 - Groups are hidden from participants; the host sees stable names (A/B/C).
 - Unequal groups are allowed with warnings (`max/min > 1.5`, `min < 5`) and a
   rebalance suggestion.
-- Strict participation requires every active `max_handoffs` to cover every
+- Strict participation requires every active claim cap (`max_handoffs`) to cover every
   exchange round. Flexible participation gives the earliest rounds up to the
   cap and reports coverage gaps. The seed is not an edit.
 - An away range removes the participant from overlapping projected rounds. The
@@ -265,7 +268,7 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   can take at most one extra turn in one round (D-063). A pre-claim skip does
   not count as an extra turn.
 - Eligibility for both tiers: active, ready, no active assignment, not the
-  owner, never saw the track. The handoff cap applies to tier 1 only. A
+  owner, never saw the track. The claim cap applies to tier 1 only. A
   tier-2 turn is an extra turn and does not count toward the cap.
 - Flow (`fill_in_flow`, D-040): `host_appoints` (default), `auto_chain`, or
   `host_list`. The automatic chain makes at most 3 offers. It walks tier 1

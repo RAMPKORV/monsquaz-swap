@@ -7,110 +7,271 @@
     "audit": [
       {
         "action": "Async wave dispatched",
-        "actor": "worker",
+        "actor": "Host",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0026",
+        "details": [
+          {
+            "label": "Offers",
+            "value": "10"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          }
+        ],
         "id": "audit-26",
-        "reason": "",
-        "subject": ""
+        "reason": "The host dispatched a wave of async offers.",
+        "subject": "R00"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0025",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376583657203"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "SHCB7Z"
+          }
+        ],
         "id": "audit-25",
         "reason": "eligible track",
         "subject": "SHCB7Z"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0024",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376575738072"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "SCZ7MH"
+          }
+        ],
         "id": "audit-24",
         "reason": "eligible track",
         "subject": "SCZ7MH"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0023",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376567818941"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "S3HP9J"
+          }
+        ],
         "id": "audit-23",
         "reason": "eligible track",
         "subject": "S3HP9J"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0022",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376559899810"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "SUENNZ"
+          }
+        ],
         "id": "audit-22",
         "reason": "eligible track",
         "subject": "SUENNZ"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0021",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376551980679"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "SG9DBL"
+          }
+        ],
         "id": "audit-21",
         "reason": "eligible track",
         "subject": "SG9DBL"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0020",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376544061548"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "SV76T6"
+          }
+        ],
         "id": "audit-20",
         "reason": "eligible track",
         "subject": "SV76T6"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0019",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376536142417"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "SA5BPJ"
+          }
+        ],
         "id": "audit-19",
         "reason": "eligible track",
         "subject": "SA5BPJ"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0018",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376528223286"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "SXPNS2"
+          }
+        ],
         "id": "audit-18",
         "reason": "eligible track",
         "subject": "SXPNS2"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0017",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376520304155"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "SUDJCA"
+          }
+        ],
         "id": "audit-17",
         "reason": "eligible track",
         "subject": "SUDJCA"
       },
       {
         "action": "Async offer",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0016",
+        "details": [
+          {
+            "label": "Participant Id",
+            "value": "284019376512385024"
+          },
+          {
+            "label": "Round",
+            "value": "0"
+          },
+          {
+            "label": "Track",
+            "value": "SP6SB8"
+          }
+        ],
         "id": "audit-16",
         "reason": "eligible track",
         "subject": "SP6SB8"
@@ -120,149 +281,394 @@
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0015",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-15",
-        "reason": "",
-        "subject": "284019376583657203"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Zeynep"
       },
       {
         "action": "Participant ready",
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0014",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-14",
-        "reason": "",
-        "subject": "284019376575738072"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Jonas"
       },
       {
         "action": "Participant ready",
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0013",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-13",
-        "reason": "",
-        "subject": "284019376567818941"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Priya"
       },
       {
         "action": "Participant ready",
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0012",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-12",
-        "reason": "",
-        "subject": "284019376559899810"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Ilya"
       },
       {
         "action": "Participant ready",
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0011",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-11",
-        "reason": "",
-        "subject": "284019376551980679"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Sofía"
       },
       {
         "action": "Participant ready",
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0010",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-10",
-        "reason": "",
-        "subject": "284019376544061548"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Kwame"
       },
       {
         "action": "Participant ready",
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0009",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-9",
-        "reason": "",
-        "subject": "284019376536142417"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Lena K"
       },
       {
         "action": "Participant ready",
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0008",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-8",
-        "reason": "",
-        "subject": "284019376528223286"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Aiko"
       },
       {
         "action": "Participant ready",
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0007",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-7",
-        "reason": "",
-        "subject": "284019376520304155"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Mateus"
       },
       {
         "action": "Participant ready",
         "actor": "Participant",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0006",
+        "details": [
+          {
+            "label": "Expiry Strikes Reset",
+            "value": "No"
+          }
+        ],
         "id": "audit-6",
-        "reason": "",
-        "subject": "284019376512385024"
+        "reason": "The participant marked themselves ready.",
+        "subject": "Noor"
       },
       {
         "action": "Event started",
         "actor": "Host",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0005",
+        "details": [
+          {
+            "label": "Mode",
+            "value": "async"
+          }
+        ],
         "id": "audit-5",
-        "reason": "",
-        "subject": ""
+        "reason": "The host locked the schedule and started the event.",
+        "subject": "Event"
       },
       {
-        "action": "Seed round closed and roster locked",
+        "action": "Seed intake closed and roster locked",
         "actor": "Host",
         "at": "23 Nov, 19:00",
         "atSeconds": 1795456800,
+        "changes": [],
         "code": "A-0004",
+        "details": [
+          {
+            "label": "Active",
+            "value": "10"
+          },
+          {
+            "label": "Fill Ins",
+            "value": "0"
+          }
+        ],
         "id": "audit-4",
-        "reason": "",
+        "reason": "The app did not record a reason for this action.",
         "subject": ""
       },
       {
-        "action": "Seed round opened",
+        "action": "Seed intake opened",
         "actor": "Host",
         "at": "16 Nov, 20:01",
         "atSeconds": 1794855660,
+        "changes": [],
         "code": "A-0003",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "23 Nov, 19:00"
+          },
+          {
+            "label": "Pack Id",
+            "value": "p25bda316b7315dd7"
+          },
+          {
+            "label": "Round",
+            "value": "1"
+          }
+        ],
         "id": "audit-3",
-        "reason": "",
-        "subject": ""
+        "reason": "The app did not record a reason for this action.",
+        "subject": "R01"
       },
       {
         "action": "Pack uploaded",
         "actor": "Host",
         "at": "16 Nov, 20:00",
         "atSeconds": 1794855600,
+        "changes": [],
         "code": "A-0002",
+        "details": [
+          {
+            "label": "File",
+            "value": "night-shift-pack.zip"
+          },
+          {
+            "label": "File hash",
+            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
+          },
+          {
+            "label": "File size",
+            "value": "150"
+          }
+        ],
         "id": "audit-2",
-        "reason": "",
-        "subject": "p2ca5cdf90a43e080"
+        "reason": "The host uploaded the starter pack.",
+        "subject": "Starter pack"
       },
       {
         "action": "Event created",
         "actor": "Host",
         "at": "16 Nov, 19:00",
         "atSeconds": 1794852000,
+        "changes": [],
         "code": "A-0001",
+        "details": [
+          {
+            "label": "Allowed extensions",
+            "value": "it, xm, mod, s3m, mptm"
+          },
+          {
+            "label": "Async claims per participant",
+            "value": "4"
+          },
+          {
+            "label": "Async expected songs",
+            "value": "10"
+          },
+          {
+            "label": "Async late seeds",
+            "value": "No"
+          },
+          {
+            "label": "Async release time",
+            "value": "18:00"
+          },
+          {
+            "label": "Async wave offset secs",
+            "value": "7200"
+          },
+          {
+            "label": "Claim window secs",
+            "value": "86400"
+          },
+          {
+            "label": "Expiry protection",
+            "value": "strike_cooldown"
+          },
+          {
+            "label": "Fill in claim window secs",
+            "value": "21600"
+          },
+          {
+            "label": "Fill in flow",
+            "value": "host_appoints"
+          },
+          {
+            "label": "Fill in window secs",
+            "value": "86400"
+          },
+          {
+            "label": "Final round window secs",
+            "value": "172800"
+          },
+          {
+            "label": "Group count",
+            "value": "1"
+          },
+          {
+            "label": "Group mode",
+            "value": "Single group"
+          },
+          {
+            "label": "Group size",
+            "value": "7"
+          },
+          {
+            "label": "Handoff policy",
+            "value": "Flexible"
+          },
+          {
+            "label": "Host timezone",
+            "value": "Europe/Stockholm"
+          },
+          {
+            "label": "Max file bytes",
+            "value": "20971520"
+          },
+          {
+            "label": "Mode",
+            "value": "async"
+          },
+          {
+            "label": "Pack required",
+            "value": "Yes"
+          },
+          {
+            "label": "Pack type",
+            "value": "Module template + samples"
+          },
+          {
+            "label": "Quiet hours end",
+            "value": "8"
+          },
+          {
+            "label": "Quiet hours start",
+            "value": "22"
+          },
+          {
+            "label": "Reoffer after expiry",
+            "value": "never"
+          },
+          {
+            "label": "Rotation",
+            "value": "Participants"
+          },
+          {
+            "label": "Round window secs",
+            "value": "172800"
+          },
+          {
+            "label": "Schedule visibility",
+            "value": "Hidden"
+          },
+          {
+            "label": "Seed min",
+            "value": "2"
+          },
+          {
+            "label": "Seed window secs",
+            "value": "604800"
+          },
+          {
+            "label": "Skip visibility",
+            "value": "anonymous_aggregate"
+          },
+          {
+            "label": "Swap cadence",
+            "value": "K rounds"
+          }
+        ],
         "id": "audit-1",
-        "reason": "",
+        "reason": "The host created the event.",
         "subject": "Async Autumn Queue"
       }
     ],
@@ -270,10 +676,10 @@
       "activity": [
         {
           "action": "Async wave dispatched",
-          "actor": "worker",
+          "actor": "Host",
           "at": "24 Nov, 19:00",
           "id": "activity-26",
-          "subject": ""
+          "subject": "R00"
         },
         {
           "action": "Async offer",
@@ -576,11 +982,18 @@
         ],
         "nextReleaseAt": 1795633200,
         "nextWave": 2,
+        "offeredPairs": 2,
         "paused": 0,
         "people": 10,
         "possiblePairs": 90,
         "targetHandoffs": 40,
         "tracks": 10
+      },
+      "audio": {
+        "available": true,
+        "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
+        "origin": "bundled",
+        "version": "openmpt123 v0.8.9"
       },
       "bot": {
         "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
@@ -603,7 +1016,7 @@
         "name": "Async Autumn Queue",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -623,11 +1036,11 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Async queue"
+          "value": "Queue"
         },
         {
           "label": "People",
-          "value": "10 active, including 0 fill-ins"
+          "value": "10 active"
         },
         {
           "label": "Tracks",
@@ -638,16 +1051,20 @@
           "value": "10"
         },
         {
-          "label": "Claims target",
+          "label": "Claim cap",
           "value": "4"
         },
         {
           "label": "Release",
-          "value": "18:00 Europe/Stockholm, two waves"
+          "value": "18:00 and 20:00 Europe/Stockholm, two waves"
         },
         {
           "label": "Timezone",
           "value": "Europe/Stockholm"
+        },
+        {
+          "label": "Audio previews",
+          "value": "Bundled copy"
         }
       ],
       "firstRun": false,
@@ -657,13 +1074,20 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "maxFileMib": 20
       },
       "lateSeeds": [],
-      "nextAction": null,
+      "nextAction": {
+        "actionLabel": "Send offers now",
+        "detail": "The queue is open. People claim when they are ready. Send the offers for the next wave.",
+        "eyebrow": "Next action",
+        "secondaryLabel": null,
+        "title": "Send the next wave",
+        "tone": "attention"
+      },
+      "passedTurns": [],
       "rounds": [],
       "timeline": [
         {
@@ -685,18 +1109,19 @@
           "state": "current"
         },
         {
-          "caption": "10 planned",
+          "caption": "Claim-first",
           "id": "rounds",
-          "label": "Rounds",
+          "label": "Waves",
           "state": "current"
         },
         {
-          "caption": "After the final round",
+          "caption": "When the queue ends",
           "id": "reveal",
           "label": "Reveal",
           "state": "next"
         }
-      ]
+      ],
+      "writer": null
     },
     "people": {
       "event": {
@@ -713,7 +1138,7 @@
         "name": "Async Autumn Queue",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -738,8 +1163,16 @@
           "displayName": "Noor",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": {
+            "dueAt": 1795725600,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "claimed",
+            "trackCode": "SP6SB8"
+          },
           "id": "284019376512385024",
           "joinedAt": 1794859200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -754,8 +1187,10 @@
           "displayName": "Mateus",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376520304155",
           "joinedAt": 1794873600,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -770,8 +1205,16 @@
           "displayName": "Aiko",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": {
+            "dueAt": 1795730400,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "claimed",
+            "trackCode": "SXPNS2"
+          },
           "id": "284019376528223286",
           "joinedAt": 1794888000,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -786,8 +1229,16 @@
           "displayName": "Lena K",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": {
+            "dueAt": 1795720800,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "claimed",
+            "trackCode": "SA5BPJ"
+          },
           "id": "284019376536142417",
           "joinedAt": 1794902400,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -802,8 +1253,10 @@
           "displayName": "Kwame",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376544061548",
           "joinedAt": 1794916800,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -818,8 +1271,16 @@
           "displayName": "Sofía",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
+          "holding": {
+            "dueAt": 1795629600,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "offered",
+            "trackCode": "SG9DBL"
+          },
           "id": "284019376551980679",
           "joinedAt": 1794931200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -834,8 +1295,16 @@
           "displayName": "Ilya",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
+          "holding": {
+            "dueAt": 1795629600,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "offered",
+            "trackCode": "SUENNZ"
+          },
           "id": "284019376559899810",
           "joinedAt": 1794945600,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -850,8 +1319,10 @@
           "displayName": "Priya",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376567818941",
           "joinedAt": 1794960000,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -866,8 +1337,10 @@
           "displayName": "Jonas",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376575738072",
           "joinedAt": 1794974400,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -882,8 +1355,10 @@
           "displayName": "Zeynep",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376583657203",
           "joinedAt": 1794988800,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -910,7 +1385,7 @@
         "name": "Async Autumn Queue",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -1342,6 +1817,7 @@
       ],
       "eventName": "Async Autumn Queue",
       "eventState": "Active",
+      "publishBlockers": [],
       "published": false
     },
     "settings": {
@@ -1349,6 +1825,9 @@
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
       "botIdentity": "Monsquaz Bot",
+      "botMembersIntent": true,
+      "botOwnerId": "1184276030001",
+      "botOwnerName": "Robin",
       "dmFallback": true,
       "guildId": "1184276038192",
       "guildName": "The Night Shift",
@@ -1373,8 +1852,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "asyncClaimsPerParticipant": 4,
         "asyncExpectedSongs": 10,
@@ -1404,6 +1882,10 @@
         "scheduleVisibility": "Hidden",
         "swapCadence": "K rounds"
       },
+      "editable": [
+        "round_length",
+        "quiet_hours"
+      ],
       "event": {
         "exchangeCap": null,
         "exchangeRounds": 9,
@@ -1418,7 +1900,7 @@
         "name": "Async Autumn Queue",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -1436,6 +1918,10 @@
         "tracks": 10
       },
       "firstRun": false,
+      "locked": true,
+      "lockedWhen": "after the roster lock",
+      "minExchangeRounds": 0,
+      "notice": null,
       "warnings": []
     }
   }

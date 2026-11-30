@@ -30,12 +30,13 @@ pub use inbound::{DmAttachment, InboundEvent, InteractionRef};
 pub use port::{
     AttachmentError, AttachmentFetcher, Button, ButtonStyle, ChannelMessage, DiscordError,
     DiscordPort, EphemeralReply, FakeAttachmentFetcher, FakeDiscord, InboundDm, InteractionReply,
-    ModalRequest, OutboundFile, OutboundMessage, OwnHistory, SentDm, SentFile, ShownModal,
-    ThreadHistory,
+    InteractionUpdate, ModalRequest, OutboundFile, OutboundMessage, OwnHistory, SelectMenu,
+    SelectOption, SentDm, SentFile, ShownModal, ThreadHistory, VisibleReply,
 };
 pub use setup::{
-    BotIdentity, ChannelSummary, GuildSummary, RECOMMENDED_PERMISSIONS, SetupDirectory, SetupError,
-    TokenValidator, invite_url, validate_bot_token_shape,
+    ApplicationInfo, BotIdentity, ChannelSummary, GuildSummary, MemberSummary,
+    RECOMMENDED_PERMISSIONS, SetupDirectory, SetupError, TokenValidator, invite_url,
+    validate_bot_token_shape,
 };
 #[cfg(all(feature = "live", feature = "test-proxy"))]
 pub use twilight::connector_with_proxy;

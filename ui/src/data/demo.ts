@@ -9,10 +9,14 @@
 import type {
   AuditEntry,
   BackupStatus,
+  EventDraft,
   BotPreview,
   ChannelOption,
+  MemberOption,
   FillInCandidate,
   GuildOption,
+  HandoverRow,
+  HandoverSheet,
   HostSettings,
   MissionControl,
   PeopleData,
@@ -58,9 +62,15 @@ const scenarioFixture: Record<Scenario, string> = {
   "extension-ready": "active",
   "round-ready": "round-ready",
   "reveal-ready": "reveal-ready",
+  untitled: "reveal-untitled",
   "join-phase": "join-phase",
   "join-late": "join-late",
   "join-open": "join-phase",
+  "join-empty": "join-empty",
+  "join-seeded": "join-seeded",
+  "join-closed": "join-closed",
+  "join-offline": "join-offline",
+  "fill-in-assigned": "fill-in-assigned",
   "seed-setup": "draft",
   infeasible: "infeasible",
   flexible: "flexible",
@@ -100,14 +110,15 @@ export async function demoMissionControl(
   scenario: Scenario,
 ): Promise<MissionControl> {
   const mission = (await loadFixture(scenario)).views.mission;
-  const flow = new URLSearchParams(window.location.search).get("fillinFlow");
+  const query = new URLSearchParams(window.location.search);
+  const flow = query.get("fillinFlow");
   if (
     mission.event &&
     (flow === "host_appoints" || flow === "auto_chain" || flow === "host_list")
   ) {
     mission.event.fillInFlow = flow;
   }
-  const packType = new URLSearchParams(window.location.search).get("packType");
+  const packType = query.get("packType");
   if (
     mission.event &&
     (packType === "None" || packType === "Samples only" || packType === "Reference track")
@@ -115,19 +126,34 @@ export async function demoMissionControl(
     mission.event.packType = packType;
     mission.event.packNeeded = packType !== "None";
     // Mirror the host next action for the pack type.
-    if (mission.nextAction) {
+    if (mission.nextAction && mission.event.mode === "Classic") {
       mission.nextAction.detail =
         packType === "None"
           ? "Set the seed deadline. Round 1 is the seed round."
           : `Upload the ${packType === "Reference track" ? "reference track" : "starter pack"} and set the seed deadline. Round 1 is the seed round.`;
     }
   }
+  // Review-only state: a stored seed deadline that has already passed.
+  if (query.get("seedPast") === "1" && mission.event) {
+    mission.event.seedRoundOpen = false;
+    mission.event.seedDeadlineAt = Math.floor(nowSecs()) - 86_400;
+  }
   if (scenario === "empty") {
     mission.bot = {
       status: "Not configured",
       label: "No bot connected",
-      detail: "Connect a bot token to send offers and collect files.",
+      detail: "Connect a bot key to send offers and collect files.",
       lastSeen: null,
+    };
+  }
+  // The readiness states keep the event empty but connect the bot.
+  const readiness = query.get("readiness");
+  if (readiness === "channels" || readiness === "ready") {
+    mission.bot = {
+      status: "Online",
+      label: "Monsquaz Bot",
+      detail: "Connected to Discord. Offers and receipts can leave the outbox.",
+      lastSeen: mission.bot.lastSeen,
     };
   }
   if (scenario === "offline") {
@@ -135,7 +161,7 @@ export async function demoMissionControl(
       status: "Offline",
       label: mission.bot.label,
       detail:
-        "Discord rejected the bot token. Offers and receipts wait in the outbox.",
+        "Discord rejected the bot key. Offers and receipts wait in the outbox.",
       lastSeen: null,
     };
   }
@@ -147,27 +173,75 @@ export async function demoMissionControl(
       lastSeen: null,
     };
   }
+  if (new URLSearchParams(window.location.search).get("addFile") === "card") {
+    // Review-only state for MSW-201: show the missed deadline card first.
+    const index = mission.decisions.findIndex(
+      (decision) => decision.kind === "Deadline",
+    );
+    if (index > 0) {
+      mission.decisions.unshift(mission.decisions.splice(index, 1)[0]!);
+    }
+  }
   return mission;
 }
 
 export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
   const fixture = await loadFixture(scenario);
+  // The gateway comes from the same snapshot the mission card reads, so the
+  // pill and the card cannot disagree (MSW-236).
+  const health = fixture.views.mission.bot;
   const settings: HostSettings = {
     ...fixture.views.settings,
     gateway: {
-      state: "online",
-      attempt: 0,
-      lastError: null,
-      connectedAt: fixture.now - 14,
+      state:
+        health.status === "Reconnecting"
+          ? "reconnecting"
+          : health.status === "Connecting"
+            ? "starting"
+            : health.status === "Offline"
+              ? "failed"
+              : "online",
+      attempt: health.status === "Online" ? 0 : 3,
+      lastError: health.status === "Online" ? null : health.detail,
+      connectedAt:
+        health.status === "Online" ? fixture.now - 14 : null,
       handlerErrors: 0,
     },
   };
+  // The readiness screenshots and tests choose how much of Discord is set up.
+  const readiness = new URLSearchParams(window.location.search).get(
+    "readiness",
+  );
+  if (readiness === "ready") {
+    return settings;
+  }
+  if (readiness === "blocked" || readiness === "channels") {
+    return {
+      ...settings,
+      gateway: readiness === "blocked" ? undefined : settings.gateway,
+      botConfigured: readiness === "channels",
+      botIdentity: readiness === "channels" ? settings.botIdentity : "",
+      botOwnerId: readiness === "channels" ? settings.botOwnerId : "",
+      botOwnerName: readiness === "channels" ? settings.botOwnerName : "",
+      tokenStorage: readiness === "channels" ? settings.tokenStorage : "none",
+      guildId: "",
+      guildName: "",
+      announcementChannelId: "",
+      announcementChannelName: "",
+      revealChannelId: "",
+      revealChannelName: "",
+      hostChannelId: "",
+      hostChannelName: "",
+    };
+  }
   if (scenario === "empty") {
     return {
       ...settings,
       gateway: undefined,
       botConfigured: false,
       botIdentity: "",
+      botOwnerId: "",
+      botOwnerName: "",
       tokenStorage: "none",
       guildId: "",
       guildName: "",
@@ -185,7 +259,7 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
       attempt: 3,
       lastError:
         scenario === "offline"
-          ? "Discord rejected the bot token"
+          ? "Discord rejected the bot key"
           : "Discord is not answering",
       connectedAt: null,
       handlerErrors: 0,
@@ -196,9 +270,50 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
 
 export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   const setup = (await loadFixture(scenario)).views.setup;
-  if (scenario === "async-invalid") {
+  const params = new URLSearchParams(window.location.search);
+  if (scenario === "async-invalid" || params.get("asyncInvalid") === "1") {
     setup.draft.claimReminderHours = setup.draft.claimWindowHours;
   }
+  const query = new URLSearchParams(window.location.search);
+  const packType = query.get("packType");
+  if (
+    packType === "None" ||
+    packType === "Samples only" ||
+    packType === "Reference track" ||
+    packType === "Module template + samples"
+  ) {
+    setup.draft.packType = packType;
+    if (setup.event) {
+      setup.event.packType = packType;
+      setup.event.packNeeded = packType !== "None";
+    }
+  }
+  if (query.get("pack") === "uploaded" && setup.event) {
+    setup.event.packId = "pack-demo";
+  }
+  // Review-only overlay: show the async form on an event under edit. No
+  // engine fixture keeps an async event before the roster lock.
+  if (params.get("mode") === "Async") {
+    setup.draft.mode = "Async";
+  }
+  // The engine sends the exchange rounds that a plan or an open round needs.
+  setup.minExchangeRounds = Math.max(
+    setup.minExchangeRounds ?? 0,
+    setup.event?.exchangeRounds ?? 0,
+  );
+  if (params.get("setupProblem") === "1") {
+    // A saved draft below the plan: the field and Continue carry the refusal.
+    setup.minExchangeRounds = 6;
+    setup.draft.rounds = 4;
+  }
+  return setup;
+}
+
+/// Preview save. The demo keeps the page fixture and shows the new values.
+export async function demoSaveSetup(draft: EventDraft): Promise<SetupData> {
+  const state = new URLSearchParams(window.location.search).get("state");
+  const setup = (await loadFixture((state ?? "default") as Scenario)).views.setup;
+  setup.draft = draft;
   return setup;
 }
 
@@ -213,6 +328,28 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
       status: "Left",
       restorePending: false,
     };
+  }
+  if (new URLSearchParams(window.location.search).get("turn") === "holding") {
+    // Review-only state for MSW-201: the first person holds a turn, so the
+    // add-file action is live.
+    if (people.rows[0]) {
+      people.rows[0] = {
+        ...people.rows[0],
+        holding: {
+          trackCode: "SCZ7MH",
+          roundNo: 3,
+          state: "Overdue",
+          dueAt: fixture.now - 3_600,
+          lateAddedByHost: false,
+        },
+      };
+    }
+  }
+  if (new URLSearchParams(window.location.search).get("turn") === "none") {
+    // Review-only state for MSW-201: a person with no held turn.
+    if (people.rows[0]) {
+      people.rows[0] = { ...people.rows[0], holding: null, late: false };
+    }
   }
   if (scenario === "expiry") {
     // Review-only state. The engine fixture is not run through expiry yet.
@@ -236,6 +373,75 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
     }
   }
   return people;
+}
+
+/** The demo sheet mirrors the plan matrix and the seed owners. */
+export async function demoHandover(scenario: Scenario): Promise<HandoverSheet> {
+  const fixture = await loadFixture(scenario);
+  const plan = fixture.views.plan;
+  const event = plan.event;
+  const hash = "9f2c4e7a1b3d5f608192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8";
+  const rows: HandoverRow[] = plan.seedOwners.map((owner) => ({
+    round: 1,
+    trackCode: owner.trackCode,
+    title: null,
+    holder: owner.ownerName,
+    plannedHolder: owner.ownerName,
+    status: "submitted",
+    fillIn: false,
+    deadlineAt: event?.seedDeadlineAt ?? null,
+    fileSha256: hash,
+    versionCount: 1,
+  }));
+  for (const track of plan.matrix) {
+    for (const cell of track.cells) {
+      const state = cell.assignmentState;
+      const status: HandoverRow["status"] =
+        state === "submitted"
+          ? "submitted"
+          : state === "claimed" || state === "overdue"
+            ? "claimed"
+            : state === "offered"
+              ? "offered"
+              : state?.startsWith("skipped") || state === "offer expired"
+                ? "skipped"
+                : cell.participantName
+                  ? "planned"
+                  : "gap";
+      rows.push({
+        round: cell.round + 2,
+        trackCode: cell.trackCode,
+        title: null,
+        holder: status === "gap" ? null : cell.participantName,
+        plannedHolder: cell.participantName || null,
+        status,
+        fillIn: false,
+        deadlineAt: event?.roundDeadlineAt ?? null,
+        fileSha256: status === "submitted" ? hash : null,
+        versionCount: status === "submitted" ? 2 : 0,
+      });
+    }
+  }
+  return {
+    header: {
+      eventName: event?.name ?? "Demo swap",
+      mode: event?.mode ?? "Classic",
+      commitment: plan.commitment,
+      scheduleVersion: plan.version,
+      exportedAt: fixture.now,
+      rounds: plan.totalRounds,
+      tracks: plan.tracks,
+      plannedCells: plan.matrix.reduce(
+        (sum, track) =>
+          sum + track.cells.filter((cell) => cell.participantName).length,
+        0,
+      ),
+      gaps: plan.gaps,
+      fillIns: rows.filter((row) => row.fillIn).length,
+      rows: rows.length,
+    },
+    rows,
+  };
 }
 
 export async function demoPlan(scenario: Scenario): Promise<PlanData> {
@@ -306,10 +512,29 @@ export async function demoFillInCandidates(
 
 export const demoBotPreview: BotPreview = {
   botId: "1184276038192",
-  identity: "Monsquaz Bot (1184276038192)",
+  identity: "Monsquaz Bot",
   inviteUrl:
     "https://discord.com/oauth2/authorize?client_id=1184276038192&scope=bot%20applications.commands&permissions=117760",
+  membersIntent: false,
 };
+
+export const demoMembers: MemberOption[] = [
+  { id: "1184276030002", name: "Mira" },
+  { id: "1184276030001", name: "Robin" },
+  { id: "1184276030003", name: "Tove" },
+];
+
+// Bot names can be long and have no spaces. The identity row must wrap such a
+// name, not paint it under the action buttons.
+export function demoBotPreviewFor(scenario: Scenario): BotPreview {
+  if (scenario !== "long") {
+    return demoBotPreview;
+  }
+  return {
+    ...demoBotPreview,
+    identity: "MonsquazBotWithAVeryLongUnbrokenDisplayName1576631372657983781",
+  };
+}
 
 export const demoGuilds: GuildOption[] = [
   { id: "1184276038192", name: "The Night Shift" },
@@ -322,6 +547,19 @@ export const demoChannels: ChannelOption[] = [
   { id: "1184276040003", name: "swap-chat" },
   { id: "1184276040004", name: "swap-help" },
 ];
+
+/// The demo channel list for one server. `botChannels=one` and
+/// `botChannels=none` narrow it for tests and screenshots.
+export function demoBotChannels(): ChannelOption[] {
+  const pick = new URLSearchParams(window.location.search).get("botChannels");
+  if (pick === "one") {
+    return demoChannels.slice(0, 1);
+  }
+  if (pick === "none") {
+    return [];
+  }
+  return demoChannels;
+}
 
 export type BackupScenario =
   | "default"

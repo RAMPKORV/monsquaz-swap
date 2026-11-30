@@ -1,5 +1,11 @@
 import { useState } from "react";
-import type { HostSettings, WriterStatus } from "../types";
+import type {
+  AudioStatus,
+  EventSummary,
+  HostSettings,
+  WriterStatus,
+} from "../types";
+import type { BotState } from "../botState";
 import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
@@ -22,6 +28,8 @@ const themes: Array<{
 
 export function SettingsView({
   settings,
+  bot,
+  audio,
   dirty,
   onSettings,
   onSave,
@@ -32,22 +40,26 @@ export function SettingsView({
   onRestored,
   onBotStopped,
   onBotLock,
-  botOffReason,
+  onOpenDecisions,
   backupRefresh,
+  mode,
 }: {
   settings: HostSettings;
+  bot: BotState;
+  audio?: AudioStatus;
   dirty: boolean;
   onSettings: (next: HostSettings) => void;
   onSave: () => void;
   onTheme: (theme: HostSettings["theme"]) => void;
-  onConfigureBot: () => void;
+  onConfigureBot: (intent?: "replace") => void;
   onDiscard: () => void;
   onTestNotification: () => void;
   onRestored: () => void;
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
-  botOffReason: "stopped" | "foreign" | "lost" | "free" | "unknown" | null;
+  onOpenDecisions: () => void;
   backupRefresh: number;
+  mode?: EventSummary["mode"];
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
   function update<K extends keyof HostSettings>(
@@ -57,27 +69,12 @@ export function SettingsView({
     onSettings({ ...settings, [key]: value });
   }
 
-  const connectionTone = !settings.botConfigured
-    ? ("warn" as const)
-    : settings.gateway?.state === "online"
-      ? ("ok" as const)
-      : settings.gateway?.state === "reconnecting" ||
-          settings.gateway?.state === "starting"
-        ? ("warn" as const)
-        : settings.gateway
-          ? ("danger" as const)
-          : ("muted" as const);
-  const connectionLabel = !settings.botConfigured
-    ? "Not configured"
-    : settings.gateway?.state === "online"
-      ? "Connected"
-      : settings.gateway?.state === "starting"
-        ? "Connecting"
-        : settings.gateway?.state === "reconnecting"
-          ? "Reconnecting"
-          : settings.gateway
-            ? "Offline"
-            : "Token stored";
+  // One place says how the bot is: the shell derives it once, and the chip,
+  // the Bot row, the Backups card, and the top-bar pill render that value
+  // (MSW-207, MSW-228).
+  const connectionTone = bot.tone;
+  const connectionLabel = bot.chip;
+  const botLine = bot.detail;
 
   return (
     <div className="view">
@@ -89,7 +86,7 @@ export function SettingsView({
       >
         <PageHeader
           title="Settings"
-          description="Connection, channels, schedule defaults, and retention. The app never shows the bot token again after you save it."
+          description="Bot, channels, defaults, and backups."
           actions={
             dirty ? (
               <div className="settings-header-actions">
@@ -104,116 +101,79 @@ export function SettingsView({
               <Button
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
-                onClick={onConfigureBot}
+                onClick={() => onConfigureBot()}
                 disabled={backupDialogOpen}
               >
-                {settings.botConfigured ? "Reconnect bot" : "Add bot token"}
+                {settings.botConfigured ? "Reconnect bot" : "Add bot key"}
               </Button>
             )
           }
         />
 
         <p
-          className={`save-state ${
-            dirty || !settings.botConfigured ? "save-state--warn" : ""
-          }`}
+          className={`save-state ${dirty ? "save-state--warn" : ""}`}
           role="status"
         >
-          <Icon
-            name={dirty || !settings.botConfigured ? "alert" : "check"}
-            size={16}
-          />
+          <Icon name={dirty ? "alert" : "check"} size={16} />
           {dirty
             ? "Unsaved changes. Save before you quit the app."
-            : !settings.botConfigured
-              ? "No bot token is stored."
-              : settings.tokenStorage === "session"
-                ? "Settings are saved. The bot token lasts for this session only."
-                : "Your data stays on this computer."}
+            : settings.tokenStorage === "session"
+              ? "Settings are saved. The bot key lasts for this session only."
+              : "Your data stays on this computer."}
         </p>
 
         <div className="settings-grid">
-          <section className="card" aria-labelledby="connection-title">
+          <section
+            className="card"
+            aria-labelledby="connection-title"
+            data-bot-state={bot.kind}
+          >
             <div className="card__header">
               <div>
                 <h2 id="connection-title">Discord connection</h2>
                 <p className="card__subtitle">
-                  The bot runs with your own token. The app never shows it
-                  again after you save it.
+                  The bot runs with your own key.
                 </p>
               </div>
               <StatusChip tone={connectionTone}>{connectionLabel}</StatusChip>
             </div>
 
-            <div className="connection-row">
-              <span className="connection-row__icon">
-                <Icon name="bot" size={24} />
-              </span>
-              <div className="connection-row__copy">
-                <span className="field-label">Bot identity</span>
-                <span className="field-help">
-                  {settings.botConfigured
-                    ? settings.botIdentity
-                    : "Not connected."}
+            {settings.botConfigured ? (
+              <div className="connection-row">
+                <span className="connection-row__icon">
+                  <Icon name="bot" size={24} />
                 </span>
+                <div className="connection-row__copy">
+                  <span className="field-label">Bot identity</span>
+                  <span className="field-help">{settings.botIdentity}</span>
+                </div>
               </div>
-            </div>
+            ) : null}
 
             <div className="connection-row">
               <span className="connection-row__icon">
                 <Icon name="bot" size={24} />
               </span>
               <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
-                Gateway {connectionLabel}.
+                Bot {connectionLabel}.
               </span>
               <div className="connection-row__copy">
-                <span className="field-label">Gateway</span>
-                <span className="field-help">
-                  {settings.gateway
-                    ? settings.gateway.state === "online"
-                      ? `Connected to Discord.${settings.gateway.attempt > 0 ? ` Connected after ${settings.gateway.attempt} ${settings.gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
-                      : settings.gateway.state === "starting"
-                        ? "Starting the gateway."
-                        : settings.gateway.state === "reconnecting"
-                          ? `Attempt ${settings.gateway.attempt}. Offers and replies wait in the local queue until the gateway reconnects.${settings.gateway.lastError ? ` ${settings.gateway.lastError}` : ""}`
-                          : settings.gateway.lastError ?? "The gateway is not running."
-                    : "The gateway is not running."}
-                </span>
+                <span className="field-label">Bot</span>
+                <span className="field-help">{botLine}</span>
               </div>
-              <StatusChip
-                tone={
-                  !settings.gateway
-                    ? "muted"
-                    : settings.gateway.state === "online"
-                      ? "ok"
-                      : settings.gateway.state === "failed" ||
-                          settings.gateway.state === "stopped"
-                        ? "danger"
-                        : "warn"
-                }
-              >
-                {!settings.gateway
-                  ? "Not started"
-                  : settings.gateway.state === "online"
-                    ? "Online"
-                    : settings.gateway.state === "reconnecting" ||
-                        settings.gateway.state === "starting"
-                      ? "Reconnecting"
-                      : "Offline"}
-              </StatusChip>
             </div>
 
             <div className="bot-storage">
-              <div>
-                <span className="field-label">Token storage</span>
-                <span className="field-help">
-                  {settings.tokenStorage === "keychain"
-                    ? "Saved in the operating system keychain. The app never shows it again."
-                    : settings.tokenStorage === "session"
-                      ? "The token is stored only until you quit the app. The bot stops then. Add the token again after a restart."
-                      : "Not stored."}
-                </span>
-              </div>
+              {settings.botConfigured ? (
+                <div>
+                  <span className="field-label">Key storage</span>
+                  <span className="field-help">
+                    {settings.tokenStorage === "keychain"
+                      ? "Saved in the operating system keychain."
+                      : "The key is stored only until you quit the app. The bot stops then. Add the key again after a restart."}
+                  </span>
+                </div>
+              ) : null}
               {settings.keychainError ? (
                 <span className="field-error" role="alert">
                   The OS keychain is locked. Unlock it before you send messages
@@ -232,8 +192,8 @@ export function SettingsView({
               <Toggle
                 checked={settings.dmFallback}
                 onChange={(next) => update("dmFallback", next)}
-                label="Private-thread fallback"
-                description="If a direct message fails, the bot opens a private thread with the participant and writes an audit entry. You and server moderators can open the thread. The bot never sends a track through a public channel."
+                label="Private thread if a direct message fails"
+                description="The bot opens a private thread that you and moderators can read; it never posts a track in a public channel."
               />
             </div>
           </section>
@@ -248,7 +208,7 @@ export function SettingsView({
                 </p>
               </div>
               {settings.botConfigured ? (
-                <Button variant="secondary" onClick={onConfigureBot}>
+                <Button variant="secondary" onClick={() => onConfigureBot()}>
                   Map channels
                 </Button>
               ) : null}
@@ -258,8 +218,9 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Announcement channel</span>
                   <span className="field-help">
-                    Round openings, deadlines, and a record that the schedule
-                    did not change.
+                    {mode === "Async"
+                      ? "Wave releases, deadlines, and a record that the schedule did not change."
+                      : "Round openings, deadlines, and a record that the schedule did not change."}
                   </span>
                 </div>
                 <span className="channel-map__value">
@@ -285,7 +246,7 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Host channel</span>
                   <span className="field-help">
-                    Private channel for host alerts. Optional; the bot lock
+                    Private channel for host alerts. Optional; the bot status
                     message goes here.
                   </span>
                 </div>
@@ -310,10 +271,10 @@ export function SettingsView({
             </div>
             <div className="form-grid form-grid--schedule">
               <Field
-                label="Timezone"
+                label="Event timezone"
                 htmlFor="timezone"
                 helpId="timezone-help"
-                help="Dates show in this zone. The database always stores UTC."
+                help="Dates and times show in this zone."
               >
                 <select
                   id="timezone"
@@ -399,8 +360,8 @@ export function SettingsView({
                     releases: next,
                   })
                 }
-                label="Round releases"
-                description="Tell me when the next offer batch opens."
+                label={mode === "Async" ? "Wave releases" : "Round releases"}
+                description="Tell me when new tracks go out."
               />
             </div>
             <Button
@@ -470,18 +431,49 @@ export function SettingsView({
             </div>
           </section>
 
+          {audio ? (
+            <section className="card" aria-labelledby="audio-title">
+              <div className="card__header">
+                <div>
+                  <h2 id="audio-title">Audio previews</h2>
+                  <p className="card__subtitle">
+                    Preview and the A/B audio check use openmpt123.
+                  </p>
+                </div>
+                <StatusChip tone={audio.available ? "ok" : "warn"}>
+                  {audio.available
+                    ? audio.origin === "bundled"
+                      ? "Bundled"
+                      : "On this computer"
+                    : "Off"}
+                </StatusChip>
+              </div>
+              <p
+                className={audio.available ? "muted" : "save-state save-state--warn"}
+                role={audio.available ? undefined : "status"}
+              >
+                {audio.detail}
+              </p>
+              {!audio.available ? (
+                <p className="muted">
+                  Module delivery still works. The A/B audio check is recorded
+                  as unverified for each module.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
           <BackupCard
             timezone={settings.timezone}
             tokenConfigured={settings.botConfigured}
+            bot={bot}
             onEnterToken={onConfigureBot}
             onRestored={onRestored}
             onBotStopped={onBotStopped}
             onBotLock={onBotLock}
+            onOpenDecisions={onOpenDecisions}
             onDialogChange={setBackupDialogOpen}
             refreshToken={backupRefresh}
-            botOnline={
-              botOffReason === null && settings.gateway?.state === "online"
-            }
           />
         </div>
 

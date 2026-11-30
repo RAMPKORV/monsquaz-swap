@@ -2,7 +2,30 @@ import { createElement } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Decision, MissionControl, RoundRow } from "../../types";
-import { Queue, buildQueue, type QueueHandlers } from "./Queue";
+import {
+  Queue,
+  buildQueue,
+  outageWindowLine,
+  type QueueHandlers,
+} from "./Queue";
+import { botState, type BotState } from "../../botState";
+
+/** The one online state the pill would show. */
+const botOk = botState({
+  configured: true,
+  restored: false,
+  gateway: {
+    state: "online",
+    attempt: 0,
+    lastError: null,
+    connectedAt: 1,
+    handlerErrors: 0,
+  },
+});
+
+function build(mission: MissionControl, bot: BotState = botOk) {
+  return buildQueue(mission, bot);
+}
 
 function decision(overrides: Partial<Decision>): Decision {
   return {
@@ -68,10 +91,47 @@ function mission(
     join: { formats: ["it"], maxFileMib: 20 },
     lateSeeds: [],
     asyncOverview: null,
+    audio: {
+      available: true,
+      origin: "bundled",
+      version: "openmpt123 0.8.9",
+      detail: "Bundled",
+    },
   };
 }
 
 describe("buildQueue", () => {
+  // TODO(scenario): map "The bot card and the pill agree" after approval.
+  it("takes the bot card from the same state as the pill", () => {
+    const base = mission([]);
+    const reconnecting = botState({
+      configured: true,
+      restored: false,
+      gateway: {
+        state: "reconnecting",
+        attempt: 3,
+        lastError: "Discord is not answering",
+        connectedAt: null,
+        handlerErrors: 0,
+      },
+    });
+    // The event snapshot may lag the gateway. The pill is the truth.
+    const items = build(
+      { ...base, bot: { ...base.bot!, status: "Online" } },
+      reconnecting,
+    );
+    expect(items.map((item) => item.title)).toEqual([
+      "The bot is reconnecting",
+    ]);
+    expect(items[0]!.consequence).toContain(
+      "Offers, reminders, and receipts wait in the outbox.",
+    );
+    // And an online gateway shows no bot card, whatever the snapshot says.
+    expect(
+      build({ ...base, bot: { ...base.bot!, status: "Reconnecting" } }),
+    ).toEqual([]);
+  });
+
   // scenario: A late async seed waits for host review
   it("asks the host to review an async late seed with its quotas", () => {
     const base = mission([]);
@@ -88,6 +148,7 @@ describe("buildQueue", () => {
             allowed: true,
             reasonCode: null,
             reason: null,
+            claimCap: 1,
             lateJoinerQuota: 2,
             trackMinEditors: 1,
           },
@@ -101,18 +162,28 @@ describe("buildQueue", () => {
             allowed: false,
             reasonCode: "capacity_full",
             reason: "No participant can claim another track (claim cap reached).",
+            claimCap: 1,
             lateJoinerQuota: 2,
             trackMinEditors: 1,
           },
         },
       ],
     };
-    const queue = buildQueue(asyncMission);
+    const queue = build(asyncMission);
     expect(queue.map((item) => item.kind)).toEqual(["Late seed", "Late seed"]);
-    expect(queue[0].consequence).toContain("Accept adds track SLATE and Lou to the queue.");
-    expect(queue[0].consequence).toContain("Lou gets 2 claims");
+    expect(queue[0].consequence).toContain(
+      "Accept adds track SLATE and Lou to the queue.",
+    );
+    expect(queue[0].consequence).toContain(
+      "Lou gets 2 claims: the claim cap of 1 plus one late-join allowance.",
+    );
     expect(queue[0].consequence).toContain("needs 1 editor");
-    const refused = buildQueue({
+    expect(queue[0].personName).toBe("Lou");
+    // Both outcomes name the track and what the person is told.
+    expect(queue[0].summary).toBe("Track SLATE waits for your review");
+    expect(queue[0].consequence).toContain("Decline sends Lou a short note.");
+    expect(queue[1].consequence).toContain("You cannot accept this seed.");
+    const refused = build({
       ...asyncMission,
       lateSeeds: asyncMission.lateSeeds.slice(1),
     });
@@ -127,13 +198,29 @@ describe("buildQueue", () => {
 
 
   it("puts an expiry before an extension", () => {
-    const queue = buildQueue(
+    const queue = build(
       mission([
         decision({ id: "extension", kind: "Extension" }),
         decision({ id: "expiry", kind: "Expiry", trackCode: "S1", roundNo: 3 }),
       ]),
     );
     expect(queue.map((item) => item.kind)).toEqual(["Expiry", "Extension"]);
+  });
+
+  it("uses the button verb for a missed deadline and does not repeat expiry options", () => {
+    const queue = build(
+      mission([
+        decision({ id: "d", kind: "Deadline", holderName: "Ada" }),
+        decision({ id: "e", kind: "Expiry", detail: "Pause or re-offer." }),
+      ]),
+    );
+    const deadline = queue.find((item) => item.id === "d");
+    const expiry = queue.find((item) => item.id === "e");
+    expect(deadline?.consequence).toBe(
+      "Extend: 6 more hours. Mark missed: the track moves on without Ada. Keep waiting: nothing changes.",
+    );
+    expect(deadline?.consequence).not.toMatch(/counts the pair as seen/);
+    expect(expiry?.consequence).toBe("Pause or re-offer.");
   });
 
   it("dedupes a gap by track and round, not by track alone", () => {
@@ -151,13 +238,96 @@ describe("buildQueue", () => {
       cells: ["gap"],
       trackCodes: ["S1"],
     };
-    expect(buildQueue(mission([decisionItem], [current]))).toHaveLength(1);
+    expect(build(mission([decisionItem], [current]))).toHaveLength(1);
     const next: RoundRow = { ...current, round: 4 };
-    expect(buildQueue(mission([decisionItem], [next]))).toHaveLength(2);
+    expect(build(mission([decisionItem], [next]))).toHaveLength(2);
+  });
+
+  // TODO(scenario): map "A decision card offers Cancel and states each
+  // consequence" after the owner approves the Gherkin.
+  it("offers Cancel and closes the card without a decision", () => {
+    const items = build(
+      mission([
+        decision({
+          id: "deadline",
+          kind: "Deadline",
+          title: "Tove's deadline passed",
+          holderName: "Tove",
+          assignmentId: "assignment-1",
+        }),
+      ]),
+    );
+    const onDecision = vi.fn();
+    const handlers = { onDecision } as unknown as QueueHandlers;
+    render(createElement(Queue, { items, handlers, empty: null }));
+    expect(
+      screen.getByText("Tove never gets this track again. It moves on without them."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onDecision).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("heading", { name: "Tove's deadline passed" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Waiting for a call")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Open: Tove's deadline passed" }),
+    ).toBeInTheDocument();
+  });
+
+  // TODO(scenario): map "The destructive late-seed choice is not the default"
+  // after approval.
+  it("offers Accept first and keeps Decline secondary", () => {
+    const base = mission([]);
+    const asyncMission: MissionControl = {
+      ...base,
+      event: { ...base.event!, mode: "Async" },
+      lateSeeds: [
+        {
+          id: "late-1",
+          displayName: "Lou",
+          trackCode: "SLATE",
+          createdAt: 1,
+          feasibility: {
+            allowed: true,
+            reasonCode: null,
+            reason: null,
+            claimCap: 4,
+            lateJoinerQuota: 5,
+            trackMinEditors: 4,
+          },
+        },
+      ],
+    };
+    const items = build(asyncMission);
+    const handlers = {} as unknown as QueueHandlers;
+    render(createElement(Queue, { items, handlers, empty: null }));
+    const buttons = screen
+      .getAllByRole("button")
+      .map((button) => button.textContent?.trim());
+    // The irreversible choice must never read as the default: Accept leads,
+    // Decline is a plain secondary.
+    expect(buttons.indexOf("Accept seed")).toBeLessThan(
+      buttons.indexOf("Decline"),
+    );
+    expect(screen.getByRole("button", { name: "Accept seed" })).toHaveClass(
+      "button--primary",
+    );
+    expect(screen.getByRole("button", { name: "Decline" })).toHaveClass(
+      "button--secondary",
+    );
+    expect(screen.getByRole("button", { name: "Decline" })).not.toHaveClass(
+      "button--danger",
+    );
+    expect(
+      screen.getByText(/This cannot be undone\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/the claim cap of 4 plus one late-join allowance/),
+    ).toBeInTheDocument();
   });
 
   it("puts the welcome-back card first and extends with one action", () => {
-    const queue = buildQueue(
+    const queue = build(
       mission([
         decision({ id: "deadline", kind: "Deadline" }),
         decision({
@@ -176,5 +346,52 @@ describe("buildQueue", () => {
       screen.getByRole("button", { name: "Extend by the outage length" }),
     );
     expect(onDecision).toHaveBeenCalledWith(queue[0], "extend");
+  });
+
+  it("names the join window and offers the message beside Extend", () => {
+    const from = 1_795_797_000;
+    const to = 1_795_807_800;
+    const queue = build(
+      mission([
+        decision({
+          id: "outage",
+          kind: "Outage",
+          decisionId: "evt:outage:1",
+          title: "The bot was offline for 3 hours",
+          detail:
+            "1 deadline passed while the bot was offline: track SP6SB8. It is on hold, so nothing expired. Extend 3 hours gives the time back, and the bot tells each holder the new deadline.",
+          actionLabel: "Extend 3 hours",
+          outageFrom: from,
+          outageTo: to,
+        }),
+      ]),
+    );
+    const outage = queue[0];
+    expect(outage.consequence).toContain(
+      "the bot tells each holder the new deadline",
+    );
+    expect(outageWindowLine(from, to, "Europe/Stockholm")).toBe(
+      "Outage window for /swap join: Fri 27 Nov · 17:30 to Fri 27 Nov · 20:30.",
+    );
+    const onDecision = vi.fn();
+    const onSendRejoinNote = vi.fn();
+    const handlers = { onDecision, onSendRejoinNote } as unknown as QueueHandlers;
+    render(
+      createElement(Queue, {
+        items: queue,
+        handlers,
+        empty: null,
+        timezone: "Europe/Stockholm",
+      }),
+    );
+    expect(
+      screen.getByText(
+        /Outage window for \/swap join: Fri 27 Nov · 17:30 to Fri 27 Nov · 20:30\./,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send them the message" }));
+    expect(onSendRejoinNote).toHaveBeenCalledWith(outage);
+    fireEvent.click(screen.getByRole("button", { name: "Extend 3 hours" }));
+    expect(onDecision).toHaveBeenCalledWith(outage, "extend");
   });
 });

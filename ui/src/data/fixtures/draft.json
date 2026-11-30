@@ -10,9 +10,128 @@
         "actor": "Host",
         "at": "16 Nov, 19:00",
         "atSeconds": 1794852000,
+        "changes": [],
         "code": "A-0001",
+        "details": [
+          {
+            "label": "Allowed extensions",
+            "value": "it, xm, mod, s3m, mptm"
+          },
+          {
+            "label": "Async late seeds",
+            "value": "No"
+          },
+          {
+            "label": "Async release time",
+            "value": "18:00"
+          },
+          {
+            "label": "Async wave offset secs",
+            "value": "7200"
+          },
+          {
+            "label": "Claim window secs",
+            "value": "86400"
+          },
+          {
+            "label": "Expiry protection",
+            "value": "strike_cooldown"
+          },
+          {
+            "label": "Fill in claim window secs",
+            "value": "21600"
+          },
+          {
+            "label": "Fill in flow",
+            "value": "host_appoints"
+          },
+          {
+            "label": "Fill in window secs",
+            "value": "86400"
+          },
+          {
+            "label": "Final round window secs",
+            "value": "172800"
+          },
+          {
+            "label": "Group count",
+            "value": "2"
+          },
+          {
+            "label": "Group mode",
+            "value": "Manual"
+          },
+          {
+            "label": "Group size",
+            "value": "7"
+          },
+          {
+            "label": "Handoff policy",
+            "value": "Strict"
+          },
+          {
+            "label": "Host timezone",
+            "value": "Europe/Stockholm"
+          },
+          {
+            "label": "Max file bytes",
+            "value": "20971520"
+          },
+          {
+            "label": "Mode",
+            "value": "classic"
+          },
+          {
+            "label": "Pack required",
+            "value": "Yes"
+          },
+          {
+            "label": "Pack type",
+            "value": "Module template + samples"
+          },
+          {
+            "label": "Quiet hours end",
+            "value": "8"
+          },
+          {
+            "label": "Quiet hours start",
+            "value": "22"
+          },
+          {
+            "label": "Reoffer after expiry",
+            "value": "never"
+          },
+          {
+            "label": "Rotation",
+            "value": "Participants"
+          },
+          {
+            "label": "Round window secs",
+            "value": "172800"
+          },
+          {
+            "label": "Schedule visibility",
+            "value": "Hidden"
+          },
+          {
+            "label": "Seed min",
+            "value": "2"
+          },
+          {
+            "label": "Seed window secs",
+            "value": "604800"
+          },
+          {
+            "label": "Skip visibility",
+            "value": "anonymous_aggregate"
+          },
+          {
+            "label": "Swap cadence",
+            "value": "K rounds"
+          }
+        ],
         "id": "audit-1",
-        "reason": "",
+        "reason": "The host created the event.",
         "subject": "Night Shift Vol. 2"
       }
     ],
@@ -27,6 +146,12 @@
         }
       ],
       "asyncOverview": null,
+      "audio": {
+        "available": true,
+        "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
+        "origin": "bundled",
+        "version": "openmpt123 v0.8.9"
+      },
       "bot": {
         "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
         "label": "Monsquaz Bot",
@@ -68,7 +193,7 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Classic, 0 rounds"
+          "value": "Rounds"
         },
         {
           "label": "People",
@@ -83,12 +208,16 @@
           "value": "7 days (Round 1)"
         },
         {
-          "label": "Exchange round",
+          "label": "Round length",
           "value": "48 hours"
         },
         {
           "label": "Timezone",
           "value": "Europe/Stockholm"
+        },
+        {
+          "label": "Audio previews",
+          "value": "Bundled copy"
         }
       ],
       "firstRun": false,
@@ -98,8 +227,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "maxFileMib": 20
       },
@@ -112,6 +240,7 @@
         "title": "Open Round 1",
         "tone": "attention"
       },
+      "passedTurns": [],
       "rounds": [],
       "timeline": [
         {
@@ -144,7 +273,8 @@
           "label": "Reveal",
           "state": "next"
         }
-      ]
+      ],
+      "writer": null
     },
     "people": {
       "event": {
@@ -238,6 +368,7 @@
       "album": [],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Draft",
+      "publishBlockers": [],
       "published": false
     },
     "settings": {
@@ -245,6 +376,9 @@
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
       "botIdentity": "Monsquaz Bot",
+      "botMembersIntent": true,
+      "botOwnerId": "1184276030001",
+      "botOwnerName": "Robin",
       "dmFallback": true,
       "guildId": "1184276038192",
       "guildName": "The Night Shift",
@@ -269,8 +403,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
@@ -300,6 +433,35 @@
         "scheduleVisibility": "Hidden",
         "swapCadence": "K rounds"
       },
+      "editable": [
+        "name",
+        "mode",
+        "rounds",
+        "claim_window",
+        "round_length",
+        "allowlist",
+        "pack_type",
+        "pack_required",
+        "group_mode",
+        "group_count",
+        "group_size",
+        "rotation",
+        "swap_cadence",
+        "schedule_visibility",
+        "handoff_policy",
+        "async_expected_songs",
+        "claim_cap",
+        "release_time",
+        "late_seeds",
+        "host_timezone",
+        "claim_reminder",
+        "expiry_protection",
+        "reoffer_after_expiry",
+        "quiet_hours",
+        "fill_in_window",
+        "fill_in_claim_window",
+        "fill_in_flow"
+      ],
       "event": {
         "exchangeCap": null,
         "exchangeRounds": 0,
@@ -332,6 +494,10 @@
         "tracks": 0
       },
       "firstRun": false,
+      "locked": false,
+      "lockedWhen": null,
+      "minExchangeRounds": 0,
+      "notice": null,
       "warnings": []
     }
   }

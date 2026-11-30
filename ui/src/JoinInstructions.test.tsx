@@ -20,4 +20,46 @@ describe("join card with an open schedule", () => {
     );
     expect(text).not.toMatch(/no anonymity|seed owners, editor names/);
   });
+
+  it("states that the reveal arrives in DMs and in the reveal channel", () => {
+    render(<JoinInstructions formats={["it"]} maxMib={20} />);
+    expect(
+      screen.getByText(
+        /At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel\./,
+      ),
+    ).toBeVisible();
+  });
+
+  // TODO(scenario): map "A closed join card sells no join" after approval.
+  it("sells no join when the card is closed", () => {
+    const { container } = render(
+      <JoinInstructions
+        formats={["it"]}
+        maxMib={20}
+        open={false}
+        detail="Seed intake is closed. Nobody can join now."
+        seedStep={null}
+      />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).not.toContain("Run this in the server");
+    expect(text).not.toContain("/swap join");
+    expect(text).not.toMatch(/starter pack|seed deadline/i);
+    // The formats stay as the record of what people could send.
+    expect(text).toContain(".it");
+  });
+
+  // TODO(scenario): map "The retry advice waits for the bot" after approval.
+  it("drops the run-it-again advice while the bot is online", () => {
+    render(<JoinInstructions formats={["it"]} maxMib={20} botOnline />);
+    expect(screen.queryByText(/run it again/i)).toBeNull();
+    expect(screen.getByText("/swap join")).toBeVisible();
+  });
+
+  it("keeps the run-it-again advice while the bot is not online", () => {
+    render(<JoinInstructions formats={["it"]} maxMib={20} />);
+    expect(
+      screen.getByText(/If the bot does not answer within a minute/i),
+    ).toBeVisible();
+  });
 });

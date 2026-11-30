@@ -27,6 +27,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "audio_tags"
+path = "fuzz_targets/audio_tags.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "custom_id"
 path = "fuzz_targets/custom_id.rs"
 test = false

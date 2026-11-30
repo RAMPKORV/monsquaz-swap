@@ -11,6 +11,25 @@ code does not implement yet. The named issue builds it. Range enforcement is a
 target specification: the app rejects only a value at or below zero for the
 time windows today.
 
+## The roster lock and the setup form
+
+The setup form changes every setting while the event is in Draft or Signup.
+After the roster lock (`lock_roster`), the setup form changes only two settings:
+
+- the round length, for the rounds that are not open yet (MSW-114);
+- the quiet hours.
+
+The form shows every other setting as read-only and names the lock. The engine
+refuses a change with one sentence that names when the setting locked (MSW-202).
+The app never accepts a change that breaks stored data. The rounds cannot go
+below the planned rounds or the opened rounds. The mode cannot change when seeds
+exist. The format list and the pack type cannot change when files are stored.
+
+The `Lock at commit` column below states whether the event rules need the value
+to stay fixed. MSW-202 makes the setup surface stricter: a row marked `No` is
+still read-only in setup after the lock, because it has no separate change
+action.
+
 ## 1. Event identity
 
 | Setting | Default | Options | Lock at commit |
@@ -53,8 +72,16 @@ Rules:
 - Strict participation requires every active claim cap to cover every
   exchange round. The join buttons start at the exchange rounds. Flexible participation gives each person the earliest rounds
   up to the cap and leaves coverage gaps. The host fills the gaps.
+- The host can raise one claim cap during schedule review, after the roster
+  lock and before the event starts. The raise writes one audit entry with the
+  host as the actor. The participant can change the cap only before the
+  signups close.
 - An away range removes the overlapping projected rounds. Strict participation
   refuses the plan and asks for flexible participation.
+- A plan with any empty cell cannot lock. The planner names the round and the
+  track of every empty cell. The host can fill the cells, or confirm them with
+  one explicit override that records the empty cells in the audit log
+  (MSW-217). The override is a secondary action, never the primary action.
 - Open schedule shows which participant edits which track code in each round.
   It must never show seed owners, titles, or comments before the reveal
   (D-045). `/swap status` and the join card follow this rule.
@@ -187,10 +214,9 @@ Rules:
 
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|
-| Allowlist | Modules, audio, zip | Any list of extensions | Yes |
+| Allowlist | Modules, audio | Any list of module and audio extensions | Yes |
 | Module extensions | `.it`, `.mptm`, `.xm`, `.mod`, `.s3m`, `.mtm`, `.669` | Per-event | Yes |
-| Audio extensions | `.wav`, `.flac`, `.mp3`, `.ogg` | Per-event | Yes |
-| Archive extensions | `.zip` | Per-event | Yes |
+| Audio extensions | `.wav`, `.flac`, `.mp3` | Per-event | Yes |
 | Format change | Forbidden | Forbidden; allowed with warning | Yes |
 | Maximum file size | 20 MiB | 1–20 MiB | Yes |
 | Oversized fallback | Bot downloads link; else host import | Bot download; host import; reject | No |
@@ -204,6 +230,11 @@ Rules:
 - The app must never use the participant filename as a storage path.
 - The bot must remove the original holder and version from the outbound name.
 - The app must keep an untouched original in a host-only vault.
+- The app must remove the tags from a WAV, FLAC, or MP3 file before delivery.
+  The audio data must not change.
+- The app must refuse an Ogg file. The scrub cannot remove Ogg tags safely.
+- The app must refuse a zip file as a seed or an edit, also when an old
+  event allowlist contains `.zip`. A zip is only for the starter pack.
 
 ## 7. Delivery and claim
 
@@ -272,7 +303,7 @@ Rules:
   also needs one after an unclaimed offer at the deadline, or after a turn
   that the host marks missed.
 - Tier 1 is a dedicated fill-in: a volunteer, or a signup without a seed at
-  roster lock. The handoff cap applies to a dedicated fill-in.
+  roster lock. The claim cap applies to a dedicated fill-in.
 - Tier 2 is a seeded participant who submitted their own turn in the current
   round. The current plan must not give that participant the track in any
   round.
@@ -282,7 +313,7 @@ Rules:
 - Both tiers need a ready, active person who has no active assignment, does
   not own the track, and never saw the track.
 - A tier-2 turn is an extra turn. The extra turn does not count toward the
-  handoff cap of the participant. The reveal marks the turn as a fill-in.
+  claim cap of the participant. The reveal marks the turn as a fill-in.
 - The app ranks the people in one tier by fewest edits, then by a stable
   hash of the event, the track, and the person.
 - `host_appoints`: the host selects one eligible person. A skip or an expiry

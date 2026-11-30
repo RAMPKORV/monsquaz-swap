@@ -240,6 +240,20 @@ impl EventRepo {
         Ok(())
     }
 
+    /// Store the edited name and settings of an event (MSW-202).
+    pub fn set_setup(
+        conn: &Connection,
+        id: &str,
+        name: &str,
+        settings_json: &str,
+        updated_at: i64,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE events SET name = ?2, settings_json = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, name, settings_json, updated_at],
+        )? > 0)
+    }
+
     pub fn seed_round_closed_at(conn: &Connection, id: &str) -> Result<Option<i64>, DbError> {
         Ok(conn
             .query_row(
@@ -657,6 +671,8 @@ pub struct AssignmentRecord {
     /// The last instant when the person can claim the offer. It is separate
     /// from the edit due time for a chain or host-list fill-in offer (D-069).
     pub claim_deadline_at: Option<i64>,
+    /// The host resolved this turn after its deadline (MSW-201).
+    pub late_by_host: bool,
 }
 
 struct RawAssignment {
@@ -674,6 +690,7 @@ struct RawAssignment {
     updated_at: i64,
     extension_secs: i64,
     claim_deadline_at: Option<i64>,
+    late_by_host: i64,
 }
 
 impl TryFrom<RawAssignment> for AssignmentRecord {
@@ -695,6 +712,7 @@ impl TryFrom<RawAssignment> for AssignmentRecord {
             updated_at: raw.updated_at,
             extension_secs: raw.extension_secs,
             claim_deadline_at: raw.claim_deadline_at,
+            late_by_host: raw.late_by_host != 0,
         })
     }
 }
@@ -715,6 +733,7 @@ fn row_to_raw_assignment(row: &Row<'_>) -> rusqlite::Result<RawAssignment> {
         updated_at: row.get(11)?,
         extension_secs: row.get(12)?,
         claim_deadline_at: row.get(13)?,
+        late_by_host: row.get(14)?,
     })
 }
 
@@ -726,8 +745,8 @@ impl AssignmentRepo {
             "INSERT INTO assignments
                 (id, event_id, track_code, participant_id, round, status,
                  offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                        claim_deadline_at, late_by_host)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 &assignment.id,
                 &assignment.event_id,
@@ -742,7 +761,8 @@ impl AssignmentRepo {
                 assignment.created_at,
                 assignment.updated_at,
                 assignment.extension_secs,
-                assignment.claim_deadline_at
+                assignment.claim_deadline_at,
+                assignment.late_by_host as i64
             ],
         )?;
         Ok(())
@@ -753,7 +773,7 @@ impl AssignmentRepo {
             .query_row(
                 "SELECT id, event_id, track_code, participant_id, round, status,
                         offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at
+                        claim_deadline_at, late_by_host
                  FROM assignments WHERE id = ?1",
                 params![id],
                 row_to_raw_assignment,
@@ -769,7 +789,7 @@ impl AssignmentRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, participant_id, round, status,
                     offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at
+                        claim_deadline_at, late_by_host
              FROM assignments WHERE event_id = ?1 ORDER BY round, track_code",
         )?;
         let rows = statement
@@ -900,12 +920,14 @@ impl AssignmentRepo {
         id: &str,
         submitted_at: i64,
         updated_at: i64,
+        late_by_host: bool,
     ) -> Result<bool, DbError> {
         let changed = conn.execute(
             "UPDATE assignments
-             SET status = 'submitted', submitted_at = ?1, updated_at = ?2
+             SET status = 'submitted', submitted_at = ?1, updated_at = ?2,
+                 late_by_host = MAX(late_by_host, ?4)
              WHERE id = ?3 AND status IN ('claimed', 'overdue', 'submitted')",
-            params![submitted_at, updated_at, id],
+            params![submitted_at, updated_at, id, i64::from(late_by_host)],
         )?;
         Ok(changed > 0)
     }
@@ -919,7 +941,7 @@ impl AssignmentRepo {
             .query_row(
                 "SELECT id, event_id, track_code, participant_id, round, status,
                         offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at
+                        claim_deadline_at, late_by_host
                  FROM assignments
                  WHERE event_id = ?1 AND participant_id = ?2
                  ORDER BY round DESC, created_at DESC LIMIT 1",
@@ -937,7 +959,7 @@ impl AssignmentRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, participant_id, round, status,
                     offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at
+                        claim_deadline_at, late_by_host
              FROM assignments
              WHERE event_id = ?1 AND status IN ('offered', 'claimed', 'overdue')
              ORDER BY round, track_code",
@@ -1207,6 +1229,8 @@ pub struct FileRecord {
     pub audio_verified: bool,
     pub scrub_summary_json: String,
     pub created_at: i64,
+    /// Who added this version: "participant" or "host" (MSW-201).
+    pub source: String,
 }
 
 struct RawFile {
@@ -1224,6 +1248,7 @@ struct RawFile {
     audio_verified: i64,
     scrub_summary_json: String,
     created_at: i64,
+    source: String,
 }
 
 impl TryFrom<RawFile> for FileRecord {
@@ -1245,6 +1270,7 @@ impl TryFrom<RawFile> for FileRecord {
             audio_verified: raw.audio_verified != 0,
             scrub_summary_json: raw.scrub_summary_json,
             created_at: raw.created_at,
+            source: raw.source,
         })
     }
 }
@@ -1265,6 +1291,7 @@ fn row_to_raw_file(row: &Row<'_>) -> rusqlite::Result<RawFile> {
         audio_verified: row.get(11)?,
         scrub_summary_json: row.get(12)?,
         created_at: row.get(13)?,
+        source: row.get(14)?,
     })
 }
 
@@ -1306,8 +1333,8 @@ impl FileRepo {
             "INSERT INTO files
                 (id, event_id, track_code, version, holder_id, sha256, size,
                  extension, storage_path, original_sha256, original_storage_path,
-                 audio_verified, scrub_summary_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                 audio_verified, scrub_summary_json, created_at, source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 &file.id,
                 &file.event_id,
@@ -1322,7 +1349,8 @@ impl FileRepo {
                 &file.original_storage_path,
                 file.audio_verified as i64,
                 &file.scrub_summary_json,
-                file.created_at
+                file.created_at,
+                &file.source
             ],
         )?;
         Ok(())
@@ -1332,7 +1360,7 @@ impl FileRepo {
         conn.query_row(
             "SELECT id, event_id, track_code, version, holder_id, sha256, size,
                     extension, storage_path, original_sha256, original_storage_path,
-                    audio_verified, scrub_summary_json, created_at
+                    audio_verified, scrub_summary_json, created_at, source
              FROM files WHERE id = ?1",
             params![id],
             row_to_raw_file,
@@ -1340,6 +1368,18 @@ impl FileRepo {
         .optional()?
         .map(FileRecord::try_from)
         .transpose()
+    }
+
+    /// True when the event has any stored file (MSW-202).
+    pub fn any_for_event(conn: &Connection, event_id: &str) -> Result<bool, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT 1 FROM files WHERE event_id = ?1 LIMIT 1",
+                params![event_id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
     }
 
     pub fn list_for_track(
@@ -1350,7 +1390,7 @@ impl FileRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, version, holder_id, sha256, size,
                     extension, storage_path, original_sha256, original_storage_path,
-                    audio_verified, scrub_summary_json, created_at
+                    audio_verified, scrub_summary_json, created_at, source
              FROM files WHERE event_id = ?1 AND track_code = ?2 ORDER BY version",
         )?;
         let rows = statement
@@ -1369,7 +1409,7 @@ impl FileRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, version, holder_id, sha256, size,
                     extension, storage_path, original_sha256, original_storage_path,
-                    audio_verified, scrub_summary_json, created_at
+                    audio_verified, scrub_summary_json, created_at, source
              FROM files WHERE event_id = ?1 AND holder_id = ?2
              ORDER BY track_code, version",
         )?;
@@ -1607,6 +1647,9 @@ impl AuditRepo {
         subject: Option<&str>,
         detail_json: &str,
     ) -> Result<String, DbError> {
+        // MSW-218: every entry records what and why. The text is part of the
+        // hash, so the host log and the CSV export can always show it.
+        let (subject, detail_json) = crate::audit_text::text(action, subject, detail_json);
         let previous = Self::last_hash(conn, event_id)?;
         let payload = serde_json::json!([
             previous.as_deref().unwrap_or(""),
@@ -1614,7 +1657,7 @@ impl AuditRepo {
             at,
             actor,
             action,
-            subject.unwrap_or(""),
+            subject.as_deref().unwrap_or(""),
             detail_json
         ])
         .to_string();
@@ -1856,12 +1899,14 @@ impl DeliveryRepo {
         Self::due(conn, i64::MAX, limit)
     }
 
-    /// The pending rows whose backoff has ended at `now`.
+    /// The pending rows whose backoff has ended at `now`. Rows enqueued in
+    /// the same second keep their insertion order, so a message ladder stays
+    /// in order.
     pub fn due(conn: &Connection, now: i64, limit: usize) -> Result<Vec<DeliveryRecord>, DbError> {
         let mut statement = conn.prepare(&format!(
             "SELECT {DELIVERY_COLUMNS}
              FROM deliveries WHERE status = 'pending' AND next_attempt_at <= ?1
-             ORDER BY updated_at, id LIMIT ?2"
+             ORDER BY updated_at, rowid LIMIT ?2"
         ))?;
         let rows = statement
             .query_map(params![now, limit as i64], row_to_delivery)?
@@ -1943,6 +1988,31 @@ impl DeliveryRepo {
         )?;
         let mut ids = statement
             .query_map(params![event_id, recipient_id, now, reason], |row| {
+                row.get::<_, String>(0)
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        ids.sort();
+        Ok(ids)
+    }
+
+    /// Cancel every unsent row of one kind for one recipient in one event.
+    /// Returns the ids of the cancelled rows.
+    pub fn cancel_pending_of_kind(
+        conn: &Connection,
+        event_id: &str,
+        recipient_id: &str,
+        kind: &str,
+        now: i64,
+        reason: &str,
+    ) -> Result<Vec<String>, DbError> {
+        let mut statement = conn.prepare(
+            "UPDATE deliveries
+             SET status = 'cancelled', updated_at = ?4, last_error = ?5
+             WHERE event_id = ?1 AND recipient_id = ?2 AND kind = ?3 AND status = 'pending'
+             RETURNING id",
+        )?;
+        let mut ids = statement
+            .query_map(params![event_id, recipient_id, kind, now, reason], |row| {
                 row.get::<_, String>(0)
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -2893,6 +2963,22 @@ impl RoundRepo {
                AND deadline_at IS NOT NULL",
             params![event_id, after_round as i64, delta],
         )?)
+    }
+
+    /// Move one planned round to a new deadline (MSW-202). A round that is
+    /// open or closed keeps its deadline.
+    pub fn set_planned_deadline(
+        conn: &Connection,
+        event_id: &str,
+        round_no: u32,
+        deadline_at: i64,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE event_rounds
+             SET deadline_at = ?3, original_deadline_at = ?3
+             WHERE event_id = ?1 AND round_no = ?2 AND status = 'planned'",
+            params![event_id, round_no as i64, deadline_at],
+        )? > 0)
     }
 }
 

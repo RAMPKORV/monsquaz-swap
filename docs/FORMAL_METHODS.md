@@ -70,8 +70,8 @@ This file describes the current tools, the planned routes, and the gates.
   the only unsafe block. Miri is the dependency and future-unsafe backstop. It
   does not run SQLite FFI, child processes, or the full schedule generator.
   `scripts/miri.sh` owns the bounded scope.
-- **cargo-fuzz 0.13.2** fuzzes the module-header parser, the zip intake, and
-  the custom-ID codec with in-memory bytes. The targets read no file and open
+- **cargo-fuzz 0.13.2** fuzzes the module-header parser, the audio tag scrub,
+  the zip intake, and the custom-ID codec with in-memory bytes. The targets read no file and open
   no socket. `scripts/fuzz.sh` builds on every matching pull request and runs
   for 120 seconds per target nightly.
 - **Loom 0.7** checks every interleaving of the inbound queue registry. The
@@ -142,6 +142,7 @@ describes.
 | Target | Model or tool | Issue | Status |
 |---|---|---|---|
 | Claim, offer, custody, expiry | `specs/tla/SwapClaim.tla` | — | implemented |
+| Extended deadline still finishes the event | `specs/tla/SwapClaimFinish.tla` | MSW-212, MSW-213, MSW-243 | implemented |
 | Fill-in chain and leave/restore | `specs/tla/SwapFillIn.tla` | MSW-131 | implemented |
 | Assignment lifecycle | `crates/swap-core/tests/assignment_machine.rs` | — | implemented |
 | Parser and custom-ID codec | `custom_id.rs` and `scrub.rs` property tests; Kani bounds; fuzz targets | MSW-135 | implemented |
@@ -298,8 +299,8 @@ request; a skipped job counts as success. The nightly run is unconditional.
 | Check | Scope | Bound | Time |
 |---|---|---|---|
 | Miri `--all` | `swap-core` ledger, state, reveal, async queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and policy | fixed cases and the ledger, reveal, async, and scrub proptests; 4 proptest cases | about 3 min 30 s warm (93 tests) |
-| Kani | six harnesses in `swap-core`, `swap-files`, and `swap-discord` | 9-byte input against an 8-byte segment bound, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice | about 5 min |
-| cargo-fuzz | module header, zip intake, custom ID | 60 s per target locally, 120 s nightly | 3 min 4 s for 60 s per target |
+| Kani | eight harnesses in `swap-core`, `swap-files`, and `swap-discord` | 9-byte input against an 8-byte segment bound, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice, one 4-byte MPEG or syncsafe header | about 5 min |
+| cargo-fuzz | module header, audio tags, zip intake, custom ID | 60 s per target locally, 120 s nightly | 3 min 4 s for 60 s per target |
 | Loom | `QueueRegistry` registration, stop, and drain | 2 threads | about 1 min cold, under 1 s warm |
 
 The trust boundaries are:
@@ -316,9 +317,10 @@ The trust boundaries are:
 
 Each check has a known-bad input that fails and is not committed. The rule is
 D-075: a proof stays only when a deliberately broken variant fails.
-`scripts/kani.sh --mutations` records the six Kani variants: segment length,
-`detect_kind` bounds, checked-add overflow, the zero range bound, group-size
-overflow, and the cadence floor. The Loom, Miri, and fuzz known-bad runs are
+`scripts/kani.sh --mutations` records the eight Kani variants: segment length,
+`detect_kind` bounds, checked-add overflow, the zero range bound, the MPEG
+free-format guard, the syncsafe high-bit guard, group-size overflow, and the
+cadence floor. The Loom, Miri, and fuzz known-bad runs are
 recorded in the MSW-135 evidence.
 
 The Miri scope deliberately leaves out:

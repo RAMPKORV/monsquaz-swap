@@ -203,7 +203,7 @@ pub enum SettingsError {
     FinalRoundWindow,
     #[error("the seed minimum must be at least 2")]
     SeedMinimum,
-    #[error("the maximum file size must be between 1 byte and 20 MiB")]
+    #[error("the maximum file size must be between 1 byte and 20 MB")]
     FileSize,
     #[error("the allowlist must contain at least one extension")]
     EmptyAllowlist,

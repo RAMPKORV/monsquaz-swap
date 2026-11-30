@@ -2,7 +2,9 @@ import { useMemo, useState } from "react";
 import type { AuditEntry } from "../types";
 import {
   Button,
+  Dialog,
   EmptyState,
+  NoEventState,
   PageHeader,
   Skeleton,
 } from "../components";
@@ -23,6 +25,7 @@ export function AuditLogView({
 }) {
   const [query, setQuery] = useState("");
   const [action, setAction] = useState("all");
+  const [openEntry, setOpenEntry] = useState<AuditEntry | null>(null);
 
   const ordered = useMemo(
     () =>
@@ -51,38 +54,54 @@ export function AuditLogView({
     });
   }, [action, ordered, query]);
 
+  const exportDisabled = entries.length === 0;
+  const exportReason = hasEvent
+    ? "No entries are recorded yet."
+    : "There is no event yet. Nothing is recorded.";
+
   return (
     <div className="view">
       <PageHeader
         title="Audit log"
-        description={`Host actions and transitions. Only you can see this log. The CSV export contains participant names and track codes. Times are ${timezone}. Entries cannot be edited or deleted.`}
+        description={
+          hasEvent
+            ? `Host actions and transitions. Only you can see this log. The CSV export contains participant names and track codes. Event timezone: ${timezone}. Entries cannot be edited or deleted.`
+            : "The audit log starts when you create an event."
+        }
         actions={
           <Button
             variant="secondary"
             icon="download"
             onClick={onExport}
-            disabled={entries.length === 0}
+            disabled={exportDisabled}
+            describedBy={exportDisabled ? "audit-export-help" : undefined}
           >
             Export CSV
           </Button>
         }
       />
 
+      {exportDisabled ? (
+        <p className="field-help" id="audit-export-help">
+          {exportReason}
+        </p>
+      ) : null}
+
       {entries.length === 0 ? (
-        <EmptyState
-          icon="audit"
-          title={hasEvent ? "No audit entries yet" : "No event yet"}
-          detail={
-            hasEvent
-              ? "Host actions and event transitions appear here. Nothing is hidden from the host."
-              : "Create an event to start the audit log. Every host action is written here and cannot be edited or deleted."
-          }
-          action={
-            <Button variant="secondary" onClick={onNavigate}>
-              {hasEvent ? "Open mission control" : "Open event setup"}
-            </Button>
-          }
-        />
+        hasEvent ? (
+          <EmptyState
+            icon="audit"
+            title="No audit entries yet"
+            detail="Host actions and event transitions appear here. Nothing is hidden from the host."
+            action={
+              <Button variant="primary" onClick={onNavigate}>
+                Open mission control
+              </Button>
+            }
+          />
+        ) : (
+          <NoEventState onOpenSetup={onNavigate} />
+        )
       ) : (
         <>
           <section className="filter-bar" aria-label="Audit filters">
@@ -129,7 +148,7 @@ export function AuditLogView({
               detail="Clear the search or choose another action. The full log is still here."
               action={
                 <Button
-                  variant="secondary"
+                  variant="primary"
                   onClick={() => {
                     setQuery("");
                     setAction("all");
@@ -171,7 +190,18 @@ export function AuditLogView({
                 </thead>
                 <tbody>
                   {filtered.map((entry) => (
-                    <tr key={entry.id}>
+                    <tr
+                      key={entry.id}
+                      className="audit-row"
+                      tabIndex={0}
+                      onClick={() => setOpenEntry(entry)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setOpenEntry(entry);
+                        }
+                      }}
+                    >
                       <td className="cell-time">
                         <span className="cell-label">Time</span>
                         <time>{entry.at}</time>
@@ -194,13 +224,29 @@ export function AuditLogView({
                         <span className="cell-label">Action</span>
                         <code className="action-code">{entry.action}</code>
                       </td>
-                      <td>
-                        <span className="cell-label">Subject</span>
-                        <span className="cell-subject">{entry.subject}</span>
+                      <td
+                        className={entry.subject ? undefined : "cell-empty"}
+                      >
+                        {entry.subject ? (
+                          <>
+                            <span className="cell-label">Subject</span>
+                            <span className="cell-subject">{entry.subject}</span>
+                          </>
+                        ) : null}
                       </td>
-                      <td className="col-reason cell-reason" title={entry.reason}>
-                        <span className="cell-label">Reason</span>
-                        {entry.reason}
+                      <td
+                        className={
+                          entry.reason
+                            ? "col-reason cell-reason"
+                            : "col-reason cell-reason cell-empty"
+                        }
+                      >
+                        {entry.reason ? (
+                          <>
+                            <span className="cell-label">Reason</span>
+                            {entry.reason}
+                          </>
+                        ) : null}
                       </td>
                       <td className="col-code">
                         <span className="cell-label">Code</span>
@@ -212,8 +258,92 @@ export function AuditLogView({
               </table>
             </div>
           )}
+          {filtered.length > 16 ? (
+            <p className="table-scroll-cue" aria-hidden="true">
+              Scroll the table for more entries.
+            </p>
+          ) : null}
         </>
       )}
+
+      {openEntry ? (
+        <Dialog
+          title={`${openEntry.action} · ${openEntry.code}`}
+          onClose={() => setOpenEntry(null)}
+          footer={
+            <Button variant="secondary" onClick={() => setOpenEntry(null)}>
+              Close
+            </Button>
+          }
+        >
+          <p className="audit-detail__reason">{openEntry.reason}</p>
+          <dl className="audit-detail">
+            <div>
+              <dt>Actor</dt>
+              <dd>{openEntry.actor}</dd>
+            </div>
+            <div>
+              <dt>Subject</dt>
+              <dd>{openEntry.subject}</dd>
+            </div>
+            <div>
+              <dt>Time</dt>
+              <dd>{openEntry.at}</dd>
+            </div>
+            <div>
+              <dt>Code</dt>
+              <dd>{openEntry.code}</dd>
+            </div>
+          </dl>
+          {openEntry.changes.length > 0 ? (
+            <div className="audit-detail__changes">
+              <h3>Before and after</h3>
+              <div className="table-card">
+                <table className="audit-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Value</th>
+                      <th scope="col">Before</th>
+                      <th scope="col">After</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {openEntry.changes.map((change) => (
+                      <tr key={change.label}>
+                        <td>
+                          <span className="cell-label">Value</span>
+                          {change.label}
+                        </td>
+                        <td>
+                          <span className="cell-label">Before</span>
+                          {change.before}
+                        </td>
+                        <td>
+                          <span className="cell-label">After</span>
+                          {change.after}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+          {openEntry.details.length > 0 ? (
+            <div className="audit-detail__changes">
+              <h3>Recorded values</h3>
+              <dl className="audit-detail">
+                {openEntry.details.map((detail) => (
+                  <div key={detail.label}>
+                    <dt>{detail.label}</dt>
+                    <dd>{detail.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
+        </Dialog>
+      ) : null}
     </div>
   );
 }

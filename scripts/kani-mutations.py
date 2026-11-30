@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Known-bad variants for the six Kani harnesses (D-075, MSW-135).
+"""Known-bad variants for the eight Kani harnesses (D-075, MSW-135, MSW-182).
 
 Each case works in a generated scratch copy of the source tree at
 `target/kani-mutations/scratch`, breaks one guard there, runs the matching
@@ -123,6 +123,27 @@ MUTATIONS = [
         package="swap-files",
         harness="zero_clears_only_an_in_bounds_range",
         expected="only an out-of-bounds range fails",
+    ),
+    Mutation(
+        name="mpeg-free-format",
+        path="crates/swap-files/src/audio.rs",
+        old="if version == 1 || layer == 0 || bitrate_index == 0 || bitrate_index == 15",
+        new="if version == 1 || layer == 0 || bitrate_index == 15",
+        package="swap-files",
+        harness="an_mpeg_frame_always_moves_the_walk_forward",
+        expected="a frame is longer than its header",
+    ),
+    Mutation(
+        name="syncsafe-high-bit",
+        path="crates/swap-files/src/audio.rs",
+        old="""    if bytes.iter().any(|byte| byte & 0x80 != 0) {
+        return Err(ScrubError::Malformed);
+    }
+""",
+        new="",
+        package="swap-files",
+        harness="a_syncsafe_size_is_total_and_bounded",
+        expected="the value fits in 28 bits",
     ),
     Mutation(
         name="group-sizes-overflow",

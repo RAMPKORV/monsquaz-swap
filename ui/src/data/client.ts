@@ -1,5 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { HOST_COMMENT_AUTHOR } from "../types";
 import { nowSecs } from "../format";
+import { peopleCsv } from "../peopleStatus";
 import {
   isPermissionGranted,
   requestPermission,
@@ -16,16 +18,21 @@ import type {
   BotSetupInput,
   BotStatus,
   ChannelOption,
+  MemberOption,
+  TestDmResult,
   EventDraft,
   EventSummary,
   FillInReview,
   GuildOption,
+  HandoverSheet,
   HostProblem,
   HostSettings,
   LateSeed,
   MissionControl,
   PackInfo,
+  ParticipantTurn,
   PeopleData,
+  PersonRow,
   CommitmentCheck,
   PlanData,
   PlanEditCandidate,
@@ -42,13 +49,18 @@ import type {
 import {
   demoAuditLog,
   demoBackupStatus,
+  demoBotChannels,
   demoBotPreview,
+  demoBotPreviewFor,
   demoChannels,
+  demoMembers,
   demoGuilds,
+  demoHandover,
   demoMissionControl,
   demoPeople,
   demoPlan,
   demoRevealPackage,
+  demoSaveSetup,
   demoSettings,
   demoSetup,
   type BackupScenario,
@@ -135,6 +147,11 @@ export function initialScenario(): Scenario {
     "join-phase",
     "join-late",
     "join-open",
+    "join-empty",
+    "join-seeded",
+    "join-closed",
+    "join-offline",
+    "fill-in-assigned",
     "seed-setup",
     "infeasible",
     "flexible",
@@ -147,6 +164,7 @@ export function initialScenario(): Scenario {
     "quiet",
     "published",
     "leave",
+    "untitled",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";
 }
@@ -218,7 +236,11 @@ export async function loadSettings(scenario: Scenario): Promise<HostSettings> {
   }
   if (isDemoMode()) {
     await pause(160);
-    return demoSettings(scenario);
+    const settings = await demoSettings(scenario);
+    // `bot=0` shows the screens a host sees before the bot token exists.
+    return new URLSearchParams(window.location.search).get("bot") === "0"
+      ? { ...settings, botConfigured: false }
+      : settings;
   }
   const settings = await invoke<HostSettings>("host_settings");
   try {
@@ -248,11 +270,11 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
       !/^[A-Za-z0-9._-]+$/.test(value)
     ) {
       throw new HostError(
-        "The token does not have the expected shape.",
+        "The key does not have the expected shape.",
         "MSW-BOT-001",
       );
     }
-    return demoBotPreview;
+    return demoBotPreviewFor(initialScenario());
   }
   return invoke<BotPreview>("host_bot_validate", { token });
 }
@@ -260,6 +282,13 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
 export async function loadBotGuilds(token: string): Promise<GuildOption[]> {
   if (isDemoMode()) {
     await pause(240);
+    const state = new URLSearchParams(window.location.search).get("botError");
+    if (state === "wait") {
+      return [];
+    }
+    if (state === "joined") {
+      return demoGuilds.slice(0, 1);
+    }
     return demoGuilds;
   }
   return invoke<GuildOption[]>("host_bot_guilds", { token });
@@ -271,7 +300,7 @@ export async function loadBotChannels(
 ): Promise<ChannelOption[]> {
   if (isDemoMode()) {
     await pause(240);
-    return demoChannels;
+    return demoBotChannels();
   }
   return invoke<ChannelOption[]>("host_bot_channels", { token, guildId });
 }
@@ -313,12 +342,30 @@ export async function saveBotSetup(
   return invoke<HostSettings>("host_bot_save", { input });
 }
 
-export async function sendBotTestDm(userId: string): Promise<string> {
+/** Read the saved bot again with the stored token. */
+export async function previewSavedBot(): Promise<BotPreview> {
+  if (isDemoMode()) {
+    await pause(200);
+    return demoBotPreview;
+  }
+  return invoke<BotPreview>("host_bot_preview");
+}
+
+export async function loadBotMembers(): Promise<MemberOption[]> {
+  if (isDemoMode()) {
+    await pause(240);
+    return demoMembers;
+  }
+  return invoke<MemberOption[]>("host_bot_members");
+}
+
+/** Without a user, the test goes to the bot application owner. */
+export async function sendBotTestDm(userId?: string): Promise<TestDmResult> {
   if (isDemoMode()) {
     await pause(260);
-    return "Preview: the test message is not sent in this build.";
+    return { messageId: "", recipient: "" };
   }
-  return invoke<string>("host_bot_test_dm", { userId });
+  return invoke<TestDmResult>("host_bot_test_dm", { userId: userId ?? null });
 }
 
 export async function clearBotSetup(): Promise<HostSettings> {
@@ -366,13 +413,25 @@ export async function sendTestNotification(): Promise<string> {
     granted = (await requestPermission()) === "granted";
   }
   if (!granted) {
-    return "Notifications are blocked. Allow them in the operating system settings.";
+    throw new Error(
+      "Notifications are blocked. Allow them in the operating system settings.",
+    );
   }
   sendNotification({
     title: "Monsquaz Swap",
     body: "Native notices are ready. Deadline decisions will appear here.",
   });
   return "Test notification sent.";
+}
+
+/** Download a CSV through the browser. The file never leaves this computer. */
+function downloadCsv(filename: string, text: string): void {
+  const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 export function exportAuditCsv(entries: AuditEntry[]): void {
@@ -389,14 +448,12 @@ export function exportAuditCsv(entries: AuditEntry[]): void {
       .map((value) => `"${value.replace(/"/g, '""')}"`)
       .join(","),
   );
-  const blob = new Blob([[header.join(","), ...rows].join("\n")], {
-    type: "text/csv;charset=utf-8",
-  });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = "monsquaz-audit-log.csv";
-  link.click();
-  URL.revokeObjectURL(link.href);
+  downloadCsv("monsquaz-audit-log.csv", [header.join(","), ...rows].join("\n"));
+}
+
+/** The roster snapshot uses the status that the view shows (MSW-220). */
+export function exportPeopleCsv(rows: PersonRow[], timezone?: string): void {
+  downloadCsv("monsquaz-participants.csv", peopleCsv(rows, timezone));
 }
 
 export async function loadSetup(scenario: Scenario): Promise<SetupData> {
@@ -442,6 +499,33 @@ export async function dispatchAsyncWave(): Promise<{ offers: number }> {  if (is
   return invoke<{ offers: number }>("host_async_dispatch");
 }
 
+/** MSW-201: the host adds a file for a participant who cannot send it. */
+export async function addFileForParticipant(
+  eventId: string,
+  participantId: string,
+  path: string,
+): Promise<ParticipantTurn> {
+  if (isDemoMode()) {
+    await pause(260);
+    return {
+      participantId,
+      displayName: "Noor",
+      trackCode: "SCZ7MH",
+      round: 3,
+      state: "submitted",
+      dueAt: nowSecs() + 86_400,
+      submittedAt: nowSecs(),
+      version: 3,
+      lateAddedByHost: false,
+    };
+  }
+  return invoke<ParticipantTurn>("host_submit_for_participant", {
+    eventId,
+    participantId,
+    path,
+  });
+}
+
 export async function setParticipantPaused(
   userId: string,
   paused: boolean,
@@ -451,6 +535,18 @@ export async function setParticipantPaused(
     return demoPeople("default");
   }
   return invoke<PeopleData>("host_set_participant_paused", { userId, paused });
+}
+
+/** The host raises one claim cap after a strict plan is refused (MSW-237). */
+export async function setClaimCap(
+  userId: string,
+  claimCap: number,
+): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoPeople("default");
+  }
+  return invoke<PeopleData>("host_set_claim_cap", { userId, claimCap });
 }
 
 /** D-051: the host marks a participant as left. The UI confirms twice. */
@@ -501,6 +597,25 @@ let demoPlanState: PlanData | null = null;
 
 export function resetDemoPlan(): void {
   demoPlanState = null;
+}
+
+export async function loadHandover(): Promise<HandoverSheet> {
+  if (isDemoMode()) {
+    return demoHandover(initialScenario());
+  }
+  return invoke<HandoverSheet>("host_handover_sheet");
+}
+
+/** Write the sheet through the path that the save dialog returned. */
+export async function exportHandover(
+  path: string,
+  format: "csv" | "html",
+): Promise<void> {
+  if (isDemoMode()) {
+    await pause(200);
+    return;
+  }
+  await invoke<void>("host_export_handover", { path, format });
 }
 
 export async function loadPlan(scenario: Scenario): Promise<PlanData> {
@@ -779,6 +894,15 @@ export async function extendAfterOutage(decisionId: string): Promise<number> {
   return invoke<number>("host_extend_after_outage", { decisionId });
 }
 
+/** Post the re-join note after an outage (D-054). */
+export async function sendOutageNote(decisionId: string): Promise<boolean> {
+  if (isDemoMode()) {
+    await pause(300);
+    return true;
+  }
+  return invoke<boolean>("host_send_outage_note", { decisionId });
+}
+
 /** Decide one expired offer (MSW-084, MSW-085). */
 export async function decideExpiry(
   decisionId: string,
@@ -809,7 +933,10 @@ export async function loadRevealPackage(
   if (isDemoMode()) {
     await pause(220);
     if (scenario !== "default" || !demoRevealState) {
-      demoRevealState = await demoRevealPackage(scenario);
+      // A published reveal stays published across a reload in the preview.
+      if (!demoRevealState?.published) {
+        demoRevealState = await demoRevealPackage(scenario);
+      }
     }
     if (
       new URLSearchParams(window.location.search).get("published") === "1" &&
@@ -821,7 +948,17 @@ export async function loadRevealPackage(
     if (!demoRevealState) {
       throw new Error("The demo reveal fixture is missing.");
     }
-    return structuredClone(demoRevealState);
+    const result = structuredClone(demoRevealState);
+    // A review state for the untitled warning: the engine fixture names every
+    // track, so blank the first four in the demo only.
+    if (
+      new URLSearchParams(window.location.search).get("titles") === "missing"
+    ) {
+      result.album = result.album.map((track, index) =>
+        index < 4 ? { ...track, title: null } : track,
+      );
+    }
+    return result;
   }
   return invoke<RevealPackage>("host_reveal_package");
 }
@@ -868,9 +1005,19 @@ export async function addTrackComment(
       if (!track) {
         return;
       }
+      const known =
+        track.seedOwnerId === participantId
+          ? track.seedOwnerName
+          : (track.credits.find(
+              (credit) => credit.participantId === participantId,
+            )?.displayName ??
+            track.comments.find(
+              (comment) => comment.participantId === participantId,
+            )?.authorName);
       const authorName =
-        track.credits.find((credit) => credit.displayName !== "No edit")
-          ?.displayName ?? track.seedOwnerName;
+        participantId === HOST_COMMENT_AUTHOR
+          ? "Host"
+          : known ?? track.seedOwnerName;
       track.comments.push({
         id: `comment-${trackCode}-${track.comments.length + 1}`,
         participantId,
@@ -958,6 +1105,7 @@ export async function loadFillInReview(
             reason: "the person has seen the track",
           },
         ],
+        passable: true,
       };
     }
     return {
@@ -997,6 +1145,7 @@ export async function loadFillInReview(
           reason: "the person did not submit their own turn in this round",
         },
       ],
+      passable: true,
     };
   }
   return invoke<FillInReview>("host_fill_in_review", {
@@ -1073,9 +1222,12 @@ export async function revealEvent(): Promise<RevealData> {
   if (isDemoMode()) {
     await pause(420);
     if (new URLSearchParams(window.location.search).get("blocked") === "1") {
+      // The same package owns the round and the track. Never invent a turn
+      // that the album and the sidebar do not show.
+      const current = await demoRevealPackage("default");
       return {
         published: false,
-        blocked: ["Track S7F3A · round 3"],
+        blocked: current?.publishBlockers ?? [],
         tracks: [],
       };
     }
@@ -1091,12 +1243,16 @@ export async function revealEvent(): Promise<RevealData> {
   return invoke<RevealData>("host_reveal");
 }
 
-export async function startEvent(): Promise<PlanData> {
+export async function startEvent(
+  acceptEmptyCells = false,
+): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(360);
     return demoPlan("default");
   }
-  return invoke<PlanData>("host_start_event");
+  return invoke<PlanData>("host_start_event", {
+    acceptGaps: acceptEmptyCells,
+  });
 }
 
 export async function createEvent(draft: EventDraft): Promise<EventSummary> {
@@ -1135,6 +1291,15 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
     };
   }
   return invoke<EventSummary>("host_create_event", { draft });
+}
+
+/// Save the settings of the current event (MSW-202). Never creates an event.
+export async function saveEventSettings(draft: EventDraft): Promise<SetupData> {
+  if (isDemoMode()) {
+    await pause(360);
+    return demoSaveSetup(draft);
+  }
+  return invoke<SetupData>("host_update_event", { draft });
 }
 
 export async function uploadPack(path: string): Promise<PackInfo> {
@@ -1300,7 +1465,7 @@ export async function loadBackupStatus(): Promise<BackupStatus> {
     }
     if (state === "status-error") {
       throw new HostError(
-        "The app could not read the backup and bot lock status. The app did not change your event data. Choose Retry.",
+        "The app could not read the backups or check where the bot runs. The app did not change your event data. Choose Retry.",
         "MSW-UI-001",
         "The app did not answer.",
       );
@@ -1420,13 +1585,23 @@ export async function chooseRestoreFolder(): Promise<RestoreSource> {
 
 export async function previewRestore(id: string): Promise<RestorePreview> {
   if (isDemoMode()) {
-    await pause(260);
+    // The design gate captures the final state, not the spinner.
+    await pause(
+      new URLSearchParams(window.location.search).has("static") ? 0 : 260,
+    );
     const state = new URLSearchParams(window.location.search).get("restore");
-    if (state === "error") {
+    if (state === "damaged") {
       throw new HostError(
         "The app cannot use this backup. One file is damaged. The app did not change your event data. Choose another backup, then choose Check backup.",
         "MSW-BACKUP-002",
         "The backup has a file or record that the app cannot read.",
+      );
+    }
+    if (state === "error") {
+      throw new HostError(
+        "The app could not check this backup. The local service did not answer. The app did not change your event data. Choose Check backup.",
+        "MSW-UI-001",
+        "The local service did not answer.",
       );
     }
     const backup = demoBackupStatus().backups.find(
@@ -1463,7 +1638,9 @@ export async function restoreBackup(
   confirmation: string,
 ): Promise<RestoreDone> {
   if (isDemoMode()) {
-    await pause(400);
+    await pause(
+      new URLSearchParams(window.location.search).has("static") ? 0 : 400,
+    );
     if (confirmation.trim() !== "RESTORE") {
       throw new HostError(
         "Type RESTORE in capital letters to continue.",
@@ -1478,7 +1655,7 @@ export async function restoreBackup(
     }
     if (state === "failed") {
       throw new HostError(
-        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.",
+        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Check backup.",
         "MSW-BACKUP-003",
         "No space left on the drive.",
       );

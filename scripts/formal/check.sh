@@ -292,6 +292,38 @@ run_claim_mutation "claim leaves a seen pair offered" "NoRepeat" \
   '[phase[t] EXCEPT ![p] = "claimed"]' '[phase[t] EXCEPT ![p] = "offered"]'
 run_claim_mutation "expiry keeps a banned pair offered" "NoExpiredReoffer" \
   '[phase[t] EXCEPT ![p] = "idle"]' '[phase[t] EXCEPT ![p] = "offered"]'
+# MSW-201: the host fallback may not resolve a turn without a claim, and it
+# must release the track.
+run_claim_mutation "host add skips the claim" "ActiveWasSeen" \
+  '/\ phase[t][p] \in {"claimed", "overdue"}' '/\ phase[t][p] \in {"idle", "claimed", "overdue"}'
+run_claim_mutation "host add keeps the holder" "HolderHasTurn" \
+  '/\ holder'"'"' = [h \in Tracks |-> IF h = t THEN NoOne ELSE holder[h]]' '/\ holder'"'"' = holder'
+
+echo "TLA+ claim finishability PR model"
+run_tlc specs/tla/SwapClaimFinishPR.cfg specs/tla/SwapClaimFinishPR.tla
+run_named_property_mutation "an extension suppresses the next decision" "TurnSettles" \
+  specs/tla/SwapClaimFinish.tla \
+  specs/tla/SwapClaimFinishMutation.cfg \
+  specs/tla/SwapClaimFinishPR.tla \
+  '    /\ now >= deadline[t][p]
+    /\ <<t, p>> \notin decisions' \
+  '    /\ now >= deadline[t][p]
+    /\ <<t, p>> \notin decisions
+    \* MUTATION HOOK: an extended turn gets no fresh decision.
+    /\ <<t, p>> \notin extended'
+echo "TLA+ pass opens the round PR model"
+run_tlc specs/tla/SwapClaimFinishPassPR.cfg specs/tla/SwapClaimFinishPassPR.tla
+run_named_property_mutation "a pass leaves the turn stranded" "PassOpensRound" \
+  specs/tla/SwapClaimFinish.tla \
+  specs/tla/SwapClaimFinishPassPR.cfg \
+  specs/tla/SwapClaimFinishPassPR.tla \
+  '    /\ phase[t][p] = "stranded"
+    /\ holder[t] = NoOne
+    /\ phase'"'"' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]' \
+  '    /\ phase[t][p] = "stranded"
+    /\ holder[t] = NoOne
+    \* MUTATION HOOK: the pass never resolves the stranded turn.
+    /\ phase'"'"' = phase'
 
 echo "TLA+ delivery PR model"
 run_tlc specs/tla/SwapDeliveryPR.cfg specs/tla/SwapDeliveryPR.tla
@@ -698,7 +730,7 @@ run_guidance_mutation "the extension DM does not say to send the file" "NoDeadEn
   'extended   |-> [task |-> "edit", actions |-> {"send_file"}' \
   'extended   |-> [task |-> "edit", actions |-> {}'
 run_guidance_mutation "the offer DM has no Claim or Skip button" "NoDeadEnd" \
-  'actions |-> {"claim", "skip", "leave"}' \
+  'actions |-> {"claim", "skip", "offer_help", "leave"}' \
   'actions |-> {"leave"}'
 run_guidance_mutation "the restore DM has no buttons" "NoDeadEnd" \
   'actions |-> {"restore_ok", "restore_no"}' \

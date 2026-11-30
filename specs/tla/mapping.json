@@ -20,11 +20,11 @@
       "name": "SwapClaim",
       "spec": "specs/tla/SwapClaim.tla",
       "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg", "specs/tla/SwapClaimInductive.tla"],
-      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "Tick"],
+      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "PassDue", "SubmitByHost", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry"]
+          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_for_participant", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry"]
         },
         {
           "path": "crates/swap-core/src/ledger.rs",
@@ -44,11 +44,39 @@
         },
         {
           "path": "crates/swap-db/src/repos.rs",
-          "functions": ["SeenRepo::record", "AssignmentRepo::claim", "AssignmentRepo::submit", "AssignmentRepo::update_status", "ExpiredPairRepo::record", "ExpiredPairRepo::get"]
+          "functions": ["SeenRepo::record", "AssignmentRepo::claim", "AssignmentRepo::submit", "AssignmentRepo::update_status", "AssignmentRepo::late_by_host", "ExpiredPairRepo::record", "ExpiredPairRepo::get"]
         },
         {
           "path": "crates/swap-db/src/migrations.rs",
           "functions": ["seen_pairs primary key", "assignments.status"]
+        }
+      ]
+    },
+    {
+      "name": "SwapClaimFinish",
+      "spec": "specs/tla/SwapClaimFinish.tla",
+      "configs": ["specs/tla/SwapClaimFinishPR.tla", "specs/tla/SwapClaimFinishPR.cfg", "specs/tla/SwapClaimFinishMutation.cfg", "specs/tla/SwapClaimFinishPassPR.tla", "specs/tla/SwapClaimFinishPassPR.cfg"],
+      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "DeadlinePassed", "HostExtend", "HostResolve", "PassUnchanged", "OpenRound", "Reveal", "Tick"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["tick_deadlines", "tick_event", "EventTick::due", "decide_deadline", "open_round", "unresolved_turns", "host_passed_slots", "reveal_with_channel"]
+        },
+        {
+          "path": "crates/swap-engine/src/fill_in_chain.rs",
+          "functions": ["pass_fill_in_unchanged"]
+        },
+        {
+          "path": "crates/swap-db/src/repos.rs",
+          "functions": ["AssignmentRepo::revert_overdue", "DeadlineRepo::reset_reminders", "HostDecisionRepo::open_for_assignment"]
+        },
+        {
+          "path": "src-tauri/src/host.rs",
+          "functions": ["publish_blockers", "round_rows", "event_phase"]
+        },
+        {
+          "path": "ui/src/views/mission/phase.ts",
+          "functions": ["missionPhaseLine", "quietLine", "closeControl"]
         }
       ]
     },
@@ -124,7 +152,7 @@
         },
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["generate_schedule", "generate_schedule_internal"]
+          "functions": ["generate_schedule", "generate_schedule_internal", "settings_update::update_event_settings (MSW-202 plan void and round length)"]
         },
         {
           "path": "crates/swap-engine/tests/classic_flow.rs",
@@ -132,11 +160,11 @@
         },
         {
           "path": "crates/swap-engine/src/plan_check.rs",
-          "functions": ["check_before_lock (Seal precondition, MSW-107)", "plan_input", "describe"]
+          "functions": ["check_before_lock (Seal precondition, MSW-107, MSW-217)", "plan_input", "describe", "find_holes (SealedPlanComplete, MSW-217)"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",
-          "functions": ["PlanRepo::latest", "PlanRepo::insert_assignment", "PlanRepo::list_assignments"]
+          "functions": ["PlanRepo::latest", "PlanRepo::insert_assignment", "PlanRepo::list_assignments", "RoundRepo::set_planned_deadline (MSW-202 round length)"]
         },
         {
           "path": "crates/swap-db/src/migrations.rs",

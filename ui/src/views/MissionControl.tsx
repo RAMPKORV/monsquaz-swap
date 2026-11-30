@@ -4,46 +4,63 @@ import type {
   Decision,
   EventSummary,
   FillInReview,
+  HandoverSheet,
+  HostProblem,
   MissionControl,
   PackInfo,
 } from "../types";
+import { describeHostError } from "../data/client";
 import {
   Button,
   Dialog,
   Eyebrow,
   Field,
+  ZonedDateTimeInput,
   PageHeader,
   Skeleton,
   StatusChip,
 } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
+import { HandoverSheetDialog } from "../HandoverSheet";
 import { Icon } from "../icons";
 import {
   formatInstant,
+  formatStamp,
   formatWeekdayDay,
   nowSecs,
-  parseZonedInput,
-  toZonedInput,
+  formatZonedField,
+  zonedEpoch,
 } from "../format";
 import { JoinInstructions } from "./JoinInstructions";
+import type { BotState } from "../botState";
 import { Queue, type QueueHandlers } from "./mission/Queue";
 import { RoundRows } from "./mission/RoundRows";
 import { buildQueue, type QueueItem } from "./mission/Queue";
 import {
+  allSeedsIn,
+  gapLine,
+  joinCard,
   missionPhaseLine,
   packMake,
   packNoun,
+  pairsLine,
   quietLine,
   roundName,
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
+import { messages } from "../i18n";
+import { pickFile } from "../pick";
 
 export function MissionControlView({
   data,
   timezone,
+  bot,
   botConfigured,
+  channelsReady,
   onAction,
   onDecision,
+  onSendRejoinNote,
+  onAddFile,
   onNavigate,
   onUploadPack,
   onOpenSeedRound,
@@ -55,12 +72,22 @@ export function MissionControlView({
   onAssignFillIn,
   onPassFillIn,
   onStartFillInList,
+  carriedFillIn,
+  onCarryTaken,
+  onLoadHandover,
+  onExportHandover,
 }: {
   data: MissionControl;
   timezone?: string;
+  /** The pill's one bot state: the card and the instructions read it too. */
+  bot: BotState;
   botConfigured: boolean;
+  channelsReady: boolean;
   onAction: (label: string) => void;
   onDecision: (decision: Decision, action: string) => void;
+  onSendRejoinNote: (item: QueueItem) => void;
+  /** MSW-201: add a file for the person on a missed card. */
+  onAddFile?: (participantId: string, path: string) => Promise<void>;
   onNavigate: (view: "audit" | "settings" | "setup") => void;
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
@@ -88,24 +115,33 @@ export function MissionControlView({
     roundNo: number,
     participantIds: string[],
   ) => Promise<void>;
+  /** MSW-219: a target carried from the leave dialog. */
+  carriedFillIn?: FillInTarget | null;
+  /** Called once the carried target is in the dialog state. */
+  onCarryTaken?: () => void;
+  onLoadHandover: () => Promise<HandoverSheet>;
+  onExportHandover: (format: "csv" | "html") => Promise<boolean>;
 }) {
   const query = new URLSearchParams(window.location.search);
+  const [handoverOpen, setHandoverOpen] = useState(
+    () => query.get("dialog") === "handover",
+  );
+  const [closeRequest, setCloseRequest] = useState(0);
+  const [uploadRequest, setUploadRequest] = useState(0);
   const [confirmReveal, setConfirmReveal] = useState(
     query.get("dialog") === "reveal",
   );
   const [confirmLock, setConfirmLock] = useState(query.get("dialog") === "lock");
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(null);
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
-  const [expiryDecision, setExpiryDecision] = useState<QueueItem | null>(() =>
-    query.get("dialog") === "expiry"
-      ? (buildQueue(data).find((entry) => entry.kind === "Expiry") ?? null)
-      : null,
-  );
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
+    if (carriedFillIn) {
+      return carriedFillIn;
+    }
     if (query.get("dialog") !== "fillin") {
       return null;
     }
-    const item = buildQueue(data).find((entry) => entry.kind === "Fill-in");
+    const item = buildQueue(data, bot).find((entry) => entry.kind === "Fill-in");
     if (!item?.trackCode) {
       return null;
     }
@@ -114,7 +150,7 @@ export function MissionControlView({
       trackCode: item.trackCode,
       roundNo: item.roundNo ?? 2,
       holderName: item.decision?.holderName ?? null,
-      holderState: item.decision?.holderState ?? "Gap · no holder",
+      holderState: item.decision?.holderState ?? null,
       deadlineAt:
         event && event.round === item.roundNo
           ? (event.roundDeadlineAt ?? null)
@@ -122,29 +158,55 @@ export function MissionControlView({
     };
   });
 
+  // The carried target is one-shot: the dialog owns it from here.
+  useEffect(() => {
+    if (carriedFillIn) {
+      onCarryTaken?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (data.firstRun || !data.event) {
-    return <FirstRun botConfigured={botConfigured} onAction={onAction} />;
+    return (
+      <FirstRun
+        botConfigured={botConfigured}
+        channelsReady={channelsReady}
+        onAction={onAction}
+      />
+    );
   }
 
   const event = data.event;
-  const queue = buildQueue(data);
+  const queue = buildQueue(data, bot);
   const zone = timezone;
   const moveDeadlineAt = moveDeadline
-    ? parseZonedInput(moveDeadline, zone)
+    ? zonedEpoch(moveDeadline, zone)
     : Number.NaN;
   const moveDeadlineValid =
     Number.isFinite(moveDeadlineAt) &&
     moveDeadlineAt > (event?.roundDeadlineAt ?? nowSecs()) + 60 &&
     moveDeadlineAt <= nowSecs() + 365 * 86_400;
-  const joinCopyPrimary =
-    event.phase === "seed-round" &&
-    !(
-      event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()
-    ) &&
-    !allSeedsIn(event);
-  const joinPage = event.stage === "Setup" || event.stage === "Join phase";
-  const queuePrimary =
-    !joinCopyPrimary && (!joinPage || data.lateSeeds.length > 0);
+  const join = joinCard(event);
+  // The join phase owns one primary: close joining, after one confirmation.
+  // "Copy join instructions" stays in the join card as a secondary action.
+  const joinCopyHidden = !join.open;
+  const canClose =
+    event.seedRoundOpen && event.seeded >= 2 && data.lateSeeds.length === 0;
+  const joinPrimary: QueueHandlers["joinPrimary"] =
+    event.stage !== "Join phase" || !event.seedRoundOpen
+      ? null
+      : {
+          label: "Close joining",
+          icon: "lock",
+          run: () => setCloseRequest((count) => count + 1),
+          disabled: !canClose,
+          describedBy: canClose
+            ? undefined
+            : data.lateSeeds.length > 0
+              ? "late-seed-help"
+              : "seed-minimum-help",
+        };
+  const queuePrimary = true;
 
   const handlers: QueueHandlers = {
     onDecision: (item, action) => {
@@ -153,14 +215,18 @@ export function MissionControlView({
       }
     },
     onMarkMissed: (item) => setConfirmMiss(item),
-    onReviewExpiry: (item) => setExpiryDecision(item),
+    onPassFillIn: (item) => {
+      if (item.trackCode && item.roundNo != null) {
+        void onPassFillIn(item.trackCode, item.roundNo);
+      }
+    },
     onAppointFillIn: (item) => {
       const roundNo = item.roundNo ?? 2;
       setFillInTarget({
         trackCode: item.trackCode ?? "",
         roundNo,
         holderName: item.decision?.holderName ?? null,
-        holderState: item.decision?.holderState ?? "Gap · no holder",
+        holderState: item.decision?.holderState ?? null,
         deadlineAt:
           roundNo === event.round ? (event.roundDeadlineAt ?? null) : null,
       });
@@ -170,7 +236,21 @@ export function MissionControlView({
         void onDecideLateSeed(item.lateSeedId, accept);
       }
     },
+    onSendRejoinNote,
+    onAddFile: async (item) => {
+      // The person is known; the host picks only the file.
+      const participantId = item.decision?.holderId;
+      if (!participantId) {
+        throw new Error("This card has no person to add a file for.");
+      }
+      const path = await pickFile();
+      if (!path) {
+        return;
+      }
+      await onAddFile?.(participantId, path);
+    },
     onOpenSettings: () => onNavigate("settings"),
+    joinPrimary,
     onOpenPlanner: () => onAction("Open schedule planner"),
     onReviewSeeds: () => onAction("Review participants"),
   };
@@ -180,6 +260,17 @@ export function MissionControlView({
       <PageHeader
         title={event.name}
         description={missionPhaseLine(event, zone, data.asyncOverview)}
+        actions={
+          <div className="header-actions">
+            <Button
+              variant="secondary"
+              icon="download"
+              onClick={() => setHandoverOpen(true)}
+            >
+              Handover sheet
+            </Button>
+          </div>
+        }
       />
 
       <p
@@ -189,9 +280,35 @@ export function MissionControlView({
       >
         <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
         {event.openSchedule
-          ? "Open schedule is on. Everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
-          : "Participants are anonymous to each other until the reveal. You can see the mapping."}
+          ? `Open schedule is on. Everyone can see who edits which track in each ${event.mode === "Async" ? "wave" : "round"}. Seed owners, titles, and comments stay hidden until the reveal.`
+          : messages.privacy}
       </p>
+
+      {/* The Next call comes first on every phase. */}
+      <Queue
+        items={queue}
+        timezone={zone}
+        handlers={handlers}
+        primary={queuePrimary}
+        empty={
+          <QuietState
+            event={event}
+            zone={zone}
+            overview={data.asyncOverview}
+            nextAction={data.nextAction}
+            onAction={onAction}
+            onConfirmReveal={() => setConfirmReveal(true)}
+            // In the Join phase the seed card owns the close-and-lock dialog:
+            // one dialog for one action, wherever the host starts it.
+            onConfirmLock={() =>
+              event.stage === "Join phase"
+                ? setCloseRequest((count) => count + 1)
+                : setConfirmLock(true)
+            }
+            onUpload={() => setUploadRequest((count) => count + 1)}
+          />
+        }
+      />
 
       {event.stage === "Join phase" ? (
         <JoinInstructions
@@ -203,7 +320,13 @@ export function MissionControlView({
           exchangeRounds={event.exchangeRounds}
           handoffPolicy={event.handoffPolicy}
           mode={event.mode}
-          primary={joinCopyPrimary}
+          meta={join.meta}
+          detail={join.open ? undefined : messages.join.closedDetail}
+          seedStep={join.seedStep}
+          note={join.note}
+          botOnline={bot.kind === "online"}
+          hideCopy={joinCopyHidden}
+          printSteps={joinCopyHidden}
         />
       ) : null}
 
@@ -212,34 +335,18 @@ export function MissionControlView({
           event={event}
           lateSeeds={data.lateSeeds}
           zone={zone}
-          joinCopyPrimary={joinCopyPrimary}
+          uploadRequest={uploadRequest}
+          closeRequest={closeRequest}
+          closeInNextStep={joinPrimary !== null}
           onUploadPack={onUploadPack}
           onOpenSeedRound={onOpenSeedRound}
           onCloseSeedRound={onCloseSeedRound}
           onExtendSeedDeadline={onExtendSeedDeadline}
-          onDecideLateSeed={onDecideLateSeed}
         />
       ) : null}
 
       <div className="mission-grid">
         <div className="mission-main">
-          <Queue
-            items={queue}
-            handlers={handlers}
-            primary={queuePrimary}
-            empty={
-              <QuietState
-                event={event}
-                zone={zone}
-                overview={data.asyncOverview}
-                nextAction={data.nextAction}
-                onAction={onAction}
-                onConfirmReveal={() => setConfirmReveal(true)}
-                onConfirmLock={() => setConfirmLock(true)}
-              />
-            }
-          />
-
           {data.asyncOverview ? (
             <AsyncCard
               data={data}
@@ -257,14 +364,17 @@ export function MissionControlView({
                     {roundName(1)} is the seed round. Each cell is one track.
                   </p>
                 </div>
-                {event.phase === "exchange-round" ? (
+                {/* A missed-deadline next step owns Extend; the round-level
+                    control waits until no deadline step is open. */}
+                {event.phase === "exchange-round" &&
+                !queue.some((item) => item.kind === "Deadline" || item.kind === "Outage") ? (
                   <div className="header-actions">
                     <Button
                       variant="quiet"
                       icon="clock"
                       onClick={() => {
                         setMoveDeadline(
-                          toZonedInput(
+                          formatZonedField(
                             (event.roundDeadlineAt ?? nowSecs() + 24 * 3600) +
                               3600,
                             zone,
@@ -273,7 +383,7 @@ export function MissionControlView({
 
                       }}
                     >
-                      Move deadline
+                      Extend deadline
                     </Button>
                   </div>
                 ) : null}
@@ -301,33 +411,37 @@ export function MissionControlView({
             </div>
             <dl className="facts">
               {data.facts
-                .filter((fact) => fact.label !== "Timezone")
+                // The seed round fact is stale once Round 1 closes.
+                .filter(
+                  (fact) =>
+                    fact.label !== "Timezone" &&
+                    (fact.label !== "Seed round" ||
+                      event.phase === "setup" ||
+                      event.phase === "seed-round"),
+                )
                 .map((fact) => (
                   <div className="facts__row" key={fact.label}>
                     <dt>{fact.label}</dt>
                     <dd>{fact.value}</dd>
                   </div>
                 ))}
-              {event.revealEstimateAt ? (
+              {event.revealEstimateAt && event.mode !== "Async" ? (
                 <div className="facts__row">
                   <dt>Reveal estimate</dt>
                   <dd>
-                    About {formatWeekdayDay(event.revealEstimateAt, zone)}
+                    About{" "}
+                    {formatWeekdayDay(event.revealEstimateAt, zone).replace(
+                      / /g,
+                      "\u00a0",
+                    )}
                   </dd>
                 </div>
               ) : null}
             </dl>
             <p className="facts__zone">
               <Icon name="clock" size={14} />
-              Times in {zone ?? "UTC"}
+              Event timezone: {zone ?? "UTC"}
             </p>
-            <Button
-              variant="quiet"
-              icon="settings"
-              onClick={() => onNavigate("settings")}
-            >
-              App settings
-            </Button>
           </section>
         </aside>
       </div>
@@ -355,17 +469,18 @@ export function MissionControlView({
                   setConfirmMiss(null);
                 }}
               >
-                Mark turn missed
+                Mark missed
               </Button>
             </>
           }
         >
           <p>
-            The pair counts as seen. The track passes on unchanged or goes to a
-            fill-in when the round closes. This cannot be undone.
-          </p>
-          <p className="dialog__meta">
-            Keep waiting leaves the decision open and changes nothing.
+            Missed turn: {confirmMiss.decision?.holderName ?? "this person"}{" "}
+            never gets this track again;{" "}
+            {event.mode === "Async"
+              ? "it goes back to the queue."
+              : "it moves on unchanged or to someone who will take it."}{" "}
+            This cannot be undone.
           </p>
         </Dialog>
       ) : null}
@@ -439,69 +554,6 @@ export function MissionControlView({
         </Dialog>
       ) : null}
 
-      {expiryDecision?.decision ? (
-        <Dialog
-          title="Expiry decision"
-          initialFocusId="expiry-pause"
-          onClose={() => setExpiryDecision(null)}
-          footer={
-            <>
-              <Button variant="quiet" onClick={() => setExpiryDecision(null)}>
-                Cancel
-              </Button>
-              <Button
-                id="expiry-pause"
-                variant="primary"
-                icon="pause"
-                onClick={() => {
-                  onDecision(expiryDecision.decision!, "pause");
-                  setExpiryDecision(null);
-                }}
-              >
-                Pause participant
-              </Button>
-            </>
-          }
-        >
-          <p>{expiryDecision.decision.detail}</p>
-          <p className="dialog__meta">
-            The pair is not seen. Pause the participant, set a 24-hour cooldown,
-            ignore the expiry, or re-offer the same track when the rule allows.
-          </p>
-          <div className="header-actions">
-            <Button
-              variant="secondary"
-              onClick={() => {
-                onDecision(expiryDecision.decision!, "cooldown");
-                setExpiryDecision(null);
-              }}
-            >
-              24-hour cooldown
-            </Button>
-            {expiryDecision.decision.canReoffer ? (
-              <Button
-                variant="secondary"
-                icon="shuffle"
-                onClick={() => {
-                  onDecision(expiryDecision.decision!, "reoffer");
-                  setExpiryDecision(null);
-                }}
-              >
-                Re-offer the track
-              </Button>
-            ) : null}
-            <Button
-              variant="quiet"
-              onClick={() => {
-                onDecision(expiryDecision.decision!, "ignore");
-                setExpiryDecision(null);
-              }}
-            >
-              Ignore the expiry
-            </Button>
-          </div>
-        </Dialog>
-      ) : null}
 
       {fillInTarget ? (
         <FillInLauncher
@@ -542,7 +594,7 @@ export function MissionControlView({
 
       {moveDeadline ? (
         <Dialog
-          title={`Move the ${roundName(event.round)} deadline`}
+          title={`Extend the ${roundName(event.round)} deadline`}
           onClose={() => setMoveDeadline(null)}
           footer={
             <>
@@ -564,7 +616,7 @@ export function MissionControlView({
                   setMoveDeadline(null);
                 }}
               >
-                Move deadline
+                Extend deadline
               </Button>
             </>
           }
@@ -578,35 +630,40 @@ export function MissionControlView({
             label="New deadline"
             htmlFor="move-round-deadline"
             helpId="move-round-deadline-help"
-            help="The time uses the event timezone. The bot sends the new time to every holder."
+            help="The bot sends the new time to every holder."
           >
-            <input
+            <ZonedDateTimeInput
               id="move-round-deadline"
-              className="input"
-              type="datetime-local"
-              aria-describedby="move-round-deadline-help"
-              aria-invalid={!moveDeadlineValid}
-              min={toZonedInput((event.roundDeadlineAt ?? nowSecs()) + 60, zone)}
-              max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
+              zone={zone}
+              describedBy={
+                moveDeadlineValid
+                  ? "move-round-deadline-help"
+                  : "move-round-deadline-help move-round-deadline-error"
+              }
+              invalid={!moveDeadlineValid}
               value={moveDeadline}
-              onChange={(event) => setMoveDeadline(event.target.value)}
+              onChange={setMoveDeadline}
             />
           </Field>
           {!moveDeadlineValid ? (
-            <p className="field-help field-help--danger" role="alert">
+            <p
+              className="field-help field-help--danger"
+              id="move-round-deadline-error"
+              role="alert"
+            >
               Choose a deadline after the current one and within the next year.
             </p>
           ) : null}
         </Dialog>
       ) : null}
+      <HandoverSheetDialog
+        open={handoverOpen}
+        onClose={() => setHandoverOpen(false)}
+        onLoad={onLoadHandover}
+        onExport={onExportHandover}
+      />
     </div>
   );
-}
-
-/** Every expected seed is in: the seeders without a track count is zero. */
-function allSeedsIn(event: EventSummary): boolean {
-  const expectedSeeders = Math.max(0, event.participants - event.fillIns);
-  return expectedSeeders > 0 && event.seeded >= expectedSeeders;
 }
 
 function QuietState({
@@ -617,6 +674,7 @@ function QuietState({
   onAction,
   onConfirmReveal,
   onConfirmLock,
+  onUpload,
 }: {
   event: EventSummary;
   zone?: string;
@@ -625,14 +683,24 @@ function QuietState({
   onAction: (label: string) => void;
   onConfirmReveal: () => void;
   onConfirmLock: () => void;
+  onUpload: () => void;
 }) {
-  const action = nextAction
-    ? { label: nextAction.actionLabel, detail: nextAction.detail }
-    : quietAction(event);
+  // Setup: the next step uploads the pack; once a pack exists, the seed card
+  // owns Open Round 1 (it needs the deadline field).
+  const setup = event.phase === "setup";
+  // No pack needed, or one uploaded: the seed card owns Open Round 1.
+  const action = setup
+    ? event.packId || !event.packNeeded
+      ? null
+      : { label: `Upload the ${packNoun(event.packType)}…`, detail: null }
+    : nextAction
+      ? { label: nextAction.actionLabel, detail: nextAction.detail, title: nextAction.title }
+      : quietAction(event);
   function run(label: string) {
-    if (label === "Upload the starter pack" || label === "Upload the reference track") {
-      document.getElementById("upload-host-pack")?.focus();
-      document.getElementById("upload-host-pack")?.click();
+    // The next step uploads the pack in the seed card's flow, whatever the
+    // pack type is called.
+    if (label.startsWith("Upload the ")) {
+      onUpload();
       return;
     }
     if (label === "Open Round 1") {
@@ -649,26 +717,52 @@ function QuietState({
     }
     onAction(label);
   }
+  // A headline never says "Nothing needs you" next to a primary action.
+  const quiet = quietLine(event, zone, overview);
+  // The phase line heads the card unless it says nothing needs the host
+  // while a button waits; then the action names the step.
+  const headline =
+    action && !setup && quiet.startsWith("Nothing needs you")
+      ? ("title" in action && action.title) || action.label
+      : quiet;
+  // A step with work uses the same Next step card as the queue in every
+  // phase; only a truly quiet page uses the calm check line.
+  if (action) {
+    return (
+      <div className="queue">
+        <section className="card next-call" aria-labelledby="quiet-title">
+          <div className="next-call__copy">
+            <div className="next-call__head">
+              <Eyebrow as="span">Next step</Eyebrow>
+            </div>
+            <h2 className="queue__title" id="quiet-title" tabIndex={-1}>
+              {headline}
+            </h2>
+            {action.detail ? (
+              <p className="queue__consequence">{action.detail}</p>
+            ) : null}
+          </div>
+          <div className="queue__actions">
+            <Button
+              variant="primary"
+              icon={action.label.startsWith("Upload") ? "file" : "arrow-right"}
+              onClick={() => run(action.label)}
+            >
+              {action.label}
+            </Button>
+          </div>
+        </section>
+      </div>
+    );
+  }
   return (
     <section className="queue queue--quiet" aria-labelledby="quiet-title">
       <div className="queue__empty-mark" aria-hidden="true">
         <Icon name="check" size={18} />
       </div>
       <div>
-        <Eyebrow>Next call</Eyebrow>
-        <h2 id="quiet-title">{quietLine(event, zone, overview)}</h2>
-        {action?.detail ? <p className="queue__consequence">{action.detail}</p> : null}
-        {action && event.phase !== "setup" ? (
-          <div className="queue__actions">
-            <Button
-              variant="primary"
-              icon="arrow-right"
-              onClick={() => run(action.label)}
-            >
-              {action.label}
-            </Button>
-          </div>
-        ) : null}
+        <Eyebrow>Next step</Eyebrow>
+        <h2 id="quiet-title">{headline}</h2>
       </div>
     </section>
   );
@@ -725,10 +819,9 @@ function AsyncCard({
     <section className="card" aria-labelledby="async-overview-title">
       <div className="card__header">
         <div>
-          <h2 id="async-overview-title">Async queue</h2>
+          <h2 id="async-overview-title">Queue</h2>
           <p className="card__subtitle">
-            One global queue. People claim when they are ready. No rounds and no
-            group labels.
+            One global queue. Claiming is on demand. No fixed groups.
           </p>
         </div>
         <StatusChip tone="info">Claim-first</StatusChip>
@@ -748,37 +841,31 @@ function AsyncCard({
         </div>
         <div>
           <dt>Pairs</dt>
-          <dd>
-            {overview.exposedPairs} of {overview.possiblePairs} possible
-          </dd>
+          <dd>{pairsLine(overview)}</dd>
         </div>
       </dl>
-      <div className="seed-round-row">
-        <p className="field-help">
-          Next wave {overview.nextWave} · {formatInstant(overview.nextReleaseAt, zone)}
-        </p>
-        {event.stage === "Active" ? (
-          <Button
-            variant="secondary"
-            icon="refresh"
-            onClick={() => onAction("Dispatch async wave")}
-          >
-            Send offers now
-          </Button>
-        ) : null}
-      </div>
+        <div className="seed-round-row">
+          <p className="field-help">
+            Next wave {overview.nextWave} · {formatInstant(overview.nextReleaseAt, zone)}
+          </p>
+          {event.stage === "Active" &&
+          data.nextAction?.actionLabel !== "Send offers now" ? (
+            <Button
+              variant="secondary"
+              icon="refresh"
+              onClick={() => onAction("Dispatch async wave")}
+            >
+              Send offers now
+            </Button>
+          ) : null}
+        </div>
       {overview.paused > 0 ? (
         <p className="field-help">
           {overview.paused} paused. They get no offers until they use /swap
           resume, or you resume them on Participants.
         </p>
       ) : null}
-      <p className="field-help">
-        {overview.gapCount} pairs are not exposed.{" "}
-        {overview.gapReasons
-          .map((gap) => `${gap.reason}: ${gap.count}`)
-          .join(" · ")}
-      </p>
+      <p className="field-help">{gapLine(overview)}</p>
     </section>
   );
 }
@@ -820,11 +907,44 @@ function ActivityCard({
 
 function FirstRun({
   botConfigured,
+  channelsReady,
   onAction,
 }: {
   botConfigured: boolean;
+  channelsReady: boolean;
   onAction: (label: string) => void;
 }) {
+  // One live step at a time. The primary action, the note under it, and the
+  // step's own control always name the same next move.
+  const current = !botConfigured ? 0 : !channelsReady ? 1 : 2;
+  const nextAction =
+    current === 0
+      ? "Connect the bot"
+      : current === 1
+        ? "Choose the server and channels"
+        : "Start setup";
+  const note =
+    current === 0
+      ? "Then choose the server and channels."
+      : current === 1
+        ? "Then choose the event shape."
+        : "Choose the event name and shape next. Nothing is sent until you start the event.";
+  const items = [
+    {
+      title: botConfigured ? "Bot connected" : "Connect the bot",
+      copy: botConfigured
+        ? "The bot key is in secure system storage."
+        : "Add your own Discord bot key. It stays in secure system storage.",
+    },
+    {
+      title: "Choose the server and channels",
+      copy: "Pick the server, the announcement channel, and the reveal channel. Invite the bot with the shown permissions.",
+    },
+    {
+      title: "Set up the event",
+      copy: "Choose the name, the event shape, and the pack. Then people join by sending one track.",
+    },
+  ];
   return (
     <div className="view">
       <PageHeader
@@ -833,53 +953,42 @@ function FirstRun({
       />
       <div className="first-run">
         <ol className="setup-steps">
-          <li>
-            <span className="setup-steps__index">01</span>
-            <div>
-              <h2>{botConfigured ? "Bot connected" : "Connect the bot"}</h2>
-              <p>
-                {botConfigured
-                  ? "The bot token is in secure system storage. Map the server and channels next."
-                  : "Add your own Discord bot token. It stays in secure system storage and never appears in this window."}
-              </p>
-            </div>
-          </li>
-          <li>
-            <span className="setup-steps__index">02</span>
-            <div>
-              <h2>Open the doors</h2>
-              <p>
-                Pick the server, the announcement channel, and the reveal
-                channel. Invite the bot with the shown permissions.
-              </p>
-            </div>
-          </li>
-          <li>
-            <span className="setup-steps__index">03</span>
-            <div>
-              <h2>Collect seeds</h2>
-              <p>
-                People join by sending one track. A signup without a seed
-                becomes a fill-in when signups close.
-              </p>
-            </div>
-          </li>
+          {items.map((item, index) => {
+            const state =
+              index === current
+                ? "current"
+                : index < current
+                  ? "done"
+                  : "next";
+            return (
+              <li key={item.title} data-state={state}>
+                <span className="setup-steps__index">
+                  {state === "done" ? <Icon name="check" size={14} /> : index + 1}
+                </span>
+                <div>
+                  <h2>{item.title}</h2>
+                  <p>{item.copy}</p>
+                  <span className="visually-hidden">
+                    {state === "done"
+                      ? "Done. "
+                      : state === "current"
+                        ? "This step is next. "
+                        : "Not yet. "}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
         </ol>
         <div className="first-run__action">
           <Button
             variant="primary"
             icon="arrow-right"
-            onClick={() =>
-              onAction(botConfigured ? "Start setup" : "Connect the bot")
-            }
+            onClick={() => onAction(nextAction)}
           >
-            {botConfigured ? "Start setup" : "Connect the bot"}
+            {nextAction}
           </Button>
-          <p>
-            {botConfigured
-              ? "Choose the event shape next. Nothing is sent until you open a round."
-              : "The bot is the only step that needs Discord. Event setup stays on this computer."}
-          </p>
+          <p>{note}</p>
         </div>
       </div>
     </div>
@@ -938,45 +1047,90 @@ export function MissionControlSkeleton() {
   );
 }
 
+/** The file kinds that each pack type accepts (D-087). The picker offers no other. */
+function packFileExtensions(packType: EventSummary["packType"]): string[] {
+  switch (packType) {
+    case "Reference track":
+      return [
+        "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far",
+        "mp3", "ogg", "flac", "wav",
+      ];
+    case "Samples only":
+      return ["zip"];
+    case "None":
+      return [];
+    default:
+      return ["zip", "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
+  }
+}
+
 function SeedRoundCard({
   event,
   lateSeeds,
   zone,
-  joinCopyPrimary,
+  uploadRequest,
+  closeRequest,
+  closeInNextStep,
   onUploadPack,
   onOpenSeedRound,
   onCloseSeedRound,
   onExtendSeedDeadline,
-  onDecideLateSeed,
 }: {
   event: MissionControl["event"] & EventSummary;
   lateSeeds: MissionControl["lateSeeds"];
   zone?: string;
-  joinCopyPrimary: boolean;
+  /** The next step asks the card to upload or to confirm the close. */
+  uploadRequest: number;
+  closeRequest: number;
+  closeInNextStep: boolean;
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
   onExtendSeedDeadline: (deadlineAt: number) => Promise<void>;
-  onDecideLateSeed: (id: string, accept: boolean) => Promise<void>;
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
-  const [deadline, setDeadline] = useState(() =>
-    toZonedInput(event.seedDeadlineAt ?? defaultSeedDeadline(), zone),
+  // `null` means the field shows the default, which is computed at render and
+  // can never be in the past.
+  const [deadline, setDeadline] = useState<string | null>(() =>
+    event.seedDeadlineAt !== null
+      ? formatZonedField(event.seedDeadlineAt, zone)
+      : null,
   );
+  const [replacingDeadline, setReplacingDeadline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [extending, setExtending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
+  const [problem, setProblem] = useState<HostProblem | null>(() =>
     new URLSearchParams(window.location.search).get("seedError") === "1"
-      ? "The file is larger than 20 MiB."
+      ? {
+          code: "MSW-PACK-001",
+          message:
+            "The file is 24.0 MB and the limit is 20.0 MB, so choose a smaller one.",
+          detail: null,
+        }
       : null,
   );
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
-  const seedDeadlineAt = parseZonedInput(deadline, zone);
+  // The field says it is invalid only after the host changes it.
+  const [deadlineTouched, setDeadlineTouched] = useState(false);
+  const effectiveDeadline =
+    deadline ?? formatZonedField(nextSeedDeadline(), zone);
+  const seedDeadlineAt = zonedEpoch(effectiveDeadline, zone);
   const seedDeadlineValid =
     Number.isFinite(seedDeadlineAt) &&
     seedDeadlineAt > nowSecs() + 60 &&
     seedDeadlineAt <= nowSecs() + 365 * 86_400;
+  const shownDeadlineError =
+    deadlineError ??
+    (deadlineTouched && !seedDeadlineValid
+      ? "Choose a seed deadline from now up to one year ahead."
+      : null);
+  // A stored deadline that already passed is not a live choice: it is history.
+  // One action replaces it with a future default.
+  const storedDeadlinePassed =
+    event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
+  const showDeadlineField =
+    event.seedRoundOpen || !storedDeadlinePassed || replacingDeadline;
 
   useEffect(() => {
     if (extending) {
@@ -984,13 +1138,32 @@ function SeedRoundCard({
     }
   }, [extending]);
 
+  useEffect(() => {
+    if (replacingDeadline) {
+      document.getElementById("seed-deadline")?.focus();
+    }
+  }, [replacingDeadline]);
+
+  // The next step asks; the card owns the file picker and the close dialog.
+  useEffect(() => {
+    if (uploadRequest > 0) {
+      void choosePack();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploadRequest]);
+  useEffect(() => {
+    if (closeRequest > 0) {
+      setConfirmClose(true);
+    }
+  }, [closeRequest]);
+
   function focusTitle() {
     document.getElementById("seed-round-title")?.focus();
   }
   const isTauri = "__TAURI_INTERNALS__" in window;
 
   async function choosePack() {
-    setError(null);
+    setProblem(null);
     try {
       let path = "demo-pack.zip";
       if (isTauri) {
@@ -1000,10 +1173,7 @@ function SeedRoundCard({
           filters: [
             {
               name: event.packType === "Reference track" ? "Reference track" : "Starter pack",
-              extensions:
-                event.packType === "Reference track"
-                  ? ["it", "xm", "mod", "s3m", "mp3", "ogg", "flac", "wav"]
-                  : ["zip", "7z", "rar", "it", "xm", "mod", "s3m"],
+              extensions: packFileExtensions(event.packType),
             },
           ],
         });
@@ -1015,18 +1185,14 @@ function SeedRoundCard({
       setBusy(true);
       setPack(await onUploadPack(path));
     } catch (uploadError) {
-      setError(
-        uploadError instanceof Error
-          ? uploadError.message
-          : `The ${packNoun(event.packType)} could not be uploaded.`,
-      );
+      setProblem(describeHostError(uploadError));
     } finally {
       setBusy(false);
     }
   }
 
   async function openRound() {
-    const deadlineAt = parseZonedInput(deadline, zone);
+    const deadlineAt = zonedEpoch(effectiveDeadline, zone);
     if (!seedDeadlineValid) {
       setDeadlineError(
         "Choose a future seed deadline within the next year.",
@@ -1055,7 +1221,7 @@ function SeedRoundCard({
   }
 
   async function extend() {
-    const deadlineAt = parseZonedInput(deadline, zone);
+    const deadlineAt = zonedEpoch(effectiveDeadline, zone);
     if (!Number.isFinite(deadlineAt)) {
       setDeadlineError("Choose a date and a time for the seed deadline.");
       return;
@@ -1073,8 +1239,29 @@ function SeedRoundCard({
 
   const ready = !event.packNeeded || pack !== null || event.packId !== null;
   const noun = packNoun(event.packType);
+  const packExtensions = packFileExtensions(event.packType);
   const make = packMake(event.packType);
   const asyncMode = event.mode === "Async";
+  // The card reads its own phase: intake can close before the host does.
+  const seedClosed =
+    event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
+  // The chip reads the same state as the join card and the next step.
+  const seedState = !event.seedRoundOpen
+    ? "Not open"
+    : seedClosed
+      ? "Deadline passed"
+      : allSeedsIn(event)
+        ? "Every seed is in"
+        : "Open";
+  const seedTone = !event.seedRoundOpen ? "info" : seedClosed ? "warn" : "ok";
+  const lateSeedNames = lateSeeds
+    .map((seed) => `${seed.displayName} (${seed.trackCode})`)
+    .join(", ");
+  const openLabel = asyncMode ? "open seed intake" : "open Round 1";
+  // A disabled Open says why, next to the button.
+  const openBlocker = !ready
+    ? `Upload the ${noun} to ${openLabel}. The app keeps the file on this computer and sends it to each participant by direct message.`
+    : null;
   const length = lengthSummary(event.seeded, event.exchangeCap, event.mode);
 
   return (
@@ -1087,22 +1274,26 @@ function SeedRoundCard({
           <p className="card__subtitle">
             {asyncMode
               ? `Each participant makes one track${make}. When intake closes, the roster locks and the queue opens.`
-              : `Each seeded participant makes one track${make}. Round 1 is the seed round and counts in the event length. Rounds 2 to ${
-                  event.totalRounds || "N"
-                } are exchanges. Unseeded signups become fill-ins.`}
+              : `Each seeded participant makes one track${make}. Round 1 is the seed round and counts in the event length. ${
+                  event.totalRounds
+                    ? `Rounds 2 to ${event.totalRounds} are exchanges.`
+                    : "The later rounds are exchanges."
+                } A person without a seed becomes a fill-in when the roster locks.`}
           </p>
         </div>
-        <StatusChip tone={event.seedRoundOpen ? "ok" : "info"}>
-          {event.seedRoundOpen ? "Open" : "Not open"}
+        <StatusChip tone={seedTone}>
+          {seedState}
         </StatusChip>
       </div>
 
-      {error ? (
+      {problem ? (
         <div className="banner banner--danger" role="alert">
           <Icon name="alert" size={20} />
           <div>
-            <strong>The {noun} could not be uploaded.</strong> {error} Try
-            again, or choose a different file.
+            <p>{problem.message}</p>
+            <p className="banner__meta">
+              Error code <code>{problem.code}</code>
+            </p>
           </div>
         </div>
       ) : null}
@@ -1121,78 +1312,122 @@ function SeedRoundCard({
                       : "Samples and an empty module."}{" "}
                   The pack type is set in setup.
                 </p>
+                {/* The same chip list as the join card's formats. */}
+                <div className="join-formats">
+                  <span>Allowed files:</span>
+                  <ul role="list">
+                    {packExtensions.map((item) => (
+                      <li key={item}>
+                        <code>.{item}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
                 <p className="card__meta">
                   {pack
-                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
+                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MB`
                     : event.packId
                       ? `The ${noun} is uploaded`
                       : `No ${noun} uploaded yet`}
                 </p>
               </div>
-              <Button
-                id="upload-host-pack"
-                variant="secondary"
-                icon="file"
-                onClick={choosePack}
-                disabled={busy}
-              >
-                {pack || event.packId ? `Replace the ${noun}…` : `Upload the ${noun}…`}
-              </Button>
+              {/* Until a file exists, the next step carries the upload. */}
+              {ready ? (
+                <Button
+                  id="upload-host-pack"
+                  variant="secondary"
+                  icon="file"
+                  onClick={choosePack}
+                  disabled={busy}
+                >
+                  {`Replace the ${noun}…`}
+                </Button>
+              ) : null}
             </div>
           ) : null}
 
-          <div className="seed-round-row seed-round-row--field">
-            <Field
-              label="Seed deadline"
-              htmlFor="seed-deadline"
-              helpId="seed-deadline-help"
-              help={`The seed round closes at ${formatInstant(
-                parseZonedInput(deadline, zone),
-                zone,
-              )}. The default is 7 days after you open Round 1. A late seed does not count until you accept it.`}
-            >
-              <input
-                id="seed-deadline"
-                className="input"
-                type="datetime-local"
-                aria-describedby="seed-deadline-help"
-                aria-invalid={deadlineError ? true : undefined}
-                min={toZonedInput(nowSecs() + 60, zone)}
-                max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
-                value={deadline}
-                onChange={(event) => setDeadline(event.target.value)}
-              />
-            </Field>
-            <Button
-              id="open-seed-round"
-              variant="primary"
-              icon="play"
-              onClick={openRound}
-              disabled={busy || !ready || !seedDeadlineValid}
-              describedBy={!ready ? "seed-open-help" : undefined}
-            >
-              {asyncMode ? "Open seed intake" : "Open Round 1"}
-            </Button>
-          </div>
-          {deadlineError ? (
-            <p className="field-help field-help--danger" role="alert">
-              {deadlineError}
-            </p>
-          ) : null}
-          {!ready ? (
-            <p className="field-help" id="seed-open-help">
-              Upload the {noun} to open Round 1. The app keeps the file on
-              this computer and sends it to each participant by direct message.
-            </p>
-          ) : null}
+          {showDeadlineField ? (
+            <>
+              <div className="seed-round-row seed-round-row--field">
+                <Field
+                  label="Seed deadline"
+                  htmlFor="seed-deadline"
+                  helpId="seed-deadline-help"
+                  help="The default is one week ahead. A late seed does not count until you accept it."
+                >
+                  <ZonedDateTimeInput
+                    id="seed-deadline"
+                    zone={zone}
+                    describedBy={
+                      shownDeadlineError
+                        ? "seed-deadline-help seed-deadline-error"
+                        : "seed-deadline-help"
+                    }
+                    invalid={Boolean(shownDeadlineError)}
+                    value={effectiveDeadline}
+                    onChange={(value) => {
+                      setDeadlineTouched(true);
+                      setDeadline(value);
+                    }}
+                  />
+                </Field>
+                <Button
+                  id="open-seed-round"
+                  variant={ready ? "primary" : "secondary"}
+                  icon="play"
+                  onClick={openRound}
+                  disabled={busy || !ready || !seedDeadlineValid}
+                  describedBy={openBlocker ? "open-seed-blocker" : undefined}
+                >
+                  {asyncMode ? "Open seed intake" : "Open Round 1"}
+                </Button>
+              </div>
+              {openBlocker ? (
+                <p className="field-help" id="open-seed-blocker">
+                  {openBlocker}
+                </p>
+              ) : null}
+              {shownDeadlineError ? (
+                <p
+                  className="field-help field-help--danger"
+                  id="seed-deadline-error"
+                  role="alert"
+                >
+                  {shownDeadlineError}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <div className="seed-round-row seed-round-row--field">
+              <div>
+                <strong>Seed deadline passed</strong>
+                <p className="field-help">
+                  {formatStamp(event.seedDeadlineAt!, zone)}. Late seeds wait
+                  for your review.
+                </p>
+              </div>
+              <Button
+                variant={ready ? "primary" : "secondary"}
+                icon="calendar"
+                onClick={() => {
+                  setDeadline(null);
+                  setDeadlineTouched(false);
+                  setDeadlineError(null);
+                  setReplacingDeadline(true);
+                }}
+              >
+                Choose a new deadline
+              </Button>
+            </div>
+          )}
         </>
       ) : (
         <>
           {lateSeeds.length > 0 ? (
             <p className="field-help field-help--danger" id="late-seed-help">
-              Accept or decline {lateSeeds.length} late{" "}
-              {lateSeeds.length === 1 ? "seed" : "seeds"} before you close Round
-              1.
+              Accept or decline the late {lateSeeds.length === 1 ? "seed" : "seeds"}{" "}
+              from {lateSeedNames} before you close{" "}
+              {asyncMode ? "seed intake" : "Round 1"}.
             </p>
           ) : null}
           {extending ? (
@@ -1203,13 +1438,12 @@ function SeedRoundCard({
                 helpId="seed-deadline-move-help"
                 help="The new deadline applies to late seeds and the roster close."
               >
-                <input
+                <ZonedDateTimeInput
                   id="seed-deadline-move"
-                  className="input"
-                  type="datetime-local"
-                  aria-describedby="seed-deadline-move-help"
-                  value={deadline}
-                  onChange={(event) => setDeadline(event.target.value)}
+                  zone={zone}
+                  describedBy="seed-deadline-move-help"
+                  value={effectiveDeadline}
+                  onChange={setDeadline}
                 />
               </Field>
               <div className="header-actions">
@@ -1223,10 +1457,9 @@ function SeedRoundCard({
             </div>
           ) : (
             <div className="header-actions seed-round-actions">
+              {closeInNextStep ? null : (
               <Button
-                variant={
-                  joinCopyPrimary || lateSeeds.length > 0 ? "secondary" : "primary"
-                }
+                variant="secondary"
                 icon="lock"
                 onClick={() => setConfirmClose(true)}
                 disabled={busy || event.seeded < 2 || lateSeeds.length > 0}
@@ -1242,6 +1475,7 @@ function SeedRoundCard({
                   ? "Close seed intake and lock roster"
                   : "Close seed round and lock roster"}
               </Button>
+              )}
               <Button
                 id="extend-seed-deadline"
                 variant="quiet"
@@ -1254,10 +1488,12 @@ function SeedRoundCard({
             </div>
           )}
           <p className="field-help">
-            Closing stops seed intake and locks the roster.{" "}
+            {seedClosed
+              ? "Closing locks the roster. "
+              : "Closing stops seed intake and locks the roster. "}
             {asyncMode
               ? "The queue can start after the roster is locked."
-              : `New participants cannot join. Rounds 2 to ${event.totalRounds} start when you continue.`}
+              : "New people cannot join after this."}
           </p>
           {event.seeded < 2 ? (
             <p className="field-help" id="seed-minimum-help">
@@ -1272,15 +1508,8 @@ function SeedRoundCard({
               ) : null}
             </p>
           ) : null}
-          <dl className="review-grid review-grid--three">
-            <div>
-              <dt>Seed deadline</dt>
-              <dd>
-                {event.seedDeadlineAt
-                  ? formatInstant(event.seedDeadlineAt, zone)
-                  : formatInstant(parseZonedInput(deadline, zone), zone)}
-              </dd>
-            </div>
+          {/* The page header states the seed deadline once. */}
+          <dl className="review-grid">
             <div>
               <dt>Seeds in</dt>
               <dd aria-live="polite">
@@ -1300,43 +1529,12 @@ function SeedRoundCard({
             </div>
           </dl>
 
-          {lateSeeds.length > 0 ? (
-            <div className="warnings" role="status" aria-live="polite">
-              {lateSeeds.map((seed) => (
-                <div className="warning warning--warn" key={seed.id}>
-                  <Icon name="clock" size={18} />
-                  <div>
-                    <strong>{seed.displayName} sent a late seed</strong>
-                    <p>
-                      Track {seed.trackCode}. Accept it before you close Round 1.
-                    </p>
-                    <div className="header-actions">
-                      <Button
-                        variant="secondary"
-                        ariaLabel={`Accept ${seed.displayName}'s late seed`}
-                        onClick={() => onDecideLateSeed(seed.id, true)}
-                      >
-                        Accept seed
-                      </Button>
-                      <Button
-                        variant="quiet"
-                        ariaLabel={`Decline ${seed.displayName}'s late seed`}
-                        onClick={() => onDecideLateSeed(seed.id, false)}
-                      >
-                        Decline
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : null}
         </>
       )}
 
       {confirmClose ? (
         <Dialog
-          title={asyncMode ? "Close seed intake?" : "Close the seed round?"}
+          title={asyncMode ? "Close seed intake?" : "Close joining?"}
           onClose={() => setConfirmClose(false)}
           footer={
             <>
@@ -1365,6 +1563,7 @@ function SeedRoundCard({
   );
 }
 
-function defaultSeedDeadline() {
+/** The default deadline: one week ahead, so it is never in the past. */
+function nextSeedDeadline() {
   return Math.floor(nowSecs()) + 7 * 24 * 60 * 60;
 }

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { reportProblem } from "./report";
+import { localZone, parseZonedField } from "./format";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
@@ -253,17 +254,40 @@ export function EmptyState({
   );
 }
 
+/**
+ * The one no-event panel. With no event, every event screen shows this and one
+ * way to create the event. It is not an error: nothing has failed.
+ */
+export function NoEventState({ onOpenSetup }: { onOpenSetup: () => void }) {
+  return (
+    <EmptyState
+      icon="calendar"
+      title="No event yet"
+      detail="Create an event first. This screen opens after you create one."
+      action={
+        <Button variant="primary" onClick={onOpenSetup}>
+          Open event setup
+        </Button>
+      }
+    />
+  );
+}
+
 export function ErrorState({
   title = "Couldn't start",
-  detail = "The app could not load your event data. Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, select Report the problem.",
+  detail = "Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, select Report the problem.",
   code = "MSW-UI-001",
   onRetry,
+  headingLevel = 1,
 }: {
   title?: string;
   detail?: string;
   code?: string;
   onRetry: () => void;
+  /** 2 when the view keeps its own title above the error. */
+  headingLevel?: 1 | 2;
 }) {
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   const [copied, setCopied] = useState(false);
   const reportHelpId = useId();
 
@@ -285,7 +309,7 @@ export function ErrorState({
       <span className="state-panel__icon">
         <Icon name="alert" size={28} />
       </span>
-      <h1 tabIndex={-1}>{title}</h1>
+      <Heading tabIndex={-1}>{title}</Heading>
       <p>{detail}</p>
       <p className="error-code">
         Error code <code>{code}</code>
@@ -466,6 +490,24 @@ export function Dialog({
     return () => window.cancelAnimationFrame(frame);
   });
 
+  useEffect(() => {
+    const body = bodyNode.current;
+    if (!body) {
+      return;
+    }
+    // A control that takes focus must be fully visible above the footer, even
+    // at 640 px and 200% zoom (MSW-233).
+    function onFocus(event: FocusEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!target || !body?.contains(target)) {
+        return;
+      }
+      target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+    body.addEventListener("focusin", onFocus);
+    return () => body.removeEventListener("focusin", onFocus);
+  }, []);
+
   return createPortal(
     <div className="dialog-backdrop" role="presentation">
       <div
@@ -516,7 +558,12 @@ export function Dialog({
         >
           {children}
         </div>
-        <div className="dialog__footer">{footer}</div>
+        <div className="dialog__footer">
+          {bodyOverflows ? (
+            <span className="dialog__more">Scroll for more</span>
+          ) : null}
+          {footer}
+        </div>
       </div>
     </div>,
     document.body,
@@ -548,5 +595,68 @@ export function Field({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * One date and time field for every screen (MSW-184): the app format, typed
+ * on the keyboard, read in the event zone, which shows next to the field. A
+ * value that cannot be read, or a time a spring clock change skips, says so
+ * after the host leaves the field. The parent checks the allowed range.
+ */
+export function ZonedDateTimeInput({
+  id,
+  value,
+  zone,
+  onChange,
+  describedBy,
+  invalid = false,
+  ariaLabel,
+}: {
+  id: string;
+  value: string;
+  zone?: string;
+  onChange: (value: string) => void;
+  describedBy?: string;
+  invalid?: boolean;
+  ariaLabel?: string;
+}) {
+  const [left, setLeft] = useState(false);
+  const zoneName = zone || localZone();
+  const result = parseZonedField(value, zoneName);
+  const problem = left && !result.ok ? result.reason : null;
+  const describe = [describedBy, `${id}-zone`, problem ? `${id}-format-error` : null]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <span className="zoned-input">
+      <span className="zoned-input__row">
+        <input
+          id={id}
+          className="input"
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="27 Nov 2026 · 19:35"
+          aria-label={ariaLabel}
+          aria-describedby={describe}
+          aria-invalid={invalid || problem !== null || undefined}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={() => setLeft(true)}
+        />
+        <span className="zoned-input__zone" id={`${id}-zone`}>
+          {zoneName}
+        </span>
+      </span>
+      {problem ? (
+        <span className="field-help field-help--danger" id={`${id}-format-error`} role="alert">
+          {problem === "gap"
+            ? `${value.trim()} does not exist in ${zoneName}: the clocks move forward. Choose a later time.`
+            : "Type the date and time like 27 Nov 2026 19:35."}
+        </span>
+      ) : null}
+    </span>
   );
 }

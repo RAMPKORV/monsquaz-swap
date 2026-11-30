@@ -991,8 +991,13 @@ mod tests {
         )
         .unwrap();
         assert_rotation_valid(&schedule, &people, &tracks);
-        // The people who share a phase group meet only each other's tracks.
-        // A re-split changes who meets whom after phase 0.
+        // Phase 1 must re-split inside its local groups. A global-pool
+        // fallback means the re-split produced no usable groups, and the
+        // fallback would hide that behind the global path (MSW-194).
+        assert!(
+            !schedule.phases[1].global_pool,
+            "phase 1 keeps local groups"
+        );
         let partners = |phase: u32| {
             schedule
                 .assignments
@@ -1007,11 +1012,30 @@ mod tests {
             .collect();
         assert_eq!(base, HashSet::from([true]), "phase 0 keeps the base groups");
         assert!(
-            (1..4).any(|phase| partners(phase)
+            partners(1)
                 .iter()
-                .any(|(person, track)| group_of(person) != group_of(track))),
-            "a re-split must mix the base groups"
+                .any(|(person, track)| group_of(person) != group_of(track)),
+            "a re-split must mix the base groups in phase 1"
         );
+    }
+
+    #[test]
+    fn resplit_order_depends_on_the_seed() {
+        let (people, tracks) = roster(10);
+        let first = resplit_groups(&people, &tracks, &[5, 5], 42, 1);
+        let again = resplit_groups(&people, &tracks, &[5, 5], 42, 1);
+        let second = resplit_groups(&people, &tracks, &[5, 5], 43, 1);
+        assert_eq!(first, again, "the re-split is deterministic");
+        assert_ne!(first, second, "the seed chooses the re-split");
+        for (members, pool) in &first {
+            assert_eq!(members.len(), pool.len(), "one track per person");
+            for person in members {
+                assert!(
+                    pool.iter().any(|track| track.owner == *person),
+                    "the own track stays with its owner"
+                );
+            }
+        }
     }
 
     #[test]
@@ -1091,5 +1115,18 @@ mod kani_proofs {
         );
         let phases = phase_count(rounds, cadence);
         kani::assert(rounds == 0 || phases >= 1, "a started event has a phase");
+    }
+}
+
+#[cfg(test)]
+mod cadence_parity {
+    use super::default_cadence;
+
+    /// ui/src/cadence.test.ts checks the same table against the UI copy.
+    #[test]
+    fn default_cadence_matches_the_ui_table() {
+        for (rounds, cadence) in [(1, 1), (2, 1), (8, 2), (11, 3), (20, 5), (30, 8)] {
+            assert_eq!(default_cadence(rounds), cadence, "{rounds} rounds");
+        }
     }
 }

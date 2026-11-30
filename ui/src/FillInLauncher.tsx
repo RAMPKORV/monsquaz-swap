@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { countOf } from "./i18n";
 import type {
   EventSummary,
   FillInCandidate,
   FillInIneligible,
   FillInReview,
 } from "./types";
-import { Button, Dialog } from "./components";
-import { formatInstant, nowSecs, parseZonedInput, toZonedInput } from "./format";
+import { Button, Dialog, ZonedDateTimeInput } from "./components";
+import { formatInstant, formatZonedField, nowSecs, zonedEpoch } from "./format";
 import { Icon } from "./icons";
 
 /**
@@ -29,7 +30,7 @@ type FillInLauncherProps = {
   /** The fill-in edit window. A default due time is the later of the round
    * deadline and this window from now, which matches the engine. */
   editWindowHours: number;
-  /** The claim window for a chain or list offer. */
+  /** The claim window for an offer. */
   claimWindowHours: number;
   onLoadReview: (
     trackCode: string,
@@ -56,7 +57,7 @@ export function TargetSummary({
     ? target.holderState
       ? `${target.holderName} · ${target.holderState}`
       : target.holderName
-    : target.holderState ?? "No holder";
+    : target.holderState ?? "No one is editing this track";
   return (
     <dl className="target-summary" aria-label="Fill-in target">
       <div>
@@ -92,8 +93,7 @@ function PersonStats({
 }) {
   return (
     <span className="eligible-person__stats">
-      seen {person.seen}/{person.cap} · {person.edits}{" "}
-      {person.edits === 1 ? "edit" : "edits"}
+      Has edited {countOf(person.edits, "track")} · claim cap {person.cap}
     </span>
   );
 }
@@ -158,7 +158,7 @@ const reasonCopy: Record<string, string> = {
   "the person owns the track": "Owns this track",
   "the person has seen the track": "Has already worked on this track",
   "the person's offer for this track expired": "Their offer for this track expired",
-  "the person reached the handoff cap": "Reached their handoff cap",
+  "the person reached the claim cap": "Reached their claim cap",
   "the person did not submit their own turn in this round":
     "Has not submitted their own turn this round",
   "the person already took a fill-in turn in this round":
@@ -183,8 +183,8 @@ function IneligibleList({
   return (
     <details className="eligible-ineligible" open={open}>
       <summary>
-        {people.length} {people.length === 1 ? "person cannot" : "people cannot"}{" "}
-        take it now
+        <Icon name="chevron-down" size={16} />
+        {countOf(people.length, "person", "people")} cannot take it now
       </summary>
       <ul role="list">
         {people.map((person) => (
@@ -227,8 +227,12 @@ export function EligiblePersonPicker({
     (candidate) => candidate.tier === "volunteer",
   );
   const needle = query.trim().toLowerCase();
-  const visible = candidates.filter((candidate) =>
-    candidate.displayName.toLowerCase().includes(needle),
+  // In list mode a person already in the list leaves the candidates: the
+  // list above shows them, with Remove.
+  const visible = candidates.filter(
+    (candidate) =>
+      candidate.displayName.toLowerCase().includes(needle) &&
+      !(mode === "ordered" && ordered.includes(candidate.participantId)),
   );
   const byId = useMemo(
     () => new Map(candidates.map((candidate) => [candidate.participantId, candidate])),
@@ -351,14 +355,19 @@ export function EligiblePersonPicker({
           </p>
         </>
       ) : null}
-      <div className="eligible-list" role="list">
-        {visible.length === 0 ? (
-          <p className="field-help">No eligible person matches the search.</p>
-        ) : (
-          visible.map((candidate) => {
+      {/* A list holds only list items: the empty text sits outside it. */}
+      {visible.length === 0 ? (
+        <p className="field-help">
+          {needle || mode !== "ordered"
+            ? "No eligible person matches the search."
+            : "Every eligible person is in the list."}
+        </p>
+      ) : null}
+      {visible.length === 0 ? null : (
+        <div className="eligible-list" role="list">
+          {visible.map((candidate) => {
             const extraTurnBlocked =
               candidate.tier === "extra_turn" && hasVolunteer;
-            const inList = ordered.includes(candidate.participantId);
             return (
               <div key={candidate.participantId} role="listitem">
                 {mode === "single" ? (
@@ -381,23 +390,18 @@ export function EligiblePersonPicker({
                     <Button
                       id={`fill-in-add-${candidate.participantId}`}
                       variant="secondary"
-                      ariaDisabled={inList}
-                      ariaLabel={
-                        inList
-                          ? `Added: ${candidate.displayName} is in the list`
-                          : `Add ${candidate.displayName} to the list`
-                      }
+                      ariaLabel={`Add ${candidate.displayName} to the list`}
                       onClick={() => add(candidate)}
                     >
-                      {inList ? "Added" : "Add"}
+                      Add
                     </Button>
                   </div>
                 )}
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -427,9 +431,9 @@ export function TimeChoice({
 }) {
   const valid =
     !custom ||
-    (Number.isFinite(parseZonedInput(value, timezone)) &&
-      parseZonedInput(value, timezone) > minSeconds &&
-      parseZonedInput(value, timezone) <= maxSeconds);
+    (Number.isFinite(zonedEpoch(value, timezone)) &&
+      zonedEpoch(value, timezone) > minSeconds &&
+      zonedEpoch(value, timezone) <= maxSeconds);
   return (
     <fieldset className="time-choice">
       <legend className="field-label">Due time</legend>
@@ -441,10 +445,9 @@ export function TimeChoice({
           onChange={() => onCustomChange(false)}
         />
         <span>
-          <strong>Default</strong>
+          <strong>{formatInstant(defaultDueAt, timezone)}</strong>
           <span className="field-help">
-            {formatInstant(defaultDueAt, timezone)}. The later of the round
-            deadline and the fill-in edit window.
+            Round deadline or edit window, whichever is later.
           </span>
         </span>
       </label>
@@ -458,24 +461,23 @@ export function TimeChoice({
         <span>
           <strong>Custom time</strong>
           <span className="field-help">
-            Your local time. This replaces the edit window for this offer.
+            The event timezone. This replaces the edit window for this offer.
           </span>
         </span>
       </label>
       {custom ? (
-        <input
-          className="input"
-          type="datetime-local"
-          aria-label="Custom due time"
-          aria-invalid={!valid}
-          min={toZonedInput(minSeconds, timezone)}
-          max={toZonedInput(maxSeconds, timezone)}
+        <ZonedDateTimeInput
+          id="custom-due"
+          ariaLabel="Custom due time"
+          zone={timezone}
+          invalid={!valid}
+          describedBy={!valid ? "custom-due-error" : undefined}
           value={value}
-          onChange={(event) => onValueChange(event.target.value)}
+          onChange={onValueChange}
         />
       ) : null}
       {!valid ? (
-        <p className="field-help field-help--danger" role="alert">
+        <p className="field-help field-help--danger" id="custom-due-error" role="alert">
           Choose a future due time within 30 days.
         </p>
       ) : null}
@@ -509,13 +511,14 @@ export function FillInLauncher({
   const [query, setQuery] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [customDue, setCustomDue] = useState(false);
+  const [confirmPass, setConfirmPass] = useState(false);
   const [defaultDue] = useState(() =>
     Math.max(
       target.deadlineAt ?? 0,
       nowSecs() + editWindowHours * 3_600,
     ),
   );
-  const [dueInput, setDueInput] = useState(() => toZonedInput(defaultDue, timezone));
+  const [dueInput, setDueInput] = useState(() => formatZonedField(defaultDue, timezone));
   const loadReviewRef = useRef(onLoadReview);
   loadReviewRef.current = onLoadReview;
 
@@ -564,11 +567,9 @@ export function FillInLauncher({
             !(candidate.tier === "extra_turn" && hasVolunteer),
         );
   const flowLabel =
-    flow === "host_appoints"
-      ? "You appoint one person. A decline or an expiry opens a host decision."
-      : flow === "auto_chain"
-        ? "The bot normally offers this track down the ranked list, one person at a time, for up to three offers."
-        : "The bot offers this track down your ordered list, one person at a time.";
+    flow === "auto_chain"
+      ? "The bot normally offers this track down the ranked list, one person at a time, for up to three offers."
+      : null;
 
   function move(index: number, change: -1 | 1) {
     const next = [...ordered];
@@ -596,7 +597,7 @@ export function FillInLauncher({
       if (flow === "host_list") {
         await onStartList(ordered);
       } else if (offerCandidate) {
-        const dueAt = customDue ? parseZonedInput(dueInput, timezone) : undefined;
+        const dueAt = customDue ? zonedEpoch(dueInput, timezone) : undefined;
         if (customDue && !dueValid) {
           throw new Error("Choose a future due time within 30 days.");
         }
@@ -611,11 +612,12 @@ export function FillInLauncher({
   }
 
   const empty = !loading && !loadError && candidates.length === 0;
+  const canPass = empty && (review?.passable ?? false);
   const dueValid =
     !customDue ||
-    (Number.isFinite(parseZonedInput(dueInput, timezone)) &&
-      parseZonedInput(dueInput, timezone) > nowSecs() &&
-      parseZonedInput(dueInput, timezone) <= nowSecs() + 30 * 86_400);
+    (Number.isFinite(zonedEpoch(dueInput, timezone)) &&
+      zonedEpoch(dueInput, timezone) > nowSecs() &&
+      zonedEpoch(dueInput, timezone) <= nowSecs() + 30 * 86_400);
   const primaryLabel =
     flow === "host_list"
       ? `Start list${ordered.length > 0 ? ` (${ordered.length})` : ""}`
@@ -629,13 +631,21 @@ export function FillInLauncher({
       return;
     }
     focusedFirstLoad.current = true;
+    // Never focus the pass action: it is irreversible and it is not the
+    // default. An empty dialog opens on Cancel; a full one on its offer.
     const id = loadError
       ? "fill-in-retry"
       : candidates.length === 0
-        ? "fill-in-pass"
+        ? "fill-in-cancel"
         : "fill-in-primary";
     document.getElementById(id)?.focus();
   }, [loading, loadError, candidates.length]);
+
+  useEffect(() => {
+    if (confirmPass) {
+      document.getElementById("fill-in-keep")?.focus();
+    }
+  }, [confirmPass]);
 
   return (
     <Dialog
@@ -644,14 +654,31 @@ export function FillInLauncher({
       onClose={onClose}
       footer={
         empty ? (
-          <Button
-            id="fill-in-pass"
-            variant="primary"
-            onClick={passUnchanged}
-            disabled={busy}
-          >
-            {busy ? "Passing…" : "Pass unchanged"}
-          </Button>
+          <>
+            <p className="dialog__footer-note">
+              {canPass
+                ? "Passing ends this round for the track. It goes on unchanged when the next round opens. You cannot undo it."
+                : "No action is available from this dialog. Close it and resolve the turn from the mission card."}
+            </p>
+            <Button
+              id="fill-in-cancel"
+              variant="secondary"
+              onClick={onClose}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            {canPass ? (
+              <Button
+                id="fill-in-pass"
+                variant="danger"
+                onClick={() => setConfirmPass(true)}
+                disabled={busy}
+              >
+                Pass unchanged
+              </Button>
+            ) : null}
+          </>
         ) : (
           <>
             <Button
@@ -680,7 +707,7 @@ export function FillInLauncher({
         )
       }
     >
-      <p className="dialog__copy">{flowLabel}</p>
+      {flowLabel ? <p className="dialog__copy">{flowLabel}</p> : null}
       <TargetSummary target={target} timezone={timezone} />
 
       {loading ? (
@@ -706,9 +733,38 @@ export function FillInLauncher({
             failure. Every active person has a reason.
           </p>
           <IneligibleList people={review?.ineligible ?? []} open />
-          <p className="field-help">
-            Pass now. The track goes on unchanged when the next round opens.
-          </p>
+          {confirmPass ? (
+            <div className="fill-in-confirm" role="alert">
+              <p>
+                <strong>Pass track {target.trackCode} unchanged?</strong> It
+                goes on unchanged when the next round opens. This cannot be
+                undone.
+              </p>
+              <div className="header-actions">
+                <Button
+                  id="fill-in-keep"
+                  variant="secondary"
+                  onClick={() => {
+                    setConfirmPass(false);
+                    requestAnimationFrame(() =>
+                      document.getElementById("fill-in-pass")?.focus(),
+                    );
+                  }}
+                  disabled={busy}
+                >
+                  Keep the track open
+                </Button>
+                <Button
+                  id="fill-in-confirm-pass"
+                  variant="danger"
+                  onClick={passUnchanged}
+                  disabled={busy}
+                >
+                  {busy ? "Passing…" : "Pass the track unchanged"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {actionError ? (
             <p className="dialog__error" role="alert">
               {actionError}
@@ -763,7 +819,10 @@ export function FillInLauncher({
             />
           ) : flow === "auto_chain" ? (
             <details className="fill-in-override">
-              <summary>Choose another person</summary>
+              <summary>
+                <Icon name="chevron-down" size={16} />
+                Choose another person
+              </summary>
               <EligiblePersonPicker
                 mode="single"
                 candidates={candidates}
@@ -779,10 +838,16 @@ export function FillInLauncher({
             </details>
           ) : (
             <>
-              <p className="field-label">Offer to</p>
-              <CandidateSummary candidate={offerCandidate ?? candidates[0]!} />
+              {/* The label sits with its candidate, not between groups. */}
+              <div className="field">
+                <p className="field-label">Offer to</p>
+                <CandidateSummary candidate={offerCandidate ?? candidates[0]!} />
+              </div>
               <details className="fill-in-override">
-                <summary>Choose another person</summary>
+                <summary>
+                  <Icon name="chevron-down" size={16} />
+                  Choose another person
+                </summary>
                 <EligiblePersonPicker
                   mode="single"
                   candidates={candidates}

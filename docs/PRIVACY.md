@@ -20,6 +20,7 @@ project does not operate a server and does not receive event data.
 | Audit entries | accountability | SQLite |
 | Local logs | support and debugging | local log files |
 | Pack report | host review | SQLite |
+| Bot owner Discord ID and name | default recipient of the setup test message | `host-settings.json` |
 
 The app does not collect email, phone, IP address, payment data, or precise
 location.
@@ -62,6 +63,11 @@ keychain during a restore.
   An active assignment blocks deletion until the host resolves it.
 - The host can delete an archived event. That flow is not implemented yet.
 - The app reports what it removed and what it kept.
+- The bot owner ID and name are host setup data, not participant data. They
+  identify the owner of the bot application, which is usually the host. The
+  participant export and the participant deletion read SQLite only, so they do
+  not include or change these two values. **Remove connection** in Settings
+  deletes them. Backups do not contain `host-settings.json`.
 
 ## Telemetry
 

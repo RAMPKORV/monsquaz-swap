@@ -8,6 +8,12 @@
     "mission": {
       "activity": [],
       "asyncOverview": null,
+      "audio": {
+        "available": true,
+        "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
+        "origin": "bundled",
+        "version": "openmpt123 v0.8.9"
+      },
       "bot": {
         "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
         "label": "Monsquaz Bot",
@@ -29,16 +35,16 @@
           "669",
           "wav",
           "flac",
-          "mp3",
-          "ogg",
-          "zip"
+          "mp3"
         ],
         "maxFileMib": 20
       },
       "lateSeeds": [],
       "nextAction": null,
+      "passedTurns": [],
       "rounds": [],
-      "timeline": []
+      "timeline": [],
+      "writer": null
     },
     "people": {
       "event": null,
@@ -72,6 +78,7 @@
       "album": [],
       "eventName": "",
       "eventState": "Draft",
+      "publishBlockers": [],
       "published": false
     },
     "settings": {
@@ -79,6 +86,9 @@
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
       "botIdentity": "Monsquaz Bot",
+      "botMembersIntent": true,
+      "botOwnerId": "1184276030001",
+      "botOwnerName": "Robin",
       "dmFallback": true,
       "guildId": "1184276038192",
       "guildName": "The Night Shift",
@@ -108,9 +118,7 @@
           "669",
           "wav",
           "flac",
-          "mp3",
-          "ogg",
-          "zip"
+          "mp3"
         ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
@@ -140,8 +148,41 @@
         "scheduleVisibility": "Hidden",
         "swapCadence": "K rounds"
       },
+      "editable": [
+        "name",
+        "mode",
+        "rounds",
+        "claim_window",
+        "round_length",
+        "allowlist",
+        "pack_type",
+        "pack_required",
+        "group_mode",
+        "group_count",
+        "group_size",
+        "rotation",
+        "swap_cadence",
+        "schedule_visibility",
+        "handoff_policy",
+        "async_expected_songs",
+        "claim_cap",
+        "release_time",
+        "late_seeds",
+        "host_timezone",
+        "claim_reminder",
+        "expiry_protection",
+        "reoffer_after_expiry",
+        "quiet_hours",
+        "fill_in_window",
+        "fill_in_claim_window",
+        "fill_in_flow"
+      ],
       "event": null,
       "firstRun": true,
+      "locked": false,
+      "lockedWhen": null,
+      "minExchangeRounds": 0,
+      "notice": null,
       "warnings": []
     }
   }

@@ -120,7 +120,10 @@ attachment → download (cap + hash) → quarantine → magic/extension check
 
 - Never trust the client filename; generate the stored name.
 - Default allowlist: modules (.it/.mptm/.xm/.mod/.s3m/.mtm/.669), audio
-  (.wav/.flac/.mp3/.ogg), .zip. Per-event override.
+  (.wav/.flac/.mp3). Per-event override. The app refuses Ogg because the
+  scrub cannot remove its tags safely, and refuses a zip seed or edit because
+  it hides names and unscrubbed modules; a zip is only for the starter pack
+  (MSW-182).
 - Format changes are forbidden by default.
 - 20 MiB cap for bot redistribution; external-link/host-import fallback.
 - Module scrub: targeted fixed-offset edits, then A/B render; if the render

@@ -9,7 +9,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
 
-use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundStatus};
+use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundKind, RoundStatus};
 use swap_db::{
     AssignmentRepo, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord, EventRepo,
     ExpiryStateRepo, LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo, RestoreRepo,
@@ -17,15 +17,17 @@ use swap_db::{
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
-    ReofferAfterExpiry, TrackCredits, accept_late_seed, add_availability, add_track_comment,
-    assign_fill_in, async_coverage, create_event_in, decide_expiry, dispatch_async_wave,
-    edit_plan_assignment, extend_seed_deadline, fill_in_available, fill_in_candidates,
-    fill_in_review, generate_schedule, late_seed_feasibility, leave_event, lock_roster,
-    move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
-    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
-    remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
-    reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
-    upload_pack, verify_commitment,
+    PackType, ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed, add_availability,
+    add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, create_event_in,
+    decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
+    extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
+    handover_sheet, late_seed_feasibility, leave_event, lock_roster, move_round_deadline,
+    next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds,
+    plan_edit_candidates, redact_track_comment, reject_late_seed, remove_availability,
+    reopen_seed_round, repair_group_schedule, request_restore, reveal_package, reveal_with_channel,
+    reveal_zip, set_track_title, start_async_event, start_event_accepting_gaps,
+    start_event_with_channel, unresolved_turns, update_event_settings, upload_pack,
+    verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -37,6 +39,9 @@ pub struct MissionControlDto {
     first_run: bool,
     event: Option<EventSummaryDto>,
     bot: BotHealthDto,
+    /// Which computer runs the bot, so the shell pill is right before Settings
+    /// opens.
+    writer: Option<crate::backup_host::WriterDto>,
     next_action: Option<NextActionDto>,
     decisions: Vec<DecisionDto>,
     activity: Vec<ActivityDto>,
@@ -46,6 +51,17 @@ pub struct MissionControlDto {
     late_seeds: Vec<LateSeedDto>,
     async_overview: Option<AsyncOverviewDto>,
     rounds: Vec<RoundRowDto>,
+    audio: crate::audio::AudioStatusDto,
+    /// Slots the host passed unchanged. The queue hides their gap cards, so a
+    /// pass never reopens the same card (MSW-243).
+    passed_turns: Vec<PassedTurnDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PassedTurnDto {
+    round: u32,
+    track_code: String,
 }
 
 /// One round as a pattern row: one cell per track. R1 is the seed round.
@@ -70,6 +86,7 @@ pub struct AsyncOverviewDto {
     people: usize,
     exposed_pairs: usize,
     possible_pairs: usize,
+    offered_pairs: usize,
     claimed_handoffs: usize,
     target_handoffs: usize,
     paused: usize,
@@ -190,6 +207,7 @@ pub struct LateSeedFeasibilityDto {
     allowed: bool,
     reason_code: Option<&'static str>,
     reason: Option<&'static str>,
+    claim_cap: Option<u32>,
     late_joiner_quota: Option<u32>,
     track_min_editors: Option<u32>,
 }
@@ -206,6 +224,7 @@ fn late_seed_dto(db: &Db, seed: swap_db::LateSeedRecord, now: i64) -> Result<Lat
             allowed: check.allowed,
             reason_code: check.reason_code,
             reason: check.reason,
+            claim_cap: check.claim_cap,
             late_joiner_quota: check.late_joiner_quota,
             track_min_editors: check.track_min_editors,
         },
@@ -224,7 +243,7 @@ pub struct VerifyDto {
 #[serde(rename_all = "camelCase")]
 pub struct RevealDto {
     published: bool,
-    blocked: Vec<String>,
+    blocked: Vec<PublishBlockerDto>,
     tracks: Vec<RevealTrackDto>,
 }
 
@@ -248,10 +267,24 @@ pub struct RevealEntryDto {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PublishBlockerDto {
+    /// What stops the publish, in plain words, naming the exact turn.
+    message: String,
+    /// The turn that mission control opens, when the blocker is one turn.
+    track_code: Option<String>,
+    /// The domain round of that turn: R1 is the seed round.
+    round_no: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RevealPackageDto {
     event_name: String,
     event_state: String,
     published: bool,
+    /// What stops a publish now, in plain words. Empty when the engine would
+    /// accept the reveal: no open assignment and every planned round opened.
+    publish_blockers: Vec<PublishBlockerDto>,
     album: Vec<RevealShowTrackDto>,
 }
 
@@ -360,6 +393,16 @@ struct DecisionDto {
     holder_name: Option<String>,
     /// The live state of that holder's assignment.
     holder_state: Option<String>,
+    /// The holder's participant ID, so the UI can group a batch by person.
+    holder_id: Option<String>,
+    /// The holder's expiry strikes; Dismiss all leaves out repeat offenders.
+    holder_strikes: u32,
+    /// The outage window, on the welcome-back card (D-054).
+    outage_from: Option<i64>,
+    outage_to: Option<i64>,
+    /// No fill-in candidate exists, so the card offers the pass instead of an
+    /// appointment that cannot succeed (MSW-243).
+    pass_only: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -398,7 +441,26 @@ pub struct AuditEntryDto {
     action: String,
     subject: String,
     reason: String,
+    /// Before and after values for the action, when it changed a value.
+    changes: Vec<AuditChangeDto>,
+    /// The other recorded values, as plain label and text.
+    details: Vec<AuditFieldDto>,
     code: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditChangeDto {
+    label: String,
+    before: String,
+    after: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditFieldDto {
+    label: String,
+    value: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -424,6 +486,11 @@ impl Default for NotificationsDto {
 pub struct SettingsDto {
     pub(crate) bot_configured: bool,
     pub(crate) bot_identity: String,
+    /// The bot owner, or the team owner. The default test message recipient.
+    pub(crate) bot_owner_id: String,
+    pub(crate) bot_owner_name: String,
+    /// "Server Members Intent" at the save. The member picker needs it.
+    pub(crate) bot_members_intent: bool,
     pub(crate) token_storage: String,
     pub(crate) guild_id: String,
     pub(crate) guild_name: String,
@@ -431,7 +498,7 @@ pub struct SettingsDto {
     pub(crate) announcement_channel_name: String,
     pub(crate) reveal_channel_id: String,
     pub(crate) reveal_channel_name: String,
-    /// The private host channel for host alerts and the bot lock message.
+    /// The private host channel for host alerts and the bot status message.
     /// Empty: the app uses the announcement channel.
     pub(crate) host_channel_id: String,
     pub(crate) host_channel_name: String,
@@ -447,6 +514,9 @@ impl Default for SettingsDto {
         Self {
             bot_configured: false,
             bot_identity: String::new(),
+            bot_owner_id: String::new(),
+            bot_owner_name: String::new(),
+            bot_members_intent: false,
             token_storage: "none".to_string(),
             guild_id: String::new(),
             guild_name: String::new(),
@@ -558,6 +628,17 @@ pub struct SetupDataDto {
     event: Option<EventSummaryDto>,
     draft: EventDraftDto,
     warnings: Vec<SetupWarningDto>,
+    /// True when the roster lock or the reveal froze most settings (MSW-202).
+    locked: bool,
+    /// The plain phrase that says when the settings locked.
+    locked_when: Option<String>,
+    /// The setting keys that the form can still change.
+    editable: Vec<String>,
+    /// A note from the last save, such as a cleared plan (MSW-202).
+    notice: Option<String>,
+    /// The exchange rounds that a plan or an open round already needs. The
+    /// rounds field refuses a lower number before the save can.
+    min_exchange_rounds: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -599,6 +680,38 @@ struct PersonRowDto {
     expiry_strikes: u32,
     /// The end of the expiry cooldown, in UTC seconds, when one is active.
     cooldown_until: Option<i64>,
+    /// The person holds a track past its deadline.
+    late: bool,
+    /// The track the person holds now, when one exists.
+    holding: Option<HoldingDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HoldingDto {
+    track_code: String,
+    /// The domain round number: R1 is the seed round.
+    round_no: u32,
+    /// The assignment state in plain words.
+    state: String,
+    due_at: Option<i64>,
+    /// The host added the current version after the deadline (MSW-201).
+    late_added_by_host: bool,
+}
+
+/// The assignment state after the host adds a file for a person (MSW-201).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParticipantTurnDto {
+    participant_id: String,
+    display_name: String,
+    track_code: String,
+    round: u32,
+    state: String,
+    due_at: Option<i64>,
+    submitted_at: Option<i64>,
+    version: u32,
+    late_added_by_host: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -645,6 +758,16 @@ struct PlanBlockDto {
     tracks: Vec<String>,
     /// Every person who can still take one of `tracks`; fewer than `tracks`.
     eligible: Vec<String>,
+    /// The empty cells when the plan has gaps (MSW-217).
+    holes: Vec<PlanHoleDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlanHoleDto {
+    /// The round number as people see it (R2 is the first exchange round).
+    round: u32,
+    track_code: String,
 }
 
 impl From<swap_engine::PlanBlock> for PlanBlockDto {
@@ -655,6 +778,14 @@ impl From<swap_engine::PlanBlock> for PlanBlockDto {
             reason: block.reason,
             tracks: block.tracks,
             eligible: block.eligible,
+            holes: block
+                .holes
+                .into_iter()
+                .map(|hole| PlanHoleDto {
+                    round: hole.round_no,
+                    track_code: hole.track_code,
+                })
+                .collect(),
         }
     }
 }
@@ -753,6 +884,54 @@ struct PlannerWarningDto {
     severity: String,
     title: String,
     detail: String,
+}
+
+/// The settings of an event from the setup form. The form carries the
+/// schedule, the pack, and the queue settings. A field that the form does not
+/// show keeps its value from `base` (MSW-202).
+fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSettings {
+    let mode = if draft.mode == "Async" {
+        Mode::Async
+    } else {
+        Mode::Classic
+    };
+    EventSettings {
+        mode,
+        rounds: draft.rounds,
+        claim_window_secs: (draft.claim_window_hours.max(1)) * 3600,
+        round_window_secs: (draft.round_window_hours.max(1)) * 3600,
+        allowed_extensions: draft.allowlist.clone(),
+        pack_type: Some(draft.pack_type.clone()),
+        pack_required: Some(draft.pack_required),
+        group_mode: Some(draft.group_mode.clone()),
+        group_count: Some(draft.group_count),
+        group_size: Some(draft.group_size),
+        rotation: Some(draft.rotation.clone()),
+        swap_cadence: Some(draft.swap_cadence.clone()),
+        schedule_visibility: Some(draft.schedule_visibility.clone()),
+        handoff_policy: Some(draft.handoff_policy.clone()),
+        async_expected_songs: draft.async_expected_songs,
+        async_claims_per_participant: draft.async_claims_per_participant,
+        async_release_time: Some(draft.async_release_time.clone()),
+        async_late_seeds: Some(draft.async_late_seeds),
+        host_timezone: (!draft.host_timezone.trim().is_empty())
+            .then(|| draft.host_timezone.clone()),
+        // The claim reminder is an async setting. A classic draft can still
+        // carry a stale value after the host switches the mode (MSW-086).
+        claim_reminder_secs: draft
+            .claim_reminder_hours
+            .filter(|_| mode == Mode::Async)
+            .map(|hours| hours * 3600),
+        expiry_protection: draft.expiry_protection,
+        reoffer_after_expiry: draft.reoffer_after_expiry,
+        quiet_hours_start: draft.quiet_hours_start,
+        quiet_hours_end: draft.quiet_hours_end,
+        fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
+        fill_in_claim_window_secs: draft.fill_in_claim_window_hours.unwrap_or(6) * 3600,
+        fill_in_flow: draft.fill_in_flow.unwrap_or_default(),
+        // shortcut: the setup UI has no skip visibility control, add one when setup gains reveal options
+        ..base.clone()
+    }
 }
 
 fn default_draft() -> EventDraftDto {
@@ -1070,7 +1249,11 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
             assignment.status,
             AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
         )
-    });
+    }) || (!seed_round_open
+        && current_exchange > 0
+        && !unresolved_turns(db, &event.id, current_exchange - 1)
+            .map(|turns| turns.is_empty())
+            .unwrap_or(true));
     let (phase, next_round) = event_phase(
         event.state,
         seed_round_open,
@@ -1257,17 +1440,83 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
             event: None,
             draft,
             warnings: Vec::new(),
+            locked: false,
+            locked_when: None,
+            editable: editable_keys(SettingsLock::Open),
+            notice: None,
+            min_exchange_rounds: 0,
         });
     };
     let settings: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
         .unwrap_or_default()
         .normalized();
+    let lock = SettingsLock::of(event.state);
     Ok(SetupDataDto {
         first_run: false,
         event: Some(summary(db, &event)?),
         draft: draft_from(&event, &settings),
         warnings: Vec::new(),
+        locked: lock != SettingsLock::Open,
+        locked_when: lock.when().map(str::to_string),
+        editable: editable_keys(lock),
+        notice: None,
+        min_exchange_rounds: min_exchange_rounds(db, &event)?,
     })
+}
+
+/// The exchange rounds that the engine will not drop: the latest plan's
+/// rounds, or the rounds that already opened, whichever is larger.
+fn min_exchange_rounds(db: &Db, event: &EventRecord) -> Result<u32, String> {
+    let planned = PlanRepo::latest(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .map(|plan| plan.rounds)
+        .unwrap_or(0);
+    let opened = RoundRepo::list_for_event(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .iter()
+        .filter(|round| round.kind == RoundKind::Exchange && round.status != RoundStatus::Planned)
+        .count() as u32;
+    Ok(planned.max(opened))
+}
+
+fn editable_keys(lock: SettingsLock) -> Vec<String> {
+    editable_fields(lock)
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Save the current event settings. The engine owns the lock rules and the
+/// audit entries (MSW-202).
+#[tauri::command]
+pub async fn host_update_event(
+    app: AppHandle,
+    draft: EventDraftDto,
+) -> Result<SetupDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let host_settings = read_settings(&app).unwrap_or_default();
+        update_host_event(&db, draft, &host_settings.timezone)
+    })
+    .await
+}
+
+fn update_host_event(
+    db: &Db,
+    draft: EventDraftDto,
+    host_timezone: &str,
+) -> Result<SetupDataDto, String> {
+    let event = current_event(db)?
+        .ok_or_else(|| "There is no event to change. Create one first.".to_string())?;
+    let current: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .unwrap_or_default()
+        .normalized();
+    let next = settings_from_draft(&draft, &current);
+    let outcome = update_event_settings(db, &event.id, &draft.name, &next, "Host", now_secs())
+        .map_err(action_error)?;
+    let mut data = setup_data(db, host_timezone)?;
+    data.notice = outcome.notice;
+    Ok(data)
 }
 
 #[tauri::command]
@@ -1279,6 +1528,29 @@ pub async fn host_set_participant_paused(
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         set_participant_paused(&db, &user_id, paused)
+    })
+    .await
+}
+
+/// The host raises one claim cap after a strict plan is refused (MSW-237).
+#[tauri::command]
+pub async fn host_set_claim_cap(
+    app: AppHandle,
+    user_id: String,
+    claim_cap: u32,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        swap_engine::preferences::set_claim_cap_by_host(
+            &db,
+            &event.id,
+            &user_id,
+            claim_cap,
+            now_secs(),
+        )
+        .map_err(|error| error.to_string())?;
+        people_data(&db)
     })
     .await
 }
@@ -1474,6 +1746,13 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .collect();
     let expiry_states =
         ExpiryStateRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let active =
+        AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let overdue: Vec<&str> = active
+        .iter()
+        .filter(|assignment| assignment.status == AssignmentStatus::Overdue)
+        .map(|assignment| assignment.participant_id.as_str())
+        .collect();
     let now = now_secs();
     let rows = participants
         .into_iter()
@@ -1482,6 +1761,18 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 .iter()
                 .find(|state| state.participant_id == participant.user_id);
             PersonRowDto {
+                late: overdue.contains(&participant.user_id.as_str()),
+                holding: active
+                    .iter()
+                    .filter(|assignment| assignment.participant_id == participant.user_id)
+                    .max_by_key(|assignment| (assignment.round, assignment.created_at))
+                    .map(|assignment| HoldingDto {
+                        track_code: assignment.track_code.clone(),
+                        round_no: assignment.round + 2,
+                        state: assignment_state_label(assignment.status).to_string(),
+                        due_at: assignment.due_at,
+                        late_added_by_host: assignment.late_by_host,
+                    }),
                 restore_pending: restores
                     .iter()
                     .any(|restore| restore.user_id == participant.user_id),
@@ -1626,9 +1917,9 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         warnings.push(PlannerWarningDto {
             id: format!("group-fallback-{}", phase.index),
             severity: "warn".to_string(),
-            title: "The planner used the global pool in a phase".to_string(),
+            title: format!("Phase {} used the global pool", phase.index + 1),
             detail: format!(
-                "Phase {} could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+                "Phase {} could not fill inside its groups, so it uses every track and keeps the seen ledger.",
                 phase.index + 1
             ),
         });
@@ -2034,54 +2325,7 @@ fn create_host_event_with_secret(
     if draft.name.trim().is_empty() {
         return Err("the event name is empty".to_string());
     }
-    let mode = if draft.mode == "Async" {
-        Mode::Async
-    } else {
-        Mode::Classic
-    };
-    let settings = EventSettings {
-        mode,
-        rounds: draft.rounds,
-        seed_window_secs: 7 * 24 * 60 * 60,
-        final_round_window_secs: 48 * 60 * 60,
-        seed_min: 2,
-        claim_window_secs: (draft.claim_window_hours.max(1)) * 3600,
-        round_window_secs: (draft.round_window_hours.max(1)) * 3600,
-        max_file_bytes: swap_files::DEFAULT_MAX_SIZE,
-        allowed_extensions: draft.allowlist,
-        pack_type: Some(draft.pack_type),
-        pack_required: Some(draft.pack_required),
-        group_mode: Some(draft.group_mode),
-        group_count: Some(draft.group_count),
-        group_size: Some(draft.group_size),
-        rotation: Some(draft.rotation),
-        scheduler: None,
-        swap_cadence: Some(draft.swap_cadence),
-        schedule_visibility: Some(draft.schedule_visibility),
-        handoff_policy: Some(draft.handoff_policy),
-        async_expected_songs: draft.async_expected_songs,
-        async_claims_per_participant: draft.async_claims_per_participant,
-        async_release_time: Some(draft.async_release_time),
-        async_wave_offset_secs: 2 * 60 * 60,
-        async_late_seeds: Some(draft.async_late_seeds),
-        host_timezone: (!draft.host_timezone.trim().is_empty())
-            .then(|| draft.host_timezone.clone()),
-        // The claim reminder is an async setting. A classic draft can still
-        // carry a stale value after the host switches the mode (MSW-086).
-        claim_reminder_secs: draft
-            .claim_reminder_hours
-            .filter(|_| mode == Mode::Async)
-            .map(|hours| hours * 3600),
-        expiry_protection: draft.expiry_protection,
-        reoffer_after_expiry: draft.reoffer_after_expiry,
-        quiet_hours_start: draft.quiet_hours_start,
-        quiet_hours_end: draft.quiet_hours_end,
-        fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
-        fill_in_claim_window_secs: draft.fill_in_claim_window_hours.unwrap_or(6) * 3600,
-        fill_in_flow: draft.fill_in_flow.unwrap_or_default(),
-        // shortcut: the setup UI has no skip visibility control, add one when setup gains reveal options
-        skip_visibility: Default::default(),
-    };
+    let settings = settings_from_draft(&draft, &EventSettings::default());
     settings.validate().map_err(|error| error.to_string())?;
     let now = now_secs();
     let id = format!("evt-{}", now_nanos());
@@ -2127,6 +2371,43 @@ pub async fn host_generate_plan(app: AppHandle) -> Result<PlanDataDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         generate_host_plan(&db)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_handover_sheet(app: AppHandle) -> Result<swap_engine::HandoverSheet, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        handover_sheet(&db, &event.id, now_secs()).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// Save the sheet through the path that the save dialog returned.
+#[tauri::command]
+pub async fn host_export_handover(
+    app: AppHandle,
+    path: String,
+    format: String,
+) -> Result<(), String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let sheet =
+            handover_sheet(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+        let text = match format.as_str() {
+            "csv" => crate::handover_export::handover_csv(&sheet),
+            "html" => {
+                let timezone = read_settings(&app)
+                    .map(|settings| settings.timezone)
+                    .unwrap_or_else(|_| "UTC".to_string());
+                crate::handover_export::handover_html(&sheet, &timezone)
+            }
+            other => return Err(format!("unknown handover format: {other}")),
+        };
+        fs::write(&path, text).map_err(|error| error.to_string())
     })
     .await
 }
@@ -2184,8 +2465,26 @@ fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     if event.state == EventState::Signup {
         return Err("Lock the roster before you generate the schedule.".to_string());
     }
-    generate_schedule(db, &event.id, now).map_err(action_error)?;
+    generate_schedule(db, &event.id, now).map_err(|error| match error {
+        EngineError::Db(_) => action_error(error),
+        other => plan_error_copy(&other),
+    })?;
     plan_data(db)
+}
+
+/// Host copy for a plan the engine refuses: what is wrong and the next step.
+/// Engine messages name internals: the old cap name and the command name.
+fn plan_error_copy(error: &EngineError) -> String {
+    match error {
+        EngineError::InsufficientHandoffs {
+            participant,
+            allowed,
+            required,
+        } => format!(
+            "{participant}'s claim cap is {allowed}, but full coverage needs {required} editing rounds from everyone. Raise {participant}'s claim cap in Participants, or set Participation to Cap-limited in Event setup."
+        ),
+        other => other.to_string(),
+    }
 }
 
 #[tauri::command]
@@ -2244,6 +2543,7 @@ pub struct FillInIneligibleDto {
 pub struct FillInReviewDto {
     candidates: Vec<FillInCandidateDto>,
     ineligible: Vec<FillInIneligibleDto>,
+    passable: bool,
 }
 
 #[tauri::command]
@@ -2275,6 +2575,7 @@ pub async fn host_fill_in_review(
                     reason: person.reason,
                 })
                 .collect(),
+            passable: review.passable,
         })
     })
     .await
@@ -2370,6 +2671,161 @@ pub async fn host_export_reveal_zip(app: AppHandle, path: String) -> Result<Stri
     .await
 }
 
+/// The host error codes for a starter pack upload (MSW-203).
+pub(crate) const CODE_PACK_TOO_LARGE: &str = "MSW-PACK-001";
+pub(crate) const CODE_PACK_TYPE: &str = "MSW-PACK-002";
+pub(crate) const CODE_PACK_NO_MODULE: &str = "MSW-PACK-003";
+pub(crate) const CODE_PACK_TWO_FORMATS: &str = "MSW-PACK-004";
+pub(crate) const CODE_PACK_LOCKED: &str = "MSW-PACK-005";
+pub(crate) const CODE_PACK_SEED_OPEN: &str = "MSW-PACK-006";
+pub(crate) const CODE_PACK_UNUSED: &str = "MSW-PACK-007";
+pub(crate) const CODE_PACK_EMPTY: &str = "MSW-PACK-008";
+pub(crate) const CODE_PACK_UNREADABLE: &str = "MSW-PACK-009";
+
+/// The host error codes for a seed round action (MSW-203).
+pub(crate) const CODE_SEED_OPEN: &str = "MSW-SEED-001";
+pub(crate) const CODE_SEED_CLOSE: &str = "MSW-SEED-002";
+pub(crate) const CODE_SEED_EXTEND: &str = "MSW-SEED-003";
+
+fn pack_mib(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+/// What each pack type accepts, for the sentence that names it.
+fn pack_accepted(pack_type: PackType) -> &'static str {
+    match pack_type {
+        PackType::TemplateSamples => "a .zip with one module, or one module on its own",
+        PackType::SamplesOnly => "a .zip of samples",
+        PackType::ReferenceTrack => "one module or one audio track",
+        PackType::None => "no pack",
+    }
+}
+
+fn pack_label(pack_type: PackType) -> &'static str {
+    match pack_type {
+        PackType::ReferenceTrack => "reference track",
+        _ => "starter pack",
+    }
+}
+
+/// The host sentence for a pack upload failure: the cause, then the fix, and
+/// the stable code. It names no path and no token.
+fn pack_upload_error(error: EngineError, event: &EventRecord) -> String {
+    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
+    let pack_type = settings.pack_type();
+    let label = pack_label(pack_type);
+    match error {
+        EngineError::File(swap_files::FileError::TooLarge { size, max }) => format!(
+            "{CODE_PACK_TOO_LARGE}: The file is {} and the limit is {}, so choose a smaller one.",
+            pack_mib(size),
+            pack_mib(max)
+        ),
+        EngineError::File(swap_files::FileError::Empty) => format!(
+            "{CODE_PACK_EMPTY}: The file is empty, so choose a file that has samples or a module."
+        ),
+        EngineError::PackTypeRejected { extension } => {
+            let chosen = if extension.is_empty() {
+                "a file with no extension".to_string()
+            } else {
+                format!("a .{extension} file")
+            };
+            format!(
+                "{CODE_PACK_TYPE}: The {label} takes {}, not {chosen}, so choose one of those.",
+                pack_accepted(pack_type)
+            )
+        }
+        EngineError::PackNoModule => format!(
+            "{CODE_PACK_NO_MODULE}: The {label} zip has no module template, and a {label} needs one, so add one module file to the zip."
+        ),
+        EngineError::PackTwoFormats { first, second } => format!(
+            "{CODE_PACK_TWO_FORMATS}: The {label} zip has a .{first} module and a .{second} module, and one pack holds one format, so keep one format."
+        ),
+        EngineError::PackZipUnreadable => format!(
+            "{CODE_PACK_UNREADABLE}: The zip cannot be opened, so choose the file again or make a new zip."
+        ),
+        EngineError::PackLocked { locked_at } => format!(
+            "{CODE_PACK_LOCKED}: The pack locked on {} when Round 1 opened, and this event keeps it, so use a new event to change it.",
+            format_local_time(
+                locked_at,
+                settings.host_timezone.as_deref().unwrap_or("UTC")
+            )
+        ),
+        EngineError::PackSeedRoundOpen => format!(
+            "{CODE_PACK_SEED_OPEN}: The seed round has already opened, and the pack cannot change after it, so use a new event to change it."
+        ),
+        EngineError::PackNotUsed => format!(
+            "{CODE_PACK_UNUSED}: This event takes no pack, so set the pack type in Event setup before the seed round opens."
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// The host sentence for a seed round open failure: the cause, then the fix.
+fn seed_open_error(error: EngineError) -> String {
+    match error {
+        EngineError::WrongEventState {
+            state: EventState::Signup,
+            ..
+        } => format!(
+            "{CODE_SEED_OPEN}: The seed round is already open, so the event can take seeds."
+        ),
+        EngineError::WrongEventState { .. } => format!(
+            "{CODE_SEED_OPEN}: The event has moved past the seed round, so Round 1 cannot open again."
+        ),
+        EngineError::PackRequired => {
+            format!("{CODE_SEED_OPEN}: Upload the starter pack first, then open Round 1.")
+        }
+        EngineError::SeedRoundNotOpen => format!(
+            "{CODE_SEED_OPEN}: The seed deadline must be in the future, so choose a later time."
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// The host sentence for a seed round close failure: the cause, then the fix.
+fn seed_close_error(error: EngineError) -> String {
+    match error {
+        EngineError::SeedMinimum { seeds, minimum } => format!(
+            "{CODE_SEED_CLOSE}: The roster needs at least {minimum} seeds and has {seeds}, so wait for more seeds."
+        ),
+        EngineError::NoSeededTracks => format!(
+            "{CODE_SEED_CLOSE}: The event has no seeded tracks, so wait for seeds before you close the seed round."
+        ),
+        EngineError::NoParticipants => format!(
+            "{CODE_SEED_CLOSE}: The event has no active participants, so wait for signups before you close the seed round."
+        ),
+        EngineError::LateSeedsPending { count } => format!(
+            "{CODE_SEED_CLOSE}: {count} late seeds wait for a decision, so accept or decline each one."
+        ),
+        EngineError::WrongEventState { .. } => {
+            format!("{CODE_SEED_CLOSE}: The seed round is not open, so there is no roster to lock.")
+        }
+        other => other.to_string(),
+    }
+}
+
+/// The host sentence for a seed deadline move failure: the cause, then the fix.
+fn seed_extend_error(error: EngineError) -> String {
+    match error {
+        EngineError::SeedRoundClosed => {
+            format!("{CODE_SEED_EXTEND}: The seed round is closed, so its deadline cannot move.")
+        }
+        EngineError::SeedRoundNotOpen => format!(
+            "{CODE_SEED_EXTEND}: The seed round is not open, so there is no deadline to move."
+        ),
+        EngineError::WrongEventState {
+            state: EventState::Draft,
+            ..
+        } => format!(
+            "{CODE_SEED_EXTEND}: The seed round is not open yet, so open Round 1 before you move its deadline."
+        ),
+        EngineError::WrongEventState { .. } => format!(
+            "{CODE_SEED_EXTEND}: The event has moved past the seed round, so its deadline cannot move."
+        ),
+        other => other.to_string(),
+    }
+}
+
 #[tauri::command]
 pub async fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, String> {
     crate::off_main_thread(move || {
@@ -2383,7 +2839,7 @@ pub async fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, S
             .ok_or_else(|| "the pack file has no name".to_string())?;
         let bytes = fs::read(source).map_err(|error| error.to_string())?;
         let outcome = upload_pack(&db, &store, &event.id, filename, &bytes, now_secs())
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| pack_upload_error(error, &event))?;
         Ok(PackDto {
             id: outcome.id,
             filename: filename.to_string(),
@@ -2411,7 +2867,7 @@ pub async fn host_open_seed_round(
             channel_id.as_deref(),
             now_secs(),
         )
-        .map_err(|error| error.to_string())?;
+        .map_err(seed_open_error)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         summary(&db, &event)
     })
@@ -2426,8 +2882,7 @@ pub async fn host_extend_seed_deadline(
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        extend_seed_deadline(&db, &event.id, deadline_at, now_secs())
-            .map_err(|error| error.to_string())?;
+        extend_seed_deadline(&db, &event.id, deadline_at, now_secs()).map_err(seed_extend_error)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         summary(&db, &event)
     })
@@ -2511,6 +2966,100 @@ pub async fn host_move_round_deadline(
     .await
 }
 
+/// Add a file for a participant who cannot send it through Discord (MSW-201).
+/// The file goes through the participant intake, and a late add marks the turn.
+#[tauri::command]
+pub async fn host_submit_for_participant(
+    app: AppHandle,
+    event_id: String,
+    participant_id: String,
+    path: String,
+) -> Result<ParticipantTurnDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let store = open_store(&app)?;
+        let preparer = swap_engine::OpenMptPreparer::discover()
+            .map_err(|error| format!("openmpt123 is not available: {error}"))?;
+        add_file_for_participant(
+            &db,
+            &store,
+            &preparer,
+            &event_id,
+            &participant_id,
+            &path,
+            now_secs(),
+        )
+    })
+    .await
+}
+
+/// The host fallback itself, shared by the command and the E2E bridge.
+pub(crate) fn add_file_for_participant(
+    db: &Db,
+    store: &swap_files::BlobStore,
+    preparer: &dyn swap_engine::DeliveryPreparer,
+    event_id: &str,
+    participant_id: &str,
+    path: &str,
+    now: i64,
+) -> Result<ParticipantTurnDto, String> {
+    let bytes = fs::read(path)
+        .map_err(|_| "That file cannot be read. Choose the file again.".to_string())?;
+    let filename = Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "That file name cannot be used. Choose the file again.".to_string())?;
+    let outcome = swap_engine::submit_for_participant(
+        db,
+        store,
+        preparer,
+        &swap_engine::SubmitRequest {
+            event_id,
+            user_id: participant_id,
+            filename,
+            bytes: &bytes,
+        },
+        now,
+    )
+    .map_err(add_file_reason)?;
+    let assignment = AssignmentRepo::latest_for_participant(db.conn(), event_id, participant_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "That person has no turn to add a file to.".to_string())?;
+    let display_name = ParticipantRepo::get(db.conn(), event_id, participant_id)
+        .map_err(|error| error.to_string())?
+        .map(|person| person.display_name)
+        .unwrap_or_else(|| "A participant".to_string());
+    Ok(ParticipantTurnDto {
+        participant_id: participant_id.to_string(),
+        display_name,
+        track_code: assignment.track_code,
+        round: assignment.round,
+        state: assignment_state_label(assignment.status).to_string(),
+        due_at: assignment.due_at,
+        submitted_at: assignment.submitted_at,
+        version: outcome.version,
+        late_added_by_host: assignment.late_by_host,
+    })
+}
+
+/// A plain reason for the host fallback, shown next to the control (MSW-201).
+fn add_file_reason(error: EngineError) -> String {
+    match error {
+        EngineError::NoActiveAssignment => "That person has no turn to add a file to.".to_string(),
+        EngineError::DuplicateFile => "That file is already the current version.".to_string(),
+        EngineError::FormatChange { current, .. } => {
+            format!("That track takes .{current} files. Choose a .{current} file.")
+        }
+        EngineError::File(swap_files::FileError::TooLarge { .. }) => {
+            "That file is too large. Choose a smaller file.".to_string()
+        }
+        EngineError::File(swap_files::FileError::UnsupportedExtension(extension)) => {
+            format!("The .{extension} file type is not allowed. Choose a track file.")
+        }
+        other => other.to_string(),
+    }
+}
+
 #[tauri::command]
 pub async fn host_verify_commitment(app: AppHandle) -> Result<VerifyDto, String> {
     crate::off_main_thread(move || {
@@ -2538,7 +3087,7 @@ pub async fn host_lock_roster(app: AppHandle) -> Result<RosterLockDto, String> {
 fn lock_host_roster(db: &Db) -> Result<RosterLockDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
-    let outcome = lock_roster(db, &event.id, now).map_err(|error| error.to_string())?;
+    let outcome = lock_roster(db, &event.id, now).map_err(seed_close_error)?;
     Ok(RosterLockDto {
         active: outcome.active,
         fill_ins: outcome.fill_ins,
@@ -2568,6 +3117,9 @@ pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let settings = read_settings(&app).unwrap_or_default();
+        let mode = serde_json::from_str::<EventSettings>(&event.settings_json)
+            .map(|settings| settings.mode)
+            .unwrap_or(Mode::Classic);
         let channel = settings.reveal_channel_id.trim();
         if channel.is_empty() {
             return Err("Map the reveal channel before you reveal the event.".to_string());
@@ -2583,22 +3135,30 @@ pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
                     tracks: outcome.tracks.into_iter().map(reveal_track_dto).collect(),
                 })
             }
-            Err(EngineError::PendingAssignments { ids, .. }) => Ok(RevealDto {
-                published: false,
-                blocked: ids
-                    .into_iter()
-                    .map(|id| {
-                        AssignmentRepo::get(db.conn(), &id)
-                            .ok()
-                            .flatten()
-                            .map(|assignment| {
-                                blocked_label(&assignment.track_code, assignment.round)
-                            })
-                            .unwrap_or(id)
-                    })
-                    .collect(),
-                tracks: Vec::new(),
-            }),
+            Err(
+                EngineError::PendingAssignments { .. }
+                | EngineError::PlanNotFinished { .. }
+                | EngineError::TurnUnresolved { .. },
+            ) => {
+                let titles: std::collections::HashMap<String, String> =
+                    reveal_package(&db, &event.id)
+                        .map(|package| {
+                            package
+                                .album
+                                .into_iter()
+                                .filter_map(|track| {
+                                    track.title.map(|title| (track.track_code, title))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                let blockers = publish_blockers(&db, &event.id, &titles, &mode)?;
+                Ok(RevealDto {
+                    published: false,
+                    blocked: blockers,
+                    tracks: Vec::new(),
+                })
+            }
             Err(error) => Err(action_error(error)),
         }
     })
@@ -2619,10 +3179,126 @@ pub(crate) fn action_error(error: EngineError) -> String {
     }
 }
 
+/// "1 seed is in", "6 seeds are in".
+fn seeds_in(count: usize) -> String {
+    if count == 1 {
+        "1 seed is in".to_string()
+    } else {
+        format!("{count} seeds are in")
+    }
+}
+
+/// "1 person still needs a seed", "6 people still need a seed".
+fn people_need_seed(count: usize) -> String {
+    if count == 1 {
+        "1 person still needs a seed".to_string()
+    } else {
+        format!("{count} people still need a seed")
+    }
+}
+
 /// A pending assignment that blocks the reveal. Assignment rounds are
-/// zero-based exchange indexes, so R# = index + 2.
-fn blocked_label(track_code: &str, round_index: u32) -> String {
-    format!("Track {track_code} · R{:02}", round_index + 2)
+/// zero-based exchange indexes, so Round = index + 2. The host can see
+/// titles, so a titled track reads "Title (CODE)". An async event speaks of
+/// waves, not rounds.
+/// One blocker line, naming the exact turn and what resolves it.
+fn blocker_message(
+    mode: &Mode,
+    round: u32,
+    track_code: &str,
+    title: Option<&str>,
+    name: &str,
+    expired: bool,
+) -> String {
+    let cycle = match mode {
+        Mode::Classic => format!("Round {round}"),
+        Mode::Async => format!("Wave {}", round.saturating_sub(1)),
+    };
+    let subject = match title {
+        Some(title) => format!("{title} ({track_code})"),
+        None => format!("track {track_code}"),
+    };
+    if expired {
+        format!("{cycle}, {subject}: the offer expired.")
+    } else {
+        format!("{cycle}, {subject}: no final file from {name}.")
+    }
+}
+
+/// Planned rounds from `first` to `last` that have not opened.
+fn unopened_label(first: u32, last: u32) -> String {
+    if first == last {
+        format!("Round {first} has not opened yet.")
+    } else {
+        format!("Rounds {first} to {last} have not opened yet.")
+    }
+}
+
+/// The same checks the engine runs before a reveal, as host copy. Each blocker
+/// names the exact turn and carries its round and track, so the reveal can
+/// link to the one control that resolves it (MSW-213).
+fn publish_blockers(
+    db: &Db,
+    event_id: &str,
+    titles: &std::collections::HashMap<String, String>,
+    mode: &Mode,
+) -> Result<Vec<PublishBlockerDto>, String> {
+    let Some(plan) = PlanRepo::latest(db.conn(), event_id).map_err(|error| error.to_string())?
+    else {
+        return Ok(Vec::new());
+    };
+    let participants =
+        ParticipantRepo::list_for_event(db.conn(), event_id).map_err(|error| error.to_string())?;
+    let mut blockers = Vec::new();
+    for round in 0..plan.rounds {
+        for turn in unresolved_turns(db, event_id, round).map_err(|error| error.to_string())? {
+            let name = participants
+                .iter()
+                .find(|person| person.user_id == turn.participant_id)
+                .map(|person| person.display_name.clone())
+                .unwrap_or_else(|| "the holder".to_string());
+            let title = titles.get(&turn.track_code).map(String::as_str);
+            blockers.push(PublishBlockerDto {
+                message: blocker_message(
+                    mode,
+                    turn.round,
+                    &turn.track_code,
+                    title,
+                    &name,
+                    turn.reason == "the offer expired",
+                ),
+                track_code: Some(turn.track_code.clone()),
+                round_no: Some(turn.round),
+            });
+        }
+    }
+    let assignments =
+        AssignmentRepo::list_for_event(db.conn(), event_id).map_err(|error| error.to_string())?;
+    let mut first_unopened = None;
+    for round in 0..plan.rounds {
+        let opened = RoundRepo::get(db.conn(), event_id, round + 2)
+            .map_err(|error| error.to_string())?
+            .is_some_and(|row| row.opened_at.is_some());
+        if !opened
+            && !assignments
+                .iter()
+                .any(|assignment| assignment.round == round)
+        {
+            first_unopened = Some(round + 2);
+            break;
+        }
+    }
+    if let Some(first) = first_unopened {
+        blockers.push(PublishBlockerDto {
+            message: format!(
+                "{} Open Round {first} to continue.",
+                unopened_label(first, plan.rounds + 1)
+            ),
+            track_code: None,
+            round_no: Some(first),
+        });
+    }
+    Ok(blockers)
 }
 
 fn reveal_track_dto(track: TrackCredits) -> RevealTrackDto {
@@ -2653,14 +3329,34 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
             event_name: String::new(),
             event_state: "Draft".to_string(),
             published: false,
+            publish_blockers: Vec::new(),
             album: Vec::new(),
         });
     };
     let package = reveal_package(db, &event.id).map_err(|error| error.to_string())?;
+    let titles: std::collections::HashMap<String, String> = package
+        .album
+        .iter()
+        .filter_map(|track| {
+            track
+                .title
+                .clone()
+                .map(|title| (track.track_code.clone(), title))
+        })
+        .collect();
+    let mode = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .map(|settings| settings.mode)
+        .unwrap_or(Mode::Classic);
+    let publish_blockers = if package.published {
+        Vec::new()
+    } else {
+        publish_blockers(db, &event.id, &titles, &mode)?
+    };
     Ok(RevealPackageDto {
         event_name: package.event_name,
         event_state: format!("{:?}", package.event_state),
         published: package.published,
+        publish_blockers,
         album: package
             .album
             .into_iter()
@@ -2864,6 +3560,24 @@ pub async fn host_extend_after_outage(
 }
 
 #[tauri::command]
+pub async fn host_send_outage_note(app: AppHandle, decision_id: String) -> Result<bool, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let settings = read_settings(&app).unwrap_or_default();
+        let channel = settings.announcement_channel_id.trim().to_string();
+        if channel.is_empty() {
+            return Err("Map the announcement channel in Settings first.".to_string());
+        }
+        let queued = swap_engine::send_outage_note(&db, &decision_id, &channel, now_secs())
+            .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(queued)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn host_decide_expiry(
     app: AppHandle,
     decision_id: String,
@@ -2967,7 +3681,10 @@ fn friendly_plan_error(db: &Db, event_id: &str, error: EngineError) -> String {
 }
 
 #[tauri::command]
-pub async fn host_start_event(app: AppHandle) -> Result<PlanDataDto, String> {
+pub async fn host_start_event(
+    app: AppHandle,
+    accept_gaps: Option<bool>,
+) -> Result<PlanDataDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let settings = read_settings(&app).unwrap_or_default();
@@ -2979,6 +3696,7 @@ pub async fn host_start_event(app: AppHandle) -> Result<PlanDataDto, String> {
             } else {
                 Some(channel.as_str())
             },
+            accept_gaps.unwrap_or(false),
         );
         if result.is_ok() {
             #[cfg(feature = "live")]
@@ -2989,7 +3707,11 @@ pub async fn host_start_event(app: AppHandle) -> Result<PlanDataDto, String> {
     .await
 }
 
-fn start_host_event_with_channel(db: &Db, channel_id: Option<&str>) -> Result<PlanDataDto, String> {
+fn start_host_event_with_channel(
+    db: &Db,
+    channel_id: Option<&str>,
+    accept_gaps: bool,
+) -> Result<PlanDataDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
     let settings: swap_engine::EventSettings =
@@ -2998,6 +3720,8 @@ fn start_host_event_with_channel(db: &Db, channel_id: Option<&str>) -> Result<Pl
     // in one transaction (MSW-147).
     if settings.mode == swap_engine::Mode::Async {
         start_async_event(db, &event.id, now).map_err(action_error)?;
+    } else if accept_gaps {
+        start_event_accepting_gaps(db, &event.id, channel_id, now).map_err(action_error)?;
     } else {
         start_event_with_channel(db, &event.id, channel_id, now).map_err(action_error)?;
     }
@@ -3027,29 +3751,43 @@ pub async fn host_mission_control(
             None
         }
     };
-    mission_control_with_health(&db, &settings, gateway)
+    // The lock row is part of the mission payload, so the shell pill is right
+    // before the Backups card has ever mounted (MSW-207).
+    let writer = crate::backup_host::writer_snapshot(&app, db.conn());
+    let audio = app.state::<crate::audio::AudioSupport>().status();
+    mission_control_with_health(&db, &settings, gateway, writer, audio)
 }
 
 #[cfg(test)]
 fn mission_control(db: &Db, settings: &SettingsDto) -> Result<MissionControlDto, String> {
-    mission_control_with_health(db, settings, None)
+    mission_control_with_health(
+        db,
+        settings,
+        None,
+        None,
+        crate::audio::AudioStatusDto::missing_for_test(),
+    )
 }
 
 fn mission_control_with_health(
     db: &Db,
     settings: &SettingsDto,
     gateway: Option<swap_discord::GatewayHealth>,
+    writer: Option<crate::backup_host::WriterDto>,
+    audio: crate::audio::AudioStatusDto,
 ) -> Result<MissionControlDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(MissionControlDto {
             first_run: true,
             event: None,
             bot: bot_health(settings, false, gateway.as_ref()),
+            writer,
             next_action: None,
             decisions: Vec::new(),
             activity: Vec::new(),
             timeline: Vec::new(),
             facts: Vec::new(),
+            audio,
             join: JoinInfoDto {
                 formats: swap_files::DEFAULT_EXTENSIONS
                     .iter()
@@ -3060,6 +3798,7 @@ fn mission_control_with_health(
             late_seeds: Vec::new(),
             async_overview: None,
             rounds: Vec::new(),
+            passed_turns: Vec::new(),
         });
     };
     let event_summary = summary(db, &event)?;
@@ -3086,6 +3825,7 @@ fn mission_control_with_health(
         .iter()
         .any(|participant| participant.membership == Membership::Active);
     let planned = plan.is_some();
+    let async_mode = settings_json.mode == Mode::Async;
     let mut timeline = vec![
         TimelineStepDto {
             id: "seeds".to_string(),
@@ -3122,8 +3862,16 @@ fn mission_control_with_health(
         },
         TimelineStepDto {
             id: "rounds".to_string(),
-            label: "Rounds".to_string(),
-            caption: format!("{} planned", event_summary.total_rounds),
+            label: if async_mode {
+                "Waves".to_string()
+            } else {
+                "Rounds".to_string()
+            },
+            caption: if async_mode {
+                "Claim-first".to_string()
+            } else {
+                format!("{} planned", event_summary.total_rounds)
+            },
             state: if matches!(event.state, EventState::Active | EventState::Paused) {
                 "current"
             } else if matches!(event.state, EventState::Reveal | EventState::Archived) {
@@ -3136,7 +3884,11 @@ fn mission_control_with_health(
         TimelineStepDto {
             id: "reveal".to_string(),
             label: "Reveal".to_string(),
-            caption: "After the final round".to_string(),
+            caption: if async_mode {
+                "When the queue ends".to_string()
+            } else {
+                "After the final round".to_string()
+            },
             state: if matches!(event.state, EventState::Reveal | EventState::Archived) {
                 "current"
             } else {
@@ -3162,23 +3914,58 @@ fn mission_control_with_health(
     } else if matches!(event.state, EventState::Draft) {
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
-            title: "Open Round 1".to_string(),
-            detail: match (event_summary.pack_needed, event_summary.pack_type) {
-                (false, _) => "Set the seed deadline. Round 1 is the seed round.",
-                (true, "Reference track") => {
-                    "Upload the reference track and set the seed deadline. Round 1 is the seed round."
+            title: if settings_json.mode == Mode::Async {
+                "Open seed intake".to_string()
+            } else {
+                "Open Round 1".to_string()
+            },
+            detail: if settings_json.mode == Mode::Async {
+                match (event_summary.pack_needed, event_summary.pack_type) {
+                    (false, _) => "Set the seed deadline. Seed intake collects one track from each person.".to_string(),
+                    (true, "Reference track") => "Upload the reference track and set the seed deadline. Seed intake collects one track from each person.".to_string(),
+                    (true, _) => "Upload the starter pack and set the seed deadline. Seed intake collects one track from each person.".to_string(),
                 }
-                (true, _) => {
-                    "Upload the starter pack and set the seed deadline. Round 1 is the seed round."
+            } else {
+                match (event_summary.pack_needed, event_summary.pack_type) {
+                    (false, _) => "Set the seed deadline. Round 1 is the seed round.",
+                    (true, "Reference track") => {
+                        "Upload the reference track and set the seed deadline. Round 1 is the seed round."
+                    }
+                    (true, _) => {
+                        "Upload the starter pack and set the seed deadline. Round 1 is the seed round."
+                    }
                 }
-            }
-            .to_string(),
-            action_label: "Set up Round 1".to_string(),
+                .to_string()
+            },
+            action_label: if settings_json.mode == Mode::Async {
+                "Set up seed intake".to_string()
+            } else {
+                "Set up Round 1".to_string()
+            },
             secondary_label: None,
             tone: "attention".to_string(),
         })
     } else if matches!(event.state, EventState::Active) {
-        if !active_assignments.is_empty() {
+        let unresolved_here = event_summary.round >= 2
+            && !unresolved_turns(db, &event.id, event_summary.round - 2)
+                .map(|turns| turns.is_empty())
+                .unwrap_or(true);
+        if settings_json.mode == Mode::Async {
+            Some(NextActionDto {
+                eyebrow: "Next action".to_string(),
+                title: "Send the next wave".to_string(),
+                detail: "The queue is open. People claim when they are ready. Send the offers for the next wave."
+                    .to_string(),
+                action_label: "Send offers now".to_string(),
+                secondary_label: None,
+                tone: "attention".to_string(),
+            })
+        } else if !active_assignments.is_empty() {
+            None
+        } else if unresolved_here {
+            // MSW-213: a turn still has no resolution, so the round is not
+            // complete. The queue names the turn and the one control that
+            // closes the round waits.
             None
         } else if event_summary.round < event_summary.total_rounds {
             let next_round = if event_summary.round == 0 {
@@ -3208,12 +3995,23 @@ fn mission_control_with_health(
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
             title: "Lock the roster".to_string(),
-            detail: if missing == 0 {
+            detail: if settings_json.mode == Mode::Async {
+                if missing == 0 {
+                    "All seeds are in. Lock the roster to close seed intake, then start the queue."
+                        .to_string()
+                } else {
+                    format!(
+                        "{} and {}. Locking closes seed intake, then you start the queue.",
+                        seeds_in(event_summary.tracks),
+                        people_need_seed(missing)
+                    )
+                }
+            } else if missing == 0 {
                 "All seeds are in. Lock the roster to close seed intake and build the schedule."
                     .to_string()
             } else {
                 format!(
-                    "{} seeds are in and {} people still need a seed. Locking closes seed intake; those people become fill-ins.",
+                    "{} seeds are in and {} people still need a seed. Locking closes seed intake; those people can then take an empty track.",
                     event_summary.tracks, missing
                 )
             },
@@ -3222,20 +4020,30 @@ fn mission_control_with_health(
             tone: "attention".to_string(),
         })
     } else if !roster_locked {
-        Some(NextActionDto {
-            eyebrow: "Next action".to_string(),
-            title: "Invite the first people".to_string(),
-            detail: "The event exists. Share the join instructions so people can send one seed track to the bot.".to_string(),
-            action_label: "Set up Round 1".to_string(),
-            secondary_label: None,
-            tone: "info".to_string(),
-        })
+        // An open seed round owns the next step: the Seeds decision carries
+        // the copy action, so no separate next action competes with it.
+        if event_summary.seed_round_open {
+            None
+        } else {
+            Some(NextActionDto {
+                eyebrow: "Next action".to_string(),
+                title: "Invite the first people".to_string(),
+                detail: "The event exists. Share the join instructions so people can send one seed track to the bot.".to_string(),
+                action_label: if settings_json.mode == Mode::Async {
+                    "Set up seed intake".to_string()
+                } else {
+                    "Set up Round 1".to_string()
+                },
+                secondary_label: None,
+                tone: "info".to_string(),
+            })
+        }
     } else if settings_json.mode == Mode::Async {
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
-            title: "Start the async queue".to_string(),
+            title: "Start the queue".to_string(),
             detail: "The roster is locked. Starting the queue freezes the claim and edit windows and opens the first release wave.".to_string(),
-            action_label: "Start async queue".to_string(),
+            action_label: "Start queue".to_string(),
             secondary_label: None,
             tone: "attention".to_string(),
         })
@@ -3259,7 +4067,7 @@ fn mission_control_with_health(
         })
     };
     let mut decisions = Vec::new();
-    if !roster_locked && seeded && missing_seeds > 0 {
+    if !roster_locked && event_summary.seed_round_open && missing_seeds > 0 {
         decisions.push(DecisionDto {
             id: "missing-seeds".to_string(),
             kind: "Seeds".to_string(),
@@ -3267,7 +4075,7 @@ fn mission_control_with_health(
                 "{} people still need a seed",
                 missing_seeds
             ),
-            detail: "A participant without a seed becomes a fill-in when signups close. The host can wait or invite another seed.".to_string(),
+            detail: "A person without a seed can take an empty track after the roster locks. You can wait or invite another seed.".to_string(),
             due: "Before roster lock".to_string(),
             action_label: "Review".to_string(),
             assignment_id: None,
@@ -3282,17 +4090,33 @@ fn mission_control_with_health(
             can_reoffer: false,
             holder_name: None,
             holder_state: None,
+            holder_id: None,
+            holder_strikes: 0,
+            outage_from: None,
+            outage_to: None,
+            pass_only: false,
         });
     }
-    if let Ok(open) = swap_db::HostDecisionRepo::list_open(db.conn(), &event.id) {
+    // A decision from an earlier phase is not a call to action. The reveal
+    // closes every open decision; an older backup can still hold one, so the
+    // mission never shows a card from a finished event or a closed round.
+    if !matches!(event.state, EventState::Reveal | EventState::Archived)
+        && let Ok(open) = swap_db::HostDecisionRepo::list_open(db.conn(), &event.id)
+    {
+        let strikes = ExpiryStateRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         let assignments = AssignmentRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         let participants =
             ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         for decision in open {
+            let mut outage_shift = "by the outage length".to_string();
+            let mut pass_only = false;
             let assignment = decision
                 .assignment_id
                 .as_deref()
                 .and_then(|id| assignments.iter().find(|assignment| assignment.id == id));
+            if assignment.is_some_and(|assignment| assignment.round + 2 < event_summary.round) {
+                continue;
+            }
             let track_code = assignment
                 .map(|assignment| assignment.track_code.clone())
                 .unwrap_or_else(|| "the track".to_string());
@@ -3301,6 +4125,7 @@ fn mission_control_with_health(
                     .iter()
                     .find(|participant| participant.user_id == assignment.participant_id)
             });
+            let mut outage_window: Option<(i64, i64)> = None;
             let (kind, title, detail) = if decision.kind == "extension" {
                 (
                     "Extension",
@@ -3331,21 +4156,32 @@ fn mission_control_with_health(
                             }
                         })
                         .collect();
+                pass_only = next.is_empty()
+                    && swap_engine::fill_in_passable(db, &event.id, &track_code, round_no)
+                        .unwrap_or(false);
                 (
                     "Fill-in",
-                    format!("Track {track_code} needs a fill-in"),
+                    format!("Track {track_code} needs someone to take it"),
                     if next.is_empty() {
-                        "No person can take the track now. If you open the next round, the track passes unchanged.".to_string()
+                        if settings_json.mode == Mode::Async {
+                            "No person can take the track now. If you send the next wave, the track passes unchanged.".to_string()
+                        } else {
+                            "No person can take the track now. If you open the next round, the track passes unchanged.".to_string()
+                        }
                     } else {
                         format!("Next eligible: {}.", next.join(", "))
                     },
                 )
             } else if decision.kind == "outage" {
-                let length = swap_db::OutageHoldRepo::get(db.conn(), &decision.id)
+                let hold = swap_db::OutageHoldRepo::get(db.conn(), &decision.id)
                     .ok()
-                    .flatten()
+                    .flatten();
+                let length = hold
+                    .as_ref()
                     .map(|hold| outage_length(hold.offline_to - hold.offline_from))
                     .unwrap_or_else(|| "an unknown time".to_string());
+                outage_window = hold.map(|hold| (hold.offline_from, hold.offline_to));
+                outage_shift = length.clone();
                 let tracks = swap_engine::outage_held_tracks(db, &event.id, &decision.id)
                     .unwrap_or_default();
                 let held = match tracks.as_slice() {
@@ -3362,7 +4198,7 @@ fn mission_control_with_health(
                     "Outage",
                     format!("The bot was offline for {length}"),
                     format!(
-                        "{held} Extend by {length} to give the time back. Anyone who ran /swap join during the outage must run it again."
+                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline. People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again."
                     ),
                 )
             } else if decision.kind == "expiry" {
@@ -3374,15 +4210,24 @@ fn mission_control_with_health(
                             .map(|participant| participant.display_name.as_str())
                             .unwrap_or("A participant")
                     ),
-                    "The offer expired and the pair is not seen. Pause the participant, set a cooldown, ignore the expiry, or re-offer when the setting allows."
+                    "They can still get this track later. Pause them, offer the track again, or dismiss."
                         .to_string(),
                 )
             } else {
                 (
                     "Deadline",
-                    format!("Track {track_code} passed its deadline"),
-                    "The track stays with its holder. Extend, mark missed, or keep waiting."
-                        .to_string(),
+                    format!(
+                        "{} missed the deadline for track {track_code}",
+                        participant
+                            .map(|participant| participant.display_name.as_str())
+                            .unwrap_or("A participant")
+                    ),
+                    if settings_json.mode == Mode::Async {
+                        "The track stays with its holder until you choose. Mark missed: it goes back to the queue."
+                    } else {
+                        "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to someone who will take it."
+                    }
+                    .to_string(),
                 )
             };
             // The welcome-back card became due when the bot came back.
@@ -3408,7 +4253,12 @@ fn mission_control_with_health(
                 title,
                 detail,
                 due: "Awaiting host".to_string(),
-                action_label: "Review".to_string(),
+                // The outage card names its one action with the length.
+                action_label: if decision.kind == "outage" {
+                    format!("Extend {outage_shift}")
+                } else {
+                    "Review".to_string()
+                },
                 assignment_id: decision.assignment_id.clone(),
                 decision_id: Some(decision.id),
                 requested_hours: decision.requested_hours,
@@ -3422,24 +4272,39 @@ fn mission_control_with_health(
                     && settings_json.reoffer_after_expiry == ReofferAfterExpiry::HostDecides,
                 holder_name,
                 holder_state,
+                holder_id: participant.map(|person| person.user_id.clone()),
+                holder_strikes: participant
+                    .and_then(|person| {
+                        strikes
+                            .iter()
+                            .find(|state| state.participant_id == person.user_id)
+                    })
+                    .map(|state| state.strikes)
+                    .unwrap_or(0),
+                pass_only,
+                outage_from: outage_window.map(|(from, _)| from),
+                outage_to: outage_window.map(|(_, to)| to),
             });
         }
     }
     let mut facts = vec![
         EventFactDto {
             label: "Mode".to_string(),
+            // The two names the host chose on the setup card (MSW-238).
             value: match settings_json.mode {
-                Mode::Classic => format!("Classic, {} rounds", event_summary.total_rounds),
-                Mode::Async => "Async queue".to_string(),
+                Mode::Classic => "Rounds".to_string(),
+                Mode::Async => "Queue".to_string(),
             },
         },
         EventFactDto {
             label: "People".to_string(),
-            value: if roster_locked {
+            value: if roster_locked && event_summary.fill_ins > 0 {
                 format!(
-                    "{} active, including {} fill-ins",
+                    "{} active, including {} without a seed",
                     event_summary.participants, event_summary.fill_ins
                 )
+            } else if roster_locked {
+                format!("{} active", event_summary.participants)
             } else {
                 format!("{} signed up", event_summary.participants)
             },
@@ -3453,7 +4318,7 @@ fn mission_control_with_health(
             value: format!("{} days (Round 1)", settings_json.seed_window_secs / 86_400),
         },
         EventFactDto {
-            label: "Exchange round".to_string(),
+            label: "Round length".to_string(),
             value: if settings_json.round_window_secs == settings_json.final_round_window_secs {
                 format!("{} hours", settings_json.round_window_secs / 3600)
             } else {
@@ -3468,31 +4333,56 @@ fn mission_control_with_health(
             label: "Timezone".to_string(),
             value: settings.timezone.clone(),
         },
+        EventFactDto {
+            label: "Audio previews".to_string(),
+            value: match audio.origin.as_str() {
+                "bundled" => "Bundled copy".to_string(),
+                "path" => "openmpt123 on PATH".to_string(),
+                _ => "Off: A/B check unverified".to_string(),
+            },
+        },
     ];
-    if let Ok(status) = swap_engine::event_status(db, &event.id) {
+    // Every track the next round waits on, not only the fill-ins: each open
+    // assignment with its holder, and late or its due time.
+    if settings_json.mode == Mode::Classic {
         let participants =
             ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
-        for waiting in status.waiting_fill_ins {
-            let name = participants
-                .iter()
-                .find(|participant| participant.user_id == waiting.participant_id)
-                .map(|participant| participant.display_name.clone())
-                .unwrap_or_else(|| "A fill-in".to_string());
+        let mut open = AssignmentRepo::list_active(db.conn(), &event.id).unwrap_or_default();
+        open.sort_by(|left, right| left.track_code.cmp(&right.track_code));
+        let waits: Vec<String> = open
+            .iter()
+            .map(|assignment| {
+                let name = participants
+                    .iter()
+                    .find(|participant| participant.user_id == assignment.participant_id)
+                    .map(|participant| participant.display_name.as_str())
+                    .unwrap_or("a fill-in");
+                let when = if assignment.status == AssignmentStatus::Overdue {
+                    "late".to_string()
+                } else {
+                    assignment
+                        .due_at
+                        // A narrow card must not break the date in two.
+                        .map(|at| {
+                            format!(
+                                "due {}",
+                                format_local_time(at, &settings.timezone).replace(' ', "\u{a0}")
+                            )
+                        })
+                        .unwrap_or_else(|| "due with the round".to_string())
+                };
+                format!("{} ({name}, {when})", assignment.track_code)
+            })
+            .collect();
+        if !waits.is_empty() {
             facts.push(EventFactDto {
                 label: "Next round waits on".to_string(),
-                value: format!(
-                    "Track {} with {name}, due {}",
-                    waiting.track_code,
-                    waiting
-                        .due_at
-                        .map(|at| format_local_time(at, &settings.timezone))
-                        .unwrap_or_else(|| "with the round".to_string())
-                ),
+                value: waits.join("; "),
             });
         }
     }
     if settings_json.mode == Mode::Async {
-        facts.retain(|fact| fact.label != "Seed round" && fact.label != "Exchange round");
+        facts.retain(|fact| fact.label != "Seed round" && fact.label != "Round length");
         facts.insert(
             3,
             EventFactDto {
@@ -3506,23 +4396,22 @@ fn mission_control_with_health(
         facts.insert(
             4,
             EventFactDto {
-                label: "Claims target".to_string(),
+                label: "Claim cap".to_string(),
                 value: settings_json
                     .async_claims_per_participant
                     .map(|claims| claims.to_string())
                     .unwrap_or_else(|| "From roster".to_string()),
             },
         );
+        let (first_wave, second_wave) = async_release_wall_times(&settings_json);
         facts.insert(
             5,
             EventFactDto {
                 label: "Release".to_string(),
                 value: format!(
-                    "{} {}, two waves",
-                    settings_json
-                        .async_release_time
-                        .as_deref()
-                        .unwrap_or("18:00"),
+                    "{} and {} {}, two waves",
+                    first_wave,
+                    second_wave,
                     settings_json.host_timezone.as_deref().unwrap_or("UTC")
                 ),
             },
@@ -3547,6 +4436,7 @@ fn mission_control_with_health(
             people: coverage.participants,
             exposed_pairs: coverage.exposed_pairs,
             possible_pairs: coverage.possible_pairs,
+            offered_pairs: coverage.offered_pairs,
             claimed_handoffs: coverage.claimed_handoffs,
             target_handoffs: coverage.target_handoffs,
             paused: ParticipantRepo::list_for_event(db.conn(), &event.id)
@@ -3580,10 +4470,20 @@ fn mission_control_with_health(
         None
     };
     let rounds = round_rows(db, &event, &event_summary)?;
+    let mut passed: Vec<(u32, String)> = swap_engine::host_passed_slots(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .collect();
+    passed.sort();
+    let passed_turns = passed
+        .into_iter()
+        .map(|(round, track_code)| PassedTurnDto { round, track_code })
+        .collect();
     Ok(MissionControlDto {
         first_run: false,
         event: Some(event_summary),
         bot: bot_health(settings, true, gateway.as_ref()),
+        writer,
         next_action,
         decisions,
         activity,
@@ -3596,6 +4496,8 @@ fn mission_control_with_health(
         late_seeds,
         async_overview,
         rounds,
+        audio,
+        passed_turns,
     })
 }
 
@@ -3651,6 +4553,9 @@ fn round_rows(
             .collect();
         let opened = cells.iter().any(|cell| cell != "planned");
         let resolved = opened
+            && unresolved_turns(db, &event.id, index)
+                .map(|turns| turns.is_empty())
+                .unwrap_or(true)
             && cells
                 .iter()
                 .all(|cell| cell == "submitted" || cell == "gap");
@@ -3718,7 +4623,7 @@ fn bot_health(
         BotHealthDto {
             status: "Not configured".to_string(),
             label: "No bot connected".to_string(),
-            detail: "Connect a bot token to send offers and collect files.".to_string(),
+            detail: "Connect a bot key to send offers and collect files.".to_string(),
             last_seen: None,
         }
     } else if let Some(health) = gateway {
@@ -3799,20 +4704,64 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
     };
     let entries =
         AuditRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let names: std::collections::HashMap<String, String> =
+        ParticipantRepo::list_for_event(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|participant| (participant.user_id, participant.display_name))
+            .collect();
+    let pack_id = PackRepo::get_for_event(db.conn(), &event.id)
+        .ok()
+        .flatten()
+        .map(|pack| pack.id);
+    // A deadline row names its assignment: the track, the holder, and the round.
+    let assignment_subjects: std::collections::HashMap<String, String> =
+        AssignmentRepo::list_for_event(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|assignment| {
+                let name = names
+                    .get(&assignment.participant_id)
+                    .cloned()
+                    .unwrap_or_else(|| assignment.participant_id.clone());
+                (
+                    assignment.id,
+                    format!(
+                        "{} · {} (R{})",
+                        assignment.track_code,
+                        name,
+                        assignment.round + 2
+                    ),
+                )
+            })
+            .collect();
     Ok(entries
         .into_iter()
-        .map(|entry| AuditEntryDto {
-            id: format!("audit-{}", entry.id),
-            at: format_local_time(entry.at, &settings.timezone),
-            at_seconds: entry.at,
-            actor: entry.actor,
-            action: entry.action,
-            subject: entry
+        .map(|entry| {
+            let detail = serde_json::from_str::<serde_json::Value>(&entry.detail_json)
+                .unwrap_or(serde_json::Value::Null);
+            let subject = entry
                 .subject
                 .or_else(|| audit_subject(&entry.detail_json))
-                .unwrap_or_default(),
-            reason: audit_reason(&entry.detail_json),
-            code: format!("A-{:04}", entry.id),
+                .unwrap_or_default();
+            let subject = detail
+                .get("assignmentId")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|id| assignment_subjects.get(id))
+                .cloned()
+                .unwrap_or_else(|| readable_subject(&subject, &names, pack_id.as_deref()));
+            AuditEntryDto {
+                id: format!("audit-{}", entry.id),
+                at: format_local_time(entry.at, &settings.timezone),
+                at_seconds: entry.at,
+                actor: audit_actor(&entry.actor, &names),
+                action: entry.action,
+                subject,
+                reason: audit_reason(&entry.detail_json),
+                changes: audit_changes(&detail, &settings.timezone, &names),
+                details: audit_details(&detail, &settings.timezone),
+                code: format!("A-{:04}", entry.id),
+            }
         })
         .collect())
 }
@@ -3827,6 +4776,35 @@ fn audit_subject(detail_json: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The background worker acts as the bot. The host knows "Bot", not "worker".
+/// A participant is named when the roster knows the display name.
+fn audit_actor(actor: &str, names: &std::collections::HashMap<String, String>) -> String {
+    match actor {
+        "worker" | "engine" | "system" => "Bot".to_string(),
+        "host" | "Host" => "Host".to_string(),
+        other => names
+            .get(other)
+            .cloned()
+            .unwrap_or_else(|| other.to_string()),
+    }
+}
+
+/// An audit subject the host can read: a participant name instead of a
+/// Discord ID, "Starter pack" instead of the pack ID.
+fn readable_subject(
+    subject: &str,
+    names: &std::collections::HashMap<String, String>,
+    pack_id: Option<&str>,
+) -> String {
+    if let Some(name) = names.get(subject) {
+        return name.clone();
+    }
+    if pack_id == Some(subject) {
+        return "Starter pack".to_string();
+    }
+    subject.to_string()
+}
+
 fn audit_reason(detail_json: &str) -> String {
     serde_json::from_str::<serde_json::Value>(detail_json)
         .ok()
@@ -3837,6 +4815,165 @@ fn audit_reason(detail_json: &str) -> String {
                 .map(str::to_string)
         })
         .unwrap_or_default()
+}
+
+/// The before and after values of the action, when it changed a value.
+fn audit_changes(
+    detail: &serde_json::Value,
+    timezone: &str,
+    names: &std::collections::HashMap<String, String>,
+) -> Vec<AuditChangeDto> {
+    let mut changes = Vec::new();
+    if let Some(list) = detail.get("changes").and_then(serde_json::Value::as_array) {
+        for change in list {
+            let label = change
+                .get("label")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("Value");
+            changes.push(AuditChangeDto {
+                label: label.to_string(),
+                before: audit_value(change.get("before"), timezone),
+                after: audit_value(change.get("after"), timezone),
+            });
+        }
+    }
+    // Older rows store the moved deadlines as two keys. Read them the same way.
+    if changes.is_empty()
+        && let (Some(before), Some(after)) =
+            (detail.get("oldDeadlineAt"), detail.get("newDeadlineAt"))
+    {
+        changes.push(AuditChangeDto {
+            label: "Deadline".to_string(),
+            before: audit_value(Some(before), timezone),
+            after: audit_value(Some(after), timezone),
+        });
+    }
+    // A schedule edit records the old and the new holder. Show their names.
+    if changes.is_empty()
+        && let Some(after) = detail.get("to").and_then(serde_json::Value::as_str)
+    {
+        let name = |id: &str| {
+            names
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| "Nobody".to_string())
+        };
+        let before = detail
+            .get("from")
+            .and_then(serde_json::Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(name)
+            .unwrap_or_else(|| "Nobody".to_string());
+        changes.push(AuditChangeDto {
+            label: "Holder".to_string(),
+            before,
+            after: name(after),
+        });
+    }
+    changes
+}
+
+/// The other recorded values, as text. A tooltip never carries information
+/// that the detail view does not show (MSW-218).
+fn audit_details(detail: &serde_json::Value, timezone: &str) -> Vec<AuditFieldDto> {
+    let Some(object) = detail.as_object() else {
+        return Vec::new();
+    };
+    object
+        .iter()
+        .filter(|(key, value)| {
+            !value.is_null()
+                && !matches!(
+                    key.as_str(),
+                    "reason"
+                        | "subject"
+                        | "changes"
+                        | "oldDeadlineAt"
+                        | "newDeadlineAt"
+                        | "from"
+                        | "to"
+                        | "commitment"
+                )
+        })
+        .map(|(key, value)| {
+            let label = audit_label(key);
+            AuditFieldDto {
+                value: audit_value(Some(value), timezone),
+                label,
+            }
+        })
+        .filter(|field| !field.value.is_empty())
+        .collect()
+}
+
+fn audit_value(value: Option<&serde_json::Value>, timezone: &str) -> String {
+    match value {
+        None | Some(serde_json::Value::Null) => String::new(),
+        Some(serde_json::Value::String(text)) => text.clone(),
+        Some(serde_json::Value::Bool(flag)) => {
+            if *flag {
+                "Yes".to_string()
+            } else {
+                "No".to_string()
+            }
+        }
+        Some(serde_json::Value::Number(number)) => match number.as_i64() {
+            // A time is an epoch second. A small number is a count.
+            Some(seconds) if seconds >= 1_000_000_000 => format_local_time(seconds, timezone),
+            _ => number.to_string(),
+        },
+        Some(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|item| audit_value(Some(item), timezone))
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        Some(other) => other.to_string(),
+    }
+}
+
+/// A key from the detail JSON as a plain label.
+fn audit_label(key: &str) -> String {
+    let known = match key {
+        "assignmentId" => "Assignment",
+        "trackCode" => "Track",
+        "claimCap" => "Claim cap",
+        "hours" => "Extra hours",
+        "sha256" => "File hash",
+        "size" => "File size",
+        "filename" => "File",
+        "userId" => "Participant",
+        "deadlineAt" => "Deadline",
+        "round" => "Round",
+        "action" => "Decision",
+        "moved" => "Turns moved",
+        "announced" => "Posted in the channel",
+        "acceptedHoles" => "Empty cells that the host confirmed",
+        "kind" => "Kind",
+        "key" => "Alert key",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.to_string();
+    }
+    let mut label = String::new();
+    for (index, character) in key.chars().enumerate() {
+        if character == '_' {
+            label.push(' ');
+            continue;
+        }
+        if character.is_uppercase() && index > 0 {
+            label.push(' ');
+        }
+        if label.is_empty() {
+            for upper in character.to_uppercase() {
+                label.push(upper);
+            }
+        } else {
+            label.push(character);
+        }
+    }
+    label
 }
 
 pub(crate) fn read_settings(app: &AppHandle) -> Result<SettingsDto, String> {
@@ -3899,6 +5036,9 @@ impl SettingsDto {
     pub(crate) fn copy_bot_fields_from(&mut self, other: &Self) {
         self.bot_configured = other.bot_configured;
         self.bot_identity = other.bot_identity.clone();
+        self.bot_owner_id = other.bot_owner_id.clone();
+        self.bot_owner_name = other.bot_owner_name.clone();
+        self.bot_members_intent = other.bot_members_intent;
         self.token_storage = other.token_storage.clone();
         self.guild_id = other.guild_id.clone();
         self.guild_name = other.guild_name.clone();
@@ -3942,6 +5082,8 @@ fn validate_settings(settings: &SettingsDto) -> Result<(), String> {
         ("reveal channel id", &settings.reveal_channel_id),
         ("reveal channel name", &settings.reveal_channel_name),
         ("bot identity", &settings.bot_identity),
+        ("bot owner id", &settings.bot_owner_id),
+        ("bot owner name", &settings.bot_owner_name),
     ] {
         if value.chars().count() > 200 {
             return Err(format!("{label} must be at most 200 characters"));
@@ -4039,10 +5181,200 @@ mod tests {
         assert_eq!(SettingsDto::default().timezone, expected);
     }
 
+    // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+    // The host adds a file for a participant after the deadline
     #[test]
-    fn the_reveal_blocked_label_uses_the_round_number() {
-        assert_eq!(blocked_label("SUENNZ", 0), "Track SUENNZ · R02");
-        assert_eq!(blocked_label("SUENNZ", 10), "Track SUENNZ · R12");
+    fn the_host_command_adds_a_file_and_returns_the_turn_state() {
+        let (db, directory) = test_db("host-add-file");
+        let store = swap_files::BlobStore::new(directory.join("blobs"));
+        let settings = EventSettings {
+            round_window_secs: 100,
+            final_round_window_secs: 100,
+            ..EventSettings::default()
+        };
+        swap_engine::create_event_with_secret(
+            &db,
+            "evt-host-add",
+            "Host add",
+            42,
+            &settings,
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        MetaRepo::set(db.conn(), "host.current_event", "evt-host-add").unwrap();
+        let pack = store.store(b"IMPMtest-pack").unwrap();
+        PackRepo::insert(
+            db.conn(),
+            &PackRecord {
+                id: "pack-host-add".to_string(),
+                event_id: "evt-host-add".to_string(),
+                filename: "pack.zip".to_string(),
+                sha256: pack.sha256.clone(),
+                size: pack.size,
+                storage_path: pack.relative_path.clone(),
+                created_at: 1_000,
+                locked_at: None,
+            },
+        )
+        .unwrap();
+        swap_engine::open_seed_round(&db, "evt-host-add", 100_000, None, 1_000).unwrap();
+        for index in 0..2 {
+            let mut bytes = b"IMPM".to_vec();
+            bytes.resize(64, index as u8);
+            swap_engine::join_with_seed(
+                &db,
+                &store,
+                &swap_engine::PassthroughPreparer,
+                &swap_engine::JoinRequest {
+                    event_id: "evt-host-add",
+                    user_id: &format!("user-{index}"),
+                    display_name: &format!("User {index}"),
+                    timezone: "Europe/Stockholm",
+                    max_handoffs: 20,
+                    filename: "seed.it",
+                    bytes: &bytes,
+                },
+                1_000,
+            )
+            .unwrap();
+        }
+        swap_engine::lock_roster(&db, "evt-host-add", 1_100).unwrap();
+        swap_engine::generate_schedule(&db, "evt-host-add", 1_200).unwrap();
+        swap_engine::start_event(&db, "evt-host-add", 1_300).unwrap();
+        swap_engine::open_round(&db, "evt-host-add", 0, 1_400).unwrap();
+        let active = AssignmentRepo::list_active(db.conn(), "evt-host-add").unwrap();
+        let holder = active.first().unwrap().clone();
+        swap_engine::claim(
+            &db,
+            &store,
+            "evt-host-add",
+            &holder.id,
+            &holder.participant_id,
+            1_400,
+        )
+        .unwrap();
+        let due_at = holder.due_at.unwrap_or(1_400 + 100);
+        let path = directory.join("their edit.it");
+        let mut bytes = b"IMPM".to_vec();
+        bytes.resize(64, 200);
+        fs::write(&path, &bytes).unwrap();
+
+        let turn = add_file_for_participant(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            "evt-host-add",
+            &holder.participant_id,
+            path.to_str().unwrap(),
+            due_at + 500,
+        )
+        .unwrap();
+        assert_eq!(turn.state, "submitted");
+        assert_eq!(turn.version, 2);
+        assert_eq!(turn.track_code, holder.track_code);
+        assert!(turn.late_added_by_host, "the add is late");
+        assert_eq!(turn.due_at, Some(due_at), "the deadline stays");
+        assert_eq!(turn.submitted_at, Some(due_at + 500));
+
+        // The person row carries a live turn for the fallback control; a
+        // submitted turn is resolved, so the row holds none.
+        let rows = people_data(&db).unwrap().rows;
+        let row = rows
+            .iter()
+            .find(|row| row.id == holder.participant_id)
+            .expect("the participant row");
+        assert!(row.holding.is_none(), "a submitted turn is not held");
+
+        // A person with no turn is refused with a plain reason.
+        let reason = add_file_for_participant(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            "evt-host-add",
+            "user-unknown",
+            path.to_str().unwrap(),
+            due_at + 600,
+        )
+        .unwrap_err();
+        assert_eq!(reason, "That person has no turn to add a file to.");
+    }
+
+    // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+    // The host cannot add a file when the person has no turn
+    #[test]
+    fn the_host_command_names_an_unreadable_file() {
+        let (db, directory) = test_db("host-add-refusal");
+        let store = swap_files::BlobStore::new(directory.join("blobs"));
+        let reason = add_file_for_participant(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            "evt-missing",
+            "user-1",
+            directory.join("gone.it").to_str().unwrap(),
+            2_000,
+        )
+        .unwrap_err();
+        assert_eq!(reason, "That file cannot be read. Choose the file again.");
+    }
+    #[test]
+    fn the_audit_log_names_the_bot_and_readable_subjects() {
+        let names = std::collections::HashMap::from([
+            ("284019376583657203".to_string(), "Mira".to_string()),
+            ("u-2".to_string(), "Kwame".to_string()),
+        ]);
+        assert_eq!(audit_actor("worker", &names), "Bot");
+        assert_eq!(audit_actor("Host", &names), "Host");
+        assert_eq!(audit_actor("host", &names), "Host");
+        // A participant action is named, not called "Bot".
+        assert_eq!(audit_actor("u-2", &names), "Kwame");
+        assert_eq!(audit_actor("Participant", &names), "Participant");
+        assert_eq!(readable_subject("284019376583657203", &names, None), "Mira");
+        assert_eq!(
+            readable_subject("p2ca5cdf90a43e080", &names, Some("p2ca5cdf90a43e080")),
+            "Starter pack"
+        );
+        assert_eq!(readable_subject("SCZ7MH", &names, None), "SCZ7MH");
+    }
+
+    #[test]
+    fn a_low_claim_cap_reads_as_a_plain_next_step() {
+        let copy = plan_error_copy(&EngineError::InsufficientHandoffs {
+            participant: "Kwame".to_string(),
+            allowed: 3,
+            required: 11,
+        });
+        assert_eq!(
+            copy,
+            "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Raise Kwame's claim cap in Participants, or set Participation to Cap-limited in Event setup."
+        );
+        assert!(!copy.contains("handoff"));
+    }
+
+    #[test]
+    fn a_reveal_blocker_is_one_line_with_the_exact_turn() {
+        assert_eq!(
+            blocker_message(
+                &Mode::Classic,
+                12,
+                "SUENNZ",
+                Some("Midnight Draft"),
+                "Ana",
+                false
+            ),
+            "Round 12, Midnight Draft (SUENNZ): no final file from Ana."
+        );
+        assert_eq!(
+            blocker_message(&Mode::Classic, 2, "SUENNZ", None, "Ana", true),
+            "Round 2, track SUENNZ: the offer expired."
+        );
+        assert_eq!(
+            blocker_message(&Mode::Async, 2, "SUENNZ", None, "Ana", true),
+            "Wave 1, track SUENNZ: the offer expired."
+        );
+        assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
+        assert_eq!(unopened_label(12, 12), "Round 12 has not opened yet.");
     }
 
     #[test]
@@ -4276,6 +5608,133 @@ mod tests {
         (db, directory)
     }
 
+    fn pack_event(name: &str, pack_type: &str, pack_required: bool) -> (Db, PathBuf, EventRecord) {
+        let (db, directory) = test_db(name);
+        let summary = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Pack errors".to_string(),
+                pack_type: pack_type.to_string(),
+                pack_required,
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event = EventRepo::get(db.conn(), &summary.id).unwrap().unwrap();
+        (db, directory, event)
+    }
+
+    #[test]
+    fn a_large_pack_error_names_the_size_the_limit_and_a_smaller_file() {
+        let (_, _, event) = pack_event("pack-too-large", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::File(swap_files::FileError::TooLarge {
+                size: 24 * 1024 * 1024,
+                max: 20 * 1024 * 1024,
+            }),
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_TOO_LARGE), "{text}");
+        assert!(
+            text.contains("The file is 24.0 MB and the limit is 20.0 MB"),
+            "{text}"
+        );
+        assert!(text.contains("choose a smaller one"), "{text}");
+        assert!(!text.contains('/'), "the sentence has no path: {text}");
+    }
+
+    #[test]
+    fn a_wrong_kind_error_names_the_accepted_kinds() {
+        let (_, _, event) = pack_event("pack-wrong-kind", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::PackTypeRejected {
+                extension: "wav".to_string(),
+            },
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_TYPE), "{text}");
+        assert!(
+            text.contains("takes a .zip with one module, or one module on its own"),
+            "{text}"
+        );
+        assert!(text.contains("not a .wav file"), "{text}");
+        assert!(text.contains("choose one of those"), "{text}");
+    }
+
+    #[test]
+    fn a_zip_without_a_module_names_the_missing_module() {
+        let (_, _, event) = pack_event("pack-no-module", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::PackNoModule, &event);
+        assert!(text.starts_with(CODE_PACK_NO_MODULE), "{text}");
+        assert!(text.contains("has no module template"), "{text}");
+        assert!(text.contains("add one module file to the zip"), "{text}");
+    }
+
+    #[test]
+    fn a_zip_with_two_formats_names_both_formats() {
+        let (_, _, event) = pack_event("pack-two-formats", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::PackTwoFormats {
+                first: "mod".to_string(),
+                second: "xm".to_string(),
+            },
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_TWO_FORMATS), "{text}");
+        assert!(text.contains("a .mod module and a .xm module"), "{text}");
+        assert!(text.contains("keep one format"), "{text}");
+    }
+
+    #[test]
+    fn a_locked_pack_error_names_the_time_and_the_pack_that_stays() {
+        let (_, _, event) = pack_event("pack-locked", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::PackLocked {
+                locked_at: 1_700_000_000,
+            },
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_LOCKED), "{text}");
+        assert!(text.contains("locked on 14 Nov, 23:13"), "{text}");
+        assert!(text.contains("this event keeps it"), "{text}");
+        assert!(text.contains("use a new event"), "{text}");
+    }
+
+    #[test]
+    fn a_pack_after_the_seed_round_opens_names_where_to_change_it() {
+        let (_, _, event) = pack_event("pack-seed-open", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::PackSeedRoundOpen, &event);
+        assert!(text.starts_with(CODE_PACK_SEED_OPEN), "{text}");
+        assert!(text.contains("seed round has already opened"), "{text}");
+        assert!(text.contains("use a new event"), "{text}");
+    }
+
+    #[test]
+    fn a_no_pack_event_error_names_the_pack_type_setting() {
+        let (_, _, event) = pack_event("pack-unused", "None", true);
+        let text = pack_upload_error(EngineError::PackNotUsed, &event);
+        assert!(text.starts_with(CODE_PACK_UNUSED), "{text}");
+        assert!(text.contains("takes no pack"), "{text}");
+        assert!(text.contains("set the pack type in Event setup"), "{text}");
+    }
+
+    #[test]
+    fn an_empty_pack_error_names_the_empty_file() {
+        let (_, _, event) = pack_event("pack-empty", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::File(swap_files::FileError::Empty), &event);
+        assert!(text.starts_with(CODE_PACK_EMPTY), "{text}");
+        assert!(text.contains("The file is empty"), "{text}");
+        assert!(text.contains("choose a file"), "{text}");
+    }
+
+    #[test]
+    fn an_unreadable_pack_error_names_the_zip() {
+        let (_, _, event) = pack_event("pack-unreadable", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::PackZipUnreadable, &event);
+        assert!(text.starts_with(CODE_PACK_UNREADABLE), "{text}");
+        assert!(text.contains("zip cannot be opened"), "{text}");
+    }
+
     fn ensure_seed_round(db: &Db, event_id: &str) {
         let Ok(event) = EventRepo::get(db.conn(), event_id) else {
             return;
@@ -4342,6 +5801,110 @@ mod tests {
             },
         )
         .unwrap();
+    }
+
+    // MSW-213: an expired turn keeps the round open, and the reveal names
+    // that exact turn until the host passes it.
+    #[test]
+    fn an_expired_turn_keeps_the_round_open_and_the_reveal_names_it() {
+        let (db, directory) = test_db("unresolved-round");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Finishable".to_string(),
+                rounds: Some(1),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id;
+        for (id, name) in [("u-ana", "Ana"), ("u-bo", "Bo"), ("u-cy", "Cy")] {
+            seed_person(&db, &event_id, id, name);
+        }
+        for (code, owner) in [("SAA", "u-ana"), ("SBB", "u-bo"), ("SCC", "u-cy")] {
+            seed_track(&db, &event_id, code, owner);
+        }
+        let now = now_secs();
+        lock_roster(&db, &event_id, now).unwrap();
+        generate_schedule(&db, &event_id, now + 1).unwrap();
+        swap_engine::start_event(&db, &event_id, now + 2).unwrap();
+        let opened = open_round(&db, &event_id, 0, now + 3).unwrap();
+        assert_eq!(opened.offers, 3);
+
+        let assignment = AssignmentRepo::list_active(db.conn(), &event_id)
+            .unwrap()
+            .into_iter()
+            .next()
+            .expect("the round opens with offers");
+        let due = assignment
+            .claim_deadline_at
+            .or(assignment.due_at)
+            .unwrap_or(now + 3);
+        swap_engine::expire_offer(&db, &event_id, &assignment.id, due).unwrap();
+
+        // The round does not report complete, and no next action offers the
+        // next round while the turn is unresolved.
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let summary = mission.event.as_ref().unwrap();
+        assert_eq!(summary.phase, "exchange-round");
+        assert_eq!(summary.round, 2);
+        assert!(mission.next_action.is_none());
+        assert_eq!(mission.rounds[1].state, "current");
+
+        // The reveal names the exact turn and carries the link target.
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Classic,
+        )
+        .unwrap();
+        let turn = blockers
+            .iter()
+            .find(|blocker| blocker.track_code.as_deref() == Some(assignment.track_code.as_str()))
+            .expect("the reveal names the blocking turn");
+        assert_eq!(turn.round_no, Some(2));
+        assert!(
+            turn.message.contains("the offer expired"),
+            "{}",
+            turn.message
+        );
+        // One line per blocker: the fix is the queue action, not a sentence.
+        assert!(turn.message.ends_with("the offer expired."));
+
+        // The host expires each offer and passes each track. Every turn is
+        // resolved, so the round closes; the reveal names none of them.
+        for active in AssignmentRepo::list_active(db.conn(), &event_id).unwrap() {
+            let deadline = active.claim_deadline_at.or(active.due_at).unwrap_or(due);
+            swap_engine::expire_offer(&db, &event_id, &active.id, deadline).unwrap();
+        }
+        for turn in swap_engine::unresolved_turns(&db, &event_id, 0).unwrap() {
+            pass_fill_in_unchanged(&db, &event_id, &turn.track_code, turn.round, due + 1).unwrap();
+        }
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let summary = mission.event.as_ref().unwrap();
+        assert_eq!(summary.phase, "rounds-complete");
+        // The passed slots stay off the mission queue after the pass.
+        assert_eq!(mission.passed_turns.len(), 3);
+        assert!(
+            mission.passed_turns.iter().all(|turn| turn.round == 2),
+            "every pass belongs to the open round"
+        );
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Classic,
+        )
+        .unwrap();
+        assert!(
+            blockers.iter().all(
+                |blocker| blocker.track_code.as_deref() != Some(assignment.track_code.as_str())
+            )
+        );
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     /// D-051: the host marks a person as left and later asks them back.
@@ -4420,6 +5983,193 @@ mod tests {
             ..default_draft()
         };
         assert!(create_host_event(&db, bad).is_err());
+    }
+
+    #[test]
+    fn the_setup_reports_the_exchange_rounds_that_cannot_be_dropped() {
+        let (db, _directory) = test_db("setup-min-rounds");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Rounds Floor".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            setup_data(&db, "Europe/Stockholm")
+                .unwrap()
+                .min_exchange_rounds,
+            0
+        );
+
+        let event = current_event(&db).unwrap().unwrap();
+        PlanRepo::insert(
+            db.conn(),
+            &swap_db::PlanRecord {
+                event_id: event.id.clone(),
+                version: 1,
+                seed: 7,
+                rounds: 1,
+                settings_json: "{}".to_string(),
+                commitment: "commit-1".to_string(),
+                committed_at: 100,
+                reason: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            setup_data(&db, "Europe/Stockholm")
+                .unwrap()
+                .min_exchange_rounds,
+            1
+        );
+
+        // Two rounds already opened: the plan may say 1, the floor is 2.
+        for (round_no, status, closed_at) in [
+            (2, RoundStatus::Open, None),
+            (3, RoundStatus::Closed, Some(150)),
+        ] {
+            RoundRepo::insert(
+                db.conn(),
+                &swap_db::EventRoundRecord {
+                    event_id: event.id.clone(),
+                    round_no,
+                    kind: RoundKind::Exchange,
+                    status,
+                    opened_at: Some(100),
+                    closed_at,
+                    deadline_at: Some(200),
+                    original_deadline_at: Some(200),
+                    final_round: false,
+                    deadline_moves: 0,
+                },
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            setup_data(&db, "Europe/Stockholm")
+                .unwrap()
+                .min_exchange_rounds,
+            2
+        );
+    }
+
+    #[test]
+    fn the_setup_saves_the_current_event_and_never_creates_another() {
+        let (db, directory) = test_db("setup-save");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert!(!setup.locked);
+        assert_eq!(setup.locked_when, None);
+        assert!(setup.editable.contains(&"rounds".to_string()));
+
+        let saved = update_host_event(
+            &db,
+            EventDraftDto {
+                name: "Spring Swap".to_string(),
+                rounds: Some(4),
+                ..default_draft()
+            },
+            "Europe/Stockholm",
+        )
+        .unwrap();
+
+        assert_eq!(saved.notice, None);
+        assert_eq!(saved.draft.name, "Spring Swap");
+        assert_eq!(saved.draft.rounds, Some(4));
+        assert_eq!(saved.event.map(|event| event.id), Some(created.id.clone()));
+        let count: i64 = db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 1, "a save never creates a second event");
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_setup_reports_the_lock_and_the_editable_fields() {
+        let (db, directory) = test_db("setup-locked");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        EventRepo::set_state(
+            db.conn(),
+            &created.id,
+            swap_core::EventState::ScheduleReview,
+            100,
+        )
+        .unwrap();
+
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert!(setup.locked);
+        assert_eq!(setup.locked_when.as_deref(), Some("after the roster lock"));
+        assert_eq!(setup.editable, vec!["round_length", "quiet_hours"]);
+
+        let error = update_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                rounds: Some(4),
+                ..default_draft()
+            },
+            "Europe/Stockholm",
+        )
+        .unwrap_err();
+        assert_eq!(error, "The rounds cannot change after the roster lock.");
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_setup_after_lock_saves_the_round_length() {
+        let (db, directory) = test_db("setup-locked-save");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        EventRepo::set_state(db.conn(), &created.id, swap_core::EventState::Active, 100).unwrap();
+
+        let saved = update_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                round_window_hours: 36,
+                ..default_draft()
+            },
+            "Europe/Stockholm",
+        )
+        .unwrap();
+
+        assert_eq!(saved.draft.round_window_hours, 36);
+        assert!(saved.locked);
+        let entries = AuditRepo::list_for_event(db.conn(), &created.id).unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.action == "Settings changed: round length 24 h -> 36 h"),
+            "{entries:?}"
+        );
+        assert!(entries.iter().all(|entry| entry.actor == "Host"));
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     // scenario: A classic event ignores the async claim reminder
@@ -4626,6 +6376,60 @@ mod tests {
         let current = current_event(&db).unwrap().unwrap();
         assert_eq!(current.id, created.id);
         assert_eq!(summary(&db, &current).unwrap().rotation, "Track pools");
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    /// MSW-218: every audited action writes a subject and a reason, and a
+    /// changed value writes its before and after values.
+    #[test]
+    fn every_audited_action_records_what_and_why() {
+        let (db, directory) = test_db("audit-text");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Audit Text".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-alice", "Alice");
+        seed_track(&db, &created.id, "A1", "u-alice");
+        let now = now_secs();
+        extend_seed_deadline(&db, &created.id, now + 8 * 86_400, now).unwrap();
+        swap_engine::preferences::set_participant_tracks(&db, &created.id, "u-alice", 3, now)
+            .unwrap();
+        set_participant_paused(&db, "u-alice", true).unwrap();
+        set_participant_paused(&db, "u-alice", false).unwrap();
+
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        assert!(entries.len() >= 6, "{} entries", entries.len());
+        for entry in &entries {
+            assert!(
+                !entry.subject.trim().is_empty(),
+                "{} has no subject",
+                entry.action
+            );
+            assert!(
+                !entry.reason.trim().is_empty(),
+                "{} has no reason",
+                entry.action
+            );
+        }
+        let moved = entries
+            .iter()
+            .find(|entry| entry.action == "Seed deadline moved")
+            .expect("the deadline move is audited");
+        assert_eq!(moved.changes.len(), 1);
+        assert_eq!(moved.changes[0].label, "Deadline");
+        assert_ne!(moved.changes[0].before, moved.changes[0].after);
+        assert!(!moved.changes[0].before.is_empty());
+        let cap = entries
+            .iter()
+            .find(|entry| entry.action == "Claim cap set")
+            .expect("the claim cap is audited");
+        assert_eq!(cap.changes[0].label, "Claim cap");
+        assert_ne!(cap.changes[0].before, cap.changes[0].after);
         let _ = fs::remove_dir_all(directory);
     }
 
@@ -4876,7 +6680,7 @@ mod tests {
             seed_track(&db, &created.id, &code, &id);
         }
         lock_host_roster(&db).unwrap();
-        start_host_event_with_channel(&db, None).unwrap();
+        start_host_event_with_channel(&db, None, false).unwrap();
         let wave = dispatch_host_async_wave(&db).unwrap();
         assert_eq!(wave.offers, 4);
         let entries = AuditRepo::list_for_event(db.conn(), &created.id).unwrap();
@@ -4975,7 +6779,7 @@ mod tests {
 
         fail_audit(&db, "Event started");
         assert_eq!(
-            start_host_event_with_channel(&db, None).unwrap_err(),
+            start_host_event_with_channel(&db, None, false).unwrap_err(),
             ACTION_NOT_RECORDED
         );
         assert_eq!(
@@ -4986,7 +6790,7 @@ mod tests {
             EventState::ScheduleReview
         );
         heal_audit(&db);
-        start_host_event_with_channel(&db, None).unwrap();
+        start_host_event_with_channel(&db, None, false).unwrap();
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();
@@ -5014,7 +6818,7 @@ mod tests {
         lock_host_roster(&db).unwrap();
         fail_audit(&db, "Event started");
         assert_eq!(
-            start_host_event_with_channel(&db, None).unwrap_err(),
+            start_host_event_with_channel(&db, None, false).unwrap_err(),
             ACTION_NOT_RECORDED
         );
         assert_eq!(
@@ -5024,6 +6828,46 @@ mod tests {
                 .state,
             EventState::ScheduleReview
         );
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn an_active_async_event_offers_the_next_wave_as_its_call() {
+        let (db, directory) = test_db("async-next-call");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Async Call".to_string(),
+                mode: "Async".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for index in 0..4 {
+            let id = format!("u-{index:02}");
+            seed_person(&db, &created.id, &id, &format!("Person {index:02}"));
+            seed_track(&db, &created.id, &format!("T{index:02}"), &id);
+        }
+        lock_host_roster(&db).unwrap();
+        start_host_event_with_channel(&db, None, false).unwrap();
+
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let action = mission.next_action.expect("the queue has a next call");
+        assert_eq!(action.action_label, "Send offers now");
+        assert!(!action.title.to_lowercase().contains("round"));
+        assert!(!action.detail.to_lowercase().contains("round"));
+
+        let round_word = |value: &str| value.to_lowercase().contains("round");
+        for step in &mission.timeline {
+            assert!(!round_word(&step.label), "{}", step.label);
+            assert!(!round_word(&step.caption), "{}", step.caption);
+        }
+        for fact in &mission.facts {
+            assert!(!round_word(&fact.label), "{}", fact.label);
+            assert!(!round_word(&fact.value), "{}", fact.value);
+        }
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();
@@ -5112,6 +6956,32 @@ mod tests {
     }
 
     #[test]
+    fn the_mission_payload_carries_the_bot_lock_holder() {
+        let (db, directory) = test_db("mission-writer");
+        let lock = swap_db::writer::WriterLock {
+            machine_id: "other-machine".to_string(),
+            heartbeat_at: 1_800_000_000,
+            epoch: 0,
+        };
+        let writer =
+            crate::backup_host::writer_dto(swap_db::writer::WriterState::Foreign(lock), None);
+        let mission = mission_control_with_health(
+            &db,
+            &SettingsDto::default(),
+            None,
+            Some(writer),
+            crate::audio::AudioStatusDto::missing_for_test(),
+        )
+        .unwrap();
+        let json = serde_json::to_value(mission).unwrap();
+        // The shell pill reads this before the Backups card has mounted.
+        assert_eq!(json["writer"]["state"], "foreign");
+        assert_eq!(json["writer"]["heartbeatAt"], 1_800_000_000);
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn the_first_run_payload_matches_the_ui_contract() {
         let (db, directory) = test_db("first-run");
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
@@ -5159,7 +7029,13 @@ mod tests {
         assert_eq!(summary.name, "Live Mission");
         assert_eq!(mission.timeline.len(), 5);
         assert_eq!(mission.timeline[0].state, "current");
-        assert_eq!(mission.facts.len(), 6);
+        assert_eq!(mission.facts.len(), 7);
+        assert!(
+            mission
+                .facts
+                .iter()
+                .any(|fact| fact.label == "Audio previews")
+        );
         assert_eq!(
             mission.next_action.as_ref().unwrap().action_label,
             "Set up Round 1"
@@ -5333,7 +7209,7 @@ mod tests {
         let entries = audit_log(&db, &SettingsDto::default()).unwrap();
         assert_eq!(entries[0].subject, "Plan v2");
 
-        let started = start_host_event_with_channel(&db, None).unwrap();
+        let started = start_host_event_with_channel(&db, None, false).unwrap();
         assert!(started.committed);
         assert_eq!(started.status, "Committed");
         let entries = audit_log(&db, &SettingsDto::default()).unwrap();
@@ -5352,6 +7228,122 @@ mod tests {
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
         assert!(mission.next_action.is_none());
         assert_eq!(mission.event.as_ref().unwrap().round, 2);
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_deadline_decision_names_the_holder_and_facts_hide_zero_fill_ins() {
+        let (db, directory) = test_db("deadline-title");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Named Deadline".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for (id, name, code) in [
+            ("u-alice", "Alice", "A1"),
+            ("u-bob", "Bob", "B1"),
+            ("u-carol", "Carol", "C1"),
+        ] {
+            seed_person(&db, &current_event(&db).unwrap().unwrap().id, id, name);
+            seed_track(&db, &current_event(&db).unwrap().unwrap().id, code, id);
+        }
+        lock_host_roster(&db).unwrap();
+        generate_host_plan(&db).unwrap();
+        start_host_event_with_channel(&db, None, false).unwrap();
+        let event = current_event(&db).unwrap().unwrap();
+        open_round(&db, &event.id, 0, now_secs()).unwrap();
+        let assignment = AssignmentRepo::list_for_event(db.conn(), &event.id)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        swap_db::HostDecisionRepo::insert(
+            db.conn(),
+            &swap_db::HostDecisionRecord {
+                id: "d-deadline".to_string(),
+                event_id: event.id.clone(),
+                assignment_id: Some(assignment.id.clone()),
+                kind: "deadline".to_string(),
+                status: "open".to_string(),
+                requested_hours: None,
+                created_at: now_secs(),
+                decided_at: None,
+                reason: None,
+            },
+        )
+        .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let name = ParticipantRepo::list_for_event(db.conn(), &event.id)
+            .unwrap()
+            .into_iter()
+            .find(|person| person.user_id == assignment.participant_id)
+            .unwrap()
+            .display_name;
+        let decision = mission
+            .decisions
+            .iter()
+            .find(|decision| decision.kind == "Deadline")
+            .unwrap();
+        assert_eq!(
+            decision.title,
+            format!(
+                "{name} missed the deadline for track {}",
+                assignment.track_code
+            )
+        );
+        let people = mission
+            .facts
+            .iter()
+            .find(|fact| fact.label == "People")
+            .unwrap();
+        assert_eq!(people.value, "3 active");
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_414_day_old_fill_in_card_is_not_the_next_call() {
+        let (db, directory) = test_db("stale-fill-in");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Stale Card".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let now = now_secs();
+        swap_db::HostDecisionRepo::insert(
+            db.conn(),
+            &swap_db::HostDecisionRecord {
+                id: "d-stale-fill-in".to_string(),
+                event_id: created.id.clone(),
+                assignment_id: None,
+                kind: "fill_in".to_string(),
+                status: "open".to_string(),
+                requested_hours: None,
+                created_at: now - 414 * 86_400,
+                decided_at: None,
+                reason: None,
+            },
+        )
+        .unwrap();
+        // A restored backup can hold this card after the event revealed.
+        EventRepo::set_state(db.conn(), &created.id, EventState::Reveal, now).unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        assert!(
+            mission.decisions.iter().all(|card| card.kind != "Fill-in"),
+            "a card from an earlier phase must not be the next call"
+        );
+        assert!(mission.next_action.is_none());
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();
@@ -5384,7 +7376,7 @@ mod tests {
         let plan = generate_host_plan(&db).unwrap();
         assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 0);
 
-        let started = start_host_event_with_channel(&db, Some("announce")).unwrap();
+        let started = start_host_event_with_channel(&db, Some("announce"), false).unwrap();
         assert!(started.committed);
         assert_eq!(started.commitment, plan.commitment);
         assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 1);

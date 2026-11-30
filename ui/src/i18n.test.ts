@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  countOf,
   format,
   joinInstructions,
+  messages,
   plural,
 } from "./i18n";
 
@@ -23,7 +25,7 @@ describe("i18n", () => {
     const text = joinInstructions("Europe/Stockholm", ["it", "xm"], 20);
     expect(text).toContain("1. Run /swap join in the server.");
     expect(text).toContain(
-      "If the bot does not answer within a minute, run /swap join again.",
+      "If the bot does not answer within a minute, you can run /swap join again.",
     );
     // D-086: the join command takes no option. The bot asks with buttons.
     expect(text).toContain(
@@ -33,26 +35,84 @@ describe("i18n", () => {
     expect(text).not.toMatch(/Set your timezone|option/);
     expect(text).not.toContain("Round 1 is the seed round");
     expect(text).toContain(
-      "The swap starts when signups close. Tracks to edit then arrive in your DMs.",
+      "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     );
     expect(text).toContain("3. Make one track from the starter pack");
     expect(text).toContain(".it, .xm");
-    expect(text).toContain("20 MiB");
+    expect(text).toContain("20 MB");
+  });
+
+  it("drops the run-it-again advice while the bot is online", () => {
+    const online = joinInstructions(
+      "Europe/Stockholm",
+      ["it"],
+      20,
+      "Classic",
+      0,
+      "Strict",
+      true,
+    );
+    expect(online).not.toMatch(/run \/swap join again/i);
+    expect(online).not.toMatch(/within a minute/i);
+    expect(online).toContain("1. Run /swap join in the server.");
+    const offline = joinInstructions("Europe/Stockholm", ["it"], 20);
+    expect(offline).toMatch(/run \/swap join again/i);
   });
 
   it("drops the blocking warning from the strict options", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
-    expect(text).toContain("how many tracks you will edit, from 4 to 20, and your timezone");
+    expect(text).toContain("how many tracks you will edit (4–20) and your timezone");
     expect(text).not.toContain("blocks");
   });
 
   it("uses mode-specific copy in async", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
-    expect(text).toContain("The host sets the number of tracks you claim.");
+    expect(text).toContain("The host sets how many tracks you claim.");
     expect(text).toContain("The bot then asks in your DMs for your timezone.");
     expect(text).toContain("Tracks to edit then arrive in your DMs.");
+    expect(text).toContain(
+      "At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
+    );
     expect(text).not.toMatch(/handoff|roster|queue/);
     expect(text).not.toContain("Choose how many exchange tracks");
     expect(text).not.toContain("locks the roster, and opens the exchange rounds");
+  });
+});
+
+describe("count copy", () => {
+  it("uses one plural helper for every count", () => {
+    expect(countOf(1, "late seed")).toBe("1 late seed");
+    expect(countOf(2, "late seed")).toBe("2 late seeds");
+    expect(countOf(0, "track")).toBe("0 tracks");
+    expect(countOf(1, "person", "people")).toBe("1 person");
+    expect(countOf(3, "person", "people")).toBe("3 people");
+  });
+
+  // The catalog keeps the noun out of the template, so the caller passes the
+  // plural form. A hardcoded plural after {count} is the "1 late seeds" bug.
+  it("keeps every catalog count plural-safe", () => {
+    const counts: Array<[string, string]> = [];
+    function walk(prefix: string, value: unknown) {
+      if (typeof value === "string") {
+        if (value.includes("{count}")) {
+          counts.push([prefix, value]);
+        }
+        return;
+      }
+      if (value && typeof value === "object") {
+        for (const [key, child] of Object.entries(value)) {
+          walk(prefix ? `${prefix}.${key}` : key, child);
+        }
+      }
+    }
+    walk("", messages);
+
+    expect(counts.length).toBeGreaterThan(0);
+    for (const [path, template] of counts) {
+      expect(template, `${path} needs a {label} noun`).toContain("{label}");
+      expect(template, `${path} hardcodes a plural`).not.toMatch(
+        /\{count\} [a-z-]+s\b/,
+      );
+    }
   });
 });

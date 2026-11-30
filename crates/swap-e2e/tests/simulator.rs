@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use swap_discord::{
-    AttachmentFetcher, DiscordGuildId, DiscordPort, DiscordUserId, GatewayConnector,
+    AttachmentFetcher, DiscordError, DiscordGuildId, DiscordPort, DiscordUserId, GatewayConnector,
     HttpAttachmentFetcher, HttpDiscordPort, InboundEvent, OutboundFile, OutboundMessage,
     SetupDirectory, TwilightConfig, TwilightConnector, TwilightSetup,
 };
@@ -39,6 +39,7 @@ async fn the_gateway_and_http_round_trip() {
     port.send_dm(
         &mira,
         OutboundMessage {
+            selects: Vec::new(),
             nonce: None,
             buttons: Vec::new(),
             content: "Welcome to the swap.".to_string(),
@@ -90,6 +91,7 @@ async fn a_participant_upload_arrives_as_a_dm_attachment() {
     port.send_dm(
         &mira,
         OutboundMessage {
+            selects: Vec::new(),
             nonce: None,
             buttons: Vec::new(),
             content: "Send a seed.".to_string(),
@@ -122,7 +124,7 @@ async fn a_participant_upload_arrives_as_a_dm_attachment() {
         panic!("expected a DM attachment, got {event:?}");
     };
     assert_eq!(attachment.filename, "mira-seed.mod");
-    assert_eq!(attachment.size, 0);
+    assert_eq!(attachment.size, module.len() as u64);
     assert_eq!(author_name.as_deref(), Some("mira"));
 
     let fetcher = HttpAttachmentFetcher::with_base(sim.cdn_base()).unwrap();
@@ -304,6 +306,7 @@ async fn buttons_and_ephemeral_replies_are_recorded() {
     port.send_dm(
         &mira,
         OutboundMessage {
+            selects: Vec::new(),
             nonce: None,
             content: "Track S7F3A is available.".to_string(),
             buttons: vec![leave.clone()],
@@ -334,6 +337,7 @@ async fn buttons_and_ephemeral_replies_are_recorded() {
     port.reply_ephemeral(
         &swap_discord::InteractionRef::new("700", "token-700"),
         swap_discord::InteractionReply {
+            selects: Vec::new(),
             content: "Leave this swap?".to_string(),
             buttons: vec![swap_discord::Button {
                 custom_id: "swap:evt-1:leave_ok:1700000000".to_string(),
@@ -356,11 +360,116 @@ async fn buttons_and_ephemeral_replies_are_recorded() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_string_select_arrives_with_its_value() {
+    let sim = DiscordSim::start().await.unwrap();
+    let port = HttpDiscordPort::with_proxy(sim.token(), sim.http_host()).unwrap();
+    let mira = DiscordUserId::new(sim.participant("mira").unwrap());
+    port.send_dm(
+        &mira,
+        OutboundMessage {
+            selects: vec![swap_discord::SelectMenu {
+                custom_id: "swap:evt-1:tracks:user_09_pick".to_string(),
+                placeholder: "Pick from 4 to 20 tracks".to_string(),
+                options: (4..=20)
+                    .map(|count| swap_discord::SelectOption {
+                        label: count.to_string(),
+                        value: count.to_string(),
+                    })
+                    .collect(),
+            }],
+            nonce: None,
+            content: "How many tracks will you edit?".to_string(),
+            buttons: Vec::new(),
+        },
+    )
+    .await
+    .unwrap();
+
+    let connector = TwilightConnector::with_proxy(
+        TwilightConfig::new(sim.token(), DiscordGuildId::new(sim.guild_id())),
+        sim.http_host(),
+    )
+    .unwrap();
+    let mut session = connector.connect().await.unwrap();
+    tokio::time::timeout(timeout(), session.wait_ready())
+        .await
+        .expect("the gateway must become ready")
+        .unwrap();
+    sim.select(&mira.0, "swap:evt-1:tracks:user_09_pick", "6")
+        .unwrap();
+    let event = tokio::time::timeout(timeout(), session.next_event())
+        .await
+        .expect("a select must arrive")
+        .unwrap()
+        .unwrap();
+    let InboundEvent::SelectMenu { values, .. } = event else {
+        panic!("expected a select, got {event:?}");
+    };
+    assert_eq!(values, vec!["6".to_string()]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn update_message_edits_the_same_message() {
+    let sim = DiscordSim::start().await.unwrap();
+    let port = HttpDiscordPort::with_proxy(sim.token(), sim.http_host()).unwrap();
+    let mira = DiscordUserId::new(sim.participant("mira").unwrap());
+    port.send_dm(
+        &mira,
+        OutboundMessage {
+            selects: Vec::new(),
+            nonce: None,
+            content: "Track S7F3A: 50% of your time is gone.".to_string(),
+            buttons: vec![swap_discord::Button {
+                custom_id: "swap:evt-1:extend:1-a1-1700".to_string(),
+                label: "1 more hour".to_string(),
+                style: swap_discord::ButtonStyle::Secondary,
+            }],
+        },
+    )
+    .await
+    .unwrap();
+    let before = sim.bot_messages_for(&mira.0).len();
+
+    let connector = TwilightConnector::with_proxy(
+        TwilightConfig::new(sim.token(), DiscordGuildId::new(sim.guild_id())),
+        sim.http_host(),
+    )
+    .unwrap();
+    let mut session = connector.connect().await.unwrap();
+    tokio::time::timeout(timeout(), session.wait_ready())
+        .await
+        .expect("the gateway must become ready")
+        .unwrap();
+    sim.click(&mira.0, "swap:evt-1:extend:1-a1-1700").unwrap();
+    let event = tokio::time::timeout(timeout(), session.next_event())
+        .await
+        .expect("a button must arrive")
+        .unwrap()
+        .unwrap();
+    let InboundEvent::Button { interaction, .. } = event else {
+        panic!("expected a button, got {event:?}");
+    };
+    port.update_interaction_message(
+        &interaction,
+        OutboundMessage::text("Track S7F3A: 1 more hour. Due soon."),
+    )
+    .await
+    .unwrap();
+    let messages = sim.bot_messages_for(&mira.0);
+    assert_eq!(messages.len(), before, "no new DM");
+    assert_eq!(
+        messages.last().unwrap(),
+        "Track S7F3A: 1 more hour. Due soon."
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_repeated_nonce_stores_one_message() {
     let sim = DiscordSim::start().await.unwrap();
     let port = HttpDiscordPort::with_proxy(sim.token(), sim.http_host()).unwrap();
     let mira = DiscordUserId::new(sim.participant("mira").unwrap());
     let message = OutboundMessage {
+        selects: Vec::new(),
         nonce: Some("row-nonce-1".to_string()),
         buttons: Vec::new(),
         content: "Track S7F3A is available.".to_string(),
@@ -380,4 +489,27 @@ async fn a_repeated_nonce_stores_one_message() {
     let state = sim.state();
     let channel = state.dm_by_user.get(&mira.0).unwrap();
     assert_eq!(state.messages.get(channel).map(Vec::len), Some(2));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_blocked_dm_answers_50007_and_allows_again() {
+    let sim = DiscordSim::start().await.unwrap();
+    let port = HttpDiscordPort::with_proxy(sim.token(), sim.http_host()).unwrap();
+    let mira = DiscordUserId::new(sim.participant("mira").unwrap());
+    let message = || OutboundMessage {
+        selects: Vec::new(),
+        nonce: None,
+        buttons: Vec::new(),
+        content: "A track is available.".to_string(),
+    };
+
+    port.send_dm(&mira, message()).await.unwrap();
+    sim.block_dm(&mira.0, true);
+    assert_eq!(
+        port.send_dm(&mira, message()).await,
+        Err(DiscordError::DmClosed),
+        "a blocked DM is the closed-DM error that starts the fallback"
+    );
+    sim.block_dm(&mira.0, false);
+    port.send_dm(&mira, message()).await.unwrap();
 }

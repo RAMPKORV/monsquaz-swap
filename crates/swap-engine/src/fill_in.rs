@@ -52,11 +52,13 @@ pub struct FillInIneligible {
 }
 
 /// Every active person for one stranded slot: who can take it, in rank order,
-/// and who cannot, with the reason.
+/// and who cannot, with the reason. `passable` says whether the host can pass
+/// the track unchanged from here (MSW-243), so the review offers no dead end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FillInReview {
     pub candidates: Vec<FillInCandidate>,
     pub ineligible: Vec<FillInIneligible>,
+    pub passable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -199,12 +201,12 @@ impl Slot {
             Role::FillIn => {
                 let seen = SeenRepo::list_for_participant(conn, &self.event_id, user_id)?.len();
                 if participant.max_handoffs > 0 && seen as u32 >= participant.max_handoffs {
-                    return Ok(Err("the person reached the handoff cap"));
+                    return Ok(Err("the person reached the claim cap"));
                 }
                 Ok(Ok((FillInTier::Volunteer, reoffer)))
             }
             Role::Participant => {
-                // An extra turn does not count toward the handoff cap.
+                // An extra turn does not count toward the claim cap.
                 if !self.finished_turn.contains(user_id) {
                     return Ok(Err(
                         "the person did not submit their own turn in this round",
@@ -298,6 +300,7 @@ impl Slot {
                 .map(|(candidate, _)| candidate)
                 .collect(),
             ineligible,
+            passable: false,
         })
     }
 
@@ -369,8 +372,9 @@ pub fn fill_in_candidates(
     .candidates(db.conn(), true)
 }
 
-/// List every person with the eligibility verdict for one stranded track in
-/// an open round. The host sees why an empty candidate list is empty.
+/// List every person with the eligibility verdict for one stranded track in an
+/// open round. The host sees why an empty candidate list is empty, and whether
+/// the track can be passed unchanged instead.
 pub fn fill_in_review(
     db: &Db,
     event_id: &str,
@@ -385,7 +389,7 @@ pub fn fill_in_review(
     }
     open_round_deadline(db.conn(), event_id, round_no)?;
     let settings = parse_settings(&event)?;
-    Slot::load(
+    let mut review = Slot::load(
         db.conn(),
         event_id,
         track_code,
@@ -393,7 +397,28 @@ pub fn fill_in_review(
         &settings,
         now,
     )?
-    .review(db.conn(), true)
+    .review(db.conn(), true)?;
+    review.passable =
+        crate::fill_in_chain::passable(db.conn(), event_id, track_code, round_no - 2)?;
+    Ok(review)
+}
+
+/// True when the host can pass one cell unchanged now, so the host UI offers
+/// no action that cannot succeed (MSW-243).
+pub fn fill_in_passable(
+    db: &Db,
+    event_id: &str,
+    track_code: &str,
+    round_no: u32,
+) -> Result<bool, EngineError> {
+    let event = load_event(db, event_id)?;
+    if !matches!(event.state, EventState::Active | EventState::Paused) || round_no < 2 {
+        return Ok(false);
+    }
+    if open_round_deadline(db.conn(), event_id, round_no).is_err() {
+        return Ok(false);
+    }
+    crate::fill_in_chain::passable(db.conn(), event_id, track_code, round_no - 2)
 }
 
 /// True when the host can appoint a fill-in for one cell now. It mirrors the
@@ -595,6 +620,7 @@ pub(crate) fn offer_fill_in(
             updated_at: now,
             extension_secs: 0,
             claim_deadline_at: Some(claim_deadline_at),
+            late_by_host: false,
         },
     )?;
     move_track(conn, event_id, track_code, TrackState::Offered)?;

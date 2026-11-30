@@ -1,24 +1,44 @@
-import { useEffect, useRef, useState } from "react";
-import type { EventDraft, SetupData } from "../types";
-import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { EventDraft, SetupData, SetupReadiness } from "../types";
+import {
+  Button,
+  Dialog,
+  Field,
+  PageHeader,
+  Skeleton,
+  Toggle,
+} from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 
-const steps = [
-  { id: "basics", label: "Basics", detail: "Name, mode, windows" },
-  { id: "files", label: "Pack and files", detail: "Allowlist and review" },
-  { id: "groups", label: "Groups", detail: "Rotation and cadence" },
-  { id: "review", label: "Review", detail: "Warnings and create" },
-];
+function stepEntries(editing: boolean) {
+  return [
+    { id: "basics", label: "Basics", detail: "Name, mode, windows" },
+    { id: "files", label: "Pack and files", detail: "Allowlist and review" },
+    { id: "groups", label: "Groups", detail: "Rotation and cadence" },
+    {
+      id: "review",
+      label: "Review",
+      detail: editing ? "Check and save" : "Check and create",
+    },
+  ];
+}
 
-const intros = [
-  "Set the name, mode, and deadline windows.",
-  "Choose what people can submit and how the pack is reviewed.",
-  "Decide how people rotate for a large classic event.",
-  "Check the shape, then create the event.",
-];
+function stepIntro(index: number, editing: boolean): string {
+  return [
+    "Set the name, mode, and deadline windows.",
+    "Choose what people can submit and how the pack is reviewed.",
+    "Decide how people rotate for a large classic event.",
+    editing
+      ? "Check the shape, then save your changes."
+      : "Check the shape, then create the event.",
+  ][index]!;
+}
 
-const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip"];
+const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "zip"];
+
+const NAME_FAILURE = "Add an event name to continue.";
+const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";
 
 function claimReminderInvalid(draft: EventDraft): boolean {
   return (
@@ -28,14 +48,72 @@ function claimReminderInvalid(draft: EventDraft): boolean {
   );
 }
 
+/** One failure sentence for the claim reminder, wherever it shows. */
+function claimReminderFailure(draft: EventDraft): string | null {
+  return claimReminderInvalid(draft)
+    ? `The claim reminder must be before the end of the ${draft.claimWindowHours}-hour claim window.`
+    : null;
+}
+
+function releaseTimeInvalid(draft: EventDraft): boolean {
+  return (
+    draft.mode === "Async" &&
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.asyncReleaseTime)
+  );
+}
+
+/** A round count below the plan's exchange rounds would drop a planned round. */
+function roundsBelowPlan(draft: EventDraft, minimum: number): boolean {
+  return (
+    draft.mode !== "Async" &&
+    minimum > 0 &&
+    draft.rounds !== null &&
+    draft.rounds < minimum
+  );
+}
+
+/** The refusal in one sentence: the field and the button repeat it. */
+function roundsFailure(draft: EventDraft, minimum: number): string | null {
+  return roundsBelowPlan(draft, minimum)
+    ? `The event already has ${minimum} exchange rounds. The length cannot go below that.`
+    : null;
+}
+
+/** The one reason the bot and its channels block the primary action. */
+function readinessFailure(readiness: SetupReadiness | null): string | null {
+  if (!readiness) {
+    return null;
+  }
+  if (!readiness.botConfigured) {
+    return "Connect the bot before you create the event.";
+  }
+  if (
+    !readiness.server ||
+    !readiness.announcementChannel ||
+    !readiness.revealChannel
+  ) {
+    return "Choose the server and both channels before you create the event.";
+  }
+  return null;
+}
+
 export function SetupView({
   data,
   timezone,
+  readiness,
+  onAction,
+  problem,
   onCreate,
+  onSave,
 }: {
   data: SetupData;
   timezone?: string;
+  readiness: SetupReadiness | null;
+  onAction: (label: string) => void;
+  /** A refusal or a failure from the last save (MSW-202). */
+  problem?: string | null;
   onCreate: (draft: EventDraft) => void;
+  onSave: (draft: EventDraft) => void;
 }) {
   const [step, setStep] = useState(() => {
     const initial = new URLSearchParams(window.location.search).get("step");
@@ -48,7 +126,19 @@ export function SetupView({
       : 0;
   });
   const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const footerRef = useRef<HTMLDivElement | null>(null);
   const firstStep = useRef(true);
+  // The sticky action bar covers the content it floats over. Reserve its exact
+  // height below the card, so the last help line can scroll clear of it.
+  const [footerHeight, setFooterHeight] = useState(0);
+
+  useEffect(() => {
+    const measure = () =>
+      setFooterHeight(footerRef.current?.offsetHeight ?? 0);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
 
   useEffect(() => {
     if (firstStep.current) {
@@ -60,6 +150,12 @@ export function SetupView({
 
   const draftKey = `msw.setup.draft.${data.event?.id ?? "new"}`;
   const [draft, setDraft] = useState<EventDraft>(() => {
+    // A locked event shows the stored values. An unsaved draft from before the
+    // lock would make the engine refuse a field that the page cannot show
+    // (MSW-202).
+    if (data.locked) {
+      return data.draft;
+    }
     const stored = window.sessionStorage.getItem(draftKey);
     if (stored) {
       try {
@@ -72,10 +168,14 @@ export function SetupView({
   });
 
   useEffect(() => {
-    window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
-  }, [draft, draftKey]);
+    if (!data.locked) {
+      window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    }
+  }, [draft, draftKey, data.locked]);
 
-  function create() {
+  const [startAnotherOpen, setStartAnotherOpen] = useState(false);
+
+  function startAnotherEvent() {
     window.sessionStorage.removeItem(draftKey);
     onCreate(draft);
   }
@@ -87,156 +187,476 @@ export function SetupView({
     ) {
       document
         .getElementById("async-settings")
-        ?.scrollIntoView({ block: "start" });
+        ?.scrollIntoView?.({ block: "start" });
     }
   }, [draft.mode]);
+  const editing = data.event !== null;
   const activeSteps =
     draft.mode === "Async"
-      ? steps.map((entry) =>
+      ? stepEntries(editing).map((entry) =>
           entry.id === "groups"
             ? { ...entry, label: "Queue", detail: "Claims, waves, late seeds" }
             : entry,
         )
-      : steps;
+      : stepEntries(editing);
 
   function update<K extends keyof EventDraft>(key: K, value: EventDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
-  const reminderInvalid = claimReminderInvalid(draft);
-  const nameMissing = step === 0 && draft.name.trim().length === 0;
-  const canContinue = !nameMissing && !reminderInvalid;
+  const reminderFailure = claimReminderFailure(draft);
+  const releaseInvalid = releaseTimeInvalid(draft);
+  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds);
+  const nameMissing = draft.name.trim().length === 0;
+  const canContinue =
+    !(step === 0 && nameMissing) &&
+    !reminderFailure &&
+    !releaseInvalid &&
+    !roundsErrorMessage;
   const isLast = step === activeSteps.length - 1;
+  const locked = editing && data.locked;
+  // The app derives the editing rounds from the seeded tracks: one round per
+  // other track. A stored cap wins, and the field stays editable.
+  const derivedRounds =
+    data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
+  // A refused round length belongs at its field, where the fix is.
+  const roundsProblem =
+    problem && /exchange rounds/i.test(problem) ? problem : null;
+  const pageProblem =
+    problem && !(roundsProblem && step === 0 && !locked) ? problem : null;
+  const editable = new Set(data.editable);
+  const canSave =
+    draft.name.trim().length > 0 && !reminderFailure && !roundsErrorMessage;
+  const readinessBlock = readinessFailure(readiness);
+  // A step is complete by its own state, not by its position: a host can jump
+  // straight to Review, and an empty name is not a finished Basics step.
+  const stepComplete = [
+    !nameMissing && !reminderFailure && !releaseInvalid && !roundsErrorMessage,
+    draft.allowlist.length > 0,
+    draft.mode === "Async" ||
+      draft.groupMode !== "Manual" ||
+      (draft.groupCount >= 1 && draft.groupSize >= 2),
+    false,
+  ];
+  const stepState = (index: number) =>
+    index === step ? "current" : stepComplete[index] ? "done" : "next";
+  // A disabled Continue or Create says why, next to the button. Each failure
+  // has one sentence, and the field and the button repeat that same sentence.
+  // Readiness gates the event that does not exist yet; editing an existing
+  // event saves its settings without asking for the bot again.
+  const blocker =
+    (step === 0 || isLast) && nameMissing
+      ? NAME_FAILURE
+      : roundsErrorMessage
+        ? roundsErrorMessage
+        : reminderFailure
+          ? reminderFailure
+          : releaseInvalid
+            ? RELEASE_FAILURE
+            : isLast && !editing
+              ? readinessBlock
+              : null;
 
   return (
-    <div className="view">
+    <div
+      className="view setup-view"
+      style={footerHeight > 0 ? { paddingBottom: footerHeight } : undefined}
+    >
       <PageHeader
         title="Event setup"
         description={
-          data.firstRun
-            ? "Set the shape before anyone seeds a track. These choices lock when you start the event."
-            : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
+          !editing
+            ? data.firstRun
+              ? "Set the shape before anyone seeds a track. These choices lock when you start the event."
+              : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
+            : locked && editable.size === 0
+              ? "The event is revealed. The settings no longer change."
+              : locked
+                ? "The plan is set, so most settings are locked. You can change the round length and the quiet hours."
+                : `Change the settings of ${data.event?.name}. These choices lock when you start the event.`
         }
         actions={
-          <StatusChip tone={data.firstRun ? "muted" : "info"}>
-            New event draft
-          </StatusChip>
+          editing ? (
+            <Button
+              variant="secondary"
+              icon="plus"
+              onClick={() => setStartAnotherOpen(true)}
+            >
+              Start another event
+            </Button>
+          ) : (
+            <span className="page-header__note">New event draft</span>
+          )
         }
       />
 
-      <ol className="wizard-steps" aria-label="Setup steps" role="list">
-        {activeSteps.map((entry, index) => (
-          <li key={entry.id}>
-            <button
-              type="button"
-              className={`wizard-step ${
-                index === step ? "wizard-step--active" : ""
-              } ${index < step ? "wizard-step--done" : ""}`}
-              aria-current={index === step ? "step" : undefined}
-              onClick={() => setStep(index)}
-            >
-              <span className="wizard-step__number">
-                {index < step ? <Icon name="check" size={14} /> : index + 1}
-              </span>
-              <span>
-                {index < step ? (
-                  <span className="visually-hidden">Completed </span>
-                ) : null}
-                <strong>{entry.label}</strong>
-                <small>{entry.detail}</small>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
-
-      <section className="card wizard-card" aria-labelledby="wizard-title">
-        <div className="card__header">
+      {editing ? (
+        <div className="banner banner--info" role="status">
+          <Icon name="settings" size={18} />
           <div>
-            <h2 id="wizard-title" ref={titleRef} tabIndex={-1}>
-              {activeSteps[step]?.label}
-            </h2>
-            <p className="card__subtitle">
-              {step === 2 && draft.mode === "Async"
-                ? "Async uses one global queue. Claims, release waves, and late seeds are set in Basics. There are no groups."
-                : intros[step]}
-            </p>
+            You are editing <strong>{data.event?.name}</strong>.{" "}
+            {locked
+              ? `Settings locked ${data.lockedWhen}. Change channels, notifications, and people in their own screens.`
+              : "Your changes save to this event."}
+          </div>
+        </div>
+      ) : null}
+
+      {data.notice ? (
+        <div className="banner banner--warn" role="status">
+          <Icon name="alert" size={18} />
+          <div>{data.notice}</div>
+        </div>
+      ) : null}
+
+      {pageProblem ? (
+        <div className="banner banner--danger" role="alert">
+          <Icon name="alert" size={18} />
+          <div>{pageProblem}</div>
+        </div>
+      ) : null}
+
+      {locked ? (
+        <LockedSetup
+          data={data}
+          draft={draft}
+          update={update}
+          timezone={timezone}
+          editable={editable}
+          canSave={canSave}
+          readiness={readiness}
+          onAction={onAction}
+          onSave={() => onSave(draft)}
+        />
+      ) : (
+        <>
+          <ol className="wizard-steps" aria-label="Setup steps" role="list">
+            {activeSteps.map((entry, index) => {
+              const state = stepState(index);
+              return (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    className={`wizard-step wizard-step--${state}`}
+                    data-state={state}
+                    aria-current={index === step ? "step" : undefined}
+                    onClick={() => setStep(index)}
+                  >
+                    <span className="wizard-step__number">
+                      {state === "done" ? (
+                        <Icon name="check" size={14} />
+                      ) : (
+                        index + 1
+                      )}
+                    </span>
+                    <span>
+                      {state === "done" ? (
+                        <span className="visually-hidden">Completed </span>
+                      ) : null}
+                      <strong>{entry.label}</strong>
+                      <small>{entry.detail}</small>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+
+          <section className="card wizard-card" aria-labelledby="wizard-title">
+            <div className="card__header">
+              <div>
+                <h2 id="wizard-title" ref={titleRef} tabIndex={-1}>
+                  {activeSteps[step]?.label}
+                </h2>
+                <p className="card__subtitle">
+                  {step === 2 && draft.mode === "Async"
+                    ? "The queue has one list for everyone. Claims, release waves, and late seeds are set in Basics. There are no groups."
+                    : stepIntro(step, editing)}
+                </p>
+              </div>
+            </div>
+
+            {step === 0 ? (
+              <BasicsStep
+                draft={draft}
+                update={update}
+                timezone={timezone}
+                minExchangeRounds={data.minExchangeRounds}
+                derivedRounds={derivedRounds}
+                roundsProblem={roundsProblem}
+              />
+            ) : null}
+            {step === 1 ? <FilesStep draft={draft} update={update} /> : null}
+            {step === 2 ? (
+              draft.mode === "Async" ? (
+                <div className="wizard-grid">
+                  <p className="field-help">
+                    The queue has no rounds and no groups. The claim window,
+                    edit window, expected songs, claim cap, release time, and
+                    late-seed policy are in Basics.
+                  </p>
+                  <p className="field-help">
+                    Claim reminder:{" "}
+                    {draft.claimReminderHours === null
+                      ? "none"
+                      : `${draft.claimReminderHours} hours after the offer`}
+                    . Release time: {draft.asyncReleaseTime}. Expiry:{" "}
+                    {draft.expiryProtection === "host_review"
+                      ? "host review"
+                      : "strike and cooldown"}
+                    .
+                  </p>
+                  <Button variant="secondary" onClick={() => setStep(0)}>
+                    Edit async settings
+                  </Button>
+                </div>
+              ) : (
+                <GroupsStep draft={draft} update={update} />
+              )
+            ) : null}
+            {step === 3 ? (
+              <ReviewStep
+                data={data}
+                draft={draft}
+                timezone={timezone}
+                readiness={readiness}
+                onEdit={setStep}
+                onAction={onAction}
+              />
+            ) : null}
+
+            <div className="wizard-actions" ref={footerRef}>
+              {/* The reason sits in the sticky footer, next to the button it
+                  describes, so a short window never scrolls it out of view. */}
+              {blocker ? (
+                <p className="field-help" id="wizard-blocker">
+                  {blocker}
+                </p>
+              ) : null}
+              {step === 0 ? <span /> : null}
+              {step === 0 ? null : (
+                <Button
+                  variant="secondary"
+                  onClick={() => setStep(Math.max(0, step - 1))}
+                >
+                  Back
+                </Button>
+              )}
+              {isLast ? (
+                <Button
+                  variant="primary"
+                  icon="check"
+                  onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
+                  disabled={
+                    nameMissing ||
+                    Boolean(roundsErrorMessage) ||
+                    Boolean(reminderFailure) ||
+                    releaseInvalid ||
+                    (!editing && Boolean(readinessBlock))
+                  }
+                  describedBy={blocker ? "wizard-blocker" : undefined}
+                >
+                  {editing ? "Save changes" : "Create event"}
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  icon="arrow-right"
+                  onClick={() => setStep(step + 1)}
+                  disabled={!canContinue}
+                  describedBy={blocker ? "wizard-blocker" : undefined}
+                >
+                  Continue
+                </Button>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+
+      {startAnotherOpen ? (
+        <Dialog
+          title="Start another event?"
+          labelledBy="start-another-title"
+          onClose={() => setStartAnotherOpen(false)}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setStartAnotherOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setStartAnotherOpen(false);
+                  startAnotherEvent();
+                }}
+              >
+                Start another event
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {data.event?.name} keeps its own settings and stays the current
+            event until the new event is ready. A new event starts with the
+            values on this page. You can change them before you save it.
+          </p>
+        </Dialog>
+      ) : null}
+    </div>
+  );
+}
+
+/// The locked setup. The safe subset stays editable; every other setting is a
+/// read-only summary with the lock time (MSW-202).
+function LockedSetup({
+  data,
+  draft,
+  update,
+  timezone,
+  editable,
+  canSave,
+  readiness,
+  onAction,
+  onSave,
+}: {
+  data: SetupData;
+  draft: EventDraft;
+  update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  timezone?: string;
+  editable: Set<string>;
+  canSave: boolean;
+  readiness: SetupReadiness | null;
+  onAction: (label: string) => void;
+  onSave: () => void;
+}) {
+  return (
+    <>
+      {/* After the reveal nothing changes, so an empty change card is noise. */}
+      {editable.size > 0 ? (
+        <section className="card wizard-card" aria-labelledby="locked-change-title">
+          <div className="card__header">
+            <div>
+              <h2 id="locked-change-title" tabIndex={-1}>
+                What you can still change
+              </h2>
+              <p className="card__subtitle">
+                These settings keep the plan, the people, and the stored files as
+                they are.
+              </p>
+            </div>
           </div>
 
-        </div>
-
-        {step === 0 ? (
-          <BasicsStep draft={draft} update={update} timezone={timezone} />
-        ) : null}
-        {step === 1 ? <FilesStep draft={draft} update={update} /> : null}
-        {step === 2 ? (
-          draft.mode === "Async" ? (
-            <div className="wizard-grid">
-              <p className="field-help">
-                The queue has no rounds and no groups. The claim window, edit
-                window, expected songs, claim cap, release time, and late-seed
-                policy are in Basics.
-              </p>
-              <p className="field-help">
-                Claim reminder:{" "}
-                {draft.claimReminderHours === null
-                  ? "none"
-                  : `${draft.claimReminderHours} hours after the offer`}
-                . Release time: {draft.asyncReleaseTime}. Expiry:{" "}
-                {draft.expiryProtection === "host_review"
-                  ? "host review"
-                  : "strike and cooldown"}
-                .
-              </p>
-              <Button variant="secondary" onClick={() => setStep(0)}>
-                Edit async settings
-              </Button>
+          {editable.has("round_length") ? (
+            <div className="form-grid">
+              <Field
+                label={draft.mode === "Async" ? "Edit window" : "Round window"}
+                htmlFor="locked-round-window"
+                helpId="locked-round-help"
+                help={
+                  draft.mode === "Async"
+                    ? "Hours to edit and submit after a claim. A claim that is open keeps its deadline."
+                    : "New rounds use this length. A round that is open keeps its deadline."
+                }
+              >
+                <div className="number-control">
+                  <input
+                    id="locked-round-window"
+                    aria-describedby="locked-round-help"
+                    className="input"
+                    type="number"
+                    min={12}
+                    max={336}
+                    value={draft.roundWindowHours}
+                    onChange={(event) =>
+                      update("roundWindowHours", Number(event.target.value) || 12)
+                    }
+                  />
+                  <span>hours</span>
+                </div>
+              </Field>
+              {editable.has("quiet_hours") ? (
+                <>
+                  <Field
+                    label="Quiet hours start"
+                    htmlFor="locked-quiet-start"
+                    helpId="locked-quiet-start-help"
+                    help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
+                  >
+                    <input
+                      id="locked-quiet-start"
+                      aria-describedby="locked-quiet-start-help"
+                      className="input"
+                      type="number"
+                      min={0}
+                      max={23}
+                      value={draft.quietHoursStart}
+                      onChange={(event) =>
+                        update("quietHoursStart", Number(event.target.value) || 0)
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Quiet hours end"
+                    htmlFor="locked-quiet-end"
+                    helpId="locked-quiet-end-help"
+                    help="The first local hour when a reminder can arrive."
+                  >
+                    <input
+                      id="locked-quiet-end"
+                      aria-describedby="locked-quiet-end-help"
+                      className="input"
+                      type="number"
+                      min={0}
+                      max={23}
+                      value={draft.quietHoursEnd}
+                      onChange={(event) =>
+                        update("quietHoursEnd", Number(event.target.value) || 0)
+                      }
+                    />
+                  </Field>
+                </>
+              ) : null}
             </div>
-          ) : (
-            <GroupsStep draft={draft} update={update} />
-          )
-        ) : null}
-        {step === 3 ? (
-          <ReviewStep data={data} draft={draft} timezone={timezone} />
-        ) : null}
+          ) : null}
 
-        <div className="wizard-actions">
-          <Button
-            variant="secondary"
-            onClick={() => setStep(Math.max(0, step - 1))}
-            disabled={step === 0}
-          >
-            Back
-          </Button>
-          {isLast ? (
+          <div className="wizard-actions">
             <Button
               variant="primary"
               icon="check"
-              onClick={create}
-              disabled={draft.name.trim().length === 0 || reminderInvalid}
+              onClick={onSave}
+              disabled={!canSave}
             >
-              Create event
+              Save changes
             </Button>
-          ) : (
-            <Button
-              variant="primary"
-              icon="arrow-right"
-              onClick={() => setStep(step + 1)}
-              disabled={!canContinue}
-              describedBy={nameMissing ? "setup-continue-help" : undefined}
-            >
-              Continue
-            </Button>
-          )}
-        </div>
-        {nameMissing ? (
-          <p className="field-help" id="setup-continue-help">
-            Name the event to continue.
-          </p>
-        ) : null}
-      </section>
+          </div>
+        </section>
+      ) : null}
 
-    </div>
+      <section className="card" aria-labelledby="locked-settings-title">
+        <div className="card__header">
+          <div>
+            <h2 id="locked-settings-title">Locked settings</h2>
+            <p className="card__subtitle">
+              <Icon name="lock" size={14} /> Locked {data.lockedWhen}. These
+              values stay as they are.
+            </p>
+          </div>
+        </div>
+        <ReviewStep
+          data={data}
+          draft={draft}
+          timezone={timezone}
+          readiness={readiness}
+          onEdit={undefined}
+          onAction={onAction}
+          showReadiness={false}
+        />
+      </section>
+    </>
   );
 }
 
@@ -244,13 +664,25 @@ function BasicsStep({
   draft,
   update,
   timezone,
+  minExchangeRounds,
+  derivedRounds,
+  roundsProblem,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
   timezone?: string;
+  minExchangeRounds: number;
+  /** Editing rounds derived from the seeded tracks, when the event has them. */
+  derivedRounds: number | null;
+  /** The engine's refusal of a round length, at the field that causes it. */
+  roundsProblem: string | null;
 }) {
   const zone = timezone || draft.hostTimezone || "UTC";
-  const reminderInvalid = claimReminderInvalid(draft);
+  const reminderFailure = claimReminderFailure(draft);
+  const releaseInvalid = releaseTimeInvalid(draft);
+  const roundsErrorMessage = roundsFailure(draft, minExchangeRounds);
+  // The plan's minimum and the engine's refusal share the one field slot.
+  const roundsMessage = roundsProblem ?? roundsErrorMessage;
   const reminderMode =
     draft.claimReminderHours === null
       ? "none"
@@ -265,14 +697,14 @@ function BasicsStep({
         label="Event name"
         htmlFor="event-name"
         helpId="event-name-help"
-        help="The name the host sees. Participants see track codes, not this name."
+        help="Participants see this name in the announcement and reveal posts."
       >
         <input
           id="event-name"
           aria-describedby="event-name-help"
           className="input"
           value={draft.name}
-          placeholder="For example, Winter Swap"
+          placeholder="For example, Spring Swap 2027"
           onChange={(event) => update("name", event.target.value)}
         />
       </Field>
@@ -296,7 +728,7 @@ function BasicsStep({
             >
               <Icon name={mode === "Classic" ? "shuffle" : "calendar"} size={20} />
               <span>
-                <strong>{mode}</strong>
+                <strong>{mode === "Classic" ? "Rounds" : "Queue"}</strong>
                 <small>
                   {mode === "Classic"
                     ? "Rounds, groups, and one track per person each round."
@@ -309,27 +741,38 @@ function BasicsStep({
         </div>
       </fieldset>
 
-      <div className="form-grid">
+      <div className="form-grid form-grid--pairs">
         {draft.mode !== "Async" ? (
           <Field
-            label="Exchange rounds (R2..RN)"
+            label={
+              derivedRounds === null
+                ? "Editing rounds"
+                : `Editing rounds · from ${derivedRounds + 1} tracks`
+            }
             htmlFor="rounds"
             helpId="rounds-help"
             help={
-              draft.handoffPolicy === "Strict"
-                ? "Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count. Full coverage allows at most 20 exchange rounds."
-                : "Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
+              derivedRounds === null
+                ? draft.handoffPolicy === "Strict"
+                  ? "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
+                  : "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
+                : draft.handoffPolicy === "Strict"
+                  ? "One round per other track. When everyone edits every round, the limit is 20."
+                  : "One round per other track. Enter 1 to 40."
             }
           >
             <input
               id="rounds"
-              aria-describedby="rounds-help"
+              aria-describedby={
+                roundsMessage ? "rounds-help rounds-error" : "rounds-help"
+              }
+              aria-invalid={roundsMessage ? true : undefined}
               className="input"
               type="number"
               min={1}
               max={draft.handoffPolicy === "Strict" ? 20 : 40}
-              value={draft.rounds ?? ""}
-              placeholder="Automatic"
+              value={draft.rounds ?? derivedRounds ?? ""}
+              placeholder="Leave empty"
               onChange={(event) =>
                 update(
                   "rounds",
@@ -337,6 +780,39 @@ function BasicsStep({
                 )
               }
             />
+            {roundsMessage ? (
+              <div className="field-error" id="rounds-error" role="alert">
+                {roundsMessage}
+              </div>
+            ) : null}
+          </Field>
+        ) : null}
+        {draft.mode !== "Async" ? (
+          <Field
+            label="Participation"
+            htmlFor="handoff-policy"
+            helpId="handoff-policy-help"
+            help={
+              draft.handoffPolicy === "Strict"
+                ? "A claim cap below the round count blocks the schedule."
+                : "Missing turns become gaps in the schedule."
+            }
+          >
+            <select
+              id="handoff-policy"
+              aria-describedby="handoff-policy-help"
+              className="input"
+              value={draft.handoffPolicy}
+              onChange={(event) =>
+                update(
+                  "handoffPolicy",
+                  event.target.value as EventDraft["handoffPolicy"],
+                )
+              }
+            >
+              <option value="Strict">{participationLabel.Strict}</option>
+              <option value="Flexible">{participationLabel.Flexible}</option>
+            </select>
           </Field>
         ) : null}
         <Field
@@ -345,7 +821,7 @@ function BasicsStep({
           helpId="visibility-help"
           help={
             draft.scheduleVisibility === "Hidden"
-              ? "Participants see only their own assignments. Group names and the seed band stay hidden."
+              ? "Participants see only their own assignments. Group names and which group seeded a track stay hidden."
               : "Warning: the open schedule shows everyone who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
           }
         >
@@ -365,34 +841,6 @@ function BasicsStep({
             <option value="Open">Open schedule (names visible)</option>
           </select>
         </Field>
-        {draft.mode !== "Async" ? (
-          <Field
-            label="Participation"
-            htmlFor="handoff-policy"
-            helpId="handoff-policy-help"
-            help={
-              draft.handoffPolicy === "Strict"
-                ? "Full coverage. Every active person must set a handoff cap at least equal to the exchange rounds. A lower cap blocks the schedule."
-                : "Cap-limited. Each person edits their earliest exchange rounds up to their cap. Empty cells become coverage gaps."
-            }
-          >
-            <select
-              id="handoff-policy"
-              aria-describedby="handoff-policy-help"
-              className="input"
-              value={draft.handoffPolicy}
-              onChange={(event) =>
-                update(
-                  "handoffPolicy",
-                  event.target.value as EventDraft["handoffPolicy"],
-                )
-              }
-            >
-              <option value="Strict">Full coverage (strict)</option>
-              <option value="Flexible">Cap-limited (flexible)</option>
-            </select>
-          </Field>
-        ) : null}
       </div>
       {draft.mode !== "Async" ? (
         <fieldset className="choice-field">
@@ -401,7 +849,7 @@ function BasicsStep({
             A fill-in covers a stranded track. The bot checks eligibility again
             before each offer.
           </p>
-          <div className="form-grid">
+          <div className="form-grid form-grid--pairs">
             <Field
               label="Fill-in flow"
               htmlFor="fill-in-flow"
@@ -431,36 +879,16 @@ function BasicsStep({
                 <option value="host_list">You order a list</option>
               </select>
             </Field>
-            <Field
-              label="Fill-in edit window"
-              htmlFor="fill-in-window"
-              helpId="fill-in-window-help"
-              help="Hours to edit after a chain or list offer is claimed. The host-set due time replaces this window."
-            >
-              <div className="number-control">
-                <input
-                  id="fill-in-window"
-                  aria-describedby="fill-in-window-help"
-                  className="input"
-                  type="number"
-                  min={1}
-                  max={336}
-                  value={draft.fillInWindowHours}
-                  onChange={(event) =>
-                    update(
-                      "fillInWindowHours",
-                      Number(event.target.value) || 24,
-                    )
-                  }
-                />
-                <span>hours</span>
-              </div>
-            </Field>
+          </div>
+          {/* An appointment sets its own due time, so the windows apply only
+              to the chain and the list. */}
+          {draft.fillInFlow === "host_appoints" ? null : (
+          <div className="form-grid">
             <Field
               label="Fill-in claim window"
               htmlFor="fill-in-claim-window"
               helpId="fill-in-claim-window-help"
-              help="Hours to claim a chain or list offer before the bot moves to the next person. A host appointment uses its due time as the claim deadline."
+              help="Hours to claim an offer before the bot moves to the next person."
             >
               <div className="number-control">
                 <input
@@ -481,7 +909,33 @@ function BasicsStep({
                 <span>hours</span>
               </div>
             </Field>
+            <Field
+              label="Fill-in edit window"
+              htmlFor="fill-in-window"
+              helpId="fill-in-window-help"
+              help="Hours to edit after an offer is claimed."
+            >
+              <div className="number-control">
+                <input
+                  id="fill-in-window"
+                  aria-describedby="fill-in-window-help"
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={336}
+                  value={draft.fillInWindowHours}
+                  onChange={(event) =>
+                    update(
+                      "fillInWindowHours",
+                      Number(event.target.value) || 24,
+                    )
+                  }
+                />
+                <span>hours</span>
+              </div>
+            </Field>
           </div>
+          )}
         </fieldset>
       ) : null}
       <details className="advanced-settings">
@@ -545,45 +999,39 @@ function BasicsStep({
           label="Quiet hours start"
           htmlFor="quiet-start"
           helpId="quiet-start-help"
-          help="Reminders wait during local quiet hours. Use the same start and end hour to turn quiet hours off."
+          help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
         >
-          <div className="number-control">
-            <input
-              id="quiet-start"
-              aria-describedby="quiet-start-help"
-              className="input"
-              type="number"
-              min={0}
-              max={23}
-              value={draft.quietHoursStart}
-              onChange={(event) =>
-                update("quietHoursStart", Number(event.target.value) || 0)
-              }
-            />
-            <span>hours</span>
-          </div>
+          <input
+            id="quiet-start"
+            aria-describedby="quiet-start-help"
+            className="input"
+            type="number"
+            min={0}
+            max={23}
+            value={draft.quietHoursStart}
+            onChange={(event) =>
+              update("quietHoursStart", Number(event.target.value) || 0)
+            }
+          />
         </Field>
         <Field
           label="Quiet hours end"
           htmlFor="quiet-end"
           helpId="quiet-end-help"
-          help="The first local hour when reminders can arrive."
+          help="The first local hour when a reminder can arrive."
         >
-          <div className="number-control">
-            <input
-              id="quiet-end"
-              aria-describedby="quiet-end-help"
-              className="input"
-              type="number"
-              min={0}
-              max={23}
-              value={draft.quietHoursEnd}
-              onChange={(event) =>
-                update("quietHoursEnd", Number(event.target.value) || 0)
-              }
-            />
-            <span>hours</span>
-          </div>
+          <input
+            id="quiet-end"
+            aria-describedby="quiet-end-help"
+            className="input"
+            type="number"
+            min={0}
+            max={23}
+            value={draft.quietHoursEnd}
+            onChange={(event) =>
+              update("quietHoursEnd", Number(event.target.value) || 0)
+            }
+          />
         </Field>
         </div>
       </details>
@@ -641,20 +1089,33 @@ function BasicsStep({
             helpId="async-release-help"
             help={`The first daily wave starts at this time in ${zone}. The second wave follows two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
           >
+            {/* A text field keeps the 24-hour form that every other host
+                time uses; the browser time control shows AM/PM in some
+                locales and then two formats sit on one screen. */}
             <input
               id="async-release"
               className="input"
-              type="time"
-              aria-describedby="async-release-help"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-2][0-9]:[0-5][0-9]"
+              maxLength={5}
+              placeholder="18:00"
+              aria-invalid={releaseInvalid ? true : undefined}
+              aria-describedby={
+                releaseInvalid
+                  ? "async-release-help async-release-error"
+                  : "async-release-help"
+              }
               value={draft.asyncReleaseTime}
               onChange={(event) =>
                 update("asyncReleaseTime", event.target.value)
               }
             />
-            <small className="muted">
-              First wave {draft.asyncReleaseTime} in {zone}. The second wave
-              follows two hours later.
-            </small>
+            {releaseInvalid ? (
+              <div className="field-error" id="async-release-error" role="alert">
+                {RELEASE_FAILURE}
+              </div>
+            ) : null}
           </Field>
           <div>
             <Toggle
@@ -721,8 +1182,12 @@ function BasicsStep({
             <select
               id="async-claim-reminder"
               className="input"
-              aria-describedby="async-claim-reminder-help"
-              aria-invalid={reminderInvalid}
+              aria-describedby={
+                reminderFailure
+                  ? "async-claim-reminder-help async-claim-reminder-error"
+                  : "async-claim-reminder-help"
+              }
+              aria-invalid={reminderFailure ? true : undefined}
               value={reminderMode}
               onChange={(event) => {
                 const value = event.target.value;
@@ -751,6 +1216,8 @@ function BasicsStep({
                 <input
                   id="async-claim-reminder-custom"
                   aria-label="Custom claim reminder hours"
+                  aria-describedby={reminderFailure ? "async-claim-reminder-error" : undefined}
+                  aria-invalid={reminderFailure ? true : undefined}
                   className="input"
                   type="number"
                   min={1}
@@ -766,10 +1233,9 @@ function BasicsStep({
                 <span>hours</span>
               </div>
             ) : null}
-            {reminderInvalid ? (
-              <div className="field-error" role="alert">
-                The claim reminder must be before the end of the{" "}
-                {draft.claimWindowHours}-hour claim window.
+            {reminderFailure ? (
+              <div className="field-error" id="async-claim-reminder-error" role="alert">
+                {reminderFailure}
               </div>
             ) : null}
           </Field>
@@ -869,10 +1335,30 @@ function FilesStep({
           <Icon name="shield" size={18} />
           Metadata scrub and A/B render
         </span>
-        <span className="card__meta">20 MiB cap</span>
+        <span className="card__meta">20 MB cap</span>
       </div>
     </div>
   );
+}
+
+/**
+ * The rounds between group rotations, as swap-core `default_cadence` computes
+ * it: about a quarter of the rounds, kept to 3..5 phases.
+ */
+export function defaultCadence(rounds: number): number {
+  const MIN_PHASES = 3;
+  const MAX_PHASES = 5;
+  if (rounds <= 1) {
+    return 1;
+  }
+  let cadence = Math.min(Math.max(Math.floor((rounds + 2) / 4), 1), rounds);
+  if (Math.ceil(rounds / cadence) > MAX_PHASES) {
+    cadence = Math.max(Math.ceil(rounds / MAX_PHASES), 1);
+  }
+  if (Math.ceil(rounds / cadence) < MIN_PHASES) {
+    cadence = 1;
+  }
+  return cadence;
 }
 
 function GroupsStep({
@@ -882,6 +1368,7 @@ function GroupsStep({
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
 }) {
+  const cadenceRounds = draft.rounds ? defaultCadence(draft.rounds) : null;
   return (
     <div className="wizard-grid">
       <div className="form-grid">
@@ -987,7 +1474,11 @@ function GroupsStep({
           label="Swap cadence"
           htmlFor="cadence"
         helpId="cadence-help"
-          help="When groups rotate. Every K rounds is the default."
+          help={
+            cadenceRounds === null
+              ? "When groups rotate. The default rotates every few rounds; the round count sets how many."
+              : `When groups rotate. The default rotates every ${cadenceRounds === 1 ? "round" : `${cadenceRounds} rounds`}, from ${draft.rounds} editing rounds.`
+          }
         >
           <select
             id="cadence"
@@ -998,7 +1489,11 @@ function GroupsStep({
               update("swapCadence", event.target.value as EventDraft["swapCadence"])
             }
           >
-            <option value="K rounds">Every K rounds</option>
+            <option value="K rounds">
+              {cadenceRounds === null
+                ? "Every few rounds, set when the roster locks"
+                : `Every ${cadenceRounds === 1 ? "round" : `${cadenceRounds} rounds`}`}
+            </option>
             <option value="Calendar">On a calendar date</option>
             <option value="Host-triggered">When the host triggers it</option>
             <option value="Exhausted">When a group exhausts</option>
@@ -1035,194 +1530,362 @@ function GroupsStep({
   );
 }
 
+const participationLabel: Record<EventDraft["handoffPolicy"], string> = {
+  Strict: "Everyone edits every round",
+  Flexible: "Each person edits up to their claim cap",
+};
+
+const fillInFlowLabel: Record<EventDraft["fillInFlow"], string> = {
+  host_appoints: "You appoint a person; each appointment sets its own due time",
+  auto_chain: "Automatic chain",
+  host_list: "You order a list",
+};
+
+/** One wizard step on the review page, with one Edit back to that step. */
+function ReviewSection({
+  title,
+  step,
+  onEdit,
+  children,
+}: {
+  title: string;
+  step: number;
+  onEdit?: (step: number) => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="review-section" aria-label={title}>
+      <div className="review-section__head">
+        <h3>{title}</h3>
+        {onEdit ? (
+          <button
+            type="button"
+            className="link-button"
+            aria-label={`Edit ${title}`}
+            onClick={() => onEdit(step)}
+          >
+            Edit
+            <Icon name="chevron-right" size={14} />
+          </button>
+        ) : null}
+      </div>
+      <dl className="review-grid">{children}</dl>
+    </section>
+  );
+}
+
+function ReviewRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+function channelLabel(name: string): string {
+  return name.startsWith("#") ? name : `#${name}`;
+}
+
+function ReadinessItem({
+  state,
+  label,
+  value,
+  action,
+  onAction,
+}: {
+  state: "ready" | "note" | "blocked";
+  label: string;
+  value: string;
+  action?: string;
+  onAction: (label: string) => void;
+}) {
+  return (
+    <li className={`readiness-item readiness-item--${state}`}>
+      <Icon
+        name={state === "ready" ? "check" : state === "blocked" ? "alert" : "clock"}
+        size={18}
+      />
+      <span className="readiness-item__copy">
+        <strong>{label}</strong>
+        <span>{value}</span>
+      </span>
+      {action ? (
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => onAction(action)}
+        >
+          {action}
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * The bot, its server and channels, and the pack. The bot and channels block
+ * the primary action; the pack upload starts a round, which happens after the
+ * event exists.
+ */
+function ReadinessCheck({
+  readiness,
+  draft,
+  eventExists,
+  onAction,
+}: {
+  readiness: SetupReadiness | null;
+  draft: EventDraft;
+  eventExists: boolean;
+  onAction: (label: string) => void;
+}) {
+  const botReady = readiness?.botConfigured === true;
+  const channelsReady =
+    readiness !== null &&
+    Boolean(
+      readiness.server &&
+        readiness.announcementChannel &&
+        readiness.revealChannel,
+    );
+  const packNeeded = draft.packType !== "None";
+  const packReady = readiness?.packUploaded === true;
+  return (
+    <section className="readiness" aria-labelledby="readiness-title">
+      <div className="review-section__head">
+        <h3 id="readiness-title">Readiness check</h3>
+      </div>
+      <ul className="readiness-list" aria-label="Readiness check">
+        <ReadinessItem
+          state={botReady ? "ready" : "blocked"}
+          label="Bot"
+          value={botReady ? "Connected" : "No bot key"}
+          action={botReady ? undefined : "Connect the bot"}
+          onAction={onAction}
+        />
+        <ReadinessItem
+          state={channelsReady ? "ready" : "blocked"}
+          label="Server and channels"
+          value={
+            channelsReady
+              ? `${readiness!.server} · ${channelLabel(
+                  readiness!.announcementChannel!,
+                )} · ${channelLabel(readiness!.revealChannel!)}`
+              : "No server or channels chosen"
+          }
+          action={channelsReady ? undefined : "Choose the server and channels"}
+          onAction={onAction}
+        />
+        <ReadinessItem
+          state={!packNeeded || packReady ? "ready" : "note"}
+          label="Starter pack"
+          value={
+            !packNeeded
+              ? "Not needed. People make a seed from scratch."
+              : packReady
+                ? "Uploaded."
+                : eventExists
+                  ? "Not uploaded. Upload it before you open Round 1."
+                  : "Added after you create the event."
+          }
+          action={
+            packNeeded && !packReady && eventExists
+              ? "Open Mission control"
+              : undefined
+          }
+          onAction={onAction}
+        />
+      </ul>
+    </section>
+  );
+}
+
 function ReviewStep({
   data,
   draft,
   timezone,
+  readiness,
+  onEdit,
+  onAction,
+  showReadiness = true,
 }: {
   data: SetupData;
   draft: EventDraft;
   timezone?: string;
+  readiness: SetupReadiness | null;
+  onEdit?: (step: number) => void;
+  onAction: (label: string) => void;
+  /** The locked page already knows the bot and channels; keep the rows out. */
+  showReadiness?: boolean;
 }) {
-  const reminderInvalid = claimReminderInvalid(draft);
+  const reminderFailure = claimReminderFailure(draft);
+  const releaseInvalid = releaseTimeInvalid(draft);
+  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds);
+  // The same derived count the Basics field prefills.
+  const derivedRounds =
+    data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
+  const shownRounds = draft.rounds ?? derivedRounds;
   return (
     <div className="wizard-grid">
-      <dl className="review-grid">
-        <div>
-          <dt>Name</dt>
-          <dd>{draft.name || "No name yet"}</dd>
-        </div>
-        <div>
-          <dt>Mode</dt>
-          <dd>{draft.mode}</dd>
-        </div>
+      {showReadiness ? (
+        <ReadinessCheck
+          readiness={readiness}
+          draft={draft}
+          eventExists={data.event !== null}
+          onAction={onAction}
+        />
+      ) : null}
+      {/* One section per wizard step; the labels match the step's fields,
+          and one Edit jumps back to that step. */}
+      <ReviewSection title="Basics" step={0} onEdit={onEdit}>
+        <ReviewRow label="Event name" value={draft.name || "No name yet"} />
+        <ReviewRow label="Event mode" value={draft.mode} />
         {draft.mode !== "Async" ? (
-          <div>
-            <dt>Rounds</dt>
-            <dd>
-              {draft.rounds
-                ? `R1 seed + ${draft.rounds} exchanges = ${draft.rounds + 1} total`
-                : "Automatic: R1 seed + N-1 exchanges = N total"}
-              {draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
-                ? " Full coverage allows at most 20. Use cap-limited participation for a longer event."
-                : ""}
-            </dd>
-          </div>
-        ) : null}
-        <div>
-          <dt>{draft.mode === "Async" ? "Claim window" : "Round deadline"}</dt>
-          <dd>
-            {draft.mode === "Async"
-              ? `${draft.claimWindowHours} hours`
-              : `${draft.roundWindowHours} hours from when the round opens`}
-          </dd>
-        </div>
-        {draft.mode === "Async" ? (
-          <div>
-            <dt>Edit window</dt>
-            <dd>{draft.roundWindowHours} hours</dd>
-          </div>
-        ) : null}
-        {draft.mode !== "Async" ? (
-          <div>
-            <dt>Fill-ins</dt>
-            <dd>
-              {draft.fillInFlow === "host_appoints"
-                ? "You appoint"
-                : draft.fillInFlow === "auto_chain"
-                  ? "Automatic chain"
-                  : "You order a list"}
-              {" · "}
-              {draft.fillInClaimWindowHours} h to claim,{" "}
-              {draft.fillInWindowHours} h to edit
-            </dd>
-          </div>
-        ) : null}
-        {draft.mode !== "Async" ? (
-          <div>
-            <dt>Groups</dt>
-            <dd>
-              {draft.groupMode === "Lookup"
-                ? "From the locked roster"
-                : draft.groupMode === "Single group"
-                  ? "Single group"
-                  : `${draft.groupCount} × ${draft.groupSize}`}
-            </dd>
-          </div>
-        ) : null}
-        {draft.mode === "Async" ? (
           <>
-            <div>
-              <dt>Expected songs</dt>
-              <dd>
-                {draft.asyncExpectedSongs ?? "From the seeded roster"}
-              </dd>
-            </div>
-            <div>
-              <dt>Claim cap</dt>
-              <dd>
-                {draft.asyncClaimsPerParticipant
+            <ReviewRow
+              label="Editing rounds"
+              value={
+                (shownRounds
+                  ? `${shownRounds} after the seed round` +
+                    (derivedRounds !== null && draft.rounds === null
+                      ? ` · from ${derivedRounds + 1} tracks`
+                      : "")
+                  : "One per seeded track, set when the roster locks") +
+                (shownRounds && shownRounds > 20 && draft.handoffPolicy === "Strict"
+                  ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
+                  : "")
+              }
+            />
+            {roundsErrorMessage ? (
+              <div className="field-error" role="alert">
+                {roundsErrorMessage}
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        <ReviewRow
+          label={draft.mode === "Async" ? "Claim window" : "Round window"}
+          value={
+            draft.mode === "Async"
+              ? `${draft.claimWindowHours} hours`
+              : `${draft.roundWindowHours} hours from when the round opens`
+          }
+        />
+        {draft.mode === "Async" ? (
+          <ReviewRow label="Edit window" value={`${draft.roundWindowHours} hours`} />
+        ) : null}
+        {draft.mode !== "Async" ? (
+          <>
+            <ReviewRow label="Participation" value={participationLabel[draft.handoffPolicy]} />
+            <ReviewRow label="Fill-in flow" value={fillInFlowLabel[draft.fillInFlow]} />
+            {draft.fillInFlow === "host_appoints" ? null : (
+              <>
+                <ReviewRow
+                  label="Fill-in claim window"
+                  value={`${draft.fillInClaimWindowHours} hours`}
+                />
+                <ReviewRow
+                  label="Fill-in edit window"
+                  value={`${draft.fillInWindowHours} hours`}
+                />
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <ReviewRow
+              label="Expected songs"
+              value={String(draft.asyncExpectedSongs ?? "From the seeded roster")}
+            />
+            <ReviewRow
+              label="Claim cap"
+              value={
+                draft.asyncClaimsPerParticipant
                   ? `${draft.asyncClaimsPerParticipant} per person · ${draft.asyncClaimsPerParticipant} editors per track`
-                  : "From the seeded roster"}
-              </dd>
-            </div>
-            <div>
-              <dt>Release</dt>
-              <dd>
-                {draft.asyncReleaseTime} {timezone || draft.hostTimezone}, two
-                waves
-              </dd>
-            </div>
-            <div>
-              <dt>Expiry protection</dt>
-              <dd>
-                {draft.expiryProtection === "strike_cooldown"
+                  : "From the seeded roster"
+              }
+            />
+            <ReviewRow
+              label="Release time"
+              value={`${draft.asyncReleaseTime} ${timezone || draft.hostTimezone}, two waves`}
+            />
+            <ReviewRow
+              label="Expiry protection"
+              value={
+                draft.expiryProtection === "strike_cooldown"
                   ? "Strike and cooldown"
                   : draft.expiryProtection === "cooldown_only"
                     ? "Cooldown only"
                     : draft.expiryProtection === "host_review"
                       ? "Host review"
-                      : "None"}
-              </dd>
-            </div>
-            <div>
-              <dt>Re-offer after expiry</dt>
-              <dd>
-                {draft.reofferAfterExpiry === "never"
+                      : "None"
+              }
+            />
+            <ReviewRow
+              label="Re-offer after expiry"
+              value={
+                draft.reofferAfterExpiry === "never"
                   ? "Never"
                   : draft.reofferAfterExpiry === "after_cooldown"
                     ? "After cooldown"
                     : draft.reofferAfterExpiry === "last_resort"
                       ? "Last resort"
-                      : "Host decides"}
-              </dd>
-            </div>
-            <div>
-              <dt>Claim reminder</dt>
-              <dd>
-                {draft.claimReminderHours === null
-                  ? "None"
-                  : `${draft.claimReminderHours} hours after the offer`}
-              </dd>
-            </div>
-            {reminderInvalid ? (
+                      : "Host decides"
+              }
+            />
+            <ReviewRow
+              label="Claim reminder"
+              value={
+                draft.claimReminderHours === null
+                  ? "No reminder"
+                  : `${draft.claimReminderHours} hours after the offer`
+              }
+            />
+            {reminderFailure ? (
               <div className="field-error" role="alert">
-                The claim reminder must be before the end of the{" "}
-                {draft.claimWindowHours}-hour claim window.
+                {reminderFailure}
               </div>
             ) : null}
-            <div>
-              <dt>Late seeds</dt>
-              <dd>{draft.asyncLateSeeds ? "Accepted with review" : "Off"}</dd>
-            </div>
+            {releaseInvalid ? (
+              <div className="field-error" role="alert">
+                {RELEASE_FAILURE}
+              </div>
+            ) : null}
+            <ReviewRow
+              label="Accept late seeds"
+              value={draft.asyncLateSeeds ? "Yes, with your review" : "No"}
+            />
           </>
-        ) : null}
-        {draft.mode !== "Async" ? (
-          <>
-            <div>
-              <dt>Participation</dt>
-              <dd>
-                {draft.handoffPolicy === "Strict"
-                  ? "Full coverage (strict)"
-                  : "Cap-limited (flexible)"}
-              </dd>
-            </div>
-            <div>
-              <dt>Fill-in flow</dt>
-              <dd>
-                {draft.fillInFlow === "auto_chain"
-                  ? "Auto-chain, 3 offers"
-                  : draft.fillInFlow === "host_list"
-                    ? "Host orders a list"
-                    : "Host appoints"}
-              </dd>
-            </div>
-            <div>
-              <dt>Fill-in windows</dt>
-              <dd>
-                {draft.fillInClaimWindowHours} h to claim ·{" "}
-                {draft.fillInWindowHours} h to edit
-              </dd>
-            </div>
-          </>
-        ) : null}
-        <div>
-          <dt>Schedule</dt>
-          <dd>
-            {draft.scheduleVisibility === "Open"
+        )}
+        <ReviewRow
+          label="Schedule visibility"
+          value={
+            draft.scheduleVisibility === "Open"
               ? "Open (names visible)"
-              : "Private (own assignments)"}
-          </dd>
-        </div>
-        <div>
-          <dt>Pack</dt>
-          <dd>{draft.packType}</dd>
-        </div>
-        <div>
-          <dt>Allowed types</dt>
-          <dd>{draft.allowlist.length} selected</dd>
-        </div>
-      </dl>
+              : "Own assignments only"
+          }
+        />
+      </ReviewSection>
+      <ReviewSection title="Pack and files" step={1} onEdit={onEdit}>
+        <ReviewRow label="Starter pack type" value={draft.packType} />
+        <ReviewRow
+          label="Allowed file types"
+          value={draft.allowlist.map((item) => `.${item}`).join(", ") || "None"}
+        />
+      </ReviewSection>
+      {draft.mode !== "Async" ? (
+        <ReviewSection title="Groups" step={2} onEdit={onEdit}>
+          <ReviewRow
+            label="Groups"
+            value={
+              draft.groupMode === "Lookup"
+                ? "From the locked roster"
+                : draft.groupMode === "Single group"
+                  ? "Single group"
+                  : `${draft.groupCount} groups of ${draft.groupSize}`
+            }
+          />
+        </ReviewSection>
+      ) : null}
 
       <div className="warnings">
         {data.warnings.map((warning) => (
@@ -1253,7 +1916,7 @@ function ReviewStep({
       </div>
 
       <details className="advanced-settings review-preview">
-        <summary>Join copy preview</summary>
+        <summary>Preview the join message</summary>
         <JoinInstructions
           formats={draft.allowlist}
           maxMib={20}

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Installed-app smoke: drive the built Tauri app (not the demo, not mocks)
 # with tauri-driver and WebKitWebDriver on a virtual display, from empty data
-# folders. The steps are in scripts/app-smoke.mjs.
+# folders. The steps are in scripts/app-smoke.mjs: first launch guidance, no
+# opaque id, every view, the sidebar after a scroll, the native dialogs, the
+# success-toast lifetime, an existing event on the setup page, and a restart.
 #
 # Linux only. Requirements:
 #   - the app binary: pnpm tauri build --debug --no-bundle
@@ -30,6 +32,25 @@ fi
 if [ ! -x "$APP" ]; then
   echo "The app binary $APP does not exist. Run: pnpm tauri build --debug --no-bundle" >&2
   exit 1
+fi
+
+# The app resolves openmpt123 next to its binary first (D-091). Stage the
+# sidecar for this smoke, as the installer does. A missing copy is also a
+# valid run: the smoke then asserts the reported degradation.
+SIDECAR="$(dirname "$APP")/openmpt123"
+if [ ! -x "$SIDECAR" ]; then
+  TARGET_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+  BUILT="src-tauri/binaries/openmpt123-$TARGET_TRIPLE"
+  if [ -x "$BUILT" ]; then
+    cp "$BUILT" "$SIDECAR"
+  elif command -v openmpt123 >/dev/null 2>&1; then
+    cp "$(command -v openmpt123)" "$SIDECAR"
+  fi
+fi
+if [ -x "$SIDECAR" ]; then
+  export MSW_SMOKE_SIDECAR=1
+else
+  export MSW_SMOKE_SIDECAR=0
 fi
 
 # A true first launch: empty data, config, cache, and no stored bot token.

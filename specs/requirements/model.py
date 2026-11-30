@@ -1017,7 +1017,7 @@ def build_rules(world: World) -> list[Rule]:
                 _prd("REQ-FILL-004"),
                 _scenario("A seeded participant can take one extra turn", "fill_ins.feature"),
             ),
-            paraphrase="A planned edit must count toward the shared handoff budget.",
+            paraphrase="A planned edit must count toward the claim cap.",
             formula=z3.And(
                 [world.budget_used[person] == world.planned_edits[person] for person in range(PARTICIPANTS)]
             ),
@@ -1032,7 +1032,7 @@ def build_rules(world: World) -> list[Rule]:
                 _prd("REQ-FILL-004"),
                 _scenario("A seeded participant can take one extra turn", "fill_ins.feature"),
             ),
-            paraphrase="A tier-2 rescue must be an extra turn outside the shared handoff budget.",
+            paraphrase="A tier-2 rescue must be an extra turn outside the claim cap.",
             formula=z3.And(
                 [
                     world.budget_after_tier2[person] == world.budget_used[person]
@@ -1238,12 +1238,12 @@ def build_rules(world: World) -> list[Rule]:
                 _prd("REQ-SCHED-012"),
                 _setting("Participation"),
                 _scenario(
-                    "Strict participation requires enough handoff budget",
+                    "Strict participation requires a high enough claim cap",
                     "participation.feature",
                 ),
             ),
             paraphrase=(
-                "A strict event must refuse a plan when a handoff cap is below the exchange count."
+                "A strict event must refuse a plan when a claim cap is below the exchange count."
             ),
             formula=z3.And(
                 [
@@ -2786,7 +2786,7 @@ def build_scenarios(world: World) -> list[Scenario]:
     scenarios.append(
         Scenario(
             id="S-STRICT-REFUSAL",
-            name="Strict participation requires enough handoff budget",
+            name="Strict participation requires a high enough claim cap",
             feature="specs/features/participation.feature",
             precondition=z3.And(
                 world.participation_mode == Participation.STRICT,
@@ -2796,7 +2796,7 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.participation_mode == Participation.STRICT,
             postcondition=z3.Not(world.plan_valid),
             rules=("R-STRICT-REFUSAL",),
-            pending=True,
+            pending=False,
         )
     )
     # D-086: the join buttons start at the exchange count in a strict event,

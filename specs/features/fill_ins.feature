@@ -17,7 +17,7 @@ Feature: Skips and fill-ins
     And the plan never gives that participant track S7F3A
     When S7F3A needs a fill-in
     Then the app lists that participant as an extra turn
-    And the extra turn does not count toward the handoff cap of that participant
+    And the extra turn does not count toward the claim cap of that participant
     And the reveal marks the extra turn as a fill-in
 
   Scenario: A participant cannot take a second extra turn in the same round
@@ -129,8 +129,8 @@ Feature: Skips and fill-ins
     Then the app does not offer S7F3A to that fill-in
     And the app offers it to another eligible fill-in
 
-  Scenario: A dedicated fill-in edit counts toward the shared budget
-    Given a dedicated fill-in with a maximum handoff budget of 4
+  Scenario: A dedicated fill-in edit counts toward the claim cap
+    Given a dedicated fill-in with a claim cap of 4
     And the fill-in has completed 2 edits
     When the fill-in accepts a third edit
     Then the app records 3 completed handoffs

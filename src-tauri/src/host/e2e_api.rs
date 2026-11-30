@@ -30,6 +30,8 @@ pub struct E2eDefaults {
     pub reveal_id: String,
     pub reveal_name: String,
     pub bot_identity: String,
+    pub bot_owner_id: String,
+    pub bot_owner_name: String,
 }
 
 /// Host settings and the JSON dispatcher for one bridge process.
@@ -38,6 +40,7 @@ pub struct E2eHost {
     settings: SettingsDto,
     defaults: E2eDefaults,
     gateway: Option<swap_discord::GatewayHealth>,
+    audio: crate::audio::AudioStatusDto,
 }
 
 /// The server and channel names that the browser setup sends.
@@ -65,7 +68,18 @@ impl E2eHost {
             settings,
             defaults,
             gateway: None,
+            audio: crate::audio::AudioSupport::discover().status(),
         }
+    }
+
+    pub fn audio(&self) -> crate::audio::AudioStatusDto {
+        self.audio.clone()
+    }
+
+    /// Use a fixed audio state. The fixture generator sets one so the
+    /// committed demo data does not depend on the build machine (D-091).
+    pub fn set_audio(&mut self, audio: crate::audio::AudioStatusDto) {
+        self.audio = audio;
     }
 
     /// Report this gateway health in mission control. The UI fixture
@@ -80,6 +94,11 @@ impl E2eHost {
 
     pub fn settings(&self) -> &SettingsDto {
         &self.settings
+    }
+
+    /// The default test message recipient. Empty when the owner is unknown.
+    pub fn bot_owner_id(&self) -> &str {
+        &self.settings.bot_owner_id
     }
 
     /// The preview secret lives in the same data directory as the database.
@@ -104,6 +123,9 @@ impl E2eHost {
     ) -> Result<(), String> {
         self.settings.bot_configured = true;
         self.settings.bot_identity = self.defaults.bot_identity.clone();
+        self.settings.bot_owner_id = self.defaults.bot_owner_id.clone();
+        self.settings.bot_owner_name = self.defaults.bot_owner_name.clone();
+        self.settings.bot_members_intent = true;
         self.settings.token_storage = if session_only {
             "session".to_string()
         } else {
@@ -121,6 +143,9 @@ impl E2eHost {
     pub fn clear_bot(&mut self) -> Result<(), String> {
         self.settings.bot_configured = false;
         self.settings.bot_identity.clear();
+        self.settings.bot_owner_id.clear();
+        self.settings.bot_owner_name.clear();
+        self.settings.bot_members_intent = false;
         self.settings.token_storage = "none".to_string();
         self.settings.guild_id.clear();
         self.settings.guild_name.clear();
@@ -157,6 +182,13 @@ impl E2eHost {
                 "configured": self.settings.bot_configured,
                 "tokenStorage": self.settings.token_storage,
                 "keychainError": false,
+                "gateway": self.gateway.as_ref().map(|gateway| json!({
+                    "state": gateway.state.as_str(),
+                    "attempt": gateway.attempt,
+                    "lastError": gateway.last_error,
+                    "connectedAt": gateway.connected_at,
+                    "handlerErrors": gateway.handler_errors,
+                })),
             })),
             "host_bot_save" => {
                 let input = args
@@ -190,6 +222,9 @@ impl E2eHost {
                 db,
                 &self.settings,
                 self.gateway.clone(),
+                // The bridge has no writer lock. The real app reads it here.
+                None,
+                self.audio.clone(),
             )?),
             "host_create_event" => {
                 let draft: EventDraftDto = serde_json::from_value(
@@ -200,6 +235,15 @@ impl E2eHost {
                 .map_err(|error| error.to_string())?;
                 let secret = args.get("secret").and_then(Value::as_str);
                 to_value(create_host_event_with_secret(db, draft, secret)?)
+            }
+            "host_update_event" => {
+                let draft: EventDraftDto = serde_json::from_value(
+                    args.get("draft")
+                        .cloned()
+                        .ok_or_else(|| "the event draft is missing".to_string())?,
+                )
+                .map_err(|error| error.to_string())?;
+                to_value(update_host_event(db, draft, &self.settings.timezone)?)
             }
             "host_people" => to_value(people_data(db)?),
             "host_set_participant_paused" => {
@@ -240,11 +284,37 @@ impl E2eHost {
                     .map_err(|error| error.to_string())?;
                 to_value(people_data(db)?)
             }
+            "host_handover_sheet" => {
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                to_value(
+                    handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?,
+                )
+            }
+            "host_export_handover" => {
+                let path = string(args, "path")?;
+                let format = string(args, "format")?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let sheet =
+                    handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+                let text = match format.as_str() {
+                    "csv" => crate::handover_export::handover_csv(&sheet),
+                    "html" => {
+                        crate::handover_export::handover_html(&sheet, &self.settings.timezone)
+                    }
+                    other => return Err(format!("unknown handover format: {other}")),
+                };
+                fs::write(&path, text).map_err(|error| error.to_string())?;
+                Ok(Value::Null)
+            }
             "host_plan" => to_value(plan_data(db)?),
             "host_generate_plan" => to_value(generate_host_plan(db)?),
             "host_repair_groups" => to_value(repair_host_groups(db)?),
             "host_start_event" => {
                 let channel = self.settings.announcement_channel_id.trim().to_string();
+                let accept_gaps = args
+                    .get("acceptGaps")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
                 to_value(start_host_event_with_channel(
                     db,
                     if channel.is_empty() {
@@ -252,6 +322,7 @@ impl E2eHost {
                     } else {
                         Some(channel.as_str())
                     },
+                    accept_gaps,
                 )?)
             }
             "host_lock_roster" => to_value(lock_host_roster(db)?),
@@ -473,8 +544,25 @@ impl E2eHost {
                     "verified": outcome.verified
                 }))
             }
+            "host_submit_for_participant" => {
+                let event_id = string(args, "eventId")?;
+                let participant_id = string(args, "participantId")?;
+                let path = string(args, "path")?;
+                let store = swap_files::BlobStore::new(self.data_dir.join("files"));
+                let preparer = swap_engine::OpenMptPreparer::discover()
+                    .map_err(|error| format!("openmpt123 is not available: {error}"))?;
+                to_value(super::add_file_for_participant(
+                    db,
+                    &store,
+                    &preparer,
+                    &event_id,
+                    &participant_id,
+                    &path,
+                    now_secs(),
+                )?)
+            }
             "host_async_dispatch" => to_value(dispatch_host_async_wave(db)?),
-            "host_start_async_event" => to_value(start_host_event_with_channel(db, None)?),
+            "host_start_async_event" => to_value(start_host_event_with_channel(db, None, false)?),
             "host_fill_in_review" => {
                 let track_code = string(args, "trackCode")?;
                 let round_no = u32_arg(args, "roundNo")?;
@@ -501,6 +589,7 @@ impl E2eHost {
                             "reason": person.reason,
                         }))
                         .collect::<Vec<_>>(),
+                    "passable": review.passable,
                 }))
             }
             "host_pass_fill_in" => {
@@ -609,8 +698,11 @@ pub fn mission_control_json(
     db: &Db,
     settings: &SettingsDto,
     health: Option<swap_discord::GatewayHealth>,
+    audio: crate::audio::AudioStatusDto,
 ) -> Result<Value, String> {
-    to_value(mission_control_with_health(db, settings, health)?)
+    to_value(mission_control_with_health(
+        db, settings, health, None, audio,
+    )?)
 }
 
 fn string(value: &Value, name: &str) -> Result<String, String> {

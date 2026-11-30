@@ -1,5 +1,15 @@
 import { readFileSync, statSync } from "node:fs";
-import { expect, test, bridgeToken, control, waitAssignment, waitEvent, type Bridge } from "./support";
+import {
+  blockDms,
+  bridgeToken,
+  control,
+  expect,
+  test,
+  waitAssignment,
+  waitEvent,
+  waitFallbackPost,
+  type Bridge,
+} from "./support";
 
 const ACTIVE = ["mira", "jonas", "selma", "theo", "ines"];
 const PEOPLE: Record<string, string> = {
@@ -25,12 +35,12 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
 
   // Connect the bot through the real setup dialog and the simulator.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Add bot token" }).click();
+  await page.getByRole("button", { name: "Add bot key" }).click();
   await expect(
     page.getByRole("heading", { name: "Connect the Discord bot" }),
   ).toBeVisible();
   await page.locator("#bot-token").fill(token);
-  await page.getByRole("button", { name: "Validate token" }).click();
+  await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
   await expect(page.locator("#bot-guild option")).toHaveCount(1);
   await expect(page.locator("#bot-guild option")).toContainText(
@@ -48,9 +58,11 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await page.locator("#bot-reveal").selectOption("900000000000000012");
   await page.getByRole("button", { name: "Save connection" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
-  await page.locator("#bot-test-user").fill("910000000000000001");
-  await page.getByRole("button", { name: "Send test", exact: true }).click();
-  await expect(page.getByText(/^Test message sent\./)).toBeVisible();
+  // The owner is the default recipient, so the host types no user id.
+  await page
+    .getByRole("button", { name: "Send a test message (optional)" })
+    .click();
+  await expect(page.getByText("Test message sent to Mira.")).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
 
   // Create the event in the setup wizard.
@@ -87,7 +99,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   });
 
   // Lock the roster.
-  await page.getByRole("button", { name: "Close seed round and lock roster", exact: true }).click();
+  await page.getByRole("button", { name: "Close joining", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Close and lock roster", exact: true })
@@ -111,20 +123,30 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     .getByRole("dialog")
     .getByRole("button", { name: "Lock schedule" })
     .click();
-  await page.getByRole("button", { name: "Mission control" }).click();
+  await page.getByRole("button", { name: /^Mission control/ }).click();
   await expect(
     page.getByRole("button", { name: "Open Round 2" }),
   ).toBeVisible();
 
   // Round 2: five people work, one skips, and one fill-in rescues the track.
+  // Mira blocks the bot's DMs, so the offer must use the private-thread
+  // fallback (the rig control that used to be GET-only).
+  await blockDms(bridge, "mira");
   await page.getByRole("button", { name: "Open Round 2" }).click();
   await expect(page.locator(".toast")).toContainText("Round 2 opened");
+  const fallbackOffer = await waitFallbackPost(
+    bridge,
+    "mira",
+    /^A track for you\. Due/,
+  );
+  expect(fallbackOffer.content).toMatch(/^A track for you\. Due <t:\d+:f>\.$/);
+  await blockDms(bridge, "mira", false);
 
-  // Move the open deadline through the dialog.
-  await page.getByRole("button", { name: "Move deadline" }).click();
+  // Extend the open deadline through the dialog.
+  await page.getByRole("button", { name: "Extend deadline" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Move deadline" })
+    .getByRole("button", { name: "Extend deadline" })
     .click();
   await expect(page.locator(".toast")).toContainText("deadline moved");
   let skippedTrack = "";
@@ -180,12 +202,56 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   }
   await offer.click();
   await expect(
-    page.getByText("Fill-in assigned. The offer is queued."),
+    page.getByText("Someone will take the empty track. The offer is queued."),
   ).toBeVisible();
   await control(bridge, "claim", fillIn);
   await waitAssignment(bridge, fillIn, "Claimed");
   await control(bridge, "submit", fillIn);
   await waitAssignment(bridge, fillIn, "Submitted");
+
+  // The handover sheet is a real export from the Schedule screen. The CSV has
+  // the exact column header and marks the fill-in cell.
+  await page.getByRole("button", { name: "Handover sheet" }).click();
+  const handover = page.getByRole("dialog", { name: "Handover sheet" });
+  await expect(handover.getByText("Schedule version")).toBeVisible();
+  await handover.getByRole("button", { name: "Save CSV" }).click();
+  await expect(page.locator(".toast")).toContainText("Handover CSV saved");
+  const csv = readFileSync(bridge.handoverCsvPath, "utf8");
+  const columns =
+    "round,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count";
+  expect(csv.split("\r\n")).toContain(columns);
+  expect(csv).toContain(skippedTrack);
+  expect(csv).toMatch(/,[0-9a-f]{64},/);
+  expect(
+    csv
+      .split("\r\n")
+      .some((line) => line.includes(skippedTrack) && line.includes(",yes,")),
+  ).toBe(true);
+
+  // The printable page has no script and fits the 1024 px print width.
+  await page.getByRole("button", { name: "Handover sheet" }).click();
+  await page
+    .getByRole("dialog", { name: "Handover sheet" })
+    .getByRole("button", { name: "Save printable page" })
+    .click();
+  await expect(page.locator(".toast")).toContainText(
+    "Printable handover page saved",
+  );
+  const printed = readFileSync(bridge.handoverHtmlPath, "utf8");
+  expect(printed).not.toContain("<script");
+  expect(printed).toContain("@media print");
+  const printPage = await page.context().newPage();
+  await printPage.setViewportSize({ width: 1024, height: 900 });
+  await printPage.goto(`file://${bridge.handoverHtmlPath}`);
+  const printOverflow = await printPage.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(printOverflow).toBeLessThanOrEqual(1);
+  await printPage.screenshot({
+    path: "../target/e2e/screens/handover-print-1024.png",
+    fullPage: true,
+  });
+  await printPage.close();
 
   // Rounds 3, 4, and 5: everyone works.
   for (const round of [3, 4, 5]) {

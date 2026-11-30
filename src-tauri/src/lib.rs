@@ -1,11 +1,15 @@
+pub mod audio;
 mod backup_host;
 // The setup service starts this host after it reads the keychain token.
 #[cfg(feature = "live")]
 mod gateway_host;
+mod handover_export;
 mod host;
 #[cfg(feature = "live")]
 mod live_runtime;
+pub mod logging;
 mod preview;
+pub mod render;
 mod setup_host;
 
 #[cfg(feature = "e2e")]
@@ -80,12 +84,47 @@ async fn save_host_settings(
     Ok(saved)
 }
 
+/// A line from the UI's own error hooks (window.onerror, unhandled
+/// rejections). Written to the app log so support can see a webview failure
+/// that never reaches the Rust side. Never includes a token or a Discord id.
+#[tauri::command]
+async fn ui_log(level: String, message: String) {
+    match level.as_str() {
+        "warn" => logging::warn(&message),
+        "error" | "panic" => logging::error(&message),
+        _ => logging::info(&message),
+    }
+}
+
+/// True when this run records a diagnostic log.
+#[tauri::command]
+async fn log_enabled() -> bool {
+    logging::enabled()
+}
+
+/// Where the log file is, for Settings and for support.
+#[tauri::command]
+async fn log_path() -> String {
+    logging::log_dir().join("app.log").display().to_string()
+}
+
 #[tauri::command]
 fn health() -> Health {
     Health {
         status: "ok",
         app_version: env!("CARGO_PKG_VERSION"),
         core_version: CORE_VERSION,
+    }
+}
+
+/// Open the log for this run. Called first by `main`, before the webview.
+pub fn start_logging() {
+    if !logging::enabled() {
+        return;
+    }
+    match logging::init(&logging::log_dir()) {
+        Ok(path) => logging::info(&format!("log file {}", path.display())),
+        Err(error) => eprintln!("log file unavailable: {error}"),
     }
 }
 
@@ -108,6 +147,7 @@ pub fn run() {
     let builder = builder.manage(live_runtime::LiveRuntime::new());
     let app = builder
         .setup(|app| {
+            app.manage(audio::AudioSupport::resolve(app.handle()));
             setup_host::normalize_stale_session(app.handle());
             if let Err(error) = host::setup_tray(app) {
                 eprintln!("tray unavailable: {error}");
@@ -146,6 +186,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             health,
+            ui_log,
+            log_path,
+            log_enabled,
             host::host_mission_control,
             host::host_audit_log,
             host::host_settings,
@@ -155,6 +198,7 @@ pub fn run() {
             host::host_add_availability,
             host::host_remove_availability,
             host::host_set_participant_paused,
+            host::host_set_claim_cap,
             host::host_mark_participant_left,
             host::host_restore_participant,
             host::host_plan,
@@ -172,10 +216,13 @@ pub fn run() {
             host::host_decide_late_seed,
             host::host_move_round_deadline,
             host::host_verify_commitment,
+            host::host_submit_for_participant,
             host::host_open_round,
             host::host_reveal,
             host::host_reveal_package,
             host::host_export_reveal_zip,
+            host::host_handover_sheet,
+            host::host_export_handover,
             host::host_fill_in_review,
             host::host_assign_fill_in,
             host::host_pass_fill_in,
@@ -186,15 +233,20 @@ pub fn run() {
             host::host_decide_extension,
             host::host_decide_deadline,
             host::host_extend_after_outage,
+            host::host_send_outage_note,
             host::host_decide_expiry,
             host::host_start_event,
             host::host_start_async_event,
             host::host_create_event,
+            host::host_update_event,
             setup_host::host_bot_validate,
             setup_host::host_bot_guilds,
             setup_host::host_bot_channels,
+            setup_host::host_bot_preview,
             setup_host::host_bot_save,
+            setup_host::host_bot_members,
             setup_host::host_bot_test_dm,
+            setup_host::host_bot_members,
             setup_host::host_bot_status,
             setup_host::host_bot_clear,
             backup_host::host_backup_status,

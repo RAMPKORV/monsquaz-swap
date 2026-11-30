@@ -9,6 +9,11 @@
 // 4. A source pass checks that dates go through ui/src/format.ts.
 // 5. A rendered-page pass checks the type floor, one primary action, copy
 //    hygiene, target size, and the status triple.
+// 6. A text-rhythm pass measures the gaps between labels, controls, and help
+//    at the contrast viewports. It first proves itself on two fixtures.
+// 7. A fixed-overlay pass scrolls each page to its end and checks that no
+//    fixed or sticky element covers a text node or control. It first proves
+//    itself on two fixtures.
 //
 // Locked findings fail. Advisory findings print but do not fail. Existing debt
 // lives in design/baseline.json, which must be updated with --update-baseline
@@ -18,13 +23,20 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import {
+  collectOverlayPairsInPage,
+  collectRhythmPairsInPage,
   compositeColor,
   contrastRatio,
   contrastWithOpacity,
   copyPatterns,
   dateFormatterViolations,
+  overlayVerdicts,
   pinkScopeViolations,
   relativeLuminance,
+  rhythmVerdicts,
+  shellViolations,
+  subjectClasses,
+  tsxClassNames,
 } from "./design-rules.mjs";
 import {
   DesignStepError,
@@ -32,6 +44,11 @@ import {
   runStep,
   selectPages,
 } from "./design-runs.mjs";
+import {
+  themeTokenDeclarations,
+  tokenParityExemptions,
+  tokenParityFindings,
+} from "./token-parity.mjs";
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -176,11 +193,13 @@ function stripPixelValues(value) {
 
 let hasReducedMotion = false;
 let hasFocusVisible = false;
+const tokenDeclarations = [];
 for (const file of cssFiles) {
   const css = await fs.readFile(file, "utf8");
   const relative = path.relative(root, file).replaceAll(path.sep, "/");
   const ranges = tokenRangesFor(css);
   tokenRanges.set(relative, ranges);
+  tokenDeclarations.push(...themeTokenDeclarations(css, relative));
   if (css.includes("prefers-reduced-motion")) {
     hasReducedMotion = true;
   }
@@ -264,6 +283,16 @@ for (const file of cssFiles) {
   }
 }
 
+// Every theme declares the same token names. A token that exists in one theme
+// can never be missing from another, so it cannot silently fall back.
+for (const finding of tokenParityFindings(
+  tokenDeclarations,
+  tokenParityExemptions,
+  today,
+)) {
+  emit("token-parity", finding.key, finding.message);
+}
+
 // ------------------------------------------------------------ static source
 
 const sourceFiles = [];
@@ -309,6 +338,7 @@ if (!hasFocusVisible) {
 // ------------------------------------------------------------- browser pass
 
 const renderedViewport = pages.renderedViewport ?? "1280x800";
+const shellViewports = pages.shellViewports ?? ["1280x800", "1024x700"];
 // The capture covers every enforced viewport, including the rendered one.
 const captureViewports = [...new Set([renderedViewport, ...pages.viewports])];
 const typeFloor = policy.rules["type-floor"]?.minPx ?? 12;
@@ -351,14 +381,15 @@ const browser = await runStep(
 
 
 // ------------------------------------------------------- unstyled classes
-// A class used in a TSX className with no CSS rule is a lost style. This is
-// how the backup and restore screens lost their layout in a merge.
+// A class used in a TSX className needs a rule that styles it as the subject.
+// A class seen only as an ancestor (`.error-code code`) does not count: that
+// is how a merge dropped `.field` and `.error-code` without a finding.
 {
   const allow = policy.rules["unstyled-class"]?.allow ?? {};
   const css = (
     await Promise.all(cssFiles.map((file) => fs.readFile(file, "utf8")))
   ).join("\n");
-  const defined = new Set([...css.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
+  const styled = subjectClasses(css);
   const tsxFiles = [];
   async function walkTsx(directory) {
     for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
@@ -374,20 +405,87 @@ const browser = await runStep(
   }
   await walkTsx(path.join(root, "ui/src"));
   for (const file of tsxFiles) {
-    const text = await fs.readFile(file, "utf8");
-    for (const match of text.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
-      const value = (match[1] ?? match[2] ?? "").replace(/\$\{[^}]*\}/g, " ");
-      for (const name of value.split(/\s+/)) {
-        if (!/^[a-z][\w-]*$/.test(name) || name.endsWith("--")) continue;
-        if (defined.has(name) || name in allow) continue;
-        emit(
-          "unstyled-class",
-          `${path.relative(root, file)}|${name}`,
-          `${path.relative(root, file)} uses .${name}, which has no CSS rule`,
-        );
-      }
+    const relative = path.relative(root, file);
+    for (const { name, line } of tsxClassNames(await fs.readFile(file, "utf8"))) {
+      if (styled.has(name) || name in allow) continue;
+      emit(
+        "unstyled-class",
+        `${relative}|${name}`,
+        `${relative}:${line} uses .${name}, which no CSS rule styles as its subject`,
+      );
     }
   }
+}
+
+// ------------------------------------------------------------ text rhythm
+const rhythmRule = policy.rules["text-rhythm"];
+const rhythmAllow = rhythmRule?.allow ?? {};
+function emitRhythm(pageId, viewport, records) {
+  for (const failure of rhythmVerdicts(records, rhythmRule)) {
+    const { record } = failure;
+    const pattern = `${record.common} :: ${record.aDescribe} -> ${record.bDescribe}`;
+    if (pattern in rhythmAllow) continue;
+    emit(
+      "text-rhythm",
+      `${pageId}|${viewport}|${pattern}|${failure.kind}`,
+      `${pageId} ${viewport} ${pattern}: "${record.aText}" -> "${record.bText}" ${failure.reason}`,
+    );
+  }
+}
+if (rhythmRule) {
+  // Self-test: the cramped fixture must fail and the fixed one must pass.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  for (const [expect, file] of Object.entries(rhythmRule.fixtures)) {
+    await page.setContent(await read(file));
+    const failures = rhythmVerdicts(
+      await page.evaluate(collectRhythmPairsInPage, rhythmRule),
+      rhythmRule,
+    );
+    if ((expect === "fail") !== failures.length > 0) {
+      emit(
+        "text-rhythm",
+        `self-test|${file}`,
+        `text-rhythm self-test: ${file} must ${expect}, but it has ${failures.length} findings`,
+      );
+    }
+  }
+  await context.close();
+}
+
+// ---------------------------------------------------------- fixed overlay
+const overlayRule = policy.rules["fixed-overlay"];
+const overlayAllow = overlayRule?.allow ?? {};
+function emitOverlay(pageId, viewport, pairs) {
+  for (const hit of overlayVerdicts(pairs, overlayRule)) {
+    const pattern = `${hit.overlay.describe} :: ${hit.atom.describe}`;
+    if (pattern in overlayAllow) continue;
+    emit(
+      "fixed-overlay",
+      `${pageId}|${viewport}|${pattern}|${hit.atom.text}`,
+      `${pageId} ${viewport} ${hit.overlay.describe} (${hit.overlay.position}) covers ${hit.atom.control ? "the control" : "the text"} "${hit.atom.text}" in ${hit.atom.describe}`,
+    );
+  }
+}
+if (overlayRule) {
+  // Self-test: the covered fixture must fail and the clear one must pass.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  for (const [expect, file] of Object.entries(overlayRule.fixtures)) {
+    await page.setContent(await read(file));
+    const hits = overlayVerdicts(
+      await page.evaluate(collectOverlayPairsInPage, overlayRule),
+      overlayRule,
+    );
+    if ((expect === "fail") !== hits.length > 0) {
+      emit(
+        "fixed-overlay",
+        `self-test|${file}`,
+        `fixed-overlay self-test: ${file} must ${expect}, but it has ${hits.length} findings`,
+      );
+    }
+  }
+  await context.close();
 }
 
 const contrastTotals = { pages: 0, withText: 0, skipped: 0 };
@@ -529,6 +627,29 @@ async function renderedChecks(pageDef, page) {
       `${pageDef.id} ${item.selector} "${item.text}" missing ${item.missing}`,
     );
   }
+  // The overlap rule proves itself on the fixture pages: one page must report
+  // a collision, one must report none. A change to the rule that stops it
+  // working fails here instead of passing every page silently.
+  if (pageDef.fixture) {
+    const expected = pageDef.fixture === "overlap-fail";
+    if ((audit.overlap.length > 0) !== expected) {
+      emit(
+        "rule-self-test",
+        `${pageDef.id}|overlap`,
+        `${pageDef.id} expected ${expected ? "an overlap finding" : "no overlap finding"}, found ${audit.overlap.length}`,
+      );
+    }
+  }
+  for (const item of audit.overlap) {
+    if (pageDef.fixture) {
+      continue;
+    }
+    emit(
+      "overlap",
+      `${pageDef.id}|${item.selector}|${item.control}`,
+      `${pageDef.id} ${item.selector} "${item.text}" at ${item.rect} overlaps ${item.control} "${item.controlText}" at ${item.controlRect}`,
+    );
+  }
   if (pageDef.id === "mission-fill-in") {
     const ratio = await runStep(
       pageDef.id,
@@ -650,6 +771,18 @@ async function renderedChecks(pageDef, page) {
   }
 }
 
+async function shellChecks(pageDef, page) {
+  const snapshot = await runStep(
+    pageDef.id,
+    "shell zones",
+    () => page.evaluate(shellSnapshotInPage),
+    stepTimeout,
+  );
+  for (const problem of shellViolations(snapshot)) {
+    emit("shell", `${pageDef.id}|${problem}`, `${pageDef.id} ${problem}`);
+  }
+}
+
 async function contrastChecks(pageDef, url) {
   for (const viewport of pages.contrastViewports) {
     const [width, height] = viewport.split("x").map(Number);
@@ -753,8 +886,23 @@ async function focusChecks(pageDef, url) {
   }
 }
 
+const fixtureCache = new Map();
+// A fixture page is a static file under design/fixtures/. It goes to the
+// browser as a data url, so it needs no server route and never reaches the app
+// bundle.
+async function pageUrl(pageDef) {
+  if (!pageDef.fixture) {
+    return `${baseUrl}/?${pageDef.query}`;
+  }
+  const file = `design/fixtures/${pageDef.fixture}.html`;
+  if (!fixtureCache.has(file)) {
+    fixtureCache.set(file, await read(file));
+  }
+  return `data:text/html;charset=utf-8,${encodeURIComponent(fixtureCache.get(file))}`;
+}
+
 async function auditPage(pageDef) {
-  const url = `${baseUrl}/?${pageDef.query}`;
+  const url = await pageUrl(pageDef);
   const out = path.join(root, artifacts, pageDef.id);
   const began = Date.now();
   console.log(
@@ -787,7 +935,39 @@ async function auditPage(pageDef) {
         if (viewport === renderedViewport) {
           await renderedChecks(pageDef, page);
         }
+        // Text rhythm at each contrast viewport: 1024 stacks columns that
+        // sit side by side at 1280.
+        if (rhythmRule && pages.contrastViewports.includes(viewport)) {
+          emitRhythm(
+            pageDef.id,
+            viewport,
+            await runStep(
+              pageDef.id,
+              `${viewport}: text rhythm`,
+              () => page.evaluate(collectRhythmPairsInPage, rhythmRule),
+              stepTimeout,
+            ),
+          );
+        }
+        // A fixed or sticky overlay must not cover the content it scrolls
+        // over. The collector scrolls to the end and restores the position.
+        if (overlayRule) {
+          emitOverlay(
+            pageDef.id,
+            viewport,
+            await runStep(
+              pageDef.id,
+              `${viewport}: fixed overlay`,
+              () => page.evaluate(collectOverlayPairsInPage, overlayRule),
+              stepTimeout,
+            ),
+          );
+        }
         await capture(pageDef, page, path.join(out, `${viewport}.png`), viewport);
+        // A fixture page proves one rule in isolation; it has no app shell.
+        if (shellViewports.includes(viewport) && !pageDef.fixture) {
+          await shellChecks(pageDef, page);
+        }
         const shotFindings = await runStep(
           pageDef.id,
           `${viewport}: overflow findings`,
@@ -858,6 +1038,57 @@ async function auditPage(pageDef) {
   }
 }
 
+// The shell rule must fail on a page whose sidebar scrolls out. This page is
+// broken on purpose: the gate fails when the rule misses it, so a green matrix
+// cannot come from a rule that never fires.
+async function shellFixtureCheck() {
+  const def = { id: "shell-fixture" };
+  const { context, page } = await openPage(def, "must-fail fixture", {
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    await runStep(
+      "shell-fixture",
+      "load the known-bad page",
+      () =>
+        page.setContent(
+          `<!doctype html><html><body style="margin:0">
+<div class="topbar" style="height:48px"></div>
+<div class="band" style="height:3px"></div>
+<aside class="sidebar" style="position:absolute;top:51px;left:0;width:200px">
+  <nav><button class="nav-item" style="display:block;width:190px;height:36px">Mission control</button></nav>
+  <nav style="position:absolute;top:5000px"><button class="nav-item" style="display:block;width:190px;height:36px">Settings</button></nav>
+</aside>
+<div style="height:6000px"></div>
+</body></html>`,
+          { waitUntil: "domcontentloaded" },
+        ),
+      stepTimeout,
+    );
+    await runStep(
+      "shell-fixture",
+      "scroll the page down",
+      () => page.evaluate(() => window.scrollTo(0, 1200)),
+      stepTimeout,
+    );
+    const snapshot = await runStep(
+      "shell-fixture",
+      "shell audit",
+      () => page.evaluate(shellSnapshotInPage),
+      stepTimeout,
+    );
+    const problems = shellViolations(snapshot);
+    if (problems.length === 0) {
+      fail("the shell rule missed the known-bad page where the sidebar scrolls out");
+    }
+    console.log(
+      `design: shell must-fail fixture caught ${problems.length} violation(s), as expected`,
+    );
+  } finally {
+    await closeContext(def, context);
+  }
+}
+
 try {
   await runPool(matrix, concurrency, auditPage);
 } catch (error) {
@@ -872,6 +1103,17 @@ try {
   } else {
     console.error(`design: ${error.stack ?? error}`);
   }
+  await browser.close().catch(() => undefined);
+  process.exit(1);
+}
+
+try {
+  await shellFixtureCheck();
+} catch (error) {
+  clearTimeout(watchdog);
+  console.error(
+    `design: the shell must-fail fixture failed: ${error.message ?? error}`,
+  );
   await browser.close().catch(() => undefined);
   process.exit(1);
 }
@@ -923,8 +1165,19 @@ async function focusInPage(page) {
       const selector = `${tag}${element.id ? `#${element.id}` : ""}${
         classes.length ? `.${classes.join(".")}` : ""
       }`;
+      // A focus ring is required on keyboard-operated controls. A heading or
+      // a note that receives focus on purpose (tabindex="-1") is announced by
+      // the screen reader and deliberately shows no ring, so it is exempt.
+      const interactive = element.matches(
+        "button, a[href], input, select, textarea, summary, [role='button'], [role='link'], [role='tab'], [role='menuitem'], [role='option'], [tabindex='0']",
+      );
+      const programmatic = element.matches(
+        "h1, h2, h3, h4, h5, h6, p, main, .visually-hidden, [tabindex='-1']",
+      );
       return {
         selector,
+        interactive,
+        programmatic,
         disabled: "disabled" in element && element.disabled,
         outlineStyle: style.outlineStyle,
         outlineWidth: style.outlineWidth,
@@ -935,6 +1188,8 @@ async function focusInPage(page) {
     if (
       info &&
       !info.disabled &&
+      info.interactive &&
+      !info.programmatic &&
       info.outlineStyle === "none" &&
       info.boxShadow === "none"
     ) {
@@ -943,6 +1198,56 @@ async function focusInPage(page) {
     await page.keyboard.press("Tab");
   }
   return results;
+}
+
+function shellSnapshotInPage() {
+  const rect = (el) => {
+    if (!el) {
+      return null;
+    }
+    const box = el.getBoundingClientRect();
+    return {
+      top: box.top,
+      left: box.left,
+      bottom: box.bottom,
+      right: box.right,
+    };
+  };
+  const sidebar = document.querySelector(".sidebar");
+  const navs = [...document.querySelectorAll(".sidebar nav")];
+  const firstNav = navs[0];
+  const lastNav = navs[navs.length - 1];
+  const first = firstNav ? firstNav.querySelector(".nav-item") : null;
+  const last = lastNav ? lastNav.querySelector(".nav-item:last-child") : null;
+  const content =
+    document.querySelector("#main") ?? document.querySelector(".content");
+  const measure = () => ({
+    first: rect(first),
+    last: rect(last),
+    topbar: rect(document.querySelector(".topbar")),
+    band: rect(document.querySelector(".band")),
+    sidebarScrollTop: sidebar ? sidebar.scrollTop : 0,
+    contentScrollTop: content ? content.scrollTop : 0,
+  });
+  const atTop = measure();
+  if (content) {
+    content.scrollTop = content.scrollHeight;
+  }
+  const atBottom = measure();
+  const scroller = document.scrollingElement ?? document.documentElement;
+  const before = scroller.scrollTop;
+  window.scrollTo(0, before + 200);
+  const pageScroll = scroller.scrollTop - before;
+  window.scrollTo(0, before);
+  if (content) {
+    content.scrollTop = 0;
+  }
+  return {
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    atTop,
+    atBottom,
+    pageScroll,
+  };
 }
 
 function renderedAuditInPage({ typeFloor, copySources }) {
@@ -960,6 +1265,17 @@ function renderedAuditInPage({ typeFloor, copySources }) {
   const visible = (element) => {
     if (element.closest("[aria-hidden='true'], .visually-hidden")) {
       return false;
+    }
+    // A closed details keeps the layout boxes of its content, so its text has
+    // a real rect even though nothing paints. Only the summary shows.
+    for (let node = element; node; node = node.parentElement) {
+      if (node.tagName === "DETAILS" && !node.open) {
+        const summary = node.querySelector(":scope > summary");
+        if (!summary || !summary.contains(element)) {
+          return false;
+        }
+        break;
+      }
     }
     const style = getComputedStyle(element);
     if (
@@ -979,6 +1295,7 @@ function renderedAuditInPage({ typeFloor, copySources }) {
     target: [],
     status: [],
     actionColor: [],
+    overlap: [],
   };
 
   // Type floor and copy hygiene over visible text nodes.
@@ -1077,6 +1394,123 @@ function renderedAuditInPage({ typeFloor, copySources }) {
       height: Math.round(rect.height),
       text: (element.textContent || element.getAttribute("aria-label") || "").trim().slice(0, 40),
     });
+  }
+
+  // Overlap: a text box outside an interactive control must not paint over a
+  // visible button or input. A long unbreakable value (an id, a url, a path)
+  // escapes its grid or flex track and runs under the neighbour. Only
+  // elements on the same paint layer count: a popover or a dialog above the
+  // page legally covers the text below it.
+  const layerOf = (element) => {
+    for (let node = element; node && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const raised =
+        style.position === "fixed" ||
+        style.position === "absolute" ||
+        style.position === "sticky";
+      if (
+        node.matches("[role='dialog'], [role='alertdialog'], [role='menu']") ||
+        (raised && style.zIndex !== "auto")
+      ) {
+        return node;
+      }
+    }
+    return document.body;
+  };
+  // Only the painted part of a rect can collide. A scroll container or the
+  // viewport clips the rest, so text scrolled out of view is not a finding.
+  const paintedRect = (element, rect) => {
+    let left = 0;
+    let top = 0;
+    let right = window.innerWidth;
+    let bottom = window.innerHeight;
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX === "visible" && style.overflowY === "visible") {
+        continue;
+      }
+      const clip = node.getBoundingClientRect();
+      left = Math.max(left, clip.left);
+      top = Math.max(top, clip.top);
+      right = Math.min(right, clip.right);
+      bottom = Math.min(bottom, clip.bottom);
+    }
+    const painted = {
+      left: Math.max(left, rect.left),
+      top: Math.max(top, rect.top),
+      right: Math.min(right, rect.right),
+      bottom: Math.min(bottom, rect.bottom),
+    };
+    return painted.right - painted.left > 1 && painted.bottom - painted.top > 1
+      ? painted
+      : null;
+  };
+  const controls = [...interactive]
+    .filter(visible)
+    .map((element) => ({
+      element,
+      rect: paintedRect(element, element.getBoundingClientRect()),
+      layer: layerOf(element),
+    }))
+    .filter((control) => control.rect);
+  // The painted extent of the text, not the box: an unbreakable token
+  // overflows its own box, and only the text range shows where the glyphs go.
+  const range = document.createRange();
+  const reported = new Set();
+  const overlapWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = overlapWalker.nextNode(); node; node = overlapWalker.nextNode()) {
+    const text = node.textContent.replace(/\s+/g, " ").trim();
+    const box = node.parentElement;
+    if (
+      !text ||
+      !box ||
+      !visible(box) ||
+      box.closest(
+        "button, a[href], input, select, textarea, [role='button'], summary, script, style",
+      )
+    ) {
+      continue;
+    }
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter(
+      (rect) => rect.width > 1 && rect.height > 1,
+    );
+    const layer = layerOf(box);
+    for (const control of controls) {
+      if (control.layer !== layer) {
+        continue;
+      }
+      if (control.element.contains(box) || box.contains(control.element)) {
+        continue;
+      }
+      const rect = rects
+        .map((candidate) => paintedRect(box, candidate))
+        .filter(Boolean)
+        .find(
+          (candidate) =>
+            candidate.left < control.rect.right - 1 &&
+            candidate.right > control.rect.left + 1 &&
+            candidate.top < control.rect.bottom - 1 &&
+            candidate.bottom > control.rect.top + 1,
+        );
+      if (!rect) {
+        continue;
+      }
+      const key = `${box}|${control.element}`;
+      if (reported.has(key)) {
+        break;
+      }
+      reported.add(key);
+      result.overlap.push({
+        selector: describe(box),
+        control: describe(control.element),
+        text: text.slice(0, 80),
+        controlText: (control.element.textContent || "").trim().slice(0, 40),
+        rect: `${Math.round(rect.left)},${Math.round(rect.top)}..${Math.round(rect.right)},${Math.round(rect.bottom)}`,
+        controlRect: `${Math.round(control.rect.left)},${Math.round(control.rect.top)}..${Math.round(control.rect.right)},${Math.round(control.rect.bottom)}`,
+      });
+      break;
+    }
   }
 
   // Green text means the action. Quiet and secondary buttons stay neutral.

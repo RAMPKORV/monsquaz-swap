@@ -118,6 +118,27 @@ pub enum PendingDelivery {
         user_id: String,
         event_id: String,
     },
+    /// The reveal DM (MSW-224): one per participant, with their credits and
+    /// where the album is. Its key is stable per person and event.
+    RevealDm {
+        user_id: String,
+        event_id: String,
+        content: String,
+    },
+    /// The persistent track card (MSW-235). The first send goes through the
+    /// outbox, so a crash cannot lose it. Later changes edit the message that
+    /// the worker records under [`track_card_meta_key`].
+    TrackCard {
+        user_id: String,
+        event_id: String,
+        content: String,
+        buttons: Vec<Button>,
+    },
+}
+
+/// The Meta key that holds the message id of one person's track card.
+pub(crate) fn track_card_meta_key(event_id: &str, user_id: &str) -> String {
+    format!("participant.card.{event_id}.{user_id}")
 }
 
 /// The text of the restore DM. It names no other participant.
@@ -216,6 +237,15 @@ impl PendingDelivery {
                 assignment_id: assignment_id.clone(),
                 content: content.clone(),
             },
+            Effect::RevealDm {
+                user_id,
+                event_id,
+                content,
+            } => Self::RevealDm {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                content: content.clone(),
+            },
         }
     }
 
@@ -230,6 +260,8 @@ impl PendingDelivery {
             | Self::ButtonDm { user_id, .. }
             | Self::ClaimReminder { user_id, .. }
             | Self::Restore { user_id, .. }
+            | Self::RevealDm { user_id, .. }
+            | Self::TrackCard { user_id, .. }
             | Self::Left { user_id, .. } => Some(user_id),
             Self::Channel { .. } | Self::ChannelFile { .. } | Self::HostAlert { .. } => None,
         }
@@ -248,6 +280,8 @@ impl PendingDelivery {
             Self::Left { .. } => "left",
             Self::ClaimReminder { .. } => "claim_reminder",
             Self::ChannelFile { .. } => "channel_file",
+            Self::RevealDm { .. } => "reveal_dm",
+            Self::TrackCard { .. } => "track_card",
         }
     }
 
@@ -270,9 +304,9 @@ impl PendingDelivery {
                 sha256,
                 ..
             } => format!("file:{track_code}:{user_id}:{sha256}"),
-            Self::Pack {
-                user_id, sha256, ..
-            } => format!("pack:{user_id}:{sha256}"),
+            // One starter pack per person and event, whatever the file hash
+            // of a re-upload. The join and the seed round can both ask.
+            Self::Pack { user_id, .. } => format!("pack:{user_id}"),
             Self::Channel {
                 channel_id,
                 content,
@@ -306,6 +340,14 @@ impl PendingDelivery {
                 ..
             } => format!("channel_file:{channel_id}:{filename}:{}", sha256_hex(bytes)),
             Self::Left { user_id, event_id } => format!("left:{event_id}:{user_id}:{now}"),
+            Self::RevealDm {
+                user_id, event_id, ..
+            } => format!("reveal_dm:{event_id}:{user_id}"),
+            // One durable first card per person and event. A later card edits
+            // the message id in Meta, not a new row.
+            Self::TrackCard {
+                user_id, event_id, ..
+            } => format!("track_card:{event_id}:{user_id}"),
         }
     }
 
@@ -419,34 +461,62 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
         .unwrap_or_default()
 }
 
-/// The offer DM. It uses a Discord timestamp, never a raw epoch second and
-/// never a rounded hour count.
-pub fn offer_content(track_code: &str, due_at: i64) -> String {
-    format!("Track {track_code} is available. Claim before <t:{due_at}:f> (<t:{due_at}:R>).")
+/// The offer DM: one decision and one deadline. The track code and the cost
+/// of Skip stay behind the "What happens?" button, which answers in private.
+pub fn offer_content(due_at: i64) -> String {
+    format!("A track for you. Due <t:{due_at}:f>.")
 }
+
+/// The private answer to the offer's "What happens?" button.
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing.";
 
 /// The caption of the track file after a claim. Restore recovery reads it
 /// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
 pub fn track_file_caption(track_code: &str, due_at: i64) -> String {
     format!(
-        "Track {track_code}. Your turn: edit it and send the file back here before <t:{due_at}:f> (<t:{due_at}:R>)."
+        "Track {track_code}. Your turn: edit the file and send it back here before <t:{due_at}:f>."
     )
 }
 
 /// The receipt for a skip. Restore recovery reads it back (D-090): a new
 /// form needs a parser case and a row in its caption history test.
-pub fn skip_receipt(track_code: &str) -> String {
-    format!("You skipped track {track_code}. Someone else gets it.")
+pub fn skip_receipt(track_code: &str, next_offer: bool) -> String {
+    if next_offer {
+        format!(
+            "You skipped track {track_code}. You are done with this track; your next offer arrives here."
+        )
+    } else {
+        format!("You skipped track {track_code}. You are done with this track.")
+    }
 }
 
 /// The receipt for a submission. Restore recovery reads it back (D-090): a
 /// new form needs a parser case and a row in its caption history test.
-pub fn receipt_content(track_code: &str, due_at: Option<i64>) -> String {
+///
+/// A late file is final for this track, so the receipt must not offer a
+/// deadline that has already passed.
+pub fn receipt_content(track_code: &str, due_at: Option<i64>, late: bool) -> String {
+    if late {
+        return format!(
+            "Track {track_code}. Your file is in; it was late, so this is the final version."
+        );
+    }
     match due_at {
         Some(due) => format!(
-            "Got your edit of track {track_code}. You can send a newer file until <t:{due}:f>."
+            "Got your edit of track {track_code}. You can send a newer file before <t:{due}:f>."
         ),
         None => format!("Got your edit of track {track_code}."),
+    }
+}
+
+/// The DM when the host adds a file for a participant (MSW-201). The host
+/// name, any path, and the participant id stay out of the copy.
+pub fn host_added_file(track_code: &str, due_at: Option<i64>) -> String {
+    match due_at {
+        Some(due) => format!(
+            "The host added a file for track {track_code} on your behalf. You can still send a newer file until <t:{due}:f>."
+        ),
+        None => format!("The host added a file for track {track_code} on your behalf."),
     }
 }
 
@@ -456,11 +526,17 @@ pub fn receipt_content(track_code: &str, due_at: Option<i64>) -> String {
 pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> {
     let claim = CustomId::new(event_id, Action::Claim, Some(assignment_id.to_string()))
         .or_else(|_| CustomId::new(event_id, Action::Claim, None));
-    let skip = CustomId::new(event_id, Action::Skip, None);
+    // The Skip button names the same offer, so a late press on an old offer
+    // answers "That offer ended" instead of burning a newer track.
+    let skip = CustomId::new(event_id, Action::Skip, Some(assignment_id.to_string()))
+        .or_else(|_| CustomId::new(event_id, Action::Skip, None));
+    // The explanation is a private answer, not a paragraph in the offer.
+    let help = CustomId::new(event_id, Action::OfferHelp, None);
     let mut buttons = Vec::new();
     for (custom_id, label, style) in [
         (claim, "Claim", ButtonStyle::Primary),
         (skip, "Skip", ButtonStyle::Secondary),
+        (help, "What happens?", ButtonStyle::Secondary),
     ] {
         if let Ok(custom_id) = custom_id {
             buttons.push(Button {
@@ -563,12 +639,11 @@ impl DeliveryWorker {
             PendingDelivery::Offer {
                 event_id,
                 assignment_id,
-                track_code,
                 due_at,
                 ..
             } => {
                 buttons = offer_buttons(event_id, assignment_id);
-                offer_content(track_code, *due_at)
+                offer_content(*due_at)
             }
             PendingDelivery::File {
                 filename,
@@ -601,9 +676,15 @@ impl DeliveryWorker {
                 return Ok(true);
             }
             PendingDelivery::Prompt { content, .. }
-            | PendingDelivery::ClaimReminder { content, .. } => content.clone(),
+            | PendingDelivery::ClaimReminder { content, .. }
+            | PendingDelivery::RevealDm { content, .. } => content.clone(),
             PendingDelivery::Left { .. } => crate::restore_recovery::LEFT_TEXT.to_string(),
             PendingDelivery::ButtonDm {
+                content,
+                buttons: stored,
+                ..
+            }
+            | PendingDelivery::TrackCard {
                 content,
                 buttons: stored,
                 ..
@@ -630,16 +711,29 @@ impl DeliveryWorker {
                 return Ok(false);
             }
         };
-        discord
+        let message = discord
             .send_channel_message(
                 &thread,
                 OutboundMessage {
+                    selects: Vec::new(),
                     content,
                     buttons,
                     nonce,
                 },
             )
             .await?;
+        if let PendingDelivery::TrackCard {
+            user_id, event_id, ..
+        } = delivery
+        {
+            let db = db_guard(self);
+            MetaRepo::set(
+                db.conn(),
+                &track_card_meta_key(event_id, user_id),
+                &message.0,
+            )
+            .map_err(|error| DiscordError::Other(error.to_string()))?;
+        }
         Ok(true)
     }
 
@@ -743,6 +837,22 @@ impl DeliveryWorker {
                             "host_alert.skipped",
                             None,
                             "{\"reason\":\"no host alert channel\"}",
+                        )?;
+                    }
+                    // Record the card's message id before the row is marked
+                    // sent. A crash between the two retries the row, and a
+                    // later refresh edits the recorded message.
+                    if let (
+                        PendingDelivery::TrackCard {
+                            user_id, event_id, ..
+                        },
+                        Some(message_id),
+                    ) = (&delivery, &message_id)
+                    {
+                        MetaRepo::set(
+                            db.conn(),
+                            &track_card_meta_key(event_id, user_id),
+                            &message_id.0,
                         )?;
                     }
                     if let Some(user_id) = user_of(&delivery)
@@ -918,6 +1028,7 @@ impl DeliveryWorker {
             .send_channel_message(
                 &thread,
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce,
                     buttons: Vec::new(),
                     content: content.to_string(),
@@ -997,10 +1108,14 @@ async fn deliver(
 ) -> Result<Option<MessageId>, DiscordError> {
     let nonce = Some(nonce.to_string());
     match delivery {
-        PendingDelivery::Dm { user_id, content } => discord
+        PendingDelivery::Dm { user_id, content }
+        | PendingDelivery::RevealDm {
+            user_id, content, ..
+        } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
@@ -1011,15 +1126,15 @@ async fn deliver(
         PendingDelivery::Offer {
             user_id,
             assignment_id,
-            track_code,
             due_at,
             ..
         } => {
-            let content = offer_content(track_code, *due_at);
+            let content = offer_content(*due_at);
             discord
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
                     OutboundMessage {
+                        selects: Vec::new(),
                         nonce: nonce.clone(),
                         content,
                         buttons: offer_buttons(event_id, assignment_id),
@@ -1082,6 +1197,7 @@ async fn deliver(
             .send_channel_message(
                 &DiscordChannelId::new(channel_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
@@ -1121,6 +1237,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: leave_button(event_id),
@@ -1137,6 +1254,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: prompt_buttons(event_id, Some(action)),
@@ -1148,6 +1266,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: crate::restore_recovery::LEFT_TEXT.to_string(),
                     buttons: Vec::new(),
@@ -1159,10 +1278,17 @@ async fn deliver(
             user_id,
             content,
             buttons,
+        }
+        | PendingDelivery::TrackCard {
+            user_id,
+            content,
+            buttons,
+            ..
         } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: buttons.clone(),
@@ -1176,6 +1302,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: RESTORE_TEXT.to_string(),
                     buttons: restore_buttons(event_id),
@@ -1257,6 +1384,8 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::ButtonDm { user_id, .. }
         | PendingDelivery::ClaimReminder { user_id, .. }
         | PendingDelivery::Restore { user_id, .. }
+        | PendingDelivery::RevealDm { user_id, .. }
+        | PendingDelivery::TrackCard { user_id, .. }
         | PendingDelivery::Left { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
@@ -1337,6 +1466,94 @@ mod tests {
 
     fn enqueue(db: &Db, delivery: &PendingDelivery, now: i64) {
         enqueue_pending(db.conn(), "evt-1", delivery, now).unwrap();
+    }
+
+    #[test]
+    fn the_offer_is_one_line_with_no_code_and_no_rule() {
+        let text = offer_content(1_764_412_800);
+        assert_eq!(text, "A track for you. Due <t:1764412800:f>.");
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(!text.contains("S7F3A"), "{text}");
+        assert!(!text.contains("track S7F3A"), "{text}");
+        assert!(!text.to_lowercase().contains("seen"), "{text}");
+        assert_eq!(text.matches("<t:").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn the_offer_explanation_says_what_doing_nothing_costs() {
+        assert!(
+            OFFER_EXPLANATION
+                .ends_with("If you do nothing, the offer expires and you lose nothing."),
+            "{OFFER_EXPLANATION}"
+        );
+        // The explanation is private and carries no deadline.
+        assert!(!OFFER_EXPLANATION.contains("<t:"), "{OFFER_EXPLANATION}");
+    }
+
+    #[test]
+    fn the_offer_has_one_decision_and_a_private_explanation() {
+        let buttons = offer_buttons("evt-1", "a0123456789abcdef");
+        let labels: Vec<&str> = buttons.iter().map(|button| button.label.as_str()).collect();
+        assert_eq!(labels, ["Claim", "Skip", "What happens?", "Leave event"]);
+        let help = buttons
+            .iter()
+            .find(|button| button.label == "What happens?")
+            .unwrap();
+        assert!(
+            help.custom_id
+                .contains(&Action::OfferHelp.as_str().to_string())
+        );
+    }
+
+    #[test]
+    fn a_late_receipt_is_final_and_names_no_past_deadline() {
+        let text = receipt_content("S7F3A", Some(10), true);
+        assert_eq!(
+            text,
+            "Track S7F3A. Your file is in; it was late, so this is the final version."
+        );
+        assert!(!text.contains("<t:"), "{text}");
+    }
+
+    #[test]
+    fn an_on_time_receipt_offers_one_future_deadline() {
+        let text = receipt_content("S7F3A", Some(1_764_412_800), false);
+        assert_eq!(
+            text,
+            "Got your edit of track S7F3A. You can send a newer file before <t:1764412800:f>."
+        );
+        assert_eq!(text.matches("<t:").count(), 1);
+    }
+
+    #[test]
+    fn a_skip_receipt_says_what_happens_next() {
+        assert_eq!(
+            skip_receipt("S7F3A", true),
+            "You skipped track S7F3A. You are done with this track; your next offer arrives here."
+        );
+        assert_eq!(
+            skip_receipt("S7F3A", false),
+            "You skipped track S7F3A. You are done with this track."
+        );
+    }
+
+    #[test]
+    fn a_starter_pack_is_one_message_per_person_and_event() {
+        let first = PendingDelivery::Pack {
+            user_id: "u1".to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: "a".repeat(64),
+            caption: "Starter pack pack.zip.".to_string(),
+        };
+        // A re-upload has other bytes and another hash.
+        let second = PendingDelivery::Pack {
+            user_id: "u1".to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: "b".repeat(64),
+            caption: "Starter pack pack.zip.".to_string(),
+        };
+        assert_eq!(first.dedupe_key(10), second.dedupe_key(20));
+        assert_eq!(first.dedupe_key(10), "pack:u1");
     }
 
     #[tokio::test]
@@ -1858,6 +2075,49 @@ mod worker_alerts {
         assert_eq!(discord.created_threads().len(), 1);
         assert_eq!(discord.thread_members().len(), 1);
         assert_eq!(discord.channel_messages().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_closed_reveal_dm_uses_the_private_thread() {
+        let directory = tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("blobs"));
+        let db = Arc::new(Mutex::new(database()));
+        let content = "Test Swap is live — the reveal is here.";
+        {
+            let db = db.lock().unwrap();
+            enqueue_pending(
+                db.conn(),
+                "evt-1",
+                &PendingDelivery::RevealDm {
+                    user_id: "u1".to_string(),
+                    event_id: "evt-1".to_string(),
+                    content: content.to_string(),
+                },
+                10,
+            )
+            .unwrap();
+        }
+        let discord = FakeDiscord::new();
+        discord.fail_next_dm(DiscordError::DmClosed);
+        let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
+        let report = worker.drain(&discord, 20, 10).await.unwrap();
+        assert_eq!(report.sent, 1);
+        assert_eq!(report.failed, 0);
+        assert_eq!(discord.created_threads().len(), 1);
+        assert_eq!(discord.thread_members().len(), 1);
+        assert_eq!(discord.channel_messages().len(), 1);
+        assert_eq!(discord.channel_messages()[0].message.content, content);
+    }
+
+    #[test]
+    fn a_reveal_dm_keeps_one_key_for_every_publish_time() {
+        let delivery = PendingDelivery::RevealDm {
+            user_id: "u1".to_string(),
+            event_id: "evt-1".to_string(),
+            content: "The reveal is here.".to_string(),
+        };
+        assert_eq!(delivery.dedupe_key(10), "reveal_dm:evt-1:u1");
+        assert_eq!(delivery.dedupe_key(10), delivery.dedupe_key(9_999));
     }
 
     #[tokio::test]

@@ -86,7 +86,7 @@ impl HostError {
     fn restore(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.".to_string(),
+            message: "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Check backup.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -94,7 +94,7 @@ impl HostError {
     fn restore_full(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not restore the backup. The bot is off. The app did not change your event data. The app data drive is full. Free space on this computer, then check the backup again.".to_string(),
+            message: "The app could not restore the backup. The bot is off. The app did not change your event data. The app data drive is full. Free space on this computer, then choose Check backup.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -102,7 +102,7 @@ impl HostError {
     fn newer_app(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_NEWER_APP.to_string(),
-            message: "This backup was made by a newer app version. Update Monsquaz Swap, then choose Check backup again.".to_string(),
+            message: "This backup was made by a newer app version. This app cannot restore it. Update Monsquaz Swap and restart it. Then choose Check backup.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -118,7 +118,7 @@ impl HostError {
     fn purge(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not delete every backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete all backups again.".to_string(),
+            message: "The app could not delete every backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete all backups.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -134,7 +134,7 @@ impl HostError {
     fn bot_lock(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_BOT_LOCK.to_string(),
-            message: "The app could not use the bot lock. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.".to_string(),
+            message: "The app could not check where the bot runs. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -257,6 +257,38 @@ pub struct WriterDto {
     state: String,
     heartbeat_at: Option<i64>,
     lost_lock_at: Option<i64>,
+}
+
+/// The wire shape of one writer state. The Backups card and the mission pill
+/// read it through this one function (MSW-207).
+pub(crate) fn writer_dto(state: WriterState, lost_lock_at: Option<i64>) -> WriterDto {
+    match state {
+        WriterState::Free => WriterDto {
+            state: "free".to_string(),
+            heartbeat_at: None,
+            lost_lock_at: None,
+        },
+        WriterState::Own => WriterDto {
+            state: "own".to_string(),
+            heartbeat_at: None,
+            lost_lock_at: None,
+        },
+        WriterState::Foreign(lock) => WriterDto {
+            state: "foreign".to_string(),
+            heartbeat_at: Some(lock.heartbeat_at),
+            lost_lock_at,
+        },
+    }
+}
+
+/// The bot lock for a screen that is not the Backups card. The mission pill
+/// must name the holder on first paint, before Settings has opened (MSW-207).
+pub(crate) fn writer_snapshot(app: &AppHandle, conn: &swap_db::Connection) -> Option<WriterDto> {
+    let data = data_dir(app).ok()?;
+    let config = read_config(&data);
+    let me = machine_id(&data).ok()?;
+    let state = writer::check(conn, config.root().as_deref(), &me, crate::host::now_secs()).ok()?;
+    Some(writer_dto(state, None))
 }
 
 #[derive(Debug, Serialize)]
@@ -631,7 +663,7 @@ pub(crate) async fn claim_writer_with_lease(
     .map_err(|error| match error {
         LeaseError::Writer(error) => start_message(error, data, config.folder.as_deref()),
         LeaseError::Discord(error) => format!(
-            "{CODE_BOT_LOCK}: The app cannot read the bot lock in Discord ({error}). Check the connection, then choose Reconnect bot."
+            "{CODE_BOT_LOCK}: The app cannot read from Discord which computer runs the bot ({error}). Check the connection, then choose Reconnect bot."
         ),
     })?;
     record_lease(data, &written);
@@ -655,7 +687,7 @@ fn record_lease(data: &Path, lease: &writer::WriterLock) {
         .and_then(|db| writer::record_discord_lease(db.conn(), Some(lease)))
     {
         eprintln!(
-            "the bot lock copy was not saved: {}",
+            "the bot status copy was not saved: {}",
             redact(error, data, None)
         );
     }
@@ -677,7 +709,7 @@ fn block_on_helper<T: Send>(
                     .map_err(|error| error.to_string())
             })
             .join()
-            .map_err(|_| "the bot lock check stopped".to_string())?
+            .map_err(|_| "the check of where the bot runs stopped".to_string())?
     })
 }
 
@@ -876,7 +908,7 @@ fn ensure_writer_free(data: &Path, now: i64) -> Result<(), HostError> {
 
 fn foreign_message() -> String {
     format!(
-        "{CODE_BOT_LOCK}: Another computer holds the bot lock. The app keeps the bot off on this computer. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait. Then choose Reconnect bot to start the bot."
+        "{CODE_BOT_LOCK}: Another computer runs the bot. The app keeps the bot off on this computer. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait. Then choose Reconnect bot to start the bot."
     )
 }
 
@@ -1037,37 +1069,21 @@ fn status(app: &AppHandle, runtime: &BackupRuntime) -> Result<BackupStatusDto, H
         },
         None => Vec::new(),
     };
+    let mut lost_lock_at = *runtime
+        .lost_lock_at
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let me = machine_id(&data).map_err(HostError::bot_lock)?;
     let db = Db::open(data.join(DB_FILE))
         .map_err(|error| HostError::write(redact(error, &data, None)))?;
     let state = writer::check(db.conn(), config.root().as_deref(), &me, now)
         .map_err(|error| map_writer_error(error, &data, config.folder.as_deref()))?;
-    let mut lost_lock_at = *runtime
-        .lost_lock_at
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let writer = match state {
-        WriterState::Free => {
+        WriterState::Free | WriterState::Own => {
             lost_lock_at = None;
-            WriterDto {
-                state: "free".to_string(),
-                heartbeat_at: None,
-                lost_lock_at: None,
-            }
+            writer_dto(state, None)
         }
-        WriterState::Own => {
-            lost_lock_at = None;
-            WriterDto {
-                state: "own".to_string(),
-                heartbeat_at: None,
-                lost_lock_at: None,
-            }
-        }
-        WriterState::Foreign(lock) => WriterDto {
-            state: "foreign".to_string(),
-            heartbeat_at: Some(lock.heartbeat_at),
-            lost_lock_at,
-        },
+        WriterState::Foreign(_) => writer_dto(state, lost_lock_at),
     };
     *runtime
         .lost_lock_at
@@ -1512,6 +1528,26 @@ mod tests {
         "planted-token-canary-0123456789",
     );
 
+    #[test]
+    fn the_writer_dto_keeps_the_lock_state_and_heartbeat() {
+        let lock = writer::WriterLock {
+            machine_id: "other-machine".to_string(),
+            heartbeat_at: T0,
+            epoch: 3,
+        };
+        let foreign = writer_dto(WriterState::Foreign(lock), Some(T0 - 60));
+        let json = serde_json::to_value(foreign).unwrap();
+        assert_eq!(json["state"], "foreign");
+        assert_eq!(json["heartbeatAt"], T0);
+        assert_eq!(json["lostLockAt"], T0 - 60);
+
+        for (state, expected) in [(WriterState::Free, "free"), (WriterState::Own, "own")] {
+            let json = serde_json::to_value(writer_dto(state, Some(T0))).unwrap();
+            assert_eq!(json["state"], expected);
+            assert_eq!(json["lostLockAt"], serde_json::Value::Null);
+        }
+    }
+
     fn data_with_event(dir: &Path) -> PathBuf {
         let data = dir.join("data");
         std::fs::create_dir_all(&data).unwrap();
@@ -1649,7 +1685,7 @@ mod tests {
         .unwrap();
         let error = ensure_writer_free(&data, T0 + 31).unwrap_err();
         assert_eq!(error.code, CODE_BOT_LOCK);
-        assert!(error.message.contains("Check bot lock"));
+        assert!(error.message.contains("Check again"));
     }
 
     fn select_file_as_folder(data: &Path, folder: &Path) {

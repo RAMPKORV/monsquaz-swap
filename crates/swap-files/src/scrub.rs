@@ -1,4 +1,4 @@
-//! Module-aware metadata scrub.
+//! Module-aware metadata scrub. Audio kinds use `crate::audio`.
 //!
 //! The scrub removes identity-bearing text from the module container and
 //! leaves the audio data untouched. It is deliberately conservative: a header
@@ -6,13 +6,14 @@
 
 use thiserror::Error;
 
+use crate::audio::scrub_audio;
 use crate::policy::{FileKind, detect_kind};
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ScrubError {
-    #[error("this file type has no module metadata scrub: {0:?}")]
+    #[error("this file type has no metadata scrub: {0:?}")]
     Unsupported(FileKind),
-    #[error("the module header is truncated or malformed")]
+    #[error("the file header is truncated or malformed")]
     Malformed,
     #[error("a metadata range is outside the file")]
     OutOfBounds,
@@ -26,6 +27,8 @@ pub struct ScrubSummary {
     pub instrument_names: u32,
     pub sample_names: u32,
     pub file_names: u32,
+    /// The audio tag containers that the scrub removed, for the host only.
+    pub removed: Vec<String>,
 }
 
 impl ScrubSummary {
@@ -36,6 +39,7 @@ impl ScrubSummary {
             || self.instrument_names > 0
             || self.sample_names > 0
             || self.file_names > 0
+            || !self.removed.is_empty()
     }
 }
 
@@ -54,6 +58,16 @@ pub fn scrub_metadata(bytes: &[u8], kind: FileKind) -> Result<Scrubbed, ScrubErr
         FileKind::Mtm => scrub_mtm(&mut output)?,
         FileKind::SixSixNine => scrub_669(&mut output)?,
         FileKind::Mod => scrub_mod(&mut output)?,
+        FileKind::Wav | FileKind::Flac | FileKind::Mp3 | FileKind::Ogg => {
+            let audio = scrub_audio(bytes, kind)?;
+            return Ok(Scrubbed {
+                bytes: audio.bytes,
+                summary: ScrubSummary {
+                    removed: audio.removed,
+                    ..ScrubSummary::default()
+                },
+            });
+        }
         other => return Err(ScrubError::Unsupported(other)),
     };
     Ok(Scrubbed {
@@ -378,8 +392,8 @@ mod tests {
     #[test]
     fn an_unknown_kind_is_refused() {
         assert_eq!(
-            scrub_metadata(b"hello", FileKind::Wav),
-            Err(ScrubError::Unsupported(FileKind::Wav))
+            scrub_metadata(b"hello", FileKind::Zip),
+            Err(ScrubError::Unsupported(FileKind::Zip))
         );
     }
 

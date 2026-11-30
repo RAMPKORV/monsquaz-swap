@@ -31,6 +31,7 @@ pub(crate) fn router(shared: Arc<SimShared>) -> Router {
             "/api/v10/guilds/{guild_id}/channels",
             get(get_guild_channels),
         )
+        .route("/api/v10/guilds/{guild_id}/members", get(get_guild_members))
         .route("/api/v10/applications/@me", get(get_application))
         .route(
             "/api/v10/applications/{application_id}/guilds/{guild_id}/commands",
@@ -177,6 +178,37 @@ async fn get_guild_channels(
     Ok(Json(Value::Array(channels)))
 }
 
+async fn get_guild_members(
+    State(shared): State<Arc<SimShared>>,
+    Path(guild_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    if guild_id != shared.config.guild_id {
+        return Err(ApiError {
+            status: StatusCode::NOT_FOUND,
+            code: 10004,
+            message: "Unknown Guild".to_string(),
+        });
+    }
+    let state = shared.state();
+    let members = state
+        .users
+        .values()
+        .map(|user| {
+            json!({
+                "user": payload::user_json(user),
+                "nick": null,
+                "roles": [],
+                "joined_at": "2025-01-01T00:00:00.000000+00:00",
+                "deaf": false,
+                "mute": false,
+                "flags": 0,
+                "pending": false
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(Json(Value::Array(members)))
+}
+
 async fn get_application(State(shared): State<Arc<SimShared>>) -> Json<Value> {
     let state = shared.state();
     let bot = state
@@ -209,6 +241,20 @@ async fn create_message(
     Path(channel_id): Path<String>,
     request: Request,
 ) -> Result<Json<Value>, ApiError> {
+    {
+        let state = shared.state();
+        let blocked = state
+            .dm_by_user
+            .iter()
+            .any(|(user, dm)| dm == &channel_id && state.dm_blocked.contains(user));
+        if blocked {
+            return Err(ApiError {
+                status: StatusCode::FORBIDDEN,
+                code: 50007,
+                message: "Cannot send messages to this user".to_string(),
+            });
+        }
+    }
     let content_type = request
         .headers()
         .get(header::CONTENT_TYPE)
@@ -330,8 +376,9 @@ fn enforced_nonce(payload: &Value) -> Option<String> {
     }
 }
 
-/// Read the action rows of a message payload. Discord allows five rows of
-/// at most five buttons, and a button custom id of at most 100 characters.
+/// Read the action rows of a message payload. Discord allows five rows, at
+/// most five buttons in a row, and one select in a row with at most 25
+/// options. Every component carries a custom id of at most 100 characters.
 fn payload_components(payload: &Value) -> Result<Vec<Value>, ApiError> {
     let Some(rows) = payload.get("components").and_then(Value::as_array) else {
         return Ok(Vec::new());
@@ -345,41 +392,58 @@ fn payload_components(payload: &Value) -> Result<Vec<Value>, ApiError> {
                 "a top-level component must be an action row",
             ));
         }
-        let buttons = row
+        let components = row
             .get("components")
             .and_then(Value::as_array)
             .ok_or_else(|| ApiError::bad_request("an action row needs components"))?;
-        if buttons.is_empty() || buttons.len() > 5 {
+        if components.is_empty() || components.len() > 5 {
             return Err(ApiError::bad_request(
-                "an action row holds one to five buttons",
+                "an action row holds one to five components",
             ));
         }
-        for button in buttons {
-            let custom_id = button
+        for component in components {
+            let custom_id = component
                 .get("custom_id")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            if button.get("type").and_then(Value::as_u64) != Some(2)
-                || custom_id.is_empty()
-                || custom_id.len() > 100
-            {
-                return Err(ApiError::bad_request("a button needs a custom id"));
+            if custom_id.is_empty() || custom_id.len() > 100 {
+                return Err(ApiError::bad_request("a component needs a custom id"));
+            }
+            match component.get("type").and_then(Value::as_u64) {
+                Some(2) => {}
+                Some(3) => {
+                    if components.len() != 1 {
+                        return Err(ApiError::bad_request("a select takes a whole action row"));
+                    }
+                    let options = component
+                        .get("options")
+                        .and_then(Value::as_array)
+                        .map(Vec::len)
+                        .unwrap_or(0);
+                    if options == 0 || options > 25 {
+                        return Err(ApiError::bad_request(
+                            "a string select holds one to 25 options",
+                        ));
+                    }
+                }
+                _ => return Err(ApiError::bad_request("an unknown component type")),
             }
         }
     }
     Ok(rows.clone())
 }
 
-/// Record an interaction callback: type 4 (a message) or type 9 (a modal).
+/// Record an interaction callback: type 4 (a message), type 7
+/// (`UPDATE_MESSAGE`), or type 9 (a modal).
 async fn interaction_callback(
     State(shared): State<Arc<SimShared>>,
     Path((interaction_id, _token)): Path<(String, String)>,
     Json(payload): Json<Value>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let kind = payload.get("type").and_then(Value::as_u64).unwrap_or(0);
-    if kind != 4 && kind != 9 {
+    if kind != 4 && kind != 7 && kind != 9 {
         return Err(ApiError::bad_request(
-            "only callback types 4 and 9 are simulated",
+            "only callback types 4, 7 and 9 are simulated",
         ));
     }
     let data = payload.get("data").cloned().unwrap_or(Value::Null);
@@ -417,18 +481,61 @@ async fn interaction_callback(
         .map(str::to_string)
         .collect();
     let flags = data.get("flags").and_then(Value::as_u64).unwrap_or(0);
+    let content = data
+        .get("content")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let ephemeral = flags & 64 == 64;
+    if kind == 7 {
+        // Edit the message that the pressed component sits on, in place.
+        let target = shared
+            .state()
+            .interaction_messages
+            .get(&interaction_id)
+            .cloned();
+        if let Some((channel_id, message_id)) = target {
+            let mut state = shared.state_mut();
+            if let Some(message) = state
+                .messages
+                .get_mut(&channel_id)
+                .and_then(|messages| messages.iter_mut().find(|message| message.id == message_id))
+            {
+                message.content = content.clone();
+                message.components = components.clone();
+            }
+        }
+    }
+    if kind == 4 && !ephemeral {
+        // A visible answer is a new message in the same channel, such as the
+        // claim cap picker after the join message.
+        let target = shared
+            .state()
+            .interaction_messages
+            .get(&interaction_id)
+            .map(|(channel_id, _)| channel_id.clone());
+        if let Some(channel_id) = target {
+            let author = shared.config.bot_user_id.clone();
+            let message =
+                store_message(&shared, &channel_id, &author, content.clone(), Vec::new())?;
+            let mut state = shared.state_mut();
+            if let Some(stored) = state
+                .messages
+                .get_mut(&channel_id)
+                .and_then(|messages| messages.iter_mut().find(|item| item.id == message.id))
+            {
+                stored.components = components;
+            }
+        }
+    }
     shared
         .state_mut()
         .interaction_replies
         .push(super::state::SimInteractionReply {
             interaction_id,
             kind,
-            content: data
-                .get("content")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            ephemeral: flags & 64 == 64,
+            content,
+            ephemeral,
             button_ids,
         });
     Ok(axum::http::StatusCode::NO_CONTENT)
@@ -554,6 +661,7 @@ async fn list_thread_members(
 #[derive(Deserialize)]
 struct EditMessage {
     content: Option<String>,
+    components: Option<Value>,
 }
 
 async fn edit_message(
@@ -569,6 +677,9 @@ async fn edit_message(
         .ok_or_else(ApiError::unknown_channel)?;
     if let Some(content) = request.content {
         message.content = content;
+    }
+    if let Some(components) = request.components {
+        message.components = components.as_array().cloned().unwrap_or_default();
     }
     let message = message.clone();
     Ok(Json(payload::message_json(
@@ -684,7 +795,15 @@ pub struct InjectInteractionRequest {
     pub options: BTreeMap<String, Value>,
     pub custom_id: Option<String>,
     #[serde(default)]
+    pub values: Vec<String>,
+    #[serde(default)]
     pub fields: BTreeMap<String, String>,
+    /// The message that carries the component. When it is missing, the
+    /// newest bot message with a matching custom id is used.
+    #[serde(default)]
+    pub message_id: Option<String>,
+    #[serde(default)]
+    pub attachment_size_limit: Option<u64>,
 }
 
 async fn control_message(
@@ -787,6 +906,7 @@ fn store_message(
     let mut attachments = Vec::new();
     for (content_type, filename, bytes) in files {
         let attachment_id = shared.new_id();
+        let size = bytes.len() as u64;
         state
             .attachment_bytes
             .insert(attachment_id.clone(), Arc::new(bytes));
@@ -794,6 +914,7 @@ fn store_message(
             id: attachment_id,
             filename,
             content_type,
+            size,
         });
     }
     let message = SimMessage {
@@ -876,6 +997,13 @@ pub fn inject_interaction(
                 .clone()
                 .ok_or_else(|| ApiError::bad_request("the custom id is missing"))?,
         },
+        "select" => SimInteraction::Select {
+            custom_id: request
+                .custom_id
+                .clone()
+                .ok_or_else(|| ApiError::bad_request("the custom id is missing"))?,
+            values: request.values.clone(),
+        },
         "modal" => SimInteraction::Modal {
             custom_id: request
                 .custom_id
@@ -891,12 +1019,47 @@ pub fn inject_interaction(
     };
     let kind = match request.kind.as_str() {
         "command" => 2,
-        "button" => 3,
+        "button" | "select" => 3,
         _ => 5,
     };
     let id = shared.new_id();
     let guild_id = request.guild_id.as_deref();
     let application_id = shared.config.application_id.clone();
+    let _message_id = match request.kind.as_str() {
+        "button" | "select" => {
+            let chosen = request.message_id.clone().or_else(|| {
+                let state = shared.state();
+                let custom_id = request.custom_id.as_deref()?;
+                state
+                    .messages
+                    .get(&channel_id)
+                    .and_then(|messages| {
+                        messages.iter().rev().find(|message| {
+                            message.components.iter().any(|row| {
+                                row.get("components").and_then(Value::as_array).is_some_and(
+                                    |components| {
+                                        components.iter().any(|component| {
+                                            component.get("custom_id").and_then(Value::as_str)
+                                                == Some(custom_id)
+                                        })
+                                    },
+                                )
+                            })
+                        })
+                    })
+                    .map(|message| message.id.clone())
+            });
+            if let Some(message_id) = &chosen {
+                shared
+                    .state_mut()
+                    .interaction_messages
+                    .insert(id.clone(), (channel_id.clone(), message_id.clone()));
+            }
+            chosen
+        }
+        _ => None,
+    };
+    let attachment_size_limit = request.attachment_size_limit.unwrap_or(25 * 1024 * 1024);
     let payload = {
         let state = shared.state();
         payload::interaction_json(
@@ -907,6 +1070,7 @@ pub fn inject_interaction(
                 guild_id,
                 channel_id: &channel_id,
                 application_id: &application_id,
+                attachment_size_limit,
             },
             &state,
             &interaction,
@@ -941,6 +1105,7 @@ pub fn reset(shared: &Arc<SimShared>) {
     state.messages.clear();
     state.attachment_bytes.clear();
     state.interaction_replies.clear();
+    state.interaction_messages.clear();
 }
 
 pub fn command_count(shared: &Arc<SimShared>) -> usize {

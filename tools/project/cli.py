@@ -45,6 +45,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     x = sub.add_parser("doctor", help="structural checks and export drift")
     x.add_argument("--strict", action="store_true")
+    x.add_argument("--ci", action="store_true",
+                   help="fail on stale exports and unresolved reviews (CI gate)")
     x.add_argument("--prd", action="store_true")
     x.add_argument("--no-export", dest="no_export", action="store_true")
     x.set_defaults(func=cmd_misc.cmd_doctor)

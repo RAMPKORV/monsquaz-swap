@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import App from "./App";
 
@@ -81,16 +81,24 @@ const dataFolderCases: Array<[string, string, string]> = [
   ],
 ];
 
+
+/** The toast live regions are always present and empty; count the filled alerts. */
+function filledAlerts(): HTMLElement[] {
+  return screen
+    .queryAllByRole("alert")
+    .filter((node) => (node.textContent ?? "").trim().length > 0);
+}
+
 describe("start-up", () => {
   // scenario: The app waits on the first start until the event data is ready
   it("keeps the loading state while the backend starts", async () => {
     failures.left = 2;
     render(<App />);
     await advance(300);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(filledAlerts()).toHaveLength(0);
     expect(screen.getByText("Loading")).toBeInTheDocument();
     await advance(5000);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(filledAlerts()).toHaveLength(0);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" }),
     ).toBeInTheDocument();
@@ -101,10 +109,10 @@ describe("start-up", () => {
     failures.left = 100;
     render(<App />);
     await advance(7000);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(filledAlerts()).toHaveLength(0);
     expect(screen.getByText("Loading")).toBeInTheDocument();
     await advance(1000);
-    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't start");
+    expect(filledAlerts()[0]).toHaveTextContent("Mission control could not load");
   });
 
   // scenario: The app tells the host what to do when it cannot start
@@ -112,8 +120,9 @@ describe("start-up", () => {
     failures.left = 100;
     render(<App />);
     await advance(10000);
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Couldn't start");
+    await waitFor(() => expect(filledAlerts()).toHaveLength(1));
+    const alert = filledAlerts()[0]!;
+    expect(alert).toHaveTextContent("Mission control could not load");
     expect(alert).toHaveTextContent("restart the app");
     expect(alert).toHaveTextContent("MSW-UI-002");
     expect(alert).toHaveTextContent("public GitHub issue");
@@ -130,7 +139,7 @@ describe("start-up", () => {
 
     failures.left = 0;
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(filledAlerts()).toHaveLength(0);
     expect(screen.getByText("Loading")).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" }),
@@ -143,8 +152,8 @@ describe("start-up", () => {
     failures.error = `${code}: ${message}`;
     render(<App />);
     await advance(300);
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Couldn't start");
+    const alert = filledAlerts()[0]!;
+    expect(alert).toHaveTextContent("Mission control could not load");
     expect(alert).toHaveTextContent(code);
     expect(alert).toHaveTextContent(step);
     expect(alert).toHaveTextContent("/home/ada/.local/share/org.monsquaz.swap");

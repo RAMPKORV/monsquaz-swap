@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IconName } from "./icons";
 import { Icon } from "./icons";
-import type { ViewKey } from "./types";
+import type { EventSummary, ViewKey } from "./types";
 
 type Command = {
   id: string;
@@ -18,12 +18,17 @@ export function CommandPalette({
   onNavigate,
   onAction,
   onToggleTheme,
+  mode,
+  botConfigured,
 }: {
   open: boolean;
   onClose: () => void;
   onNavigate: (view: ViewKey) => void;
   onAction: (label: string) => void;
   onToggleTheme: () => void;
+  mode?: EventSummary["mode"];
+  /** Without a bot token, connecting is the action; the test comes after. */
+  botConfigured: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const paletteRef = useRef<HTMLDivElement | null>(null);
@@ -35,15 +40,27 @@ export function CommandPalette({
       { id: "mission", label: "Go to mission control", hint: "Overview", icon: "compass", run: () => onNavigate("mission") },
       { id: "setup", label: "Go to event setup", hint: "Event tools", icon: "plus", run: () => onNavigate("setup") },
       { id: "people", label: "Go to participants", hint: "Event tools", icon: "users", aliases: ["people", "roster"], run: () => onNavigate("people") },
-      { id: "plan", label: "Go to schedule planner", hint: "Event tools", icon: "shuffle", run: () => onNavigate("plan") },
+      {
+        id: "plan",
+        label: mode === "Async" ? "Go to queue" : "Go to schedule planner",
+        hint: "Event tools",
+        icon: "shuffle",
+        aliases:
+          mode === "Async"
+            ? ["queue", "waves", "release"]
+            : ["schedule", "planner", "matrix"],
+        run: () => onNavigate("plan"),
+      },
       { id: "reveal", label: "Go to reveal show", hint: "Show", icon: "sparkles", aliases: ["reveal", "presenter", "publish"], run: () => onNavigate("reveal") },
       { id: "audit", label: "Go to audit log", hint: "Records", icon: "audit", run: () => onNavigate("audit") },
       { id: "settings", label: "Go to settings", hint: "Connection and storage", icon: "settings", aliases: ["notifications", "appearance", "theme", "retention"], run: () => onNavigate("settings") },
       { id: "backups", label: "Go to backups", hint: "Backup folder and restore", icon: "download", aliases: ["backup", "restore", "delete backups"], run: () => onAction("Open backups") },
       { id: "theme", label: "Toggle light and dark theme", hint: "Appearance", icon: "sun", run: onToggleTheme },
-      { id: "connection", label: "Test the bot connection", hint: "Host action", icon: "refresh", run: () => onAction("Test connection") },
+      botConfigured
+        ? { id: "connection", label: "Test the bot connection", hint: "Host action", icon: "refresh", run: () => onAction("Test connection") }
+        : { id: "connection", label: "Connect the bot", hint: "Connection", icon: "bot", run: () => onAction("Connect the bot") },
     ],
-    [onAction, onNavigate, onToggleTheme],
+    [botConfigured, onAction, onNavigate, onToggleTheme],
   );
 
   const filtered = useMemo(() => {
@@ -58,13 +75,38 @@ export function CommandPalette({
     );
   }, [commands, query]);
 
+  // The page behind the palette takes no focus or clicks while it is open.
   useEffect(() => {
     if (!open) {
       return;
     }
     const previous = document.activeElement as HTMLElement | null;
-    return () => previous?.focus();
+    const backdrop = paletteRef.current?.parentElement;
+    const siblings = [...(backdrop?.parentElement?.children ?? [])].filter(
+      (node): node is HTMLElement =>
+        node !== backdrop && node instanceof HTMLElement && !node.hasAttribute("inert"),
+    );
+    for (const node of siblings) {
+      node.setAttribute("inert", "");
+    }
+    return () => {
+      for (const node of siblings) {
+        node.removeAttribute("inert");
+      }
+      previous?.focus();
+    };
   }, [open]);
+
+  // Arrow keys move the active option; keep it in view in a long list.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const id = filtered[active]?.id;
+    if (id) {
+      document.getElementById(`palette-option-${id}`)?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [active, filtered, open]);
 
   useEffect(() => {
     if (!open) {
@@ -177,11 +219,14 @@ export function CommandPalette({
             </li>
           ))}
         </ul>
-        {filtered.length === 0 ? (
-          <p className="palette__empty" role="status">
-            No commands match “{query}”.
-          </p>
-        ) : null}
+        {/* One status region stays in the palette; it speaks only when no
+            command matches. */}
+        <p
+          className={filtered.length === 0 ? "palette__empty" : "visually-hidden"}
+          role="status"
+        >
+          {filtered.length === 0 ? `No commands match “${query}”.` : ""}
+        </p>
       </div>
     </div>
   );

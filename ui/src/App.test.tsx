@@ -1,19 +1,33 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import App, { lifecycleState } from "./App";
+import App, { lifecycleState, mergeBotSettings, toastTone } from "./App";
+import type { HostSettings } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { demoMissionControl } from "./data/demo";
+import { demoMissionControl, demoSetup } from "./data/demo";
+import { nowSecs, zonedEpoch } from "./format";
 import {
   loadRevealPackage,
   resetDemoPlan,
   resetDemoReveal,
+  sendTestNotification,
 } from "./data/client";
+
+// Keep every client call real, except that a test can make the notification
+// test succeed or fail on demand.
+vi.mock("./data/client", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./data/client")>();
+  return {
+    ...original,
+    sendTestNotification: vi.fn(original.sendTestNotification),
+  };
+});
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
   isPermissionGranted: vi.fn().mockResolvedValue(true),
@@ -33,6 +47,56 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 function setUrl(search: string) {
   window.history.pushState({}, "", `/${search}`);
 }
+
+/** An expected state is never an error: no code, no retry, no report link. */
+function expectNoErrorState() {
+  expect(screen.queryByText("Couldn't start")).not.toBeInTheDocument();
+  expect(screen.queryByText("MSW-UI-001")).not.toBeInTheDocument();
+  expect(document.querySelector(".state-panel--error")).toBeNull();
+}
+
+
+// A real mouse sends pointerdown before click. A menu item must survive that
+// press and still run its command (MSW-205).
+function pressWithMouse(element: HTMLElement) {
+  fireEvent.pointerDown(element);
+  fireEvent.click(element);
+}
+
+async function openParticipantMenu() {
+  fireEvent.click(await screen.findByRole("button", { name: /Participants/ }));
+  await screen.findByRole("heading", { level: 1, name: /Participants/ });
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+  return screen.getByRole("menu");
+}
+
+const rowMenuCases = [
+  {
+    scenario: "?demo=1",
+    item: "Pause offers",
+    effect: /the participant is paused/i,
+  },
+  {
+    scenario: "?demo=1&state=expiry",
+    item: "Resume offers",
+    effect: /expiry strikes and the cooldown are cleared/i,
+  },
+  {
+    scenario: "?demo=1",
+    item: "Mark as left…",
+    effect: /No one is editing|goes back to the queue unchanged|holds no track now/i,
+  },
+  {
+    scenario: "?demo=1&state=leave",
+    item: "Restore",
+    effect: /the bot sends one DM/i,
+  },
+  {
+    scenario: "?demo=1",
+    item: "Away dates (auto-resume)",
+    effect: /Away dates for Noor/i,
+  },
+];
 
 beforeEach(() => {
   window.sessionStorage.clear();
@@ -61,6 +125,426 @@ beforeEach(() => {
 });
 
 describe("App", () => {
+  // scenario: The bot row agrees with the gateway
+  it("agrees with the gateway when this computer runs the bot", async () => {
+    setUrl("?demo=1&view=settings");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(await screen.findByText("Bot runs on")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/^This computer runs the bot\. Checked /),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/not online/i)).not.toBeInTheDocument();
+    // The header button reconnects; the row repeats no link.
+    expect(screen.getAllByRole("button", { name: "Reconnect bot" })).toHaveLength(1);
+  });
+
+  it("shows one current marker and a plain top bar on first run", async () => {
+    setUrl("?demo=1&view=mission&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Set up Monsquaz Swap" });
+    expect(document.querySelector(".topbar__event")).toHaveTextContent(/^No event yet$/);
+    expect(document.querySelectorAll(".nav-item__marker--current")).toHaveLength(0);
+    expect(document.querySelector(".band--flat")).not.toBeNull();
+    expect(
+      screen.queryByText(/only step that needs Discord/),
+    ).not.toBeInTheDocument();
+  });
+
+  // scenario: The bot status control shows only the bot state
+  it("tells mission control when another computer runs the bot", async () => {
+    setUrl("?demo=1&view=mission&backup=foreign");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Another computer runs the bot" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Bot / })).toHaveTextContent("Bot elsewhere");
+  });
+
+  it("says once that a restore stopped the bot and shows it off everywhere", async () => {
+    setUrl("?demo=1&view=settings&dialog=restore&restore=done");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Backup restored" });
+    expect(
+      within(dialog).getByText(/Check again and Take over are in the Bot runs on row of Settings › Backups and restore/),
+    ).toBeInTheDocument();
+    // The bot is off: one sentence in the dialog, not three.
+    expect(within(dialog).getAllByText(/bot is off|stopped the bot/i)).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Bot / })).toHaveTextContent("Bot stopped"),
+    );
+    const card = screen.getByRole("region", { name: /Discord connection/ });
+    expect(within(card).getByText("Stopped")).toBeInTheDocument();
+    expect(within(card).queryByText("Connected")).toBeNull();
+  });
+
+  it("says when the bot status was lost or is free", async () => {
+    setUrl("?demo=1&view=mission&backup=lost");
+    const { unmount } = render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Another computer took over the bot" }),
+    ).toBeInTheDocument();
+    unmount();
+    setUrl("?demo=1&view=mission&backup=no-lock");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "The bot is not running" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows one plain Bot row in Settings", async () => {
+    setUrl("?demo=1&view=settings&backup=lost");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(
+      await screen.findByText(
+        /Another computer took over the bot\. The bot stopped on this computer\. Choose Check again\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Gateway")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not started")).not.toBeInTheDocument();
+  });
+
+  it("reports one bot state on the pill, the chip, the bot row, and the restore card", async () => {
+    const cases = [
+      {
+        url: "?demo=1&view=settings&dialog=restore&restore=done",
+        kind: "restored",
+        pill: "Bot stopped",
+        chip: "Stopped",
+        detail: /The restore stopped the bot\. Choose Reconnect bot/i,
+        restoreCard: true,
+      },
+      {
+        url: "?demo=1&bot=0&view=settings&dialog=restore&restore=done",
+        kind: "restored-no-token",
+        pill: "No bot key",
+        chip: "No bot key",
+        detail: /The restore stopped the bot\. This computer has no bot key/i,
+        restoreCard: true,
+      },
+      {
+        url: "?demo=1&state=offline&view=settings",
+        kind: "offline",
+        pill: "Bot offline",
+        chip: "Offline",
+        detail: /Discord rejected the bot key/i,
+        restoreCard: false,
+      },
+      {
+        url: "?demo=1&view=settings&backup=foreign",
+        kind: "locked-elsewhere",
+        pill: "Bot elsewhere",
+        chip: "Another computer",
+        detail: /Another computer runs the bot/i,
+        restoreCard: false,
+      },
+    ];
+    for (const item of cases) {
+      setUrl(item.url);
+      const { unmount } = render(<App />);
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+      const dialog = item.restoreCard
+        ? await screen.findByRole("dialog", { name: "Backup restored" })
+        : null;
+      const pill = document.querySelector(".status-chip");
+      expect(pill).toHaveAttribute("data-bot-state", item.kind);
+      expect(pill).toHaveTextContent(item.pill);
+      const connection = screen.getByRole("region", {
+        name: /Discord connection/,
+      });
+      expect(connection).toHaveAttribute("data-bot-state", item.kind);
+      expect(within(connection).getByText(item.chip)).toBeInTheDocument();
+      expect(within(connection).getByText(item.detail)).toBeInTheDocument();
+      expect(document.querySelector(".backup-card")).toHaveAttribute(
+        "data-bot-state",
+        item.kind,
+      );
+      if (dialog) {
+        expect(within(dialog).getByText(item.detail)).toBeInTheDocument();
+      }
+      unmount();
+    }
+  });
+
+  it("shows only the bot state in the status pill", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const pill = screen.getByRole("button", { name: /^Bot / });
+    expect(pill).toHaveTextContent(/^Bot ok$/);
+    expect(pill.textContent).not.toMatch(/R\d|Round/);
+  });
+
+  it("keeps Event facts to facts", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const facts = screen.getByRole("complementary", { name: "Event facts" });
+    expect(
+      within(facts).queryByRole("button", { name: "App settings" }),
+    ).not.toBeInTheDocument();
+  });
+
+  // MSW-238: the same two names on the setup card and in Event facts.
+  it("names a rounds event Mode Rounds", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const facts = screen.getByRole("complementary", { name: "Event facts" });
+    const mode = within(facts).getByText("Mode").closest("div")!;
+    expect(within(mode).getByText("Rounds")).toBeInTheDocument();
+    expect(facts.textContent).not.toMatch(/Classic|Async/);
+  });
+
+  it("names a queue event Mode Queue", async () => {
+    setUrl("?demo=1&state=async&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    const facts = screen.getByRole("complementary", { name: "Event facts" });
+    const mode = within(facts).getByText("Mode").closest("div")!;
+    expect(within(mode).getByText("Queue")).toBeInTheDocument();
+    expect(facts.textContent).not.toMatch(/Classic|Async/);
+  });
+
+  it("offers the two mode names on the setup card", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByRole("radio", { name: /^Rounds/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^Queue/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /^Classic/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /^Async/ })).toBeNull();
+  });
+
+  it("names the real swap cadence, never a literal K", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup&step=2");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const cadence = screen.getByLabelText("Swap cadence");
+    expect(document.body.textContent).not.toMatch(/\bK rounds\b|Every K\b/);
+    // The option names a number the engine uses, or says it waits for the roster.
+    expect(within(cadence).getAllByRole("option")[0]!.textContent).toMatch(
+      /^Every \d+ rounds?$|^Every few rounds, set when the roster locks$/,
+    );
+  });
+
+  it("explains a blocked Continue and offers Edit on each review row", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    // Step 1 has no Back.
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Event name"), { target: { value: "" } });
+    const next = screen.getByRole("button", { name: "Continue" });
+    expect(next).toBeDisabled();
+    expect(document.getElementById(next.getAttribute("aria-describedby") ?? "")).toHaveTextContent(
+      "Add an event name to continue.",
+    );
+    unmount();
+    setUrl("?demo=1&view=setup&state=seed-setup&step=review");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByText("2 groups of 7")).toBeInTheDocument();
+    // One Edit per section, and the file types are listed, not counted.
+    expect(screen.getAllByRole("button", { name: /^Edit / })).toHaveLength(3);
+    expect(screen.getByText(/^\.it, /)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Pack and files" }));
+    expect(await screen.findByRole("heading", { level: 2, name: /Pack and files/ })).toBeInTheDocument();
+  });
+
+  it("shows the status that matters and the claim cap column", async () => {
+    setUrl("?demo=1&view=people");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(screen.getByRole("columnheader", { name: "Tracks of claim cap" })).toBeInTheDocument();
+    // The cell reads "2 of 20", not "2 / 20".
+    expect(screen.getAllByText(/^\d+ of \d+$/).length).toBeGreaterThan(0);
+    // The menu says what each action does to offers.
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    expect(screen.getByRole("menuitem", { name: "Away dates (auto-resume)" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Pause offers" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    // Hana holds an overdue track in the default demo.
+    const hana = screen.getByRole("row", { name: /Hana/ });
+    expect(within(hana).getByText("Late")).toBeInTheDocument();
+    // Priya holds a track on time: Editing, not a plain Ready.
+    const priya = screen.getByRole("row", { name: /Priya/ });
+    expect(within(priya).getByText("Editing")).toBeInTheDocument();
+    unmount();
+    setUrl("?demo=1&view=people&state=expiry");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(screen.getAllByText("Offer expired").length).toBeGreaterThan(0);
+  });
+
+  it("counts and filters the status the roster shows", async () => {
+    setUrl("?demo=1&view=people&state=expiry");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    // Eight rows show Offer expired and one is ready. The totals agree.
+    expect(screen.getAllByText("Offer expired").length).toBe(9);
+    const totals = screen.getByLabelText("Participant totals");
+    expect(totals.textContent).toMatch(/1 ready/);
+    expect(totals.textContent).toMatch(/8 offers expired/);
+    const filter = screen.getByLabelText("Filter by status");
+    expect(
+      within(filter)
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual([
+      "all",
+      "Ready",
+      "Late",
+      "Editing",
+      "Offer expired",
+      "Paused",
+      "Left",
+      "Removed",
+    ]);
+    fireEvent.change(filter, { target: { value: "Offer expired" } });
+    expect(screen.getByText("8 of 10")).toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "Ready" } });
+    expect(screen.getByText("1 of 10")).toBeInTheDocument();
+  });
+
+  it("exports the roster and keeps the zone and join labels", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(
+      screen.getByRole("columnheader", { name: "Timezone" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Joined" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Export CSV" }),
+    ).toBeInTheDocument();
+  });
+
+  it("states the gap and carries the held track to the fill-in flow", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Priya" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
+    expect(
+      screen.getByText("Before: Priya holds track SUENNZ in Round 3."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "After: track SUENNZ has no holder in Round 3. You choose who takes the track.",
+      ),
+    ).toBeInTheDocument();
+    // The row and the dialog name the same number.
+    expect(
+      screen.getByText("Tracks / claim cap: 2 / 20."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
+    expect(
+      screen.getByText(
+        "Mark Priya as left now? Track SUENNZ then has no holder in Round 3. The chooser opens for that track.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark as left and choose a fill-in" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    const target = within(dialog).getByLabelText("Fill-in target");
+    expect(within(target).getByText("SUENNZ")).toBeInTheDocument();
+    expect(within(target).getByText("3")).toBeInTheDocument();
+  });
+
+  it("states that a person with no track leaves no gap", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
+    expect(
+      screen.getByText(
+        "Noor holds no track now. No round gets a gap from this change.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Tracks / claim cap: 2 / 20."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
+    expect(
+      screen.getByRole("button", { name: "Mark as left now" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /choose a fill-in/ }),
+    ).toBeNull();
+  });
+
+  it("drives the row menu from the keyboard", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    const trigger = screen.getByRole("button", { name: "Actions for Noor" });
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu");
+    expect(menu).toHaveAttribute("aria-labelledby", trigger.id);
+    const items = within(menu).getAllByRole("menuitem");
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0]!, { key: "End" });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    expect(items[items.length - 1]).toHaveTextContent("Copy Discord ID (for support)");
+    fireEvent.keyDown(items[0]!, { key: "Tab" });
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+
+  it("keeps a row menu action after the pointer goes down", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    const item = screen.getByRole("menuitem", { name: "Mark as left…" });
+    // A real pointer fires pointerdown before the click. The portaled menu
+    // must not close on its own item (MSW-219).
+    fireEvent.pointerDown(item);
+    fireEvent.click(item);
+    expect(
+      await screen.findByRole("dialog", { name: "Mark Noor as left" }),
+    ).toBeInTheDocument();
+  });
+
+  it("announces the copied Discord ID", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy Discord ID (for support)" }));
+    expect(await screen.findByText("Noor's Discord ID is copied.")).toBeInTheDocument();
+  });
+
+  it("shows fill-ins as a badge and totals on one line", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(
+      screen.queryByRole("columnheader", { name: "Role" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tracks of claim cap" })).toBeInTheDocument();
+    expect(screen.queryByText("All ready")).not.toBeInTheDocument();
+    const totals = screen.getByLabelText("Participant totals");
+    // Late and Editing are not Ready. The total never counts them as ready.
+    expect(totals.textContent).toMatch(/^\d+ active/);
+    expect(totals.textContent).toMatch(/11 ready/);
+    expect(totals.textContent).toMatch(/1 late/);
+    expect(totals.textContent).toMatch(/2 editing/);
+    expect(
+      screen.getAllByText("Fill-in", { selector: ".person-name .role--fill" })
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
   it("loads the demo reveal package", async () => {
     setUrl("?demo=1");
     const packageData = await loadRevealPackage("default");
@@ -78,7 +562,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: "Track SP6SB8 passed its deadline",
+        name: "Hana missed the deadline for track SP6SB8",
       }),
     ).toBeInTheDocument();
     expect(
@@ -88,12 +572,41 @@ describe("App", () => {
 
   // scenario: The host sees the round numbering
   it("shows the domain round numbering", async () => {
+    setUrl("?demo=1&state=quiet");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    expect(screen.getByText("R01 SEEDS")).toBeInTheDocument();
-    expect(screen.getByText("R02")).toBeInTheDocument();
-    expect(screen.getByText("R04–R12")).toBeInTheDocument();
-    expect(screen.getByText(/8\/12 · 2 working · 1 offered · 1 gap/)).toBeInTheDocument();
+    const grid = screen.getByRole("region", { name: "Rounds" });
+    expect(within(grid).getByText("R01 SEEDS")).toBeInTheDocument();
+    expect(within(grid).getByText("R02")).toBeInTheDocument();
+    expect(within(grid).getByText("R03")).toBeInTheDocument();
+    // Prose outside the grid says "Round 3", never "R03".
+    expect(
+      screen.getByRole("heading", { level: 2, name: /Nothing needs you\. Round 3 / }),
+    ).toBeInTheDocument();
+    expect(within(grid).getByText("R04–R12")).toBeInTheDocument();
+    expect(within(grid).getAllByText(/\d+\/12/).length).toBeGreaterThan(0);
+    // The cell marks have a legend, and the status column has a header.
+    const legend = within(grid).getByRole("list", { name: "Cell legend" });
+    for (const name of ["Submitted", "Working", "Offered", "Gap"]) {
+      expect(within(legend).getByText(name)).toBeInTheDocument();
+    }
+    expect(within(grid).getByText("Status")).toBeInTheDocument();
+  });
+
+  it("keeps the utilities outside the scrolling event zone", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const main = screen.getByRole("navigation", { name: "Main" });
+    const event = screen.getByRole("navigation", { name: "Event" });
+    const utilities = screen.getByRole("navigation", { name: "Utilities" });
+    const scrollZone = event.closest(".sidebar__scroll");
+    expect(scrollZone).not.toBeNull();
+    expect(main.closest(".sidebar__top")).not.toBeNull();
+    expect(utilities.closest(".sidebar__scroll")).toBeNull();
+    const bottomZone = utilities.closest(".sidebar__bottom");
+    expect(bottomZone).not.toBeNull();
+    // The footer is a sibling of the scrolling zone, not inside it.
+    expect(scrollZone?.parentElement).toBe(bottomZone?.parentElement);
   });
 
   it("shows the reveal estimate as an estimate", async () => {
@@ -107,7 +620,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(
-      screen.getByRole("button", { name: /Open: Track SV76T6 needs a fill-in/ }),
+      screen.getByRole("button", { name: /Open: No one is editing SV76T6 in Round 3/ }),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Appoint a fill-in" }),
@@ -128,10 +641,11 @@ describe("App", () => {
     expect(
       await within(dialog).findByRole("button", { name: "Offer to Tove" }),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("Default")).toBeInTheDocument();
+    // The default due time is the label itself; no "Default" word.
+    expect(within(dialog).queryByText("Default")).not.toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        /The later of the round deadline and the fill-in edit window/,
+        "Round deadline or edit window, whichever is later.",
       ),
     ).toBeInTheDocument();
   });
@@ -142,7 +656,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     expect(
-      screen.getByText(/Nothing needs you\. R03 closes/),
+      screen.getByText(/Nothing needs you\. Round 3 closes/),
     ).toBeInTheDocument();
   });
 
@@ -152,7 +666,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     expect(
-      screen.getByText("R04 is ready. Open it when you are."),
+      screen.getByText("Round 4 is ready. Open it when you are."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Nothing needs you/)).not.toBeInTheDocument();
     const primary = screen.getByRole("button", { name: "Open Round 4" });
@@ -166,9 +680,9 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(
-      screen.getByRole("button", { name: "Close seed round and lock roster" }),
+      screen.getByRole("button", { name: "Close joining" }),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Close the seed round?" });
+    const dialog = await screen.findByRole("dialog", { name: "Close joining?" });
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Close and lock roster" }),
     );
@@ -192,7 +706,7 @@ describe("App", () => {
     setUrl("?demo=1&state=offline&view=settings");
     render(<App />);
     expect(
-      await screen.findByText(/Discord rejected the bot token/i),
+      await screen.findByText(/Discord rejected the bot key/i),
     ).toBeInTheDocument();
     expect(screen.getAllByText("Offline").length).toBeGreaterThan(0);
   });
@@ -217,21 +731,22 @@ describe("App", () => {
     setUrl("?demo=1&state=default");
     render(<App />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Mark turn missed" }),
+      await screen.findByRole("button", { name: "Mark missed" }),
     );
     const confirm = await screen.findByRole("dialog", {
       name: "Mark the turn missed?",
     });
     expect(document.activeElement).toHaveTextContent("Keep waiting");
+    expect(confirm).not.toHaveTextContent(/pair|seen/i);
     fireEvent.click(
       within(confirm).getByRole("button", { name: "Keep waiting" }),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Mark turn missed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark missed" }));
     fireEvent.click(
       within(
         await screen.findByRole("dialog", { name: "Mark the turn missed?" }),
-      ).getByRole("button", { name: "Mark turn missed" }),
+      ).getByRole("button", { name: "Mark missed" }),
     );
     expect(
       await screen.findByText(/host action “missed”/i),
@@ -246,8 +761,13 @@ describe("App", () => {
     const toggle = screen.getByRole("button", { name: /Show names|Hide names/ });
     expect(toggle).toHaveTextContent("Show names");
     expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
-    expect(screen.queryByText("Host tools")).not.toBeInTheDocument();
     expect(screen.queryByText("Zeynep")).not.toBeInTheDocument();
+    // The host tools name no one, so they stay while names are hidden.
+    expect(screen.getByText("Host tools")).toBeInTheDocument();
+    expect(screen.getByLabelText("Track title")).toBeInTheDocument();
+    const author = screen.getByLabelText("Author");
+    expect(within(author).queryByRole("option", { name: "Zeynep" })).toBeNull();
+    expect(within(author).getByRole("option", { name: "Host (you)" })).toBeInTheDocument();
     fireEvent.click(toggle);
     const dialog = await screen.findByRole("dialog", {
       name: "Show names on screen?",
@@ -261,6 +781,26 @@ describe("App", () => {
     fireEvent.click(toggle);
     expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
     expect(toggle).toHaveTextContent("Show names");
+  });
+
+  it("attributes the host's own note to the host", async () => {
+    setUrl("?demo=1&view=reveal&stream=0");
+    render(<App />);
+    await screen.findByText("Host tools");
+    fireEvent.change(screen.getByLabelText("Author"), {
+      target: { value: "host" },
+    });
+    fireEvent.change(screen.getByLabelText("Comment or answer"), {
+      target: { value: "Thank you for a generous night." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Comment or answer")).toHaveValue(""),
+    );
+    expect(
+      screen.getByText("Thank you for a generous night."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Host")).toBeInTheDocument();
   });
 
   it("keeps the full event name in the topbar title", async () => {
@@ -280,7 +820,9 @@ describe("App", () => {
     const field = screen.getByLabelText("Track title");
     fireEvent.change(field, { target: { value: "New Name" } });
     fireEvent.click(screen.getByRole("button", { name: "Save title" }));
-    expect(await screen.findByText("Track title saved.")).toBeInTheDocument();
+    // The durable result is the heading. The confirmation is a toast that
+    // expires after 5 s, so asserting it here failed whenever CI was slow
+    // enough for the save to outlive it.
     expect(
       await screen.findByRole("heading", { level: 2, name: "New Name" }),
     ).toBeInTheDocument();
@@ -326,10 +868,15 @@ describe("App", () => {
     expect(
       screen.queryByRole("button", { name: "Publish reveal" }),
     ).not.toBeInTheDocument();
+    // A published reveal shows the published names by default.
     expect(
-      screen.getByText(/public credits are hidden too/),
+      await screen.findByRole("button", { name: "Hide names" }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Show names|Hide names/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide names" }));
+    expect(
+      screen.getByText(/names are hidden on this screen only/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show names" }));
     const off = await screen.findByRole("dialog", {
       name: "Show names on screen?",
     });
@@ -338,33 +885,118 @@ describe("App", () => {
       within(off).getByRole("button", { name: "Show names" }),
     );
     expect(
-      screen.getByText(/The reveal is public. This window shows the credits/),
+      screen.getByText(/The reveal is published\. Names, titles, credits, and comments are public/),
     ).toBeInTheDocument();
   });
 
-  it("disables publish and routes the host to the blocking assignment", async () => {
-    setUrl("?demo=1&view=reveal&blocked=1&dialog=publish");
+  it("gives every reveal blocker its own fix action", async () => {
+    // The default demo event is in Round 3: the engine refuses a reveal.
+    setUrl("?demo=1&view=reveal&stream=0");
     render(<App />);
     await screen.findByRole("button", { name: /Show names|Hide names/ });
-    expect(
-      screen.getByRole("button", { name: "Publish blocked" }),
-    ).toBeDisabled();
-    const dialog = await screen.findByRole("dialog", {
-      name: "Publish the reveal?",
+    const publish = screen.getByRole("button", { name: "Publish reveal" });
+    expect(publish).toBeDisabled();
+    const reason = document.getElementById(publish.getAttribute("aria-describedby") ?? "");
+    expect(reason).toHaveTextContent(/Round 3, (Vector Rain|track) .*no final file from/);
+    expect(reason).toHaveTextContent("Rounds 4 to 12 have not opened yet.");
+    // Every blocker, including the unopened round, carries its own action.
+    const fixes = within(reason!).getAllByRole("button", {
+      name: "Fix this turn",
     });
+    expect(fixes).toHaveLength(2);
+    // The unopened-round blocker keeps its own, separate action.
     expect(
-      within(dialog).getByRole("button", { name: "Publish reveal" }),
-    ).toBeDisabled();
-    expect(
-      within(dialog).getByText("The reveal is still blocked."),
+      within(reason!).getByRole("button", { name: "Go to mission control" }),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("Track SUENNZ · R12")).toBeInTheDocument();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Go to mission control" }),
-    );
+    // The blocker links to the exact turn in mission control.
+    fireEvent.click(fixes[0]!);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" }),
     ).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(document.activeElement?.closest("[data-turn]")).not.toBeNull();
+    });
+  });
+
+  it("does not print a build note in place of audio", async () => {
+    setUrl("?demo=1&view=reveal");
+    render(<App />);
+    await screen.findByRole("heading", { name: "Reveal show" });
+    expect(screen.queryByText(/preview build/)).toBeNull();
+  });
+
+  it("explains an infeasible plan in plain words without an empty matrix", async () => {
+    setUrl("?demo=1&view=plan&state=infeasible");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    // The toast live regions are always present and empty; pick the filled one.
+    const alert = screen
+      .getAllByRole("alert")
+      .find((node) => node.textContent?.includes("claim cap"));
+    expect(alert).toHaveTextContent(/Participation to Cap-limited/);
+    expect(document.body.textContent).not.toMatch(/host_generate_plan|handoffs|engine refused/i);
+    expect(screen.queryByRole("table", { name: /assignment matrix/i })).not.toBeInTheDocument();
+    expect(screen.getByText("No assignments yet")).toBeInTheDocument();
+    // The primary fixes the cause named in the notice; Rebuild cannot.
+    const fix = screen.getByRole("button", { name: "Open participants" });
+    expect(fix).toHaveClass("button--primary");
+    expect(screen.getByRole("button", { name: "Rebuild draft…" })).toHaveClass(
+      "button--secondary",
+    );
+    fireEvent.click(fix);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    // The named person has the claim cap control.
+    fireEvent.click(screen.getAllByRole("button", { name: /Actions for/ })[0]!);
+    expect(
+      screen.getByRole("menuitem", { name: "Change claim cap…" }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not make blocking away dates the primary action", async () => {
+    setUrl("?demo=1&view=people&dialog=away");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: /Away dates for/ });
+    // Full coverage: adding dates blocks the schedule, so it is not primary.
+    expect(within(dialog).queryByRole("button", { name: "Add away range" })).toBeNull();
+    const add = within(dialog).getByRole("button", { name: "Add away dates" });
+    expect(add).not.toHaveClass("button--primary");
+    expect(within(dialog).getByText(/This blocks the whole schedule until the dates are removed/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(/database|UTC/);
+    // An invalid range is announced and tied to both date fields.
+    fireEvent.change(within(dialog).getByLabelText("Away until"), {
+      target: { value: "2020-01-01T00:00" },
+    });
+    fireEvent.click(add);
+    const error = await within(dialog).findByRole("alert");
+    expect(within(dialog).getByLabelText("Away from").getAttribute("aria-describedby")).toContain(error.id);
+    expect(within(dialog).getByLabelText("Away until").getAttribute("aria-describedby")).toContain(error.id);
+  });
+
+  it("roves focus over every interactive matrix cell, gaps included", async () => {
+    setUrl("?demo=1&view=plan&state=flexible");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    const table = screen.getByRole("table", { name: /assignment matrix/i });
+    const buttons = within(table).getAllByRole("button");
+    // Every interactive cell joins the grid; exactly one is in the tab order.
+    for (const button of buttons) {
+      expect(button).toHaveAttribute("data-matrix-cell");
+    }
+    const tabbable = buttons.filter((button) => button.tabIndex === 0);
+    expect(tabbable).toHaveLength(1);
+    expect(tabbable[0]).toBe(buttons[0]);
+    // Track 1 has a gap in R06 (round index 4): arrows reach it.
+    let current = buttons[0]!;
+    current.focus();
+    for (let step = 0; step < 4; step += 1) {
+      fireEvent.keyDown(current, { key: "ArrowRight" });
+      current = document.activeElement as HTMLElement;
+    }
+    expect(current).toHaveAccessibleName(/Edit R06 track .*gap/);
+    // The focused cell becomes the one tab stop.
+    expect(current.tabIndex).toBe(0);
+    expect(buttons[0]!.tabIndex).toBe(-1);
   });
 
   it("changes one assignment before the schedule is locked", async () => {
@@ -379,13 +1011,15 @@ describe("App", () => {
     expect(document.activeElement).toHaveAccessibleName(/Edit R03 track/);
     fireEvent.click(firstCell);
     const dialog = await screen.findByRole("dialog", {
-      name: "Change R02 assignment",
+      name: "Change the Round 2 holder",
     });
     const select = await within(dialog).findByLabelText("New holder");
     expect((select as HTMLSelectElement).value).toBe("");
+    const save = within(dialog).getByRole("button", { name: "Save change" });
+    expect(save).toBeDisabled();
     expect(
-      within(dialog).getByRole("button", { name: "Save change" }),
-    ).toBeDisabled();
+      document.getElementById(save.getAttribute("aria-describedby") ?? ""),
+    ).toHaveTextContent("Choose a person to save the change.");
     const options = within(select).getAllByRole("option");
     expect(options.length).toBeGreaterThan(1);
     fireEvent.change(select, { target: { value: options[1].getAttribute("value") } });
@@ -397,15 +1031,15 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Plan v2")).toBeInTheDocument();
     expect(
-      screen.queryByRole("dialog", { name: "Change R02 assignment" }),
+      screen.queryByRole("dialog", { name: "Change the Round 2 holder" }),
     ).not.toBeInTheDocument();
   });
 
   it("explains when no valid swap exists", async () => {
-    setUrl("?demo=1&view=plan&state=dense&dialog=edit&nocandidates=1");
+    setUrl("?demo=1&view=plan&state=flexible&dialog=edit&nocandidates=1");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
-      name: "Change R02 assignment",
+      name: "Change the Round 2 holder",
     });
     expect(
       await within(dialog).findByText(
@@ -427,7 +1061,6 @@ describe("App", () => {
     expect(
       await screen.findByRole("heading", { name: "Invite participants" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("/swap join")).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Copy join instructions" }),
     );
@@ -438,11 +1071,155 @@ describe("App", () => {
       expect.stringContaining(".mptm"),
     );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining("20 MiB"),
+      expect.stringContaining("20 MB"),
     );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
       expect.stringContaining("3. Make one track from the starter pack"),
     );
+  });
+
+  it("closes the join card when the seed deadline passed", async () => {
+    setUrl("?demo=1&state=join-closed&view=mission");
+    render(<App />);
+    const heading = await screen.findByRole("heading", {
+      name: "Invite participants",
+    });
+    const card = heading.closest("section")!;
+    expect(card.textContent).not.toMatch(
+      /Joining is open|Make one track|before the seed deadline|Copy join instructions/,
+    );
+    expect(card.textContent).toContain("Seed intake is closed");
+    expect(
+      within(card).queryByRole("button", { name: "Copy join instructions" }),
+    ).toBeNull();
+    // The round is still open, so the host can still close it.
+    const next = screen.getByRole("region", { name: /still need a seed/ });
+    expect(
+      within(next).getByRole("button", { name: "Close joining" }),
+    ).toHaveClass("button--primary");
+  });
+
+  it("never sells a join the event does not offer", async () => {
+    for (const state of [
+      "join-closed",
+      "join-seeded",
+      "join-late",
+      "join-empty",
+      "join-offline",
+    ]) {
+      setUrl(`?demo=1&state=${state}&view=mission`);
+      const { unmount } = render(<App />);
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Night Shift Vol. 2",
+      });
+      const text = document.body.textContent ?? "";
+      const open = state === "join-empty" || state === "join-offline";
+      if (open) {
+        expect(text, state).toContain("Joining is open");
+      } else {
+        expect(text, state).not.toContain("Joining is open");
+        expect(text, state).not.toContain("Make one track");
+        expect(text, state).not.toContain("Copy join instructions");
+      }
+      unmount();
+    }
+  });
+
+  it("says when no seed has arrived and when every seed is in", async () => {
+    setUrl("?demo=1&state=join-empty&view=mission");
+    const { unmount } = render(<App />);
+    let card = (
+      await screen.findByRole("heading", { name: "Invite participants" })
+    ).closest("section")!;
+    expect(card.textContent).toContain("Joining is open");
+    expect(screen.getByText(/0 of 12 participants/)).toBeInTheDocument();
+    unmount();
+
+    setUrl("?demo=1&state=join-seeded&view=mission");
+    render(<App />);
+    card = (
+      await screen.findByRole("heading", { name: "Invite participants" })
+    ).closest("section")!;
+    expect(card.textContent).toContain("Every expected seed is in");
+    expect(card.textContent).not.toContain("Joining is open");
+    expect(
+      within(card).queryByRole("button", { name: "Copy join instructions" }),
+    ).toBeNull();
+  });
+
+  it("puts the welcome-back card first with the re-join list and its message", async () => {
+    setUrl("?demo=1&state=outage&view=mission");
+    render(<App />);
+    const card = await screen.findByRole("region", {
+      name: "The bot was offline for 3 hours",
+    });
+    expect(
+      within(card).getByText(
+        /Outage window for \/swap join: .+ to .+\./,
+      ),
+    ).toBeInTheDocument();
+    // The host learns why the card names the window and not names.
+    expect(card.textContent).toContain(
+      "People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again.",
+    );
+    expect(
+      within(card).getByRole("button", { name: "Extend 3 hours" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Send them the message" }),
+    );
+    expect(
+      await screen.findByText(/the bot would post the re-join note now/),
+    ).toBeInTheDocument();
+  });
+
+  it("closes joining from the join phase after one confirmation", async () => {
+    setUrl("?demo=1&state=join-phase&view=mission");
+    render(<App />);
+    const next = await screen.findByRole("region", { name: /still need a seed/ });
+    const close = within(next).getByRole("button", { name: "Close joining" });
+    expect(close).toHaveClass("button--primary");
+    expect(document.querySelectorAll(".button--primary")).toHaveLength(1);
+    // The phase owns the close; the copy action stays secondary and prints
+    // nothing on screen.
+    const card = (
+      await screen.findByRole("heading", { name: "Invite participants" })
+    ).closest("section")!;
+    expect(
+      within(card).getByRole("button", { name: "Copy join instructions" }),
+    ).toHaveClass("button--secondary");
+    expect(card.textContent).not.toContain("Run this in the server");
+    fireEvent.click(close);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Close joining?",
+    });
+    expect(
+      within(dialog).getByText(/New participants cannot join after this/),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the one primary action in the next step", async () => {
+    setUrl("?demo=1&state=join-late&view=mission");
+    const late = render(<App />);
+    const next = await screen.findByRole("region", { name: "Hana sent a late seed" });
+    // The irreversible choice never reads as the default (MSW-236).
+    expect(within(next).getByRole("button", { name: "Accept seed" })).toHaveClass(
+      "button--primary",
+    );
+    expect(within(next).getByRole("button", { name: "Decline" })).toHaveClass(
+      "button--secondary",
+    );
+    expect(document.body.textContent).not.toMatch(/Nothing needs you/);
+    late.unmount();
+
+    setUrl("?demo=1&state=seed-setup&view=mission");
+    render(<App />);
+    const quiet = await screen.findByRole("region", { name: "Upload the starter pack." });
+    expect(within(quiet).getByRole("button", { name: "Upload the starter pack…" })).toHaveClass(
+      "button--primary",
+    );
+    expect(screen.getAllByRole("button", { name: /Upload the starter pack/ })).toHaveLength(1);
   });
 
   it("shows the copy fallback when the clipboard fails", async () => {
@@ -466,19 +1243,51 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders every join step with its values and no placeholder", async () => {
-    setUrl("?demo=1&state=join-phase&view=mission");
+  it("prints the join steps on screen only when the card carries no copy action", async () => {
+    setUrl("?demo=1&state=join-closed&view=mission");
     render(<App />);
     const heading = await screen.findByRole("heading", {
       name: "Invite participants",
     });
     const card = heading.closest("section")!;
     expect(card.textContent).not.toMatch(/\{[a-z]+\}/);
-    expect(card.textContent).toContain("Run /swap join in the server.");
+    // The record of the closed join keeps the steps and has no copy action.
+    expect(card.textContent).toContain("Run this in the server:");
+    expect(card.textContent?.match(/\/swap join/g)).toHaveLength(1);
     expect(card.textContent).toMatch(
       /The bot then asks in your DMs how many tracks you will edit/,
     );
-    expect(card.querySelector(".join-steps strong")).toBeNull();
+    expect(
+      within(card).queryByRole("button", { name: "Copy join instructions" }),
+    ).toBeNull();
+  });
+
+  // TODO(scenario): map "The late seed appears only when one waits" after
+  // approval.
+  it("claims no late seed when none waits", async () => {
+    setUrl("?demo=1&state=join-closed&view=mission");
+    render(<App />);
+    const heading = await screen.findByRole("heading", {
+      name: "Invite participants",
+    });
+    const page = heading.closest(".view")!;
+    expect(page.textContent).not.toMatch(/late seed/i);
+  });
+
+  // TODO(scenario): map "The bot card and the pill agree" after approval.
+  it("shows one bot state on the pill and the mission card", async () => {
+    setUrl("?demo=1&state=join-offline&view=mission");
+    render(<App />);
+    const card = await screen.findByRole("heading", {
+      name: "The bot is reconnecting",
+    });
+    expect(card).toBeInTheDocument();
+    const pill = document.querySelector<HTMLElement>(
+      ".topbar .status-chip",
+    )!;
+    expect(pill).toHaveAttribute("data-bot-state", "reconnecting");
+    expect(pill).toHaveTextContent("Bot reconnecting");
+    expect(pill).not.toHaveTextContent("Bot ok");
   });
 
   it("shows the join instructions in the setup review", async () => {
@@ -491,6 +1300,156 @@ describe("App", () => {
       screen.getByRole("button", { name: "Copy join instructions" }),
     ).toBeDisabled();
     expect(screen.getByText("Draft preview")).toBeInTheDocument();
+    expect(screen.getByText("Run this in the server:")).toBeInTheDocument();
+  });
+
+  it("leaves Extend to the deadline next step while one is open", async () => {
+    setUrl("?demo=1&view=mission");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const rounds = screen.getByRole("region", { name: "Rounds" });
+    expect(within(rounds).queryByRole("button", { name: "Extend deadline" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Extend 6 hours" })).toBeInTheDocument();
+    unmount();
+    setUrl("?demo=1&view=mission&state=quiet");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(
+      within(screen.getByRole("region", { name: "Rounds" })).getByRole("button", {
+        name: "Extend deadline",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("says why Open Round 1 waits and ties the seed deadline error to its field", async () => {
+    setUrl("?demo=1&view=mission&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const open = screen.getByRole("button", { name: "Open Round 1" });
+    expect(open).toBeDisabled();
+    expect(
+      document.getElementById(open.getAttribute("aria-describedby") ?? ""),
+    ).toHaveTextContent("Upload the starter pack to open Round 1.");
+    // The help does not repeat the date the field shows.
+    expect(screen.queryByText(/The seed round closes at/)).toBeNull();
+    const field = screen.getByLabelText("Seed deadline");
+    expect(field).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(field, { target: { value: "2000-01-01T10:00" } });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    const error = screen.getByText("Choose a seed deadline from now up to one year ahead.");
+    expect(field.getAttribute("aria-describedby")).toContain(error.id);
+  });
+
+  it("shows a passed seed deadline as passed, with the one action that fixes it", async () => {
+    setUrl("?demo=1&state=seed-setup&view=mission&seedPast=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+
+    expect(screen.queryByLabelText("Seed deadline")).toBeNull();
+    expect(screen.getByText("Seed deadline passed")).toBeInTheDocument();
+    const choose = screen.getByRole("button", {
+      name: "Choose a new deadline",
+    });
+    fireEvent.click(choose);
+    const field = await screen.findByLabelText("Seed deadline");
+    expect(
+      zonedEpoch((field as HTMLInputElement).value, "Europe/Stockholm"),
+    ).toBeGreaterThan(nowSecs());
+    expect(
+      screen.getByRole("button", { name: "Open Round 1" }),
+    ).toBeInTheDocument();
+  });
+
+  it("never renders a default seed deadline in the past", async () => {
+    setUrl("?demo=1&state=seed-setup&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const field = screen.getByLabelText("Seed deadline");
+    expect(
+      zonedEpoch((field as HTMLInputElement).value, "Europe/Stockholm"),
+    ).toBeGreaterThan(nowSecs());
+  });
+
+  it("ties the claim reminder and round deadline errors to their fields", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup&mode=Async");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const reminder = screen.getByLabelText("Claim reminder");
+    expect(reminder).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(reminder, { target: { value: "custom" } });
+    const custom = screen.getByLabelText("Custom claim reminder hours");
+    fireEvent.change(custom, { target: { value: "999" } });
+    const error = document.getElementById("async-claim-reminder-error")!;
+    expect(error).toHaveTextContent(/The claim reminder must be before the end/);
+    expect(reminder.getAttribute("aria-describedby")).toContain(error.id);
+    expect(custom).toHaveAttribute("aria-invalid", "true");
+    expect(custom.getAttribute("aria-describedby")).toContain(error.id);
+    unmount();
+
+    setUrl("?demo=1&view=mission&state=quiet");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Rounds" })).getByRole("button", {
+        name: "Extend deadline",
+      }),
+    );
+    const field = await screen.findByLabelText("New deadline");
+    expect(field).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(field, { target: { value: "2000-01-01T10:00" } });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field.getAttribute("aria-describedby")).toContain("move-round-deadline-error");
+    expect(document.getElementById("move-round-deadline-error")).toBeInTheDocument();
+  });
+
+  it("locks the roster through one dialog in the Join phase", async () => {
+    setUrl("?demo=1&view=mission&state=lock-ready");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const lock = screen
+      .getAllByRole("button", {
+        name: /^(Lock roster|Close joining|Close seed round and lock roster)$/,
+      })[0]!;
+    fireEvent.click(lock);
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("button", { name: "Close and lock roster" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Lock the roster?" })).toBeNull();
+  });
+
+  it("keeps the upload step first when no bot is set up and no computer runs one", async () => {
+    // A clean first launch: no token, so no computer runs the bot. That is
+    // not news; the next step stays the starter pack upload.
+    setUrl("?demo=1&view=mission&state=seed-setup&bot=0&backup=no-lock");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(
+      await screen.findByRole("button", { name: "Upload the starter pack…" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("The bot is not running")).toBeNull();
+  });
+
+  it("keeps the view title on an error state", async () => {
+    setUrl("?demo=1&view=people&state=error");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Participants" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Participants could not load",
+      }),
+    ).toBeInTheDocument();
+    // One load failure sentence, not three.
+    expect(screen.queryByText("Couldn't start")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("This page could not load."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("The app could not load your event data."),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the first-run state", async () => {
@@ -511,6 +1470,98 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("never shows an error for an event screen without an event", async () => {
+    setUrl("?demo=1&view=mission&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Set up Monsquaz Swap" });
+    const steps = [
+      { label: "2 Participants", heading: "Participants" },
+      { label: "3 Schedule", heading: "Schedule planner" },
+      { label: "4 Reveal", heading: "Reveal show" },
+      { label: "1 Setup", heading: "Event setup" },
+    ];
+    for (const step of steps) {
+      fireEvent.click(screen.getByRole("button", { name: step.label }));
+      expect(
+        await screen.findByRole("heading", { level: 1, name: step.heading }),
+      ).toBeInTheDocument();
+      expectNoErrorState();
+      if (step.heading === "Event setup") {
+        // Setup is the create path: the first-run wizard is on screen.
+        expect(await screen.findByLabelText("Event name")).toBeInTheDocument();
+        continue;
+      }
+      expect(
+        screen.getByText("Create an event first. This screen opens after you create one."),
+      ).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Open event setup" }));
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Event setup" }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("never shows an error from a palette destination without an event", async () => {
+    setUrl("?demo=1&view=mission&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Set up Monsquaz Swap" });
+    const targets = [
+      { command: "Go to mission control", heading: "Set up Monsquaz Swap" },
+      { command: "Go to event setup", heading: "Event setup" },
+      { command: "Go to participants", heading: "Participants" },
+      { command: "Go to schedule planner", heading: "Schedule planner" },
+      { command: "Go to reveal show", heading: "Reveal show" },
+      { command: "Go to audit log", heading: "Audit log" },
+      { command: "Go to settings", heading: "Settings" },
+    ];
+    for (const target of targets) {
+      fireEvent.click(screen.getByRole("button", { name: /Jump to/ }));
+      const command = await screen.findByRole("option", {
+        name: new RegExp(target.command),
+      });
+      fireEvent.click(command);
+      expect(
+        await screen.findByRole("heading", { level: 1, name: target.heading }),
+      ).toBeInTheDocument();
+      expectNoErrorState();
+      const eventScreen = ["Participants", "Schedule planner", "Reveal show", "Audit log"];
+      if (eventScreen.includes(target.heading)) {
+        fireEvent.click(screen.getByRole("button", { name: "Open event setup" }));
+        expect(
+          await screen.findByRole("heading", { level: 1, name: "Event setup" }),
+        ).toBeInTheDocument();
+      }
+    }
+  });
+
+  it("keeps every event step working with an event in each phase", async () => {
+    const phases = [
+      "seed-setup",
+      "join-phase",
+      "not-started",
+      "default",
+      "reveal-ready",
+      "published",
+    ];
+    for (const phase of phases) {
+      setUrl(`?demo=1&view=mission&state=${phase}`);
+      const { unmount } = render(<App />);
+      await screen.findByRole("heading", { level: 1 });
+      for (const [label, heading] of [
+        ["2 Participants", "Participants"],
+        ["3 Schedule", "Schedule planner"],
+        ["4 Reveal", "Reveal show"],
+      ]) {
+        fireEvent.click(screen.getByRole("button", { name: label }));
+        expect(
+          await screen.findByRole("heading", { level: 1, name: heading }),
+        ).toBeInTheDocument();
+        expectNoErrorState();
+      }
+      unmount();
+    }
+  });
+
   // scenario: The host sees why Continue is not available without an event name
   it("does not show sample data as the event name on the first run", async () => {
     setUrl("?demo=1&state=empty&view=setup");
@@ -520,11 +1571,11 @@ describe("App", () => {
     expect(name).not.toHaveAttribute("placeholder", "Night Shift Vol. 2");
     const next = screen.getByRole("button", { name: "Continue" });
     expect(next).toBeDisabled();
-    expect(next).toHaveAccessibleDescription("Name the event to continue.");
-    expect(screen.getByText("Name the event to continue.")).toBeVisible();
+    expect(next).toHaveAccessibleDescription("Add an event name to continue.");
+    expect(screen.getByText("Add an event name to continue.")).toBeVisible();
     fireEvent.change(name, { target: { value: "Winter Swap" } });
     expect(next).toBeEnabled();
-    expect(screen.queryByText("Name the event to continue.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Add an event name to continue.")).not.toBeInTheDocument();
   });
 
   it("opens a prefilled issue from the help menu", async () => {
@@ -555,6 +1606,17 @@ describe("App", () => {
       target: { value: "SCZ7MH" },
     });
     expect(screen.getByText("2 of 20 entries")).toBeInTheDocument();
+  });
+
+  it("prints no empty audit labels and shows the scroll cue", async () => {
+    setUrl("?demo=1&view=audit");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Audit log" });
+    // A label never prints without its value.
+    expect(document.querySelectorAll(".cell-empty")).toHaveLength(0);
+    expect(
+      screen.getByText("Scroll the table for more entries."),
+    ).toBeInTheDocument();
   });
 
   it("does not offer local data deletion until the command exists", async () => {
@@ -644,36 +1706,316 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("walks the event setup and creates a preview event", async () => {
+  it("offers Connect the bot before a bot exists and the test after", async () => {
+    setUrl("?demo=1&view=mission&state=empty&readiness=blocked&palette=1");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Set up Monsquaz Swap",
+    });
+    const first = await screen.findByRole("dialog", { name: "Command palette" });
+    expect(
+      within(first).getByRole("option", { name: /connect the bot/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(first).queryByRole("option", { name: /test the bot connection/i }),
+    ).toBeNull();
+    unmount();
+
+    setUrl("?demo=1&view=mission&palette=1");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
+    const second = await screen.findByRole("dialog", {
+      name: "Command palette",
+    });
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Event setup" }),
+      within(second).queryByRole("option", { name: /connect the bot/i }),
+    ).toBeNull();
+    expect(
+      within(second).getByRole("option", { name: /test the bot connection/i }),
     ).toBeInTheDocument();
+  });
+
+  it("saves the current event and never creates a second one", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(
+      screen.queryByRole("button", { name: "Create event" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Preview: Night Shift Vol. 2 is ready/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names the event under edit and offers a separate new event", async () => {
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByText(/You are editing/)).toHaveTextContent(
+      "You are editing Night Shift Vol. 2",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start another event" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Start another event?",
+    });
+    expect(dialog).toHaveTextContent("Night Shift Vol. 2 keeps its own settings");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByText(/Preview: Night Shift Vol. 2 is ready/i),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start another event" }));
+    fireEvent.click(
+      within(
+        await screen.findByRole("dialog", { name: "Start another event?" }),
+      ).getByRole("button", { name: "Start another event" }),
+    );
     expect(
       await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
     ).toBeInTheDocument();
   });
 
-  it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
+  it("locks most settings and keeps the round length editable", async () => {
+    setUrl("?demo=1&view=setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    expect(
+      screen.getByText(/Settings locked after the roster lock/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "What you can still change" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Locked settings" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Round window")).toBeEnabled();
+    expect(screen.getByLabelText("Quiet hours start")).toBeEnabled();
+    expect(
+      screen.queryByLabelText("Exchange rounds (R2..RN)"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Create event" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save changes" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the stored values of a locked event, not an unsaved draft", async () => {
+    const saved = await demoSetup("default");
+    window.sessionStorage.setItem(
+      `msw.setup.draft.${saved.event?.id}`,
+      JSON.stringify({ roundWindowHours: 12 }),
+    );
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByLabelText("Round window")).toHaveValue(
+      saved.draft.roundWindowHours,
+    );
+  });
+
+  it("saves the round length after the lock", async () => {
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.change(screen.getByLabelText("Round window"), {
+      target: { value: "36" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Preview: Night Shift Vol. 2 is ready/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("ties a rounds refusal to the rounds field and holds Continue", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup&setupProblem=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const message =
+      "The event already has 6 exchange rounds. The length cannot go below that.";
+    const field = screen.getByLabelText("Editing rounds");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    const error = document.getElementById("rounds-error")!;
+    expect(error).toHaveTextContent(message);
+    expect(field.getAttribute("aria-describedby")).toContain("rounds-error");
+    const next = screen.getByRole("button", { name: "Continue" });
+    expect(next).toBeDisabled();
+    expect(next).toHaveAccessibleDescription(message);
+    expect(screen.getByLabelText("Event name")).toBeInTheDocument();
+
+    // The offered fix works: keep at least 6.
+    fireEvent.change(field, { target: { value: "6" } });
+    expect(next).toBeEnabled();
+    expect(screen.queryByText(message, { exact: false })).not.toBeInTheDocument();
+  });
+
+  it("prefills the editing rounds from the seeded tracks and keeps them editable", async () => {
+    setUrl("?demo=1&view=setup&state=join-seeded");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const rounds = screen.getByLabelText("Editing rounds · from 12 tracks");
+    expect(rounds).toHaveValue(11);
+    fireEvent.change(rounds, { target: { value: "7" } });
+    expect(rounds).toHaveValue(7);
+  });
+
+  it("attaches a refused round length to the editing rounds field", async () => {
+    setUrl("?demo=1&view=setup&state=join-seeded&setupProblem=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const rounds = screen.getByLabelText(/Editing rounds/);
+    expect(rounds).toHaveAttribute("aria-invalid", "true");
+    expect(rounds.getAttribute("aria-describedby")).toContain("rounds-error");
+    expect(document.getElementById("rounds-error")).toHaveTextContent(
+      "The event already has 6 exchange rounds. The length cannot go below that.",
+    );
+  });
+
+  it("shows a revealed event without a save action", async () => {
+    setUrl("?demo=1&view=setup&state=published");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(
+      screen.getByText("The event is revealed. The settings no longer change."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Save changes" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the empty change card after the reveal", async () => {
+    setUrl("?demo=1&view=setup&state=published");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(
+      screen.queryByRole("heading", { name: "What you can still change" }),
+    ).toBeNull();
+    expect(
+      screen.queryByText("The reveal is done, so the settings stay as they are."),
+    ).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Locked settings" }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not nest the readiness rows under Locked settings", async () => {
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const locked = screen
+      .getByRole("heading", { name: "Locked settings" })
+      .closest("section")!;
+    expect(within(locked).queryByText("Readiness check")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Readiness check" })).toBeNull();
+  });
+
+  it("reads quiet hours as hours of the day, not as a duration", async () => {
+    setUrl("?demo=1&view=setup");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    for (const label of ["Quiet hours start", "Quiet hours end"]) {
+      const field = screen.getByLabelText(label);
+      expect(field.parentElement?.querySelector("span")).toBeNull();
+    }
+    unmount();
+
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    for (const label of ["Quiet hours start", "Quiet hours end"]) {
+      const field = screen.getByLabelText(label);
+      expect(field.parentElement?.querySelector("span")).toBeNull();
+    }
+  });
+
+  it("uses save words in edit mode and create words in create mode", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup&step=review");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(
+      screen.getByText("Check the shape, then save your changes."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Check the shape, then create the event."),
+    ).toBeNull();
+    expect(screen.getByText("Check and save")).toBeInTheDocument();
+    expect(screen.queryByText("Check and create")).toBeNull();
+    unmount();
+
+    setUrl("?demo=1&view=setup&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByText("Check and create")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "Spring Swap" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      screen.getByText("Check the shape, then create the event."),
+    ).toBeInTheDocument();
+  });
+
+  it("marks a setup step done by its state, not by its position", async () => {
+    setUrl("?demo=1&view=setup&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const stepButton = (label: string) =>
+      Array.from(
+        document.querySelectorAll<HTMLButtonElement>(".wizard-step"),
+      ).find((button) => button.textContent?.includes(label))!;
+    fireEvent.click(stepButton("Review"));
+    expect(stepButton("Basics")).toHaveAttribute("data-state", "next");
+    fireEvent.click(stepButton("Basics"));
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "Spring Swap" },
+    });
+    fireEvent.click(stepButton("Review"));
+    expect(stepButton("Basics")).toHaveAttribute("data-state", "done");
+  });
+
+  it("creates the first event from an empty setup", async () => {
+    setUrl("?demo=1&view=setup&state=empty&readiness=ready");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByText("New event draft")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Start another event" }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "First Swap" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+    expect(
+      await screen.findByText(/Preview: First Swap is ready/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /Queue/ }));
     expect(screen.getByLabelText("Expiry protection")).toHaveValue(
       "strike_cooldown",
     );
     expect(screen.getByLabelText("Re-offer after expiry")).toHaveValue("never");
     expect(screen.getByLabelText("Claim reminder")).toHaveValue("6");
-    expect(
-      screen.getByLabelText("Release time"),
-    ).toHaveAttribute("type", "time");
+    expect(screen.getByLabelText("Release time")).toHaveAttribute(
+      "type",
+      "text",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -685,11 +2027,10 @@ describe("App", () => {
   });
 
   it("refuses a claim reminder at the end of the claim window", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Queue/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
       target: { value: "6" },
     });
@@ -697,8 +2038,9 @@ describe("App", () => {
       target: { value: "6" },
     });
     expect(
-      screen.getByText(/claim reminder must be before the end of the 6-hour/i),
-    ).toBeInTheDocument();
+      screen.getAllByText(/claim reminder must be before the end of the 6-hour/i)
+        .length,
+    ).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Claim window"), {
       target: { value: "12" },
@@ -710,12 +2052,11 @@ describe("App", () => {
   });
 
   // scenario: A classic event ignores the async claim reminder
-  it("creates a classic event after an invalid async reminder", async () => {
+  it("saves a classic event after an invalid async reminder", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Queue/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
       target: { value: "6" },
     });
@@ -723,32 +2064,32 @@ describe("App", () => {
       target: { value: "6" },
     });
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("radio", { name: /Classic/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Rounds/ }));
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByRole("button", { name: "Create event" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
-    expect(
-      await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
   });
 
   it("shows the fill-in flow and both fill-in windows", async () => {
-    setUrl("?demo=1&view=setup");
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(screen.getAllByLabelText("Fill-in flow")).toHaveLength(1);
     expect(screen.getByLabelText("Fill-in flow")).toHaveValue("host_appoints");
+    // An appointment sets its own due time: no windows to set.
+    expect(screen.queryByLabelText("Fill-in claim window")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Fill-in flow"), { target: { value: "host_list" } });
     expect(screen.getByLabelText("Fill-in claim window")).toHaveValue(6);
     expect(screen.getByLabelText("Fill-in edit window")).toHaveValue(24);
   });
 
   it("uses roster lookup groups and disables the manual fields", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -779,7 +2120,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
     await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Pause" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pause offers" }));
     expect(
       await screen.findByText(/the participant is paused/i),
     ).toBeInTheDocument();
@@ -793,12 +2134,37 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: /Participants/ });
     expect(screen.getByText("2 expired offers")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Resume" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Resume offers" }));
     expect(screen.queryByText("2 expired offers")).not.toBeInTheDocument();
     expect(
       await screen.findByText(/expiry strikes and the cooldown are cleared/i),
     ).toBeInTheDocument();
   });
+
+  it.each(rowMenuCases)(
+    "runs the $item row-menu item with a mouse in $scenario",
+    async ({ scenario, item, effect }) => {
+      setUrl(scenario);
+      render(<App />);
+      const menu = await openParticipantMenu();
+      pressWithMouse(within(menu).getByRole("menuitem", { name: item }));
+      expect(await screen.findByText(effect)).toBeInTheDocument();
+    },
+  );
+
+  it.each(rowMenuCases)(
+    "runs the $item row-menu item with a keyboard in $scenario",
+    async ({ scenario, item, effect }) => {
+      setUrl(scenario);
+      render(<App />);
+      const menu = await openParticipantMenu();
+      const target = within(menu).getByRole("menuitem", { name: item });
+      // Enter and Space on a focused button produce a click with no pointer press.
+      target.focus();
+      fireEvent.click(target);
+      expect(await screen.findByText(effect)).toBeInTheDocument();
+    },
+  );
 
   it("marks a participant as left only after two confirmations", async () => {
     render(<App />);
@@ -806,15 +2172,41 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
     await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
-    expect(
-      screen.getByText(/held track is skipped now and returns unchanged/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/only you can undo this/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
+    expect(screen.getByText(/Noor holds no track now/)).toBeInTheDocument();
+    expect(screen.getByText(/You can ask them to return; they must accept/i)).toBeInTheDocument();
+    const first = screen.getByRole("button", { name: "Mark as left" });
+    expect(first).toHaveClass("dialog__danger-action");
+    fireEvent.click(first);
     fireEvent.click(screen.getByRole("button", { name: "Mark as left now" }));
     expect(
       await screen.findByText(/the participant left the event/i),
+    ).toBeInTheDocument();
+  });
+
+  it("states the leave consequence for the mode", async () => {
+    setUrl("?demo=1&view=people");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Priya" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
+    expect(
+      screen.getByText(
+        "After: track SUENNZ has no holder in Round 3. You choose who takes the track.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/back to the queue/i)).toBeNull();
+    unmount();
+    setUrl("?demo=1&state=async&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
+    expect(
+      screen.getByText("Before: Noor holds track SP6SB8 in Round 2."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("After: track SP6SB8 goes back to the queue unchanged."),
     ).toBeInTheDocument();
   });
 
@@ -824,14 +2216,20 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
     await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(
-      screen.queryByText(/held track is skipped now/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Noor holds no track now/)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/the participant left the event/i),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the no-token restore result in the demo with bot=0", async () => {
+    setUrl("?demo=1&view=settings&bot=0&dialog=restore&restore=done");
+    render(<App />);
+    expect(
+      await screen.findByText(/this computer has no bot key/i, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
   it("asks a left participant back only after two confirmations", async () => {
@@ -863,11 +2261,12 @@ describe("App", () => {
       document.querySelectorAll(".matrix__row--match").length,
     ).toBeGreaterThan(0);
     fireEvent.click(
-      screen.getByRole("button", { name: "Preview participant redaction" }),
+      screen.getByRole("button", { name: "Preview one participant's turns" }),
     );
     expect(
       screen.getByText(/only this sample participant's assignments are visible/i),
     ).toBeInTheDocument();
+    expect(screen.getByText("Participant preview.")).toBeInTheDocument();
     expect(screen.queryByText("Groups")).not.toBeInTheDocument();
     expect(document.querySelectorAll(".matrix__row--match").length).toBe(0);
     expect(
@@ -916,6 +2315,38 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("refuses the lock while empty cells exist and names them", async () => {
+    setUrl("?demo=1&state=flexible");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    expect(screen.getByText("Draft · 15 empty cells")).toBeInTheDocument();
+    const lock = screen.getByRole("button", { name: "Lock schedule" });
+    expect(lock).toBeDisabled();
+    expect(
+      screen.getByText(/15 cells are empty: R05 /),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/and 11 more/)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Lock with empty cells…" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Lock with empty cells?",
+    });
+    expect(
+      within(dialog).getByText(/15 planned cells stay empty/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Lock with 15 empty cells" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/^Round 5, track /).length).toBeGreaterThan(
+      0,
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("generates a preview schedule from the planner", async () => {
     setUrl("?demo=1&state=not-started");
     render(<App />);
@@ -935,14 +2366,11 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
     expect(
       screen.getByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Save connection" }),
-    ).not.toBeInTheDocument();
-
-    const token = screen.getByLabelText("Bot token");
+    const token = screen.getByLabelText("Bot key (a long password you copy)");
     expect(token).toHaveAttribute("type", "password");
     fireEvent.change(token, {
       target: {
@@ -950,9 +2378,13 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    // Save stays disabled until the key is checked.
     expect(
-      await screen.findByText(/token accepted/i),
+      screen.getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    expect(
+      await screen.findByText(/key accepted/i),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Server")).toBeInTheDocument();
     expect(screen.getByLabelText("Announcement channel")).toHaveValue(
@@ -963,6 +2395,75 @@ describe("App", () => {
     );
   });
 
+  it("accepts one visible text channel and saves it for both posts", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botChannels=one");
+    render(<App />);
+    expect(
+      await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByLabelText("Announcement channel"),
+    ).toHaveValue("1184276040001");
+    expect(screen.getByLabelText("Reveal channel")).toHaveValue(
+      "1184276040001",
+    );
+    // PICK: the only visible channel, for both the announcement and the reveal.
+    expect(
+      screen.getByText(
+        "The reveal will post in #swap-announcements too. A separate #reveal channel keeps it apart; you can change this later.",
+      ),
+    ).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Save connection" });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(
+      await screen.findByText(/connection saved\. the test message is the last step/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the same-channel note only when both pickers match", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
+      target: {
+        value:
+          "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
+    expect(screen.queryByText(/the reveal will post in/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reveal channel"), {
+      target: { value: "1184276040001" },
+    });
+    expect(screen.getByText(/the reveal will post in #swap-announcements/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reveal channel"), {
+      target: { value: "1184276040002" },
+    });
+    expect(screen.queryByText(/the reveal will post in/i)).not.toBeInTheDocument();
+  });
+
+  it("blocks the save when the bot can see no text channel", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botChannels=none");
+    render(<App />);
+    expect(
+      await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh servers" }));
+    expect(
+      await screen.findByText(
+        /this server has no text channels that the bot can see/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
+  });
+
   it("maps an optional host channel for the bot lock message", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -970,24 +2471,25 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(screen.getAllByText("Host channel").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     const host = within(dialog).getByLabelText("Host channel");
     // DEFAULT: empty means the announcement channel.
     expect(host).toHaveValue("");
     expect(host).toHaveAccessibleDescription(
-      "Private channel for host alerts. Optional; the bot lock message goes here.",
+      "Private channel for host alerts. Optional; the bot posts its status message here.",
     );
     fireEvent.change(host, { target: { value: "1184276040004" } });
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
-    await screen.findByText(/connection saved\. send a test direct message/i);
+    await screen.findByText(/connection saved\. the test message is the last step/i);
     expect(within(dialog).getByText("#swap-help")).toBeInTheDocument();
   });
 
@@ -997,12 +2499,13 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: "short" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
     expect(
-      await screen.findByText(/discord rejected this token/i),
+      await screen.findByText(/discord rejected this key/i),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Save connection" }),
@@ -1015,16 +2518,19 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
-    const token = screen.getByLabelText("Bot token");
+    const token = screen.getByLabelText("Bot key (a long password you copy)");
     fireEvent.change(token, {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i, {}, { timeout: 3_000 });
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i, {}, { timeout: 3_000 });
+    expect(within(dialog).getByText("Monsquaz Bot")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/1184276038192/)).not.toBeInTheDocument();
     fireEvent.change(token, {
       target: {
         value:
@@ -1032,7 +2538,7 @@ describe("App", () => {
       },
     });
     expect(
-      within(dialog).queryByText(/Monsquaz Bot \(1184\)/),
+      within(dialog).queryByText(/Monsquaz Bot/),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Save connection" }),
@@ -1045,20 +2551,24 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    const token = screen.getByLabelText("Bot token");
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    const token = screen.getByLabelText("Bot key (a long password you copy)");
     fireEvent.change(token, {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     expect(
-      await screen.findByText(/connection saved\. send a test direct message/i),
+      await screen.findByText(/connection saved\. the test message is the last step/i),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Bot token")).toHaveValue("");
+    // The key stays in the keychain, so the form closes the paste field.
+    expect(
+      screen.queryByLabelText("Bot key (a long password you copy)"),
+    ).toBeNull();
     expect(
       screen.queryByDisplayValue(
         "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
@@ -1066,28 +2576,165 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("sends a test direct message after saving", async () => {
+  it("sends the test to the bot owner after the save", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
-    await screen.findByText(/connection saved\. send a test direct message/i);
-    fireEvent.change(screen.getByLabelText("Send a test direct message"), {
-      target: { value: "11840000000000000" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Send test" }));
+    await screen.findByText(/connection saved\. the test message is the last step/i);
+    // D-077: the owner is the default recipient; no user ID to type.
+    expect(screen.queryByText(/Developer Mode|User ID/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /test/i })).not.toBeInTheDocument();
     expect(
-      await screen.findByText(/test preview: this build does not send a message/i),
+      screen.getByText(/the test goes to you \(Robin\), because you made the bot/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/user id/i)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Send a test message (optional)",
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "Test preview: the test message to Robin is not sent in this build.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the bot owner and the intent across the save merge", () => {
+    const base = {
+      botConfigured: true,
+      botIdentity: "Monsquaz Bot",
+      tokenStorage: "keychain",
+      guildId: "10",
+      guildName: "Night Shift",
+      announcementChannelId: "11",
+      announcementChannelName: "swap-announcements",
+      revealChannelId: "12",
+      revealChannelName: "swap-reveal",
+      hostChannelId: "",
+      hostChannelName: "",
+      dmFallback: true,
+      timezone: "Europe/Stockholm",
+      retentionDays: 90,
+      theme: "dark",
+      notifications: { deadlines: true, botOffline: true, releases: true },
+    } as HostSettings;
+    const merged = mergeBotSettings(base, {
+      ...base,
+      botOwnerId: "77",
+      botOwnerName: "Mira",
+      botMembersIntent: true,
+    });
+    expect(merged.botOwnerId).toBe("77");
+    expect(merged.botOwnerName).toBe("Mira");
+    expect(merged.botMembersIntent).toBe(true);
+  });
+
+  it("reopens the saved connection with the owner", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on");
+    render(<App />);
+    expect(
+      await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The test goes to you (Robin), because you made the bot."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/user id/i)).toBeNull();
+  });
+
+  it("picks a server member and sends to that member", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Send to someone else" }),
+    );
+    const picker = await within(dialog).findByLabelText(
+      "Send a test direct message",
+    );
+    await within(dialog).findByRole("option", { name: "Mira" });
+    fireEvent.change(picker, { target: { value: "1184276030002" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
+    expect(
+      await within(dialog).findByText(
+        "Test preview: the test message to Mira is not sent in this build.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/user id/i)).toBeNull();
+  });
+
+  it("explains the intent when it is off and still sends to the owner", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    expect(
+      within(dialog).queryByRole("button", { name: "Send to someone else" }),
+    ).toBeNull();
+    expect(
+      within(dialog).getByText(/turn on Server Members Intent/i),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: "Send a test message (optional)",
+      }),
+    );
+    expect(
+      await within(dialog).findByText(
+        "Test preview: the test message to Robin is not sent in this build.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("asks for a person when the owner is unknown", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on&botOwner=none");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    expect(
+      await within(dialog).findByLabelText("Send a test direct message"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/does not know the bot owner/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/user id/i)).toBeNull();
+  });
+
+  it("sends the test direct message to a picked server member", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Send to someone else" }),
+    );
+    const picker = await within(dialog).findByRole("combobox", {
+      name: "Send a test direct message",
+    });
+    await within(picker).findByRole("option", { name: "Mira" });
+    fireEvent.change(picker, {
+      target: { value: within(picker).getByRole("option", { name: "Mira" }).getAttribute("value") },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
+    expect(
+      await within(dialog).findByText(/Test preview: the test message to Mira is not sent in this build/i),
     ).toBeInTheDocument();
   });
 
@@ -1097,14 +2744,15 @@ describe("App", () => {
     expect(
       await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     expect(
       await screen.findByText(/does not provide a keychain/i),
@@ -1142,9 +2790,35 @@ describe("App", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(
-      await screen.findByRole("button", { name: "Add bot token" }),
+      await screen.findByRole("button", { name: "Add bot key" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Not configured")).toBeInTheDocument();
+  });
+
+  it("opens the bot key field from the restore check that names another bot", async () => {
+    setUrl("?demo=1&view=settings&backup=restore-other-bot&scroll=backups");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Paste a new key" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    expect(
+      within(dialog).getByLabelText("Bot key (a long password you copy)"),
+    ).toBeInTheDocument();
+  });
+
+  it("states the missing bot key once in Settings", async () => {
+    setUrl("?demo=1&view=settings&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(screen.getByText("Not configured")).toBeInTheDocument();
+    // No second and third sentence about the same absence.
+    expect(screen.queryByText("No bot key is stored.")).toBeNull();
+    expect(screen.queryByText("Not connected.")).toBeNull();
+    expect(screen.queryByText("Not stored.")).toBeNull();
   });
 
   it("offers a notification test in settings", async () => {
@@ -1165,14 +2839,322 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the active command in view, the page inert, and one status region", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    setUrl("?demo=1&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const palette = screen.getByRole("dialog", { name: "Command palette" });
+    // The page behind the palette takes no focus or clicks.
+    expect(document.querySelector(".app")).toHaveAttribute("inert");
+    const status = within(palette).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    scroll.mockClear();
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    fireEvent.change(within(palette).getByRole("combobox"), { target: { value: "zzzz" } });
+    expect(within(palette).getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("No commands match");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(document.querySelector(".app")).not.toHaveAttribute("inert"),
+    );
+  });
+
+  it("shows a published reveal as Revealed with one untitled name and one notice", async () => {
+    setUrl("?demo=1&state=published&view=reveal");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(await within(nav).findByText("Revealed")).toBeInTheDocument();
+    // The header says it is published; no second banner repeats it.
+    expect(screen.queryByText(/The reveal is public\./)).toBeNull();
+  });
+
+  it("takes the host from the publish dialog to the comments", async () => {
+    setUrl("?demo=1&view=reveal&state=reveal-ready&stream=0&dialog=publish");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Publish the reveal?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open comments" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAccessibleName("Comments and answers"),
+    );
+  });
+
+  it("does not open the publish dialog while publishing is blocked", async () => {
+    setUrl("?demo=1&view=reveal&stream=0&dialog=publish&blocked=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    expect(await screen.findByRole("button", { name: "Publish reveal" })).toBeDisabled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // One placeholder for a missing title, in the list and the heading.
+    expect(screen.queryByText("Untitled")).toBeNull();
+    expect(screen.getAllByText("Untitled track").length).toBeGreaterThan(1);
+  });
+
+  it("leads with the album, then one action per blocked turn", async () => {
+    setUrl("?demo=1&view=reveal&stream=0&state=dense");
+    render(<App />);
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    const summary = await screen.findByText(/10 turns still need a decision/i);
+    const album = screen.getByRole("navigation", { name: "Album order" });
+    const list = document.getElementById("publish-blockers");
+    expect(list).not.toBeNull();
+    // The decision, the album, and the real content come before the list.
+    expect(
+      summary.compareDocumentPosition(list!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      album.compareDocumentPosition(list!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const rows = within(list!).getAllByRole("listitem");
+    expect(rows.length).toBeGreaterThanOrEqual(10);
+    // One action per row; the long options move to the menu.
+    expect(within(rows[0]!).getAllByRole("button")).toHaveLength(1);
+    expect(
+      within(rows[0]!).getByRole("button", { name: "Fix this turn" }),
+    ).toBeInTheDocument();
+    expect(rows[0]).not.toHaveTextContent("Mark the turn missed");
+  });
+
+  it("offers the other turn choices in one menu per row", async () => {
+    setUrl("?demo=1&view=reveal&stream=0");
+    render(<App />);
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    const list = document.getElementById("publish-blockers");
+    expect(list).not.toBeNull();
+    const menu = within(list!).getByLabelText("More actions for SP6SB8");
+    fireEvent.change(menu, { target: { value: "extend" } });
+    expect(
+      await screen.findByText(/host action “extend”/i),
+    ).toBeInTheDocument();
+  });
+
+  it("names the sidebar round and album title in the blocked notice", async () => {
+    setUrl("?demo=1&view=reveal&stream=0&dialog=publish&blocked=1");
+    render(<App />);
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(await within(nav).findByText("Round 3")).toBeInTheDocument();
+    const list = document.getElementById("publish-blockers");
+    expect(list).not.toBeNull();
+    expect(list).toHaveTextContent("Round 3, Vector Rain (SP6SB8)");
+    expect(list).not.toHaveTextContent("Round 12");
+    const album = screen.getByRole("navigation", { name: "Album order" });
+    expect(within(album).getByTitle("Vector Rain")).toHaveTextContent("SP6SB8");
+  });
+
+  it("warns about untitled tracks and offers a fix for each", async () => {
+    setUrl(
+      "?demo=1&view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish",
+    );
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(within(dialog).getByText(/4 tracks have no title/i)).toBeInTheDocument();
+    const fixes = within(dialog).getAllByRole("button", {
+      name: "Name this track",
+    });
+    expect(fixes).toHaveLength(4);
+    fireEvent.click(fixes[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByLabelText("Track title")).toHaveValue("");
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute("id", "reveal-title"),
+    );
+  });
+
   it("shows a recoverable error state", async () => {
     setUrl("?demo=1&state=error");
     render(<App />);
-    const alert = await screen.findByRole("alert");
+    await screen.findByText("MSW-UI-001");
+    const alert = screen
+      .getAllByRole("alert")
+      .find((node) => node.textContent?.includes("MSW-UI-001"));
     expect(alert).toHaveTextContent("MSW-UI-001");
     expect(
       screen.getByRole("button", { name: "Retry" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("toast lifecycle", () => {
+  const notificationTest = vi.mocked(sendTestNotification);
+  const realNotificationTest = notificationTest.getMockImplementation();
+
+  async function advance(milliseconds: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+    });
+  }
+
+  // Open Settings with real timers, then take over time before the toast
+  // starts, so the dwell window is exact.
+  async function showNotificationToast() {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    vi.useFakeTimers();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send test notification" }),
+    );
+    await advance(250);
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    notificationTest.mockReset();
+    if (realNotificationTest) {
+      notificationTest.mockImplementation(realNotificationTest);
+    }
+  });
+
+  it("expires a success toast after five seconds", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    await advance(4999);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    await advance(2);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("expires an info toast after five seconds", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Preview: native notifications are not sent in this build.",
+    );
+    await showNotificationToast();
+    expect(
+      screen.getByText(
+        "Preview: native notifications are not sent in this build.",
+      ),
+    ).toBeInTheDocument();
+    await advance(5002);
+    expect(
+      screen.queryByText(
+        "Preview: native notifications are not sent in this build.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reads the tone from the message", () => {
+    expect(toastTone("Could not save the title.")).toBe("error");
+    expect(toastTone("Resolve the claim cap in mission control.")).toBe(
+      "warning",
+    );
+    expect(toastTone("Preview: the schedule is locked.")).toBe("info");
+    expect(toastTone("Schedule saved as a new version.")).toBe("success");
+  });
+
+  it("pauses a success toast on hover and resumes on leave", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    const toast = screen.getByText("Test notification sent.").closest(".toast");
+    expect(toast).not.toBeNull();
+    fireEvent.pointerOver(toast as Element);
+    await advance(6000);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    fireEvent.pointerOut(toast as Element);
+    await advance(4999);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    await advance(2);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("pauses a success toast while focus is inside it", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    act(() => {
+      screen.getByRole("button", { name: "Dismiss message" }).focus();
+    });
+    await advance(6000);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    act(() => {
+      screen.getByRole("heading", { level: 1, name: "Settings" }).focus();
+    });
+    await advance(4999);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    await advance(2);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps an error toast after ten seconds", async () => {
+    vi.mocked(sendTestNotification).mockRejectedValueOnce(new Error("offline"));
+    await showNotificationToast();
+    expect(
+      screen.getByText("Could not send the test notification."),
+    ).toBeInTheDocument();
+    await advance(10_000);
+    expect(
+      screen.getByText("Could not send the test notification."),
+    ).toBeInTheDocument();
+  });
+
+  it("clears a success toast on navigation", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    fireEvent.click(screen.getByRole("button", { name: /^Mission control/ }));
+    await advance(0);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps an error toast on navigation", async () => {
+    vi.mocked(sendTestNotification).mockRejectedValueOnce(new Error("offline"));
+    await showNotificationToast();
+    fireEvent.click(screen.getByRole("button", { name: /^Mission control/ }));
+    await advance(0);
+    expect(
+      screen.getByText("Could not send the test notification."),
+    ).toBeInTheDocument();
+  });
+
+  it("clears a success toast when a dialog opens", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    await advance(0);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not move focus when a toast expires", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    const settingsButton = screen.getByRole("button", { name: "Settings" });
+    act(() => {
+      settingsButton.focus();
+    });
+    await advance(5002);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(settingsButton);
   });
 });
 
@@ -1185,7 +3167,7 @@ describe("classic seed round", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Upload the starter pack…" }));
     expect(
-      await screen.findByText("demo-pack.zip · 11.8 MiB"),
+      await screen.findByText("demo-pack.zip · 11.8 MB"),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open Round 1" }));
     expect(
@@ -1252,11 +3234,11 @@ describe("classic seed round", () => {
     render(<App />);
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Close seed round and lock roster",
+        name: "Close joining",
       }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Close the seed round?",
+      name: "Close joining?",
     });
     expect(
       within(dialog).getByText(/Seed intake stops and the roster locks/),
@@ -1278,7 +3260,7 @@ describe("flexible participation", () => {
       await screen.findByText("15 assignments are empty."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/A lower handoff cap or a stranded turn/),
+      screen.getByText(/A lower claim cap or a stranded turn/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Fill the gaps with a/)).toBeInTheDocument();
   });
@@ -1289,21 +3271,44 @@ describe("async queue", () => {
     setUrl("?demo=1&state=async&view=mission");
     render(<App />);
     expect(
-      await screen.findByRole("heading", { name: "Async queue" }),
+      await screen.findByRole("heading", { name: "Queue" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/8 of 40/)).toBeInTheDocument();
+    // Exposed, offered, and waiting come from one coverage count and add up.
+    expect(
+      screen.getByText("8 exposed · 2 offered of 90 possible."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/80 pairs wait for an offer\. Not offered yet\./),
+    ).toBeInTheDocument();
+    // The event fact names both waves, so no 18:00 sits beside a 20:00.
+    expect(
+      screen.getByText("18:00 and 20:00 Europe/Stockholm, two waves"),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send offers now" }));
     expect(
       await screen.findByText("Wave dispatched. 4 offers queued."),
     ).toBeInTheDocument();
   });
+
+  it("explains a late seed's quota against the claim cap", async () => {
+    setUrl("?demo=1&state=async-late&view=mission");
+    render(<App />);
+    expect(
+      await screen.findByText(
+        /Lou gets 5 claims: the claim cap of 4 plus one late-join allowance\./,
+      ),
+    ).toBeInTheDocument();
+    const capRow = screen.getByText("Claim cap").closest(".facts__row");
+    expect(capRow).not.toBeNull();
+    expect(within(capRow as HTMLElement).getByText("4")).toBeInTheDocument();
+  });
 });
 
 
   it("sets the fill-in flow and both fill-in windows", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const flow = screen.getByLabelText("Fill-in flow");
     expect(flow).toHaveValue("host_appoints");
@@ -1317,9 +3322,10 @@ describe("async queue", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(
-      await screen.findByText(/Automatic chain · 12 h to claim, 48 h to edit/),
-    ).toBeInTheDocument();
+    const basics = await screen.findByRole("region", { name: "Basics" });
+    expect(within(basics).getByText("Automatic chain")).toBeInTheDocument();
+    expect(within(basics).getByText("12 hours")).toBeInTheDocument();
+    expect(within(basics).getByText("48 hours")).toBeInTheDocument();
   });
 
   it("appoints the top eligible person in one click", async () => {
@@ -1332,7 +3338,7 @@ describe("async queue", () => {
       await within(dialog).findByRole("button", { name: "Offer to Tove" }),
     );
     expect(
-      await screen.findByText("Fill-in assigned. The offer is queued."),
+      await screen.findByText("Someone will take the empty track. The offer is queued."),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
@@ -1366,9 +3372,19 @@ describe("async queue", () => {
     });
     expect(await within(dialog).findByText(/1. Tove/)).toBeInTheDocument();
     expect(within(dialog).getByText(/2. Jules/)).toBeInTheDocument();
+    // The dialog states the offer order once, in the list's own help.
+    expect(within(dialog).getAllByText(/one person at a time/)).toHaveLength(1);
     expect(
       within(dialog).queryByRole("button", { name: "Offer in list order" }),
     ).not.toBeInTheDocument();
+    // People in the list leave the candidates; the first Up is faded, not
+    // pressed.
+    expect(within(dialog).queryByRole("button", { name: /^Added/ })).toBeNull();
+    expect(within(dialog).getByText("Every eligible person is in the list.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Move Tove up" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Move Tove down" }),
     );
@@ -1381,6 +3397,7 @@ describe("async queue", () => {
     expect(
       within(dialog.querySelector(".ordered-picker")!).queryByText(/Jules/),
     ).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Add Jules to the list" })).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Start list (1)" }),
     ).toBeEnabled();
@@ -1404,7 +3421,7 @@ describe("async queue", () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        "Pass now. The track goes on unchanged when the next round opens.",
+        /Passing ends this round for the track\. It goes on unchanged when the next round opens\. You cannot undo it\./,
       ),
     ).toBeInTheDocument();
     expect(
@@ -1412,7 +3429,28 @@ describe("async queue", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("passes a stranded track unchanged", async () => {
+  // TODO(scenario): map "The empty fill-in dialog does not pass on Enter"
+  // after the owner approves the Gherkin.
+  it("opens the empty dialog on Cancel, not on Pass unchanged", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    const pass = await within(dialog).findByRole("button", {
+      name: "Pass unchanged",
+    });
+    // The footer is replaced once the empty review loads; requery it.
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    expect(pass).not.toHaveFocus();
+    // Nothing is passed until the host asks for it and confirms.
+    expect(
+      screen.queryByText("Track passed unchanged. The next round opens normally."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("asks before it passes a stranded track and can restore it", async () => {
     setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
@@ -1420,6 +3458,42 @@ describe("async queue", () => {
     });
     fireEvent.click(
       await within(dialog).findByRole("button", { name: "Pass unchanged" }),
+    );
+    expect(
+      await within(dialog).findByText(/Pass track .* unchanged\?/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Track passed unchanged. The next round opens normally."),
+    ).not.toBeInTheDocument();
+
+    // Restore: keep the track open and return to the reasons.
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Keep the track open" }),
+    );
+    expect(
+      within(dialog).queryByText(/Pass track .* unchanged\?/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Track passed unchanged. The next round opens normally."),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText("No one can take this track now."),
+    ).toBeInTheDocument();
+  });
+
+  it("passes a stranded track unchanged after the confirm", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Pass unchanged" }),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", {
+        name: "Pass the track unchanged",
+      }),
     );
     expect(
       await screen.findByText(
@@ -1461,7 +3535,7 @@ describe("async queue", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Assign a fill-in",
     });
-    expect(within(dialog).getByText(/Gap · no holder/)).toBeInTheDocument();
+    expect(within(dialog).getByText("No one is editing this track")).toBeInTheDocument();
     expect(
       within(dialog).queryByLabelText("Track code"),
     ).not.toBeInTheDocument();
@@ -1498,29 +3572,38 @@ describe("async queue", () => {
     ).not.toBeInTheDocument();
   });
 
+  // scenario: The host decides an expired offer on the Next step card
   it("routes an expiry decision to the four host actions", async () => {
     setUrl("?demo=1&state=expiry&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
-    expect(
-      screen.getByText("Expiry", { selector: ".queue__meta span" }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Review expiry" }));
-    const dialog = await screen.findByRole("dialog", {
-      name: "Expiry decision",
-    });
-    expect(
-      within(dialog).getByRole("button", { name: "Pause participant" }),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "24-hour cooldown" }),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "Re-offer the track" }),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "Ignore the expiry" }),
-    ).toBeInTheDocument();
+    const card = screen.getByRole("region", { name: "Kwame did not claim track SV76T6" });
+    // The choices sit on the card; no extra dialog step.
+    expect(within(card).queryByRole("button", { name: "Review expiry" })).toBeNull();
+    const choices = [
+      ["Pause Kwame", "No offers until you resume them on Participants."],
+      ["Pause Kwame 24 h", /^Offers to Kwame start again on /],
+      ["Offer again", "Kwame gets SV76T6 again now."],
+      ["Dismiss", "Close this alert. The track stays in the queue."],
+    ] as const;
+    for (const [name, consequence] of choices) {
+      const button = within(card).getByRole("button", { name });
+      // Four equal choices: one weight, no primary.
+      expect(button).toHaveClass("button--secondary");
+      expect(within(card).getByText(consequence)).toBeInTheDocument();
+    }
+    expect(card.querySelector(".button--primary")).toBeNull();
+    expect(within(card).queryByText(/not seen/)).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
+    expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
+  });
+
+  it("dismisses every expiry in one step", async () => {
+    setUrl("?demo=1&state=expiry&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    fireEvent.click(screen.getByRole("button", { name: /^Dismiss all \d+ expired offers$/ }));
+    expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
   });
 
   it("keeps the participant menu in the viewport and returns focus on escape", async () => {
@@ -1540,7 +3623,7 @@ describe("async queue", () => {
     setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints");
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   });
 
   it("keeps boundary host-list controls focusable and announces the move", async () => {
@@ -1591,16 +3674,22 @@ describe("async queue", () => {
     const gaps = await screen.findAllByLabelText(/gap with no holder/);
     fireEvent.click(gaps[0]!);
     expect(
-      await screen.findByRole("dialog", { name: /Change R\d+ assignment/ }),
+      await screen.findByRole("dialog", { name: /Change the Round \d+ holder/ }),
     ).toBeInTheDocument();
   });
 
 
 describe("lifecycleState", () => {
+  it("marks no step before the mission loads", () => {
+    expect(lifecycleState(null)).toEqual(["next", "next", "next", "next"]);
+  });
+
   it("maps setup, review, running, and reveal", async () => {
     const setup = await demoMissionControl("empty");
     expect(setup.event).toBeNull();
     expect(lifecycleState(setup)).toEqual(["current", "next", "next", "next"]);
+    // Without a bot, the bot is the next step: Setup is not current yet.
+    expect(lifecycleState(setup, false)).toEqual(["next", "next", "next", "next"]);
     const review = await demoMissionControl("flexible");
     expect(lifecycleState(review)).toEqual(["done", "done", "current", "next"]);
     const running = await demoMissionControl("default");

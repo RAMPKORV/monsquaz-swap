@@ -853,14 +853,16 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
         "Received version 2 of track S7F3A. To replace it, send a new file here before the deadline.".to_string(),
         "Got your edit of track S7F3A. You can send a newer file until <t:1764412800:f>.".to_string(),
         "Got your edit of track S7F3A.".to_string(),
-        swap_engine::delivery::receipt_content("S7F3A", Some(T0)),
-        swap_engine::delivery::receipt_content("S7F3A", None),
+        swap_engine::delivery::receipt_content("S7F3A", Some(T0), false),
+        swap_engine::delivery::receipt_content("S7F3A", None, false),
+        swap_engine::delivery::receipt_content("S7F3A", Some(T0), true),
     ];
     let skips = [
         "You skipped track S7F3A. The track returns to the pool unchanged.".to_string(),
         "You skipped track S7F3A. The track returns to its round unchanged.".to_string(),
         "You skipped track S7F3A. Someone else gets it.".to_string(),
-        swap_engine::delivery::skip_receipt("S7F3A"),
+        swap_engine::delivery::skip_receipt("S7F3A", true),
+        swap_engine::delivery::skip_receipt("S7F3A", false),
     ];
     for (texts, kind) in [
         (&claims[..], Evidence::Claimed),
@@ -880,7 +882,7 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
     for text in leaves {
         assert!(left_evidence(text), "{text}");
     }
-    let offer = swap_engine::delivery::offer_content("S7F3A", T0);
+    let offer = swap_engine::delivery::offer_content(T0);
     assert_eq!(evidence(&offer), None, "an offer alone is not seen");
     assert_eq!(evidence("Track . Your turn"), None);
     assert_eq!(evidence("Hello"), None);

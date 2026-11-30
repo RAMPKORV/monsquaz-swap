@@ -4,18 +4,17 @@ Feature: Participation, availability, and schedule visibility
   The host chooses what participants see.
   The seed is not an edit.
 
-  @pending
-  Scenario: Strict participation requires enough handoff budget
+  Scenario: Strict participation requires a high enough claim cap
     Given a classic event with 6 exchange rounds
-    And a participant with a handoff budget of 4
+    And a participant with a claim cap of 4
     When the host generates a strict schedule
     Then the planner refuses the plan
-    And the planner names the participant and the required budget
-    And the host can raise the budget, bench the person, or choose flexible participation
+    And the planner names the participant and the required claim cap
+    And the host can raise the claim cap, bench the person, or choose flexible participation
 
-  Scenario: Flexible participation honors each handoff cap
+  Scenario: Flexible participation honors each claim cap
     Given a classic event with 6 exchange rounds
-    And a participant with a handoff budget of 3
+    And a participant with a claim cap of 3
     When the host generates a flexible schedule
     Then the participant receives the first 3 exchange rounds
     And the last 3 rounds show empty cells
@@ -53,8 +52,8 @@ Feature: Participation, availability, and schedule visibility
     And the join instructions say that owners and titles stay hidden until the reveal
 
   @pending
-  Scenario: A handoff cap below the plan is not silent
-    Given a participant with a handoff cap
+  Scenario: A claim cap below the plan is not silent
+    Given a participant with a claim cap
     When the planner removes cells to honor the cap
     Then the plan is a draft with warnings
     And the host must confirm the gaps before the schedule locks

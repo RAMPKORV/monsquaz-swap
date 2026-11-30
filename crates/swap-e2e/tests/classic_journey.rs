@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use swap_core::{AssignmentStatus, EventState, Membership};
 use swap_e2e::{BASE_TIME, HeadlessApp, mod_track, pack_zip};
+use swap_engine::EventSettings;
 
 fn timeout() -> Duration {
     Duration::from_secs(20)
@@ -27,15 +28,18 @@ async fn a_seed_round_collects_seeds_and_sends_the_pack() {
 
     let mira = app.sim.participant("mira").unwrap();
     app.join(mira).expect("the join must send");
+    app.wait_for_dm(mira, "Starter pack", timeout())
+        .await
+        .expect("the pack DM must arrive before the seed ask");
     app.send_file(mira, "mira.mod", &mod_track("Mira seed", 0, 0), "my seed")
         .expect("the seed must send");
 
     app.wait_for_participant(&event, mira, timeout())
         .await
         .expect("the participant must exist");
-    app.wait_for_dm(mira, "Starter pack", timeout())
+    app.wait_for_dm(mira, "Seed received", timeout())
         .await
-        .expect("the pack DM must arrive");
+        .expect("the seed receipt must arrive");
 
     let membership = app.with_db(|db| {
         swap_db::ParticipantRepo::get(db.conn(), &event, mira)
@@ -403,7 +407,7 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
     app.open_round(&event, 0)
         .expect("the first exchange must open");
     for user in &people {
-        app.wait_for_dm(user, "is available", timeout())
+        app.wait_for_dm(user, "A track for you.", timeout())
             .await
             .expect("the offer must arrive");
     }
@@ -510,5 +514,428 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
     pairs.dedup();
     assert_eq!(pairs.len(), before, "a person worked on a track twice");
 
+    app.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_extended_deadline_still_lets_the_round_finish() {
+    let app = HeadlessApp::start().await.expect("the app must start");
+    let event = app
+        .create_event_with(
+            "The late one",
+            EventSettings {
+                rounds: Some(2),
+                ..app.setting()
+            },
+        )
+        .expect("the event must be created");
+    let pack = pack_zip(&[("01-pack.mod", &mod_track("Pack one", 0, 0))]);
+    app.upload_pack(&event, "pack.zip", &pack)
+        .expect("the pack must upload");
+    app.open_seed_round(&event, BASE_TIME + 7 * day())
+        .expect("Round 1 must open");
+
+    let users: Vec<&str> = ["mira", "jonas", "selma"]
+        .into_iter()
+        .map(|name| app.sim.participant(name).unwrap())
+        .collect();
+    for (index, user) in users.iter().enumerate() {
+        app.join(user).expect("the join must send");
+        app.send_file(
+            user,
+            &format!("seed-{index}.mod"),
+            &mod_track(&format!("Seed {index}"), index as u8, 0),
+            "my seed",
+        )
+        .expect("the seed must send");
+        app.wait_for_dm(user, "Seed received", timeout())
+            .await
+            .expect("the seed receipt must arrive");
+    }
+    app.advance(8 * day());
+    app.lock_roster(&event).expect("the roster must lock");
+    app.generate_schedule(&event)
+        .expect("the plan must generate");
+    app.start_event(&event).expect("the event must start");
+    app.open_round(&event, 0).expect("the round must open");
+
+    // Two people submit. One claims and then goes quiet past the deadline.
+    for (index, user) in users[..2].iter().enumerate() {
+        app.claim(user).expect("the claim must send");
+        app.wait_for_assignment(&event, user, AssignmentStatus::Claimed, timeout())
+            .await
+            .expect("the claim must land");
+        app.send_file(
+            user,
+            &format!("edit-{index}.mod"),
+            &mod_track(&format!("Edit {index}"), index as u8 + 2, 1),
+            "my edit",
+        )
+        .expect("the edit must send");
+        app.wait_for_assignment(&event, user, AssignmentStatus::Submitted, timeout())
+            .await
+            .expect("the edit must land");
+    }
+    let late = &users[2];
+    app.claim(late).expect("the late claim must send");
+    app.wait_for_assignment(&event, late, AssignmentStatus::Claimed, timeout())
+        .await
+        .expect("the late claim must land");
+    let (assignment_id, due) = app.with_db(|db| {
+        let assignment = swap_db::AssignmentRepo::list_for_event(db.conn(), &event)
+            .unwrap()
+            .into_iter()
+            .find(|assignment| assignment.participant_id == *late && assignment.round == 0)
+            .expect("the late turn exists");
+        (assignment.id, assignment.due_at.unwrap())
+    });
+
+    // The deadline passes. A decision opens.
+    app.advance(due - app.now());
+    app.tick().expect("the deadline tick must run");
+    app.with_db(|db| {
+        let open = swap_engine::open_decisions(db, &event).unwrap();
+        assert_eq!(open.len(), 1, "the missed deadline opens one decision");
+    });
+
+    // The host extends. The decision closes and the turn returns to claimed.
+    app.with_db(|db| {
+        swap_engine::decide_deadline(db, &assignment_id, "extend", 1, "One more hour.", app.now())
+            .expect("the host must extend")
+    });
+    app.with_db(|db| {
+        assert!(
+            swap_engine::open_decisions(db, &event).unwrap().is_empty(),
+            "the extension closes the decision"
+        );
+    });
+
+    // The new deadline passes. A closed decision must never mean a resolved
+    // turn: a fresh decision opens, and the host can resolve it.
+    let new_due = app.with_db(|db| {
+        swap_db::AssignmentRepo::get(db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .due_at
+            .unwrap()
+    });
+    assert!(new_due > due);
+    app.advance(new_due - app.now());
+    app.tick().expect("the second deadline tick must run");
+    app.with_db(|db| {
+        let open = swap_engine::open_decisions(db, &event).unwrap();
+        assert_eq!(
+            open.len(),
+            1,
+            "the extended deadline opens a fresh decision"
+        );
+        assert_eq!(open[0].kind, "overdue");
+    });
+
+    // The host marks the turn missed. The round has no unresolved turn and
+    // the one control that closes it (opening the next round) accepts.
+    app.with_db(|db| {
+        swap_engine::decide_deadline(
+            db,
+            &assignment_id,
+            "missed",
+            0,
+            "No file after the extension.",
+            app.now(),
+        )
+        .expect("the host must mark the turn missed");
+        assert!(
+            swap_engine::unresolved_turns(db, &event, 0)
+                .unwrap()
+                .is_empty(),
+            "the missed turn is resolved"
+        );
+    });
+    app.open_round(&event, 1)
+        .expect("the next round must open once every turn is resolved");
+
+    app.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
+    let app = HeadlessApp::start().await.expect("the app must start");
+    let event = app
+        .create_event("Spring swap")
+        .expect("the event must be created");
+    let pack = pack_zip(&[
+        ("01-pack.mod", &mod_track("Pack one", 0, 0)),
+        ("02-pack.mod", &mod_track("Pack two", 4, 0)),
+    ]);
+    app.upload_pack(&event, "pack.zip", &pack)
+        .expect("the pack must upload");
+    app.open_seed_round(&event, BASE_TIME + 7 * day())
+        .expect("Round 1 must open");
+
+    let mira = app.sim.participant("mira").unwrap();
+    let jonas = app.sim.participant("jonas").unwrap();
+    let selma = app.sim.participant("selma").unwrap();
+    let theo = app.sim.participant("theo").unwrap();
+    for (user, title) in [
+        (mira, "Mira seed"),
+        (jonas, "Jonas seed"),
+        (selma, "Selma seed"),
+        (theo, "Theo seed"),
+    ] {
+        app.join(user).expect("the join must send");
+        app.send_file(user, "seed.mod", &mod_track(title, 0, 0), "my seed")
+            .expect("the seed must send");
+        // The participant row exists before the seed is ingested. Wait for the
+        // app's own receipt so the roster lock sees a ready participant and a
+        // track (MSW-233 timing race).
+        app.wait_for_dm(user, "Seed received", timeout())
+            .await
+            .expect("the seed receipt must arrive before the roster locks");
+        app.wait_for_participant(&event, user, timeout())
+            .await
+            .expect("the participant must exist");
+        // The participant row exists before the seed lands. The roster lock
+        // needs every seed, so wait for the receipt.
+        app.wait_for_dm(user, "Seed received", timeout())
+            .await
+            .expect("the seed must land");
+    }
+    app.lock_roster(&event).expect("the roster must lock");
+    app.generate_schedule(&event)
+        .expect("the plan must generate");
+    app.verify_commitment(&event).expect("the plan must verify");
+    app.start_event(&event).expect("the event must start");
+    app.open_round(&event, 0)
+        .expect("the first exchange must open");
+    app.wait_for_dm(mira, "A track for you.", timeout())
+        .await
+        .expect("the offer must arrive");
+
+    app.claim(mira).expect("the claim must send");
+    let track = app
+        .wait_for_assignment(&event, mira, AssignmentStatus::Claimed, timeout())
+        .await
+        .expect("the claim must land");
+    let due_at = app
+        .with_db(|db| {
+            swap_db::AssignmentRepo::latest_for_participant(db.conn(), &event, mira)
+                .unwrap()
+                .unwrap()
+                .due_at
+        })
+        .expect("the turn has a deadline");
+
+    // The deadline passes and the overdue card opens.
+    app.advance(due_at - app.now() + 60);
+    app.tick().expect("the deadline tick must run");
+    assert!(
+        app.with_db(|db| {
+            let assignment =
+                swap_db::AssignmentRepo::latest_for_participant(db.conn(), &event, mira)
+                    .unwrap()
+                    .unwrap();
+            swap_db::HostDecisionRepo::open_for_assignment(db.conn(), &assignment.id, "overdue")
+                .unwrap()
+                .is_some()
+        }),
+        "the overdue decision is open"
+    );
+
+    // The host adds the file that mira sent in a chat message.
+    app.host_add_file(&event, mira, "mira-late.mod", &mod_track("Mira late", 5, 2))
+        .expect("the host add must land");
+    app.drain().await.expect("the outbox must drain");
+
+    app.wait_for_assignment(&event, mira, AssignmentStatus::Submitted, timeout())
+        .await
+        .expect("the turn must count as submitted");
+    let assignment = app.with_db(|db| {
+        swap_db::AssignmentRepo::latest_for_participant(db.conn(), &event, mira)
+            .unwrap()
+            .unwrap()
+    });
+    assert!(assignment.late_by_host, "the turn is marked late by host");
+    assert_eq!(assignment.due_at, Some(due_at), "the deadline stays");
+    assert!(
+        app.with_db(|db| swap_db::SeenRepo::has(db.conn(), &event, &track, mira).unwrap()),
+        "the pair stays seen"
+    );
+    assert!(
+        app.with_db(|db| {
+            swap_db::HostDecisionRepo::open_for_assignment(db.conn(), &assignment.id, "overdue")
+                .unwrap()
+                .is_none()
+        }),
+        "the overdue decision is closed"
+    );
+    let dm = app
+        .wait_for_dm(mira, "The host added a file", timeout())
+        .await
+        .expect("the participant hears about the file");
+    assert!(dm.contains(&track), "{dm}");
+    assert!(
+        dm.contains("You can still send a newer file"),
+        "the deadline sentence is there: {dm}"
+    );
+    assert!(
+        app.with_db(|db| {
+            swap_db::AuditRepo::list_for_event(db.conn(), &event)
+                .unwrap()
+                .iter()
+                .any(|entry| entry.action == "File added by host")
+        }),
+        "the audit records the host add"
+    );
+    assert!(
+        !app.sim
+            .all_bot_messages()
+            .iter()
+            .any(|text| text.contains("mira-late.mod")),
+        "no DM names the file"
+    );
+
+    app.shutdown().await;
+}
+
+// TODO(scenario): A skip and a missed turn still let the event finish (proposal pending approval)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_skip_and_a_missed_turn_still_reach_the_reveal() {
+    let app = HeadlessApp::start().await.expect("the app must start");
+    let event = app
+        .create_event_with(
+            "Pass the turn",
+            EventSettings {
+                rounds: Some(2),
+                ..app.setting()
+            },
+        )
+        .expect("the event must be created");
+    let pack = pack_zip(&[("01-pack.mod", &mod_track("Pack one", 0, 0))]);
+    app.upload_pack(&event, "pack.zip", &pack)
+        .expect("the pack must upload");
+    app.open_seed_round(&event, BASE_TIME + 7 * day())
+        .expect("Round 1 must open");
+
+    let users: Vec<&str> = ["mira", "jonas", "selma", "theo"]
+        .into_iter()
+        .map(|name| app.sim.participant(name).unwrap())
+        .collect();
+    for (index, user) in users.iter().enumerate() {
+        app.join(user).expect("the join must send");
+        app.send_file(
+            user,
+            &format!("seed-{index}.mod"),
+            &mod_track(&format!("Seed {index}"), index as u8, 0),
+            "my seed",
+        )
+        .expect("the seed must send");
+        app.wait_for_dm(user, "Seed received", timeout())
+            .await
+            .expect("the seed receipt must arrive");
+    }
+    app.advance(8 * day());
+    app.lock_roster(&event).expect("the roster must lock");
+    app.generate_schedule(&event)
+        .expect("the plan must generate");
+    app.start_event(&event).expect("the event must start");
+    app.open_round(&event, 0).expect("the round must open");
+
+    let mut skipped_track = String::new();
+    let mut missed_track = String::new();
+    let mut missed_due = 0;
+    for (index, user) in users.iter().enumerate() {
+        app.claim(user).expect("the claim must send");
+        let track = app
+            .wait_for_assignment(&event, user, AssignmentStatus::Claimed, timeout())
+            .await
+            .expect("the claim must land");
+        match index {
+            0 => {
+                app.skip(user).expect("the skip must send");
+                app.wait_for_assignment(
+                    &event,
+                    user,
+                    AssignmentStatus::SkippedAfterClaim,
+                    timeout(),
+                )
+                .await
+                .expect("the skip must land");
+                skipped_track = track;
+            }
+            1 => {
+                missed_track = track.clone();
+                missed_due = app
+                    .with_db(|db| {
+                        swap_db::AssignmentRepo::latest_for_participant(db.conn(), &event, user)
+                            .unwrap()
+                            .unwrap()
+                            .due_at
+                    })
+                    .expect("the missed turn has a deadline");
+            }
+            _ => {
+                app.send_file(
+                    user,
+                    &format!("edit-{index}.mod"),
+                    &mod_track("An edit", index as u8 + 1, 1),
+                    "my edit",
+                )
+                .expect("the edit must send");
+                app.wait_for_assignment(&event, user, AssignmentStatus::Submitted, timeout())
+                    .await
+                    .expect("the edit must land");
+            }
+        }
+    }
+
+    // The deadline passes. The turn is overdue and a host decision waits.
+    app.advance(missed_due - app.now() + 60);
+    app.tick().expect("the deadline tick must run");
+    assert!(
+        app.with_db(|db| { !swap_engine::open_decisions(db, &event).unwrap().is_empty() }),
+        "the missed deadline opens a host decision"
+    );
+
+    // No fill-in candidate can take either track. The host passes both
+    // unchanged; the pass resolves the missed turn exactly like a submission.
+    let now = app.now();
+    app.with_db(|db| {
+        swap_engine::pass_fill_in_unchanged(db, &event, &skipped_track, 2, now).unwrap();
+        swap_engine::pass_fill_in_unchanged(db, &event, &missed_track, 2, now + 1).unwrap();
+        assert!(
+            swap_engine::unresolved_turns(db, &event, 0)
+                .unwrap()
+                .is_empty(),
+            "both turns are resolved"
+        );
+        assert!(
+            swap_engine::open_decisions(db, &event).unwrap().is_empty(),
+            "the pass closes the decision"
+        );
+    });
+
+    app.open_round(&event, 1)
+        .expect("the next round opens after the pass");
+
+    // The last round runs normally.
+    for (index, user) in users.iter().enumerate() {
+        app.claim(user).expect("the claim must send");
+        app.wait_for_assignment(&event, user, AssignmentStatus::Claimed, timeout())
+            .await
+            .expect("the claim must land");
+        app.send_file(
+            user,
+            &format!("last-{index}.mod"),
+            &mod_track("Last edit", index as u8 + 3, 1),
+            "my edit",
+        )
+        .expect("the edit must send");
+        app.wait_for_assignment(&event, user, AssignmentStatus::Submitted, timeout())
+            .await
+            .expect("the edit must land");
+    }
+
+    let revealed = app.reveal(&event).expect("the reveal must publish");
+    assert_eq!(revealed.tracks.len(), 4);
     app.shutdown().await;
 }

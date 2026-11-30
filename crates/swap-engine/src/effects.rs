@@ -52,6 +52,14 @@ pub enum Effect {
         content: String,
         action: Option<PromptAction>,
     },
+    /// The reveal DM: one per participant, with their credits and where the
+    /// album is (MSW-224). The outbox key is stable per person and event, so
+    /// a second publish or a restart never sends it twice.
+    RevealDm {
+        user_id: String,
+        event_id: String,
+        content: String,
+    },
     /// The one claim reminder for an offer (MSW-086). The delivery worker
     /// drops it when the offer is no longer open.
     ClaimReminder {
@@ -77,7 +85,7 @@ impl PromptAction {
             Self::Extend {
                 assignment_id,
                 due_at,
-            } => crate::preferences::extend_buttons(event_id, assignment_id, *due_at),
+            } => crate::preferences::extend_ask_buttons(event_id, assignment_id, *due_at),
             Self::Title { track_code } => {
                 crate::preferences::title_buttons(event_id, std::slice::from_ref(track_code))
             }
@@ -111,6 +119,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             buttons: Vec::new(),
                             content: content.clone(),
@@ -128,6 +137,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             content: content.clone(),
                             buttons: prompt_buttons(event_id, action.as_ref()),
@@ -145,9 +155,25 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             content: content.clone(),
                             buttons: crate::delivery::leave_button(event_id),
+                        },
+                    )
+                    .await
+            }
+            Effect::RevealDm {
+                user_id, content, ..
+            } => {
+                discord
+                    .send_dm(
+                        &DiscordUserId::new(user_id.clone()),
+                        OutboundMessage {
+                            selects: Vec::new(),
+                            nonce: None,
+                            content: content.clone(),
+                            buttons: Vec::new(),
                         },
                     )
                     .await
@@ -156,15 +182,15 @@ pub async fn dispatch(
                 user_id,
                 event_id,
                 assignment_id,
-                track_code,
                 due_at,
                 ..
             } => {
-                let content = crate::delivery::offer_content(track_code, *due_at);
+                let content = crate::delivery::offer_content(*due_at);
                 discord
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             content,
                             buttons: crate::delivery::offer_buttons(event_id, assignment_id),
@@ -200,6 +226,7 @@ pub async fn dispatch(
                     .send_channel_message(
                         &DiscordChannelId::new(channel_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             buttons: Vec::new(),
                             content: content.clone(),
@@ -285,6 +312,6 @@ mod tests {
             .iter()
             .map(|button| button.label.clone())
             .collect();
-        assert_eq!(labels, ["Claim", "Skip", "Leave event"]);
+        assert_eq!(labels, ["Claim", "Skip", "What happens?", "Leave event"]);
     }
 }

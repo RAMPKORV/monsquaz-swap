@@ -4,16 +4,61 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 
 | Concept | Use | Do not use |
 |---|---|---|
-| The most tracks one person claims | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs |
+| The most tracks one person claims (classic and async) | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs, handoff cap, handoff budget |
 | Two tracks that edit each other | Pair | pairing |
+| A fill-in offer of any flow | an offer | chain or list offer |
+| Tracks one person worked on (People column) | Tracks | Handoffs |
+| Which computer runs the bot (Settings row) | Bot runs on | bot lock |
+| Read where the bot runs again | Check again | Check bot lock |
+| The phase where people join and seed | Join | signup phase |
+| The end of the Join phase | the roster locks | signups close |
+| A person who joined | person, participant | Signups without |
+| Hours to claim an offer | claim window | claim period, claim deadline |
+| Hours to edit after a claim | edit window | edit period, submit window, edit deadline |
+| The one instant a single offer is due | due time | due date |
+| The instant a round closes | round deadline | round due time |
+| The claim reminder failure | The claim reminder must be before the end of the claim window. | Set the claim reminder |
+| A file size | MB | MiB |
+| The private thread the bot opens when a direct message fails | Private thread if a direct message fails | Private-thread fallback |
+
+Review terms. These stay a review judgement because the banned word is also
+a domain word or a DTO value:
+
+- Field label for the rounds after the seed round: "Editing rounds", not
+  "Exchange rounds (R2..RN)". "Exchange round" stays the domain term.
+- Planner status chip: "Locked", not "Committed". `Committed` stays the DTO value.
+- Settings row for the computer that runs the bot: "Bot runs on", not "Bot lock".
+- Bot state in the top-bar pill only. The round shows in Mission control.
+- Mode choice labels are "Rounds" and "Queue". `Classic` and `Async` stay the
+  DTO values, and the mode name appears only when the consequence differs.
+  Event facts and phase lines use the same two labels.
+- The join step says "how many tracks you will edit (5–20)". "Claim cap" stays
+  the host term for the limit; the participant reads the plain number.
+- The value the host pastes is a "bot key". Discord calls it a token, so one
+  help line says "Discord calls this a token." and the step quotes Discord's
+  own "Reset Token" button. No other interface copy uses "token" (the gate
+  rule is `token-word` in `scripts/copy-lint.mjs`).
 
 Only unambiguous synonyms are gated. Words whose meaning depends on the sentence
 (for example "wave" for the handoff cycle against "release" for the daily
 dispatch) stay a review judgement, because a regex cannot tell them apart.
 
+Copy consistency rules:
+
+- One setup failure keeps one sentence. The field and the disabled button show
+  the same sentence. Do not write a second sentence for the same failure.
+- A host clock time uses the 24-hour form: "18:00". Do not write "6:00 PM".
+- A setup step number is "1", "2", or "3". Do not use "01", "02", or "03".
+- The editing-rounds field prefills the derived count and labels it
+  "from N tracks" when the event has seeded tracks. Otherwise its help says
+  "Leave empty" and the input hint does too. Do not use "Automatic" for that
+  default.
+
 Rules:
 
 - The mode name appears only when the consequence differs. Async has seed intake
   and waves; classic has a seed round and rounds.
+- Async host copy says queue, wave, and release. It never says round. Classic
+  host copy keeps round numbers (R01..RN). MSW-204.
 - Fix a banned term in the copy catalog, not at the call site.
 - An exception needs a reason and an expiry in `docs/ui/terms-allow.json`.

@@ -21,6 +21,7 @@ Capture each view in the required states. Use realistic sample data.
 | File browser | yes | yes | yes | yes | yes | yes |
 | Audit log | yes | yes | yes | yes | yes | yes |
 | Reveal presenter | yes | yes | yes | yes | yes | yes |
+| Handover sheet (print) | n/a | n/a | yes | n/a | yes | yes |
 | Export/reveal package | yes | yes | yes | yes | n/a | yes |
 | Settings | yes | n/a | yes | yes | yes | yes |
 | Backups and restore (Settings) | yes | yes | yes | yes | yes | yes |
@@ -33,6 +34,13 @@ deterministic seed and sample data. Store curated screenshots under
 
 Also capture:
 
+- the setup page with an event: unlocked, locked, and one refused field, in
+  dark and light at 1280, 1024, and 640 px (MSW-202);
+- the setup wizard scrolled to the bottom at 1280, 1024, and 640, dark and
+  light, so the sticky action bar shows its reserved space;
+- a toast over a wizard with a sticky action bar, to show that it clears the
+  primary action;
+- the reveal presenter with names hidden, showing the host tools;
 - dark and light theme for every populated view;
 - 640 px wide states for mission, participants, setup, and the planner;
 - 200% zoom for the mission control, planner, participant table, and reveal,
@@ -47,7 +55,11 @@ Also capture:
 Run `scripts/design-check.sh` before the review waves. It renders the page
 matrix at 1280×800, 1024×700, and 640×400, checks overflow and clipping with
 Refract, checks text contrast and keyboard focus with Playwright, and checks
-the CSS policy in `design/policy.json`. Existing accepted debt lives in
+the CSS policy in `design/policy.json`. The `shell` rule also checks that the
+side menu, the top bar, and the band stay in the viewport before and after the
+content scrolls. It also checks overlap: a text box must not paint over a
+button or an input. The `overlap-fixture-fail` and `overlap-fixture-pass`
+pages prove that rule on every run. Existing accepted debt lives in
 `design/baseline.json`. The rules and the change process are in
 `ai-rules/DESIGN.md`. Use `scripts/design-check.sh --only <page>` to run one
 page while you work.
@@ -74,6 +86,7 @@ Check:
 - typography and line length;
 - color, contrast, and status coding;
 - overflow, truncation, and wrapping;
+- the side menu and the top bar stay in place; only the content scrolls;
 - responsive behavior at 1024 px;
 - consistency of cards, tables, buttons, tabs, and modals;
 - no nested scrollbars or card-inside-card-inside-card.
@@ -84,6 +97,8 @@ Check:
 
 - the next action is obvious;
 - the host can recover from an error;
+- a notice that names a control shows that control inside the notice (same
+  row where it fits, under the text at 640 px), never elsewhere on the screen;
 - empty states explain what to do;
 - destructive actions confirm consequences;
 - jargon is defined;
@@ -96,6 +111,8 @@ Check:
 - every field, step, dialog, command, and confirmation has a `REMOVE`,
   `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP` justification;
 - the host can act where the schedule is visible;
+- a confirmation toast expires by itself, and a warning or an error stays until
+  the host dismisses it;
 - the flow is the shortest flow that keeps the functionality.
 
 ### UX contract checks
@@ -202,6 +219,8 @@ the review. Do not close the issue until the latest wave has no must-fix.
 - Playful styling that hides the next action.
 - A screen that only works at one width.
 - A screenshot from an older build presented as evidence.
+- A Mission control next call below the round card or the seed card. The next
+  call comes first on every phase.
 
 ## Recurring defect classes
 
@@ -218,6 +237,10 @@ request. Prose is not a fix.
 | Contrast measured without composed opacity | the contrast gate |
 | The same decision offered twice, or two primaries | the hierarchy review; no count linter, because a second primary is legitimate on some screens |
 | Evidence is stale, duplicated, or the wrong size | `scripts/evidence-check.mjs` |
+| Lost stack rule or cramped rhythm: a label touches its help, a control touches its help, or the next label sits as close as the help | `text-rhythm` and the subject-rule `unstyled-class` check in `scripts/design-check.mjs` (MSW-174) |
+| The shell scrolls with the page, so the menu or the top bar leaves the viewport | the `shell` rule in `scripts/design-check.mjs` and its must-fail fixture page |
+| A long value escapes its track and paints under a control | the overlap rule in `scripts/design-check.mjs`, with the `overlap-fixture-*` self-test pages |
+| A raw Discord id, url, or path appears on screen | the D-077 pass in the review waves; the id stays internal |
 
 ## Review rounds
 
@@ -229,3 +252,19 @@ request. Prose is not a fix.
   engine, and does the screenshot match the DOM text?
 - Mark a self-review as `Self-review`. It does not count toward the two clean
   rounds.
+
+Reject list additions (2026-11-29, from live host testing):
+
+- A raw opaque value on screen or typed into a field: a Discord user or guild
+  id, a track code, a round number, or any value the app already knows.
+- A message that repeats its own heading, or an error that does not name the
+  cause and the fix once.
+- A notice that names a control that is somewhere else on the screen.
+- A control that offers a value the system refuses later, or a numeric choice
+  with no way to type the real number.
+- Two blocks of text or a text block and a control that overlap, or a shell
+  region (sidebar, topbar) that scrolls away from the content.
+- A confirmation that never leaves, or an error that disappears before it can
+  be read.
+- A primary button that does nothing, or that creates a second object without
+  saying so (for example "Create event" while an event exists).

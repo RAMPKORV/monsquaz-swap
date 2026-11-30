@@ -6,13 +6,25 @@
 
 use swap_core::{EventState, Membership};
 use swap_db::{AuditRepo, Db, EventRepo, ParticipantRepo};
-use swap_discord::{Action, Button, ButtonStyle, CustomId, ModalRequest};
+use swap_discord::{Action, Button, ButtonStyle, CustomId, ModalRequest, SelectMenu, SelectOption};
 
 use crate::engine::EngineError;
 use crate::settings::{EventSettings, Mode};
 
 /// The largest claim cap a participant can pick.
 pub const MAX_TRACKS: u32 = 20;
+
+/// The field of the claim cap modal.
+pub const LIMIT_FIELD: &str = "tracks";
+
+/// The token of the "Other number…" choice.
+const OTHER: &str = "other";
+
+/// The token that shows the claim cap picker.
+const OPEN: &str = "open";
+
+/// The token that keeps the maximum claim cap.
+const KEEP: &str = "keep";
 
 /// Regions for the timezone step: token and label.
 const REGIONS: &[(&str, &str)] = &[
@@ -119,6 +131,15 @@ pub fn minimum_tracks(settings: &EventSettings) -> u32 {
     }
 }
 
+/// The largest claim cap that the plan can use. A person cannot edit more
+/// tracks than the event has rounds.
+pub fn maximum_tracks(settings: &EventSettings) -> u32 {
+    settings
+        .rounds
+        .map(|rounds| rounds.clamp(1, MAX_TRACKS))
+        .unwrap_or(MAX_TRACKS)
+}
+
 /// True when the participant picks a claim cap. In async mode the host
 /// sets it.
 pub fn picks_tracks(settings: &EventSettings) -> bool {
@@ -141,24 +162,140 @@ fn button(
         })
 }
 
-/// One button per claim cap. The current cap is the primary button.
-pub fn track_buttons(event_id: &str, user_id: &str, minimum: u32, current: u32) -> Vec<Button> {
-    (minimum..=MAX_TRACKS)
-        .filter_map(|count| {
-            let style = if count == current {
-                ButtonStyle::Primary
-            } else {
-                ButtonStyle::Secondary
-            };
-            button(
-                event_id,
-                Action::Tracks,
-                Some(owned(user_id, &count.to_string())),
-                &count.to_string(),
-                style,
+/// The two choices on the join DM. "Keep maximum" is the primary action, so
+/// a person who taps nothing keeps the maximum.
+pub fn limit_buttons(event_id: &str, user_id: &str) -> Vec<Button> {
+    [
+        (KEEP, "Keep maximum", ButtonStyle::Primary),
+        (OPEN, "Set a lower limit", ButtonStyle::Secondary),
+    ]
+    .into_iter()
+    .filter_map(|(token, label, style)| {
+        button(
+            event_id,
+            Action::Tracks,
+            Some(owned(user_id, token)),
+            label,
+            style,
+        )
+    })
+    .collect()
+}
+
+/// True when the range is too wide for five buttons. Discord allows 25
+/// options in a string select and five buttons in a row.
+pub fn uses_limit_select(minimum: u32, maximum: u32) -> bool {
+    maximum.saturating_sub(minimum) >= 5
+}
+
+/// The string select for the claim cap. Discord has no numeric select, so
+/// each option is a numeric label with the number as its value.
+pub fn limit_select(
+    event_id: &str,
+    user_id: &str,
+    minimum: u32,
+    maximum: u32,
+) -> Option<SelectMenu> {
+    if !uses_limit_select(minimum, maximum) {
+        return None;
+    }
+    let custom_id = CustomId::new(event_id, Action::Tracks, Some(owned(user_id, "pick"))).ok()?;
+    let maximum = maximum.clamp(minimum, MAX_TRACKS);
+    Some(SelectMenu {
+        custom_id: custom_id.to_string(),
+        placeholder: format!("Pick from {minimum} to {maximum} tracks"),
+        options: (minimum..=maximum)
+            .take(25)
+            .map(|count| SelectOption {
+                label: count.to_string(),
+                value: count.to_string(),
+            })
+            .collect(),
+    })
+}
+
+/// The Other number button that opens the claim cap modal.
+fn other_button(event_id: &str, user_id: &str) -> Option<Button> {
+    button(
+        event_id,
+        Action::Tracks,
+        Some(owned(user_id, OTHER)),
+        "Other number…",
+        ButtonStyle::Secondary,
+    )
+}
+
+/// The claim cap picker: a select for a wide range, or one button per
+/// number for a narrow range. Both carry the Other number button.
+pub fn limit_picker(
+    event_id: &str,
+    user_id: &str,
+    minimum: u32,
+    maximum: u32,
+) -> (Vec<Button>, Vec<SelectMenu>) {
+    let maximum = maximum.clamp(minimum, MAX_TRACKS);
+    let selects = limit_select(event_id, user_id, minimum, maximum)
+        .into_iter()
+        .collect();
+    let mut buttons = if uses_limit_select(minimum, maximum) {
+        Vec::new()
+    } else {
+        (minimum..=maximum)
+            .filter_map(|count| {
+                button(
+                    event_id,
+                    Action::Tracks,
+                    Some(owned(user_id, &count.to_string())),
+                    &count.to_string(),
+                    ButtonStyle::Secondary,
+                )
+            })
+            .collect()
+    };
+    buttons.extend(other_button(event_id, user_id));
+    (buttons, selects)
+}
+
+/// The one-field modal for a number that the picker does not list.
+pub fn limit_modal(custom_id: &str, minimum: u32, maximum: u32) -> ModalRequest {
+    ModalRequest {
+        custom_id: custom_id.to_string(),
+        title: "Set your claim cap".to_string(),
+        field_id: LIMIT_FIELD.to_string(),
+        label: format!("Tracks to edit ({minimum} to {maximum})"),
+        max_length: 2,
+        numeric: true,
+    }
+}
+
+/// The one validation path for the claim cap: buttons, the select, and the
+/// modal all call it. The answer is the count to store, or the copy to show.
+/// A number below the minimum breaks full coverage, so the refusal names the
+/// minimum and the reason.
+pub fn parse_limit(raw: &str, minimum: u32, maximum: u32) -> Result<u32, String> {
+    let maximum = maximum.clamp(minimum, MAX_TRACKS);
+    let count = raw
+        .trim()
+        .parse::<u32>()
+        .map_err(|_| format!("Pick a whole number from {minimum} to {maximum}."))?;
+    if count < minimum {
+        return Err(if minimum > 1 {
+            format!(
+                "This event needs {minimum} rounds from everyone; the lowest limit is {minimum}."
             )
-        })
-        .collect()
+        } else {
+            format!("Pick a whole number from {minimum} to {maximum}.")
+        });
+    }
+    if count > maximum {
+        return Err(format!("Pick a whole number from {minimum} to {maximum}."));
+    }
+    Ok(count)
+}
+
+/// The sentence that says how many tracks the person will edit.
+pub fn limit_confirmation(count: u32) -> String {
+    format!("You will edit at most {count} tracks.")
 }
 
 /// The region step: one button per region, and Skip.
@@ -224,7 +361,7 @@ pub fn zone_for_token(token: &str) -> Option<ZoneChoice> {
 }
 
 /// The buttons under `/swap status`. The claim cap can change only before
-/// the signups close.
+/// the signups close. Both buttons edit the status DM in place.
 pub fn status_buttons(
     event_id: &str,
     user_id: &str,
@@ -237,8 +374,8 @@ pub fn status_buttons(
             button(
                 event_id,
                 Action::Tracks,
-                Some(owned(user_id, "")),
-                "Change tracks",
+                Some(owned(user_id, OPEN)),
+                "Change limit",
                 ButtonStyle::Secondary,
             )
         })
@@ -285,6 +422,118 @@ pub fn parse_extend_token(token: &str) -> Option<(i64, &str, i64)> {
     Some((hours, assignment_id, due_at))
 }
 
+/// The Extend button on a reminder or a track card. It asks before it sends
+/// a request, so one tap cannot spend the turn's extension.
+pub fn extend_ask_buttons(event_id: &str, assignment_id: &str, due_at: i64) -> Vec<Button> {
+    button(
+        event_id,
+        Action::ExtendAsk,
+        Some(format!("{assignment_id}-{due_at}")),
+        "Extend",
+        ButtonStyle::Secondary,
+    )
+    .into_iter()
+    .collect()
+}
+
+/// The parts of an ask token: the turn and the deadline it was for.
+pub fn parse_extend_ask_token(token: &str) -> Option<(&str, i64)> {
+    let (assignment_id, due_at) = token.rsplit_once('-')?;
+    Some((assignment_id, due_at.parse().ok()?))
+}
+
+/// The persistent card of the turn that a person holds. It names the track by
+/// its title, not its code, and keeps every control in one place.
+pub fn track_card_buttons(
+    event_id: &str,
+    assignment_id: &str,
+    track_code: &str,
+    due_at: i64,
+    paused: bool,
+    can_extend: bool,
+) -> Vec<Button> {
+    let pause_label = if paused { "Resume" } else { "Pause" };
+    let pause_action = if paused {
+        Action::Resume
+    } else {
+        Action::Pause
+    };
+    [
+        can_extend
+            .then(|| {
+                button(
+                    event_id,
+                    Action::ExtendAsk,
+                    Some(format!("{assignment_id}-{due_at}")),
+                    "Extend",
+                    ButtonStyle::Primary,
+                )
+            })
+            .flatten(),
+        button(
+            event_id,
+            pause_action,
+            None,
+            pause_label,
+            ButtonStyle::Secondary,
+        ),
+        button(
+            event_id,
+            Action::Leave,
+            None,
+            "Leave",
+            ButtonStyle::Secondary,
+        ),
+        button(
+            event_id,
+            Action::Title,
+            Some(track_code.to_string()),
+            "Title",
+            ButtonStyle::Secondary,
+        ),
+        button(
+            event_id,
+            Action::StepIn,
+            None,
+            "Step in",
+            ButtonStyle::Secondary,
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// The card after the file is in. It keeps the title and the explanation.
+pub fn track_card_closed_buttons(event_id: &str, track_code: &str) -> Vec<Button> {
+    [
+        button(
+            event_id,
+            Action::Title,
+            Some(track_code.to_string()),
+            "Title",
+            ButtonStyle::Primary,
+        ),
+        button(
+            event_id,
+            Action::StepIn,
+            None,
+            "Step in",
+            ButtonStyle::Secondary,
+        ),
+        button(
+            event_id,
+            Action::Leave,
+            None,
+            "Leave",
+            ButtonStyle::Secondary,
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 /// One "Name the track" button per waiting track.
 pub fn title_buttons(event_id: &str, track_codes: &[String]) -> Vec<Button> {
     track_codes
@@ -317,6 +566,7 @@ pub fn title_modal(custom_id: &str, track_code: &str) -> ModalRequest {
         field_id: TITLE_FIELD.to_string(),
         label: "Track title".to_string(),
         max_length: 80,
+        numeric: false,
     }
 }
 
@@ -336,6 +586,18 @@ fn member(
     Ok(participant)
 }
 
+/// Host sets a claim cap after the roster lock, when a strict plan is refused.
+/// The participant path stays closed after the signups close.
+pub fn set_claim_cap_by_host(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    count: u32,
+    now: i64,
+) -> Result<u32, EngineError> {
+    apply_claim_cap(db, event_id, user_id, count, now, "Host", true)
+}
+
 /// Set the claim cap. It is allowed only before the signups close. The
 /// same count again changes nothing.
 pub fn set_participant_tracks(
@@ -345,19 +607,38 @@ pub fn set_participant_tracks(
     count: u32,
     now: i64,
 ) -> Result<u32, EngineError> {
+    apply_claim_cap(db, event_id, user_id, count, now, "Participant", false)
+}
+
+fn apply_claim_cap(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    count: u32,
+    now: i64,
+    actor: &str,
+    by_host: bool,
+) -> Result<u32, EngineError> {
     let event = EventRepo::get(db.conn(), event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
-    if !matches!(event.state, EventState::Draft | EventState::Signup) {
+    let allowed = matches!(event.state, EventState::Draft | EventState::Signup)
+        || (by_host && event.state == EventState::ScheduleReview);
+    if !allowed {
         return Err(EngineError::WrongEventState {
             action: "claim cap",
             state: event.state,
-            expected: "draft or signup",
+            expected: if by_host {
+                "draft, signup, or schedule review"
+            } else {
+                "draft or signup"
+            },
         });
     }
     let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
     let count = count.clamp(minimum_tracks(&settings), MAX_TRACKS);
     let mut participant = member(db, event_id, user_id)?;
     if participant.max_handoffs != count {
+        let before = participant.max_handoffs;
         participant.max_handoffs = count;
         participant.updated_at = now;
         ParticipantRepo::upsert(db.conn(), &participant)?;
@@ -365,10 +646,14 @@ pub fn set_participant_tracks(
             db.conn(),
             event_id,
             now,
-            "Participant",
+            actor,
             "Claim cap set",
             None,
-            &serde_json::json!({ "claimCap": count }).to_string(),
+            &serde_json::json!({
+                "claimCap": count,
+                "changes": [{ "label": "Claim cap", "before": before, "after": count }],
+            })
+            .to_string(),
         )?;
     }
     Ok(count)

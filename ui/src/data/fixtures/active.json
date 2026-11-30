@@ -7,22 +7,44 @@
     "audit": [
       {
         "action": "Deadline passed",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "27 Nov, 20:00",
         "atSeconds": 1795806000,
+        "changes": [],
         "code": "A-0020",
+        "details": [
+          {
+            "label": "Assignment",
+            "value": "af44e766fe9c5d86d"
+          }
+        ],
         "id": "audit-20",
-        "reason": "",
-        "subject": ""
+        "reason": "The deadline arrived with no submission. The host must decide.",
+        "subject": "SP6SB8 · Hana (R3)"
       },
       {
         "action": "Fill-in offered",
         "actor": "Host",
         "at": "27 Nov, 13:00",
         "atSeconds": 1795780800,
+        "changes": [],
         "code": "A-0019",
+        "details": [
+          {
+            "label": "Due At",
+            "value": "28 Nov, 13:00"
+          },
+          {
+            "label": "Participant Id",
+            "value": "284019376607414596"
+          },
+          {
+            "label": "Round",
+            "value": "3"
+          }
+        ],
         "id": "audit-19",
-        "reason": "",
+        "reason": "The host offered a fill-in turn.",
         "subject": "SCZ7MH"
       },
       {
@@ -30,9 +52,24 @@
         "actor": "Host",
         "at": "25 Nov, 20:00",
         "atSeconds": 1795633200,
+        "changes": [],
         "code": "A-0018",
+        "details": [
+          {
+            "label": "Actor",
+            "value": "host"
+          },
+          {
+            "label": "Fallback",
+            "value": "No"
+          },
+          {
+            "label": "Track",
+            "value": "SXPNS2"
+          }
+        ],
         "id": "audit-18",
-        "reason": "",
+        "reason": "The host named the track.",
         "subject": "SXPNS2"
       },
       {
@@ -40,9 +77,24 @@
         "actor": "Host",
         "at": "25 Nov, 20:00",
         "atSeconds": 1795633200,
+        "changes": [],
         "code": "A-0017",
+        "details": [
+          {
+            "label": "Actor",
+            "value": "host"
+          },
+          {
+            "label": "Fallback",
+            "value": "No"
+          },
+          {
+            "label": "Track",
+            "value": "SV76T6"
+          }
+        ],
         "id": "audit-17",
-        "reason": "",
+        "reason": "The host named the track.",
         "subject": "SV76T6"
       },
       {
@@ -50,9 +102,24 @@
         "actor": "Host",
         "at": "25 Nov, 20:00",
         "atSeconds": 1795633200,
+        "changes": [],
         "code": "A-0016",
+        "details": [
+          {
+            "label": "Actor",
+            "value": "host"
+          },
+          {
+            "label": "Fallback",
+            "value": "No"
+          },
+          {
+            "label": "Track",
+            "value": "SUDJCA"
+          }
+        ],
         "id": "audit-16",
-        "reason": "",
+        "reason": "The host named the track.",
         "subject": "SUDJCA"
       },
       {
@@ -60,9 +127,24 @@
         "actor": "Host",
         "at": "25 Nov, 20:00",
         "atSeconds": 1795633200,
+        "changes": [],
         "code": "A-0015",
+        "details": [
+          {
+            "label": "Actor",
+            "value": "host"
+          },
+          {
+            "label": "Fallback",
+            "value": "No"
+          },
+          {
+            "label": "Track",
+            "value": "SP6SB8"
+          }
+        ],
         "id": "audit-15",
-        "reason": "",
+        "reason": "The host named the track.",
         "subject": "SP6SB8"
       },
       {
@@ -70,9 +152,24 @@
         "actor": "Host",
         "at": "25 Nov, 20:00",
         "atSeconds": 1795633200,
+        "changes": [],
         "code": "A-0014",
+        "details": [
+          {
+            "label": "Actor",
+            "value": "host"
+          },
+          {
+            "label": "Fallback",
+            "value": "No"
+          },
+          {
+            "label": "Track",
+            "value": "SG9DBL"
+          }
+        ],
         "id": "audit-14",
-        "reason": "",
+        "reason": "The host named the track.",
         "subject": "SG9DBL"
       },
       {
@@ -80,9 +177,24 @@
         "actor": "Host",
         "at": "25 Nov, 20:00",
         "atSeconds": 1795633200,
+        "changes": [],
         "code": "A-0013",
+        "details": [
+          {
+            "label": "Actor",
+            "value": "host"
+          },
+          {
+            "label": "Fallback",
+            "value": "No"
+          },
+          {
+            "label": "Track",
+            "value": "SCZ7MH"
+          }
+        ],
         "id": "audit-13",
-        "reason": "",
+        "reason": "The host named the track.",
         "subject": "SCZ7MH"
       },
       {
@@ -90,9 +202,24 @@
         "actor": "Host",
         "at": "25 Nov, 20:00",
         "atSeconds": 1795633200,
+        "changes": [],
         "code": "A-0012",
+        "details": [
+          {
+            "label": "Actor",
+            "value": "host"
+          },
+          {
+            "label": "Fallback",
+            "value": "No"
+          },
+          {
+            "label": "Track",
+            "value": "S3HP9J"
+          }
+        ],
         "id": "audit-12",
-        "reason": "",
+        "reason": "The host named the track.",
         "subject": "S3HP9J"
       },
       {
@@ -100,39 +227,95 @@
         "actor": "Host",
         "at": "25 Nov, 20:00",
         "atSeconds": 1795633200,
+        "changes": [],
         "code": "A-0011",
+        "details": [
+          {
+            "label": "Actor",
+            "value": "host"
+          },
+          {
+            "label": "Fallback",
+            "value": "No"
+          },
+          {
+            "label": "Track",
+            "value": "S37GD2"
+          }
+        ],
         "id": "audit-11",
-        "reason": "",
+        "reason": "The host named the track.",
         "subject": "S37GD2"
       },
       {
         "action": "Extension requested",
-        "actor": "worker",
+        "actor": "Priya",
         "at": "27 Nov, 16:00",
         "atSeconds": 1795791600,
+        "changes": [],
         "code": "A-0010",
+        "details": [
+          {
+            "label": "Assignment",
+            "value": "afef1f57c100240b0"
+          },
+          {
+            "label": "Extra hours",
+            "value": "6"
+          }
+        ],
         "id": "audit-10",
-        "reason": "",
-        "subject": ""
+        "reason": "A participant asked for more time.",
+        "subject": "SUENNZ · Priya (R3)"
       },
       {
         "action": "Extension approved",
-        "actor": "worker",
+        "actor": "Bot",
         "at": "27 Nov, 08:00",
         "atSeconds": 1795762800,
+        "changes": [],
         "code": "A-0009",
+        "details": [
+          {
+            "label": "Assignment",
+            "value": "afef1f57c100240b0"
+          },
+          {
+            "label": "Extra hours",
+            "value": "6"
+          }
+        ],
         "id": "audit-9",
-        "reason": "",
-        "subject": ""
+        "reason": "The bot approved the extension request.",
+        "subject": "SUENNZ · Priya (R3)"
       },
       {
         "action": "Round opened",
         "actor": "Host",
         "at": "25 Nov, 18:00",
         "atSeconds": 1795626000,
+        "changes": [],
         "code": "A-0008",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "27 Nov, 18:00"
+          },
+          {
+            "label": "Final",
+            "value": "No"
+          },
+          {
+            "label": "Offers",
+            "value": "12"
+          },
+          {
+            "label": "Round",
+            "value": "3"
+          }
+        ],
         "id": "audit-8",
-        "reason": "",
+        "reason": "The host opened the round.",
         "subject": "R3"
       },
       {
@@ -140,9 +323,28 @@
         "actor": "Host",
         "at": "23 Nov, 18:00",
         "atSeconds": 1795453200,
+        "changes": [],
         "code": "A-0007",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "25 Nov, 18:00"
+          },
+          {
+            "label": "Final",
+            "value": "No"
+          },
+          {
+            "label": "Offers",
+            "value": "12"
+          },
+          {
+            "label": "Round",
+            "value": "2"
+          }
+        ],
         "id": "audit-7",
-        "reason": "",
+        "reason": "The host opened the round.",
         "subject": "R2"
       },
       {
@@ -150,9 +352,16 @@
         "actor": "Host",
         "at": "23 Nov, 21:00",
         "atSeconds": 1795464000,
+        "changes": [],
         "code": "A-0006",
+        "details": [
+          {
+            "label": "Posted in the channel",
+            "value": "Yes"
+          }
+        ],
         "id": "audit-6",
-        "reason": "",
+        "reason": "The host locked the schedule and started the event.",
         "subject": "Plan v1"
       },
       {
@@ -160,9 +369,16 @@
         "actor": "Host",
         "at": "23 Nov, 19:10",
         "atSeconds": 1795457400,
+        "changes": [],
         "code": "A-0005",
+        "details": [
+          {
+            "label": "Rounds",
+            "value": "11"
+          }
+        ],
         "id": "audit-5",
-        "reason": "",
+        "reason": "The planner generated a draft schedule.",
         "subject": "Plan v1"
       },
       {
@@ -170,39 +386,199 @@
         "actor": "Host",
         "at": "23 Nov, 19:00",
         "atSeconds": 1795456800,
+        "changes": [],
         "code": "A-0004",
+        "details": [
+          {
+            "label": "Active",
+            "value": "12"
+          },
+          {
+            "label": "Fill Ins",
+            "value": "2"
+          }
+        ],
         "id": "audit-4",
-        "reason": "",
-        "subject": ""
+        "reason": "The host closed the seed round and locked the roster.",
+        "subject": "Seed round"
       },
       {
         "action": "Seed round opened",
         "actor": "Host",
         "at": "16 Nov, 20:01",
         "atSeconds": 1794855660,
+        "changes": [],
         "code": "A-0003",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "23 Nov, 19:00"
+          },
+          {
+            "label": "Pack Id",
+            "value": "p25bda316b7315dd7"
+          },
+          {
+            "label": "Round",
+            "value": "1"
+          }
+        ],
         "id": "audit-3",
-        "reason": "",
-        "subject": ""
+        "reason": "The host opened the seed round.",
+        "subject": "R01"
       },
       {
         "action": "Pack uploaded",
         "actor": "Host",
         "at": "16 Nov, 20:00",
         "atSeconds": 1794855600,
+        "changes": [],
         "code": "A-0002",
+        "details": [
+          {
+            "label": "File",
+            "value": "night-shift-pack.zip"
+          },
+          {
+            "label": "File hash",
+            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
+          },
+          {
+            "label": "File size",
+            "value": "150"
+          }
+        ],
         "id": "audit-2",
-        "reason": "",
-        "subject": "p2ca5cdf90a43e080"
+        "reason": "The host uploaded the starter pack.",
+        "subject": "Starter pack"
       },
       {
         "action": "Event created",
         "actor": "Host",
         "at": "16 Nov, 19:00",
         "atSeconds": 1794852000,
+        "changes": [],
         "code": "A-0001",
+        "details": [
+          {
+            "label": "Allowed extensions",
+            "value": "it, xm, mod, s3m, mptm"
+          },
+          {
+            "label": "Async late seeds",
+            "value": "No"
+          },
+          {
+            "label": "Async release time",
+            "value": "18:00"
+          },
+          {
+            "label": "Async wave offset secs",
+            "value": "7200"
+          },
+          {
+            "label": "Claim window secs",
+            "value": "86400"
+          },
+          {
+            "label": "Expiry protection",
+            "value": "strike_cooldown"
+          },
+          {
+            "label": "Fill in claim window secs",
+            "value": "21600"
+          },
+          {
+            "label": "Fill in flow",
+            "value": "host_appoints"
+          },
+          {
+            "label": "Fill in window secs",
+            "value": "86400"
+          },
+          {
+            "label": "Final round window secs",
+            "value": "172800"
+          },
+          {
+            "label": "Group count",
+            "value": "2"
+          },
+          {
+            "label": "Group mode",
+            "value": "Manual"
+          },
+          {
+            "label": "Group size",
+            "value": "7"
+          },
+          {
+            "label": "Handoff policy",
+            "value": "Strict"
+          },
+          {
+            "label": "Host timezone",
+            "value": "Europe/Stockholm"
+          },
+          {
+            "label": "Max file bytes",
+            "value": "20971520"
+          },
+          {
+            "label": "Mode",
+            "value": "classic"
+          },
+          {
+            "label": "Pack required",
+            "value": "Yes"
+          },
+          {
+            "label": "Pack type",
+            "value": "Module template + samples"
+          },
+          {
+            "label": "Quiet hours end",
+            "value": "8"
+          },
+          {
+            "label": "Quiet hours start",
+            "value": "22"
+          },
+          {
+            "label": "Reoffer after expiry",
+            "value": "never"
+          },
+          {
+            "label": "Rotation",
+            "value": "Participants"
+          },
+          {
+            "label": "Round window secs",
+            "value": "172800"
+          },
+          {
+            "label": "Schedule visibility",
+            "value": "Hidden"
+          },
+          {
+            "label": "Seed min",
+            "value": "2"
+          },
+          {
+            "label": "Seed window secs",
+            "value": "604800"
+          },
+          {
+            "label": "Skip visibility",
+            "value": "anonymous_aggregate"
+          },
+          {
+            "label": "Swap cadence",
+            "value": "K rounds"
+          }
+        ],
         "id": "audit-1",
-        "reason": "",
+        "reason": "The host created the event.",
         "subject": "Night Shift Vol. 2"
       }
     ],
@@ -213,7 +589,7 @@
           "actor": "worker",
           "at": "27 Nov, 20:00",
           "id": "activity-20",
-          "subject": ""
+          "subject": "Deadline"
         },
         {
           "action": "Fill-in offered",
@@ -227,31 +603,37 @@
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-18",
-          "subject": ""
+          "subject": "SXPNS2"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-17",
-          "subject": ""
+          "subject": "SV76T6"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-16",
-          "subject": ""
+          "subject": "SUDJCA"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-15",
-          "subject": ""
+          "subject": "SP6SB8"
         }
       ],
       "asyncOverview": null,
+      "audio": {
+        "available": true,
+        "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
+        "origin": "bundled",
+        "version": "openmpt123 v0.8.9"
+      },
       "bot": {
         "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
         "label": "Monsquaz Bot",
@@ -269,11 +651,16 @@
           "due": "Awaiting host",
           "dueAt": 1795820400,
           "extensionsUsed": 1,
+          "holderId": "284019376567818941",
           "holderName": "Priya",
           "holderState": "claimed",
+          "holderStrikes": 0,
           "id": "host-afef1f57c100240b0:extension:1795791600",
           "kind": "Extension",
           "newDeadline": "28 Nov, 06:00",
+          "outageFrom": null,
+          "outageTo": null,
+          "passOnly": false,
           "requestedHours": 6,
           "roundNo": 3,
           "title": "Priya asked for 6 more hours",
@@ -285,18 +672,23 @@
           "canReoffer": false,
           "deadline": "27 Nov, 18:00",
           "decisionId": "af44e766fe9c5d86d:overdue:1795806000",
-          "detail": "The track stays with its holder. Extend, mark missed, or keep waiting.",
+          "detail": "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to someone who will take it.",
           "due": "Awaiting host",
           "dueAt": 1795798800,
           "extensionsUsed": 0,
+          "holderId": "284019376599495465",
           "holderName": "Hana",
           "holderState": "overdue",
+          "holderStrikes": 0,
           "id": "host-af44e766fe9c5d86d:overdue:1795806000",
           "kind": "Deadline",
           "newDeadline": "28 Nov, 02:00",
+          "outageFrom": null,
+          "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 3,
-          "title": "Track SP6SB8 passed its deadline",
+          "title": "Hana missed the deadline for track SP6SB8",
           "trackCode": "SP6SB8"
         }
       ],
@@ -314,7 +706,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -334,11 +726,11 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Classic, 12 rounds"
+          "value": "Rounds"
         },
         {
           "label": "People",
-          "value": "14 active, including 2 fill-ins"
+          "value": "14 active, including 2 without a seed"
         },
         {
           "label": "Tracks",
@@ -349,7 +741,7 @@
           "value": "7 days (Round 1)"
         },
         {
-          "label": "Exchange round",
+          "label": "Round length",
           "value": "48 hours"
         },
         {
@@ -357,8 +749,12 @@
           "value": "Europe/Stockholm"
         },
         {
+          "label": "Audio previews",
+          "value": "Bundled copy"
+        },
+        {
           "label": "Next round waits on",
-          "value": "Track SCZ7MH with Remy, due 28 Nov, 13:00"
+          "value": "SCZ7MH (Remy, due 28 Nov, 13:00); SP6SB8 (Hana, late); SUENNZ (Priya, due 28 Nov, 00:00)"
         }
       ],
       "firstRun": false,
@@ -368,13 +764,13 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "maxFileMib": 20
       },
       "lateSeeds": [],
       "nextAction": null,
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [
@@ -816,7 +1212,8 @@
           "label": "Reveal",
           "state": "next"
         }
-      ]
+      ],
+      "writer": null
     },
     "people": {
       "event": {
@@ -833,7 +1230,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -858,8 +1255,10 @@
           "displayName": "Noor",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
+          "holding": null,
           "id": "284019376512385024",
           "joinedAt": 1794859200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -874,8 +1273,10 @@
           "displayName": "Mateus",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
+          "holding": null,
           "id": "284019376520304155",
           "joinedAt": 1794877200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -890,8 +1291,10 @@
           "displayName": "Aiko",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
+          "holding": null,
           "id": "284019376528223286",
           "joinedAt": 1794895200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -906,8 +1309,10 @@
           "displayName": "Lena K",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
+          "holding": null,
           "id": "284019376536142417",
           "joinedAt": 1794913200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -922,8 +1327,10 @@
           "displayName": "Kwame",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
+          "holding": null,
           "id": "284019376544061548",
           "joinedAt": 1794931200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -938,8 +1345,10 @@
           "displayName": "Sofía",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
+          "holding": null,
           "id": "284019376551980679",
           "joinedAt": 1794949200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -954,8 +1363,10 @@
           "displayName": "Ilya",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376559899810",
           "joinedAt": 1794967200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -970,8 +1381,16 @@
           "displayName": "Priya",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
+          "holding": {
+            "dueAt": 1795820400,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "claimed",
+            "trackCode": "SUENNZ"
+          },
           "id": "284019376567818941",
           "joinedAt": 1794985200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -986,8 +1405,10 @@
           "displayName": "Jonas",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
+          "holding": null,
           "id": "284019376575738072",
           "joinedAt": 1795003200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1002,8 +1423,10 @@
           "displayName": "Zeynep",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376583657203",
           "joinedAt": 1795021200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1018,8 +1441,10 @@
           "displayName": "Tomáš",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376591576334",
           "joinedAt": 1795039200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1034,8 +1459,16 @@
           "displayName": "Hana",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
+          "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "overdue",
+            "trackCode": "SP6SB8"
+          },
           "id": "284019376599495465",
           "joinedAt": 1795057200,
+          "late": true,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1050,8 +1483,16 @@
           "displayName": "Remy",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
+          "holding": {
+            "dueAt": 1795867200,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "offered",
+            "trackCode": "SCZ7MH"
+          },
           "id": "284019376607414596",
           "joinedAt": 1795111200,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Fill-in",
@@ -1066,8 +1507,10 @@
           "displayName": "Ada",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
+          "holding": null,
           "id": "284019376615333727",
           "joinedAt": 1795111800,
+          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Fill-in",
@@ -1094,7 +1537,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -2456,22 +2899,22 @@
           "title": "Groups are unequal"
         },
         {
-          "detail": "Phase 2 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "detail": "Phase 2 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
           "id": "group-fallback-1",
           "severity": "warn",
-          "title": "The planner used the global pool in a phase"
+          "title": "Phase 2 used the global pool"
         },
         {
-          "detail": "Phase 3 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "detail": "Phase 3 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
           "id": "group-fallback-2",
           "severity": "warn",
-          "title": "The planner used the global pool in a phase"
+          "title": "Phase 3 used the global pool"
         },
         {
-          "detail": "Phase 4 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "detail": "Phase 4 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
           "id": "group-fallback-3",
           "severity": "warn",
-          "title": "The planner used the global pool in a phase"
+          "title": "Phase 4 used the global pool"
         }
       ]
     },
@@ -3222,6 +3665,23 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
+      "publishBlockers": [
+        {
+          "message": "Round 3, Vector Rain (SP6SB8): no final file from Hana.",
+          "roundNo": 3,
+          "trackCode": "SP6SB8"
+        },
+        {
+          "message": "Round 3, track SUENNZ: no final file from Priya.",
+          "roundNo": 3,
+          "trackCode": "SUENNZ"
+        },
+        {
+          "message": "Rounds 4 to 12 have not opened yet. Open Round 4 to continue.",
+          "roundNo": 4,
+          "trackCode": null
+        }
+      ],
       "published": false
     },
     "settings": {
@@ -3229,6 +3689,9 @@
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
       "botIdentity": "Monsquaz Bot",
+      "botMembersIntent": true,
+      "botOwnerId": "1184276030001",
+      "botOwnerName": "Robin",
       "dmFallback": true,
       "guildId": "1184276038192",
       "guildName": "The Night Shift",
@@ -3253,8 +3716,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
@@ -3284,6 +3746,10 @@
         "scheduleVisibility": "Hidden",
         "swapCadence": "K rounds"
       },
+      "editable": [
+        "round_length",
+        "quiet_hours"
+      ],
       "event": {
         "exchangeCap": null,
         "exchangeRounds": 11,
@@ -3298,7 +3764,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -3316,6 +3782,10 @@
         "tracks": 12
       },
       "firstRun": false,
+      "locked": true,
+      "lockedWhen": "after the roster lock",
+      "minExchangeRounds": 11,
+      "notice": null,
       "warnings": []
     }
   }

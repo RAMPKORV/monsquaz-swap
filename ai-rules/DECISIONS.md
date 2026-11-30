@@ -689,9 +689,12 @@ or B-side.
 skew allowance. Senders get a receipt that states the send time. Offers and
 deadlines that passed while the bot was offline do not expire. The host sees
 one welcome-back card with the downtime and a recommended extension by the
-downtime; one click extends, and affected holders get one DM.
+downtime; one click extends, and affected holders get one DM. The card names
+the outage window for the join command and offers one message action: the bot
+posts the re-join note in the announcement channel.
 **Consequences:** an outage never costs a participant anything. No silent
-change to the event clock.
+change to the event clock. The bot cannot name the people it never answered,
+so the note names the window.
 
 ## D-055 — Event pause
 

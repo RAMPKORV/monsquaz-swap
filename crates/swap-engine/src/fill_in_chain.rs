@@ -6,15 +6,17 @@
 //! ordered list that the host sets. Every step re-checks eligibility (D-050).
 //! A chain only offers a slot; it never opens or closes a round.
 
+use swap_core::{AssignmentStatus, TrackState};
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, EventRepo, FillInChainRecord,
-    FillInChainRepo, HostDecisionRecord, HostDecisionRepo, ParticipantRepo,
+    FillInChainRepo, HostDecisionRecord, HostDecisionRepo, ParticipantRepo, PlanRepo, SeenRepo,
 };
 
 use crate::delivery::enqueue_effect;
 use crate::effects::Effect;
 use crate::engine::{
-    EngineError, begin, commit, load_event, parse_settings, quiet_hours, require_open_event,
+    EngineError, begin, commit, load_event, move_track, parse_settings, quiet_hours,
+    require_open_event,
 };
 use crate::fill_in::{
     FillInTier, Slot, ensure_stranded, is_fill_in_turn, offer_fill_in, open_round_deadline,
@@ -62,6 +64,28 @@ pub(crate) fn on_slot_stranded(
     if let Some(mut chain) = FillInChainRepo::active_for_assignment(conn, &stranded.id)? {
         chain.current_assignment_id = None;
         advance(conn, &settings, &mut chain, now)?;
+        return Ok(());
+    }
+    // MSW-213: one fill-in per round and track. A slot that already has an
+    // active turn, a submission, or an active chain keeps it; marking an
+    // older turn missed never creates a second fill-in for the same cell.
+    if FillInChainRepo::active_for_slot(conn, event_id, &stranded.track_code, stranded.round)?
+        .is_some()
+        || AssignmentRepo::list_for_event(conn, event_id)?
+            .iter()
+            .any(|assignment| {
+                assignment.id != stranded.id
+                    && assignment.round == stranded.round
+                    && assignment.track_code == stranded.track_code
+                    && matches!(
+                        assignment.status,
+                        AssignmentStatus::Offered
+                            | AssignmentStatus::Claimed
+                            | AssignmentStatus::Overdue
+                            | AssignmentStatus::Submitted
+                    )
+            })
+    {
         return Ok(());
     }
     match settings.fill_in_flow {
@@ -445,12 +469,31 @@ fn open_decision(
             reason: None,
         },
     )?;
+    // The audit log keeps the card findable after the mission hides it from
+    // the next call.
+    let track_code = AssignmentRepo::get(conn, assignment_id)?.map(|assignment| {
+        let round = assignment.round + 2;
+        (assignment.track_code, round)
+    });
+    AuditRepo::insert(
+        conn,
+        event_id,
+        now,
+        "Bot",
+        "Fill-in card opened",
+        track_code.as_ref().map(|(code, _)| code.as_str()),
+        &serde_json::json!({
+            "assignmentId": assignment_id,
+            "round": track_code.as_ref().map(|(_, round)| *round),
+        })
+        .to_string(),
+    )?;
     enqueue_effect(
         conn,
         event_id,
         &Effect::HostAlert {
             key: decision_id,
-            content: "A stranded track needs a fill-in decision.".to_string(),
+            content: "A track with no holder needs your decision.".to_string(),
         },
         now,
     )?;
@@ -458,8 +501,10 @@ fn open_decision(
 }
 
 /// The host accepts that the track has no fill-in in this round. Any active
-/// chain stops and the open fill-in decisions for the track close. The track
-/// keeps no holder; the next round opens normally.
+/// chain stops, the open fill-in and overdue decisions for the track close,
+/// and the turn counts as resolved. A missed deadline resolves exactly as a
+/// submission would, so the next round can open when every turn is resolved
+/// (MSW-243). The track keeps no holder.
 pub fn pass_fill_in_unchanged(
     db: &Db,
     event_id: &str,
@@ -474,7 +519,13 @@ pub fn pass_fill_in_unchanged(
     }
     let transaction = begin(db)?;
     open_round_deadline(&transaction, event_id, round_no)?;
-    crate::fill_in::ensure_stranded(&transaction, event_id, track_code, round_no - 2)?;
+    let index = round_no - 2;
+    if !passable(&transaction, event_id, track_code, index)? {
+        return Err(EngineError::FillInNotEligible(
+            "the turn has no pass to make".to_string(),
+        ));
+    }
+    resolve_overdue_holder(&transaction, event_id, track_code, index, now)?;
     if let Some(mut chain) =
         FillInChainRepo::active_for_slot(&transaction, event_id, track_code, round_no - 2)?
     {
@@ -500,6 +551,100 @@ pub fn pass_fill_in_unchanged(
         &serde_json::json!({ "round": round_no }).to_string(),
     )?;
     commit(transaction)?;
+    Ok(())
+}
+
+/// True when the host can pass this cell unchanged now: a stranded holder, a
+/// missed deadline, or a gap. A submitted turn and a live holder have nothing
+/// to pass.
+pub(crate) fn passable(
+    conn: &Connection,
+    event_id: &str,
+    track_code: &str,
+    index: u32,
+) -> Result<bool, EngineError> {
+    let rows: Vec<AssignmentRecord> = AssignmentRepo::list_for_event(conn, event_id)?
+        .into_iter()
+        .filter(|assignment| assignment.round == index && assignment.track_code == track_code)
+        .collect();
+    if rows
+        .iter()
+        .any(|assignment| assignment.status == AssignmentStatus::Submitted)
+    {
+        return Ok(false);
+    }
+    let holder = PlanRepo::latest(conn, event_id)?
+        .map(|plan| PlanRepo::list_assignments(conn, event_id, plan.version))
+        .transpose()?
+        .and_then(|rows| {
+            rows.into_iter()
+                .find(|row| row.round == index && row.track_code == track_code)
+                .map(|row| row.participant_id)
+        });
+    let Some(holder) = holder else {
+        return Ok(true);
+    };
+    let latest = rows
+        .iter()
+        .filter(|assignment| assignment.participant_id == holder)
+        .max_by_key(|assignment| (assignment.offered_at, assignment.created_at));
+    Ok(match latest.map(|assignment| assignment.status) {
+        None => true,
+        Some(
+            AssignmentStatus::SkippedBeforeClaim
+            | AssignmentStatus::SkippedAfterClaim
+            | AssignmentStatus::Expired
+            | AssignmentStatus::Revoked
+            | AssignmentStatus::Superseded
+            | AssignmentStatus::Overdue,
+        ) => true,
+        Some(_) => false,
+    })
+}
+
+/// A missed deadline is unresolved until the host decides. Passing the track
+/// is that decision, so the turn becomes resolved like a submission: the pair
+/// counts as seen, the assignment leaves the active set, and the track returns
+/// to the pool.
+fn resolve_overdue_holder(
+    conn: &Connection,
+    event_id: &str,
+    track_code: &str,
+    index: u32,
+    now: i64,
+) -> Result<(), EngineError> {
+    let rows = AssignmentRepo::list_for_event(conn, event_id)?;
+    let Some(overdue) = rows.iter().find(|assignment| {
+        assignment.round == index
+            && assignment.track_code == track_code
+            && assignment.status == AssignmentStatus::Overdue
+    }) else {
+        return Ok(());
+    };
+    if !SeenRepo::has(conn, event_id, track_code, &overdue.participant_id)? {
+        SeenRepo::record(
+            conn,
+            event_id,
+            track_code,
+            &overdue.participant_id,
+            &overdue.id,
+            "deadline_missed",
+            now,
+        )?;
+    }
+    AssignmentRepo::update_status(conn, &overdue.id, AssignmentStatus::SkippedAfterClaim, now)?;
+    move_track(conn, event_id, track_code, TrackState::Pool)?;
+    for kind in ["overdue", "extension"] {
+        if let Some(decision) = HostDecisionRepo::open_for_assignment(conn, &overdue.id, kind)? {
+            HostDecisionRepo::close(
+                conn,
+                &decision.id,
+                "addressed",
+                now,
+                "the host passed the track unchanged",
+            )?;
+        }
+    }
     Ok(())
 }
 

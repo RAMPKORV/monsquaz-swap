@@ -78,6 +78,55 @@ export function meetsTargetSize(width, height, minimum = 24) {
   return width + 0.5 >= minimum && height + 0.5 >= minimum;
 }
 
+/**
+ * Check the shell zones from a measured snapshot. The menu belongs to the
+ * shell, not to the page: the first sidebar item, the last utility item, the
+ * top bar, and the band stay inside the viewport, before and after the main
+ * content scrolls. The sidebar never scrolls as a whole; only the event-step
+ * zone and the main content may scroll.
+ * Returns one message per violation.
+ */
+export function shellViolations(snapshot) {
+  const { viewport, atTop, atBottom, pageScroll } = snapshot;
+  const messages = [];
+  const inside = (rect) =>
+    rect !== null &&
+    rect.top >= -0.5 &&
+    rect.left >= -0.5 &&
+    rect.right <= viewport.width + 0.5 &&
+    rect.bottom <= viewport.height + 0.5;
+  const label = (rect) =>
+    rect === null
+      ? "missing"
+      : `${Math.round(rect.left)},${Math.round(rect.top)}..${Math.round(rect.right)},${Math.round(rect.bottom)}`;
+
+  for (const [phase, state] of [
+    ["at the top", atTop],
+    ["after the content scrolled", atBottom],
+  ]) {
+    for (const [name, rect] of [
+      ["the first sidebar item", state.first],
+      ["the last utility item", state.last],
+      ["the top bar", state.topbar],
+      ["the round band", state.band],
+    ]) {
+      if (!inside(rect)) {
+        messages.push(`${name} is outside the viewport ${phase}: ${label(rect)}`);
+      }
+    }
+    if (state.sidebarScrollTop > 0.5) {
+      messages.push(
+        `the sidebar scrolled as a whole ${phase}: ${Math.round(state.sidebarScrollTop)}px`,
+      );
+    }
+  }
+
+  if (pageScroll > 0.5) {
+    messages.push(`the page scrolled ${Math.round(pageScroll)}px, so only the content may scroll`);
+  }
+  return messages;
+}
+
 /** Composite a possibly translucent colour over an opaque colour. */
 export function compositeColor(top, bottom) {
   const alpha = top.a + bottom.a * (1 - top.a);
@@ -138,3 +187,489 @@ export function contrastWithOpacity(
   return contrastRatio(renderedForeground, renderedBackground);
 }
 
+// ------------------------------------------------------------ fixed-overlay
+
+/**
+ * Collect fixed and sticky overlays and the text and controls that scroll
+ * beneath them. Runs in the browser through page.evaluate, so it must not use
+ * outer variables. Each scroll container moves to its end first, so the
+ * verdicts measure the furthest point a person can reach, then the position
+ * is restored. Returns plain records; overlayVerdicts() decides which pairs
+ * are hits.
+ */
+export function collectOverlayPairsInPage(rule) {
+  const scrollers = [...document.querySelectorAll(rule.scroller)];
+  const restored = scrollers.map((element) => element.scrollTop);
+  for (const element of scrollers) {
+    element.scrollTop = element.scrollHeight;
+  }
+  const describe = (element) =>
+    element.tagName.toLowerCase() +
+    [...element.classList]
+      .filter((name) => !/--/.test(name))
+      .slice(0, 2)
+      .map((name) => `.${name}`)
+      .join("");
+  const visible = (element) => {
+    if (element.closest(rule.ignore)) return false;
+    if (
+      element.checkVisibility &&
+      !element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+    ) {
+      return false;
+    }
+    const style = getComputedStyle(element);
+    return (
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      Number(style.opacity) !== 0
+    );
+  };
+  const inScroller = (element) => {
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      if (scrollers.includes(node)) return true;
+    }
+    return false;
+  };
+  const rectOf = (box) => ({
+    top: box.top,
+    bottom: box.bottom,
+    left: box.left,
+    right: box.right,
+  });
+  const boxOf = (source) => rectOf(source.getBoundingClientRect());
+  const overlayElements = [];
+  const overlays = [];
+  for (const element of document.querySelectorAll("*")) {
+    const position = getComputedStyle(element).position;
+    if (position !== "fixed" && position !== "sticky") continue;
+    if (!visible(element)) continue;
+    const rect = boxOf(element);
+    if (rect.right - rect.left < 1 || rect.bottom - rect.top < 1) continue;
+    overlayElements.push(element);
+    overlays.push({ describe: describe(element), position, rect });
+  }
+  // The index of the overlay an atom belongs to, or -1. A footer's own
+  // buttons are not covered by the footer; another overlay over them is.
+  const overlayOf = (element) =>
+    overlayElements.findIndex((overlay) => overlay.contains(element));
+  const atoms = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || !node.textContent.trim()) continue;
+    if (parent.closest("script, style, noscript, option, textarea, .visually-hidden")) continue;
+    if (parent.closest("details:not([open])")) continue;
+    if (!inScroller(parent) || !visible(parent)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()]
+      .filter((box) => box.width > 1 && box.height > 1)
+      .map(rectOf);
+    if (rects.length > 0) {
+      atoms.push({
+        describe: describe(parent),
+        text: node.textContent.trim().slice(0, 40),
+        control: false,
+        overlay: overlayOf(parent),
+        rects,
+      });
+    }
+  }
+  const controls =
+    "button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=switch]";
+  for (const element of document.querySelectorAll(controls)) {
+    if (element.closest("details:not([open])")) continue;
+    if (!inScroller(element) || !visible(element)) continue;
+    const rect = boxOf(element);
+    if (rect.right - rect.left < 1 || rect.bottom - rect.top < 1) continue;
+    atoms.push({
+      describe: describe(element),
+      text: (element.textContent || element.getAttribute("aria-label") || "")
+        .trim()
+        .slice(0, 40),
+      control: true,
+      overlay: overlayOf(element),
+      rects: [rect],
+    });
+  }
+  for (let index = 0; index < scrollers.length; index += 1) {
+    scrollers[index].scrollTop = restored[index];
+  }
+  const scrollportBottom = scrollers.reduce(
+    (lowest, element) => Math.max(lowest, element.getBoundingClientRect().bottom),
+    0,
+  );
+  return { overlays, atoms, scrollportBottom };
+}
+
+/**
+ * The pairs where a bottom-anchored fixed or sticky overlay covers text or a
+ * control at the end of the scroll. At the end of the scroll the content
+ * cannot move up again, so a bottom bar hides it for good. A header that pins
+ * to the top edge is not a hit: the rows beneath it scroll into reach. A pair
+ * is a hit when both boxes overlap by more than minOverlapPx. Returns
+ * [{ overlay, atom }].
+ */
+export function overlayVerdicts(pairs, rule) {
+  const minimum = rule.minOverlapPx ?? 2;
+  const bottom = pairs.scrollportBottom;
+  const hits = [];
+  for (const [index, overlay] of pairs.overlays.entries()) {
+    // A top-anchored header or a popup away from the bottom can be scrolled
+    // clear, so it is not a hit.
+    const height = overlay.rect.bottom - overlay.rect.top;
+    if (bottom !== undefined && overlay.rect.bottom < bottom - height) continue;
+    for (const atom of pairs.atoms) {
+      if (atom.overlay === index) continue;
+      for (const rect of atom.rects) {
+        const width =
+          Math.min(overlay.rect.right, rect.right) -
+          Math.max(overlay.rect.left, rect.left);
+        const overlap =
+          Math.min(overlay.rect.bottom, rect.bottom) -
+          Math.max(overlay.rect.top, rect.top);
+        if (width > minimum && overlap > minimum) {
+          hits.push({ overlay, atom });
+          break;
+        }
+      }
+    }
+  }
+  return hits;
+}
+
+// ------------------------------------------------------------ unstyled-class
+
+/** Split a selector on top-level commas or combinators, outside parentheses. */
+function splitTopLevel(text, separators) {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const character of text) {
+    if (character === "(" || character === "[") depth += 1;
+    if (character === ")" || character === "]") depth -= 1;
+    if (depth === 0 && separators.includes(character)) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += character;
+  }
+  parts.push(current);
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+/**
+ * The classes that one complex selector styles on its own: the selector is a
+ * single compound (no combinator), such as `.x`, `.x:hover`, `button.x`, or
+ * `.y.x`. A contextual rule (`.p .x`, `.p > .x`) styles .x only in one place,
+ * so it does not prove a base rule exists.
+ */
+function subjectOf(selector) {
+  const compounds = splitTopLevel(selector, [" ", ">", "+", "~"]);
+  if (compounds.length !== 1) return new Set();
+  let subject = compounds[0];
+  // A class inside :not() or :has() does not style the subject.
+  subject = subject.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, "");
+  const classes = new Set();
+  for (const match of subject.matchAll(/:(?:is|where)\(((?:[^()]|\([^()]*\))*)\)/g)) {
+    for (const inner of splitTopLevel(match[1], [","])) {
+      for (const name of subjectOf(inner)) classes.add(name);
+    }
+  }
+  subject = subject.replace(/:(?:is|where)\((?:[^()]|\([^()]*\))*\)/g, "");
+  for (const match of subject.matchAll(/\.([a-zA-Z][\w-]*)/g)) classes.add(match[1]);
+  return classes;
+}
+
+/**
+ * Classes that have a base rule: a selector whose only compound names the
+ * class. A class that appears only as an ancestor (`.error-code code`) or only
+ * in context (`.seed-round-row .field`) is not styled: that is how a merge
+ * lost the base `.field` and `.error-code` rules unseen.
+ */
+export function subjectClasses(css) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const styled = new Set();
+  for (const match of clean.matchAll(/([^{};]+)\{/g)) {
+    const prelude = match[1].trim();
+    if (!prelude || prelude.startsWith("@") || /^(from|to|\d+%)/.test(prelude)) continue;
+    for (const selector of splitTopLevel(prelude, [","])) {
+      for (const name of subjectOf(selector)) styled.add(name);
+    }
+  }
+  return styled;
+}
+
+/** Static class names in TSX className attributes. Template holes are skipped. */
+export function tsxClassNames(source) {
+  const names = [];
+  for (const match of source.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
+    const value = (match[1] ?? match[2] ?? "").replace(/\$\{[^}]*\}/g, " ");
+    for (const name of value.split(/\s+/)) {
+      if (/^[a-z][\w-]*$/.test(name) && !name.endsWith("--")) {
+        names.push({ name, line: source.slice(0, match.index).split("\n").length });
+      }
+    }
+  }
+  return names;
+}
+
+// --------------------------------------------------------------- text-rhythm
+
+/**
+ * Collect vertically adjacent text and control pairs in the page. This runs in
+ * the browser through page.evaluate, so it must not use outer variables.
+ * Returns plain records; rhythmVerdicts() decides which ones fail.
+ */
+export function collectRhythmPairsInPage(rule) {
+  const CONTROL =
+    "button, a.button, input:not([type=hidden]), select, textarea, [role=switch], summary";
+  const ignore = rule.ignore.join(", ");
+  const dense = rule.dense.join(", ");
+  const visible = (element) => {
+    if (element.closest("[aria-hidden='true'], .visually-hidden")) return false;
+    // A closed details skips its content. Chrome keeps the boxes, so check the
+    // container rather than the computed display.
+    if (element.closest("details:not([open])")) return false;
+    const style = getComputedStyle(element);
+    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) {
+      return false;
+    }
+    const rect = element.getBoundingClientRect();
+    return rect.width > 1 && rect.height > 1;
+  };
+  const isInline = (element) => getComputedStyle(element).display === "inline";
+  const hasOwnText = (element) =>
+    [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
+  // An inline atom compares by its line box, so an inline label and a block
+  // paragraph measure the same way.
+  const box = (element) => {
+    const rect = element.getBoundingClientRect();
+    if (!isInline(element)) {
+      return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+    }
+    const block = element.parentElement;
+    const lineHeight = Number.parseFloat(getComputedStyle(block).lineHeight) || rect.height;
+    const half = Math.max(
+      0,
+      (lineHeight - Number.parseFloat(getComputedStyle(element).fontSize) * 1.2) / 2,
+    );
+    return { top: rect.top - half, bottom: rect.bottom + half, left: rect.left, right: rect.right };
+  };
+  const describe = (element) =>
+    element.tagName.toLowerCase() +
+    [...element.classList]
+      .filter((name) => !/--/.test(name))
+      .slice(0, 2)
+      .map((name) => `.${name}`)
+      .join("");
+  const atoms = new Map();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || !node.textContent.trim()) continue;
+    if (parent.closest("script, style, noscript, option") || parent.closest(ignore)) continue;
+    let owner = parent.closest(CONTROL) ?? parent;
+    while (
+      isInline(owner) &&
+      owner.parentElement &&
+      !owner.matches(CONTROL) &&
+      [...owner.parentElement.childNodes].some(
+        (child) => child !== owner && child.nodeType === 3 && child.textContent.trim(),
+      )
+    ) {
+      owner = owner.parentElement;
+    }
+    if (visible(owner)) atoms.set(owner, box(owner));
+  }
+  // Form fields are atoms; a button without visible text is chrome.
+  for (const control of document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea")) {
+    if (!control.closest(ignore) && visible(control)) atoms.set(control, box(control));
+  }
+  for (const element of [...atoms.keys()]) {
+    if (
+      !element.matches(CONTROL) &&
+      [...atoms.keys()].some((other) => other !== element && element.contains(other))
+    ) {
+      atoms.delete(element);
+    }
+  }
+  // A label, legend, heading, term, or summary starts a group: it needs room
+  // above it. Everything else continues the group above.
+  const startsGroup = (element) =>
+    element.matches(rule.groupStarts.join(", ")) ||
+    (element.matches("strong, b") && getComputedStyle(element).display === "block");
+  const layer = (element) => {
+    const region = element.closest("header, main, aside, nav, footer, [role=dialog], [role=alertdialog]");
+    for (let node = element; node; node = node.parentElement) {
+      if (node === region) return node;
+      const position = getComputedStyle(node).position;
+      if (position === "fixed" || position === "sticky" || node.matches("[role=dialog], [role=alertdialog]")) {
+        return node;
+      }
+    }
+    return document.body;
+  };
+  const clipped = (element, rect) => {
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      if (getComputedStyle(node).overflowY !== "visible") {
+        const clip = node.getBoundingClientRect();
+        if (rect.top < clip.top - 1 || rect.bottom > clip.bottom + 1) return true;
+      }
+    }
+    return false;
+  };
+  for (const [element, rect] of [...atoms]) {
+    if (rect.top < 0 || clipped(element, rect)) atoms.delete(element);
+  }
+  const list = [...atoms].map(([element, rect], index) => ({
+    element,
+    rect,
+    index,
+    layer: layer(element),
+    control: element.matches(CONTROL),
+    title: startsGroup(element),
+  }));
+  const records = [];
+  for (const a of list) {
+    let best = null;
+    for (const b of list) {
+      if (a === b || a.layer !== b.layer) continue;
+      const overlap = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+      const narrow = Math.min(a.rect.right - a.rect.left, b.rect.right - b.rect.left);
+      if (overlap < Math.min(16, narrow * 0.25)) continue;
+      const gap = b.rect.top - a.rect.bottom;
+      if (gap < -1) continue;
+      if (!best || gap < best.gap) best = { b, gap };
+    }
+    if (!best || best.gap > rule.maxReachPx) continue;
+    const { b, gap } = best;
+    if (a.control && b.control) continue;
+    let common = a.element.parentElement;
+    while (common && !common.contains(b.element)) common = common.parentElement;
+    if (!common) continue;
+    const atomsInCommon = list.filter((item) => common.contains(item.element)).length;
+    let divider = null;
+    const edges = (start, side) => {
+      for (let node = start; node && node !== common; node = node.parentElement) {
+        if (node.matches(CONTROL)) continue;
+        const style = getComputedStyle(node);
+        const rect = node.getBoundingClientRect();
+        const width = Number.parseFloat(side === "top" ? style.borderTopWidth : style.borderBottomWidth);
+        const kind = side === "top" ? style.borderTopStyle : style.borderBottomStyle;
+        const edge = side === "top" ? rect.top : rect.bottom;
+        // A rule line has no side borders. A box edge (a card, a bordered
+        // box) is not a row divider: its padding is the inside space.
+        const boxed =
+          Number.parseFloat(style.borderLeftWidth) > 0 || Number.parseFloat(style.borderRightWidth) > 0;
+        if (!boxed && width > 0 && kind !== "none" && edge >= a.rect.bottom - 1 && edge <= b.rect.top + 1) {
+          divider = edge;
+        }
+      }
+    };
+    edges(b.element.parentElement, "top");
+    edges(a.element.parentElement, "bottom");
+    records.push({
+      a: a.index,
+      b: b.index,
+      aDescribe: describe(a.element),
+      bDescribe: describe(b.element),
+      common: describe(common),
+      gap: Math.round(gap * 10) / 10,
+      atomsInCommon,
+      dividerUp: divider === null ? null : Math.round((divider - a.rect.bottom) * 10) / 10,
+      dividerDown: divider === null ? null : Math.round((b.rect.top - divider - 1) * 10) / 10,
+      aControl: a.control,
+      bControl: b.control,
+      aTitle: a.title,
+      bTitle: b.title,
+      dense: Boolean(common.closest(dense)),
+      prose:
+        a.element.parentElement === b.element.parentElement &&
+        a.element.tagName === b.element.tagName &&
+        a.element.tagName === "P",
+      aText: (a.element.textContent || a.element.getAttribute("aria-label") || "").trim().slice(0, 30),
+      bText: (b.element.textContent || b.element.getAttribute("aria-label") || "").trim().slice(0, 30),
+    });
+  }
+  return records;
+}
+
+/**
+ * Decide which adjacent pairs break the text rhythm.
+ * - pair: B continues A's group (help under a label, a control under its
+ *   label, a subtitle under a heading): gap >= pairMinPx.
+ * - group: B starts a new group (a label, legend, heading, term, or summary)
+ *   and A does not: gap >= groupMinPx (denseMinPx in a dense list), or
+ *   >= dividerSideMinPx on each side of a divider; and at least
+ *   proximityRatio times the pair gap under B, so a label sits closer to its
+ *   own control or help than to the group above.
+ * - prose: <p> after <p> in one parent: gap >= proseMinPx.
+ * Returns [{ kind, reason, record }].
+ */
+export function rhythmVerdicts(records, rule) {
+  const kindOf = (record) => {
+    if (record.bTitle && !record.aTitle) return "group";
+    if (record.prose) return "prose";
+    return "pair";
+  };
+  const next = new Map(records.map((record) => [record.a, record]));
+  const failures = [];
+  for (const record of records) {
+    const kind = kindOf(record);
+    if (kind === "pair") {
+      if (record.gap < rule.pairMinPx) {
+        failures.push({ kind, reason: `pair gap ${record.gap} < ${rule.pairMinPx}`, record });
+      }
+      continue;
+    }
+    if (kind === "prose") {
+      if (record.gap < rule.proseMinPx) {
+        failures.push({ kind, reason: `prose gap ${record.gap} < ${rule.proseMinPx}`, record });
+      }
+      continue;
+    }
+    if (record.dividerUp !== null) {
+      const minimum = record.dense ? rule.denseMinPx : rule.dividerSideMinPx;
+      // A control's own padding is its side of the divider.
+      const sides = [
+        record.aControl ? null : record.dividerUp,
+        record.bControl ? null : record.dividerDown,
+      ].filter((value) => value !== null);
+      if (sides.length > 0 && Math.min(...sides) < minimum) {
+        failures.push({
+          kind: "divider",
+          reason: `divider sides ${record.dividerUp}/${record.dividerDown} < ${minimum}`,
+          record,
+        });
+      }
+      continue;
+    }
+    const minimum = record.dense ? rule.denseMinPx : rule.groupMinPx;
+    if (record.gap < minimum) {
+      failures.push({ kind, reason: `group gap ${record.gap} < ${minimum}`, record });
+      continue;
+    }
+    // Proximity applies to a tight stack under B: B to its own help or
+    // control, closer than a group gap and without a divider.
+    const following = next.get(record.b);
+    if (
+      !record.dense &&
+      following &&
+      kindOf(following) === "pair" &&
+      !following.bTitle &&
+      following.dividerUp === null &&
+      following.gap < rule.groupMinPx &&
+      record.gap < rule.proximityRatio * following.gap
+    ) {
+      failures.push({
+        kind: "proximity",
+        reason: `group gap ${record.gap} < ${rule.proximityRatio} x pair gap ${following.gap}`,
+        record,
+      });
+    }
+  }
+  return failures;
+}

@@ -4,6 +4,8 @@
 // most N - 1 exchange rounds, because nobody edits their own track and
 // nobody edits the same track twice. A host cap above N - 1 is not a plan.
 
+import { countOf, plural } from "../../i18n";
+
 export type LengthSummary = {
   /** "6 seeds so far → 6 rounds" */
   headline: string;
@@ -16,10 +18,6 @@ export type LengthSummary = {
   exchangeRounds: number;
   totalRounds: number;
 };
-
-function plural(count: number, one: string, other: string): string {
-  return `${count} ${count === 1 ? one : other}`;
-}
 
 function roundLabel(round: number): string {
   return `R${String(round).padStart(2, "0")}`;
@@ -50,11 +48,11 @@ export function lengthSummary(
   const possible = Math.max(0, seeds - 1);
   const exchange = cap === null ? possible : Math.min(cap, possible);
   const total = seeds > 0 ? exchange + 1 : 0;
-  const others = plural(possible, "other track", "other tracks");
+  const others = countOf(possible, "other track");
   const headline =
     seeds === 0
       ? "No seeds yet"
-      : `${plural(seeds, "seed", "seeds")} so far → ${plural(total, "round", "rounds")}`;
+      : `${countOf(seeds, "seed")} so far → ${countOf(total, "round")}`;
   let detail: string;
   if (seeds < 2) {
     detail = "Exchanges start when two seeds are in.";
@@ -67,7 +65,7 @@ export function lengthSummary(
   }
   const warning =
     cap !== null && cap > possible
-      ? `You planned ${plural(cap, "exchange round", "exchange rounds")}. ${plural(seeds, "seed allows", "seeds allow")} at most ${possible}. Lower the cap or wait for more seeds.`
+      ? `You planned ${countOf(cap, "exchange round")}. ${countOf(seeds, "seed")} ${plural(seeds, "allows", "allow")} at most ${possible}. Lower the cap or wait for more seeds.`
       : null;
   return {
     headline,

@@ -2,12 +2,15 @@
 //!
 //! A participant reads every time in their own zone, so a message carries a
 //! Discord timestamp (`<t:SECONDS:f>`), never a raw epoch and never a time
-//! labelled UTC. A message never shows an unrendered `{placeholder}`.
+//! labelled UTC. A message never shows an unrendered `{placeholder}`, prints
+//! one deadline twice, or repeats a sentence.
+
+use std::collections::HashSet;
 
 /// The defects in one participant-facing message. Empty means the text passes.
 pub fn copy_defects(text: &str) -> Vec<&'static str> {
     let mut defects = Vec::new();
-    let plain = strip_timestamps(text);
+    let plain = strip_mentions(&strip_timestamps(text));
     let tokens: Vec<&str> = plain
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|token| !token.is_empty())
@@ -28,8 +31,60 @@ pub fn copy_defects(text: &str) -> Vec<&'static str> {
     if has_placeholder(&plain) {
         defects.push("an unrendered {placeholder}");
     }
+    if repeats_a_deadline(text) {
+        defects.push("the same deadline twice");
+    }
+    if repeats_a_sentence(text) {
+        defects.push("a repeated sentence");
+    }
     defects.dedup();
     defects
+}
+
+/// True when one Discord timestamp value appears more than once. The same
+/// deadline may not be printed in two forms in one message.
+fn repeats_a_deadline(text: &str) -> bool {
+    let mut seen = HashSet::new();
+    for epoch in timestamps(text) {
+        if !seen.insert(epoch) {
+            return true;
+        }
+    }
+    false
+}
+
+fn timestamps(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("<t:") {
+        let tail = &rest[start + 3..];
+        let Some(end) = tail.find('>') else {
+            break;
+        };
+        let inner = &tail[..end];
+        out.push(inner.split(':').next().unwrap_or(inner));
+        rest = &tail[end + 1..];
+    }
+    out
+}
+
+/// True when two sentences in one message are the same text.
+fn repeats_a_sentence(text: &str) -> bool {
+    let mut seen = HashSet::new();
+    for raw in text.split(['.', '!', '?', '\n']) {
+        let sentence = raw
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        if sentence.len() < 8 {
+            continue;
+        }
+        if !seen.insert(sentence) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Words of the domain model that a participant never needs to learn. The host
@@ -50,7 +105,18 @@ const INTERNAL_WORDS: &[&str] = &[
 /// [`copy_defects`] and no internal word.
 pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
     let mut defects = copy_defects(text);
-    let plain = strip_timestamps(text);
+    // The offer used to name the invariant in the owner's words: "counts as
+    // seen". An old queued message may still say it; the word stays internal
+    // everywhere else.
+    let plain = strip_timestamps(text).replace("counts as seen", "counts as used");
+    if plain.contains("/swap ") {
+        defects.push("a slash command");
+    }
+    // The reveal DM deliberately names each track and its code. Every other
+    // participant DM names a track by its title, or by "track" and the code.
+    if !is_reveal_dm(text) && has_bare_track_code(&plain) {
+        defects.push("a bare track code");
+    }
     let internal = plain
         .split(|c: char| !c.is_ascii_alphanumeric())
         // A track code is upper case letters and digits, such as `CAPS7`.
@@ -69,6 +135,68 @@ pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
         defects.push("an internal word");
     }
     defects
+}
+
+/// The reveal DM starts with this sentence. It names titles and track codes,
+/// so the code check allows it (D-045: the reveal publishes them).
+fn is_reveal_dm(text: &str) -> bool {
+    text.contains("the reveal is here.")
+}
+
+/// True when a track code stands alone. A code after "track" or "round" is
+/// context for a reader; a bare code is syntax to memorise.
+fn has_bare_track_code(text: &str) -> bool {
+    let tokens: Vec<&str> = text
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .collect();
+    tokens.iter().enumerate().any(|(index, token)| {
+        if !looks_like_track_code(token) {
+            return false;
+        }
+        !matches!(
+            index
+                .checked_sub(1)
+                .and_then(|previous| tokens.get(previous))
+                .map(|previous| previous.to_ascii_lowercase())
+                .as_deref(),
+            Some("track" | "round" | "code")
+        )
+    })
+}
+
+/// A code is 5 or 6 upper-case characters and digits. The app makes codes
+/// that start with `S`; a legacy or test code carries a digit.
+fn looks_like_track_code(token: &str) -> bool {
+    let upper = token
+        .chars()
+        .all(|character| character.is_ascii_uppercase() || character.is_ascii_digit());
+    if !upper || !(5..=6).contains(&token.len()) {
+        return false;
+    }
+    (token.len() == 6 && token.starts_with('S'))
+        || (token.chars().any(|c| c.is_ascii_digit())
+            && token.chars().any(|c| c.is_ascii_uppercase()))
+}
+
+/// A channel, user, or role mention carries a long numeric id. It is not a
+/// time, so the epoch scan ignores it.
+fn strip_mentions(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start + 1..];
+        match tail.find('>') {
+            Some(end) => rest = &tail[end + 1..],
+            None => {
+                out.push('<');
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn strip_timestamps(text: &str) -> String {
@@ -127,6 +255,32 @@ mod tests {
     }
 
     #[test]
+    fn a_slash_command_fails_participant_copy() {
+        assert_eq!(
+            participant_copy_defects("Run /swap status in the server."),
+            vec!["a slash command"]
+        );
+    }
+
+    #[test]
+    fn a_bare_track_code_fails_and_a_named_track_passes() {
+        assert_eq!(
+            participant_copy_defects("Due at S7F3A. Send it."),
+            vec!["a bare track code"]
+        );
+        assert!(
+            participant_copy_defects("You skipped track S7F3A. Someone else gets it.").is_empty()
+        );
+        // The reveal DM names titles and codes on purpose.
+        assert!(
+            participant_copy_defects(
+                "Test Swap is live — the reveal is here.\n\n• **Midnight Draft** (S7F3A) — you edited this track."
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
     fn plain_participant_copy_passes() {
         assert!(
             participant_copy_defects(
@@ -139,8 +293,61 @@ mod tests {
     }
 
     #[test]
+    fn a_channel_mention_is_not_a_raw_epoch() {
+        assert!(
+            copy_defects("Every track, every title, and all credits are in <#900000000000000012>.")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_starter_pack_copy_passes() {
+        let text = "Starter pack pack.zip.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as .it.\n3. Send that one file here before <t:1764412800:f>.";
+        assert_eq!(participant_copy_defects(text), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_offer_says_what_doing_nothing_costs() {
+        // The offer is one line. The private explanation holds the outcome
+        // of doing nothing, after the cost of a skip.
+        let offer = "A track for you. Due <t:1764412800:f>.";
+        assert_eq!(copy_defects(offer), Vec::<&str>::new());
+        let explanation = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing.";
+        assert_eq!(participant_copy_defects(explanation), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_reveal_dm_with_titles_and_the_seed_owner_passes() {
+        let text = "Sunday Swap is live — the reveal is here.\n\nYou edited:\n• **Midnight Draft** — started by Mira.\n• Track S7F3A — started by Jonas.\n\nEvery track and all credits are in <#900000000000000012>. A track without a title keeps its code.";
+        assert_eq!(participant_copy_defects(text), Vec::<&str>::new());
+    }
+
+    #[test]
     fn a_discord_timestamp_passes() {
-        assert!(copy_defects("Claim before <t:1764412800:f> (<t:1764412800:R>).").is_empty());
+        assert!(copy_defects("Claim before <t:1764412800:f>.").is_empty());
+    }
+
+    #[test]
+    fn the_same_deadline_twice_fails() {
+        assert_eq!(
+            copy_defects("Claim before <t:1764412800:f> (<t:1764412800:R>)."),
+            vec!["the same deadline twice"]
+        );
+        // Two different times, such as an outage window, are not one deadline.
+        assert!(
+            copy_defects("The bot was offline from <t:1764412800:f> to <t:1764416400:f>.")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_repeated_sentence_fails() {
+        assert_eq!(
+            copy_defects("Your file is in. Send your seed here. Send your seed here."),
+            vec!["a repeated sentence"]
+        );
+        // Short labels repeat without reading as a repeated instruction.
+        assert!(copy_defects("Claim. Skip.").is_empty());
     }
 
     #[test]

@@ -112,6 +112,12 @@ case "$mode" in
       exit 1
     fi
     echo "scope: $core_count swap-core mutants, $scheduler_count scheduler mutants"
+    # MSW-194: the cfg(kani) proofs cannot be killed by cargo test, so they
+    # must stay out of the scope. Production functions stay mutated.
+    if list_mutants "$CORE_GLOB" --exclude "$SCHEDULER_GLOB" | grep -q 'kani_proofs::'; then
+      echo "cfg(kani) harnesses are in the mutation scope; see .cargo/mutants.toml" >&2
+      exit 1
+    fi
     ;;
   --list)
     require_cargo_mutants

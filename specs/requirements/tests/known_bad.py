@@ -157,7 +157,7 @@ def shared_budget_case(world: World) -> KnownBadResult:
             _decision("D-014"),
             _setting("Fill-in flow"),
         ),
-        paraphrase="A tier-2 rescue must use the shared handoff budget.",
+        paraphrase="A tier-2 rescue must use the claim cap.",
         formula=world.budget_after_tier2[0]
         == world.budget_used[0] + world.tier2_rescues[0],
     )
@@ -167,7 +167,7 @@ def shared_budget_case(world: World) -> KnownBadResult:
             _decision("D-050"),
             _setting("Fill-in flow"),
         ),
-        paraphrase="A tier-2 rescue must be outside the shared handoff budget.",
+        paraphrase="A tier-2 rescue must be outside the claim cap.",
         formula=world.budget_after_tier2[0] == world.budget_used[0],
     )
     premise = world.tier2_rescues[0] == 1
@@ -179,7 +179,7 @@ def shared_budget_case(world: World) -> KnownBadResult:
     )
     return _result(
         "shared-budget-vs-extra-turn",
-        "A shared handoff budget contradicts an extra tier-2 turn",
+        "A claim cap contradicts an extra tier-2 turn",
         ("D-014", "D-050"),
         "premise:rescue",
         contradictions,

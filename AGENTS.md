@@ -103,6 +103,7 @@ cargo run -p swap-sim --bin endgame-matrix -- --smoke   # PR matrix
 cargo run -p swap-sim --bin endgame-matrix -- --full    # nightly matrix
 scripts/check.sh
 scripts/app-smoke.sh      # real built app via tauri-driver, clean first launch (Linux)
+scripts/worktree-clean.sh  # list stale worktrees; --yes removes the safe ones
 scripts/design-check.sh   # Refract + contrast + focus + token policy
 scripts/mutants.sh --check         # nightly mutation scope (cargo-mutants 27.1.0)
 scripts/requirements-check.sh     # Z3 requirement consistency gate
@@ -217,7 +218,11 @@ missing trigger, or a stale report.
 - A change to a parser, a codec, or a synchronization primitive runs the
   matching assurance check and records the result: `scripts/miri.sh`,
   `scripts/kani.sh`, `scripts/fuzz.sh --run`, or `scripts/loom.sh`.
-- For UI work, the UI quality gate passes with screenshots and review evidence.
+- For UI work, the basic sanity pass in `ai-rules/WORKFLOW.md` is recorded in
+  the PR (real app, empty profile), then the UI quality gate passes with
+  screenshots and review evidence.
+- The worktree and branch are removed after the merge
+  (`./bin/project worktree finish`, `git worktree prune`).
 - Every new user-facing field, step, dialog, command, or confirmation has a
   `REMOVE`/`DERIVE`/`DEFAULT`/`CARRY`/`PICK`/`KEEP` justification in the PR.
   No flow asks for a value the app already knows. The independent review

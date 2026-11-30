@@ -194,6 +194,8 @@ impl World {
                 reveal_id: "1184276040002".to_string(),
                 reveal_name: "swap-reveal".to_string(),
                 bot_identity: "Monsquaz Bot".to_string(),
+                bot_owner_id: "1184276030001".to_string(),
+                bot_owner_name: "Robin".to_string(),
             },
         );
         host.configure_bot(
@@ -207,6 +209,7 @@ impl World {
             },
             false,
         )?;
+        host.set_audio(monsquaz_swap_lib::audio::AudioStatusDto::fixture_bundled());
         let mut world = Self {
             _dir: dir,
             clock,
@@ -252,7 +255,7 @@ impl World {
             "roundWindowHours": 48,
             "quietHoursStart": 22,
             "quietHoursEnd": 8,
-            "allowlist": ["it", "xm", "mod", "s3m", "mptm", "zip"],
+            "allowlist": ["it", "xm", "mod", "s3m", "mptm"],
             "packType": "Module template + samples",
             "packRequired": true,
             "groupMode": if shape.groups > 1 { "Manual" } else { "Single group" },
@@ -281,12 +284,13 @@ impl World {
 
     fn pack_and_open(&mut self, seed_deadline: i64) -> Result<()> {
         let now = self.now;
+        let pack = swap_e2e::pack_zip(&[("night-shift.mod", b"IMPM module template")]);
         upload_pack(
             &self.db,
             &self.store,
             &self.event,
             "night-shift-pack.zip",
-            b"PK\x03\x04night shift samples and a module template",
+            &pack,
             now,
         )
         .map_err(err)?;
@@ -496,7 +500,17 @@ fn join_world(seeds: usize, shape: Shape) -> Result<World> {
 }
 
 fn join_phase() -> Result<Value> {
-    let mut world = join_world(6, Shape::classic())?;
+    let mut world = join_phase_world()?;
+    world.at(CREATED + 2 * DAY + 3 * HOUR)?;
+    world.snapshot(
+        "join-phase",
+        "The seed round is open. 6 of 12 seeds are in.",
+    )
+}
+
+/// The seed round is open. Six people seeded and six signed up without one.
+fn join_phase_world() -> Result<World> {
+    let world = join_world(6, Shape::classic())?;
     // Six more people signed up without a seed. They become fill-ins when the
     // roster locks. The join card shows 6 of 12 expected seeds.
     for (index, person) in world.people[6..].to_vec().iter().enumerate() {
@@ -511,10 +525,64 @@ fn join_phase() -> Result<Value> {
         )
         .map_err(err)?;
     }
-    world.at(CREATED + 2 * DAY + 3 * HOUR)?;
+    Ok(world)
+}
+
+/// The seed round is open and no seed has arrived.
+fn join_empty() -> Result<Value> {
+    let mut world = join_world(0, Shape::classic())?;
+    for (index, person) in world.people.clone().iter().enumerate() {
+        signup(
+            &world.db,
+            &world.event,
+            &person.id,
+            &person.name,
+            person.timezone,
+            person.cap,
+            CREATED + 3 * DAY + index as i64 * 900,
+        )
+        .map_err(err)?;
+    }
+    world.at(CREATED + 3 * DAY + 3 * HOUR)?;
+    world.snapshot("join-empty", "Seed intake is open. No seed is in yet.")
+}
+
+/// Every expected seed is in and the round still waits for the roster lock.
+fn join_seeded() -> Result<Value> {
+    let mut world = join_world(12, Shape::classic())?;
+    world.at(CREATED + 4 * DAY)?;
     world.snapshot(
-        "join-phase",
-        "The seed round is open. 6 of 12 seeds are in.",
+        "join-seeded",
+        "Every expected seed is in. The round waits for the roster lock.",
+    )
+}
+
+/// The seed deadline passed three hours ago with no late seed yet.
+fn join_closed() -> Result<Value> {
+    let mut world = join_phase_world()?;
+    world.at(CREATED + 7 * DAY + 3 * HOUR)?;
+    world.snapshot(
+        "join-closed",
+        "The seed deadline passed three hours ago. Join instructions stay visible but closed.",
+    )
+}
+
+/// The seed round is open and the bot is offline.
+fn join_offline() -> Result<Value> {
+    let mut world = join_phase_world()?;
+    let now = CREATED + 2 * DAY + 3 * HOUR;
+    world.at(now)?;
+    world.host.set_gateway(Some(GatewayHealth {
+        state: GatewayState::Reconnecting,
+        attempt: 4,
+        last_error: Some("Discord did not answer the gateway".to_string()),
+        connected_at: None,
+        last_event_at: Some(now - 40 * 60),
+        handler_errors: 0,
+    }));
+    world.snapshot(
+        "join-offline",
+        "Seed intake is open and the bot cannot reach Discord.",
     )
 }
 
@@ -584,18 +652,18 @@ fn review(shape: Shape, state: &str, note: &str, low_cap: bool) -> Result<Value>
             .ok_or_else(|| "the plan view is missing".to_string())?;
         plan["status"] = json!("Infeasible");
         plan["gaps"] = json!(0);
+        // The host command returns plain copy; drop the fixture's own
+        // "command: " prefix so the screen shows what the host sees.
+        let detail = error
+            .strip_prefix("host_generate_plan: ")
+            .unwrap_or(&error)
+            .to_string();
         plan["warnings"] = json!([
             {
                 "id": "infeasible-strict",
                 "severity": "danger",
-                "title": "The strict plan cannot place every turn",
-                "detail": format!("The engine refused the plan: {error}")
-            },
-            {
-                "id": "infeasible-fix",
-                "severity": "info",
-                "title": "What can change",
-                "detail": "Raise the handoff caps in Participants, or switch to Flexible participation in Setup. The earlier rounds keep their assignments."
+                "title": "The plan cannot give everyone every round",
+                "detail": detail
             }
         ]);
     }
@@ -656,6 +724,7 @@ fn round_three(world: &mut World, after_deadline: bool, quiet: bool) -> Result<(
                     &assignment.participant_id,
                     6,
                     R3_CLOSE - 10 * HOUR,
+                    true,
                 )
                 .map_err(err)?;
                 if after_deadline {
@@ -665,6 +734,7 @@ fn round_three(world: &mut World, after_deadline: bool, quiet: bool) -> Result<(
                         &assignment.participant_id,
                         6,
                         R3_CLOSE - 2 * HOUR,
+                        true,
                     )
                     .map_err(err)?;
                 }
@@ -761,6 +831,25 @@ fn active_quiet() -> Result<Value> {
     world.snapshot(
         "active-quiet",
         "Round 3 closes in 6 hours. Two fill-in offers wait for an answer. Nothing needs the host.",
+    )
+}
+
+/// Both skipped tracks have a fill-in who claimed the offer and is at work.
+fn fill_in_assigned() -> Result<Value> {
+    let mut world = active_world(Shape::classic())?;
+    round_three(&mut world, false, true)?;
+    let offered = AssignmentRepo::list_active(world.db.conn(), &world.event)
+        .map_err(err)?
+        .into_iter()
+        .filter(|assignment| assignment.status == AssignmentStatus::Offered)
+        .collect::<Vec<_>>();
+    for (index, assignment) in offered.iter().enumerate() {
+        world.claim_one(assignment, R3_CLOSE - 4 * HOUR + index as i64 * 600)?;
+    }
+    world.at(R3_CLOSE - 3 * HOUR)?;
+    world.snapshot(
+        "fill-in-assigned",
+        "Round 3 closes in 3 hours. The two fill-ins claimed their tracks and are at work.",
     )
 }
 
@@ -1053,6 +1142,29 @@ fn reveal_ready() -> Result<Value> {
     )
 }
 
+/// One track stayed untitled, so the reveal view warns the host with the
+/// count and the fix path before the publish.
+fn reveal_untitled() -> Result<Value> {
+    let mut world = finished_world()?;
+    let code = swap_db::TrackRepo::list_for_event(world.db.conn(), &world.event)
+        .map_err(err)?
+        .first()
+        .map(|track| track.code.clone())
+        .unwrap_or_default();
+    world
+        .db
+        .conn()
+        .execute(
+            "DELETE FROM track_titles WHERE event_id = ?1 AND track_code = ?2",
+            (world.event.as_str(), code.as_str()),
+        )
+        .map_err(err)?;
+    world.snapshot(
+        "reveal-untitled",
+        "One track has no title. The reveal shows its code.",
+    )
+}
+
 fn published() -> Result<Value> {
     let mut world = finished_world()?;
     let at = world.now + HOUR;
@@ -1140,7 +1252,7 @@ fn run(out: &Path) -> Result<()> {
             review(
                 shape,
                 "flexible",
-                "Flexible participation. Two people chose a low handoff cap.",
+                "Flexible participation. Two people chose a low claim cap.",
                 true,
             )
         }),
@@ -1164,10 +1276,21 @@ fn run(out: &Path) -> Result<()> {
         ("async-late", async_late),
     ];
     let mut names = Vec::new();
+    // New states go last: worlds share one event counter and one plan
+    // generator, so a new world earlier would re-roll every fixture after it.
+    let added: [(&str, Phase); 6] = [
+        ("join-empty", join_empty),
+        ("join-seeded", join_seeded),
+        ("join-closed", join_closed),
+        ("join-offline", join_offline),
+        ("fill-in-assigned", fill_in_assigned),
+        ("reveal-untitled", reveal_untitled),
+    ];
     for (name, phase) in phases
         .iter()
         .copied()
         .chain([("published", published as Phase)])
+        .chain(added.iter().copied())
     {
         let mut value = phase().map_err(|error| format!("{name}: {error}"))?;
         normalize(&mut value, name, &mut BTreeMap::new());

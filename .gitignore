@@ -73,7 +73,13 @@ logs/
 # Verus compiled conformance binary
 crates/swap-plan-check/verus/flat_plan_check
 
+# Built openmpt123 sidecars (scripts/openmpt-sidecar.sh writes these)
+src-tauri/binaries/
+
 # TLC state queue and trace-exploration output
 states/
 specs/tla/states/
 specs/tla/*_TTrace_*
+
+# Local agent UI captures; never product evidence.
+.openchamber/

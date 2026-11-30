@@ -5,7 +5,9 @@ import {
   Button,
   Dialog,
   EmptyState,
+  NoEventState,
   Field,
+  ZonedDateTimeInput,
   PageHeader,
   Skeleton,
   StatusChip,
@@ -16,24 +18,47 @@ import {
   formatDay,
   formatInstant,
   nowSecs,
-  parseZonedInput,
-  toZonedInput,
+  formatZonedField,
+  zonedEpoch,
 } from "../format";
+import {
+  STATUS_FILTERS,
+  matchesStatus,
+  shownStatus,
+  statusCounts,
+} from "../peopleStatus";
+import { exportPeopleCsv } from "../data/client";
+import { pickFile } from "../pick";
+import { messages } from "../i18n";
+import { joinCard } from "./mission/phase";
 
 export function PeopleView({
   data,
   onAction,
   onSetPaused,
+  onSetClaimCap,
   onLeaveChange,
+  onCarryFillIn,
   onAddAvailability,
   onRemoveAvailability,
+  onAddFile,
   timezone,
 }: {
   data: PeopleData;
   onAction: (label: string) => void;
   onSetPaused: (userId: string, paused: boolean) => void;
+  /** MSW-237: raise one claim cap after a strict plan is refused. */
+  onSetClaimCap?: (userId: string, claimCap: number) => Promise<void>;
   /** D-051: true marks the person as left; false asks them back. */
-  onLeaveChange?: (userId: string, leave: boolean) => void;
+  onLeaveChange?: (userId: string, leave: boolean) => Promise<void> | void;
+  /** MSW-219: carry a stranded track into the fill-in flow. */
+  onCarryFillIn?: (target: {
+    trackCode: string;
+    roundNo: number;
+    holderName?: string | null;
+    holderState?: string | null;
+    deadlineAt?: number | null;
+  }) => void;
   onAddAvailability: (
     participantId: string,
     startsAt: number,
@@ -41,6 +66,8 @@ export function PeopleView({
     note: string,
   ) => void;
   onRemoveAvailability: (id: string) => void;
+  /** MSW-201: add a file for a person who cannot send it. */
+  onAddFile?: (participantId: string, path: string) => Promise<void>;
   timezone?: string;
 }) {
   const [rows, setRows] = useState<PersonRow[]>(data.rows);
@@ -82,13 +109,24 @@ export function PeopleView({
       : null,
   );
   const [awayStart, setAwayStart] = useState(() =>
-    toZonedInput(nowSecs() + 86_400, timezone),
+    formatZonedField(nowSecs() + 86_400, timezone),
   );
   const [awayEnd, setAwayEnd] = useState(() =>
-    toZonedInput(nowSecs() + 2 * 86_400, timezone),
+    formatZonedField(nowSecs() + 2 * 86_400, timezone),
   );
   const [awayNote, setAwayNote] = useState("");
   const [awayError, setAwayError] = useState<string | null>(null);
+  const [claimFor, setClaimFor] = useState<PersonRow | null>(() =>
+    new URLSearchParams(window.location.search).get("dialog") === "claim"
+      ? (data.rows[0] ?? null)
+      : null,
+  );
+  const [claimValue, setClaimValue] = useState(() =>
+    new URLSearchParams(window.location.search).get("dialog") === "claim"
+      ? String(data.rows[0]?.maxHandoffs ?? "")
+      : "",
+  );
+  const [claimError, setClaimError] = useState<string | null>(null);
 
   useEffect(() => {
     setRows(data.rows);
@@ -100,7 +138,10 @@ export function PeopleView({
     }
     function close(event: PointerEvent) {
       const target = event.target as HTMLElement | null;
-      if (!target?.closest(".row-menu")) {
+      // The panel renders in a portal on document.body, so it is outside the
+      // .row-menu anchor. Keep the menu open when the press is on the panel,
+      // or the item unmounts before its click runs.
+      if (!target?.closest(".row-menu, .row-menu__panel")) {
         setMenuFor(null);
       }
     }
@@ -124,26 +165,18 @@ export function PeopleView({
           .toLowerCase()
           .includes(needle);
       const matchesRole = role === "all" || row.role === role;
-      const matchesStatus = status === "all" || row.status === status;
-      return matchesQuery && matchesRole && matchesStatus;
+      const matchesShownStatus = matchesStatus(row, status);
+      return matchesQuery && matchesRole && matchesShownStatus;
     });
   }, [query, role, rows, status]);
 
-  // Every tile comes from the same rows. Ready + Paused = Active. Fill-ins are
-  // a role, not a status, and the label says so.
-  const active = rows.filter(
-    (row) => row.status === "Ready" || row.status === "Paused",
-  ).length;
-  const ready = rows.filter((row) => row.status === "Ready").length;
-  const paused = rows.filter((row) => row.status === "Paused").length;
-  const fillIns = rows.filter((row) => row.role === "Fill-in").length;
-  const gone = rows.filter(
-    (row) => row.status === "Left" || row.status === "Removed",
-  ).length;
+  // Every number comes from the same derived status the row shows.
+  const counts = statusCounts(rows);
+  const fillIns = counts.fillIns;
   const risk = rows.filter((row) => row.deliveryRisk).length;
   const riskRow = rows.find((row) => row.deliveryRisk);
-  const awayStartAt = parseZonedInput(awayStart, timezone);
-  const awayEndAt = parseZonedInput(awayEnd, timezone);
+  const awayStartAt = zonedEpoch(awayStart, timezone);
+  const awayEndAt = zonedEpoch(awayEnd, timezone);
   const awayValid =
     Number.isFinite(awayStartAt) &&
     Number.isFinite(awayEndAt) &&
@@ -152,9 +185,16 @@ export function PeopleView({
   function openAway(row: PersonRow) {
     setMenuFor(null);
     setAwayFor(row);
-    setAwayStart(toZonedInput(nowSecs() + 86_400, timezone));
-    setAwayEnd(toZonedInput(nowSecs() + 2 * 86_400, timezone));
+    setAwayStart(formatZonedField(nowSecs() + 86_400, timezone));
+    setAwayEnd(formatZonedField(nowSecs() + 2 * 86_400, timezone));
     setAwayNote("");
+  }
+
+  function openClaim(row: PersonRow) {
+    setMenuFor(null);
+    setClaimFor(row);
+    setClaimValue(String(row.maxHandoffs));
+    setClaimError(null);
   }
 
   function togglePause(row: PersonRow) {
@@ -176,6 +216,39 @@ export function PeopleView({
     onSetPaused(row.id, row.status !== "Paused");
   }
 
+  const strictAway = data.event?.handoffPolicy === "Strict";
+  const [copyNote, setCopyNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [fileError, setFileError] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
+
+  // D-077: the person and the turn are known, so the host picks only the
+  // file. A person with no held turn gets the reason in the menu.
+  async function addFile(row: PersonRow) {
+    if (!onAddFile) {
+      return;
+    }
+    setFileError(null);
+    try {
+      const path = await pickFile();
+      if (!path) {
+        return;
+      }
+      await onAddFile(row.id, path);
+    } catch (error) {
+      setFileError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The file was not added. Choose it again.",
+      });
+    }
+  }
+
   if (!data.event) {
     return (
       <div className="view">
@@ -183,16 +256,7 @@ export function PeopleView({
           title="Participants"
           description="Each participant owns one anonymous track. Fill-ins join without a personal track."
         />
-        <EmptyState
-          icon="users"
-          title="No event yet"
-          detail="Create an event first. People then join by sending one seed track to the bot."
-          action={
-            <Button variant="secondary" onClick={() => onAction("Open event setup")}>
-              Open event setup
-            </Button>
-          }
-        />
+        <NoEventState onOpenSetup={() => onAction("Open event setup")} />
       </div>
     );
   }
@@ -201,15 +265,20 @@ export function PeopleView({
     <div className="view">
       <PageHeader
         title="Participants"
-        description={`${data.event.name}. ${
+        description={
           data.event.openSchedule
             ? "Open schedule is on. Participants also see the full mapping."
-            : "The host sees the mapping; participants do not."
-        }`}
+            : messages.privacy
+        }
         actions={
-          <StatusChip tone={paused > 0 ? "warn" : "ok"}>
-            {paused > 0 ? `${paused} paused` : "All ready"}
-          </StatusChip>
+          <Button
+            variant="secondary"
+            icon="download"
+            onClick={() => exportPeopleCsv(rows, timezone)}
+            disabled={rows.length === 0}
+          >
+            Export CSV
+          </Button>
         }
       />
 
@@ -223,21 +292,31 @@ export function PeopleView({
         </div>
       ) : null}
 
-      <div className="people-summary" aria-label="Participant totals">
-        <Fact label="Active" value={active} icon="users" />
-        <Fact label="Ready" value={ready} icon="check" />
-        <Fact
-          label="Paused"
-          value={paused}
-          icon="pause"
-          tone={paused > 0 ? "warn" : "ok"}
-        />
-        <Fact label="Fill-ins" value={fillIns} icon="shuffle" />
-      </div>
-      {gone > 0 ? (
+      <p className="field-help" aria-label="Participant totals">
+        {[
+          `${counts.active} active`,
+          counts.ready > 0 && counts.ready !== counts.active
+            ? `${counts.ready} ready`
+            : null,
+          counts.late > 0 ? `${counts.late} late` : null,
+          counts.editing > 0 ? `${counts.editing} editing` : null,
+          counts.expired > 0
+            ? `${counts.expired} ${
+                counts.expired === 1 ? "offer expired" : "offers expired"
+              }`
+            : null,
+          counts.paused > 0 ? `${counts.paused} paused` : null,
+          fillIns > 0
+            ? `${fillIns} ${fillIns === 1 ? "fill-in" : "fill-ins"}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {counts.gone > 0 ? (
         <p className="field-help">
-          {gone} {gone === 1 ? "person is" : "people are"} left or removed. They
-          stay in the table with no actions.
+          {counts.gone} {counts.gone === 1 ? "person is" : "people are"} left or
+          removed. They stay in the table with no actions.
         </p>
       ) : null}
 
@@ -245,7 +324,7 @@ export function PeopleView({
         <p className="banner banner--warn">
           <Icon name="alert" size={16} />
           {riskRow?.displayName ?? "One participant"} did not get the join DM.
-          Review the fallback in settings.
+          Review the private thread setting.
           <button
             type="button"
             className="link-button"
@@ -253,6 +332,15 @@ export function PeopleView({
           >
             Open settings
           </button>
+        </p>
+      ) : null}
+
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {copyNote?.ok ? copyNote.text : ""}
+      </p>
+      {copyNote && !copyNote.ok ? (
+        <p className="field-help field-help--danger" role="alert">
+          {copyNote.text}
         </p>
       ) : null}
 
@@ -270,21 +358,23 @@ export function PeopleView({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <div className="select-wrap">
-          <label className="visually-hidden" htmlFor="people-role">
-            Filter by role
-          </label>
-          <select
-            id="people-role"
-            className="input"
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-          >
-            <option value="all">All roles</option>
-            <option value="Participant">Participants</option>
-            <option value="Fill-in">Fill-ins</option>
-          </select>
-        </div>
+        {fillIns > 0 ? (
+          <div className="select-wrap">
+            <label className="visually-hidden" htmlFor="people-role">
+              Filter by role
+            </label>
+            <select
+              id="people-role"
+              className="input"
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+            >
+              <option value="all">All roles</option>
+              <option value="Participant">Participants</option>
+              <option value="Fill-in">Fill-ins</option>
+            </select>
+          </div>
+        ) : null}
         <div className="select-wrap">
           <label className="visually-hidden" htmlFor="people-status">
             Filter by status
@@ -296,10 +386,11 @@ export function PeopleView({
             onChange={(event) => setStatus(event.target.value)}
           >
             <option value="all">All statuses</option>
-            <option value="Ready">Ready</option>
-            <option value="Paused">Paused</option>
-            <option value="Left">Left</option>
-            <option value="Removed">Removed</option>
+            {STATUS_FILTERS.map((value) => (
+              <option value={value} key={value}>
+                {value}
+              </option>
+            ))}
           </select>
         </div>
         <p className="filter-count" role="status">
@@ -317,13 +408,17 @@ export function PeopleView({
           }
           detail={
             rows.length === 0
-              ? "The doors are open. Share the join instructions. A signup without a seed becomes a fill-in when signups close."
+              ? data.event && joinCard(data.event).open
+                ? "Joining is open. Share the join instructions. A person without a seed becomes a fill-in when the roster locks."
+                : data.event?.lateSeedCount
+                  ? "Join intake is closed. Open mission control to decide a late seed."
+                  : "Join intake is closed. Nobody can join now."
               : "Clear the search or choose another role or status."
           }
           action={
             rows.length > 0 ? (
               <Button
-                variant="secondary"
+                variant="primary"
                 onClick={() => {
                   setQuery("");
                   setRole("all");
@@ -349,20 +444,19 @@ export function PeopleView({
         >
           <table className="people-table">
             <caption className="visually-hidden">
-              Participants, role, status, seed track, timezone, handoffs, join
-              date, and actions
+              Participants, status, seed track, timezone, tracks, join date,
+              and actions
             </caption>
             <thead>
               <tr>
                 <th scope="col">Person</th>
-                <th scope="col">Role</th>
                 <th scope="col">Status</th>
                 <th scope="col">Seed track</th>
                 <th scope="col" className="col-timezone">
                   Timezone
                 </th>
-                <th scope="col" className="col-handoffs">
-                  Handoffs
+                <th scope="col" className="col-tracks">
+                  Tracks of claim cap
                 </th>
                 <th scope="col" className="col-joined">
                   Joined
@@ -381,6 +475,9 @@ export function PeopleView({
                       <span>
                         <span className="person-name">
                           <strong>{row.displayName}</strong>
+                          {row.role === "Fill-in" ? (
+                            <span className="role role--fill">Fill-in</span>
+                          ) : null}
                           {row.deliveryRisk ? (
                             <span
                               className="risk-mark"
@@ -410,28 +507,20 @@ export function PeopleView({
                     </span>
                   </td>
                   <td>
-                    <span className="cell-label">Role</span>
-                    <span
-                      className={`role role--${
-                        row.role === "Fill-in" ? "fill" : "seed"
-                      }`}
-                    >
-                      {row.role}
-                    </span>
-                  </td>
-                  <td>
                     <span className="cell-label">Status</span>
                     <StatusChip
                       plain
                       tone={
-                        row.status === "Ready"
+                        shownStatus(row) === "Ready"
                           ? "ok"
-                          : row.status === "Paused"
-                            ? "warn"
-                            : "muted"
+                          : shownStatus(row) === "Editing"
+                            ? "info"
+                            : row.status === "Left" || row.status === "Removed"
+                            ? "muted"
+                            : "warn"
                       }
                     >
-                      {row.status}
+                      {shownStatus(row)}
                     </StatusChip>
                     {row.expiryStrikes > 0 ? (
                       <small className="muted person-expiry">
@@ -460,10 +549,10 @@ export function PeopleView({
                     <span className="cell-label">Timezone</span>
                     {row.timezone}
                   </td>
-                  <td className="col-handoffs">
-                    <span className="cell-label">Handoffs</span>
+                  <td className="col-tracks">
+                    <span className="cell-label">Tracks of claim cap</span>
                     <span className="handoff-count">
-                      <strong>{row.handoffsUsed}</strong> / {row.maxHandoffs}
+                      {row.handoffsUsed} of {row.maxHandoffs}
                     </span>
                   </td>
                   <td className="col-joined">
@@ -478,10 +567,19 @@ export function PeopleView({
                         setMenuFor(menuFor === row.id ? null : row.id)
                       }
                       onAway={() => openAway(row)}
+                      onClaimCap={() => openClaim(row)}
+                      canSetClaimCap={Boolean(onSetClaimCap)}
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
+                      onCopied={setCopyNote}
+                      onAddFile={() => void addFile(row)}
                     />
+                    {fileError?.id === row.id ? (
+                      <small className="row-error" role="alert">
+                        {fileError.text}
+                      </small>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -489,6 +587,11 @@ export function PeopleView({
           </table>
         </div>
       )}
+      {filtered.length > 16 ? (
+        <p className="table-scroll-cue" aria-hidden="true">
+          Scroll the table for more rows.
+        </p>
+      ) : null}
 
       {leaveFor ? (
         <Dialog
@@ -505,20 +608,40 @@ export function PeopleView({
               </Button>
               {leaveFor.step === 1 ? (
                 <Button
-                  variant="primary"
+                  variant={leaveFor.leave ? "danger" : "primary"}
+                  className={leaveFor.leave ? "dialog__danger-action" : undefined}
                   onClick={() => setLeaveFor({ ...leaveFor, step: 2 })}
                 >
-                  Continue
+                  {leaveFor.leave ? "Mark as left" : "Continue"}
                 </Button>
               ) : (
                 <Button
                   variant={leaveFor.leave ? "danger" : "primary"}
-                  onClick={() => {
-                    onLeaveChange?.(leaveFor.row.id, leaveFor.leave);
+                  className={leaveFor.leave ? "dialog__danger-action" : undefined}
+                  onClick={async () => {
+                    await onLeaveChange?.(leaveFor.row.id, leaveFor.leave);
+                    const holding = leaveFor.row.holding;
+                    const carry = leaveFor.leave && holding ? holding : null;
                     setLeaveFor(null);
+                    if (carry) {
+                      onCarryFillIn?.({
+                        trackCode: carry.trackCode,
+                        roundNo: carry.roundNo,
+                        holderName: leaveFor.row.displayName,
+                        holderState: "left the event",
+                        deadlineAt:
+                          data.event?.round === carry.roundNo
+                            ? (data.event.roundDeadlineAt ?? null)
+                            : null,
+                      });
+                    }
                   }}
                 >
-                  {leaveFor.leave ? "Mark as left now" : "Send the restore DM"}
+                  {leaveFor.leave
+                    ? leaveFor.row.holding
+                      ? "Mark as left and choose a fill-in"
+                      : "Mark as left now"
+                    : "Send the restore DM"}
                 </Button>
               )}
             </>
@@ -527,7 +650,31 @@ export function PeopleView({
           {leaveFor.step === 1 ? (
             leaveFor.leave ? (
               <ul className="dialog-list">
-                <li>A held track is skipped now and returns unchanged.</li>
+                {/* The exact state before and after. The track and the round
+                    matter, so the host sees which gap the leave opens. */}
+                {leaveFor.row.holding ? (
+                  <>
+                    <li>
+                      Before: {leaveFor.row.displayName} holds track{" "}
+                      {leaveFor.row.holding.trackCode} in Round{" "}
+                      {leaveFor.row.holding.roundNo}.
+                    </li>
+                    <li>
+                      {data.event?.mode === "Async"
+                        ? `After: track ${leaveFor.row.holding.trackCode} goes back to the queue unchanged.`
+                        : `After: track ${leaveFor.row.holding.trackCode} has no holder in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
+                    </li>
+                  </>
+                ) : (
+                  <li>
+                    {leaveFor.row.displayName} holds no track now. No round gets
+                    a gap from this change.
+                  </li>
+                )}
+                <li>
+                  Tracks / claim cap: {leaveFor.row.handoffsUsed} /{" "}
+                  {leaveFor.row.maxHandoffs}.
+                </li>
                 {leaveFor.row.role === "Participant" ? (
                   <li>
                     This person&apos;s seed track stays in the event and keeps
@@ -537,24 +684,23 @@ export function PeopleView({
                   <li>This person has no personal seed track.</li>
                 )}
                 <li>Past credits keep the name.</li>
-                <li>
-                  The bot sends this person no DMs unless you ask them to
-                  return.
-                </li>
-                <li>Only you can undo this, and the person must confirm.</li>
+                <li>You can ask them to return; they must accept.</li>
               </ul>
             ) : (
               <p>
-                The bot sends one DM with Confirm and Decline. Only a confirm
-                returns the person, with planned turns from the next round that
-                opens. A skipped turn stays skipped. The invitation expires
-                after 7 days.
+                The bot sends one DM with Confirm and Decline.{" "}
+                {data.event?.mode === "Async"
+                  ? "Only a confirm returns the person to the queue. Offers resume at the next wave. A skipped turn stays skipped."
+                  : "Only a confirm returns the person, with planned turns from the next round that opens. A skipped turn stays skipped."}{" "}
+                The invitation expires after 7 days.
               </p>
             )
           ) : (
             <p>
               {leaveFor.leave
-                ? `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
+                ? leaveFor.row.holding
+                  ? `Mark ${leaveFor.row.displayName} as left now? Track ${leaveFor.row.holding.trackCode} then has no holder in Round ${leaveFor.row.holding.roundNo}. The chooser opens for that track.`
+                  : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
           )}
@@ -567,12 +713,13 @@ export function PeopleView({
           onClose={() => setAwayFor(null)}
           footer={
             <>
-              <Button variant="quiet" onClick={() => setAwayFor(null)}>
-                Keep the schedule
+              <Button variant="secondary" onClick={() => setAwayFor(null)}>
+                Cancel
               </Button>
+              {/* Under full coverage the dates block the schedule: not the
+                  default choice. */}
               <Button
-                variant="primary"
-                disabled={!awayValid}
+                variant={strictAway ? "secondary" : "primary"}
                 onClick={() => {
                   if (!awayValid) {
                     setAwayError("Away until must be after Away from.");
@@ -589,17 +736,28 @@ export function PeopleView({
                   setAwayFor(null);
                 }}
               >
-                Add away range
+                Add away dates
               </Button>
             </>
           }
         >
-          <p>
-            {data.event?.handoffPolicy === "Strict"
-              ? "Full coverage cannot skip a round. This range removes the participant from each exchange round that overlaps it, so the schedule is blocked until you remove the range or switch Participation to Cap-limited."
-              : "The planner skips this person in the exchange rounds that overlap an away range. Each empty round needs a fill-in or a manual edit. The seed round is not affected."}{" "}
-            Times use the event timezone. The database stores UTC.
-          </p>
+          {data.event?.mode === "Async" ? (
+            <p>
+              This event sends offers in waves, so an away range does not
+              change a plan. Use Pause to stop this person&apos;s offers until
+              they are ready again.
+            </p>
+          ) : strictAway ? (
+            <p className="dialog__warning">
+              This blocks the whole schedule until the dates are removed:
+              everyone edits every round in this event.
+            </p>
+          ) : (
+            <p>
+              The planner skips this person in the rounds that overlap the away
+              dates. Each empty round needs someone to take it, or a manual edit.
+            </p>
+          )}
           {awayFor.away.length > 0 ? (
             <ul className="away-list" role="list">
               {awayFor.away.map((range) => (
@@ -610,7 +768,7 @@ export function PeopleView({
                   </span>
                   <Button
                     variant="quiet"
-                    ariaLabel={`Remove away range for ${awayFor.displayName}`}
+                    ariaLabel={`Remove away dates for ${awayFor.displayName}`}
                     onClick={() => onRemoveAvailability(range.id)}
                   >
                     Remove
@@ -620,7 +778,7 @@ export function PeopleView({
             </ul>
           ) : null}
           {awayError ? (
-            <p className="field-help field-help--danger" role="alert">
+            <p className="field-help field-help--danger" id="away-error" role="alert">
               {awayError}
             </p>
           ) : null}
@@ -628,35 +786,33 @@ export function PeopleView({
             label="Away from"
             htmlFor="away-start"
             helpId="away-start-help"
-            help="The time uses the event timezone. The range ends at the first available time."
+            help="The event timezone. The dates end at the first time they can work again."
           >
-            <input
+            <ZonedDateTimeInput
               id="away-start"
-              className="input"
-              type="datetime-local"
-              aria-describedby="away-start-help"
-              aria-invalid={awayError ? true : undefined}
+              zone={timezone}
+              describedBy={awayError ? "away-start-help away-error" : "away-start-help"}
+              invalid={Boolean(awayError)}
               value={awayStart}
-              onChange={(event) => setAwayStart(event.target.value)}
+              onChange={setAwayStart}
             />
           </Field>
           <Field
             label="Away until"
             htmlFor="away-end"
             helpId="away-end-help"
-            help="Away until must be after Away from."
+            help="The first time they can work again. It must be after Away from."
           >
-            <input
+            <ZonedDateTimeInput
               id="away-end"
-              className="input"
-              type="datetime-local"
-              aria-describedby="away-end-help"
-              aria-invalid={awayError ? true : undefined}
+              zone={timezone}
+              describedBy={awayError ? "away-end-help away-error" : "away-end-help"}
+              invalid={Boolean(awayError)}
               value={awayEnd}
-              onChange={(event) => setAwayEnd(event.target.value)}
+              onChange={setAwayEnd}
             />
           </Field>
-          <Field label="Note" htmlFor="away-note">
+          <Field label="Note (host only, shown in the audit log)" htmlFor="away-note">
             <input
               id="away-note"
               className="input"
@@ -665,6 +821,81 @@ export function PeopleView({
               placeholder="Travel, work trip"
             />
           </Field>
+        </Dialog>
+      ) : null}
+
+      {claimFor ? (
+        <Dialog
+          title={`Claim cap for ${claimFor.displayName}`}
+          onClose={() => setClaimFor(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setClaimFor(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={
+                  !Number.isInteger(Number(claimValue)) ||
+                  Number(claimValue) < 1 ||
+                  Number(claimValue) > 20
+                }
+                onClick={async () => {
+                  const count = Number(claimValue);
+                  if (!Number.isInteger(count) || count < 1 || count > 20) {
+                    return;
+                  }
+                  setClaimError(null);
+                  try {
+                    await onSetClaimCap?.(claimFor.id, count);
+                    setRows((current) =>
+                      current.map((person) =>
+                        person.id === claimFor.id
+                          ? { ...person, maxHandoffs: count }
+                          : person,
+                      ),
+                    );
+                    setClaimFor(null);
+                  } catch (error) {
+                    setClaimError(
+                      error instanceof Error
+                        ? error.message
+                        : "The claim cap was not changed.",
+                    );
+                  }
+                }}
+              >
+                Set claim cap
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {claimFor.displayName} currently edits {claimFor.handoffsUsed} of{" "}
+            {claimFor.maxHandoffs} tracks. Full coverage needs every editing
+            round. A raise can make a strict plan possible.
+          </p>
+          <Field
+            label="Claim cap"
+            htmlFor="claim-cap"
+            helpId="claim-cap-help"
+            help="The number of tracks this person edits. Enter 1 to 20."
+          >
+            <input
+              id="claim-cap"
+              className="input"
+              type="number"
+              min={1}
+              max={20}
+              value={claimValue}
+              onChange={(event) => setClaimValue(event.target.value)}
+            />
+          </Field>
+          {claimError ? (
+            <p className="field-help field-help--danger" role="alert">
+              {claimError}
+            </p>
+          ) : null}
         </Dialog>
       ) : null}
     </div>
@@ -676,17 +907,25 @@ function RowActions({
   open,
   onToggle,
   onAway,
+  onClaimCap,
+  canSetClaimCap,
   onPause,
   onLeave,
   onRestore,
+  onCopied,
+  onAddFile,
 }: {
   row: PersonRow;
   open: boolean;
   onToggle: () => void;
   onAway: () => void;
+  onClaimCap: () => void;
+  canSetClaimCap: boolean;
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
+  onCopied: (note: { ok: boolean; text: string }) => void;
+  onAddFile: () => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -701,29 +940,69 @@ function RowActions({
     if (!trigger || !panel) {
       return;
     }
-    const rect = trigger.getBoundingClientRect();
-    const width = panel.offsetWidth || 176;
-    const height = panel.offsetHeight || 160;
-    const left = Math.min(
-      Math.max(8, rect.right - width),
-      Math.max(8, window.innerWidth - width - 8),
-    );
-    const below = rect.bottom + 4;
-    const top =
-      below + height > window.innerHeight - 8
-        ? Math.max(8, rect.top - height - 4)
-        : below;
-    setPosition({ top, left });
-    panel.querySelector<HTMLButtonElement>("button")?.focus();
+    // The panel sits below the trigger (or above it near the bottom edge),
+    // never over it. Layout can still move after the menu opens, so place it
+    // again on the next frame and on scroll or resize.
+    function place() {
+      const rect = trigger!.getBoundingClientRect();
+      const width = panel!.offsetWidth || 176;
+      const height = panel!.offsetHeight || 160;
+      const left = Math.min(
+        Math.max(8, rect.right - width),
+        Math.max(8, window.innerWidth - width - 8),
+      );
+      const below = rect.bottom + 4;
+      const top =
+        below + height > window.innerHeight - 8
+          ? Math.max(8, rect.top - height - 4)
+          : below;
+      setPosition({ top, left });
+    }
+    place();
+    const frame = requestAnimationFrame(place);
+    void document.fonts?.ready.then(place);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    panel.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    // Menu keys: arrows and Home/End move, Escape and Tab close and return
+    // focus to the trigger, and focus leaving the menu closes it.
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" || event.key === "Tab") {
         event.preventDefault();
+        onToggle();
+        return;
+      }
+      const options = [...panel!.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
+      const index = options.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        event.key === "ArrowDown"
+          ? (index + 1) % options.length
+          : event.key === "ArrowUp"
+            ? (index - 1 + options.length) % options.length
+            : event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? options.length - 1
+                : null;
+      if (next !== null) {
+        event.preventDefault();
+        options[next]?.focus();
+      }
+    }
+    function onFocusOut(event: FocusEvent) {
+      const to = event.relatedTarget as Node | null;
+      if (to && !panel!.contains(to) && to !== trigger) {
         onToggle();
       }
     }
     document.addEventListener("keydown", onKey);
+    panel.addEventListener("focusout", onFocusOut);
     return () => {
       document.removeEventListener("keydown", onKey);
+      panel.removeEventListener("focusout", onFocusOut);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
       if (trigger.isConnected) {
         trigger.focus();
       }
@@ -734,24 +1013,63 @@ function RowActions({
     return <span className="muted">No action</span>;
   }
 
-  const items =
+  // The host picks only the file: the person and the turn are known.
+  const addFileItem = {
+    label: "Add their file…",
+    icon: "file" as const,
+    run: onAddFile,
+    disabled: !row.holding,
+    hint: row.holding ? null : "No turn to add a file to",
+  };
+  type MenuItem = {
+    label: string;
+    icon: Parameters<typeof Icon>[0]["name"];
+    run: () => void;
+    disabled?: boolean;
+    hint?: string | null;
+  };
+  const items: MenuItem[] | null =
     row.status === "Left"
       ? row.restorePending
         ? null
-        : [{ label: "Restore", icon: "users" as const, run: onRestore }]
+        : [
+            { label: "Restore", icon: "users" as const, run: onRestore },
+            { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
+          ]
       : [
-          { label: "Away dates", icon: "calendar" as const, run: onAway },
+          { label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway },
+          ...(canSetClaimCap
+            ? [
+                {
+                  label: "Change claim cap…",
+                  icon: "settings" as const,
+                  run: onClaimCap,
+                },
+              ]
+            : []),
           {
-            label: row.status === "Paused" ? "Resume" : "Pause",
+            label: row.status === "Paused" ? "Resume offers" : "Pause offers",
             icon: row.status === "Paused" ? ("play" as const) : ("pause" as const),
             run: onPause,
           },
-          { label: "Mark as left", icon: "minus" as const, run: onLeave },
+          { label: "Mark as left…", icon: "minus" as const, run: onLeave },
+          addFileItem,
           {
-            label: "Copy user ID",
+            label: "Copy Discord ID (for support)",
             icon: "copy" as const,
             run: () => {
-              void navigator.clipboard?.writeText(row.id);
+              const failed = {
+                ok: false,
+                text: `Could not copy. ${row.displayName}'s Discord ID is ${row.id}.`,
+              };
+              if (!navigator.clipboard) {
+                onCopied(failed);
+                return;
+              }
+              navigator.clipboard.writeText(row.id).then(
+                () => onCopied({ ok: true, text: `${row.displayName}'s Discord ID is copied.` }),
+                () => onCopied(failed),
+              );
             },
           },
         ];
@@ -764,6 +1082,7 @@ function RowActions({
     <div className="row-menu">
       <button
         ref={triggerRef}
+        id={`row-menu-${row.id}`}
         type="button"
         className="row-menu__trigger"
         aria-haspopup="menu"
@@ -779,6 +1098,7 @@ function RowActions({
               ref={panelRef}
               className="row-menu__panel"
               role="menu"
+              aria-labelledby={`row-menu-${row.id}`}
               style={{ position: "fixed", top: position.top, left: position.left }}
             >
               {items.map((item) => (
@@ -786,12 +1106,18 @@ function RowActions({
                   key={item.label}
                   type="button"
                   role="menuitem"
+                  disabled={item.disabled || undefined}
+                  title={item.hint ?? undefined}
+                  aria-description={item.hint ?? undefined}
                   onClick={() => {
                     onToggle();
                     item.run();
                   }}
                 >
                   <Icon name={item.icon} size={15} /> {item.label}
+                  {item.hint ? (
+                    <span className="row-menu__hint">{item.hint}</span>
+                  ) : null}
                 </button>
               ))}
             </div>,
@@ -821,28 +1147,6 @@ function formatAwayRange(
   )}`;
 }
 
-function Fact({
-  label,
-  value,
-  icon,
-  tone = "ok",
-}: {
-  label: string;
-  value: number;
-  icon: "users" | "shuffle" | "alert" | "check" | "pause";
-  tone?: "ok" | "warn";
-}) {
-  return (
-    <div className={`fact ${tone === "warn" ? "fact--warn" : ""}`}>
-      <Icon name={icon} size={18} />
-      <span>
-        <strong>{value}</strong>
-        <small>{label}</small>
-      </span>
-    </div>
-  );
-}
-
 export function PeopleSkeleton() {
   return (
     <div className="view" role="status" aria-busy="true" aria-label="Loading participants">
@@ -854,11 +1158,7 @@ export function PeopleSkeleton() {
           <Skeleton width="min(100%, 560px)" height={16} />
         </div>
       </div>
-      <div className="people-summary">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} width="100%" height={76} />
-        ))}
-      </div>
+      <Skeleton width="240px" height={14} />
       <div className="filter-bar">
         <Skeleton width="100%" height={42} />
       </div>

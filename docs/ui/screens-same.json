@@ -1,0 +1,17 @@
+{
+  "reveal-blocked-dark-1024|reveal-populated-dark-1024": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
+  "reveal-blocked-dark-1280|reveal-populated-dark-1280": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
+  "reveal-blocked-dark-zoom200|reveal-populated-dark-zoom200": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
+  "reveal-blocked-light-1024|reveal-populated-light-1024": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
+  "reveal-blocked-light-1280|reveal-populated-light-1280": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
+  "mission-join-dark-1280|mission-join-long-zone-dark-1280": "The join card shows the example zone only in the copied text, not on screen, so a long IANA name renders the same pixels. The capture still guards the layout at 1280.",
+  "settings-bot-dialog-dark-1024|settings-bot-test-intent-off-dark-1024": "The demo has no intent-off fixture, so both captures use the same query; the intent note needs a demo state (MSW-189).",
+  "settings-bot-dialog-dark-1280|settings-bot-test-intent-off-dark-1280": "The demo has no intent-off fixture, so both captures use the same query; the intent note needs a demo state (MSW-189).",
+  "settings-bot-dialog-dark-640|settings-bot-test-intent-off-dark-640": "The demo has no intent-off fixture, so both captures use the same query; the intent note needs a demo state (MSW-189).",
+  "settings-bot-dialog-dark-zoom200|settings-bot-dialog-long-dark-zoom200": "At 640x400 the dialog opens on the focused test-message section, so the long bot name is scrolled out in both states. The tall captures keep the long name.",
+  "settings-bot-dialog-light-1280|settings-bot-test-intent-off-light-1280": "The demo has no intent-off fixture, so both captures use the same query; the intent note needs a demo state (MSW-189).",
+  "settings-bot-dialog-light-640|settings-bot-test-intent-off-light-640": "The demo has no intent-off fixture, so both captures use the same query; the intent note needs a demo state (MSW-189).",
+  "settings-bot-dialog-light-zoom200|settings-bot-dialog-long-light-zoom200": "At 640x400 the dialog opens on the focused test-message section, so the long bot name is scrolled out in both states. The tall captures keep the long name.",
+  "setup-review-dark-1280x1400|setup-review-pack-info-dark-1280": "The demo reports a ready setup for both queries, so the review step renders the same page; the pack info row needs its own demo state (MSW-203).",
+  "setup-review-light-1280x1400|setup-review-pack-info-light-1280": "The demo reports a ready setup for both queries, so the review step renders the same page; the pack info row needs its own demo state (MSW-203)."
+}

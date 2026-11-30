@@ -1,7 +1,8 @@
 # Bot setup
 
 The setup service connects the host to Discord. It validates the bot token,
-stores the token, maps two channels, and sends a test direct message.
+stores the token, maps the announcement and reveal channels, and sends a test
+direct message.
 
 ## Steps
 
@@ -9,12 +10,13 @@ stores the token, maps two channels, and sends a test direct message.
 2. The host pastes the bot token in **Settings** and selects **Validate token**.
 3. The app calls `GET /users/@me` and shows the bot name and id.
 4. The host selects **Open invite** and adds the bot to the server.
-5. The host selects the server and two text channels.
+5. The host selects the server and the announcement and reveal channels.
 6. The host selects **Save connection**.
-7. The host sends a test direct message to a Discord user id.
+7. The host sends a test direct message to the bot owner.
 
 The app refuses a guild or channel that the bot cannot see. The announcement
-channel and the reveal channel must be different.
+channel and the reveal channel can be the same channel. A separate channel
+keeps the reveal apart from the rounds.
 
 ## Token storage
 
@@ -39,6 +41,10 @@ The setup service reads the guild channels from Discord. It accepts text and
 announcement channels only. It stores the channel id and the channel name.
 Discord is the source of the name.
 
+One text channel is enough. The host can select the same channel for the
+announcement and the reveal. The app then posts the rounds and the reveal in
+that channel. The app posts both messages and does not suppress one.
+
 The host channel is optional. Host alerts and the bot lock message go to the
 host channel. Without a host channel, they go to the announcement channel.
 Make the host channel private. Private threads for blocked direct messages
@@ -54,6 +60,15 @@ membership comes from `/swap join`. A role gate is a future event setting.
 The test message uses the `DiscordPort` adapter. The adapter opens the direct
 message channel, sends one message, and returns the Discord message id. The
 app does not send a file in the test.
+
+The default recipient is the bot owner, then the team owner for a team
+application. The app reads the owner from `GET /applications/@me` and stores
+the name and id at the save. **Send to {owner}** sends to that person.
+
+**Send to someone else** shows a server member picker. The app shows the
+picker only when **Server Members Intent** is on. Without the intent, the
+dialog explains the switch and links to the Bot page. The host does not type
+a Discord user id.
 
 ## Host timezone and release
 
@@ -74,7 +89,7 @@ pnpm --dir ui test
 ```
 
 The unit tests use a fake directory and a fake token store. A manual live check
-needs `DISCORD_TOKEN`, a guild, two text channels, and a Discord user id.
+needs `DISCORD_TOKEN`, a guild, one text channel, and a guild with two members.
 
 ## Rollback
 

@@ -3,6 +3,7 @@
 //! The database is a single-writer projection. This crate stays synchronous;
 //! callers use `spawn_blocking` when they build the Tauri service layer.
 
+pub mod audit_text;
 pub mod backup;
 pub mod codec;
 pub mod db;

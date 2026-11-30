@@ -21,16 +21,18 @@ use twilight_model::application::interaction::application_command::{
 use twilight_model::application::interaction::modal::{
     ModalInteractionComponent, ModalInteractionData,
 };
+use twilight_model::channel::message::component::ComponentType;
 use twilight_model::id::Id;
 use twilight_model::id::marker::GuildMarker;
+use twilight_model::oauth::ApplicationFlags;
 
 use crate::gateway::{GatewayConnector, GatewayError, GatewaySession};
 use crate::http::{HttpDiscordPort, is_text_channel};
 use crate::inbound::{DmAttachment, InboundEvent, InteractionRef};
 use crate::port::{DiscordError, DiscordPort, OutboundMessage};
 use crate::setup::{
-    BotIdentity, ChannelSummary, GuildSummary, SetupDirectory, SetupError, TokenValidator,
-    validate_bot_token_shape,
+    ApplicationInfo, BotIdentity, ChannelSummary, GuildSummary, MemberSummary, SetupDirectory,
+    SetupError, TokenValidator, validate_bot_token_shape,
 };
 use crate::{
     CustomId, DiscordChannelId, DiscordGuildId, DiscordUserId, MessageId, SWAP_COMMAND,
@@ -167,6 +169,70 @@ impl SetupDirectory for TwilightSetup {
                     id: channel.id.get().to_string(),
                     name,
                 })
+            })
+            .collect())
+    }
+
+    async fn application(&self, token: &str) -> Result<ApplicationInfo, SetupError> {
+        validate_bot_token_shape(token)?;
+        let application = self
+            .client(token)
+            .current_user_application()
+            .await
+            .map_err(map_setup_error)?
+            .model()
+            .await
+            .map_err(|error| SetupError::Discord(error.to_string()))?;
+        // A team application has a pseudo-user owner; DM the team owner instead.
+        let owner = match application.team {
+            Some(team) => team
+                .members
+                .into_iter()
+                .map(|member| member.user)
+                .find(|user| user.id == team.owner_user_id),
+            None => application.owner,
+        }
+        .map(|owner| MemberSummary {
+            id: owner.id.get().to_string(),
+            name: owner.global_name.unwrap_or(owner.name),
+        });
+        let members_intent = application.flags.is_some_and(|flags| {
+            flags.intersects(
+                ApplicationFlags::GATEWAY_GUILD_MEMBERS
+                    | ApplicationFlags::GATEWAY_GUILD_MEMBERS_LIMITED,
+            )
+        });
+        Ok(ApplicationInfo {
+            owner,
+            members_intent,
+        })
+    }
+
+    async fn members(&self, token: &str, guild_id: &str) -> Result<Vec<MemberSummary>, SetupError> {
+        validate_bot_token_shape(token)?;
+        let guild_id = guild_id
+            .parse::<u64>()
+            .map(Id::new)
+            .map_err(|_| SetupError::InvalidSelection)?;
+        // shortcut: first 1000 members only, page with `after` when a server is larger.
+        let members = self
+            .client(token)
+            .guild_members(guild_id)
+            .limit(1000)
+            .await
+            .map_err(map_setup_error)?
+            .models()
+            .await
+            .map_err(|error| SetupError::Discord(error.to_string()))?;
+        Ok(members
+            .into_iter()
+            .filter(|member| !member.user.bot)
+            .map(|member| MemberSummary {
+                id: member.user.id.get().to_string(),
+                name: member
+                    .nick
+                    .or(member.user.global_name)
+                    .unwrap_or(member.user.name),
             })
             .collect())
     }
@@ -470,7 +536,8 @@ fn map_interaction(
         return Vec::new();
     };
     let interaction_ref =
-        InteractionRef::new(interaction.id.get().to_string(), interaction.token.clone());
+        InteractionRef::new(interaction.id.get().to_string(), interaction.token.clone())
+            .with_attachment_size_limit(interaction.attachment_size_limit);
     let guild_id = interaction
         .guild_id
         .map(|id| DiscordGuildId::new(id.get().to_string()));
@@ -513,6 +580,15 @@ fn map_interaction(
             let Ok(custom_id) = CustomId::parse(&data.custom_id) else {
                 return Vec::new();
             };
+            if data.component_type == ComponentType::TextSelectMenu {
+                return vec![InboundEvent::SelectMenu {
+                    interaction: interaction_ref,
+                    user_id,
+                    guild_id,
+                    custom_id,
+                    values: data.values.clone(),
+                }];
+            }
             vec![InboundEvent::Button {
                 interaction: interaction_ref,
                 user_id,

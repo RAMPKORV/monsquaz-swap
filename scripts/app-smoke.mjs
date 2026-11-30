@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Drive the built Tauri app through tauri-driver (WebDriver). Not the browser
 // demo and not mocks. scripts/app-smoke.sh starts the display, the driver,
-// and clean data folders, then runs this file.
+// and clean data folders, then runs this file. The checks are the automated
+// part of the basic sanity pass in ai-rules/WORKFLOW.md.
 //
 // Usage: node scripts/app-smoke.mjs <app-binary> <screenshot-dir>
 
@@ -70,7 +71,9 @@ async function click(label) {
        return nodes.find((node) => {
          const names = [
            node.getAttribute("aria-label"),
-           node.querySelector(".nav-item__label")?.textContent,
+           // The nav keeps a wide and a short label; the wide one names it.
+           node.querySelector(".nav-item__label--wide")?.textContent ??
+             node.querySelector(".nav-item__label")?.textContent,
            node.textContent,
          ].map((name) => (name || "").trim());
          return node.offsetParent !== null && !node.disabled &&
@@ -105,6 +108,60 @@ async function assertHealthy(where) {
   const errors = await run("return window.__smokeErrors || [];");
   if (errors.length > 0) {
     throw new Error(`${where}: console errors:\n${errors.join("\n")}`);
+  }
+}
+
+/**
+ * Fail when the open dialog shows an opaque Discord id or asks for one.
+ * D-077: the app must not ask for a value that it already knows.
+ */
+async function assertNoOpaqueId(where) {
+  const problem = await run(`
+    const fieldLabels = [...document.querySelectorAll("[role=dialog] input, [role=dialog] textarea, [role=dialog] select")]
+      .filter((field) => field.offsetParent !== null)
+      .map((field) => {
+        const id = field.getAttribute("id") || "";
+        const label = field.getAttribute("aria-label") ||
+          (id ? document.querySelector('label[for="' + id + '"]')?.textContent : "") ||
+          field.getAttribute("placeholder") || "";
+        return label.trim();
+      });
+    const askedForId = fieldLabels.find((label) => /(^|\\s)id($|\\s)/i.test(label));
+    if (askedForId) return 'a field asks for "' + askedForId + '"';
+    const snowflake = document.body.innerText.match(/\\b\\d{17,}\\b/);
+    if (snowflake) return "the screen shows the numeric id " + snowflake[0];
+    return "";
+  `);
+  if (problem) {
+    throw new Error(`${where}: ${problem}`);
+  }
+}
+
+/**
+ * Scroll the main content to the bottom and require the sidebar to stay put.
+ * The first and last sidebar items must still be inside the window.
+ */
+async function assertSidebarStays(where) {
+  const problem = await run(`
+    const main = document.querySelector("#main");
+    const items = [...document.querySelectorAll(".sidebar .nav-item")];
+    if (!main || items.length < 2) return "the shell is not on the page";
+    main.scrollTop = main.scrollHeight;
+    const visible = (item) => {
+      const box = item.getBoundingClientRect();
+      return box.height > 0 && box.top >= -1 && box.bottom <= window.innerHeight + 1;
+    };
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!visible(first) || !visible(last)) {
+      const box = last.getBoundingClientRect();
+      return "the sidebar moved: the last item ends at " + Math.round(box.bottom) +
+        " of " + window.innerHeight;
+    }
+    return "";
+  `);
+  if (problem) {
+    throw new Error(`${where}: ${problem}`);
   }
 }
 
@@ -184,13 +241,41 @@ async function main() {
     await screenshot(`02-view-${view.toLowerCase().replace(/ /g, "-")}`);
   }
 
+  step = "sidebar while the page scrolls";
+  await assertSidebarStays("mission control");
+  await screenshot("02b-sidebar-at-the-bottom");
+
+  step = "audio previews";
+  await click("Settings");
+  const audioCard = await until("the audio preview card", async () => {
+    const text = await bodyText();
+    const index = text.indexOf("Audio previews");
+    return index >= 0 ? text.slice(index, index + 500) : null;
+  });
+  if (process.env.MSW_SMOKE_SIDECAR === "1") {
+    if (!audioCard.includes("Bundled")) {
+      throw new Error(
+        `the packaged openmpt123 sidecar is not reported as bundled:\n${audioCard}`,
+      );
+    }
+  } else if (
+    !audioCard.includes("Off") ||
+    !audioCard.includes("Install openmpt123 (or use the bundled copy) for preview")
+  ) {
+    throw new Error(`the missing openmpt123 state is not reported:\n${audioCard}`);
+  }
+  await assertHealthy("audio previews");
+  await screenshot("07-audio-previews");
+
   step = "connect the bot";
-  await click("Connect the bot");
+  await click("Settings");
+  await click("Add bot key");
   await until("the bot dialog", async () =>
     run(`const dialog = document.querySelector("[role=dialog]");
          return dialog && dialog.textContent.includes("Connect the Discord bot") &&
            dialog.textContent.includes("Open the Discord Developer Portal");`),
   );
+  await assertNoOpaqueId("bot dialog");
   await screenshot("03-bot-dialog");
   await click("Cancel");
   await assertHealthy("bot dialog");
@@ -200,7 +285,7 @@ async function main() {
   await expectNativeDialog("Choose folder");
   await assertHealthy("backup folder");
 
-  step = "create an event with the defaults";
+  step = "the setup gate holds on a clean profile";
   await click("Setup");
   const name = await until("the event name field", async () =>
     (await run(`return document.querySelector("#event-name");`))?.[ELEMENT] ?? null,
@@ -215,25 +300,35 @@ async function main() {
     }
     await click("Continue");
   }
-  await click("Create event");
-  await until("the new event", async () => !(await bodyText()).includes("Set up Monsquaz Swap"));
-  await assertHealthy("create event");
-  await screenshot("04-event-created");
-
-  step = "upload the starter pack";
-  await click("Mission control");
-  await expectNativeDialog("Upload the starter pack…");
-  await assertHealthy("starter pack");
-  await screenshot("05-after-pack-dialog");
+  // MSW-222: an event needs a connected bot, so the primary stays disabled
+  // and the page names the reason. Nothing is created on a clean profile.
+  // (chore/hygiene's create-event flow predates this gate; the toast-leaving
+  // rule it checked lives in ui/src/Toast.test.tsx.)
+  const gate = await run(
+    `const button = [...document.querySelectorAll("button")]
+       .find((b) => b.textContent.trim() === "Create event");
+     const reason = document.getElementById("wizard-blocker");
+     return { disabled: Boolean(button && button.disabled), reason: reason?.textContent ?? "" };`,
+  );
+  if (!gate.disabled) {
+    throw new Error("the setup gate: Create event is enabled without a bot");
+  }
+  if (!gate.reason.includes("Connect the bot")) {
+    throw new Error(`the setup gate: the reason is "${gate.reason}"`);
+  }
+  await assertHealthy("setup gate");
+  await screenshot("04-setup-gate");
 
   step = "restart";
   await wd("DELETE", `/session/${session}`);
   session = "";
   await sleep(1000);
   await startApp();
-  await until("the event after a restart", async () => (await bodyText()).includes("Smoke test"), 30000);
+  await until("the first-run page after a restart", async () =>
+    (await bodyText()).includes("Set up Monsquaz Swap"),
+  );
   await assertHealthy("restart");
-  await screenshot("06-after-restart");
+  await screenshot("05-after-restart");
 
   console.log("app smoke: ok");
 }

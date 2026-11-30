@@ -24,6 +24,11 @@ export type Scenario =
   | "join-phase"
   | "join-late"
   | "join-open"
+  | "join-empty"
+  | "join-seeded"
+  | "join-closed"
+  | "join-offline"
+  | "fill-in-assigned"
   | "seed-setup"
   | "infeasible"
   | "flexible"
@@ -35,12 +40,15 @@ export type Scenario =
   | "quiet"
   | "published"
   | "leave"
-  | "stranded";
+  | "stranded"
+  | "untitled";
 
 export type MissionControl = {
   firstRun: boolean;
   event: EventSummary | null;
   bot: BotHealth;
+  /** Which computer runs the bot, so the pill is right before Settings opens. */
+  writer?: WriterStatus;
   nextAction: NextAction | null;
   decisions: Decision[];
   activity: ActivityEntry[];
@@ -50,6 +58,17 @@ export type MissionControl = {
   lateSeeds: LateSeed[];
   asyncOverview: AsyncOverview | null;
   rounds: RoundRow[];
+  /** Slots the host passed unchanged; their gap cards stay hidden (MSW-243). */
+  passedTurns?: { round: number; trackCode: string }[];
+  audio: AudioStatus;
+};
+
+/** Which openmpt123 the app uses, and what is lost when it is missing. */
+export type AudioStatus = {
+  available: boolean;
+  origin: "bundled" | "path" | "missing";
+  version: string;
+  detail: string;
 };
 
 /** One round as a pattern row. R1 is the seed round; R2..RN are exchanges. */
@@ -68,6 +87,8 @@ export type AsyncOverview = {
   people: number;
   exposedPairs: number;
   possiblePairs: number;
+  /** Pairs with an open offer. Exposed, offered, and gaps sum to possible. */
+  offeredPairs: number;
   claimedHandoffs: number;
   targetHandoffs: number;
   paused: number;
@@ -151,6 +172,8 @@ export type LateSeed = {
     allowed: boolean;
     reasonCode: string | null;
     reason: string | null;
+    /** The event claim cap, when it has one. The quota is this plus one. */
+    claimCap: number | null;
     lateJoinerQuota: number | null;
     trackMinEditors: number | null;
   };
@@ -184,6 +207,8 @@ export type FillInIneligible = {
 export type FillInReview = {
   candidates: FillInCandidate[];
   ineligible: FillInIneligible[];
+  /** The engine allows passing this track unchanged now (MSW-243). */
+  passable: boolean;
 };
 
 export type BotHealth = {
@@ -231,6 +256,15 @@ export type Decision = {
   canReoffer?: boolean;
   holderName?: string | null;
   holderState?: string | null;
+  /** The holder's participant ID. */
+  holderId?: string | null;
+  /** The holder's expiry strikes. */
+  holderStrikes?: number;
+  /** The outage window of a welcome-back card (D-054). */
+  outageFrom?: number | null;
+  outageTo?: number | null;
+  /** No fill-in candidate exists, so the card offers the pass instead (MSW-243). */
+  passOnly?: boolean;
 };
 
 export type ActivityEntry = {
@@ -261,7 +295,22 @@ export type AuditEntry = {
   action: string;
   subject: string;
   reason: string;
+  /** Before and after values for the action, when it changed a value. */
+  changes: AuditChange[];
+  /** The other recorded values, as plain label and text. */
+  details: AuditDetail[];
   code: string;
+};
+
+export type AuditChange = {
+  label: string;
+  before: string;
+  after: string;
+};
+
+export type AuditDetail = {
+  label: string;
+  value: string;
 };
 
 export type GatewayStatus = {
@@ -276,6 +325,11 @@ export type HostSettings = {
   botConfigured: boolean;
   gateway?: GatewayStatus;
   botIdentity: string;
+  /** The default test message recipient. Empty when Discord did not say. */
+  botOwnerId: string;
+  botOwnerName: string;
+  /** "Server Members Intent" at the save. The member picker needs it. */
+  botMembersIntent?: boolean;
   tokenStorage: "keychain" | "session" | "none";
   keychainError?: boolean;
   guildId: string;
@@ -284,7 +338,7 @@ export type HostSettings = {
   announcementChannelName: string;
   revealChannelId: string;
   revealChannelName: string;
-  /** Empty: host alerts and the bot lock use the announcement channel. */
+  /** Empty: host alerts and the bot status use the announcement channel. */
   hostChannelId: string;
   hostChannelName: string;
   dmFallback: boolean;
@@ -302,11 +356,24 @@ export type BotPreview = {
   botId: string;
   identity: string;
   inviteUrl: string;
+  /** The member picker needs "Server Members Intent". */
+  membersIntent?: boolean;
+};
+
+export type MemberOption = {
+  id: string;
+  name: string;
 };
 
 export type GuildOption = {
   id: string;
   name: string;
+};
+
+export type TestDmResult = {
+  messageId: string;
+  /** The owner's name for a default send; empty for a picked person. */
+  recipient: string;
 };
 
 export type ChannelOption = {
@@ -389,6 +456,25 @@ export type SetupData = {
   event: EventSummary | null;
   draft: EventDraft;
   warnings: SetupWarning[];
+  /** True when the roster lock or the reveal froze most settings (MSW-202). */
+  locked: boolean;
+  /** The plain phrase that says when the settings locked. */
+  lockedWhen: string | null;
+  /** The setting keys that the form can still change. */
+  editable: string[];
+  /** A note from the last save, such as a cleared plan (MSW-202). */
+  notice: string | null;
+  /** The exchange rounds that a plan or an open round already needs. */
+  minExchangeRounds: number;
+};
+
+/** What the host has connected, for the setup readiness check. */
+export type SetupReadiness = {
+  botConfigured: boolean;
+  server: string | null;
+  announcementChannel: string | null;
+  revealChannel: string | null;
+  packUploaded: boolean;
 };
 
 export type PersonRow = {
@@ -413,6 +499,31 @@ export type PersonRow = {
   expiryStrikes: number;
   /** The end of the expiry cooldown, in UTC seconds (MSW-084). */
   cooldownUntil: number | null;
+  /** The person holds a track past its deadline. */
+  late?: boolean;
+  /** The track the person holds now, when one exists. */
+  holding?: {
+    trackCode: string;
+    roundNo: number;
+    /** The assignment state in plain words. */
+    state: string;
+    dueAt: number | null;
+    /** The host added the current version after the deadline. */
+    lateAddedByHost: boolean;
+  } | null;
+};
+
+/** The assignment state after the host adds a file for a person. */
+export type ParticipantTurn = {
+  participantId: string;
+  displayName: string;
+  trackCode: string;
+  round: number;
+  state: string;
+  dueAt: number | null;
+  submittedAt: number | null;
+  version: number;
+  lateAddedByHost: boolean;
 };
 
 export type AwayRange = {
@@ -506,7 +617,7 @@ export type RevealTrack = {
 
 export type RevealData = {
   published: boolean;
-  blocked: string[];
+  blocked: PublishBlocker[];
   tracks: RevealTrack[];
 };
 
@@ -535,12 +646,73 @@ export type PlanData = {
   groups: PlannerGroup[];
   phases: PlannerPhase[];
   warnings: PlannerWarning[];
+  /** MSW-107/217: why the lock is refused, or null. */
+  lockCheck: PlanLockCheck | null;
+};
+
+export type HandoverHeader = {
+  eventName: string;
+  mode: "Classic" | "Async";
+  commitment: string;
+  scheduleVersion: number;
+  exportedAt: number;
+  rounds: number;
+  tracks: number;
+  plannedCells: number;
+  gaps: number;
+  fillIns: number;
+  rows: number;
+};
+
+export type HandoverRow = {
+  /** The round as people see it. R1 is the seed round. */
+  round: number;
+  trackCode: string;
+  title: string | null;
+  holder: string | null;
+  plannedHolder: string | null;
+  status: "planned" | "offered" | "claimed" | "submitted" | "skipped" | "gap";
+  fillIn: boolean;
+  deadlineAt: number | null;
+  fileSha256: string | null;
+  versionCount: number;
+};
+
+export type HandoverSheet = {
+  header: HandoverHeader;
+  rows: HandoverRow[];
+};
+
+export type PlanHole = {
+  /** The round number as people see it; R2 is the first exchange round. */
+  round: number;
+  trackCode: string;
+};
+
+export type PlanLockCheck = {
+  round: number;
+  reason: string;
+  message: string;
+  tracks: string[];
+  eligible: string[];
+  holes: PlanHole[];
+};
+
+export type PublishBlocker = {
+  /** What stops the publish, naming the exact turn. */
+  message: string;
+  /** The turn that mission control opens, when the blocker is one turn. */
+  trackCode: string | null;
+  /** The domain round: R1 is the seed round. */
+  roundNo: number | null;
 };
 
 export type RevealPackage = {
   eventName: string;
   eventState: string;
   published: boolean;
+  /** What stops a publish now, in plain words. Empty when it can publish. */
+  publishBlockers?: PublishBlocker[];
   album: RevealAlbumTrack[];
 };
 
@@ -572,6 +744,12 @@ export type RevealComment = {
   body: string;
   createdAt: number;
 };
+
+/**
+ * The host's own note. No participant has this id: Discord user ids are
+ * numeric. The engine and the UI both know the value.
+ */
+export const HOST_COMMENT_AUTHOR = "host";
 
 export type RevealVersion = {
   version: number;

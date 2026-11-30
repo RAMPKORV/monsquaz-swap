@@ -22,7 +22,7 @@ required-features = ["bridge"]
 
 [dependencies]
 axum = { version = "0.8", features = ["ws", "multipart"] }
-base64 = "0.22"
+base64 = "0.23"
 chrono = "0.4"
 futures-util = "0.3"
 monsquaz-swap = { path = "../../src-tauri", features = ["e2e"], optional = true }
@@ -35,7 +35,7 @@ swap-engine = { path = "../swap-engine" }
 swap-files = { path = "../swap-files" }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
-tower-http = { version = "0.6", features = ["fs"], optional = true }
+tower-http = { version = "0.7", features = ["fs"], optional = true }
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]

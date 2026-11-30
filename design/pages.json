@@ -11,12 +11,60 @@
   "focusViewports": [
     "1280x800"
   ],
+  "shellViewports": [
+    "1280x800",
+    "1024x700"
+  ],
   "pages": [
     {
       "id": "mission",
       "query": "demo=1&static=1&view=mission",
       "contrast": true,
       "focus": true
+    },
+    {
+      "id": "mission-first-run",
+      "query": "demo=1&static=1&view=mission&state=empty&readiness=blocked",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-first-run-light",
+      "query": "demo=1&static=1&view=mission&state=empty&theme=light&readiness=blocked",
+      "contrast": true
+    },
+    {
+      "id": "mission-first-run-channels",
+      "query": "demo=1&static=1&view=mission&state=empty&readiness=channels",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-first-run-channels-light",
+      "query": "demo=1&static=1&view=mission&state=empty&readiness=channels&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-past",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&seedPast=1",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-seed-past-light",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&seedPast=1&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "shell-command-palette-first-run",
+      "query": "demo=1&static=1&view=mission&state=empty&palette=1&readiness=blocked",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "shell-command-palette-first-run-light",
+      "query": "demo=1&static=1&view=mission&state=empty&palette=1&theme=light&readiness=blocked",
+      "contrast": true
     },
     {
       "id": "mission-dense",
@@ -30,6 +78,16 @@
       "id": "mission-fill-in",
       "query": "demo=1&static=1&view=mission&dialog=fillin",
       "contrast": true
+    },
+    {
+      "id": "mission-handover",
+      "query": "demo=1&static=1&view=mission&dialog=handover",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "plan-handover",
+      "query": "demo=1&static=1&view=plan&dialog=handover"
     },
     {
       "id": "mission-fill-in-empty",
@@ -52,14 +110,20 @@
       "contrast": true
     },
     {
-      "id": "mission-expiry-decision",
-      "query": "demo=1&static=1&view=mission&state=expiry&dialog=expiry",
-      "contrast": true
-    },
-    {
       "id": "people-menu",
       "query": "demo=1&static=1&view=people&menu=first",
       "contrast": true
+    },
+    {
+      "id": "people-add-file",
+      "query": "demo=1&static=1&view=people&menu=first&turn=holding",
+      "contrast": true
+    },
+    {
+      "id": "people-claim",
+      "query": "demo=1&static=1&view=people&dialog=claim",
+      "contrast": true,
+      "focus": true
     },
     {
       "id": "mission-join",
@@ -103,13 +167,74 @@
       "focus": true
     },
     {
+      "id": "setup-light",
+      "query": "demo=1&static=1&view=setup&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-toast",
+      "query": "demo=1&static=1&view=setup&notice=Track%20title%20saved.",
+      "contrast": true
+    },
+    {
+      "id": "setup-unlocked",
+      "query": "demo=1&static=1&view=setup&state=seed-setup",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "setup-unlocked-light",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-refused",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&setupProblem=1",
+      "contrast": true
+    },
+    {
+      "id": "setup-refused-light",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&setupProblem=1&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-light",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&step=review&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-revealed",
+      "query": "demo=1&static=1&view=setup&state=published",
+      "contrast": true
+    },
+    {
       "id": "setup-review",
-      "query": "demo=1&static=1&view=setup&step=review",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&step=review",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-blocked",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-blocked-light",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-ready",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-ready-light",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded&theme=light",
       "contrast": true
     },
     {
       "id": "setup-groups",
-      "query": "demo=1&static=1&view=setup&step=2",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&step=2",
       "contrast": true
     },
     {
@@ -117,6 +242,21 @@
       "query": "demo=1&static=1&view=people",
       "contrast": true,
       "focus": true
+    },
+    {
+      "id": "people-first-run",
+      "query": "demo=1&static=1&view=people&state=empty",
+      "contrast": true
+    },
+    {
+      "id": "people-first-run-light",
+      "query": "demo=1&static=1&view=people&state=empty&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "plan-first-run",
+      "query": "demo=1&static=1&view=plan&state=empty",
+      "contrast": true
     },
     {
       "id": "plan-dense",
@@ -136,7 +276,7 @@
     },
     {
       "id": "plan-edit",
-      "query": "demo=1&static=1&view=plan&state=dense&dialog=edit"
+      "query": "demo=1&static=1&view=plan&state=flexible&dialog=edit"
     },
     {
       "id": "plan-fill-in",
@@ -149,8 +289,14 @@
       "contrast": true
     },
     {
+      "id": "plan-infeasible",
+      "query": "demo=1&static=1&view=plan&state=infeasible",
+      "contrast": true,
+      "focus": true
+    },
+    {
       "id": "plan-edit-no-swap",
-      "query": "demo=1&static=1&view=plan&state=dense&dialog=edit&nocandidates=1"
+      "query": "demo=1&static=1&view=plan&state=flexible&dialog=edit&nocandidates=1"
     },
     {
       "id": "plan-light",
@@ -162,6 +308,11 @@
       "query": "demo=1&static=1&view=reveal&stream=0",
       "contrast": true,
       "focus": true
+    },
+    {
+      "id": "reveal-first-run",
+      "query": "demo=1&static=1&view=reveal&state=empty",
+      "contrast": true
     },
     {
       "id": "reveal-dense",
@@ -181,7 +332,7 @@
     },
     {
       "id": "reveal-publish",
-      "query": "demo=1&static=1&view=reveal&dialog=publish&stream=0"
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&dialog=publish&stream=0"
     },
     {
       "id": "reveal-blocked",
@@ -215,9 +366,80 @@
       "query": "demo=1&static=1&view=settings&dialog=bot"
     },
     {
+      "id": "settings-bot-wait",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=wait",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-wait-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=wait&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-joined",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=joined",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-joined-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=joined&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-one-channel",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botChannels=one",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-one-channel-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botChannels=one&theme=light",
+      "contrast": true
+    },
+    {
       "id": "settings-bot-light",
       "query": "demo=1&static=1&view=settings&dialog=bot&theme=light",
       "contrast": true
+    },
+    {
+      "id": "settings-bot-map",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botMap=1",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-map-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botMap=1&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-test-owner",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botIntent=on",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-test-picker",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botIntent=on&botPicker=1"
+    },
+    {
+      "id": "settings-bot-test-intent-off",
+      "query": "demo=1&static=1&view=settings&dialog=bot"
+    },
+    {
+      "id": "settings-bot-token-replace",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botReplace=1",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-token-replace-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botReplace=1&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-long",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=long"
+    },
+    {
+      "id": "settings-bot-long-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=long&theme=light"
     },
     {
       "id": "settings-backups",
@@ -270,7 +492,8 @@
     },
     {
       "id": "settings-restore-check-waiting",
-      "query": "demo=1&static=1&view=settings&backup=restore-waiting&scroll=backups&theme=dark"
+      "query": "demo=1&static=1&view=settings&backup=restore-waiting&scroll=backups&theme=dark",
+      "contrast": true
     },
     {
       "id": "settings-restore-check-blocked",
@@ -279,7 +502,8 @@
     },
     {
       "id": "settings-restore-check-other-bot",
-      "query": "demo=1&static=1&view=settings&backup=restore-other-bot&scroll=backups&theme=dark"
+      "query": "demo=1&static=1&view=settings&backup=restore-other-bot&scroll=backups&theme=dark",
+      "contrast": true
     },
     {
       "id": "settings-restore-check-others",
@@ -288,7 +512,8 @@
     },
     {
       "id": "settings-restore-check-finished",
-      "query": "demo=1&static=1&view=settings&backup=restore-finished&scroll=backups&theme=dark"
+      "query": "demo=1&static=1&view=settings&backup=restore-finished&scroll=backups&theme=dark",
+      "contrast": true
     },
     {
       "id": "settings-send-to-others",
@@ -432,6 +657,59 @@
       "id": "settings-gateway-no-lock",
       "query": "demo=1&static=1&view=settings&backup=no-lock&theme=dark",
       "contrast": true
+    },
+    {
+      "id": "settings-restore-done-light",
+      "query": "demo=1&static=1&view=settings&dialog=restore&restore=done&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-done-no-token-light",
+      "query": "demo=1&static=1&view=settings&bot=0&dialog=restore&restore=done&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-waiting-light",
+      "query": "demo=1&static=1&view=settings&backup=restore-waiting&scroll=backups&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-finished-light",
+      "query": "demo=1&static=1&view=settings&backup=restore-finished&scroll=backups&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-other-bot-light",
+      "query": "demo=1&static=1&view=settings&backup=restore-other-bot&scroll=backups&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-gateway-offline",
+      "query": "demo=1&static=1&state=offline&view=settings&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-gateway-offline-light",
+      "query": "demo=1&static=1&state=offline&view=settings&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-gateway-foreign-light",
+      "query": "demo=1&static=1&view=settings&backup=foreign&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-blocked-light",
+      "query": "demo=1&static=1&view=settings&backup=restore-blocked&scroll=backups&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "overlap-fixture-fail",
+      "fixture": "overlap-fail"
+    },
+    {
+      "id": "overlap-fixture-pass",
+      "fixture": "overlap-pass"
     }
   ]
 }

@@ -12,6 +12,7 @@ pub mod effects;
 pub mod engine;
 pub mod fill_in;
 pub mod fill_in_chain;
+pub mod handover;
 pub mod ids;
 pub mod inbound;
 pub mod leave;
@@ -25,6 +26,7 @@ mod queues;
 pub mod queues;
 pub mod restore_recovery;
 pub mod settings;
+pub mod settings_update;
 pub mod writer_lease;
 
 pub use clock::{Clock, FixedClock, SystemClock};
@@ -36,32 +38,36 @@ pub use engine::plan_lock_check;
 pub use engine::{
     AsyncCoverage, AsyncGap, AsyncSkip, AsyncWaveOutcome, ClaimOutcome, CreditEntry,
     DeadlineDecisionOutcome, DeadlineReport, EngineError, EventStatus, ExpireOutcome,
-    ExpiryDecisionOutcome, ExtensionOutcome, ExtensionStatus, GroupRepairOutcome, JoinOutcome,
-    JoinRequest, LateSeedFeasibility, LockOutcome, OpenRoundOutcome, OutageReport, ParticipantCell,
-    ParticipantScheduleView, ParticipantTurn, PlanEditCandidate, RevealComment, RevealOutcome,
-    RevealPackage, RevealStats, RevealTrack, RevealVersion, RevealVersionRole, ScheduleOutcome,
-    SeedOpenOutcome, SkipOutcome, StartOutcome, SubmissionSource, SubmitOutcome, SubmitRequest,
-    TrackCredits, VerifyOutcome, accept_late_seed, add_availability, add_track_comment,
-    async_coverage, claim, create_event, create_event_in, create_event_with_secret,
+    ExpiryDecisionOutcome, ExtensionOutcome, ExtensionStatus, GroupRepairOutcome,
+    HOST_COMMENT_AUTHOR, JoinOutcome, JoinRequest, LateSeedFeasibility, LockOutcome,
+    OpenRoundOutcome, OutageReport, ParticipantCell, ParticipantScheduleView, ParticipantTurn,
+    PlanEditCandidate, RevealComment, RevealOutcome, RevealPackage, RevealStats, RevealTrack,
+    RevealVersion, RevealVersionRole, ScheduleOutcome, SeedOpenOutcome, SkipOutcome, StartOutcome,
+    SubmissionSource, SubmitOutcome, SubmitRequest, TrackCredits, UnresolvedTurn, VerifyOutcome,
+    accept_late_seed, add_availability, add_track_comment, async_coverage,
+    async_release_wall_times, claim, create_event, create_event_in, create_event_with_secret,
     decide_deadline, decide_expiry, decide_extension, dispatch_async_release, dispatch_async_wave,
     edit_plan_assignment, event_status, expire_offer, extend_after_outage, extend_seed_deadline,
-    generate_schedule, join_with_seed, late_seed_feasibility, list_availability, lock_roster,
-    move_round_deadline, next_async_release, open_decisions, open_round, open_seed_round,
-    outage_held_tracks, participant_schedule, pending_late_seeds, plan_edit_candidates,
-    record_online, recover_outage, redact_track_comment, reject_late_seed, remove_availability,
-    reopen_seed_round, repair_group_schedule, request_extension, reveal, reveal_package,
-    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
-    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
-    start_event, start_event_with_channel, submit, submit_attachment, tick_deadlines,
-    titles_waiting, upload_pack, verify_commitment,
+    generate_schedule, host_passed_slots, join_with_seed, late_seed_feasibility, list_availability,
+    lock_roster, move_round_deadline, next_async_release, open_decisions, open_round,
+    open_seed_round, outage_held_tracks, participant_schedule, pending_late_seeds,
+    plan_edit_candidates, record_online, recover_outage, redact_track_comment, reject_late_seed,
+    rejoin_note, remove_availability, reopen_seed_round, repair_group_schedule, request_extension,
+    reveal, reveal_package, reveal_with_channel, reveal_zip, send_outage_note,
+    set_participant_ready, set_track_title, set_track_title_for_user,
+    set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
+    start_event_accepting_gaps, start_event_with_channel, submit, submit_attachment,
+    submit_for_participant, tick_deadlines, titles_waiting, unresolved_turns, upload_pack,
+    verify_commitment,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,
-    assign_fill_in, fill_in_available, fill_in_candidates, fill_in_review,
+    assign_fill_in, fill_in_available, fill_in_candidates, fill_in_passable, fill_in_review,
 };
 pub use fill_in_chain::{
     AUTO_CHAIN_OFFERS, FillInListOutcome, pass_fill_in_unchanged, start_fill_in_list,
 };
+pub use handover::{HandoverHeader, HandoverRow, HandoverSheet, handover_sheet};
 pub use ids::{
     CommitmentInputs, RandomError, assignment_id, plan_commitment, plan_commitment_v2, track_code,
 };
@@ -71,7 +77,7 @@ pub use leave::{
     RestoreAnswer, SkippedTurn, answer_restore, leave_confirm_expired, leave_confirm_token,
     leave_event, request_restore,
 };
-pub use plan_check::PlanBlock;
+pub use plan_check::{PlanBlock, PlanHole};
 pub use prepare::{
     AB_SECONDS, DeliveryPreparer, OpenMptPreparer, PassthroughPreparer, PreparedBytes,
 };
@@ -79,3 +85,4 @@ pub use settings::{
     EventSettings, ExpiryProtection, FillInFlow, Mode, PackType, ReofferAfterExpiry, SettingsError,
     SkipVisibility,
 };
+pub use settings_update::{SettingsLock, SettingsUpdate, editable_fields, update_event_settings};

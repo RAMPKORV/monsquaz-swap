@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { missionPhaseLine, quietLine } from "./phase";
+import {
+  gapLine,
+  joinCard,
+  missionPhaseLine,
+  pairsLine,
+  quietLine,
+} from "./phase";
 import { setNow } from "../../format";
 import type { EventSummary } from "../../types";
 
@@ -43,7 +49,7 @@ describe("mission phase line", () => {
   afterEach(() => setNow(null));
   it("names the current round and its deadline", () => {
     expect(missionPhaseLine(event({}), "Europe/Stockholm")).toBe(
-      "R03 closes Fri 27 Nov · 18:00 (in 6h)",
+      "Round 3 closes Fri 27 Nov · 18:00 (in 6h)",
     );
   });
 
@@ -53,7 +59,7 @@ describe("mission phase line", () => {
         event({ phase: "seed-complete", round: 1, nextRound: 2 }),
         "Europe/Stockholm",
       ),
-    ).toBe("R01 complete · next R02");
+    ).toBe("Round 1 complete · Round 2 is ready");
   });
 
   it("names the next round between rounds", () => {
@@ -62,7 +68,32 @@ describe("mission phase line", () => {
         event({ phase: "between-rounds", round: 3, nextRound: 4 }),
         "Europe/Stockholm",
       ),
-    ).toBe("R03 complete · next R04");
+    ).toBe("Round 3 complete · Round 4 is ready");
+  });
+
+  it("names no control that is not on the screen", () => {
+    setNow(1_795_798_800 + 2 * 3600);
+    // The deadline passed: the next step owns the decision. The line must not
+    // tell the host to use Open Round 4, because no such control is shown.
+    const line = missionPhaseLine(event({}), "Europe/Stockholm");
+    expect(line).toContain("Round 3 deadline passed");
+    expect(line).not.toMatch(/Open Round|closes it|Reveal event/);
+  });
+
+  it("names a late seed only when one waits", () => {
+    setNow(1_795_798_800 + 1);
+    const seed = event({
+      round: 1,
+      phase: "seed-round",
+      seedRoundOpen: true,
+      seedDeadlineAt: 1_795_700_000,
+    });
+    expect(missionPhaseLine(seed, "Europe/Stockholm")).not.toMatch(
+      /late seed/i,
+    );
+    expect(
+      missionPhaseLine({ ...seed, lateSeedCount: 1 }, "Europe/Stockholm"),
+    ).toContain("1 late seed waits for the host");
   });
 
   it("does not read as not started when all rounds are complete", () => {
@@ -76,18 +107,228 @@ describe("mission phase line", () => {
 });
 
 describe("quiet line", () => {
+  beforeEach(() => setNow(1_795_798_800 - 6 * 3600));
+  afterEach(() => setNow(null));
+
+  it("names the deadline while the round is open", () => {
+    expect(quietLine(event({}), "Europe/Stockholm")).toBe(
+      "Nothing needs you. Round 3 closes Fri 27 Nov · 18:00.",
+    );
+  });
+
   it("names the next round as the host task, not as nothing to do", () => {
     expect(quietLine(event({ phase: "between-rounds", round: 3, nextRound: 4 }))).toBe(
-      "R04 is ready. Open it when you are.",
+      "Round 4 is ready. Open it when you are.",
     );
     expect(quietLine(event({ phase: "rounds-complete", round: 12, nextRound: null }))).toBe(
       "Every round is complete. Reveal the event when you are.",
     );
   });
 
-  it("keeps the current round deadline in one calm sentence", () => {
-    expect(quietLine(event({}), "Europe/Stockholm")).toBe(
-      "Nothing needs you. R03 deadline passed; close the round when the work is in.",
+  it("says the round is past its deadline without naming a missing control", () => {
+    setNow(1_795_798_800 + 2 * 3600);
+    const line = quietLine(event({}), "Europe/Stockholm");
+    expect(line).toBe("Nothing needs you. Round 3 is past its deadline.");
+    expect(line).not.toMatch(/Open Round|closes it/);
+  });
+});
+
+describe("join card phase", () => {
+  const now = 1_795_798_800;
+  beforeEach(() => setNow(now));
+  afterEach(() => setNow(null));
+
+  /** A phrase that sells a join the event no longer offers. */
+  const sellsJoin = (text: string) =>
+    /Joining is open|Make one track|before the seed deadline|Copy join instructions/.test(
+      text,
     );
+
+  const joining = event({
+    stage: "Join phase",
+    phase: "seed-round",
+    round: 1,
+    seedRoundOpen: true,
+    seeded: 6,
+    participants: 12,
+    seedDeadlineAt: now + 3 * 86_400,
+  });
+
+  it("offers the seed step and the copy action while a person can join", () => {
+    const card = joinCard(joining);
+    expect(card.open).toBe(true);
+    expect(card.meta).toBe("Joining is open");
+    expect(card.open).toBe(true);
+    expect(card.seedStep).toContain("Make one track from the starter pack");
+    expect(card.note).toBeNull();
+  });
+
+  // Every closed state, with the phrase each one must never show.
+  const closed: Array<[string, Partial<EventSummary>, string]> = [
+    [
+      "the seed deadline passed",
+      { seedDeadlineAt: now - 3 * 3600 },
+      "Seed intake is closed",
+    ],
+    [
+      "every expected seed is in",
+      { seeded: 12 },
+      "Every expected seed is in",
+    ],
+    ["the roster is locked", { phase: "seed-complete", seedRoundOpen: false }, "roster is locked"],
+    ["the seed round has not opened", { phase: "setup", seedRoundOpen: false }, "not opened"],
+    [
+      "async intake closed",
+      { mode: "Async", seedDeadlineAt: now - 3 * 3600 },
+      "Seed intake is closed",
+    ],
+  ];
+
+  it.each(closed)("closes the join card when %s", (_name, overrides, note) => {
+    const card = joinCard(event({ ...joining, ...overrides }));
+    expect(card.open).toBe(false);
+    expect(card.open).toBe(false);
+    expect(card.seedStep).toBeNull();
+    expect(card.headline).toContain(note);
+    const shown = [card.meta, card.note ?? "", card.headline].join(" ");
+    expect(sellsJoin(shown)).toBe(false);
+  });
+
+  it("keeps an async join open while intake runs", () => {
+    const card = joinCard(event({ ...joining, mode: "Async" }));
+    expect(card.open).toBe(true);
+    expect(card.open).toBe(true);
+  });
+
+  it("names a late seed only when one waits for the host", () => {
+    const closed = event({ ...joining, seedDeadlineAt: now - 3 * 3600 });
+    const none = joinCard({ ...closed, lateSeedCount: 0 });
+    expect(none.note).not.toMatch(/late seed/i);
+    expect(none.note).toBe("Seed intake is closed. Close the round when you are ready.");
+
+    const one = joinCard({ ...closed, lateSeedCount: 1 });
+    expect(one.note).toBe(
+      "Seed intake is closed. 1 late seed waits for your decision.",
+    );
+
+    const two = joinCard({ ...closed, lateSeedCount: 2 });
+    expect(two.note).toBe(
+      "Seed intake is closed. 2 late seeds wait for your decision.",
+    );
+  });
+});
+
+describe("async wave lines", () => {
+  const overview = {
+    expectedSongs: null,
+    tracks: 10,
+    people: 10,
+    exposedPairs: 0,
+    possiblePairs: 80,
+    offeredPairs: 0,
+    claimedHandoffs: 0,
+    targetHandoffs: 0,
+    paused: 0,
+    gapCount: 0,
+    gapReasons: [],
+    gaps: [],
+    nextWave: 2,
+    nextReleaseAt: 1_795_798_800,
+  };
+  const async = event({ mode: "Async", phase: "exchange-round" });
+
+  it("names the wave, not a bare number", () => {
+    expect(quietLine(async, "Europe/Stockholm", overview)).toMatch(
+      /^Nothing needs you\. Wave 2 releases /,
+    );
+    expect(missionPhaseLine(async, "Europe/Stockholm", overview)).toMatch(
+      /^Queue · wave 2 · next release /,
+    );
+  });
+});
+
+describe("gap line", () => {
+  const base = { gapCount: 80, gapReasons: [{ reason: "not offered", count: 80 }] };
+
+  it("drops the count when one reason covers every gap", () => {
+    expect(gapLine(base as never)).toBe(
+      "80 pairs wait for an offer. Not offered yet.",
+    );
+  });
+
+  it("labels each reason in sentence case", () => {
+    expect(
+      gapLine({
+        gapCount: 5,
+        gapReasons: [
+          { reason: "expired", count: 2 },
+          { reason: "claim cap", count: 3 },
+        ],
+      } as never),
+    ).toBe("5 pairs wait for an offer. Expired: 2 · Claim cap reached: 3");
+  });
+
+  it("adds exposed, offered, and waiting to the possible count", () => {
+    expect(
+      pairsLine({
+        exposedPairs: 8,
+        offeredPairs: 2,
+        possiblePairs: 90,
+      } as never),
+    ).toBe("8 exposed · 2 offered of 90 possible.");
+  });
+});
+
+describe("late seed count after a decision", () => {
+  const now = 1_795_798_800;
+  beforeEach(() => setNow(now));
+  afterEach(() => setNow(null));
+
+  const closedJoin = event({
+    stage: "Join phase",
+    phase: "seed-round",
+    round: 1,
+    seedRoundOpen: true,
+    seeded: 6,
+    participants: 12,
+    seedDeadlineAt: now - 3 * 3600,
+  });
+
+  // TODO(scenario): The join card drops a late seed that the host decided (proposal pending approval)
+  it("does not claim a late seed waits when none is pending", () => {
+    const card = joinCard(event({ ...closedJoin, lateSeedCount: 0 }));
+    expect(card.note).toBe(
+      "Seed intake is closed. Close the round when you are ready.",
+    );
+    expect(card.headline).not.toContain("late seed");
+  });
+
+  it("names the one late seed with a singular verb", () => {
+    const card = joinCard(event({ ...closedJoin, lateSeedCount: 1 }));
+    expect(card.note).toBe(
+      "Seed intake is closed. 1 late seed waits for your decision.",
+    );
+  });
+
+  it("names two late seeds with a plural verb", () => {
+    const card = joinCard(event({ ...closedJoin, lateSeedCount: 2 }));
+    expect(card.note).toBe(
+      "Seed intake is closed. 2 late seeds wait for your decision.",
+    );
+  });
+
+  it("drops the late seed sentence from the phase line", () => {
+    expect(
+      missionPhaseLine(
+        event({ ...closedJoin, lateSeedCount: 0 }),
+        "Europe/Stockholm",
+      ),
+    ).toContain("close the round when you are ready");
+    expect(
+      missionPhaseLine(
+        event({ ...closedJoin, lateSeedCount: 1 }),
+        "Europe/Stockholm",
+      ),
+    ).toContain("1 late seed waits for the host");
   });
 });

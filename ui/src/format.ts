@@ -68,6 +68,19 @@ export function formatInstant(epochSecs: number, zone?: string): string {
   return `${p.weekday} ${p.day} ${p.month} · ${p.hour}:${p.minute}`;
 }
 
+/** A dated instant for records that can be old, such as backups: "27 Nov 2026 · 18:00". */
+export function formatStamp(epochSecs: number, zone?: string): string {
+  const p = parts("stamp", epochSecs, zone, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return `${p.day} ${p.month} ${p.year} · ${p.hour}:${p.minute}`;
+}
+
 /** A calendar date: "27 Nov 2026". */
 export function formatDate(epochSecs: number, zone?: string): string {
   const p = parts("date", epochSecs, zone, {
@@ -164,18 +177,74 @@ export function toZonedInput(epochSecs: number, zone?: string): string {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
+/** A date and time field value in the app format: "27 Nov 2026 · 19:35". */
+export function formatZonedField(epochSecs: number, zone?: string): string {
+  return formatStamp(epochSecs, zone);
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+export type ZonedFieldResult =
+  | { ok: true; epoch: number }
+  | { ok: false; reason: "format" | "gap" };
+
 /**
- * Date and time in one string, through the shared cached formatter.
- * Backups and restore use it; new screens should prefer formatInstant.
+ * Read a typed date and time as a wall time in the event zone. Accepts the
+ * app format ("27 Nov 2026 · 19:35", "27 November 2026 19:35") and ISO
+ * ("2026-11-27 19:35"). A time that a spring clock change skips is a "gap";
+ * an autumn repeated time reads as the first of the two.
  */
-export function formatDateTime(
-  epochSecs: number,
-  zone?: string,
-  options: Intl.DateTimeFormatOptions = {},
-): string {
-  return formatter(
-    `datetime|${JSON.stringify(options)}`,
-    zone,
-    { dateStyle: "medium", timeStyle: "short", ...options },
-  ).format(new Date(epochSecs * 1000));
+export function parseZonedField(text: string, zone?: string): ZonedFieldResult {
+  const value = text.trim().replace(/\s+/g, " ");
+  let year: number;
+  let month: number;
+  let day: number;
+  let hour: number;
+  let minute: number;
+  const named = /^(\d{1,2}) ([a-z]+)\.? (\d{4})(?: ?[·,] ?| )(\d{1,2}):(\d{2})$/i.exec(value);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})$/.exec(value);
+  if (named) {
+    const index = MONTHS.indexOf(named[2]!.slice(0, 3).toLowerCase());
+    const fullName = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" })
+      .format(new Date(Date.UTC(2000, index, 1)))
+      .toLowerCase();
+    if (index < 0 || !fullName.startsWith(named[2]!.toLowerCase())) {
+      return { ok: false, reason: "format" };
+    }
+    [day, month, year, hour, minute] = [Number(named[1]), index + 1, Number(named[3]), Number(named[4]), Number(named[5])];
+  } else if (iso) {
+    [year, month, day, hour, minute] = iso.slice(1).map(Number) as [number, number, number, number, number];
+  } else {
+    return { ok: false, reason: "format" };
+  }
+  const calendar = new Date(Date.UTC(year, month - 1, day));
+  if (
+    month < 1 ||
+    month > 12 ||
+    calendar.getUTCDate() !== day ||
+    calendar.getUTCMonth() !== month - 1 ||
+    hour > 23 ||
+    minute > 59
+  ) {
+    return { ok: false, reason: "format" };
+  }
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const wanted = `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(minute)}`;
+  const wall = Date.UTC(year, month - 1, day, hour, minute) / 1000;
+  // The two offsets around the wall time cover a clock change on that day.
+  const candidates = [
+    wall - zoneOffsetSecs(wall - 43_200, zone),
+    wall - zoneOffsetSecs(wall + 43_200, zone),
+  ]
+    .filter((epoch) => toZonedInput(epoch, zone) === wanted)
+    .sort((a, b) => a - b);
+  return candidates.length === 0
+    ? { ok: false, reason: "gap" }
+    : { ok: true, epoch: candidates[0]! };
+}
+
+/** The UTC seconds of a typed field value, or NaN when it cannot be read. */
+export function zonedEpoch(text: string, zone?: string): number {
+  const result = parseZonedField(text, zone);
+  return result.ok ? result.epoch : Number.NaN;
 }

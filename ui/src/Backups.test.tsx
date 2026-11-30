@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { BackupCard } from "./views/Backups";
+import { botState, type BotState } from "./botState";
 import {
   backupNow,
   chooseBackupFolder,
@@ -62,6 +63,19 @@ vi.mock("./data/client", () => ({
 
 const T0 = 1_800_000_000;
 
+const onlineBot: BotState = botState({
+  configured: true,
+  restored: false,
+  writer: { state: "own", heartbeatAt: T0, lostLockAt: null },
+  gateway: {
+    state: "online",
+    attempt: 0,
+    lastError: null,
+    connectedAt: T0,
+    handlerErrors: 0,
+  },
+});
+
 function status(overrides: Partial<BackupStatus> = {}): BackupStatus {
   return {
     folderName: "Swap backups",
@@ -112,22 +126,39 @@ function renderCard({
   onEnterToken = vi.fn(),
   onBotStopped = vi.fn(),
   onBotLock = vi.fn(),
+  onOpenDecisions = vi.fn(),
   tokenConfigured = true,
+  bot = botState({
+    configured: tokenConfigured,
+    restored: false,
+    writer: status().writer,
+    gateway: {
+      state: "online",
+      attempt: 0,
+      lastError: null,
+      connectedAt: T0,
+      handlerErrors: 0,
+    },
+  }),
 }: {
   onRestored?: () => void;
-  onEnterToken?: () => void;
+  onEnterToken?: (intent?: "replace") => void;
   onBotStopped?: () => void;
   onBotLock?: (writer: BackupStatus["writer"] | "unknown") => void;
+  onOpenDecisions?: () => void;
   tokenConfigured?: boolean;
+  bot?: BotState;
 } = {}) {
   return render(
     <BackupCard
       timezone="Europe/Stockholm"
       tokenConfigured={tokenConfigured}
+      bot={bot}
       onRestored={onRestored}
       onEnterToken={onEnterToken}
       onBotStopped={onBotStopped}
       onBotLock={onBotLock}
+      onOpenDecisions={onOpenDecisions}
     />,
   );
 }
@@ -193,8 +224,9 @@ describe("BackupCard", () => {
 
     expect(await screen.findByText("3 backups")).toBeInTheDocument();
     expect(screen.getAllByText("Backup written.").length).toBeGreaterThan(0);
-    expect(screen.getByTestId("backup-live")).toHaveTextContent(
-      "Backup written.",
+    // The live region updates a tick after the notice (load-dependent).
+    await waitFor(() =>
+      expect(screen.getByTestId("backup-live")).toHaveTextContent("Backup written."),
     );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Back up now" })).toHaveFocus(),
@@ -245,7 +277,7 @@ describe("BackupCard", () => {
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
-    expect(screen.getByText("Bot lock")).toBeInTheDocument();
+    expect(screen.getByText("Bot runs on")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Restore from a backup" }),
     ).toBeEnabled();
@@ -266,7 +298,7 @@ describe("BackupCard", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "could not read the backup and bot lock status",
+      "could not read the backups or check where the bot runs",
     );
     expect(screen.getByText("Backup status unavailable")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -361,7 +393,7 @@ describe("BackupCard", () => {
     await waitFor(() => expect(previewHeading).toHaveFocus());
     expect(
       within(dialog).getByText(
-        /The check passed for the event data and 31 files/i,
+        /^Check passed: the event data and 31 files\./i,
       ),
     ).toBeInTheDocument();
     const warning = document.getElementById("restore-preview-warning");
@@ -563,8 +595,21 @@ describe("BackupCard", () => {
       name: "Close is unavailable while the action runs",
     });
     expect(close).toBeDisabled();
+    // A busy restore disables every action, including navigation and the X.
+    expect(
+      within(dialog).queryByRole("button", { name: "Back" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Restore" }),
+    ).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText("Confirmation")).not.toBeInTheDocument();
     expect(within(dialog).getByText(/Restoring…/i)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        /A restore cannot be cancelled once it starts\./i,
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.querySelector(".dialog__busy")).not.toBeNull();
     expect(dialog).toHaveAttribute("aria-busy", "true");
     await waitFor(() =>
       expect(
@@ -583,25 +628,51 @@ describe("BackupCard", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("scrolls a focused control inside the dialog body into view", async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      renderCard();
+      const dialog = await openRestoreList();
+      const radio = within(dialog).getAllByRole("radio")[1];
+      radio.focus();
+      expect(scroll).toHaveBeenCalled();
+      expect(scroll.mock.instances[scroll.mock.instances.length - 1]).toBe(
+        radio,
+      );
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   // scenario: A restore keeps the bot token
-  it("offers Add bot token when no token exists", async () => {
-    renderCard({ tokenConfigured: false });
+  it("offers Add bot key when no token exists", async () => {
+    renderCard({
+      tokenConfigured: false,
+      bot: botState({
+        configured: false,
+        restored: true,
+        writer: status().writer,
+        gateway: undefined,
+      }),
+    });
     const dialog = await openRestoreList();
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
     const input = await within(dialog).findByLabelText("Confirmation");
     fireEvent.change(input, { target: { value: "RESTORE" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
     expect(
-      await within(dialog).findByText(/This computer has no bot token/i),
+      await within(dialog).findByText(/This computer has no bot key/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("button", { name: "Add bot token" }),
+      within(dialog).getByRole("button", { name: "Add bot key" }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).queryByText(/find Bot lock in this card/i),
+      within(dialog).queryByText(/Take over are in the Bot runs on row/i),
     ).not.toBeInTheDocument();
     expect(
-      within(dialog).getByText(/app can start the bot after the token is added/i),
+      within(dialog).getByText(/Add the bot key to start it and check its messages/i),
     ).toBeInTheDocument();
   });
 
@@ -656,11 +727,12 @@ describe("BackupCard", () => {
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("keeps the restore dialog open after a failed restore and offers Reconnect bot", async () => {
+  it("keeps the restore dialog open after a failed restore and gives the fix its action", async () => {
+    vi.mocked(previewRestore).mockResolvedValue(preview);
     vi.mocked(restoreBackup).mockRejectedValue({
       code: "MSW-BACKUP-003",
       message:
-        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.",
+        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Check backup.",
       detail: "No space left on the drive.",
     });
     const onBotStopped = vi.fn();
@@ -673,13 +745,30 @@ describe("BackupCard", () => {
 
     const alert = await within(dialog).findByRole("alert");
     expect(alert).toHaveTextContent("did not change");
+    expect(alert).toHaveTextContent("Then choose Check backup.");
     expect(onBotStopped).toHaveBeenCalled();
+    // The stale preview warning is gone.
+    expect(
+      within(dialog).queryByText(/older than the event data/i),
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", { name: "Choose another backup" }),
+    ).not.toBeInTheDocument();
+    const check = within(dialog).getByRole("button", { name: "Check backup" });
     expect(
       within(dialog).getByRole("button", { name: "Reconnect bot" }),
     ).toBeInTheDocument();
+    fireEvent.click(check);
+    await waitFor(() => expect(previewRestore).toHaveBeenCalledTimes(2));
+    expect(
+      within(dialog).queryByText(/The app could not restore the backup/i),
+    ).not.toBeInTheDocument();
     expect(
       within(dialog).queryByText(/The backup is now on this computer/i),
     ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { name: "Check result" }),
+    ).toBeInTheDocument();
   });
 
   it("distinguishes a restore that applied before the audit failed", async () => {
@@ -727,7 +816,7 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("warns when the backup was made by a newer app version", async () => {
+  it("blocks a backup made by a newer app version and offers no restore", async () => {
     vi.mocked(previewRestore).mockResolvedValue({
       ...preview,
       appVersion: "0.2.0",
@@ -736,17 +825,20 @@ describe("BackupCard", () => {
     const dialog = await openRestoreList();
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
     expect(
-      await within(dialog).findByText(/This backup was made by a newer app version/i),
+      await within(dialog).findByText(/cannot restore this backup/i),
     ).toBeInTheDocument();
+    expect(within(dialog).getByText(/choose Check backup/i)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Check passed/i)).toBeNull();
     expect(
-      within(dialog).getByText(/app version 0\.2\.0\. The app is version 0\.1\.1/i),
+      within(dialog).queryByText(/older than the event data/i),
+    ).toBeNull();
+    // A blocked restore offers no action that cannot work.
+    expect(
+      within(dialog).queryByRole("button", { name: "Restore" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Back" }),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getByLabelText("Confirmation").getAttribute("aria-describedby"),
-    ).toContain("restore-version-warning");
-    expect(
-      within(dialog).getByRole("button", { name: "Restore" }),
-    ).toBeDisabled();
   });
 
   it("says when a new machine adds data without replacing it", async () => {
@@ -816,7 +908,7 @@ describe("BackupCard", () => {
     const onBotLock = vi.fn();
     renderCard({ onBotLock });
     await screen.findByText("Swap backups");
-    expect(onBotLock).toHaveBeenCalledWith(status().writer);
+    await waitFor(() => expect(onBotLock).toHaveBeenCalledWith(status().writer));
   });
 
   // scenario: A restore check that cannot read Discord keeps sending paused
@@ -852,7 +944,7 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /did not let the bot read the DMs of 1 participant\. Check the bot connection, or send to the others\./,
+        /did not let the bot read the DMs of 1 participant\. Choose Reconnect bot, or send to the others\./,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/every 30 seconds/i)).not.toBeInTheDocument();
@@ -896,7 +988,8 @@ describe("BackupCard", () => {
   });
 
   // scenario: A restore check with a different bot account does not end
-  it("tells the host to use the bot token from the backup for another bot", async () => {
+  it("names the same bot account and gives the key action in the card", async () => {
+    const onEnterToken = vi.fn();
     vi.mocked(loadBackupStatus).mockResolvedValue(
       status({
         restoreCheck: {
@@ -909,13 +1002,122 @@ describe("BackupCard", () => {
         },
       }),
     );
+    renderCard({ onEnterToken });
+    expect(
+      await screen.findByText(/same bot account as the backup/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Choose Paste a new key/i)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/token from the backup/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reconnect bot" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Paste a new key" }),
+    );
+    expect(onEnterToken).toHaveBeenCalledWith("replace");
+    expect(
+      screen.getByRole("button", { name: "Send to the others" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a running check with progress, a retry, and the way out", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "waiting",
+          backupAt: T0 - 3_600,
+          blockedReason: null,
+          unreadParticipants: 0,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
     renderCard();
     expect(
-      await screen.findByText(/Use the bot token from the backup\./),
+      await screen.findByText(/Checking the bot's messages/i),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Send to the others" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("progressbar", { name: /Checking the bot's messages/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reconnect bot" }),
+    ).toBeInTheDocument();
+    fireEvent.click(document.getElementById("restore-check-again")!);
+    await waitFor(() => expect(loadBackupStatus).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: "Send to the others" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Send to the others?",
+    });
+    expect(within(dialog).queryByText(/0 participants/)).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/If the bot has not read a person's DMs yet/),
+    ).toBeInTheDocument();
+  });
+
+  it("waits for the token, not for a silent bot, when a restore has no token", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "waiting",
+          backupAt: T0 - 3_600,
+          blockedReason: null,
+          unreadParticipants: 0,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
+    renderCard({
+      tokenConfigured: false,
+      bot: botState({
+        configured: false,
+        restored: true,
+        writer: status().writer,
+        gateway: undefined,
+      }),
+    });
+    expect(
+      await screen.findByText(/Add the bot key to start it and check its messages/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add bot key" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a turn that needs a decision as a row with a control", async () => {
+    const onOpenDecisions = vi.fn();
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "finished",
+          backupAt: null,
+          blockedReason: null,
+          unreadParticipants: 0,
+          summary: {
+            turns: 3,
+            files: 1,
+            decisions: 1,
+            left: 0,
+            at: Math.floor(Date.now() / 1000) - 60,
+          },
+          summaryText:
+            "Restore check finished. 3 turns after the backup are back in the app. 1 turn needs a host decision.",
+        },
+      }),
+    );
+    renderCard({ onOpenDecisions });
+    const summary = await screen.findByText(/Restore check finished/);
+    expect(summary).not.toHaveTextContent(/needs a host decision/i);
+    expect(
+      screen.getByText("1 turn needs a host decision"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review in Mission control" }),
+    );
+    expect(onOpenDecisions).toHaveBeenCalledTimes(1);
   });
 
   it("shows a waiting restore check and the finished summary", async () => {
@@ -933,7 +1135,7 @@ describe("BackupCard", () => {
     );
     const view = renderCard();
     expect(
-      await screen.findByText(/Restore check waiting.*Choose Reconnect bot to start the check/i),
+      await screen.findByText(/Checking the bot's messages/i),
     ).toBeInTheDocument();
     view.unmount();
 
@@ -976,7 +1178,7 @@ describe("BackupCard", () => {
     renderCard({ onBotStopped });
     expect(await screen.findByText("Another computer")).toBeInTheDocument();
     expect(
-      screen.getAllByText(/If you stopped the other bot, wait 5 minutes/i).length,
+      screen.getAllByText(/then choose Check again\. Take over only if you cannot wait/i).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText(/a91c3f07/)).not.toBeInTheDocument();
     expect(
@@ -985,18 +1187,19 @@ describe("BackupCard", () => {
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
     expect(
-      screen.getByText(/Another computer holds the bot lock and writes the backups/i),
+      screen.getByText("Backups and restore wait while another computer runs the bot."),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Take over" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Take over the bot lock?",
+      name: "Run the bot on this computer?",
     });
     expect(
       within(dialog).getByText(/for every event on this computer/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/If you stopped the other bot, wait 5 minutes, then choose Check bot lock/i),
+      within(dialog).getByText(/then choose Check again\. Take over only if you cannot wait/i),
     ).toBeInTheDocument();
+
     const input = within(dialog).getByLabelText("Confirmation");
     expect(input.getAttribute("aria-describedby")).toContain(
       "typed-confirm-scope",
@@ -1007,7 +1210,7 @@ describe("BackupCard", () => {
     fireEvent.click(confirm);
 
     expect(
-      (await screen.findAllByText("This computer now holds the bot lock."))
+      (await screen.findAllByText("This computer now runs the bot."))
         .length,
     ).toBeGreaterThan(0);
     expect(takeOverWriter).toHaveBeenCalledWith("TAKE OVER");
@@ -1020,7 +1223,7 @@ describe("BackupCard", () => {
     );
   });
 
-  it("shows a stale takeover as a free lock with Reconnect bot", async () => {
+  it("shows a stale takeover as a free lock", async () => {
     const locked = status({
       writer: {
         state: "free",
@@ -1044,31 +1247,32 @@ describe("BackupCard", () => {
     expect(await screen.findByText("No computer")).toBeInTheDocument();
     expect(screen.queryByText("Another computer took over")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Last lock: another computer took over/i),
+      screen.getByText(/Another computer took over the bot at/i),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByText(/Check bot lock to clear the takeover. Then Reconnect bot/i)
+      screen.getAllByText(/Choose Check again to clear the takeover. Then Reconnect bot/i)
         .length,
     ).toBeGreaterThan(0);
     expect(
       screen.queryByRole("button", { name: "Take over" }),
     ).not.toBeInTheDocument();
+    // The Settings header owns Reconnect bot; the card repeats no link.
     expect(
-      screen.getByRole("button", { name: "Reconnect bot" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Reconnect bot" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
     expect(
-      screen.getByText(/Another computer took over. Check bot lock to clear the takeover/i),
+      screen.getByText("Backups and restore wait until you choose Check again."),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Check bot lock" }));
-    expect(await screen.findByText("Bot lock checked.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText("Checked again.")).toBeInTheDocument();
     expect(
-      screen.queryByText(/Last lock: another computer took over/i),
+      screen.queryByText(/Another computer took over the bot at/i),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("backup-live")).toHaveTextContent(
-      "No computer holds the bot lock.",
+      "No computer runs the bot.",
     );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled(),
@@ -1230,7 +1434,7 @@ describe("BackupCard", () => {
     vi.mocked(purgeBackups).mockRejectedValue({
       code: "MSW-BACKUP-003",
       message:
-        "The app could not delete every backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete all backups again.",
+        "The app could not delete every backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete all backups.",
       detail: "The folder is read-only.",
     });
     renderCard();
@@ -1308,6 +1512,7 @@ describe("BackupCard", () => {
       <BackupCard
         timezone="Europe/Stockholm"
         tokenConfigured
+        bot={onlineBot}
         onRestored={vi.fn()}
         onEnterToken={vi.fn()}
         onBotStopped={vi.fn()}
@@ -1320,6 +1525,7 @@ describe("BackupCard", () => {
       <BackupCard
         timezone="Europe/Stockholm"
         tokenConfigured
+        bot={onlineBot}
         onRestored={vi.fn()}
         onEnterToken={vi.fn()}
         onBotStopped={vi.fn()}
@@ -1340,6 +1546,7 @@ describe("BackupCard", () => {
       <BackupCard
         timezone="Europe/Stockholm"
         tokenConfigured
+        bot={onlineBot}
         onRestored={vi.fn()}
         onEnterToken={vi.fn()}
         onBotStopped={vi.fn()}
@@ -1374,6 +1581,7 @@ describe("BackupCard", () => {
       <BackupCard
         timezone="Europe/Stockholm"
         tokenConfigured
+        bot={onlineBot}
         onRestored={vi.fn()}
         onEnterToken={vi.fn()}
         onBotStopped={vi.fn()}

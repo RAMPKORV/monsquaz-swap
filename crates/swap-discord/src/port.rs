@@ -25,11 +25,30 @@ pub struct Button {
     pub style: ButtonStyle,
 }
 
+/// One option of a string select menu. Discord has no numeric select, so a
+/// numeric choice is a text value with a numeric label.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SelectOption {
+    pub label: String,
+    pub value: String,
+}
+
+/// One string select menu. Discord allows one select per action row and at
+/// most 25 options.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SelectMenu {
+    pub custom_id: String,
+    pub placeholder: String,
+    pub options: Vec<SelectOption>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OutboundMessage {
     pub content: String,
     /// Buttons in rows of five. Discord allows at most five rows.
     pub buttons: Vec<Button>,
+    /// Select menus, one per row, after the button rows.
+    pub selects: Vec<SelectMenu>,
     /// An idempotency key. Discord drops a repeat with the same nonce for a
     /// few minutes (`enforce_nonce`) and returns the first message.
     pub nonce: Option<String>,
@@ -37,6 +56,8 @@ pub struct OutboundMessage {
 
 /// A modal with one text field (D-086). It is the answer to a button press.
 /// The submit carries `custom_id` and the field value under `field_id`.
+/// Discord has no number input, so a numeric field is a short text input that
+/// the app validates.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModalRequest {
     pub custom_id: String,
@@ -44,6 +65,8 @@ pub struct ModalRequest {
     pub field_id: String,
     pub label: String,
     pub max_length: u16,
+    /// True when the field takes a whole number. The app checks the value.
+    pub numeric: bool,
 }
 
 impl OutboundMessage {
@@ -51,6 +74,7 @@ impl OutboundMessage {
         Self {
             content: content.into(),
             buttons: Vec::new(),
+            selects: Vec::new(),
             nonce: None,
         }
     }
@@ -73,6 +97,7 @@ pub struct OutboundFile {
 pub struct InteractionReply {
     pub content: String,
     pub buttons: Vec<Button>,
+    pub selects: Vec<SelectMenu>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -297,12 +322,31 @@ pub trait DiscordPort: Send + Sync {
         reply: InteractionReply,
     ) -> Result<(), DiscordError>;
 
+    /// Answer an interaction with a new visible message (callback type 4,
+    /// without the ephemeral flag). The pressed message stays as it is. The
+    /// claim cap picker uses this, so the join message keeps its record.
+    async fn reply_message(
+        &self,
+        interaction: &InteractionRef,
+        reply: InteractionReply,
+    ) -> Result<(), DiscordError>;
+
     /// Answer an interaction with a modal (callback type 9). The modal is
     /// the one answer to that interaction.
     async fn show_modal(
         &self,
         interaction: &InteractionRef,
         modal: ModalRequest,
+    ) -> Result<(), DiscordError>;
+
+    /// Replace the message that carries the component the person pressed
+    /// (callback type 7, `UPDATE_MESSAGE`). This edits the DM in place
+    /// instead of adding a message. A message older than one hour can fail;
+    /// the caller then sends a new message.
+    async fn update_interaction_message(
+        &self,
+        interaction: &InteractionRef,
+        message: OutboundMessage,
     ) -> Result<(), DiscordError>;
 }
 
@@ -318,9 +362,24 @@ pub struct EphemeralReply {
     pub reply: InteractionReply,
 }
 
+/// A new visible message that answers an interaction (callback type 4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VisibleReply {
+    pub interaction_id: String,
+    pub reply: InteractionReply,
+}
+
+/// One in-place edit through an interaction (`UPDATE_MESSAGE`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InteractionUpdate {
+    pub interaction_id: String,
+    pub message: OutboundMessage,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SentDm {
     pub user_id: DiscordUserId,
+    pub message_id: MessageId,
     pub message: OutboundMessage,
 }
 
@@ -373,7 +432,9 @@ struct FakeState {
     channel_files: Vec<SentChannelFile>,
     edits: Vec<EditedMessage>,
     replies: Vec<EphemeralReply>,
+    visible_replies: Vec<VisibleReply>,
     modals: Vec<ShownModal>,
+    updates: Vec<InteractionUpdate>,
     inbound: Vec<(DiscordUserId, InboundDm)>,
     /// Every channel message with its id and current text, oldest first.
     channel_log: Vec<(DiscordChannelId, ChannelMessage)>,
@@ -501,8 +562,18 @@ impl FakeDiscord {
         self.lock().replies.clone()
     }
 
+    /// Every new visible message that answered an interaction, oldest first.
+    pub fn visible_replies(&self) -> Vec<VisibleReply> {
+        self.lock().visible_replies.clone()
+    }
+
     pub fn modals(&self) -> Vec<ShownModal> {
         self.lock().modals.clone()
+    }
+
+    /// Every in-place edit through an interaction, oldest first.
+    pub fn updates(&self) -> Vec<InteractionUpdate> {
+        self.lock().updates.clone()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, FakeState> {
@@ -563,6 +634,7 @@ impl DiscordPort for FakeDiscord {
             ));
             state.dms.push(SentDm {
                 user_id: user_id.clone(),
+                message_id: message_id.clone(),
                 message,
             })
         })
@@ -599,11 +671,28 @@ impl DiscordPort for FakeDiscord {
         message_id: &MessageId,
         message: OutboundMessage,
     ) -> Result<(), DiscordError> {
-        self.lock().edits.push(EditedMessage {
+        let mut state = self.lock();
+        state.edits.push(EditedMessage {
             user_id: user_id.clone(),
             message_id: message_id.clone(),
-            message,
+            message: message.clone(),
         });
+        // Keep the DM log current, as Discord does, so a later read sees the
+        // edit.
+        if let Some((_, entry)) = state
+            .dm_log
+            .iter_mut()
+            .find(|(user, entry)| user == user_id && &entry.message_id == message_id)
+        {
+            entry.content = message.content.clone();
+        }
+        if let Some(sent) = state
+            .dms
+            .iter_mut()
+            .find(|sent| &sent.user_id == user_id && &sent.message_id == message_id)
+        {
+            sent.message = message;
+        }
         Ok(())
     }
 
@@ -850,6 +939,18 @@ impl DiscordPort for FakeDiscord {
         Ok(())
     }
 
+    async fn reply_message(
+        &self,
+        interaction: &InteractionRef,
+        reply: InteractionReply,
+    ) -> Result<(), DiscordError> {
+        self.lock().visible_replies.push(VisibleReply {
+            interaction_id: interaction.id.clone(),
+            reply,
+        });
+        Ok(())
+    }
+
     async fn show_modal(
         &self,
         interaction: &InteractionRef,
@@ -858,6 +959,18 @@ impl DiscordPort for FakeDiscord {
         self.lock().modals.push(ShownModal {
             interaction_id: interaction.id.clone(),
             modal,
+        });
+        Ok(())
+    }
+
+    async fn update_interaction_message(
+        &self,
+        interaction: &InteractionRef,
+        message: OutboundMessage,
+    ) -> Result<(), DiscordError> {
+        self.lock().updates.push(InteractionUpdate {
+            interaction_id: interaction.id.clone(),
+            message,
         });
         Ok(())
     }

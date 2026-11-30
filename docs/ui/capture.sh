@@ -40,6 +40,27 @@ fi
 PROFILE="$(mktemp -d)"
 trap 'kill "$PREVIEW_PID" 2>/dev/null || true; rm -rf "$PROFILE"' EXIT
 
+# A state with a positioned popup open on load: Playwright waits for the
+# layout to settle, so the popup sits where a person sees it.
+pwshot() {
+  local name="$1"
+  local query="$2"
+  local width="$3"
+  local height="$4"
+  local scroll="${5:-}"
+  if [ -n "${ONLY:-}" ] && [[ "$name" != *"$ONLY"* ]]; then
+    return
+  fi
+  if [[ "$name" == *-light-* ]]; then
+    THEME=light
+  else
+    THEME=dark
+  fi
+  CHROMIUM_PATH="$(command -v "$CHROMIUM")" node ui/scripts/pw-shot.mjs \
+    "http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query" \
+    "$width" "$height" "$OUT/$name.png" "$scroll"
+}
+
 shot() {
   local name="$1"
   local query="$2"
@@ -85,8 +106,8 @@ shot() {
     fi
     case "$name" in
       plan-participant-view-*)
-        if [[ "$dom" != *"Redaction preview</h1>"* ]]; then
-          echo "capture $name did not render the redaction preview" >&2
+        if [[ "$dom" != *"Participant view</h1>"* ]]; then
+          echo "capture $name did not render the participant view" >&2
           exit 1
         fi
         ;;
@@ -101,7 +122,11 @@ shot() {
   echo "wrote $OUT/$name.png"
 }
 
-shot mission-first-run-dark-1280 "view=mission&state=empty" 1280 800
+shot mission-first-run-dark-1280 "view=mission&state=empty&readiness=blocked" 1280 800
+shot mission-first-run-channels-dark-1280 "view=mission&state=empty&readiness=channels" 1280 800
+shot mission-first-run-channels-dark-640 "view=mission&state=empty&readiness=channels" 640 900
+shot mission-first-run-channels-light-1280 "view=mission&state=empty&readiness=channels" 1280 800
+shot mission-first-run-channels-light-640 "view=mission&state=empty&readiness=channels" 640 900
 shot mission-loading-dark-1280 "view=mission&state=loading" 1280 800
 shot mission-populated-dark-1280 "view=mission" 1280 800
 shot mission-error-dark-1280 "view=mission&state=error" 1280 800
@@ -109,7 +134,11 @@ shot mission-long-dark-1280 "view=mission&state=long" 1280 800
 shot mission-bot-offline-dark-1280 "view=mission&state=offline" 1280 800
 shot mission-populated-light-1280 "view=mission&theme=light" 1280 800
 shot mission-populated-dark-1024 "view=mission" 1024 700
-shot mission-first-run-dark-1024 "view=mission&state=empty" 1024 700
+shot mission-first-run-dark-1024 "view=mission&state=empty&readiness=blocked" 1024 700
+shot mission-first-run-light-1280 "view=mission&state=empty&readiness=blocked&theme=light" 1280 800
+shot mission-first-run-light-1024 "view=mission&state=empty&readiness=blocked&theme=light" 1024 700
+shot mission-first-run-dark-640 "view=mission&state=empty&readiness=blocked" 640 400
+shot mission-first-run-light-640 "view=mission&state=empty&readiness=blocked&theme=light" 640 400
 shot mission-loading-dark-1024 "view=mission&state=loading" 1024 700
 shot mission-error-dark-1024 "view=mission&state=error" 1024 700
 shot mission-long-dark-1024 "view=mission&state=long" 1024 700
@@ -138,21 +167,64 @@ shot plan-stranded-dark-1280 "view=plan&state=stranded" 1280 800
 shot plan-stranded-dark-1024 "view=plan&state=stranded" 1024 700
 shot plan-stranded-light-1280 "view=plan&state=stranded&theme=light" 1280 800
 shot plan-stranded-light-1024 "view=plan&state=stranded&theme=light" 1024 700
+pwshot people-add-file-dark-1280 "view=people&menu=first&turn=holding" 1280 800
+pwshot settings-bot-wait-dark-1280 "view=settings&dialog=bot&state=empty&botError=wait" 1280 900
+pwshot settings-bot-wait-light-1280 "view=settings&dialog=bot&state=empty&botError=wait&theme=light" 1280 900
+pwshot settings-bot-joined-dark-1280 "view=settings&dialog=bot&state=empty&botError=joined" 1280 900
+pwshot settings-bot-joined-light-1280 "view=settings&dialog=bot&state=empty&botError=joined&theme=light" 1280 900
+
 shot mission-expiry-dark-640 "view=mission&state=expiry" 640 800
 shot people-populated-dark-640 "view=people" 640 900
 shot people-dense-dark-640 "view=people&state=dense" 640 1200
-shot people-menu-dark-1280 "view=people&menu=first" 1280 800
-shot people-menu-dark-1024 "view=people&menu=first" 1024 700
-shot people-menu-dark-640 "view=people&menu=first" 640 900
-shot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
-shot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
-shot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
+pwshot people-menu-dark-1280 "view=people&menu=first" 1280 800
+pwshot people-menu-dark-1024 "view=people&menu=first" 1024 700
+pwshot people-menu-dark-640 "view=people&menu=first" 640 900
+shot people-claim-dark-1280 "view=people&dialog=claim" 1280 800
+shot people-claim-dark-1024 "view=people&dialog=claim" 1024 700
+shot people-claim-dark-640 "view=people&dialog=claim" 640 900
+pwshot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
+pwshot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
+pwshot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
 shot setup-populated-dark-640 "view=setup" 640 900
-shot setup-async-basics-dark-640 "view=setup&state=async" 640 900
+shot setup-populated-light-1024 "view=setup" 1024 700
+shot setup-populated-light-640 "view=setup" 640 900
+shot setup-unlocked-dark-1280 "view=setup&state=seed-setup" 1280 800
+shot setup-unlocked-dark-1024 "view=setup&state=seed-setup" 1024 700
+shot setup-unlocked-dark-640 "view=setup&state=seed-setup" 640 900
+shot setup-unlocked-light-1280 "view=setup&state=seed-setup" 1280 800
+shot setup-unlocked-light-1024 "view=setup&state=seed-setup" 1024 700
+shot setup-unlocked-light-640 "view=setup&state=seed-setup" 640 900
+shot setup-refused-dark-1280 "view=setup&state=seed-setup&setupProblem=1" 1280 800
+shot setup-refused-dark-1024 "view=setup&state=seed-setup&setupProblem=1" 1024 700
+shot setup-refused-dark-640 "view=setup&state=seed-setup&setupProblem=1" 640 1400
+shot setup-refused-light-1280 "view=setup&state=seed-setup&setupProblem=1" 1280 800
+shot setup-refused-light-1024 "view=setup&state=seed-setup&setupProblem=1" 1024 700
+shot setup-refused-light-640 "view=setup&state=seed-setup&setupProblem=1" 640 1400
+shot setup-revealed-dark-1280 "view=setup&state=published" 1280 800
+shot setup-review-light-1280 "view=setup&state=seed-setup&step=review" 1280 800
+shot setup-review-dark-640 "view=setup&state=seed-setup&step=review" 640 900
+shot mission-seed-past-dark-1280 "view=mission&state=seed-setup&seedPast=1" 1280 800
+shot mission-seed-past-light-1280 "view=mission&state=seed-setup&seedPast=1" 1280 800
+shot mission-seed-past-dark-640 "view=mission&state=seed-setup&seedPast=1" 640 900
+shot setup-async-basics-dark-640 "view=setup&state=seed-setup&mode=Async" 640 900
 shot plan-dense-dark-640 "view=plan&state=dense" 640 900
 shot plan-populated-dark-640 "view=plan" 640 900
 shot shell-command-palette-dark-1280 "view=mission&palette=1" 1280 800
+shot shell-command-palette-first-run-dark-1280 "view=mission&state=empty&readiness=blocked&palette=1" 1280 800
+shot shell-command-palette-first-run-dark-1024 "view=mission&state=empty&readiness=blocked&palette=1" 1024 700
+shot shell-command-palette-first-run-dark-640 "view=mission&state=empty&readiness=blocked&palette=1" 640 400
+shot shell-command-palette-first-run-light-1280 "view=mission&state=empty&readiness=blocked&palette=1&theme=light" 1280 800
+shot shell-command-palette-first-run-light-1024 "view=mission&state=empty&readiness=blocked&palette=1&theme=light" 1024 700
+shot shell-command-palette-first-run-light-640 "view=mission&state=empty&readiness=blocked&palette=1&theme=light" 640 400
 
+pwshot setup-bottom-dark-1280 "view=setup" 1280 800 bottom
+pwshot setup-bottom-dark-1024 "view=setup" 1024 700 bottom
+pwshot setup-bottom-dark-640 "view=setup" 640 400 bottom
+pwshot setup-bottom-light-1280 "view=setup&theme=light" 1280 800 bottom
+pwshot setup-bottom-light-1024 "view=setup&theme=light" 1024 700 bottom
+pwshot setup-bottom-light-640 "view=setup&theme=light" 640 400 bottom
+pwshot setup-toast-dark-1280 "view=setup&notice=Track%20title%20saved." 1280 800
+pwshot setup-toast-dark-640 "view=setup&notice=Track%20title%20saved." 640 400
 shot setup-first-run-dark-1280 "view=setup&state=empty" 1280 800
 shot setup-loading-dark-1280 "view=setup&state=loading" 1280 800
 shot setup-populated-dark-1280 "view=setup" 1280 800
@@ -162,31 +234,88 @@ shot setup-populated-light-1280 "view=setup&theme=light" 1280 800
 shot setup-populated-dark-1024 "view=setup" 1024 700
 shot setup-populated-dark-1280x1200 "view=setup" 1280 1200
 shot setup-populated-dark-1024x1100 "view=setup" 1024 1100
-shot setup-review-dark-1280 "view=setup&step=review" 1280 800
-shot setup-async-review-dark-1280 "view=setup&step=review&state=async" 1280 800
-shot setup-async-review-dark-1024 "view=setup&step=review&state=async" 1024 700
-shot setup-async-review-light-1280 "view=setup&step=review&state=async&theme=light" 1280 800
-shot setup-async-basics-dark-1280 "view=setup&state=async&focus=async-settings" 1280 800
-shot setup-async-basics-dark-1024 "view=setup&state=async&focus=async-settings" 1024 700
-shot setup-async-basics-light-1280 "view=setup&state=async&theme=light&focus=async-settings" 1280 800
-shot setup-async-validation-dark-1280 "view=setup&state=async-invalid&focus=async-settings" 1280 800
-shot setup-async-validation-dark-1024 "view=setup&state=async-invalid&focus=async-settings" 1024 700
-shot setup-async-validation-light-1280 "view=setup&state=async-invalid&theme=light&focus=async-settings" 1280 800
-shot setup-review-dark-1024 "view=setup&step=review" 1024 700
-shot setup-review-light-1280 "view=setup&step=review&theme=light" 1280 800
-shot setup-review-dark-1280x1400 "view=setup&step=review" 1280 1400
-shot setup-review-dark-1024x1000 "view=setup&step=review" 1024 1000
-shot setup-review-dark-1024x1100 "view=setup&step=review" 1024 1100
-shot setup-review-light-1280x1400 "view=setup&step=review&theme=light" 1280 1400
+shot setup-review-dark-1280 "view=setup&state=seed-setup&step=review" 1280 800
+shot setup-review-blocked-dark-1280 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 1280 1400
+shot setup-review-blocked-dark-1024 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 1024 1200
+shot setup-review-blocked-dark-640 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 640 1400
+shot setup-review-blocked-light-1280 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 1280 1400
+shot setup-review-blocked-light-1024 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 1024 1200
+shot setup-review-blocked-light-640 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 640 1400
+shot setup-review-ready-dark-1280 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 1280 1400
+shot setup-review-ready-dark-1024 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 1024 1200
+shot setup-review-ready-dark-640 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 640 1400
+shot setup-review-ready-light-1280 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 1280 1400
+shot setup-review-ready-light-1024 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 1024 1200
+shot setup-review-ready-light-640 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 640 1400
+shot setup-review-pack-info-dark-1280 "view=setup&step=review&state=seed-setup&readiness=ready" 1280 1400
+shot setup-review-pack-info-light-1280 "view=setup&step=review&state=seed-setup&readiness=ready" 1280 1400
+shot setup-async-review-dark-1280 "view=setup&state=seed-setup&mode=Async&step=review" 1280 800
+shot setup-async-review-dark-1024 "view=setup&state=seed-setup&mode=Async&step=review" 1024 700
+shot setup-async-review-light-1280 "view=setup&state=seed-setup&mode=Async&step=review&theme=light" 1280 800
+shot setup-async-basics-dark-1280 "view=setup&state=seed-setup&mode=Async&focus=async-settings" 1280 800
+shot setup-async-basics-dark-1024 "view=setup&state=seed-setup&mode=Async&focus=async-settings" 1024 700
+shot setup-async-basics-light-1280 "view=setup&state=seed-setup&mode=Async&focus=async-settings" 1280 800
+shot setup-async-validation-dark-1280 "view=setup&state=seed-setup&mode=Async&asyncInvalid=1&focus=async-settings" 1280 800
+shot setup-async-validation-dark-1024 "view=setup&state=seed-setup&mode=Async&asyncInvalid=1&focus=async-settings" 1024 700
+shot setup-async-validation-light-1280 "view=setup&state=seed-setup&mode=Async&asyncInvalid=1&focus=async-settings" 1280 800
+shot setup-review-dark-1024 "view=setup&state=seed-setup&step=review" 1024 700
+shot setup-review-light-1280 "view=setup&state=seed-setup&step=review&theme=light" 1280 800
+shot setup-review-dark-1280x1400 "view=setup&state=seed-setup&step=review" 1280 1400
+shot setup-review-dark-1024x1000 "view=setup&state=seed-setup&step=review" 1024 1000
+shot setup-review-dark-1024x1100 "view=setup&state=seed-setup&step=review" 1024 1100
+shot setup-review-light-1280x1400 "view=setup&state=seed-setup&step=review&theme=light" 1280 1400
 shot mission-join-dark-1280 "view=mission&state=join-phase" 1280 800
 shot mission-join-dark-1024 "view=mission&state=join-phase" 1024 700
 shot mission-join-light-1280 "view=mission&state=join-phase&theme=light" 1280 800
 shot mission-join-light-1024 "view=mission&state=join-phase&theme=light" 1024 700
 shot mission-join-dark-zoom200 "view=mission&state=join-phase" 640 400
-shot mission-join-long-zone-dark-1280 "view=mission&state=join-phase&joinTimezone=America/Argentina/Buenos_Aires" 1280 800
+shot mission-join-light-zoom200 "view=mission&state=join-phase&theme=light" 640 400
+shot mission-join-long-zone-dark-1280 "view=mission&state=join-phase&joinTimezone=America/Argentina/ComodRivadavia" 1280 800
 shot mission-join-late-dark-1280 "view=mission&state=join-late" 1280 800
 shot mission-join-late-dark-1024 "view=mission&state=join-late" 1024 700
+shot mission-join-late-dark-640 "view=mission&state=join-late" 640 900
 shot mission-join-late-light-1280 "view=mission&state=join-late&theme=light" 1280 800
+shot mission-join-late-light-1024 "view=mission&state=join-late&theme=light" 1024 700
+shot mission-join-late-light-640 "view=mission&state=join-late&theme=light" 640 900
+shot mission-join-late-dark-zoom200 "view=mission&state=join-late" 640 400
+shot mission-join-late-light-zoom200 "view=mission&state=join-late&theme=light" 640 400
+# MSW-230: each card follows the phase. Explicit names: check-screenshots reads them.
+shot mission-join-empty-dark-1280 "view=mission&state=join-empty" 1280 800
+shot mission-join-empty-dark-1024 "view=mission&state=join-empty" 1024 700
+shot mission-join-empty-dark-640 "view=mission&state=join-empty" 640 900
+shot mission-join-empty-light-1280 "view=mission&state=join-empty&theme=light" 1280 800
+shot mission-join-empty-light-1024 "view=mission&state=join-empty&theme=light" 1024 700
+shot mission-join-empty-light-640 "view=mission&state=join-empty&theme=light" 640 900
+shot mission-join-seeded-dark-1280 "view=mission&state=join-seeded" 1280 800
+shot mission-join-seeded-dark-1024 "view=mission&state=join-seeded" 1024 700
+shot mission-join-seeded-dark-640 "view=mission&state=join-seeded" 640 900
+shot mission-join-seeded-light-1280 "view=mission&state=join-seeded&theme=light" 1280 800
+shot mission-join-seeded-light-1024 "view=mission&state=join-seeded&theme=light" 1024 700
+shot mission-join-seeded-light-640 "view=mission&state=join-seeded&theme=light" 640 900
+shot mission-join-seeded-dark-zoom200 "view=mission&state=join-seeded" 640 400
+shot mission-join-seeded-light-zoom200 "view=mission&state=join-seeded&theme=light" 640 400
+shot mission-join-closed-dark-1280 "view=mission&state=join-closed" 1280 800
+shot mission-join-closed-dark-1024 "view=mission&state=join-closed" 1024 700
+shot mission-join-closed-dark-640 "view=mission&state=join-closed" 640 900
+shot mission-join-closed-light-1280 "view=mission&state=join-closed&theme=light" 1280 800
+shot mission-join-closed-light-1024 "view=mission&state=join-closed&theme=light" 1024 700
+shot mission-join-closed-light-640 "view=mission&state=join-closed&theme=light" 640 900
+shot mission-join-closed-dark-zoom200 "view=mission&state=join-closed" 640 400
+shot mission-join-closed-light-zoom200 "view=mission&state=join-closed&theme=light" 640 400
+shot mission-join-offline-dark-1280 "view=mission&state=join-offline" 1280 800
+shot mission-join-offline-dark-1024 "view=mission&state=join-offline" 1024 700
+shot mission-join-offline-dark-640 "view=mission&state=join-offline" 640 900
+shot mission-join-offline-light-1280 "view=mission&state=join-offline&theme=light" 1280 800
+shot mission-join-offline-light-1024 "view=mission&state=join-offline&theme=light" 1024 700
+shot mission-join-offline-light-640 "view=mission&state=join-offline&theme=light" 640 900
+shot mission-join-offline-dark-zoom200 "view=mission&state=join-offline" 640 400
+shot mission-join-offline-light-zoom200 "view=mission&state=join-offline&theme=light" 640 400
+shot mission-fill-in-assigned-dark-1280 "view=mission&state=fill-in-assigned" 1280 800
+shot mission-fill-in-assigned-dark-1024 "view=mission&state=fill-in-assigned" 1024 700
+shot mission-fill-in-assigned-dark-640 "view=mission&state=fill-in-assigned" 640 900
+shot mission-fill-in-assigned-light-1280 "view=mission&state=fill-in-assigned&theme=light" 1280 800
+shot mission-fill-in-assigned-light-1024 "view=mission&state=fill-in-assigned&theme=light" 1024 700
+shot mission-fill-in-assigned-light-640 "view=mission&state=fill-in-assigned&theme=light" 640 900
 shot mission-seed-setup-dark-1280 "view=mission&state=seed-setup" 1280 800
 shot mission-seed-setup-dark-1024 "view=mission&state=seed-setup" 1024 700
 shot mission-seed-setup-light-1280 "view=mission&state=seed-setup&theme=light" 1280 800
@@ -201,6 +330,11 @@ shot mission-async-dark-zoom200 "view=mission&state=async" 640 400
 shot mission-async-late-dark-1280 "view=mission&state=async-late" 1280 800
 shot mission-async-late-dark-1024 "view=mission&state=async-late" 1024 700
 shot mission-async-late-light-1280 "view=mission&state=async-late&theme=light" 1280 800
+shot mission-async-late-dark-640 "view=mission&state=async-late" 640 900
+shot mission-async-late-light-640 "view=mission&state=async-late&theme=light" 640 900
+shot mission-async-late-light-1024 "view=mission&state=async-late&theme=light" 1024 700
+shot mission-async-late-dark-zoom200 "view=mission&state=async-late" 640 400
+shot mission-async-late-light-zoom200 "view=mission&state=async-late&theme=light" 640 400
 shot mission-expiry-dark-1280 "view=mission&state=expiry" 1280 800
 shot mission-expiry-dark-1024 "view=mission&state=expiry" 1024 700
 shot mission-expiry-light-1280 "view=mission&state=expiry&theme=light" 1280 800
@@ -208,9 +342,10 @@ shot mission-outage-dark-1280 "view=mission&state=outage" 1280 800
 shot mission-outage-dark-1024 "view=mission&state=outage" 1024 700
 shot mission-outage-light-1280 "view=mission&state=outage&theme=light" 1280 800
 shot mission-outage-light-1024 "view=mission&state=outage&theme=light" 1024 700
-shot mission-expiry-decision-dark-1280 "view=mission&state=expiry&dialog=expiry" 1280 800
-shot mission-expiry-decision-dark-1024 "view=mission&state=expiry&dialog=expiry" 1024 700
-shot mission-expiry-decision-light-1280 "view=mission&state=expiry&dialog=expiry&theme=light" 1280 800
+shot mission-outage-dark-640 "view=mission&state=outage" 640 900
+shot mission-outage-light-640 "view=mission&state=outage&theme=light" 640 900
+shot mission-outage-dark-zoom200 "view=mission&state=outage" 640 400
+shot mission-outage-light-zoom200 "view=mission&state=outage&theme=light" 640 400
 shot mission-seed-error-dark-1280 "view=mission&state=seed-setup&seedError=1" 1280 800
 
 shot people-empty-dark-1280 "view=people&state=empty" 1280 800
@@ -247,6 +382,8 @@ shot plan-loading-dark-1280 "view=plan&state=loading" 1280 800
 shot plan-populated-dark-1280 "view=plan" 1280 800
 shot plan-error-dark-1280 "view=plan&state=error" 1280 800
 shot plan-infeasible-dark-1280 "view=plan&state=infeasible" 1280 800
+shot plan-infeasible-dark-1024 "view=plan&state=infeasible" 1024 700
+shot plan-infeasible-dark-640 "view=plan&state=infeasible" 640 900
 shot plan-flexible-dark-1280 "view=plan&state=flexible" 1280 800
 shot plan-flexible-dark-1024 "view=plan&state=flexible" 1024 700
 shot plan-long-dark-1280 "view=plan&state=long" 1280 800
@@ -255,10 +392,10 @@ shot plan-edit-dark-1280 "view=plan&state=flexible&dialog=edit" 1280 800
 shot plan-edit-selected-dark-1280 "view=plan&state=flexible&dialog=edit&candidate=first" 1280 800
 shot plan-cell-focus-dark-1280 "view=plan&state=flexible&focus=cell" 1280 800
 shot plan-edit-dark-1024 "view=plan&state=flexible&dialog=edit" 1024 700
-shot plan-edit-light-1280 "view=plan&state=dense&dialog=edit&theme=light" 1280 800
-shot plan-edit-no-swap-dark-1280 "view=plan&state=dense&dialog=edit&nocandidates=1" 1280 800
-shot plan-edit-no-swap-dark-1024 "view=plan&state=dense&dialog=edit&nocandidates=1" 1024 700
-shot plan-edit-dark-zoom200 "view=plan&state=dense&dialog=edit" 640 400
+shot plan-edit-light-1280 "view=plan&state=flexible&dialog=edit&theme=light" 1280 800
+shot plan-edit-no-swap-dark-1280 "view=plan&state=flexible&dialog=edit&nocandidates=1" 1280 800
+shot plan-edit-no-swap-dark-1024 "view=plan&state=flexible&dialog=edit&nocandidates=1" 1024 700
+shot plan-edit-dark-zoom200 "view=plan&state=flexible&dialog=edit" 640 400
 shot plan-populated-light-1280 "view=plan&theme=light" 1280 800
 shot plan-populated-dark-1024 "view=plan" 1024 700
 shot plan-empty-dark-1024 "view=plan&state=empty" 1024 700
@@ -287,11 +424,61 @@ shot settings-full-light-1280x2000 "view=settings&theme=light" 1280 2000
 shot settings-bot-dialog-dark-1280 "view=settings&dialog=bot" 1280 800
 shot settings-bot-dialog-light-1280 "view=settings&dialog=bot&theme=light" 1280 800
 shot settings-bot-dialog-dark-1024 "view=settings&dialog=bot" 1024 700
+shot settings-bot-dialog-dark-640 "view=settings&dialog=bot" 640 900
+shot settings-bot-dialog-light-640 "view=settings&dialog=bot&theme=light" 640 900
+shot settings-bot-dialog-dark-zoom200 "view=settings&dialog=bot" 640 400
+shot settings-bot-dialog-light-zoom200 "view=settings&dialog=bot&theme=light" 640 400
+shot settings-bot-token-replace-dark-1280 "view=settings&dialog=bot&botReplace=1" 1280 800
+shot settings-bot-token-replace-light-1280 "view=settings&dialog=bot&botReplace=1&theme=light" 1280 800
+shot settings-bot-token-replace-dark-1024 "view=settings&dialog=bot&botReplace=1" 1024 700
+shot settings-bot-token-replace-light-1024 "view=settings&dialog=bot&botReplace=1&theme=light" 1024 700
+shot settings-bot-token-replace-dark-640 "view=settings&dialog=bot&botReplace=1" 640 900
+shot settings-bot-token-replace-light-640 "view=settings&dialog=bot&botReplace=1&theme=light" 640 900
+shot settings-bot-token-replace-dark-zoom200 "view=settings&dialog=bot&botReplace=1" 640 400
+shot settings-bot-token-replace-light-zoom200 "view=settings&dialog=bot&botReplace=1&theme=light" 640 400
+shot settings-bot-map-dark-1280 "view=settings&dialog=bot&botMap=1" 1280 800
+shot settings-bot-map-light-1280 "view=settings&dialog=bot&botMap=1&theme=light" 1280 800
+shot settings-bot-map-dark-1024 "view=settings&dialog=bot&botMap=1" 1024 700
+shot settings-bot-map-light-1024 "view=settings&dialog=bot&botMap=1&theme=light" 1024 700
+shot settings-bot-map-dark-640 "view=settings&dialog=bot&botMap=1" 640 900
+shot settings-bot-map-light-640 "view=settings&dialog=bot&botMap=1&theme=light" 640 900
+shot settings-bot-one-channel-dark-1280 "view=settings&dialog=bot&botChannels=one" 1280 800
+shot settings-bot-one-channel-light-1280 "view=settings&dialog=bot&botChannels=one&theme=light" 1280 800
+shot settings-bot-one-channel-dark-1024 "view=settings&dialog=bot&botChannels=one" 1024 700
+shot settings-bot-one-channel-light-1024 "view=settings&dialog=bot&botChannels=one&theme=light" 1024 700
+shot settings-bot-one-channel-dark-640 "view=settings&dialog=bot&botChannels=one" 640 900
+shot settings-bot-one-channel-light-640 "view=settings&dialog=bot&botChannels=one&theme=light" 640 900
 shot settings-bot-dialog-empty-dark-1280 "view=settings&dialog=bot&state=empty" 1280 800
 shot settings-bot-dialog-token-error-dark-1280 "view=settings&dialog=bot&botError=token" 1280 800
 shot settings-bot-dialog-test-error-dark-1280 "view=settings&dialog=bot&botError=test" 1280 800
+shot settings-bot-test-owner-dark-1280 "view=settings&dialog=bot&botIntent=on" 1280 800
+shot settings-bot-test-owner-dark-1024 "view=settings&dialog=bot&botIntent=on" 1024 700
+shot settings-bot-test-owner-dark-640 "view=settings&dialog=bot&botIntent=on" 640 900
+shot settings-bot-test-owner-light-1280 "view=settings&dialog=bot&botIntent=on&theme=light" 1280 800
+shot settings-bot-test-owner-light-1024 "view=settings&dialog=bot&botIntent=on&theme=light" 1024 700
+shot settings-bot-test-owner-light-640 "view=settings&dialog=bot&botIntent=on&theme=light" 640 900
+shot settings-bot-test-picker-dark-1280 "view=settings&dialog=bot&botIntent=on&botPicker=1" 1280 800
+shot settings-bot-test-picker-dark-1024 "view=settings&dialog=bot&botIntent=on&botPicker=1" 1024 700
+shot settings-bot-test-picker-dark-640 "view=settings&dialog=bot&botIntent=on&botPicker=1" 640 900
+shot settings-bot-test-picker-light-1280 "view=settings&dialog=bot&botIntent=on&botPicker=1&theme=light" 1280 800
+shot settings-bot-test-picker-light-1024 "view=settings&dialog=bot&botIntent=on&botPicker=1&theme=light" 1024 700
+shot settings-bot-test-picker-light-640 "view=settings&dialog=bot&botIntent=on&botPicker=1&theme=light" 640 900
+shot settings-bot-test-intent-off-dark-1280 "view=settings&dialog=bot" 1280 800
+shot settings-bot-test-intent-off-dark-1024 "view=settings&dialog=bot" 1024 700
+shot settings-bot-test-intent-off-dark-640 "view=settings&dialog=bot" 640 900
+shot settings-bot-test-intent-off-light-1280 "view=settings&dialog=bot&theme=light" 1280 800
+shot settings-bot-test-intent-off-light-1024 "view=settings&dialog=bot&theme=light" 1024 700
+shot settings-bot-test-intent-off-light-640 "view=settings&dialog=bot&theme=light" 640 900
 shot settings-bot-dialog-keychain-dark-1280 "view=settings&dialog=bot&botError=keychain" 1280 800
 shot settings-bot-dialog-confirm-dark-1280 "view=settings&dialog=bot&botError=confirm" 1280 800
+shot settings-bot-dialog-long-dark-1280 "view=settings&dialog=bot&state=long" 1280 800
+shot settings-bot-dialog-long-light-1280 "view=settings&dialog=bot&state=long&theme=light" 1280 800
+shot settings-bot-dialog-long-dark-1024 "view=settings&dialog=bot&state=long" 1024 700
+shot settings-bot-dialog-long-light-1024 "view=settings&dialog=bot&state=long&theme=light" 1024 700
+shot settings-bot-dialog-long-dark-640 "view=settings&dialog=bot&state=long" 640 900
+shot settings-bot-dialog-long-light-640 "view=settings&dialog=bot&state=long&theme=light" 640 900
+shot settings-bot-dialog-long-dark-zoom200 "view=settings&dialog=bot&state=long" 640 400
+shot settings-bot-dialog-long-light-zoom200 "view=settings&dialog=bot&state=long&theme=light" 640 400
 shot settings-dirty-dark-1280 "view=settings&dirty=1" 1280 800
 shot settings-dirty-dark-1024 "view=settings&dirty=1" 1024 700
 
@@ -355,6 +542,10 @@ shot settings-restore-list-dark-1280 "view=settings&dialog=restore" 1280 800
 shot settings-restore-list-light-1280 "view=settings&dialog=restore" 1280 800
 shot settings-restore-list-dark-1024 "view=settings&dialog=restore" 1024 700
 shot settings-restore-list-light-1024 "view=settings&dialog=restore&theme=light" 1024 700
+shot settings-restore-list-dark-640 "view=settings&dialog=restore" 640 900
+shot settings-restore-list-light-640 "view=settings&dialog=restore&theme=light" 640 900
+shot settings-restore-list-dark-zoom200 "view=settings&dialog=restore" 640 400
+shot settings-restore-list-light-zoom200 "view=settings&dialog=restore&theme=light" 640 400
 shot settings-restore-list-hover-dark-1280 "view=settings&dialog=restore&hover=1" 1280 800
 shot settings-restore-list-hover-light-1024 "view=settings&dialog=restore&hover=1&theme=light" 1024 700
 shot settings-restore-empty-dark-1280 "view=settings&dialog=restore&restore=empty" 1280 800
@@ -374,17 +565,31 @@ shot settings-restore-preview-dark-zoom200 "view=settings&dialog=restore&restore
 shot settings-restore-preview-light-1280 "view=settings&dialog=restore&restore=preview&theme=light" 1280 800
 shot settings-restore-preview-dark-1024 "view=settings&dialog=restore&restore=preview" 1024 700
 shot settings-restore-preview-light-1024 "view=settings&dialog=restore&restore=preview&theme=light" 1024 700
+shot settings-restore-preview-dark-640 "view=settings&dialog=restore&restore=preview" 640 900
+shot settings-restore-preview-light-640 "view=settings&dialog=restore&restore=preview&theme=light" 640 900
+shot settings-restore-preview-light-zoom200 "view=settings&dialog=restore&restore=preview&theme=light" 640 400
 shot settings-restore-preview-none-dark-1280 "view=settings&dialog=restore&restore=none" 1280 800
 shot settings-restore-preview-none-light-1280 "view=settings&dialog=restore&restore=none&theme=light" 1280 800
 shot settings-restore-preview-none-dark-1024 "view=settings&dialog=restore&restore=none" 1024 700
 shot settings-restore-preview-none-light-1024 "view=settings&dialog=restore&restore=none&theme=light" 1024 700
 shot settings-restore-preview-newer-dark-1280 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 1280 800
+shot settings-restore-preview-newer-light-1280 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 1280 800
+shot settings-restore-preview-newer-dark-1024 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 1024 700
+shot settings-restore-preview-newer-light-1024 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 1024 700
+shot settings-restore-preview-newer-dark-640 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 640 900
+shot settings-restore-preview-newer-light-640 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 640 900
+shot settings-restore-preview-newer-dark-zoom200 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 640 400
+shot settings-restore-preview-newer-light-zoom200 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 640 400
 shot settings-restore-preview-armed-dark-1280 "view=settings&dialog=restore&restore=preview&armed=1" 1280 800
 shot settings-restore-preview-transition-dark-1280 "view=settings&dialog=restore&restore=preview&pick=transition" 1280 800
 shot settings-restore-done-dark-1280 "view=settings&dialog=restore&restore=done" 1280 800
 shot settings-restore-done-light-1280 "view=settings&dialog=restore&restore=done&theme=light" 1280 800
 shot settings-restore-done-dark-1024 "view=settings&dialog=restore&restore=done" 1024 700
 shot settings-restore-done-light-1024 "view=settings&dialog=restore&restore=done&theme=light" 1024 700
+shot settings-restore-done-dark-640 "view=settings&dialog=restore&restore=done" 640 900
+shot settings-restore-done-light-640 "view=settings&dialog=restore&restore=done&theme=light" 640 900
+shot settings-restore-done-dark-zoom200 "view=settings&dialog=restore&restore=done" 640 400
+shot settings-restore-done-light-zoom200 "view=settings&dialog=restore&restore=done&theme=light" 640 400
 shot settings-restore-done-no-token-dark-1280 "view=settings&bot=0&dialog=restore&restore=done" 1280 800
 shot settings-restore-done-no-token-light-1280 "view=settings&bot=0&dialog=restore&restore=done&theme=light" 1280 800
 shot settings-restore-done-no-token-dark-1024 "view=settings&bot=0&dialog=restore&restore=done" 1024 700
@@ -393,8 +598,8 @@ shot settings-restore-error-dark-1280 "view=settings&dialog=restore&restore=erro
 shot settings-restore-error-light-1280 "view=settings&dialog=restore&restore=error&theme=light" 1280 800
 shot settings-restore-error-dark-1024 "view=settings&dialog=restore&restore=error" 1024 700
 shot settings-restore-error-light-1024 "view=settings&dialog=restore&restore=error&theme=light" 1024 700
-shot settings-restore-damaged-dark-1280 "view=settings&dialog=restore&restore=error" 1280 800
-shot settings-restore-damaged-light-1024 "view=settings&dialog=restore&restore=error&theme=light" 1024 700
+shot settings-restore-damaged-dark-1280 "view=settings&dialog=restore&restore=damaged" 1280 800
+shot settings-restore-damaged-light-1024 "view=settings&dialog=restore&restore=damaged&theme=light" 1024 700
 shot settings-restore-folder-error-dark-1280 "view=settings&dialog=restore&restore=folder-error" 1280 800
 shot settings-restore-folder-error-light-1280 "view=settings&dialog=restore&restore=folder-error&theme=light" 1280 800
 shot settings-restore-folder-error-dark-1024 "view=settings&dialog=restore&restore=folder-error" 1024 700
@@ -403,6 +608,10 @@ shot settings-restore-failed-dark-1280 "view=settings&dialog=restore&restore=fai
 shot settings-restore-failed-light-1280 "view=settings&dialog=restore&restore=failed&theme=light" 1280 800
 shot settings-restore-failed-dark-1024 "view=settings&dialog=restore&restore=failed" 1024 700
 shot settings-restore-failed-light-1024 "view=settings&dialog=restore&restore=failed&theme=light" 1024 700
+shot settings-restore-failed-dark-640 "view=settings&dialog=restore&restore=failed" 640 900
+shot settings-restore-failed-light-640 "view=settings&dialog=restore&restore=failed&theme=light" 640 900
+shot settings-restore-failed-dark-zoom200 "view=settings&dialog=restore&restore=failed" 640 400
+shot settings-restore-failed-light-zoom200 "view=settings&dialog=restore&restore=failed&theme=light" 640 400
 shot settings-restore-applied-dark-1280 "view=settings&dialog=restore&restore=applied" 1280 800
 shot settings-restore-applied-light-1280 "view=settings&dialog=restore&restore=applied&theme=light" 1280 800
 shot settings-restore-applied-dark-1024 "view=settings&dialog=restore&restore=applied" 1024 700
@@ -415,6 +624,10 @@ shot settings-restore-busy-dark-1280 "view=settings&dialog=restore&restore=busy"
 shot settings-restore-busy-light-1280 "view=settings&dialog=restore&restore=busy&theme=light" 1280 800
 shot settings-restore-busy-dark-1024 "view=settings&dialog=restore&restore=busy" 1024 700
 shot settings-restore-busy-light-1024 "view=settings&dialog=restore&restore=busy&theme=light" 1024 700
+shot settings-restore-busy-dark-640 "view=settings&dialog=restore&restore=busy" 640 900
+shot settings-restore-busy-light-640 "view=settings&dialog=restore&restore=busy&theme=light" 640 900
+shot settings-restore-busy-dark-zoom200 "view=settings&dialog=restore&restore=busy" 640 400
+shot settings-restore-busy-light-zoom200 "view=settings&dialog=restore&restore=busy&theme=light" 640 400
 shot settings-purge-dialog-dark-1280 "view=settings&dialog=purge&scroll=backups" 1280 800
 shot settings-purge-dialog-light-1280 "view=settings&dialog=purge&scroll=backups" 1280 800
 shot settings-purge-dialog-dark-1024 "view=settings&dialog=purge&scroll=backups" 1024 700
@@ -437,6 +650,10 @@ shot settings-restore-check-blocked-dark-1024 "view=settings&backup=restore-bloc
 shot settings-restore-check-other-bot-dark-1280 "view=settings&backup=restore-other-bot&scroll=backups" 1280 800
 shot settings-restore-check-other-bot-light-1280 "view=settings&backup=restore-other-bot&scroll=backups" 1280 800
 shot settings-restore-check-other-bot-dark-1024 "view=settings&backup=restore-other-bot&scroll=backups" 1024 700
+shot settings-restore-check-other-bot-dark-640 "view=settings&backup=restore-other-bot&scroll=backups" 640 900
+shot settings-restore-check-other-bot-light-640 "view=settings&backup=restore-other-bot&scroll=backups" 640 900
+shot settings-restore-check-other-bot-dark-zoom200 "view=settings&backup=restore-other-bot&scroll=backups" 640 400
+shot settings-restore-check-other-bot-light-zoom200 "view=settings&backup=restore-other-bot&scroll=backups" 640 400
 shot settings-restore-check-others-dark-1280 "view=settings&backup=restore-others&scroll=backups" 1280 800
 shot settings-restore-check-others-light-1280 "view=settings&backup=restore-others&scroll=backups" 1280 800
 shot settings-restore-check-others-dark-1024 "view=settings&backup=restore-others&scroll=backups" 1024 700
@@ -460,6 +677,9 @@ shot mission-bot-no-lock-light-1024 "view=mission&backup=no-lock&theme=light" 10
 
 shot reveal-populated-dark-1280 "view=reveal&stream=0" 1280 800
 shot reveal-stream-safe-dark-1280 "view=reveal" 1280 800
+shot reveal-stream-safe-light-1280 "view=reveal&theme=light" 1280 800
+shot reveal-stream-safe-tools-dark-1280 "view=reveal&section=tools" 1280 800
+shot reveal-stream-safe-tools-light-1280 "view=reveal&theme=light&section=tools" 1280 800
 shot reveal-populated-light-1280 "view=reveal&stream=0" 1280 800
 shot reveal-populated-dark-1024 "view=reveal&stream=0" 1024 700
 shot reveal-empty-dark-1024 "view=reveal&state=empty" 1024 700
@@ -469,6 +689,12 @@ shot reveal-stream-safe-dark-1024 "view=reveal" 1024 700
 shot reveal-populated-light-1024 "view=reveal&stream=0" 1024 700
 shot reveal-dense-dark-1280 "view=reveal&stream=0&state=dense" 1280 800
 shot reveal-dense-dark-1024 "view=reveal&stream=0&state=dense" 1024 700
+shot reveal-dense-light-1280 "view=reveal&stream=0&state=dense" 1280 800
+shot reveal-dense-light-1024 "view=reveal&stream=0&state=dense" 1024 700
+shot reveal-dense-dark-640 "view=reveal&stream=0&state=dense" 640 900
+shot reveal-dense-light-640 "view=reveal&stream=0&state=dense" 640 900
+shot reveal-dense-dark-zoom200 "view=reveal&stream=0&state=dense" 640 1600
+shot reveal-dense-light-zoom200 "view=reveal&stream=0&state=dense" 640 1600
 shot reveal-long-dark-1280 "view=reveal&stream=0&state=long" 1280 800
 shot reveal-long-dark-1024 "view=reveal&stream=0&state=long" 1024 700
 shot reveal-gap-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=lineage" 1280 800
@@ -478,14 +704,32 @@ shot reveal-error-dark-1280 "view=reveal&state=error" 1280 800
 shot reveal-credits-dark-1280 "view=reveal&stream=0&section=credits" 1280 800
 shot reveal-credits-light-1280 "view=reveal&stream=0&section=credits" 1280 800
 shot reveal-credits-dark-1024 "view=reveal&stream=0&section=credits" 1024 700
+shot reveal-untitled-dark-1280 "view=reveal&stream=0&state=untitled" 1280 800
+shot reveal-untitled-light-1280 "view=reveal&stream=0&state=untitled" 1280 800
+shot reveal-untitled-dark-1024 "view=reveal&stream=0&state=untitled" 1024 700
 shot reveal-comments-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1280 800
 shot reveal-comments-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1024 700
-shot reveal-publish-dark-1280 "view=reveal&stream=0&dialog=publish" 1280 800
-shot reveal-publish-dark-1024 "view=reveal&stream=0&dialog=publish" 1024 700
-shot reveal-publish-light-1280 "view=reveal&stream=0&dialog=publish" 1280 800
+shot reveal-publish-dark-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
+shot reveal-publish-dark-1024 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1024 700
+shot reveal-publish-light-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
 shot reveal-redact-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1280 800
 shot reveal-redact-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1024 700
 shot reveal-blocked-dark-1280 "view=reveal&stream=0&dialog=publish&blocked=1" 1280 800
+shot reveal-blocked-light-1280 "view=reveal&stream=0&dialog=publish&blocked=1" 1280 800
+shot reveal-blocked-dark-1024 "view=reveal&stream=0&dialog=publish&blocked=1" 1024 700
+shot reveal-blocked-light-1024 "view=reveal&stream=0&dialog=publish&blocked=1" 1024 700
+shot reveal-blocked-dark-640 "view=reveal&stream=0&dialog=publish&blocked=1" 640 900
+shot reveal-blocked-light-640 "view=reveal&stream=0&dialog=publish&blocked=1" 640 900
+shot reveal-blocked-dark-zoom200 "view=reveal&stream=0&dialog=publish&blocked=1" 640 1600
+shot reveal-blocked-light-zoom200 "view=reveal&stream=0&dialog=publish&blocked=1" 640 1600
+shot reveal-untitled-dark-1280 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 1280 800
+shot reveal-untitled-light-1280 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 1280 800
+shot reveal-untitled-dark-1024 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 1024 700
+shot reveal-untitled-light-1024 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 1024 700
+shot reveal-untitled-dark-640 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 900
+shot reveal-untitled-light-640 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 900
+shot reveal-untitled-dark-zoom200 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 1600
+shot reveal-untitled-light-zoom200 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 1600
 shot reveal-published-dark-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-light-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-dark-1024 "view=reveal&stream=0&published=1" 1024 700
@@ -500,6 +744,7 @@ shot audit-error-dark-1280 "view=audit&state=error" 1280 800
 shot audit-long-dark-1280 "view=audit&state=long" 1280 800
 shot audit-dense-dark-1280 "view=audit&state=dense" 1280 800
 shot audit-populated-dark-1024 "view=audit" 1024 700
+shot audit-populated-dark-640 "view=audit" 640 900
 shot audit-populated-dark-zoom200 "view=audit" 640 1600
 
 assert_text() {
@@ -507,7 +752,7 @@ assert_text() {
   local query="$2"
   local needle="$3"
   local theme="${4:-dark}"
-  local url="http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query"
+  local url="http://localhost:$PORT/?demo=1&static=1&theme=$theme&$query"
   local dom
   dom="$("$CHROMIUM" \
     --headless=new \
@@ -526,8 +771,27 @@ assert_text() {
   echo "verified $name"
 }
 
-assert_text mission-expiry-decision "view=mission&state=expiry&dialog=expiry" "Expiry decision"
-assert_text people-menu "view=people&menu=first" "Away dates"
-assert_text plan-infeasible "view=plan&state=infeasible" "What can change"
+assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
+assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
+assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-async-basics "view=setup&state=async" "Claim reminder"
+# MSW-233: the capture asserts the real label of every control that copy names.
+assert_text settings-restore-list "view=settings&dialog=restore" ">Cancel<"
+assert_text settings-restore-list "view=settings&dialog=restore" ">Check backup<"
+assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" ">Back<"
+assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" "Check passed:"
+assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" "This app cannot restore this backup."
+assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" "choose Check backup."
+assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" ">Back<"
+assert_text settings-restore-failed "view=settings&dialog=restore&restore=failed" "Then choose Check backup."
+assert_text settings-restore-failed "view=settings&dialog=restore&restore=failed" ">Check backup<"
+assert_text settings-restore-busy "view=settings&dialog=restore&restore=busy" "Restoring… Do not close the app."
+assert_text settings-restore-busy "view=settings&dialog=restore&restore=busy" "A restore cannot be cancelled once it starts."
+assert_text settings-restore-folder-error "view=settings&dialog=restore&restore=folder-error" ">Retry<"
+assert_text settings-bot-dialog-long "view=settings&dialog=bot&state=long" ">Remove connection<"
+assert_text settings-bot-dialog-long "view=settings&dialog=bot&state=long" "Remove this connection"
+assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "Enter the key for the bot account that was connected"
+assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "The app replaces the saved key."
+assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" "Choose Paste a new key."
+assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" ">Paste a new key<"

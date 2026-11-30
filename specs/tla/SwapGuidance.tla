@@ -48,13 +48,14 @@ Decisions == [kind : Kinds, who : People]
 \* direct send_dm without buttons). scripts/tests/guidance-catalog.test.mjs
 \* checks the text, the buttons, and the text actions against the code.
 Catalog ==
-    [ join       |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/inbound.rs", says |-> "Now send your seed here"],
+    [ join       |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/inbound.rs", says |-> "Send your seed here"],
       seed_ack   |-> [task |-> "none", actions |-> {}],
       fillin     |-> [task |-> "none", actions |-> {}],
       locked     |-> [task |-> "none", actions |-> {}],
-      offer      |-> [task |-> "answer_offer", actions |-> {"claim", "skip", "leave"}, via |-> "Offer", src |-> "crates/swap-engine/src/delivery.rs", says |-> "is available. Claim before"],
-      track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Your turn: edit it and send the file back here before"],
-      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "You can still send your file here, or ask for more time."],
+      offer      |-> [task |-> "answer_offer", actions |-> {"claim", "skip", "offer_help", "leave"}, via |-> "Offer", src |-> "crates/swap-engine/src/delivery.rs", says |-> "A track for you."],
+      pack       |-> [task |-> "seed", actions |-> {"send_file", "leave"}, via |-> "Pack", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send that one file here"],
+      track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Your turn: edit the file and send it back here before"],
+      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send your file here to finish, or press a time button for more time."],
       extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send the edited file here before then."],
       submitted  |-> [task |-> "none", actions |-> {}],
       skipped    |-> [task |-> "none", actions |-> {}],
@@ -110,7 +111,7 @@ PhaseTask ==
 HostViews ==
     [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host.rs", says |-> "Lock the roster to close seed intake"],
       wait_seeds |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. The seed round is open."],
-      start      |-> [task |-> "start", actions |-> {"start_event"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is complete. Take the next step to open"],
+      start      |-> [task |-> "start", actions |-> {"start_event"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is complete. Open "],
       open_round |-> [task |-> "open_round", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."],
       reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}, src |-> "src-tauri/src/host.rs", says |-> "Map the reveal channel before you reveal the event."],
       reveal     |-> [task |-> "reveal", actions |-> {"reveal"}, src |-> "ui/src/views/mission/phase.ts", says |-> "Every round is complete. Reveal the event when you are."],

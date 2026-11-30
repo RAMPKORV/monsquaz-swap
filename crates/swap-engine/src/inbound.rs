@@ -13,8 +13,8 @@ use tokio::sync::{Notify, mpsc, watch};
 use async_trait::async_trait;
 use swap_core::RoundStatus;
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DmCursorRepo, EventRepo, MetaRepo, ProcessedAttachmentRepo,
-    RoundRepo,
+    AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo, MetaRepo,
+    ProcessedAttachmentRepo, RoundRepo,
 };
 use swap_discord::{
     Action, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError,
@@ -24,7 +24,9 @@ use swap_discord::{
 use swap_files::BlobStore;
 
 use crate::clock::Clock;
-use crate::delivery::{DeliveryReport, DeliveryWorker, PendingDelivery, enqueue_pending};
+use crate::delivery::{
+    DeliveryReport, DeliveryWorker, OFFER_EXPLANATION, PendingDelivery, enqueue_pending,
+};
 use crate::engine::{
     EngineError, JoinRequest, SubmissionSource, SubmitRequest, claim, event_pack, join_with_seed,
     pack_caption, participant_schedule, seal_caption, set_participant_ready, signup, skip,
@@ -35,9 +37,11 @@ use crate::leave::{
     leave_confirm_token, leave_event,
 };
 use crate::preferences::{
-    TITLE_FIELD, ZoneChoice, extend_buttons, minimum_tracks, owned, parse_extend_token,
-    picks_tracks, region_buttons, set_participant_timezone, set_participant_tracks, split_owner,
-    status_buttons, title_buttons, title_modal, track_buttons, zone_buttons, zone_for_token,
+    LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, ZoneChoice, extend_buttons, limit_buttons,
+    limit_confirmation, limit_modal, limit_picker, maximum_tracks, minimum_tracks, owned,
+    parse_extend_ask_token, parse_extend_token, parse_limit, picks_tracks, region_buttons,
+    set_participant_timezone, set_participant_tracks, split_owner, status_buttons, title_buttons,
+    title_modal, zone_buttons, zone_for_token,
 };
 use crate::prepare::DeliveryPreparer;
 use crate::queues::QueueRegistry;
@@ -669,10 +673,20 @@ impl InboundService {
         .await
         .map_err(|error| error.to_string())?;
         match outcome {
-            Ok(outcome) => {
-                if !outcome.replaced && !outcome.held {
-                    self.enqueue_pack_after_join(&event.id, user_id, now)?;
-                }
+            Ok(_) => {
+                // The seed is in. A queued pack ask would now look like a
+                // failure, so cancel it: nothing may ask for this seed again.
+                let db = self.lock();
+                DeliveryRepo::cancel_pending_of_kind(
+                    db.conn(),
+                    &event.id,
+                    user_id,
+                    "pack",
+                    now,
+                    "the seed arrived",
+                )
+                .map_err(|error| error.to_string())?;
+                drop(db);
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 self.update_cursor(user_id, channel_id, message_id)?;
                 Ok(())
@@ -725,41 +739,47 @@ impl InboundService {
     /// Send the starter pack to a participant who joins while Round 1 is open.
     ///
     /// The pack is enqueued in the durable outbox. A failed DM stays in the
-    /// outbox for the worker and the private-thread fallback.
+    /// outbox for the worker and the private-thread fallback. Returns true
+    /// when a pack owns the seed ask in the join DM.
     fn enqueue_pack_after_join(
         &self,
         event_id: &str,
         user_id: &str,
         now: i64,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let db = self.lock();
         let Some(pack) = event_pack(db.conn(), event_id).map_err(|error| error.to_string())? else {
-            return Ok(());
+            return Ok(false);
         };
-        let pack_type = EventRepo::get(db.conn(), event_id)
+        let settings = EventRepo::get(db.conn(), event_id)
             .map_err(|error| error.to_string())?
             .and_then(|event| serde_json::from_str::<EventSettings>(&event.settings_json).ok())
-            .unwrap_or_default()
-            .pack_type();
+            .unwrap_or_default();
         let Some(round) =
             RoundRepo::get(db.conn(), event_id, 1).map_err(|error| error.to_string())?
         else {
-            return Ok(());
+            return Ok(false);
         };
         if round.status != RoundStatus::Open {
-            return Ok(());
+            return Ok(false);
         }
         let deadline = round.deadline_at.unwrap_or(now);
         let delivery = PendingDelivery::Pack {
             user_id: user_id.to_string(),
             filename: pack.filename.clone(),
             sha256: pack.sha256.clone(),
-            caption: pack_caption(pack_type, &pack.filename, deadline),
+            caption: pack_caption(
+                settings.pack_type(),
+                &pack.filename,
+                deadline,
+                now,
+                &settings.normalized_extensions(),
+            ),
         };
         enqueue_pending(db.conn(), event_id, &delivery, now).map_err(|error| error.to_string())?;
         drop(db);
         self.wake.notify_one();
-        Ok(())
+        Ok(true)
     }
 
     async fn handle_attachment(
@@ -1021,6 +1041,7 @@ impl InboundService {
         match outcome {
             Ok(_) | Err(EngineError::AttachmentAlreadyProcessed) => {
                 self.update_cursor(user_id, channel_id, message_id)?;
+                self.refresh_track_card(&event.id, user_id).await;
                 Ok(())
             }
             Err(error) if terminal_submit(&error) => {
@@ -1042,7 +1063,12 @@ impl InboundService {
 
     /// `/swap join` takes no option (D-086). The join DM asks for the track
     /// count and the timezone with buttons, one step at a time.
-    async fn handle_join(&self, user_id: &str, author_name: Option<&str>) -> Result<(), String> {
+    async fn handle_join(
+        &self,
+        user_id: &str,
+        author_name: Option<&str>,
+        upload_limit: Option<u64>,
+    ) -> Result<(), String> {
         let event = {
             let db = self.lock();
             EventRepo::signup_event(db.conn()).map_err(|error| error.to_string())?
@@ -1101,10 +1127,15 @@ impl InboundService {
         }
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
+        let picks = picks_tracks(&settings);
+        // The join DM and the picker read the same bounds, so a person never
+        // sees two different numbers for one event.
+        let minimum = minimum_tracks(&settings);
+        let maximum = maximum_tracks(&settings);
         let max_handoffs = participant
             .as_ref()
             .map(|participant| participant.max_handoffs)
-            .unwrap_or(crate::preferences::MAX_TRACKS);
+            .unwrap_or(if picks { maximum } else { MAX_TRACKS });
         // D-090: a person that a restored backup does not know may have had
         // tracks after the backup. Read their DMs before the join.
         let late_read = if participant.is_none() {
@@ -1156,32 +1187,41 @@ impl InboundService {
                 .map_err(|error| error.to_string())?;
             }
         }
-        let formats = settings
-            .allowed_extensions
-            .iter()
-            .map(|extension| format!(".{extension}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let max_mib = settings.max_file_bytes / (1024 * 1024);
-        let (step, buttons) = if picks_tracks(&settings) {
-            (
-                "Pick how many tracks you will edit.",
-                track_buttons(&event.id, user_id, minimum_tracks(&settings), max_handoffs),
+        let max_mib = upload_limit_mib(upload_limit, &settings);
+        // D-087: name the one format; otherwise a person does not need the
+        // whole list to act. A refusal still names the expected format.
+        let seed = match settings.normalized_extensions().as_slice() {
+            [only] => format!("one track you made (.{only}, up to {max_mib} MB)"),
+            _ => format!("one tracker module (up to {max_mib} MB)"),
+        };
+        // The pack DM owns the seed ask, so the join DM must not repeat it.
+        // This keeps the pack and its ask ahead of any seed receipt.
+        let pack_ask = self.enqueue_pack_after_join(&event.id, user_id, self.now())?;
+        let buttons = if picks {
+            limit_buttons(&event.id, user_id)
+        } else {
+            Vec::new()
+        };
+        let cap = if !picks {
+            "The host sets how many tracks you edit.".to_string()
+        } else if minimum == maximum {
+            format!("You will edit {maximum} tracks.")
+        } else {
+            format!("You will edit up to {maximum} tracks; the lowest is {minimum}.")
+        };
+        let content = if pack_ask {
+            format!(
+                "You're in. Your starter pack arrives in this chat. The swap starts when signups close. {cap}\nThe pack asks for your seed: {seed}."
             )
         } else {
-            (
-                "Pick your region for quiet hours, or press Skip.",
-                region_buttons(&event.id, user_id),
-            )
+            format!("You're in. Send your seed here: {seed}. {cap}")
         };
-        let content = format!(
-            "You're in. Now send your seed here: one track you made ({formats}, up to {max_mib} MiB). The swap starts when signups close.\n\n{step}"
-        );
         if let Ok(message_id) = self
             .discord
             .send_dm(
                 &DiscordUserId::new(user_id),
                 swap_discord::OutboundMessage {
+                    selects: Vec::new(),
                     nonce: None,
                     content,
                     buttons,
@@ -1227,7 +1267,10 @@ impl InboundService {
         .await
         .map_err(|error| error.to_string())?;
         match outcome {
-            Ok(_) => Ok(()),
+            Ok(_) => {
+                self.refresh_track_card(event_id, user_id).await;
+                Ok(())
+            }
             Err(error) if terminal_claim(&error) => {
                 self.notify(user_id, &claim_message(&error)).await;
                 Ok(())
@@ -1241,16 +1284,17 @@ impl InboundService {
         event_id: &str,
         user_id: &str,
         hours: i64,
-    ) -> Result<(), String> {
+    ) -> Result<Option<crate::engine::ExtensionOutcome>, String> {
         let outcome = {
             let db = self.lock();
-            crate::engine::request_extension(&db, event_id, user_id, hours, self.now())
+            // The button edits its own reminder message, so no extra DM.
+            crate::engine::request_extension(&db, event_id, user_id, hours, self.now(), false)
         };
         match outcome {
-            Ok(_) => Ok(()),
+            Ok(outcome) => Ok(Some(outcome)),
             Err(error) => {
                 self.notify(user_id, &extension_message(&error)).await;
-                Ok(())
+                Ok(None)
             }
         }
     }
@@ -1278,6 +1322,29 @@ impl InboundService {
                 Ok(())
             }
         }
+    }
+
+    /// True when the offer that a button names is still open to this person:
+    /// the event matches, the person owns it, it is still offered, and its
+    /// claim deadline has not passed. An old button answers instead of
+    /// failing.
+    fn offer_is_open(
+        &self,
+        event_id: &str,
+        user_id: &str,
+        assignment_id: &str,
+    ) -> Result<bool, String> {
+        let db = self.lock();
+        let turn =
+            AssignmentRepo::get(db.conn(), assignment_id).map_err(|error| error.to_string())?;
+        Ok(turn.is_some_and(|turn| {
+            turn.event_id == event_id
+                && turn.participant_id == user_id
+                && turn.status == swap_core::AssignmentStatus::Offered
+                && turn
+                    .due_at
+                    .is_some_and(|due| self.now() <= turn.claim_deadline_at.unwrap_or(due))
+        }))
     }
 
     /// The open turn that a command without a track acts on. The database
@@ -1341,14 +1408,16 @@ impl InboundService {
         }
     }
 
-    /// The claim cap step. A cap sets it and moves to the region step. The
-    /// same cap twice is one change. After the signups close nothing changes.
+    /// The claim cap step. One validation path serves the buttons, the
+    /// select, and the modal. A cap sets it. The same cap twice is one
+    /// change. After the signups close nothing changes.
     async fn tracks_choice(
         &self,
         interaction: &InteractionRef,
         user_id: &str,
         event_id: &str,
         value: &str,
+        chosen: Option<&str>,
     ) -> Result<(), String> {
         let open = {
             let db = self.lock();
@@ -1362,34 +1431,115 @@ impl InboundService {
                 })
         };
         if !open {
-            self.reply(interaction, SIGNUPS_CLOSED, Vec::new()).await;
-            return Ok(());
-        }
-        let Ok(count) = value.parse::<u32>() else {
-            let settings = self.event_settings(event_id)?;
-            let current = self
-                .participant_record(event_id, user_id)?
-                .map(|participant| participant.max_handoffs)
-                .unwrap_or(crate::preferences::MAX_TRACKS);
-            let buttons = track_buttons(event_id, user_id, minimum_tracks(&settings), current);
-            self.reply(interaction, "Pick how many tracks you will edit.", buttons)
+            self.answer(interaction, SIGNUPS_CLOSED, Vec::new(), Vec::new())
                 .await;
             return Ok(());
-        };
+        }
+        let settings = self.event_settings(event_id)?;
+        let minimum = minimum_tracks(&settings);
+        // The picker offers only caps that can fill the schedule. A cap above
+        // the number of rounds edits nothing more.
+        let maximum = maximum_tracks(&settings);
+        match value {
+            "keep" => {
+                // The button belongs to the join message, which stays as the
+                // record. The answer is a new message.
+                self.save_limit(interaction, user_id, event_id, maximum, false)
+                    .await
+            }
+            "open" => {
+                self.limit_picker_message(interaction, user_id, event_id, minimum, maximum, None)
+                    .await
+            }
+            "other" => {
+                let Ok(custom_id) =
+                    CustomId::new(event_id, Action::Tracks, Some(owned(user_id, "other")))
+                else {
+                    self.reply(interaction, CHOICE_FAILED, Vec::new()).await;
+                    return Ok(());
+                };
+                self.discord
+                    .show_modal(
+                        interaction,
+                        limit_modal(&custom_id.to_string(), minimum, maximum),
+                    )
+                    .await
+                    .map_err(|error| error.to_string())
+            }
+            _ => {
+                let raw = chosen
+                    .or(Some(value).filter(|raw| !raw.is_empty()))
+                    .unwrap_or("");
+                match parse_limit(raw, minimum, maximum) {
+                    Ok(count) => {
+                        self.save_limit(interaction, user_id, event_id, count, true)
+                            .await
+                    }
+                    Err(copy) => {
+                        self.limit_picker_message(
+                            interaction,
+                            user_id,
+                            event_id,
+                            minimum,
+                            maximum,
+                            Some(&copy),
+                        )
+                        .await
+                    }
+                }
+            }
+        }
+    }
+
+    /// Show the claim cap picker and keep the seed instruction visible.
+    async fn limit_picker_message(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        minimum: u32,
+        maximum: u32,
+        error: Option<&str>,
+    ) -> Result<(), String> {
+        let maximum = maximum.clamp(minimum, MAX_TRACKS);
+        let (buttons, selects) = limit_picker(event_id, user_id, minimum, maximum);
+        let content = format!(
+            "{}Send your seed here when you are ready. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
+            error.map(|copy| format!("{copy}\n\n")).unwrap_or_default()
+        );
+        // A new message leaves the join message as the record.
+        self.new_message(interaction, &content, buttons, selects)
+            .await;
+        Ok(())
+    }
+
+    /// Store one claim cap and confirm it with "at most". The join message
+    /// keeps its text; only a control on the picker message is edited.
+    async fn save_limit(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        count: u32,
+        edit_picker: bool,
+    ) -> Result<(), String> {
         let outcome = {
             let db = self.lock();
             set_participant_tracks(&db, event_id, user_id, count, self.now())
         };
         match outcome {
             Ok(count) => {
-                self.reply(
-                    interaction,
-                    &format!(
-                        "You will edit up to {count} tracks. Now pick your region for quiet hours, or press Skip."
-                    ),
-                    region_buttons(event_id, user_id),
-                )
-                .await
+                let content = format!(
+                    "{} Send your seed here when you are ready.",
+                    limit_confirmation(count)
+                );
+                if edit_picker {
+                    self.answer(interaction, &content, Vec::new(), Vec::new())
+                        .await;
+                } else {
+                    self.new_message(interaction, &content, Vec::new(), Vec::new())
+                        .await;
+                }
             }
             Err(EngineError::WrongEventState { .. }) => {
                 self.reply(interaction, SIGNUPS_CLOSED, Vec::new()).await
@@ -1411,17 +1561,18 @@ impl InboundService {
         value: &str,
     ) -> Result<(), String> {
         if value.is_empty() {
-            self.reply(
+            self.answer(
                 interaction,
                 "Pick your region for quiet hours, or press Skip.",
                 region_buttons(event_id, user_id),
+                Vec::new(),
             )
             .await;
             return Ok(());
         }
         match zone_buttons(event_id, user_id, value) {
             Some(buttons) => {
-                self.reply(interaction, "Pick your timezone.", buttons)
+                self.answer(interaction, "Pick your timezone.", buttons, Vec::new())
                     .await
             }
             None => self.reply(interaction, CHOICE_FAILED, Vec::new()).await,
@@ -1460,7 +1611,8 @@ impl InboundService {
             }
             None => CHOICE_FAILED.to_string(),
         };
-        self.reply(interaction, &content, Vec::new()).await;
+        self.answer(interaction, &content, Vec::new(), Vec::new())
+            .await;
         Ok(())
     }
 
@@ -1468,17 +1620,33 @@ impl InboundService {
     async fn title_button(
         &self,
         interaction: &InteractionRef,
+        user_id: &str,
         custom_id: &CustomId,
     ) -> Result<(), String> {
         let Some(track_code) = custom_id.token() else {
             self.reply(
                 interaction,
-                "Run /swap title to see which tracks wait for a title.",
+                "No track waits for a title from you. Press Title after you send your file.",
                 Vec::new(),
             )
             .await;
             return Ok(());
         };
+        let waiting = {
+            let db = self.lock();
+            crate::engine::titles_waiting(&db, custom_id.event_id(), user_id)
+                .map(|(codes, _)| codes)
+                .unwrap_or_default()
+        };
+        if !waiting.iter().any(|code| code == track_code) {
+            self.reply(
+                interaction,
+                "You can name the track after you send your file.",
+                Vec::new(),
+            )
+            .await;
+            return Ok(());
+        }
         let modal = title_modal(&custom_id.to_string(), track_code);
         if let Err(error) = self.discord.show_modal(interaction, modal).await {
             eprintln!("title modal failed: {error}");
@@ -1509,6 +1677,7 @@ impl InboundService {
                 self.now(),
             )
         };
+        let saved = outcome.is_ok();
         let content = match outcome {
             Ok(record) => format!(
                 "Saved. Track {track_code} is called {} at the reveal.",
@@ -1517,7 +1686,164 @@ impl InboundService {
             Err(error) => title_message(&error),
         };
         self.reply(interaction, &content, Vec::new()).await;
+        if saved {
+            self.refresh_track_card(custom_id.event_id(), user_id).await;
+        }
         Ok(())
+    }
+
+    /// The turn that an extension token names, if it is still current.
+    fn extendable_turn(
+        &self,
+        event_id: &str,
+        user_id: &str,
+        assignment_id: &str,
+        due_at: i64,
+    ) -> Result<Option<swap_db::AssignmentRecord>, String> {
+        let db = self.lock();
+        Ok(AssignmentRepo::get(db.conn(), assignment_id)
+            .map_err(|error| error.to_string())?
+            .filter(|turn| {
+                turn.participant_id == user_id
+                    && turn.event_id == event_id
+                    && turn.due_at == Some(due_at)
+                    && matches!(
+                        turn.status,
+                        swap_core::AssignmentStatus::Claimed | swap_core::AssignmentStatus::Overdue
+                    )
+            }))
+    }
+
+    /// The Extend button asks first. The confirmation is the one decision.
+    async fn extend_ask(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        token: Option<&str>,
+    ) -> Result<(), String> {
+        let Some((assignment_id, due_at)) = token.and_then(parse_extend_ask_token) else {
+            self.reply(interaction, OLD_OFFER, Vec::new()).await;
+            return Ok(());
+        };
+        let Some(turn) = self.extendable_turn(event_id, user_id, assignment_id, due_at)? else {
+            self.reply(interaction, OLD_OFFER, Vec::new()).await;
+            return Ok(());
+        };
+        if self.extensions_left(&turn.id)? <= 0 {
+            self.reply(
+                interaction,
+                &crate::copy::no_more_extensions(&turn.track_code, due_at, self.now()),
+                Vec::new(),
+            )
+            .await;
+            return Ok(());
+        }
+        let mut buttons = Vec::new();
+        if let Ok(confirm) = CustomId::new(
+            event_id,
+            Action::ExtendConfirm,
+            Some(format!("{assignment_id}-{due_at}")),
+        ) {
+            buttons.push(Button {
+                custom_id: confirm.to_string(),
+                label: "Confirm".to_string(),
+                style: ButtonStyle::Primary,
+            });
+        }
+        if let Ok(cancel) = CustomId::new(event_id, Action::ExtendCancel, None) {
+            buttons.push(Button {
+                custom_id: cancel.to_string(),
+                label: "Cancel".to_string(),
+                style: ButtonStyle::Secondary,
+            });
+        }
+        self.reply(interaction, "Ask the host for more time?", buttons)
+            .await;
+        Ok(())
+    }
+
+    /// Confirm sends the request that the command sends, and the host hears
+    /// about it.
+    async fn extend_confirm(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        token: Option<&str>,
+    ) -> Result<(), String> {
+        let Some((assignment_id, due_at)) = token.and_then(parse_extend_ask_token) else {
+            self.reply(interaction, OLD_OFFER, Vec::new()).await;
+            return Ok(());
+        };
+        let Some(turn) = self.extendable_turn(event_id, user_id, assignment_id, due_at)? else {
+            self.reply(interaction, OLD_OFFER, Vec::new()).await;
+            return Ok(());
+        };
+        let outcome = {
+            let db = self.lock();
+            crate::engine::request_extension(&db, event_id, user_id, 6, self.now(), false)
+        };
+        let content = match outcome {
+            Ok(outcome) => match outcome.status {
+                crate::engine::ExtensionStatus::Approved => {
+                    let due = outcome.due_at.unwrap_or(due_at);
+                    format!("Track {}: 6 more hours. Due <t:{due}:f>.", turn.track_code)
+                }
+                crate::engine::ExtensionStatus::PendingHost => {
+                    let due = outcome.due_at.unwrap_or(due_at);
+                    format!(
+                        "Your request went to the host. Your deadline stays <t:{due}:f> until they answer."
+                    )
+                }
+                crate::engine::ExtensionStatus::Refused => crate::copy::no_more_extensions(
+                    &turn.track_code,
+                    outcome.due_at.unwrap_or(due_at),
+                    self.now(),
+                ),
+            },
+            Err(error) => extension_message(&error),
+        };
+        self.answer(interaction, &content, Vec::new(), Vec::new())
+            .await;
+        self.refresh_track_card(event_id, user_id).await;
+        Ok(())
+    }
+
+    /// Pause or resume offers from the track card.
+    async fn pause_button(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+    ) -> Result<(), String> {
+        let paused = {
+            let db = self.lock();
+            swap_db::ParticipantRepo::get(db.conn(), event_id, user_id)
+                .map_err(|error| error.to_string())?
+                .is_some_and(|participant| participant.readiness == swap_core::Readiness::Paused)
+        };
+        let result = {
+            let db = self.lock();
+            set_participant_ready(&db, event_id, user_id, paused, self.now())
+        };
+        match result {
+            Ok(()) => {
+                let content = if paused {
+                    "You're back. Your next offer arrives here."
+                } else {
+                    "Paused. You get no new offers. Press Resume on your track card when you are ready."
+                };
+                self.reply(interaction, content, Vec::new()).await;
+                self.refresh_track_card(event_id, user_id).await;
+                Ok(())
+            }
+            Err(error) => {
+                self.reply(interaction, &error.to_string(), Vec::new())
+                    .await;
+                Ok(())
+            }
+        }
     }
 
     /// An extension button. The token binds it to one turn and its deadline,
@@ -1530,8 +1856,13 @@ impl InboundService {
         token: Option<&str>,
     ) -> Result<(), String> {
         let Some((hours, assignment_id, due_at)) = token.and_then(parse_extend_token) else {
-            // An older button names no hours. Ask instead of guessing.
+            // An older button names no hours. Ask instead of guessing, unless
+            // the budget is used up.
             let (content, buttons) = match self.held_turn(event_id, user_id)? {
+                Some((turn, due)) if self.extensions_left(&turn.id)? <= 0 => (
+                    crate::copy::no_more_extensions(&turn.track_code, due, self.now()),
+                    Vec::new(),
+                ),
                 Some((turn, due)) => (
                     format!(
                         "Pick how much more time you need for track {}.",
@@ -1541,7 +1872,8 @@ impl InboundService {
                 ),
                 None => (NO_CLAIMED_TRACK.to_string(), Vec::new()),
             };
-            self.reply(interaction, &content, buttons).await;
+            self.answer(interaction, &content, buttons, Vec::new())
+                .await;
             return Ok(());
         };
         let turn = {
@@ -1560,14 +1892,51 @@ impl InboundService {
         if !current {
             self.reply(
                 interaction,
-                "Nothing changed. This button is for an earlier deadline. Run /swap status to see your deadline.",
+                "Nothing changed. This button is for an earlier deadline. Press Extend on your track card to see the current one.",
                 Vec::new(),
             )
             .await;
             return Ok(());
         }
-        self.reply(interaction, ACK_TEXT, Vec::new()).await;
-        self.handle_extension(event_id, user_id, hours).await
+        let track_code = turn
+            .as_ref()
+            .map(|turn| turn.track_code.clone())
+            .unwrap_or_default();
+        let unit = if hours == 1 { "hour" } else { "hours" };
+        let content = match self.handle_extension(event_id, user_id, hours).await? {
+            Some(outcome) => match outcome.status {
+                crate::engine::ExtensionStatus::Approved => {
+                    let due = outcome.due_at.unwrap_or(due_at);
+                    format!("Track {track_code}: {hours} more {unit}. Due <t:{due}:f>.")
+                }
+                crate::engine::ExtensionStatus::PendingHost => {
+                    let due = outcome.due_at.unwrap_or(due_at);
+                    format!(
+                        "Your request for {hours} more {unit} went to the host. Track {track_code} is due <t:{due}:f> until they answer."
+                    )
+                }
+                crate::engine::ExtensionStatus::Refused => crate::copy::no_more_extensions(
+                    &track_code,
+                    outcome.due_at.unwrap_or(due_at),
+                    self.now(),
+                ),
+            },
+            None => OLD_OFFER.to_string(),
+        };
+        // Edit the reminder that carries the button, not a new message.
+        self.answer(interaction, &content, Vec::new(), Vec::new())
+            .await;
+        self.refresh_track_card(event_id, user_id).await;
+        Ok(())
+    }
+
+    /// The extensions that one turn still allows.
+    fn extensions_left(&self, assignment_id: &str) -> Result<i64, String> {
+        let db = self.lock();
+        Ok(DeadlineRepo::get(db.conn(), assignment_id)
+            .map_err(|error| error.to_string())?
+            .map(|deadline| crate::engine::MAX_EXTENSIONS - deadline.extension_count)
+            .unwrap_or(crate::engine::MAX_EXTENSIONS))
     }
 
     /// The claimed or overdue turn of a participant and its deadline.
@@ -1591,6 +1960,13 @@ impl InboundService {
     /// `/swap extend`: the extension buttons for the held track.
     async fn extend_command(&self, event_id: &str, user_id: &str) -> Result<(), String> {
         match self.held_turn(event_id, user_id)? {
+            Some((turn, due)) if self.extensions_left(&turn.id)? <= 0 => {
+                self.notify(
+                    user_id,
+                    &crate::copy::no_more_extensions(&turn.track_code, due, self.now()),
+                )
+                .await
+            }
             Some((turn, due)) => {
                 self.notify_with(
                     user_id,
@@ -1632,6 +2008,124 @@ impl InboundService {
         Ok(())
     }
 
+    /// The persistent track card: the due time and the controls of the turn
+    /// that the person holds. It names the track by its title, never a code.
+    fn track_card_state(
+        &self,
+        event_id: &str,
+        user_id: &str,
+    ) -> Result<Option<(String, Vec<Button>)>, String> {
+        let db = self.lock();
+        let Some(assignment) = AssignmentRepo::latest_for_participant(db.conn(), event_id, user_id)
+            .map_err(|error| error.to_string())?
+        else {
+            return Ok(None);
+        };
+        let title = swap_db::TrackTitleRepo::get(db.conn(), event_id, &assignment.track_code)
+            .map_err(|error| error.to_string())?
+            .map(|record| record.title);
+        match assignment.status {
+            swap_core::AssignmentStatus::Claimed | swap_core::AssignmentStatus::Overdue => {
+                let Some(due_at) = assignment.due_at else {
+                    return Ok(None);
+                };
+                let paused = swap_db::ParticipantRepo::get(db.conn(), event_id, user_id)
+                    .map_err(|error| error.to_string())?
+                    .is_some_and(|participant| {
+                        participant.readiness == swap_core::Readiness::Paused
+                    });
+                let can_extend = DeadlineRepo::get(db.conn(), &assignment.id)
+                    .map_err(|error| error.to_string())?
+                    .map(|deadline| deadline.extension_count < crate::engine::MAX_EXTENSIONS)
+                    .unwrap_or(true);
+                let title = title.unwrap_or_else(|| "untitled".to_string());
+                Ok(Some((
+                    format!("Your track: {title}. Due <t:{due_at}:f>"),
+                    crate::preferences::track_card_buttons(
+                        event_id,
+                        &assignment.id,
+                        &assignment.track_code,
+                        due_at,
+                        paused,
+                        can_extend,
+                    ),
+                )))
+            }
+            swap_core::AssignmentStatus::Submitted => {
+                let content = match title {
+                    Some(title) => format!("Your track: {title} is in."),
+                    None => "Your track is in.".to_string(),
+                };
+                Ok(Some((
+                    content,
+                    crate::preferences::track_card_closed_buttons(event_id, &assignment.track_code),
+                )))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Send the card once, then edit that same message in place.
+    async fn refresh_track_card(&self, event_id: &str, user_id: &str) {
+        let state = match self.track_card_state(event_id, user_id) {
+            Ok(state) => state,
+            Err(error) => {
+                eprintln!("track card state failed: {error}");
+                return;
+            }
+        };
+        let Some((content, buttons)) = state else {
+            return;
+        };
+        let key = crate::delivery::track_card_meta_key(event_id, user_id);
+        let previous = {
+            let db = self.lock();
+            MetaRepo::get(db.conn(), &key).ok().flatten()
+        };
+        if let Some(message_id) = previous {
+            if self
+                .discord
+                .edit_dm(
+                    &DiscordUserId::new(user_id),
+                    &MessageId::new(message_id),
+                    OutboundMessage {
+                        selects: Vec::new(),
+                        nonce: None,
+                        content,
+                        buttons,
+                    },
+                )
+                .await
+                .is_err()
+            {
+                eprintln!("track card edit failed; the next refresh tries again");
+            }
+            return;
+        }
+        // The first card goes through the durable outbox. Its stable key
+        // dedupes a second enqueue; the worker records the message id, and
+        // every later change edits that message.
+        let queued = {
+            let db = self.lock();
+            enqueue_pending(
+                db.conn(),
+                event_id,
+                &PendingDelivery::TrackCard {
+                    user_id: user_id.to_string(),
+                    event_id: event_id.to_string(),
+                    content,
+                    buttons,
+                },
+                self.now(),
+            )
+        };
+        match queued {
+            Ok(true) => self.wake.notify_one(),
+            Ok(false) => {}
+            Err(error) => eprintln!("track card enqueue failed: {error}"),
+        }
+    }
+
     async fn active_event(&self, user_id: &str) -> Result<Option<String>, String> {
         let db = self.lock();
         Ok(EventRepo::active_for_user(db.conn(), user_id)
@@ -1640,7 +2134,8 @@ impl InboundService {
     }
 
     /// `/swap status`: the turns the participant holds, the due times, and
-    /// the open schedule when the host made it visible.
+    /// the open schedule when the host made it visible. The first call sends
+    /// one DM; later calls edit that same DM (D-07x).
     async fn handle_status(&self, user_id: &str) -> Result<(), String> {
         let event = {
             let db = self.lock();
@@ -1658,12 +2153,40 @@ impl InboundService {
         };
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
-        self.notify_with(
-            user_id,
-            &status_text(&view),
-            status_buttons(&event.id, user_id, event.state, &settings),
-        )
-        .await;
+        let message = OutboundMessage {
+            selects: Vec::new(),
+            nonce: None,
+            content: status_text(&view),
+            buttons: status_buttons(&event.id, user_id, event.state, &settings),
+        };
+        let key = format!("participant.status.{user_id}");
+        let previous = {
+            let db = self.lock();
+            MetaRepo::get(db.conn(), &key).map_err(|error| error.to_string())?
+        };
+        if let Some(message_id) = previous
+            && self
+                .discord
+                .edit_dm(
+                    &DiscordUserId::new(user_id),
+                    &MessageId::new(message_id),
+                    message.clone(),
+                )
+                .await
+                .is_ok()
+        {
+            return Ok(());
+        }
+        if let Ok(message_id) = self
+            .discord
+            .send_dm(&DiscordUserId::new(user_id), message)
+            .await
+        {
+            let db = self.lock();
+            if let Err(error) = MetaRepo::set(db.conn(), &key, &message_id.0) {
+                eprintln!("status message seed failed: {error}");
+            }
+        }
         Ok(())
     }
 
@@ -1857,7 +2380,7 @@ impl InboundService {
         if leave_confirm_expired(token, now) {
             self.reply(
                 interaction,
-                "This confirmation expired after 15 minutes. Nothing changed. Use /swap leave to start again.",
+                "This confirmation expired after 15 minutes. Nothing changed. Press Leave on your track card to start again.",
                 Vec::new(),
             )
             .await;
@@ -1946,6 +2469,72 @@ impl InboundService {
             .reply_ephemeral(
                 interaction,
                 InteractionReply {
+                    selects: Vec::new(),
+                    content: content.to_string(),
+                    buttons,
+                },
+            )
+            .await
+        {
+            eprintln!("ephemeral reply failed: {error}");
+        }
+    }
+
+    /// A new visible message with components. It never edits the message that
+    /// carries the pressed control, so a join message stays as the record.
+    async fn new_message(
+        &self,
+        interaction: &InteractionRef,
+        content: &str,
+        buttons: Vec<Button>,
+        selects: Vec<swap_discord::SelectMenu>,
+    ) {
+        if let Err(error) = self
+            .discord
+            .reply_message(
+                interaction,
+                InteractionReply {
+                    selects,
+                    content: content.to_string(),
+                    buttons,
+                },
+            )
+            .await
+        {
+            eprintln!("interaction message failed: {error}");
+        }
+    }
+
+    /// Answer a component press in place: edit the message that carries the
+    /// component. When the message is too old to edit, answer with a
+    /// visible ephemeral message instead of failing.
+    async fn answer(
+        &self,
+        interaction: &InteractionRef,
+        content: &str,
+        buttons: Vec<Button>,
+        selects: Vec<swap_discord::SelectMenu>,
+    ) {
+        let message = OutboundMessage {
+            selects: selects.clone(),
+            nonce: None,
+            content: content.to_string(),
+            buttons: buttons.clone(),
+        };
+        if self
+            .discord
+            .update_interaction_message(interaction, message)
+            .await
+            .is_ok()
+        {
+            return;
+        }
+        if let Err(error) = self
+            .discord
+            .reply_ephemeral(
+                interaction,
+                InteractionReply {
+                    selects,
                     content: content.to_string(),
                     buttons,
                 },
@@ -2003,6 +2592,7 @@ impl InboundService {
                     .send_dm(
                         &DiscordUserId::new(user_id),
                         OutboundMessage {
+                            selects: Vec::new(),
                             content: content.to_string(),
                             buttons,
                             nonce: None,
@@ -2041,6 +2631,15 @@ impl InboundService {
 }
 
 /// The one host alert after an outage (D-054).
+/// The upload limit for the join copy. The interaction payload names the
+/// reader's limit; the event setting is the ceiling. Never a hardcoded 20 MB.
+fn upload_limit_mib(payload: Option<u64>, settings: &EventSettings) -> u64 {
+    let bytes = payload
+        .map(|limit| limit.min(settings.max_file_bytes))
+        .unwrap_or(settings.max_file_bytes);
+    (bytes / (1024 * 1024)).max(1)
+}
+
 fn welcome_back(outage: &crate::engine::OutageReport) -> String {
     let length = crate::engine::human_duration(outage.to - outage.from);
     let held = if outage.tracks.is_empty() {
@@ -2076,19 +2675,23 @@ fn restored_participants(conn: &swap_db::Connection) -> Result<Vec<String>, swap
 /// The private answer to a command or button. The real answer is a DM.
 const ACK_TEXT: &str = "Got it. The bot answers in your direct messages.";
 
-const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. Run the /swap commands in the server. Need more time? Run /swap extend. Need a break? Run /swap pause, then /swap resume. To quit, run /swap leave. If you finish a track, name it with /swap title. To learn how stepping in works, run /swap stepin.";
+const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Title, and Step in.";
 
 const STEP_IN_TEXT: &str = "Sometimes a track needs a new editor. The host can ask you to step in. If the host asks, an offer arrives here. Press Claim to take it or Skip to pass.";
 
 const NO_OPEN_OFFER: &str = "You have no open offer.";
 
-const CHOICE_FAILED: &str = "That choice did not work. Run /swap status to start again.";
+const CHOICE_FAILED: &str =
+    "That choice did not work. Press a button on your track card to start again.";
 
 const NO_CLAIMED_TRACK: &str = "You have no claimed track to extend. Claim an offer first.";
 
 const NOT_YOURS: &str = "These buttons belong to another participant. Nothing changed.";
 
 const SIGNUPS_CLOSED: &str = "Signups are closed, so your claim cap stays as it is.";
+
+/// The answer when a button names an offer that is no longer open.
+const OLD_OFFER: &str = "That offer ended; nothing changed.";
 
 impl InboundService {
     pub async fn process(&self, event: InboundEvent) -> Result<(), String> {
@@ -2147,14 +2750,63 @@ impl InboundService {
                     .await
                 }
                 _ if self.left_gate(&interaction, &user_id.0).await? => Ok(()),
+                Action::OfferHelp => {
+                    // Private answer. The offer itself stays one line.
+                    self.reply(&interaction, OFFER_EXPLANATION, Vec::new())
+                        .await;
+                    Ok(())
+                }
                 Action::Claim => {
+                    if let Some(assignment_id) = custom_id.token()
+                        && !self.offer_is_open(custom_id.event_id(), &user_id.0, assignment_id)?
+                    {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    }
                     self.reply(&interaction, ACK_TEXT, Vec::new()).await;
                     self.handle_claim(custom_id.event_id(), &user_id.0, custom_id.token())
                         .await
                 }
                 Action::Skip => {
+                    if let Some(assignment_id) = custom_id.token()
+                        && !self.offer_is_open(custom_id.event_id(), &user_id.0, assignment_id)?
+                    {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    }
                     self.reply(&interaction, ACK_TEXT, Vec::new()).await;
                     self.handle_skip(custom_id.event_id(), &user_id.0).await
+                }
+                Action::ExtendAsk => {
+                    self.extend_ask(
+                        &interaction,
+                        &user_id.0,
+                        custom_id.event_id(),
+                        custom_id.token(),
+                    )
+                    .await
+                }
+                Action::ExtendConfirm => {
+                    self.extend_confirm(
+                        &interaction,
+                        &user_id.0,
+                        custom_id.event_id(),
+                        custom_id.token(),
+                    )
+                    .await
+                }
+                Action::ExtendCancel => {
+                    self.answer(&interaction, "Nothing changed.", Vec::new(), Vec::new())
+                        .await;
+                    Ok(())
+                }
+                Action::Pause | Action::Resume => {
+                    self.pause_button(&interaction, &user_id.0, custom_id.event_id())
+                        .await
+                }
+                Action::StepIn => {
+                    self.reply(&interaction, STEP_IN_TEXT, Vec::new()).await;
+                    Ok(())
                 }
                 Action::Verify => {
                     if self
@@ -2194,7 +2846,7 @@ impl InboundService {
                     let event_id = custom_id.event_id();
                     match custom_id.action() {
                         Action::Tracks => {
-                            self.tracks_choice(&interaction, &user_id.0, event_id, value)
+                            self.tracks_choice(&interaction, &user_id.0, event_id, value, None)
                                 .await
                         }
                         Action::Region => {
@@ -2207,9 +2859,54 @@ impl InboundService {
                         }
                     }
                 }
-                Action::Title => self.title_button(&interaction, &custom_id).await,
+                Action::Title => {
+                    self.title_button(&interaction, &user_id.0, &custom_id)
+                        .await
+                }
                 _ => Ok(()),
             },
+            InboundEvent::SelectMenu {
+                interaction,
+                user_id,
+                custom_id,
+                values,
+                ..
+            } => {
+                if self.left_gate(&interaction, &user_id.0).await? {
+                    return Ok(());
+                }
+                let Some(value) = self
+                    .owned_value(&interaction, &user_id.0, custom_id.token())
+                    .await
+                else {
+                    return Ok(());
+                };
+                let chosen = values.first().map(String::as_str);
+                match custom_id.action() {
+                    Action::Tracks => {
+                        self.tracks_choice(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            value,
+                            chosen,
+                        )
+                        .await
+                    }
+                    Action::Region => {
+                        self.region_choice(&interaction, &user_id.0, custom_id.event_id(), value)
+                            .await
+                    }
+                    Action::Zone => {
+                        self.zone_choice(&interaction, &user_id.0, custom_id.event_id(), value)
+                            .await
+                    }
+                    _ => {
+                        self.reply(&interaction, CHOICE_FAILED, Vec::new()).await;
+                        Ok(())
+                    }
+                }
+            }
             InboundEvent::ModalSubmit {
                 interaction,
                 user_id,
@@ -2224,6 +2921,27 @@ impl InboundService {
                     Action::Title => {
                         self.title_submit(&interaction, &user_id.0, &custom_id, &fields)
                             .await
+                    }
+                    Action::Tracks => {
+                        let Some(value) = self
+                            .owned_value(&interaction, &user_id.0, custom_id.token())
+                            .await
+                        else {
+                            return Ok(());
+                        };
+                        if value != "other" {
+                            self.reply(&interaction, CHOICE_FAILED, Vec::new()).await;
+                            return Ok(());
+                        }
+                        let raw = fields.get(LIMIT_FIELD).map(String::as_str).unwrap_or("");
+                        self.tracks_choice(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            raw,
+                            None,
+                        )
+                        .await
                     }
                     _ => {
                         self.reply(&interaction, CHOICE_FAILED, Vec::new()).await;
@@ -2296,7 +3014,12 @@ impl InboundService {
                         self.title_command(&event_id, &user_id.0).await
                     }
                     swap_discord::SlashCommand::Join => {
-                        self.handle_join(&user_id.0, author_name.as_deref()).await
+                        self.handle_join(
+                            &user_id.0,
+                            author_name.as_deref(),
+                            interaction.attachment_size_limit(),
+                        )
+                        .await
                     }
                     swap_discord::SlashCommand::Status => self.handle_status(&user_id.0).await,
                     swap_discord::SlashCommand::StepIn => {
@@ -2316,11 +3039,28 @@ impl InboundService {
                         };
                         match result {
                             Ok(()) => {
-                                self.notify(
-                                    &user_id.0,
-                                    "Paused. You get no new offers until you run /swap resume.",
-                                )
-                                .await;
+                                let open_until = {
+                                    let db = self.lock();
+                                    AssignmentRepo::list_for_event(db.conn(), &event_id)
+                                        .map_err(|error| error.to_string())?
+                                        .into_iter()
+                                        .find(|turn| {
+                                            turn.participant_id == user_id.0
+                                                && turn.status
+                                                    == swap_core::AssignmentStatus::Offered
+                                        })
+                                        .and_then(|turn| turn.claim_deadline_at.or(turn.due_at))
+                                };
+                                let mut content =
+                                    "Paused. You get no new offers. Press Resume on your track card when you are ready."
+                                        .to_string();
+                                if let Some(due) = open_until {
+                                    content.push_str(&format!(
+                                        " Your open offer is still yours until <t:{due}:f> (<t:{due}:R>)."
+                                    ));
+                                }
+                                self.notify(&user_id.0, &content).await;
+                                self.refresh_track_card(&event_id, &user_id.0).await;
                                 Ok(())
                             }
                             Err(error) => Err(error.to_string()),
@@ -2344,6 +3084,7 @@ impl InboundService {
                                     "You're back. Your next offer arrives here.",
                                 )
                                 .await;
+                                self.refresh_track_card(&event_id, &user_id.0).await;
                                 Ok(())
                             }
                             Err(error) => Err(error.to_string()),
@@ -2351,6 +3092,10 @@ impl InboundService {
                     }
                     swap_discord::SlashCommand::Help => {
                         self.notify(&user_id.0, HELP_TEXT).await;
+                        // The card replaces the list of commands.
+                        if let Some(event_id) = self.active_event(&user_id.0).await? {
+                            self.refresh_track_card(&event_id, &user_id.0).await;
+                        }
                         Ok(())
                     }
                     _ => Ok(()),
@@ -2370,6 +3115,7 @@ impl InboundHandler for InboundService {
         let interaction = match &event {
             InboundEvent::SlashCommand { interaction, .. }
             | InboundEvent::Button { interaction, .. }
+            | InboundEvent::SelectMenu { interaction, .. }
             | InboundEvent::ModalSubmit { interaction, .. } => Some(interaction),
             InboundEvent::DmAttachment { .. } | InboundEvent::MemberJoin { .. } => None,
         };
@@ -2469,7 +3215,30 @@ fn terminal_join(error: &EngineError) -> bool {
     )
 }
 
+/// The scrub cannot remove Ogg tags safely, so the app refuses Ogg (MSW-182).
+const OGG_REFUSED: &str = "Ogg files are not accepted. Send WAV, FLAC or MP3 instead.";
+
+/// A zip is only for the starter pack, never a seed or an edit (MSW-182).
+const ZIP_REFUSED: &str = "Send the module file itself, not a zip.";
+
+/// The plain refusal for a file kind that the app never delivers.
+fn refused_kind(error: &EngineError) -> Option<&'static str> {
+    match error {
+        EngineError::Prepare(swap_files::PrepareError::Scrub(
+            swap_files::ScrubError::Unsupported(kind),
+        )) => match kind {
+            swap_files::FileKind::Ogg => Some(OGG_REFUSED),
+            swap_files::FileKind::Zip => Some(ZIP_REFUSED),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn join_message(error: &EngineError) -> String {
+    if let Some(text) = refused_kind(error) {
+        return text.to_string();
+    }
     match error {
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
         EngineError::ParticipantLeft => "You left this swap.".to_string(),
@@ -2513,10 +3282,9 @@ fn title_message(error: &EngineError) -> String {
             "Only the final holder, the previous submitter, or the host can name the track."
                 .to_string()
         }
-        EngineError::TitleTrackChoice(codes) => format!(
-            "These tracks wait for a title from you: {}. Run /swap title and press the button of the track you want to name.",
-            codes.join(", ")
-        ),
+        EngineError::TitleTrackChoice(_) => {
+            "More than one track waits for a title from you. Press Title and pick one.".to_string()
+        }
         EngineError::TitleAlreadySet => {
             "The track already has a title. Ask the host to change it.".to_string()
         }
@@ -2547,6 +3315,9 @@ fn terminal_claim(error: &EngineError) -> bool {
 }
 
 fn submit_message(error: &EngineError) -> String {
+    if let Some(text) = refused_kind(error) {
+        return text.to_string();
+    }
     match error {
         EngineError::NoActiveAssignment => {
             "You have no active track. Claim an offer first.".to_string()
@@ -2556,11 +3327,12 @@ fn submit_message(error: &EngineError) -> String {
         }
         EngineError::OfferExpired => "The offer expired. Wait for the next offer.".to_string(),
         EngineError::DeadlinePassed => {
-            "You sent this file after the edit deadline. The file was not stored. Ask the host for more time."
+            "The edit deadline passed before you sent this file. The file was not stored. Ask the host for more time."
                 .to_string()
         }
         EngineError::WrongAssignmentState(_) => {
-            "That track cannot take a file now. Run /swap status to see what you hold.".to_string()
+            "That track cannot take a file now. Check your track card for what you hold."
+                .to_string()
         }
         _ => "The file was rejected. Check the file and try again.".to_string(),
     }
@@ -2582,7 +3354,7 @@ fn status_text(view: &crate::ParticipantScheduleView) -> String {
             swap_core::AssignmentStatus::Submitted => "done".to_string(),
             swap_core::AssignmentStatus::Claimed | swap_core::AssignmentStatus::Overdue => {
                 match turn.due_at {
-                    Some(due) => format!("working, due <t:{due}:f> (<t:{due}:R>)"),
+                    Some(due) => format!("working, due <t:{due}:f>"),
                     None => "working".to_string(),
                 }
             }
@@ -2645,6 +3417,34 @@ mod tests {
         ));
         assert!(message_is_current(&snowflake(claimed_at), claimed_at));
         assert!(message_is_current(&snowflake(claimed_at + 100), claimed_at));
+    }
+
+    #[test]
+    fn an_ogg_file_gets_a_plain_refusal() {
+        let error = EngineError::Prepare(swap_files::PrepareError::Scrub(
+            swap_files::ScrubError::Unsupported(swap_files::FileKind::Ogg),
+        ));
+        assert_eq!(join_message(&error), OGG_REFUSED);
+        assert_eq!(submit_message(&error), OGG_REFUSED);
+        assert_eq!(
+            OGG_REFUSED,
+            "Ogg files are not accepted. Send WAV, FLAC or MP3 instead."
+        );
+    }
+
+    #[test]
+    fn a_zip_file_gets_a_plain_refusal() {
+        let error = EngineError::Prepare(swap_files::PrepareError::Scrub(
+            swap_files::ScrubError::Unsupported(swap_files::FileKind::Zip),
+        ));
+        assert_eq!(
+            join_message(&error),
+            "Send the module file itself, not a zip."
+        );
+        assert_eq!(
+            submit_message(&error),
+            "Send the module file itself, not a zip."
+        );
     }
 
     #[test]

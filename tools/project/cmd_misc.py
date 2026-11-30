@@ -310,7 +310,9 @@ def cmd_doctor(a):
             warnings.append(f"{stale} issue(s) have stale or missing scores")
         reviews = core.all_rows(con, "SELECT id,subject,round FROM review WHERE status='open'")
         for r in reviews:
-            warnings.append(f"open review #{r['id']} ({r['subject']}, round {r['round']})")
+            message = f"open review #{r['id']} ({r['subject']}, round {r['round']})"
+            # MSW-194: an unresolved review is CI-blocking, not advisory.
+            (errors if getattr(a, "ci", False) else warnings).append(message)
         human = core.one(con, "SELECT COUNT(*) n FROM human_request WHERE status IN ('open','asked')")["n"]
         if human:
             warnings.append(f"{human} unanswered human request(s)")
@@ -362,7 +364,7 @@ def cmd_doctor(a):
         warnings.extend(prd_warn)
     if not a.no_export:
         problems = core.check_export()
-        if a.strict:
+        if a.strict or getattr(a, "ci", False):
             errors.extend(problems)
         else:
             warnings.extend(problems)
@@ -378,7 +380,7 @@ def cmd_doctor(a):
             print(f"  warn   {w}")
         if not errors:
             print("OK")
-    if errors and a.strict:
+    if errors and (a.strict or getattr(a, "ci", False)):
         raise SystemExit(1)
 
 

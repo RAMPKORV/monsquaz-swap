@@ -740,6 +740,7 @@ assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore
 assert_text settings-restore-failed "view=settings&dialog=restore&restore=failed" "Then choose Check backup."
 assert_text settings-restore-failed "view=settings&dialog=restore&restore=failed" ">Check backup<"
 assert_text settings-restore-busy "view=settings&dialog=restore&restore=busy" "Restoring… Do not close the app."
+assert_text settings-restore-busy "view=settings&dialog=restore&restore=busy" "A restore cannot be cancelled once it starts."
 assert_text settings-restore-folder-error "view=settings&dialog=restore&restore=folder-error" ">Retry<"
 assert_text settings-bot-dialog-long "view=settings&dialog=bot&state=long" ">Remove connection<"
 assert_text settings-bot-dialog-long "view=settings&dialog=bot&state=long" "Remove this connection"

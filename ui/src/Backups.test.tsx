@@ -604,6 +604,11 @@ describe("BackupCard", () => {
     ).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText("Confirmation")).not.toBeInTheDocument();
     expect(within(dialog).getByText(/Restoring…/i)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        /A restore cannot be cancelled once it starts\./i,
+      ),
+    ).toBeInTheDocument();
     expect(dialog.querySelector(".dialog__busy")).not.toBeNull();
     expect(dialog).toHaveAttribute("aria-busy", "true");
     await waitFor(() =>

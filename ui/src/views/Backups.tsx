@@ -1854,7 +1854,10 @@ function RestoreWizard({
   const footer = busy === "restore" ? (
     <p className="dialog__busy" role="status">
       <Icon name="refresh" size={16} className="dialog__busy-icon" />
-      Restoring… Do not close the app.
+      <span>
+        Restoring… Do not close the app. A restore cannot be cancelled once it
+        starts.
+      </span>
     </p>
   ) : done || applied ? (
     <>

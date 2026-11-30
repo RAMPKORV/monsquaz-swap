@@ -210,6 +210,12 @@ pub enum EngineError {
     NoDeadline,
     #[error("track not found: {0}")]
     TrackNotFound(String),
+    #[error("that version is already the current basis")]
+    RewindSameBasis,
+    #[error("the rewind needs a reason")]
+    RewindReasonEmpty,
+    #[error("track {track} has no mainline version {version}")]
+    RewindVersionNotFound { track: String, version: u32 },
     #[error("the track title is empty")]
     EmptyTitle,
     #[error("the track title is longer than 80 characters")]
@@ -405,6 +411,19 @@ pub struct SubmitOutcome {
     pub effects: Vec<Effect>,
 }
 
+/// The result of a rewind (D-053, MSW-111). The basis version is appended as
+/// a new version, so no version is deleted or replaced in place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewindOutcome {
+    pub basis_version: u32,
+    pub discarded_version: Option<u32>,
+    pub new_version: u32,
+    /// The active holder who receives the new basis again, if any.
+    pub holder_id: Option<String>,
+    pub round: Option<u32>,
+    pub effects: Vec<Effect>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkipOutcome {
     pub status: AssignmentStatus,
@@ -487,6 +506,9 @@ pub struct RevealVersion {
     pub created_at: i64,
     pub playable: bool,
     pub final_version: bool,
+    /// True for a version that a rewind replaced. The reveal keeps it as
+    /// credited extra material (a B-side).
+    pub extra_material: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1760,6 +1782,8 @@ pub fn accept_late_seed(
             scrub_summary_json: seed.scrub_summary_json.clone(),
             created_at: now,
             source: "participant".to_string(),
+            basis_version: None,
+            extra_material: false,
         },
     )?;
     LateSeedRepo::set_status(&transaction, event_id, late_seed_id, "accepted", now)?;
@@ -5112,6 +5136,164 @@ fn submit_inner(
     })
 }
 
+/// Rewind the main line of a track to an earlier good version (D-053,
+/// MSW-111).
+///
+/// The old version is never deleted. The host marks it as wrong basis, and
+/// the engine appends a new version that copies the chosen basis. The
+/// discarded version stays in the chain as credited extra material (a
+/// B-side). The track keeps its round, its plan cell, and every seen pair.
+///
+/// An active holder keeps the same turn, status, and deadline. The holder
+/// receives the new basis again plus the orphaned version as optional extra
+/// material. The holder is not forced to claim again or to start over. When
+/// the turn is already resolved, the next planned person receives the new
+/// basis when the round opens.
+pub fn rewind_track(
+    db: &Db,
+    store: &BlobStore,
+    event_id: &str,
+    track_code: &str,
+    basis_version: u32,
+    reason: &str,
+    now: i64,
+) -> Result<RewindOutcome, EngineError> {
+    let event = load_event(db, event_id)?;
+    require_open_event(&event, "rewind")?;
+    let reason = reason.trim();
+    if reason.is_empty() {
+        return Err(EngineError::RewindReasonEmpty);
+    }
+    TrackRepo::get(db.conn(), event_id, track_code)?
+        .ok_or_else(|| EngineError::TrackNotFound(track_code.to_string()))?;
+    let files = FileRepo::list_for_track(db.conn(), event_id, track_code)?;
+    let current = files
+        .last()
+        .ok_or_else(|| EngineError::NoFile(track_code.to_string()))?;
+    if current.version == basis_version {
+        return Err(EngineError::RewindSameBasis);
+    }
+    let basis = files
+        .iter()
+        .find(|file| file.version == basis_version && !file.extra_material)
+        .ok_or_else(|| EngineError::RewindVersionNotFound {
+            track: track_code.to_string(),
+            version: basis_version,
+        })?;
+    let assignment = AssignmentRepo::list_active(db.conn(), event_id)?
+        .into_iter()
+        .find(|assignment| assignment.track_code == track_code);
+    let holding = assignment.as_ref().filter(|assignment| {
+        matches!(
+            assignment.status,
+            AssignmentStatus::Claimed | AssignmentStatus::Overdue
+        )
+    });
+    let round = assignment.as_ref().map(|assignment| assignment.round);
+
+    let mut effects = Vec::new();
+    let mut basis_pending = None;
+    if let Some(holder) = holding {
+        let due = holder.due_at;
+        let caption = match due {
+            Some(due) => format!(
+                "Track {track_code}. The host set a new basis. Your turn keeps its deadline <t:{due}:f>."
+            ),
+            None => format!("Track {track_code}. The host set a new basis."),
+        };
+        let basis_file = PendingDelivery::File {
+            user_id: holder.participant_id.clone(),
+            track_code: track_code.to_string(),
+            filename: format!("{track_code}.{}", basis.extension),
+            sha256: basis.sha256.clone(),
+            caption: caption.clone(),
+        };
+        let basis_bytes = store.read(&basis.sha256)?;
+        effects.push(Effect::TrackFile {
+            user_id: holder.participant_id.clone(),
+            track_code: track_code.to_string(),
+            filename: format!("{track_code}.{}", basis.extension),
+            bytes: basis_bytes,
+            caption,
+        });
+        // The orphan is the file that this holder already has from the same
+        // turn. It is optional extra material, so it does not need a second
+        // outbox row: the holder never loses the file.
+        let orphan_caption = format!(
+            "Track {track_code}. Your earlier version is kept as extra material. Use it as a reference or ignore it."
+        );
+        let orphan_bytes = store.read(&current.sha256)?;
+        effects.push(Effect::TrackFile {
+            user_id: holder.participant_id.clone(),
+            track_code: track_code.to_string(),
+            filename: format!("{track_code}-extra.{}", current.extension),
+            bytes: orphan_bytes,
+            caption: orphan_caption,
+        });
+        basis_pending = Some(basis_file);
+    }
+
+    let transaction = begin(db)?;
+    let current_event = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    require_open_event(&current_event, "rewind")?;
+    if !FileRepo::mark_extra(&transaction, event_id, track_code, current.version)? {
+        return Err(EngineError::NoFile(track_code.to_string()));
+    }
+    let new_version = current.version + 1;
+    let rewind_file = FileRecord {
+        id: format!("{event_id}:{track_code}:{new_version}"),
+        event_id: event_id.to_string(),
+        track_code: track_code.to_string(),
+        version: new_version,
+        holder_id: basis.holder_id.clone(),
+        sha256: basis.sha256.clone(),
+        size: basis.size,
+        extension: basis.extension.clone(),
+        storage_path: basis.storage_path.clone(),
+        original_sha256: basis.original_sha256.clone(),
+        original_storage_path: basis.original_storage_path.clone(),
+        audio_verified: basis.audio_verified,
+        scrub_summary_json: basis.scrub_summary_json.clone(),
+        created_at: now,
+        source: "rewind".to_string(),
+        basis_version: Some(basis.version),
+        extra_material: false,
+    };
+    FileRepo::insert(&transaction, &rewind_file)?;
+    if let Some(pending) = &basis_pending {
+        enqueue_pending(&transaction, event_id, pending, now)?;
+    }
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Track rewound",
+        Some(&format!("track {track_code}")),
+        &serde_json::json!({
+            "trackCode": track_code,
+            "basisVersion": basis.version,
+            "discardedVersion": current.version,
+            "newVersion": new_version,
+            "round": round,
+            "holderId": holding.map(|holder| holder.participant_id.clone()),
+            "reason": reason,
+        })
+        .to_string(),
+    )?;
+    commit(transaction)?;
+
+    Ok(RewindOutcome {
+        basis_version: basis.version,
+        discarded_version: Some(current.version),
+        new_version,
+        holder_id: holding.map(|holder| holder.participant_id.clone()),
+        round,
+        effects,
+    })
+}
+
 /// Return the participant who submitted the same track in the round before
 /// the final round. That person can name the track when the final holder
 /// does not. The round number gives the recipient context for the track code.
@@ -5796,6 +5978,7 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
                     created_at: file.created_at,
                     playable: is_playable(&file.extension),
                     final_version: file.version == final_version,
+                    extra_material: file.extra_material,
                 }
             })
             .collect();
@@ -5910,6 +6093,32 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
             .map_err(|error| EngineError::RevealZip(error.to_string()))?;
         std::io::Write::write_all(&mut writer, &bytes)
             .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+        // D-053: a version that a rewind replaced is a credited B-side. Keep
+        // it beside the final track, never instead of it.
+        let mut extras = Vec::new();
+        for extra in track
+            .versions
+            .iter()
+            .filter(|version| version.extra_material)
+        {
+            let extra_file = FileRepo::get(db.conn(), &extra.file_id)?
+                .ok_or_else(|| EngineError::NoFile(track.track_code.clone()))?;
+            let extra_bytes = store.read(&extra_file.sha256)?;
+            let extra_name = format!(
+                "{:02}_{}_bside_v{}.{}",
+                track.position, track.track_code, extra.version, extra.extension
+            );
+            writer
+                .start_file(&extra_name, options)
+                .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+            std::io::Write::write_all(&mut writer, &extra_bytes)
+                .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+            extras.push(serde_json::json!({
+                "version": extra.version,
+                "holder": extra.holder_name,
+                "file": extra_name,
+            }));
+        }
         manifest.push(serde_json::json!({
             "position": track.position,
             "trackCode": track.track_code,
@@ -5917,6 +6126,7 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
             "seedOwner": track.seed_owner_name,
             "file": name,
             "credits": track.credits.iter().map(credit_json).collect::<Vec<_>>(),
+            "extras": extras,
         }));
     }
     let seal = match verify_commitment(db, event_id) {
@@ -8402,6 +8612,8 @@ fn file_record(
         scrub_summary_json: stored.prepared.scrub_summary_json.clone(),
         created_at: now,
         source: "participant".to_string(),
+        basis_version: None,
+        extra_material: false,
     }
 }
 

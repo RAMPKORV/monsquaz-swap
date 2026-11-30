@@ -43,6 +43,50 @@ export const messages = {
     previewHelp:
       "Create the event first. Then copy the instructions on mission control.",
   },
+  /**
+   * One definition per domain term that the UI shows (MSW-166). The `<Term>`
+   * component and the help pages read this map, so the words cannot drift.
+   * One sentence, at most 25 words, ASD-STE100.
+   */
+  terms: {
+    pack: {
+      label: "Starter pack",
+      definition:
+        "The set of tracks the host shares so each person can make a seed.",
+    },
+    seed: {
+      label: "Seed",
+      definition:
+        "The first track a person makes. It starts one chain of edits.",
+    },
+    round: {
+      label: "Round",
+      definition:
+        "One turn of edits for every person. Each track then moves to the next person.",
+    },
+    claimCap: {
+      label: "Claim cap",
+      definition: "The most tracks one person can claim during the event.",
+    },
+    reveal: {
+      label: "Reveal",
+      definition:
+        "The host action that publishes the titles, the credits, and the album.",
+    },
+    hole: {
+      label: "Empty cell",
+      definition: "A turn with no person. The host can appoint a fill-in.",
+    },
+    fillIn: {
+      label: "Fill-in",
+      definition: "A person who takes a turn that nobody else could take.",
+    },
+    queue: {
+      label: "Queue",
+      definition:
+        "The async list of tracks that wait for a person to claim them.",
+    },
+  },
   planner: {
     warnings: "{count} {label} to review",
     warning: "note",

@@ -778,6 +778,17 @@ shot audit-populated-dark-1024 "view=audit" 1024 700
 shot audit-populated-dark-640 "view=audit" 640 900
 shot audit-populated-dark-zoom200 "view=audit" 640 1600
 
+# MSW-165: the five short help pages, and one light peer.
+shot help-what-dark-1280 "view=help&help=what" 1280 800
+shot help-what-light-1280 "view=help&help=what" 1280 800
+shot help-what-dark-1024 "view=help&help=what" 1024 700
+shot help-what-dark-640 "view=help&help=what" 640 900
+shot help-join-dark-1280 "view=help&help=join" 1280 800
+shot help-rounds-dark-1280 "view=help&help=rounds" 1280 800
+shot help-reveal-dark-1280 "view=help&help=reveal" 1280 800
+shot help-recovery-dark-1280 "view=help&help=recovery" 1280 800
+
+
 assert_text() {
   local name="$1"
   local query="$2"
@@ -826,3 +837,4 @@ assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "
 assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "The app replaces the saved key."
 assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" "Choose Paste a new key."
 assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" ">Paste a new key<"
+assert_text help-what "view=help&help=what" "How separate tracks become one album."

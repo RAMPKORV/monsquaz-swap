@@ -1,0 +1,126 @@
+/* The help pages: one short screen each, with definitions in place. */
+
+.help {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.help__nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.help__link,
+.help-menu__link {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.help-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+}
+
+.help__link:hover,
+.help-menu__link:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.help__link--active {
+  background: var(--action-soft);
+  color: var(--action-text);
+  font-weight: 600;
+}
+
+.help__link:focus-visible,
+.help-menu__link:focus-visible,
+.term:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.help__page {
+  min-width: 0;
+  max-width: 72ch;
+}
+
+.help__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.help__body p {
+  max-width: 68ch;
+}
+
+.help__lead {
+  font-size: var(--text-lg);
+  color: var(--muted);
+}
+
+/* A defined word: a dotted underline, not a tooltip. The button keeps the
+   sentence's own font and flow. */
+.term-wrap {
+  display: inline;
+}
+
+.term {
+  display: inline;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.term:hover {
+  color: var(--action-text);
+}
+
+.term__definition {
+  display: block;
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-left: 2px solid var(--action);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 900px) {
+  .help {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .help__nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}

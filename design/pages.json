@@ -763,6 +763,37 @@
       "contrast": true
     },
     {
+      "id": "help-what",
+      "query": "demo=1&static=1&view=help&help=what",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "help-what-light",
+      "query": "demo=1&static=1&view=help&help=what&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "help-join",
+      "query": "demo=1&static=1&view=help&help=join",
+      "contrast": true
+    },
+    {
+      "id": "help-rounds",
+      "query": "demo=1&static=1&view=help&help=rounds",
+      "contrast": true
+    },
+    {
+      "id": "help-reveal",
+      "query": "demo=1&static=1&view=help&help=reveal",
+      "contrast": true
+    },
+    {
+      "id": "help-recovery",
+      "query": "demo=1&static=1&view=help&help=recovery",
+      "contrast": true
+    },
+    {
       "id": "overlap-fixture-fail",
       "fixture": "overlap-fail"
     },

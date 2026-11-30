@@ -72,6 +72,19 @@ impl BlobStore {
         }
         Ok(fs::read(self.root.join(&sha256[..2]).join(sha256))?)
     }
+
+    /// Remove one blob. A missing blob is not an error: an earlier delete or
+    /// a retention sweep can have removed it already.
+    pub fn remove(&self, sha256: &str) -> Result<bool, StoreError> {
+        if !is_sha256_hex(sha256) {
+            return Err(StoreError::InvalidHash);
+        }
+        match fs::remove_file(self.root.join(&sha256[..2]).join(sha256)) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
 }
 
 fn is_sha256_hex(value: &str) -> bool {
@@ -150,6 +163,27 @@ mod tests {
         let store = BlobStore::new(dir.path());
         assert!(matches!(
             store.read("../../etc/passwd"),
+            Err(StoreError::InvalidHash)
+        ));
+    }
+
+    #[test]
+    fn a_removed_blob_leaves_the_other_blobs() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(dir.path());
+        let keep = store.store(b"keep").unwrap();
+        let remove = store.store(b"remove").unwrap();
+        assert!(store.remove(&remove.sha256).unwrap());
+        assert!(!store.remove(&remove.sha256).unwrap());
+        assert_eq!(store.read(&keep.sha256).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn a_traversal_hash_is_not_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(dir.path());
+        assert!(matches!(
+            store.remove("../../etc/passwd"),
             Err(StoreError::InvalidHash)
         ));
     }

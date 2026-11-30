@@ -10,6 +10,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
 
 use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundKind, RoundStatus};
+use swap_db::delete::{EventDeleteError, delete_event};
 use swap_db::{
     AssignmentRepo, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord, EventRepo,
     ExpiryStateRepo, LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo, RestoreRepo,
@@ -2383,6 +2384,95 @@ pub async fn host_generate_plan(app: AppHandle) -> Result<PlanDataDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         generate_host_plan(&db)
+    })
+    .await
+}
+
+/// The result of deleting the current event (MSW-152).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventDeleteDto {
+    event_name: String,
+    files_removed: usize,
+    /// A local copy that the delete could not clear. The event data is gone.
+    warning: Option<String>,
+}
+
+fn event_delete_error(error: EventDeleteError) -> String {
+    match error {
+        EventDeleteError::NotFound => {
+            "MSW-EVENT-004: There is no event to delete.".to_string()
+        }
+        EventDeleteError::JoiningOpen => {
+            "MSW-EVENT-001: People can still join the event. Close joining, then delete the event."
+                .to_string()
+        }
+        EventDeleteError::OpenRound => {
+            "MSW-EVENT-002: The event has an open round. Finish the round, then delete the event."
+                .to_string()
+        }
+        EventDeleteError::LiveOffer => {
+            "MSW-EVENT-003: The event has a live offer. Finish the round, then delete the event."
+                .to_string()
+        }
+        EventDeleteError::Db(_) => {
+            "MSW-EVENT-005: The app could not delete the event. The app did not change the event data. Choose Delete event data again."
+                .to_string()
+        }
+    }
+}
+
+/// Remove the blobs and previews that no other event references. Returns the
+/// number of blobs removed and whether any file stayed behind.
+fn remove_event_files(data: &Path, hashes: &[String]) -> (usize, bool) {
+    let store = swap_files::BlobStore::new(data.join("files"));
+    let mut files_removed = 0;
+    let mut warning = false;
+    for hash in hashes {
+        match store.remove(hash) {
+            Ok(true) => files_removed += 1,
+            Ok(false) => {}
+            Err(_) => warning = true,
+        }
+        let preview = data.join("previews").join(format!("{hash}.wav"));
+        if let Err(error) = fs::remove_file(&preview)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            warning = true;
+        }
+    }
+    (files_removed, warning)
+}
+
+/// Delete the current event from this computer. The database rows go first,
+/// inside one transaction. Then the app removes the blobs that no other event
+/// uses, their previews, and the app's own recovery copies. The backup folder
+/// that the host selected is an export and stays unchanged.
+#[tauri::command]
+pub async fn host_delete_event(app: AppHandle) -> Result<EventDeleteDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| event_delete_error(EventDeleteError::NotFound))?;
+        let report = delete_event(&db, &event.id, now_secs()).map_err(event_delete_error)?;
+        let data = data_directory(&app)?;
+
+        let (files_removed, mut warning) =
+            remove_event_files(&data, &report.removable_blobs);
+        if swap_db::backup::delete_event_from_recovery_copies(&data, &report.event_id).is_err() {
+            warning = true;
+        }
+        if swap_db::backup::remove_staged_restore(&data, "monsquaz.db").is_err() {
+            warning = true;
+        }
+
+        Ok(EventDeleteDto {
+            event_name: report.event_name,
+            files_removed,
+            warning: warning.then(|| {
+                "The event is deleted. The app could not clear one local copy. Check that this computer has free space, then restart the app."
+                    .to_string()
+            }),
+        })
     })
     .await
 }
@@ -7463,5 +7553,41 @@ mod tests {
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_event_delete_removes_its_blobs_and_previews_and_keeps_the_other_event_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let data = directory.path();
+        let removed = "a".repeat(64);
+        let kept = "b".repeat(64);
+        for hash in [&removed, &kept] {
+            let folder = data.join("files").join(&hash[..2]);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(hash), b"blob").unwrap();
+        }
+        fs::create_dir_all(data.join("previews")).unwrap();
+        fs::write(data.join("previews").join(format!("{removed}.wav")), b"wav").unwrap();
+        fs::write(data.join("previews").join(format!("{kept}.wav")), b"wav").unwrap();
+
+        let (files_removed, warning) = remove_event_files(data, std::slice::from_ref(&removed));
+
+        assert_eq!(files_removed, 1);
+        assert!(!warning);
+        assert!(
+            !data
+                .join("files")
+                .join(&removed[..2])
+                .join(&removed)
+                .exists()
+        );
+        assert!(
+            !data
+                .join("previews")
+                .join(format!("{removed}.wav"))
+                .exists()
+        );
+        assert!(data.join("files").join(&kept[..2]).join(&kept).exists());
+        assert!(data.join("previews").join(format!("{kept}.wav")).exists());
     }
 }

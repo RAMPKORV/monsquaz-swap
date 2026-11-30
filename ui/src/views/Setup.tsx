@@ -11,6 +11,46 @@ import {
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 
+/** A clock hour, always in the 24-hour form that host copy uses. */
+const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
+  value: hour,
+  label: `${String(hour).padStart(2, "0")}:00`,
+}));
+
+function HourOfDayField({
+  id,
+  label,
+  helpId,
+  help,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  helpId: string;
+  help: string;
+  value: number;
+  onChange: (hour: number) => void;
+}) {
+  return (
+    <Field label={label} htmlFor={id} helpId={helpId} help={help}>
+      <select
+        id={id}
+        className="input"
+        aria-describedby={helpId}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+      >
+        {hourOptions.map((hour) => (
+          <option value={hour.value} key={hour.value}>
+            {hour.label}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 function stepEntries(editing: boolean) {
   return [
     { id: "basics", label: "Basics", detail: "Name, mode, windows" },
@@ -79,7 +119,7 @@ function roundsBelowPlan(draft: EventDraft, minimum: number): boolean {
 /** The refusal in one sentence: the field and the button repeat it. */
 function roundsFailure(draft: EventDraft, minimum: number): string | null {
   return roundsBelowPlan(draft, minimum)
-    ? `The event already has ${minimum} editing rounds. The length cannot go below that.`
+    ? `The event already has ${minimum} editing rounds. A shorter length would drop a planned round.`
     : null;
 }
 
@@ -300,7 +340,9 @@ export function SetupView({
           <div>
             You are editing <strong>{data.event?.name}</strong>.{" "}
             {locked
-              ? `Settings locked ${data.lockedWhen}. Change channels, notifications, and people in their own screens.`
+              ? editable.size === 0
+                ? `Settings locked ${data.lockedWhen}. The event is revealed, so these settings stay as they are.`
+                : `Settings locked ${data.lockedWhen}. Change channels, notifications, and people in their own screens.`
               : "Your changes save to this event."}
           </div>
         </div>
@@ -394,7 +436,7 @@ export function SetupView({
                 <div className="wizard-grid">
                   <p className="field-help">
                     The queue has no rounds and no groups. The claim window,
-                    edit window, expected songs, claim cap, release time, and
+                    edit window, expected tracks, claim cap, release time, and
                     late-seed policy are in Basics.
                   </p>
                   <p className="field-help">
@@ -582,44 +624,22 @@ function LockedSetup({
               </Field>
               {editable.has("quiet_hours") ? (
                 <>
-                  <Field
+                  <HourOfDayField
+                    id="locked-quiet-start"
                     label="Quiet hours start"
-                    htmlFor="locked-quiet-start"
                     helpId="locked-quiet-start-help"
                     help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
-                  >
-                    <input
-                      id="locked-quiet-start"
-                      aria-describedby="locked-quiet-start-help"
-                      className="input"
-                      type="number"
-                      min={0}
-                      max={23}
-                      value={draft.quietHoursStart}
-                      onChange={(event) =>
-                        update("quietHoursStart", Number(event.target.value) || 0)
-                      }
-                    />
-                  </Field>
-                  <Field
+                    value={draft.quietHoursStart}
+                    onChange={(hour) => update("quietHoursStart", hour)}
+                  />
+                  <HourOfDayField
+                    id="locked-quiet-end"
                     label="Quiet hours end"
-                    htmlFor="locked-quiet-end"
                     helpId="locked-quiet-end-help"
                     help="The first local hour when a reminder can arrive."
-                  >
-                    <input
-                      id="locked-quiet-end"
-                      aria-describedby="locked-quiet-end-help"
-                      className="input"
-                      type="number"
-                      min={0}
-                      max={23}
-                      value={draft.quietHoursEnd}
-                      onChange={(event) =>
-                        update("quietHoursEnd", Number(event.target.value) || 0)
-                      }
-                    />
-                  </Field>
+                    value={draft.quietHoursEnd}
+                    onChange={(hour) => update("quietHoursEnd", hour)}
+                  />
                 </>
               ) : null}
             </div>
@@ -756,8 +776,8 @@ function BasicsStep({
             help={
               derivedRounds === null
                 ? draft.handoffPolicy === "Strict"
-                  ? "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
-                  : "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
+                  ? "One seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
+                  : "One seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
                 : draft.handoffPolicy === "Strict"
                   ? "One round per other track. When everyone edits every round, the limit is 20."
                   : "One round per other track. Enter 1 to 40."
@@ -997,50 +1017,28 @@ function BasicsStep({
             <span>hours</span>
           </div>
         </Field>
-        <Field
+        <HourOfDayField
+          id="quiet-start"
           label="Quiet hours start"
-          htmlFor="quiet-start"
           helpId="quiet-start-help"
           help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
-        >
-          <input
-            id="quiet-start"
-            aria-describedby="quiet-start-help"
-            className="input"
-            type="number"
-            min={0}
-            max={23}
-            value={draft.quietHoursStart}
-            onChange={(event) =>
-              update("quietHoursStart", Number(event.target.value) || 0)
-            }
-          />
-        </Field>
-        <Field
+          value={draft.quietHoursStart}
+          onChange={(hour) => update("quietHoursStart", hour)}
+        />
+        <HourOfDayField
+          id="quiet-end"
           label="Quiet hours end"
-          htmlFor="quiet-end"
           helpId="quiet-end-help"
           help="The first local hour when a reminder can arrive."
-        >
-          <input
-            id="quiet-end"
-            aria-describedby="quiet-end-help"
-            className="input"
-            type="number"
-            min={0}
-            max={23}
-            value={draft.quietHoursEnd}
-            onChange={(event) =>
-              update("quietHoursEnd", Number(event.target.value) || 0)
-            }
-          />
-        </Field>
+          value={draft.quietHoursEnd}
+          onChange={(hour) => update("quietHoursEnd", hour)}
+        />
         </div>
       </details>
       {draft.mode === "Async" ? (
         <div className="form-grid" id="async-settings">
           <Field
-            label="Expected songs"
+            label="Expected tracks"
             htmlFor="async-songs"
             helpId="async-songs-help"
             help="The planned number of seeded tracks. One track per seeded participant. The queue starts only when this number is reached. Enter 1 to 1000."
@@ -1686,7 +1684,9 @@ function ReadinessCheck({
               : packReady
                 ? "Uploaded."
                 : eventExists
-                  ? "Not uploaded. Upload it before you open Round 1."
+                  ? draft.mode === "Async"
+                    ? "Not uploaded. Upload it before you open seed intake."
+                    : "Not uploaded. Upload it before you open Round 1."
                   : "Added after you create the event."
           }
           action={
@@ -1740,7 +1740,10 @@ function ReviewStep({
           and one Edit jumps back to that step. */}
       <ReviewSection title="Basics" step={0} onEdit={onEdit}>
         <ReviewRow label="Event name" value={draft.name || "No name yet"} />
-        <ReviewRow label="Event mode" value={draft.mode} />
+        <ReviewRow
+          label="Event mode"
+          value={draft.mode === "Async" ? "Queue" : "Rounds"}
+        />
         {draft.mode !== "Async" ? (
           <>
             <ReviewRow
@@ -1795,7 +1798,7 @@ function ReviewStep({
         ) : (
           <>
             <ReviewRow
-              label="Expected songs"
+              label="Expected tracks"
               value={String(draft.asyncExpectedSongs ?? "From the seeded roster")}
             />
             <ReviewRow

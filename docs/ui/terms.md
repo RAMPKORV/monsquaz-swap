@@ -8,6 +8,7 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 | Two tracks that edit each other | Pair | pairing |
 | A fill-in offer of any flow | an offer | chain or list offer |
 | Tracks one person worked on (People column) | Tracks | Handoffs |
+| The planned number of seeded tracks (async setup) | Expected tracks | Expected songs |
 | Which computer runs the bot (Settings row) | Bot runs on | bot lock |
 | Read where the bot runs again | Check again | Check bot lock |
 | The phase where people join and seed | Join | signup phase |

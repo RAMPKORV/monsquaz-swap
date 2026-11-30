@@ -185,7 +185,11 @@ export function SettingsView({
               <div>
                 <span className="field-label">Server</span>
                 <span className="field-help">
-                  {settings.guildName || "No server selected yet."}
+                  {settings.guildName
+                    ? settings.guildName
+                    : settings.botConfigured
+                      ? "No server selected yet."
+                      : "Connect the bot to choose a server."}
                 </span>
               </div>
             </div>
@@ -208,6 +212,12 @@ export function SettingsView({
                   Public posts show progress and the reveal. Files never travel
                   through a public channel.
                 </p>
+                {settings.botConfigured ? null : (
+                  <p className="card__subtitle">
+                    The server and channels are available after you connect the
+                    bot.
+                  </p>
+                )}
               </div>
               {settings.botConfigured ? (
                 <Button variant="secondary" onClick={() => onConfigureBot()}>

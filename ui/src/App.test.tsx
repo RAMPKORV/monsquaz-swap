@@ -317,6 +317,30 @@ describe("App", () => {
     expect(screen.queryByRole("radio", { name: /^Async/ })).toBeNull();
   });
 
+  it("keeps the rounds name in the help, the review, and the locked row", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(document.body.textContent).not.toMatch(/Classic events/);
+    for (let index = 0; index < 3; index += 1) {
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    }
+    const reviewMode = screen.getByText("Event mode").closest("div")!;
+    expect(within(reviewMode).getByText("Rounds")).toBeInTheDocument();
+    expect(within(reviewMode).queryByText("Classic")).toBeNull();
+    unmount();
+
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const locked = screen
+      .getByRole("heading", { name: "Locked settings" })
+      .closest("section")!;
+    const lockedMode = within(locked).getByText("Event mode").closest("div")!;
+    expect(within(lockedMode).getByText("Rounds")).toBeInTheDocument();
+    expect(within(lockedMode).queryByText("Classic")).toBeNull();
+  });
+
   it("names the real swap cadence, never a literal K", async () => {
     setUrl("?demo=1&view=setup&state=seed-setup&step=2");
     render(<App />);
@@ -880,6 +904,21 @@ describe("App", () => {
     expect(
       await screen.findByRole("heading", { level: 2, name: "New Name" }),
     ).toBeInTheDocument();
+  });
+
+  it("clears the saved-title toast when the host opens setup", async () => {
+    setUrl("?demo=1&view=reveal&stream=0");
+    render(<App />);
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    fireEvent.change(screen.getByLabelText("Track title"), {
+      target: { value: "New Name" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    expect(await screen.findByText("Track title saved.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "1 Setup" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Track title saved.")).toBeNull(),
+    );
   });
 
   it("redacts a comment before the reveal", async () => {
@@ -1860,6 +1899,24 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("explains the empty server and channel rows before a bot key", async () => {
+    setUrl("?demo=1&view=settings&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(
+      screen.getByText("Connect the bot to choose a server."),
+    ).toBeInTheDocument();
+    const channels = screen
+      .getByRole("heading", { name: "Channels" })
+      .closest("section")!;
+    expect(
+      within(channels).getByText(
+        "The server and channels are available after you connect the bot.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(channels).queryByRole("button")).toBeNull();
+  });
+
   it("opens the command palette with Ctrl K and navigates", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -2006,7 +2063,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const message =
-      "The event already has 6 editing rounds. The length cannot go below that.";
+      "The event already has 6 editing rounds. A shorter length would drop a planned round.";
     const field = screen.getByLabelText("Editing rounds");
     expect(field).toHaveAttribute("aria-invalid", "true");
     const error = document.getElementById("rounds-error")!;
@@ -2041,7 +2098,7 @@ describe("App", () => {
     expect(rounds).toHaveAttribute("aria-invalid", "true");
     expect(rounds.getAttribute("aria-describedby")).toContain("rounds-error");
     expect(document.getElementById("rounds-error")).toHaveTextContent(
-      "The event already has 6 editing rounds. The length cannot go below that.",
+      "The event already has 6 editing rounds. A shorter length would drop a planned round.",
     );
   });
 
@@ -2052,6 +2109,14 @@ describe("App", () => {
     expect(
       screen.getByText("The event is revealed. The settings no longer change."),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Settings locked .+The event is revealed, so these settings stay as they are\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Change channels, notifications/),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Save changes" }),
     ).not.toBeInTheDocument();
@@ -2087,18 +2152,26 @@ describe("App", () => {
     setUrl("?demo=1&view=setup");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    for (const label of ["Quiet hours start", "Quiet hours end"]) {
+    for (const [label, shown] of [
+      ["Quiet hours start", "22:00"],
+      ["Quiet hours end", "08:00"],
+    ] as const) {
       const field = screen.getByLabelText(label);
       expect(field.parentElement?.querySelector("span")).toBeNull();
+      expect(field).toHaveDisplayValue(shown);
     }
     unmount();
 
     setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    for (const label of ["Quiet hours start", "Quiet hours end"]) {
+    for (const [label, shown] of [
+      ["Quiet hours start", "22:00"],
+      ["Quiet hours end", "08:00"],
+    ] as const) {
       const field = screen.getByLabelText(label);
       expect(field.parentElement?.querySelector("span")).toBeNull();
+      expect(field).toHaveDisplayValue(shown);
     }
   });
 
@@ -2174,6 +2247,8 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Queue/ }));
+    expect(screen.getByLabelText("Expected tracks")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Expected songs")).toBeNull();
     expect(screen.getByLabelText("Expiry protection")).toHaveValue(
       "strike_cooldown",
     );
@@ -2191,6 +2266,7 @@ describe("App", () => {
       screen.getByText("6 hours after the offer"),
     ).toBeInTheDocument();
     expect(screen.getByText(/two waves/)).toBeInTheDocument();
+    expect(screen.getByText("Expected tracks")).toBeInTheDocument();
   });
 
   it("refuses a claim reminder at the end of the claim window", async () => {

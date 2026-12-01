@@ -162,7 +162,7 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
     mission.bot = {
       status: "Offline",
       label: mission.bot.label,
-      detail: "Discord rejected the bot key. Offers and receipts wait in the outbox.",
+      detail: "Discord rejected the bot key. The bot cannot send now. Its messages stay queued.",
       lastSeen: null,
     };
   }

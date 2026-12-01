@@ -78,7 +78,7 @@ impl HostError {
     fn full_drive(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not write the backup. The app did not change your event data. The backup drive is full. Free space, then choose Back up now.".to_string(),
+            message: "The app could not write the backup. The app did not change your event data. The backup drive is full. Free disk space, then choose Back up now.".to_string(),
             detail: Some(detail.into()),
         }
     }

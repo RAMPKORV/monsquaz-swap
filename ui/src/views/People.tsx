@@ -1071,7 +1071,7 @@ export function PeopleView({
                 variant={strictAway ? "secondary" : "primary"}
                 onClick={() => {
                   if (!awayValid) {
-                    setAwayError("Away until must be after Away from.");
+                    setAwayError("The end date must be later than the start date.");
                     document.getElementById("away-start")?.focus();
                     return;
                   }
@@ -1144,7 +1144,7 @@ export function PeopleView({
             label="Away until"
             htmlFor="away-end"
             helpId="away-end-help"
-            help="The first time they can work again. It must be after Away from."
+            help="The first time they can work again. It must be later than the start date."
           >
             <ZonedDateTimeInput
               id="away-end"

@@ -2133,7 +2133,7 @@ pub struct CoHostsDto {
 }
 
 /// MSW-117: invite one Discord user as a co-host. The invite is one DM with
-/// Accept and Decline; it expires in seven days.
+/// Accept and Decline; it expires in 7 days.
 #[tauri::command]
 pub async fn host_invite_cohost(app: AppHandle, user_id: String) -> Result<CoHostsDto, String> {
     crate::off_main_thread(move || {
@@ -3624,7 +3624,9 @@ pub(crate) const CODE_SEED_CLOSE: &str = "MSW-SEED-002";
 pub(crate) const CODE_SEED_EXTEND: &str = "MSW-SEED-003";
 
 fn pack_mib(bytes: u64) -> String {
-    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    // One size form: "20 MB", and one decimal only when the file needs it.
+    let size = format!("{:.1}", bytes as f64 / (1024.0 * 1024.0));
+    format!("{} MB", size.strip_suffix(".0").unwrap_or(&size))
 }
 
 /// What each pack type accepts, for the sentence that names it.
@@ -6988,7 +6990,7 @@ mod tests {
         );
         assert!(text.starts_with(CODE_PACK_TOO_LARGE), "{text}");
         assert!(
-            text.contains("The file is 24.0 MB and the limit is 20.0 MB"),
+            text.contains("The file is 24 MB and the limit is 20 MB"),
             "{text}"
         );
         assert!(text.contains("choose a smaller one"), "{text}");

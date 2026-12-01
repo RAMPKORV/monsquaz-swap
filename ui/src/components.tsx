@@ -580,7 +580,8 @@ export function Field({
   htmlFor,
 }: {
   label: string;
-  help?: string;
+  /** A sentence, or one line per choice with a line break between them. */
+  help?: ReactNode;
   helpId?: string;
   children: ReactNode;
   htmlFor: string;

@@ -332,7 +332,18 @@ async function main() {
     if (done) {
       break;
     }
-    await click("Continue");
+    // MSW-164: create is name -> Use the defaults -> Review. Older builds had a
+    // Continue per step, so accept either name and take whichever is live.
+    const primary = await run(
+      `const labels = ["Use the defaults", "Continue"];
+       const button = [...document.querySelectorAll("button")]
+         .find((b) => labels.includes(b.textContent.trim()) && !b.disabled);
+       return button ? button.textContent.trim() : null;`,
+    );
+    if (!primary) {
+      break;
+    }
+    await click(primary);
   }
   // MSW-222: an event needs a connected bot, so the primary stays disabled
   // and the page names the reason. Nothing is created on a clean profile.

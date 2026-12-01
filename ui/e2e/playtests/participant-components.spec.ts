@@ -122,7 +122,11 @@ test("join, limit, offer, skip, extension and status use native components", asy
     ),
   );
   record("join", join.content);
-  expect(join.content).toContain("one tracker module (up to 20 MB)");
+  // D-087: a pack with one format names it; the default set keeps the general
+  // wording. Either way the person learns the one file to send.
+  expect(join.content).toMatch(
+    /one track you made \(\.[a-z0-9]+, up to 20 MB\)|one tracker module \(up to 20 MB\)/,
+  );
   expect(join.content).toContain(
     "You will edit up to 3 tracks. Change that any time with /swap status.",
   );

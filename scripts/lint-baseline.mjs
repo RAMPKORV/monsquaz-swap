@@ -15,7 +15,14 @@ import { fileURLToPath } from "node:url";
 
 const SEP = "\u0000";
 
-const keyOf = (entry) => [entry.file, entry.rule, entry.text].join(SEP);
+// A message may quote the absolute path of the file it is about, and that path
+// differs between a laptop and CI. Normalise it to the repo-relative form so a
+// baseline written on one machine still matches on the other.
+const withoutAbsolutePaths = (text) =>
+  String(text ?? "").replace(/\/[^\s:]*\/ui\/src\//g, "ui/src/");
+
+const keyOf = (entry) =>
+  [entry.file, entry.rule, withoutAbsolutePaths(entry.text)].join(SEP);
 
 /**
  * @param {object} options

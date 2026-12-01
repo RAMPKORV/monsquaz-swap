@@ -110,6 +110,22 @@
       "contrast": true
     },
     {
+      "id": "mission-expiry-light",
+      "query": "demo=1&static=1&view=mission&state=expiry&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "reveal-gate",
+      "query": "demo=1&static=1&view=reveal&stream=0&state=dense",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "reveal-gate-light",
+      "query": "demo=1&static=1&view=reveal&stream=0&state=dense&theme=light",
+      "contrast": true
+    },
+    {
       "id": "mission-outage",
       "query": "demo=1&static=1&view=mission&state=outage",
       "contrast": true

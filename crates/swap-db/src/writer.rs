@@ -381,6 +381,13 @@ pub fn take_over(
     for event in events {
         AuditRepo::insert(conn, &event, now, "Host", "Writer takeover", None, &detail)?;
     }
+    // The host decided that this copy is the event: the stamp becomes this
+    // copy's head, so the guard lets the new owner write (MSW-271).
+    if let Some(root) = root
+        && let Ok(stamp) = db_stamp(conn)
+    {
+        let _ = write_folder_stamp(root, me, now, &stamp);
+    }
     Ok(epoch)
 }
 

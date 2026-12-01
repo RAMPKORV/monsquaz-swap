@@ -86,10 +86,10 @@ pub fn admit(
     if let Some(refusal) = refusal {
         return Ok(WriteAccess::Refused(refusal));
     }
-    if let Some(root) = root {
-        if let Ok(stamp) = writer::db_stamp(conn) {
-            let _ = writer::write_folder_stamp(root, me, now, &stamp);
-        }
+    if let Some(root) = root
+        && let Ok(stamp) = writer::db_stamp(conn)
+    {
+        let _ = writer::write_folder_stamp(root, me, now, &stamp);
     }
     Ok(WriteAccess::Allowed)
 }
@@ -254,6 +254,39 @@ mod tests {
                 .unwrap(),
             WriterState::Foreign(_)
         ));
+    }
+
+    #[test]
+    fn a_takeover_makes_the_older_copy_the_owner_and_clears_the_newer_stamp() {
+        let copies = copies();
+        writer::write_folder_stamp(
+            &copies.root,
+            OTHER,
+            NOW,
+            &writer::Stamp {
+                audit_last_id: 9,
+                audit_last_hash: Some("ff".repeat(32)),
+            },
+        )
+        .unwrap();
+        assert!(matches!(
+            admit(copies.mine.conn(), Some(&copies.root), ME, NOW).unwrap(),
+            WriteAccess::Refused(_)
+        ));
+        writer::take_over(
+            copies.mine.conn(),
+            Some(&copies.root),
+            ME,
+            NOW + 60,
+            writer::TAKEOVER_CONFIRMATION,
+        )
+        .unwrap();
+        assert_eq!(
+            admit(copies.mine.conn(), Some(&copies.root), ME, NOW + 90).unwrap(),
+            WriteAccess::Allowed
+        );
+        let stamp = writer::read_folder_stamp(&copies.root).expect("the owner stamps");
+        assert_eq!(stamp.machine_id, ME);
     }
 
     #[test]

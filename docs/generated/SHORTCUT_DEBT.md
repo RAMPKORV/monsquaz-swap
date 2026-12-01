@@ -13,6 +13,6 @@ Found 9 shortcut comment(s).
 | `crates/swap-engine/src/writer_lease.rs:17` | scan only the newest 500 channel messages for the lease, upgrade to a pinned lease when the alert channel gets more traffic. | — |
 | `scripts/app-smoke.mjs:217` | no window automation on Windows, add when WebView2 exposes a window list or tauri-driver can dismiss native dialogs | — |
 | `scripts/app-smoke.mjs:244` | errors before this hook are not collected, add an init script when tauri-driver supports one | — |
-| `src-tauri/src/backup_host.rs:664` | the lock stays until the process exits, upgrade when one process must hand the bot to another process on the same computer. | — |
+| `src-tauri/src/backup_host.rs:677` | the lock stays until the process exits, upgrade when one process must hand the bot to another process on the same computer. | — |
 | `src-tauri/src/host.rs:1040` | the setup UI has no skip visibility control, add one when setup gains reveal options | — |
 | `src-tauri/src/logging.rs:41` | an environment flag instead of a Settings toggle, upgrade when | — |

@@ -323,6 +323,11 @@ pub enum EngineError {
     Confirmation(&'static str),
     #[error("no restore check is waiting")]
     NoRestoreCheck,
+    /// MSW-272: the host must pick one of the two versions.
+    #[error("the restore has no track {0} with two versions")]
+    NoTrackReconciliation(String),
+    #[error("pick the rebuilt version or the backup version")]
+    ChooseVersion,
     /// MSW-202: a field that the roster lock froze.
     #[error("{label} cannot change {when}.")]
     SettingsLocked {
@@ -6055,6 +6060,21 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
     open_event_in(&transaction, event_id, "skip")?;
     enqueue_effect(&transaction, event_id, &receipt, now)?;
     let status = skip_in(&transaction, &assignment, "the participant skipped", now)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Participant",
+        "Participant skipped",
+        Some(&assignment.track_code),
+        &serde_json::json!({
+            "trackCode": assignment.track_code,
+            "participantId": assignment.participant_id,
+            "status": format!("{status:?}"),
+            "reason": "The participant skipped the turn.",
+        })
+        .to_string(),
+    )?;
     commit(transaction)?;
 
     let effects = vec![receipt];

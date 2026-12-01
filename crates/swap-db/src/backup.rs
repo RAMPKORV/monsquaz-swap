@@ -199,18 +199,117 @@ pub struct BackupEntry {
     pub manifest: Option<Manifest>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Staleness {
     /// The app has no current event data.
     NoCurrentData,
     /// The current data matches the backup.
     Same,
-    /// The current data has entries that the backup does not have.
-    BackupOlder { newer_audit_entries: i64 },
+    /// The current data has changes that the backup does not have. `loss`
+    /// names each one, so the count and the list never disagree (MSW-272).
+    BackupOlder { loss: LossReport },
     /// The backup has entries that the current data does not have.
     BackupNewer,
     /// The current audit chain does not contain the backup's last entry.
     Diverged,
+}
+
+/// One change that a backup does not contain (MSW-272).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LossEntry {
+    pub event_id: String,
+    /// The group that the host reads: `extension`, `skip`, `reassignment`,
+    /// `title`, `seed`, `leave`, `quarantine`, `turn`, `delivery`, or `other`.
+    pub kind: String,
+    /// The raw audit action, so the host can find the row in the audit log.
+    pub action: String,
+    pub at: i64,
+    pub track_code: Option<String>,
+    pub participant_id: Option<String>,
+    pub participant_name: Option<String>,
+    pub subject: Option<String>,
+}
+
+/// A person that a lost entry names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LossPerson {
+    pub user_id: String,
+    pub display_name: String,
+}
+
+/// Every change after the backup, grouped for the host. `entries` is the one
+/// measure: its length is the loss that the dialog states.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LossReport {
+    pub entries: Vec<LossEntry>,
+    /// The tracks that a lost entry names, in order.
+    pub tracks: Vec<String>,
+    /// The people that a lost entry names. A leaver is not messaged.
+    pub people: Vec<LossPerson>,
+}
+
+impl LossReport {
+    /// True when the restore removes nothing that the backup lacks.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// The group that the host reads for one audit action. An unknown action is
+/// still listed, so the count never hides a change.
+pub fn loss_kind(action: &str) -> &'static str {
+    match action {
+        "Extension approved"
+        | "Extension refused"
+        | "Extension requested"
+        | "Deadline extended"
+        | "Deadline kept open"
+        | "Deadline passed"
+        | "Round deadline moved"
+        | "Round length changed"
+        | "Seed deadline moved"
+        | "Deadlines extended after an outage"
+        | "Deadlines shifted after a short outage"
+        | "Deadlines held after an outage"
+        | "Expiry decided"
+        | "Expiry state reset" => "extension",
+        "Participant skipped"
+        | "Planned turn skipped"
+        | "Offer expired"
+        | "Turn marked missed"
+        | "Expired pair re-offered"
+        | "Async gap skipped" => "skip",
+        "Schedule edited"
+        | "Schedule generated"
+        | "Fill-in offered"
+        | "Fill-in list ordered"
+        | "Fill-in chain stopped"
+        | "Draft schedule invalidated" => "reassignment",
+        "Track title set" | "Track title fallback" => "title",
+        "Seed replaced"
+        | "Seed refused"
+        | "Seed round opened"
+        | "Seed round reopened"
+        | "Seed round closed and roster locked"
+        | "Late seed accepted"
+        | "Late seed held"
+        | "Late seed rejected" => "seed",
+        "Participant left"
+        | "Participant removed"
+        | "Participant paused"
+        | "Participant resumed"
+        | "Participant auto-paused"
+        | "Restore requested"
+        | "Restore declined"
+        | "Restore expired" => "leave",
+        "Track quarantined" | "Track unquarantined" | "Track rewound" => "quarantine",
+        "Unrecorded turn change" => "turn",
+        "Unrecorded delivery change" => "delivery",
+        _ => "other",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -483,7 +582,7 @@ pub fn compare_with_current(
     )?;
     if newer > 0 || tip.seen_pairs > backup.seen_pairs || tip.deliveries > backup.deliveries {
         return Ok(Staleness::BackupOlder {
-            newer_audit_entries: newer,
+            loss: loss_since(current, backup)?,
         });
     }
     if tip == *backup {
@@ -491,6 +590,131 @@ pub fn compare_with_current(
     } else {
         Ok(Staleness::BackupNewer)
     }
+}
+
+/// The changes that a restore would remove: every audit entry after the
+/// backup, plus a turn or a delivery change that has no audit entry of its own.
+/// The returned list is the one measure of the loss (MSW-272).
+pub fn loss_since(conn: &Connection, backup: &LedgerTip) -> Result<LossReport, BackupError> {
+    let mut report = LossReport::default();
+    {
+        let mut statement = conn.prepare(
+            "SELECT event_id, at, action, subject, detail_json FROM audit_log
+             WHERE id > ?1 ORDER BY id",
+        )?;
+        let mut rows = statement.query(params![backup.audit_last_id])?;
+        while let Some(row) = rows.next()? {
+            let action: String = row.get(2)?;
+            let detail_json: String = row.get(4)?;
+            let detail: serde_json::Value =
+                serde_json::from_str(&detail_json).unwrap_or(serde_json::Value::Null);
+            let text = |keys: &[&str]| -> Option<String> {
+                keys.iter()
+                    .find_map(|key| detail.get(*key).and_then(serde_json::Value::as_str))
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string)
+            };
+            let track_code = text(&["trackCode", "track_code", "track"]);
+            let participant_id = text(&["participantId", "holderId", "userId"]);
+            // An extension and a host decision name only the assignment.
+            let (track_code, participant_id) = match (
+                track_code,
+                participant_id,
+                text(&["assignmentId", "assignment_id"]),
+            ) {
+                (None, None, Some(assignment)) => assignment_target(conn, &assignment)?
+                    .map_or((None, None), |(track, user)| (Some(track), Some(user))),
+                (track, user, _) => (track, user),
+            };
+            let participant_name = participant_id
+                .as_deref()
+                .and_then(|user| participant_name(conn, user).ok().flatten());
+            report.entries.push(LossEntry {
+                event_id: row.get(0)?,
+                kind: loss_kind(&action).to_string(),
+                action,
+                at: row.get(1)?,
+                track_code,
+                participant_id,
+                participant_name,
+                subject: row.get(3)?,
+            });
+        }
+    }
+    let tip = ledger_tip(conn)?;
+    // A turn or a delivery row that grew without an audit entry is still a
+    // loss, but the entry only stands alone: the audit rows explain the rest.
+    if report.entries.is_empty() && tip.seen_pairs > backup.seen_pairs {
+        report.entries.push(LossEntry {
+            event_id: String::new(),
+            kind: loss_kind("Unrecorded turn change").to_string(),
+            action: "Unrecorded turn change".to_string(),
+            at: 0,
+            track_code: None,
+            participant_id: None,
+            participant_name: None,
+            subject: None,
+        });
+    }
+    if report.entries.is_empty() && tip.deliveries > backup.deliveries {
+        report.entries.push(LossEntry {
+            event_id: String::new(),
+            kind: loss_kind("Unrecorded delivery change").to_string(),
+            action: "Unrecorded delivery change".to_string(),
+            at: 0,
+            track_code: None,
+            participant_id: None,
+            participant_name: None,
+            subject: None,
+        });
+    }
+    for entry in &report.entries {
+        if let Some(track) = &entry.track_code
+            && !report.tracks.iter().any(|known| known == track)
+        {
+            report.tracks.push(track.clone());
+        }
+        if let Some(user) = &entry.participant_id
+            && !report.people.iter().any(|person| &person.user_id == user)
+        {
+            report.people.push(LossPerson {
+                user_id: user.clone(),
+                display_name: entry
+                    .participant_name
+                    .clone()
+                    .unwrap_or_else(|| user.clone()),
+            });
+        }
+    }
+    Ok(report)
+}
+
+/// The track and the person of one assignment, for a lost entry that names no
+/// track of its own.
+fn assignment_target(
+    conn: &Connection,
+    assignment_id: &str,
+) -> Result<Option<(String, String)>, BackupError> {
+    Ok(conn
+        .query_row(
+            "SELECT track_code, participant_id FROM assignments WHERE id = ?1",
+            params![assignment_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
+}
+
+/// The track and the person of an extension or a decision (MSW-272).
+fn participant_name(conn: &Connection, user_id: &str) -> Result<Option<String>, BackupError> {
+    Ok(conn
+        .query_row(
+            "SELECT display_name FROM participants WHERE user_id = ?1
+             ORDER BY updated_at DESC LIMIT 1",
+            params![user_id],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// Verify a backup, then install it as `<data_dir>/<db_name>` and copy its
@@ -581,15 +805,28 @@ pub fn restore_backup(
         // Fallback threads made after the backup are only in the data that
         // the restore replaces: carry their ids over (D-090).
         let current = data_dir.join(db_name);
-        let threads = if current.exists() {
-            Db::open(&current)
-                .and_then(|db| crate::restore_recovery::known_threads(db.conn()))
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
+        let mut threads = Vec::new();
+        let mut loss = LossReport::default();
+        if current.exists()
+            && let Ok(db) = Db::open(&current)
+        {
+            threads = crate::restore_recovery::known_threads(db.conn()).unwrap_or_default();
+            if let Ok(Staleness::BackupOlder { loss: found }) =
+                compare_with_current(&manifest, db.conn())
+            {
+                loss = found;
+            }
+        }
         let staged_db = Db::open(&staged)?;
-        crate::restore_recovery::mark_pending(staged_db.conn(), manifest.created_at, now, threads)?;
+        let baseline = crate::restore_recovery::track_versions(staged_db.conn())?;
+        crate::restore_recovery::mark_pending(
+            staged_db.conn(),
+            manifest.created_at,
+            now,
+            threads,
+            baseline,
+            loss,
+        )?;
         staged_db
             .conn()
             .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;

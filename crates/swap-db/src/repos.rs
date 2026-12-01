@@ -1432,6 +1432,28 @@ impl FileRepo {
         )? > 0)
     }
 
+    /// Drop the versions above `version`, which the host chose not to keep
+    /// after a restore (MSW-272). The bytes stay in the content store.
+    pub fn delete_above(
+        conn: &Connection,
+        event_id: &str,
+        track_code: &str,
+        version: i64,
+    ) -> Result<Vec<String>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT sha256 FROM files
+             WHERE event_id = ?1 AND track_code = ?2 AND version > ?3 ORDER BY version",
+        )?;
+        let hashes: Vec<String> = statement
+            .query_map(params![event_id, track_code, version], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        conn.execute(
+            "DELETE FROM files WHERE event_id = ?1 AND track_code = ?2 AND version > ?3",
+            params![event_id, track_code, version],
+        )?;
+        Ok(hashes)
+    }
+
     pub fn list_for_track(
         conn: &Connection,
         event_id: &str,

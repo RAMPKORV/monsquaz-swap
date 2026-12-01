@@ -386,6 +386,9 @@ pub struct RestoreCheckDto {
     unread_participants: usize,
     summary: Option<restore_recovery::RecoverySummary>,
     summary_text: Option<String>,
+    /// The tracks whose rebuilt latest version differs from the backup. The
+    /// host chooses which version is current (MSW-272).
+    reconciliation: Vec<restore_recovery::TrackDelta>,
 }
 
 fn restore_check(conn: &swap_db::Connection) -> Result<Option<RestoreCheckDto>, swap_db::DbError> {
@@ -402,17 +405,25 @@ fn restore_check(conn: &swap_db::Connection) -> Result<Option<RestoreCheckDto>, 
             unread_participants: blocked.map_or(0, |block| block.participants),
             summary: None,
             summary_text: None,
+            reconciliation: Vec::new(),
         }));
     }
     Ok(restore_recovery::last(conn)?
         .filter(|last| last.checked)
-        .map(|last| RestoreCheckDto {
-            state: "finished",
-            backup_at: Some(last.backup_at),
-            blocked_reason: None,
-            unread_participants: 0,
-            summary_text: Some(swap_engine::restore_recovery::summary_text(&last.summary)),
-            summary: Some(last.summary),
+        .map(|last| {
+            let live = swap_engine::restore_recovery::reconciliation(conn).unwrap_or_default();
+            RestoreCheckDto {
+                state: "finished",
+                backup_at: Some(last.backup_at),
+                blocked_reason: None,
+                unread_participants: 0,
+                summary_text: Some(swap_engine::restore_recovery::summary_text(
+                    &last.summary,
+                    &live,
+                )),
+                summary: Some(last.summary),
+                reconciliation: live,
+            }
         }))
 }
 
@@ -434,7 +445,9 @@ pub struct RestorePreviewDto {
     events: Vec<BackupEventDto>,
     /// `none`, `same`, `older`, `newer`, or `diverged`.
     staleness: String,
-    newer_entries: i64,
+    /// Every change that the restore removes, grouped for the host. Its length
+    /// is the count that the dialog states (MSW-272).
+    loss: backup::LossReport,
 }
 
 #[derive(Debug, Serialize)]
@@ -1541,14 +1554,12 @@ fn preview(data: &Path, root: &Path, id: &str) -> Result<RestorePreviewDto, back
     } else {
         Staleness::NoCurrentData
     };
-    let (label, newer_entries) = match staleness {
-        Staleness::NoCurrentData => ("none", 0),
-        Staleness::Same => ("same", 0),
-        Staleness::BackupOlder {
-            newer_audit_entries,
-        } => ("older", newer_audit_entries),
-        Staleness::BackupNewer => ("newer", 0),
-        Staleness::Diverged => ("diverged", 0),
+    let (label, loss) = match staleness {
+        Staleness::NoCurrentData => ("none", backup::LossReport::default()),
+        Staleness::Same => ("same", backup::LossReport::default()),
+        Staleness::BackupOlder { loss } => ("older", loss),
+        Staleness::BackupNewer => ("newer", backup::LossReport::default()),
+        Staleness::Diverged => ("diverged", backup::LossReport::default()),
     };
     Ok(RestorePreviewDto {
         id: id.to_string(),
@@ -1558,7 +1569,7 @@ fn preview(data: &Path, root: &Path, id: &str) -> Result<RestorePreviewDto, back
         files: manifest.blobs.len(),
         events: events(&manifest),
         staleness: label.to_string(),
-        newer_entries,
+        loss,
     })
 }
 
@@ -1714,6 +1725,47 @@ pub async fn host_restore_send_to_others(app: AppHandle) -> Result<BackupStatusD
         let now = crate::host::now_secs();
         admit_write(&data, now)?;
         send_to_others(&data, now)?;
+        status(&app, &runtime)
+    })
+    .await
+}
+
+/// Pick the version that stays current for one track whose rebuilt chain
+/// differs from the backup (MSW-272). `choice` is `rebuilt` or `backup`.
+#[tauri::command]
+pub async fn host_restore_choose_version(
+    app: AppHandle,
+    track_code: String,
+    choice: String,
+) -> Result<BackupStatusDto, HostError> {
+    crate::off_main_thread(move || {
+        let runtime = app.state::<BackupRuntime>();
+        let data = data_dir(&app).map_err(HostError::write)?;
+        let now = crate::host::now_secs();
+        admit_write(&data, now)?;
+        let db = Db::open(data.join(DB_FILE))
+            .map_err(|error| HostError::write(redact(error, &data, None)))?;
+        swap_engine::restore_recovery::choose_version(&db, &track_code, &choice, now).map_err(
+            |error| match error {
+                swap_engine::EngineError::NoRestoreCheck => HostError {
+                    code: CODE_RESTORE_CHECK.to_string(),
+                    message: "No restore check is waiting. The bot already sends.".to_string(),
+                    detail: None,
+                },
+                swap_engine::EngineError::NoTrackReconciliation(_) => HostError {
+                    code: CODE_RESTORE_CHECK.to_string(),
+                    message: "This track is no longer in the restore check. Choose Check again."
+                        .to_string(),
+                    detail: None,
+                },
+                swap_engine::EngineError::ChooseVersion => HostError {
+                    code: CODE_RESTORE_CHECK.to_string(),
+                    message: "Choose the rebuilt version or the backup version.".to_string(),
+                    detail: None,
+                },
+                other => HostError::write(redact(other, &data, None)),
+            },
+        )?;
         status(&app, &runtime)
     })
     .await

@@ -1,4 +1,43 @@
 @media (max-width: 1180px) {
+  /* MSW-275: the action row drops below the title at the app's own minimum
+     width, so two buttons and their help text never squeeze the h1. */
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  /* Stacked, the copy is as wide as the header. The 22rem minimum only
+     matters in the row layout above this width. */
+  .page-header__copy {
+    flex: 0 1 auto;
+    width: 100%;
+  }
+
+  .page-header__actions {
+    justify-content: flex-start;
+    flex-basis: 100%;
+  }
+
+  /* A nested action row fills the stacked width and wraps inside it. */
+  .page-header__actions .header-actions {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .header-actions--stacked {
+    align-items: flex-start;
+  }
+
+  .header-actions__row {
+    justify-content: flex-start;
+  }
+
+  .header-actions--stacked .field-help {
+    text-align: left;
+  }
+
   .mission-grid {
     grid-template-columns: minmax(0, 1fr);
   }

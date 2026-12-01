@@ -23,6 +23,11 @@
       "focus": true
     },
     {
+      "id": "mission-long-name",
+      "query": "demo=1&static=1&view=mission&state=long",
+      "contrast": true
+    },
+    {
       "id": "mission-first-run",
       "query": "demo=1&static=1&view=mission&state=empty&readiness=blocked",
       "contrast": true,

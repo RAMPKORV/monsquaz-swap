@@ -713,29 +713,40 @@ kbd,
 }
 
 /* ----------------------------------------------------------- page header */
+/* MSW-275: the title block and the action row share one wrap. A long event
+   name and a wide action row can never squeeze the title to zero width. */
 .page-header,
 .reveal-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-5);
+  gap: var(--space-3) var(--space-5);
   padding-bottom: var(--space-4);
   border-bottom: var(--border-hairline) solid var(--line);
 }
 
 .page-header__copy {
   display: flex;
+  flex: 1 1 22rem;
   flex-direction: column;
   gap: var(--space-1);
-  min-width: 0;
+  min-width: min(22rem, 100%);
   max-width: 76ch;
 }
 
 .page-header h1 {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: var(--text-2xl);
   font-weight: var(--weight-bold);
   line-height: 1.25;
   font-stretch: 112%;
+  /* Two lines, then an ellipsis. The full name stays in the DOM, so a screen
+     reader still has all of it. */
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: break-word;
 }
 
 .page-header__description {
@@ -1237,6 +1248,27 @@ button.status-chip:hover {
 .timeline-line svg {
   flex: none;
   color: var(--muted);
+}
+
+/* MSW-275: the header controls stay one row; their help text sits below the
+   row and wraps, so it never pushes a button off the window. */
+.header-actions--stacked {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.header-actions__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.header-actions--stacked .field-help {
+  max-width: 34ch;
+  text-align: right;
 }
 
 /* The page header already draws the line above a state panel. */
@@ -5145,6 +5177,38 @@ select.input {
   }
 }
 @media (max-width: 1180px) {
+  /* MSW-275: the action row drops below the title at the app's own minimum
+     width, so two buttons and their help text never squeeze the h1. */
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+  /* Stacked, the copy is as wide as the header. The 22rem minimum only
+     matters in the row layout above this width. */
+  .page-header__copy {
+    flex: 0 1 auto;
+    width: 100%;
+  }
+  .page-header__actions {
+    justify-content: flex-start;
+    flex-basis: 100%;
+  }
+  /* A nested action row fills the stacked width and wraps inside it. */
+  .page-header__actions .header-actions {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+  .header-actions--stacked {
+    align-items: flex-start;
+  }
+  .header-actions__row {
+    justify-content: flex-start;
+  }
+  .header-actions--stacked .field-help {
+    text-align: left;
+  }
   .mission-grid {
     grid-template-columns: minmax(0, 1fr);
   }

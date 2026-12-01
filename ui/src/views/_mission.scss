@@ -220,3 +220,22 @@
   flex: none;
   color: var(--muted);
 }
+
+/* MSW-275: the header controls stay one row; their help text sits below the
+   row and wraps, so it never pushes a button off the window. */
+.header-actions--stacked {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.header-actions__row {
+  @include mx.cluster(8px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.header-actions--stacked .field-help {
+  max-width: 34ch;
+  text-align: right;
+}

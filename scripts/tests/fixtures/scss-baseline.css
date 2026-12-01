@@ -738,6 +738,15 @@ kbd,
   font-stretch: 112%;
 }
 
+/* A dialog that the URL opened returns focus to the page heading, so the
+   heading shows where the focus went (MSW-278). */
+.page-header h1:focus-visible,
+.reveal-header h1:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
 .page-header__description {
   max-width: 74ch;
   color: var(--muted);
@@ -2787,9 +2796,19 @@ select.input {
   background: var(--surface);
 }
 
-.wizard-actions > .field-help {
+.wizard-actions__submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.wizard-actions__submit > .field-help {
+  max-width: 46ch;
   margin: 0;
-  flex-basis: 100%;
+  text-align: end;
 }
 
 .choice-row {

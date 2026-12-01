@@ -683,46 +683,48 @@ export function SetupView({
             ) : null}
 
             <div className="wizard-actions" ref={footerRef}>
-              {/* The reason sits in the sticky footer, next to the button it
-                  describes, so a short window never scrolls it out of view. */}
-              {blocker ? (
-                <p className="field-help" id="wizard-blocker">
-                  {blocker}
-                </p>
-              ) : null}
               {step === 0 ? <span /> : null}
               {step === 0 ? null : (
                 <Button variant="secondary" onClick={() => setStep(Math.max(0, step - 1))}>
                   Back
                 </Button>
               )}
-              {isLast ? (
-                <Button
-                  variant="primary"
-                  icon="check"
-                  onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
-                  disabled={
-                    nameMissing ||
-                    Boolean(draftFailure) ||
-                    Boolean(reminderFailure) ||
-                    releaseInvalid ||
-                    (!editing && Boolean(readinessBlock))
-                  }
-                  describedBy={blocker ? "wizard-blocker" : undefined}
-                >
-                  {editing ? "Save changes" : "Create event"}
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  icon="arrow-right"
-                  onClick={() => setStep(step + 1)}
-                  disabled={!canContinue}
-                  describedBy={blocker ? "wizard-blocker" : undefined}
-                >
-                  {editing ? "Continue" : "Use the defaults"}
-                </Button>
-              )}
+              {/* The reason sits beside the button it describes, inside the
+                  same row, so a short window never separates the two (MSW-278). */}
+              <div className="wizard-actions__submit">
+                {blocker ? (
+                  <p className="field-help" id="wizard-blocker">
+                    {blocker}
+                  </p>
+                ) : null}
+                {isLast ? (
+                  <Button
+                    variant="primary"
+                    icon="check"
+                    onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
+                    disabled={
+                      nameMissing ||
+                      Boolean(draftFailure) ||
+                      Boolean(reminderFailure) ||
+                      releaseInvalid ||
+                      (!editing && Boolean(readinessBlock))
+                    }
+                    describedBy={blocker ? "wizard-blocker" : undefined}
+                  >
+                    {editing ? "Save changes" : "Create event"}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    icon="arrow-right"
+                    onClick={() => setStep(step + 1)}
+                    disabled={!canContinue}
+                    describedBy={blocker ? "wizard-blocker" : undefined}
+                  >
+                    {editing ? "Continue" : "Use the defaults"}
+                  </Button>
+                )}
+              </div>
             </div>
           </section>
         </>

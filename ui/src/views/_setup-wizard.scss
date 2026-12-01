@@ -97,8 +97,19 @@
   background: var(--surface);
 }
 
-.wizard-actions > .field-help {
-  margin: 0;
-  flex-basis: 100%;
+.wizard-actions__submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  max-width: 100%;
+  margin-inline-start: auto;
+
+  > .field-help {
+    max-width: 46ch;
+    margin: 0;
+    text-align: end;
+  }
 }
 

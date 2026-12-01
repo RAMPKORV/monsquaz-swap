@@ -25,6 +25,15 @@
   font-stretch: 112%;
 }
 
+/* A dialog that the URL opened returns focus to the page heading, so the
+   heading shows where the focus went (MSW-278). */
+.page-header h1:focus-visible,
+.reveal-header h1:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
 .page-header__description {
   max-width: 74ch;
   color: var(--muted);

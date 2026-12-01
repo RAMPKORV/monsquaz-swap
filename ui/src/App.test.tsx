@@ -1179,7 +1179,12 @@ describe("App", () => {
       target: { value: "New Name" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save title" }));
-    expect(await screen.findByText("Track title saved.")).toBeInTheDocument();
+    // Wait for the durable result first: the toast is set in the same handler,
+    // and waiting on the toast alone races the save under a loaded suite.
+    // The row carries the new title once the save lands; the input value alone
+    // is set by the change event and proves nothing.
+    await screen.findAllByText("New Name");
+    expect(screen.getByText("Track title saved.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "1 Setup" }));
     await waitFor(() =>
       expect(screen.queryByText("Track title saved.")).toBeNull(),

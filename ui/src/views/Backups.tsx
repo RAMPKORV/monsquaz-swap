@@ -1555,12 +1555,7 @@ function TypedConfirm({
       busy={busy}
       footer={
         <>
-          <Button
-            variant="secondary"
-            readOnlyAllowed
-            disabled={busy}
-            onClick={requestClose}
-          >
+          <Button variant="secondary" readOnlyAllowed disabled={busy} onClick={requestClose}>
             Cancel
           </Button>
           <Button

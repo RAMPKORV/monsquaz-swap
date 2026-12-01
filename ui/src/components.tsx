@@ -74,9 +74,7 @@ export function Button({
       disabled={disabled || readOnly}
       data-read-only-allowed={readOnlyAllowed && readOnlyReason !== null ? "true" : undefined}
       aria-label={ariaLabel}
-      aria-describedby={
-        readOnly ? describedByOf(readOnlyReason, describedBy) : describedBy
-      }
+      aria-describedby={readOnly ? describedByOf(readOnlyReason, describedBy) : describedBy}
       aria-pressed={pressed}
       aria-disabled={ariaDisabled || undefined}
     >

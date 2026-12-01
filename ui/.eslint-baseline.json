@@ -64,19 +64,19 @@
     {
       "file": "ui/src/components.tsx",
       "rule": "react-hooks/refs",
-      "text": "Error: Cannot access refs during render\n\nReact refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).\n\nui/src/components.tsx:425:3\n  423 |   const [bodyOverflows, setBodyOverflows] = useState(false);\n  424 |   const onCloseRef = useRef(onClose);\n> 425 |   onCloseRef.current = onClose;\n      |   ^^^^^^^^^^^^^^^^^^ Cannot update ref during render\n  426 |   const closeDisabledRef = useRef(closeDisabled);\n  427 |   closeDisabledRef.current = closeDisabled;\n  428 |   const returnFocusRef = useRef(returnFocusId);",
+      "text": "Error: Cannot access refs during render\n\nReact refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).\n\nui/src/components.tsx:423:3\n  421 |   const [bodyOverflows, setBodyOverflows] = useState(false);\n  422 |   const onCloseRef = useRef(onClose);\n> 423 |   onCloseRef.current = onClose;\n      |   ^^^^^^^^^^^^^^^^^^ Cannot update ref during render\n  424 |   const closeDisabledRef = useRef(closeDisabled);\n  425 |   closeDisabledRef.current = closeDisabled;\n  426 |   const returnFocusRef = useRef(returnFocusId);",
       "count": 1
     },
     {
       "file": "ui/src/components.tsx",
       "rule": "react-hooks/refs",
-      "text": "Error: Cannot access refs during render\n\nReact refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).\n\nui/src/components.tsx:427:3\n  425 |   onCloseRef.current = onClose;\n  426 |   const closeDisabledRef = useRef(closeDisabled);\n> 427 |   closeDisabledRef.current = closeDisabled;\n      |   ^^^^^^^^^^^^^^^^^^^^^^^^ Cannot update ref during render\n  428 |   const returnFocusRef = useRef(returnFocusId);\n  429 |   returnFocusRef.current = returnFocusId;\n  430 |",
+      "text": "Error: Cannot access refs during render\n\nReact refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).\n\nui/src/components.tsx:425:3\n  423 |   onCloseRef.current = onClose;\n  424 |   const closeDisabledRef = useRef(closeDisabled);\n> 425 |   closeDisabledRef.current = closeDisabled;\n      |   ^^^^^^^^^^^^^^^^^^^^^^^^ Cannot update ref during render\n  426 |   const returnFocusRef = useRef(returnFocusId);\n  427 |   returnFocusRef.current = returnFocusId;\n  428 |",
       "count": 1
     },
     {
       "file": "ui/src/components.tsx",
       "rule": "react-hooks/refs",
-      "text": "Error: Cannot access refs during render\n\nReact refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).\n\nui/src/components.tsx:429:3\n  427 |   closeDisabledRef.current = closeDisabled;\n  428 |   const returnFocusRef = useRef(returnFocusId);\n> 429 |   returnFocusRef.current = returnFocusId;\n      |   ^^^^^^^^^^^^^^^^^^^^^^ Cannot update ref during render\n  430 |\n  431 |   useEffect(() => {\n  432 |     const active = document.activeElement;",
+      "text": "Error: Cannot access refs during render\n\nReact refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).\n\nui/src/components.tsx:427:3\n  425 |   closeDisabledRef.current = closeDisabled;\n  426 |   const returnFocusRef = useRef(returnFocusId);\n> 427 |   returnFocusRef.current = returnFocusId;\n      |   ^^^^^^^^^^^^^^^^^^^^^^ Cannot update ref during render\n  428 |\n  429 |   useEffect(() => {\n  430 |     const active = document.activeElement;",
       "count": 1
     },
     {
@@ -136,7 +136,7 @@
     {
       "file": "ui/src/views/Backups.tsx",
       "rule": "react-hooks/set-state-in-effect",
-      "text": "Error: Calling setState synchronously within an effect can trigger cascading renders\n\nEffects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:\n* Update external systems with the latest state from React.\n* Subscribe for updates from some external system, calling setState in a callback function when external state changes.\n\nCalling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).\n\nui/src/views/Backups.tsx:1862:7\n  1860 |   useEffect(() => {\n  1861 |     if (!loading && source && complete.length === 0 && !done && !preview) {\n> 1862 |       setFocusTarget(\"restore-choose-folder\");\n       |       ^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect\n  1863 |     }\n  1864 |   }, [loading, source, complete.length, done, preview]);\n  1865 |",
+      "text": "Error: Calling setState synchronously within an effect can trigger cascading renders\n\nEffects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:\n* Update external systems with the latest state from React.\n* Subscribe for updates from some external system, calling setState in a callback function when external state changes.\n\nCalling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).\n\nui/src/views/Backups.tsx:1857:7\n  1855 |   useEffect(() => {\n  1856 |     if (!loading && source && complete.length === 0 && !done && !preview) {\n> 1857 |       setFocusTarget(\"restore-choose-folder\");\n       |       ^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect\n  1858 |     }\n  1859 |   }, [loading, source, complete.length, done, preview]);\n  1860 |",
       "count": 1
     },
     {
@@ -219,8 +219,8 @@
     },
     {
       "file": "ui/src/views/Reveal.tsx",
-      "rule": "fatal",
-      "text": "Parsing error: Merge conflict marker encountered.",
+      "rule": "react-hooks/set-state-in-effect",
+      "text": "Error: Calling setState synchronously within an effect can trigger cascading renders\n\nEffects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:\n* Update external systems with the latest state from React.\n* Subscribe for updates from some external system, calling setState in a callback function when external state changes.\n\nCalling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).\n\nui/src/views/Reveal.tsx:174:5\n  172 |\n  173 |   useEffect(() => {\n> 174 |     setTitleDraft(selected?.title ?? \"\");\n      |     ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect\n  175 |   }, [selected?.trackCode, selected?.title]);\n  176 |\n  177 |   useEffect(() => {",
       "count": 1
     }
   ]

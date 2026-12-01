@@ -165,7 +165,6 @@ export function MissionControlView({
   const [confirmReveal, setConfirmReveal] = useState(
     query.get("dialog") === "reveal",
   );
-  const [confirmLock, setConfirmLock] = useState(query.get("dialog") === "lock");
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(() =>
     // The design matrix opens the confirmation at 1280 with one query.
     query.get("dialog") === "missed"
@@ -686,40 +685,6 @@ export function MissionControlView({
               ? "it goes back to the queue."
               : "it moves on unchanged or to someone who will take it."}{" "}
             This cannot be undone.
-          </p>
-        </Dialog>
-      ) : null}
-
-      {confirmLock ? (
-        <Dialog
-          title="Close joining?"
-          initialFocusId="lock-cancel"
-          onClose={() => setConfirmLock(false)}
-          footer={
-            <>
-              <Button
-                id="lock-cancel"
-                variant="secondary"
-                onClick={() => setConfirmLock(false)}
-              >
-                Keep it open
-              </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setConfirmLock(false);
-                  onAction("Close joining");
-                }}
-              >
-                Close joining
-              </Button>
-            </>
-          }
-        >
-          <p>
-            Seed intake closes. Anyone without a seed becomes a fill-in. The app
-            keeps every submitted seed and builds the draft schedule next. This
-            cannot be undone without a host decision.
           </p>
         </Dialog>
       ) : null}

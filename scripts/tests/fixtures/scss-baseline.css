@@ -1273,8 +1273,8 @@ button.status-chip:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 /* MSW-240: the event timeline is one quiet line under the header. */

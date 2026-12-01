@@ -223,7 +223,7 @@ pub fn leave_event(
         event_id,
         &Effect::HostAlert {
             key: format!("{NOTICE_PREFIX}leave:{user_id}:{now}"),
-            content: "A participant left the event. A held track returned to the pool unchanged. Open the host app for the details.".to_string(),
+            content: "A participant left the event. A held track waits for its next holder unchanged. Open the host app for the details.".to_string(),
         },
         now,
     )?;
@@ -383,7 +383,7 @@ pub fn remove_event(
         event_id,
         &Effect::HostAlert {
             key: format!("{NOTICE_PREFIX}removed:{user_id}:{now}"),
-            content: "You removed a participant. A held track returned to the pool unchanged. Open the host app to fill the slot.".to_string(),
+            content: "You removed a participant. A held track waits for its next holder unchanged. Open the host app to fill the slot.".to_string(),
         },
         now,
     )?;

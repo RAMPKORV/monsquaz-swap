@@ -701,6 +701,27 @@ CREATE INDEX seed_refusals_open ON seed_refusals(event_id) WHERE resolved_at IS 
 ALTER TABLE files ADD COLUMN basis_version INTEGER;
 ALTER TABLE files ADD COLUMN extra_material INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- Migration 022: the host links a second account to one participant
+-- (D-058, MSW-116). The link is a host decision, so the row keeps its
+-- history: an unlink sets unlinked_at and leaves the seen ledger alone. An
+-- account is the main account of one link and the second account of none.
+CREATE TABLE alt_links (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    participant_id TEXT NOT NULL,
+    linked_id TEXT NOT NULL,
+    linked_at INTEGER NOT NULL,
+    unlinked_at INTEGER,
+    PRIMARY KEY (event_id, participant_id, linked_id),
+    CHECK (participant_id <> linked_id)
+) STRICT;
+
+CREATE UNIQUE INDEX one_open_link_per_participant
+    ON alt_links(event_id, participant_id) WHERE unlinked_at IS NULL;
+CREATE UNIQUE INDEX one_open_link_per_account
+    ON alt_links(event_id, linked_id) WHERE unlinked_at IS NULL;
+CREATE INDEX alt_links_by_event ON alt_links(event_id);
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

@@ -8,12 +8,14 @@ pub mod backup;
 pub mod codec;
 pub mod db;
 pub mod delete;
+pub mod links;
 pub mod migrations;
 pub mod repos;
 pub mod restore_recovery;
 pub mod writer;
 
 pub use db::{Db, DbError, TransitionHook};
+pub use links::{AltLinkRecord, LinkRepo};
 pub use repos::{
     AssignmentDeadlineRecord, AssignmentRecord, AssignmentRepo, AuditRecord, AuditRepo,
     AvailabilityRecord, AvailabilityRepo, DeadlineRepo, DeliveryRecord, DeliveryRepo,

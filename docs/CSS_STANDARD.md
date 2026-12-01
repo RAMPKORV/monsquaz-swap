@@ -858,3 +858,16 @@ changed pixel.
 The layer changes moved nothing: no captured state shows a dropdown, a modal,
 and a raised table head at once. The forced-colors ring at 4px is not in the
 capture matrix. The border and weight tokens carry their old values.
+
+### Declaration order
+
+A second Stylelint pass moved 125 declarations into the order in this document.
+The compiled stylesheet keeps 798 rules with the same selector set and the same
+declarations per rule. Two rules swap `flex` and `flex-direction`, which are
+independent properties, so no shorthand and longhand pair changes result.
+
+The pixel diff against the same merge base before and after the reorder reports
+the same 123 screens, so the reorder moved no pixel. The Stylelint baseline
+falls from 139 entries to 14. The 14 that remain are selector structure:
+compound count, specificity, duplicate selectors, and one ID. Each needs a
+markup or selector change, not a reorder.

@@ -10,7 +10,7 @@
   max-width: min(420px, calc(100vw - 32px));
   margin: 0 var(--space-4) var(--space-3);
   padding: var(--space-2);
-  border: 1px solid var(--line-strong);
+  border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   box-shadow: var(--shadow-dialog);

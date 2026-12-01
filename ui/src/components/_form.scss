@@ -10,7 +10,7 @@
   background: transparent;
   color: var(--text);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
@@ -79,14 +79,14 @@
 .group-list__name {
   color: var(--text);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .input {
   width: 100%;
   min-height: 32px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--field-line);
+  border: var(--border-hairline) solid var(--field-line);
   border-radius: var(--radius-sm);
   background: var(--field);
   color: var(--text);

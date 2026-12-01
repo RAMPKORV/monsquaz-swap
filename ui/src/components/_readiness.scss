@@ -7,7 +7,7 @@
 .readiness-list {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
 }
 
@@ -20,7 +20,7 @@
 }
 
 .readiness-item + .readiness-item {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-hairline) solid var(--line);
 }
 
 .readiness-item svg {
@@ -48,7 +48,7 @@ $readiness-tones: (
 
 .readiness-item__copy strong {
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .readiness-item__copy span {

@@ -73,7 +73,7 @@
   }
 
   .plan-summary--participant .summary-fact:nth-child(odd) {
-    border-left: 1px solid var(--line);
+    border-left: var(--border-hairline) solid var(--line);
   }
 
   .plan-summary--participant .summary-fact:first-child {
@@ -85,7 +85,7 @@
   }
 
   .plan-summary .summary-fact:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
+    border-top: var(--border-hairline) solid var(--line);
   }
 
   .wizard-steps {

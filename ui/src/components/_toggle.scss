@@ -26,7 +26,7 @@
   height: 24px;
   flex: none;
   padding: 0;
-  border: 1px solid var(--field-line);
+  border: var(--border-hairline) solid var(--field-line);
   border-radius: var(--radius-pill);
   background: var(--surface-3);
   cursor: pointer;

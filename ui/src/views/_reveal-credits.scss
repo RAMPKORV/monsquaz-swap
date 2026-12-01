@@ -30,7 +30,7 @@
 
 .reveal-lineage__dot--gap {
   background: transparent;
-  border: 1px solid var(--faint);
+  border: var(--border-hairline) solid var(--faint);
 }
 
 .reveal-lineage__gap strong {
@@ -58,11 +58,11 @@
   color: var(--faint);
   font-size: var(--text-xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-eyebrow);
 }
 
 .reveal-credits__seed strong {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .reveal-credits__marks {
@@ -75,7 +75,7 @@
   display: inline-flex;
   align-items: center;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--line-strong);
+  border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-pill);
   color: var(--muted);
   font-size: var(--text-xs);

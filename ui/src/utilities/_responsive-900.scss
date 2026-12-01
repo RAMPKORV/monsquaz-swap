@@ -38,7 +38,7 @@
     overflow: hidden;
     padding: var(--space-1) var(--space-3);
     border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: var(--border-hairline) solid var(--line);
   }
 
   /* A single strip: the event steps scroll sideways, the utilities stay put.

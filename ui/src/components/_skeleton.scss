@@ -17,7 +17,7 @@
   gap: var(--space-3);
   align-items: center;
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-hairline) solid var(--line);
 }
 
 .skeleton-row:last-child {
@@ -36,7 +36,7 @@
   grid-template-columns: 100px 70px 130px 80px minmax(0, 1fr) 60px;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--line-strong);
+  border-bottom: var(--border-hairline) solid var(--line-strong);
 }
 
 /* unslop-anything-ignore reduced-motion: the global block in utilities/_motion.scss stops every animation when the system asks for less motion. */

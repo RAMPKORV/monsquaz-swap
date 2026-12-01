@@ -25,7 +25,7 @@
   @include mx.cluster(8px);
   margin: 0;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line-strong);
+  border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface-2);
   color: var(--muted);
@@ -176,7 +176,7 @@
   color: var(--faint);
   font-size: var(--text-xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-eyebrow);
 }
 
 .reveal-stats dd {
@@ -197,7 +197,7 @@
 
   @include mx.stack(8px);
   padding: var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-2);
 }

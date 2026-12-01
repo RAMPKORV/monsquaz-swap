@@ -16,12 +16,12 @@
   min-height: 32px;
   padding: 0 var(--space-2);
   /* An idle trigger still reads as a button. */
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .row-menu__trigger:hover,
@@ -33,14 +33,14 @@
 
 .row-menu__panel {
   position: fixed;
-  z-index: 100;
+  z-index: var(--z-dropdown);
   display: flex;
   min-width: 176px;
   max-height: min(320px, calc(100vh - 24px));
   flex-direction: column;
   overflow-y: auto;
   padding: var(--space-1);
-  border: 1px solid var(--line-strong);
+  border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-popover);

@@ -4,7 +4,7 @@
   display: flex;
   gap: 0;
   overflow-x: auto;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-hairline) solid var(--line);
 }
 
 .wizard-steps li {
@@ -17,7 +17,7 @@
   width: 100%;
   padding: var(--space-2);
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-bottom: var(--border-thin) solid transparent;
   border-radius: 0;
   background: transparent;
   color: var(--muted);
@@ -83,7 +83,7 @@
 .wizard-actions {
   position: sticky;
   bottom: 0;
-  z-index: 2;
+  z-index: var(--z-raised);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;

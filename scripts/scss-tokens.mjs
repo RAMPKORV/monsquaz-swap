@@ -32,6 +32,10 @@ const FAMILIES = [
   { name: "space", prefix: "--space-", match: /^(margin|padding)(-(top|right|bottom|left|inline|block)(-(start|end))?)?$|^(gap|row-gap|column-gap)$/ },
   { name: "radius", prefix: "--radius-", match: /^border(-(top|bottom))(left|right)?-radius$|^border-radius$/ },
   { name: "font-size", prefix: "--text-", match: /^font-size$/ },
+  { name: "weight", prefix: "--weight-", match: /^font-weight$/, skip: /^100 900$/ },
+  { name: "tracking", prefix: "--tracking-", match: /^letter-spacing$/ },
+  { name: "border-width", prefix: "--border-", match: /^border(-(top|right|bottom|left))?(-width)?$/ },
+  { name: "z-index", prefix: "--z-", match: /^z-index$/ },
   // A shadow is elevation only when it is not an inset marker.
   { name: "shadow", prefix: "--shadow-", match: /^(box-shadow|text-shadow)$/, skip: /^inset/ },
 ];
@@ -41,6 +45,12 @@ const VALUES = {
   space: /(?<![\w-])-?\d*\.?\d+(?:px|rem|em|ch|vh|vw)\b/g,
   radius: /(?<![\w-])-?\d*\.?\d+(?:px|rem|em|%)\b/g,
   "font-size": /(?<![\w-])-?\d*\.?\d+(?:px|rem|em|%)\b/g,
+  weight: /(?<![\w-])\d{3}\b/g,
+  tracking: /(?<![\w-])-?\d*\.?\d+(?:px|rem|em)\b/g,
+  // A border shorthand holds a width, a style, and a colour. The report wants
+  // the width only, so it reads the length tokens of the value.
+  "border-width": /(?<![\w-])\d*\.?\d+(?:px|rem|em)\b/g,
+  "z-index": /(?<![\w-])-?\d+\b/g,
   shadow: /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^)]*\)|(?<![\w-])-?\d*\.?\d+px\b/gi,
 };
 

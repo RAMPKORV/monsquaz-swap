@@ -185,7 +185,29 @@ properties outside `styles/_tokens.scss`:
 | space | `--space-1` to `--space-8` | `margin*`, `padding*`, `gap`, `row-gap`, `column-gap` |
 | radius | `--radius-sm`, `--radius-md`, `--radius-pill` | `border-radius`, `border-*-radius` |
 | type size | `--text-xs` to `--text-4xl` | `font-size` |
+| tracking | `--tracking-normal`, `--tracking-wide`, `--tracking-eyebrow` | `letter-spacing` |
+| weight | `--weight-regular` to `--weight-black` | `font-weight` |
+| border width | `--border-hairline`, `--border-thin`, `--border-strong` | `border`, `border-width`, `border-*-width` |
+| stacking | `--z-raised`, `--z-dropdown`, `--z-modal`, `--z-top` | `z-index` |
 | elevation | `--shadow-popover`, `--shadow-dialog` | an overlay `box-shadow` |
+
+Each scale, smallest step first:
+
+| Scale | Steps |
+|---|---|
+| space | 4 8 12 16 24 32 48 64 |
+| type size | 12 13 14 16 20 24 32 44 |
+| radius | 4 8 999 |
+| tracking | 0 0.04em 0.06em |
+| weight | 400 500 600 800 900 |
+| border width | 1 2 3 |
+| stacking | 10 20 40 60 |
+
+`--weight-black` exists for one display lockup, the brand wordmark, which also
+sets `font-stretch: 125%`. It is not a heading weight.
+
+`--z-top` is the skip link. `--z-modal` is the dialog backdrop. A dropdown
+must stay under a modal, so `--z-dropdown` is the highest a menu may go.
 
 `node scripts/scss-tokens.mjs` is the census. It lists every literal in a
 token family, the rules that use it, and whether a token carries the value.

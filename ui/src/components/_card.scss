@@ -1,5 +1,8 @@
 /* ----------------------------------------------------------------- cards */
 
+// `.card` owns a child rhythm. Three rules with a `.card >` prefix stay at the
+// top level because `.status-legend` and the `.matrix-card` rule sit between
+// them in the cascade (docs/CSS_STANDARD.md, "BEM and selectors").
 .card {
   min-width: 0;
   padding: 16px;
@@ -39,11 +42,11 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-}
 
-.card__header h2 {
-  font-size: var(--text-lg);
-  font-weight: 600;
+  h2 {
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
 }
 
 .card__subtitle {
@@ -68,10 +71,10 @@
   border-radius: var(--radius-sm);
   color: var(--muted);
   font-size: var(--text-md);
-}
 
-.banner > div {
-  max-width: 78ch;
+  > div {
+    max-width: 78ch;
+  }
 }
 
 .banner strong,
@@ -93,6 +96,8 @@
   color: var(--text);
 }
 
+// The icon rule is shared with `.infeasible-panel__icon`, a second block, so
+// it keeps one selector list at the top level.
 .banner--danger svg,
 .infeasible-panel__icon {
   flex: none;
@@ -103,22 +108,22 @@
   border-color: var(--warn);
   background: var(--warn-soft);
   color: var(--text);
-}
 
-.banner--warn svg {
-  flex: none;
-  color: var(--warn);
+  svg {
+    flex: none;
+    color: var(--warn);
+  }
 }
 
 .banner--info {
   border-color: var(--line-strong);
   background: var(--info-soft);
   color: var(--text);
-}
 
-.banner--info svg {
-  flex: none;
-  color: var(--info);
+  svg {
+    flex: none;
+    color: var(--info);
+  }
 }
 
 .privacy-line {
@@ -137,10 +142,3 @@
   flex: none;
   color: var(--muted);
 }
-
-
-
-
-
-
-

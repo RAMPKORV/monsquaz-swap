@@ -636,23 +636,24 @@ pub struct HostCard {
     pub buttons: Vec<Button>,
 }
 
-/// The card line: the turn that passed its deadline, its round, and the holder.
-pub fn host_turn_line(track_code: &str, holder: &str, round_no: u32) -> String {
-    format!("Track {track_code} passed its deadline in round {round_no}. {holder} holds the turn.")
+/// The card line: the turn that passed its deadline, its round, and the person
+/// editing it.
+pub fn host_turn_line(track_code: &str, editor: &str, round_no: u32) -> String {
+    format!("Track {track_code} passed its deadline in round {round_no}. {editor} is editing it.")
 }
 
 /// The four host actions for one overdue turn. Reassign names the person and
 /// the round, because those are the two values that the host must know.
-pub fn host_turn_options(holder: &str, track_code: &str, round_no: u32) -> Vec<(String, String)> {
+pub fn host_turn_options(editor: &str, track_code: &str, round_no: u32) -> Vec<(String, String)> {
     vec![
         (
             "6 more hours".to_string(),
-            format!("The deadline moves 6 hours later. {holder} can still send a file."),
+            format!("The deadline moves 6 hours later. {editor} can still send a file."),
         ),
         (
             "Mark missed".to_string(),
             format!(
-                "The turn ends. {holder} never gets track {track_code} again, and the track goes on with no edit."
+                "The turn ends. {editor} never gets track {track_code} again, and the track goes on with no edit."
             ),
         ),
         (
@@ -662,25 +663,26 @@ pub fn host_turn_options(holder: &str, track_code: &str, round_no: u32) -> Vec<(
         (
             "Reassign".to_string(),
             format!(
-                "{holder}'s turn ends and track {track_code} waits for a new editor in round {round_no}. Pick the person in the host app."
+                "{editor}'s turn ends and track {track_code} waits for a new editor in round {round_no}. Pick the person in the host app."
             ),
         ),
     ]
 }
 
-/// The card of one overdue turn, read at send time so it names the holder.
+/// The card of one overdue turn, read at send time so it names the person
+/// editing it.
 pub fn host_turn_card(
     conn: &Connection,
     assignment: &swap_db::AssignmentRecord,
 ) -> Result<HostCard, DeliveryError> {
-    let holder = ParticipantRepo::get(conn, &assignment.event_id, &assignment.participant_id)?
+    let editor = ParticipantRepo::get(conn, &assignment.event_id, &assignment.participant_id)?
         .map(|participant| participant.display_name)
-        .unwrap_or_else(|| "The holder".to_string());
+        .unwrap_or_else(|| "Someone".to_string());
     let round_no = assignment.round + 2;
-    let options = host_turn_options(&holder, &assignment.track_code, round_no);
+    let options = host_turn_options(&editor, &assignment.track_code, round_no);
     let content = crate::cohost_card::card_text(
         "Host decision.",
-        &host_turn_line(&assignment.track_code, &holder, round_no),
+        &host_turn_line(&assignment.track_code, &editor, round_no),
         &options,
     );
     let buttons = crate::cohost_card::numbered_buttons(

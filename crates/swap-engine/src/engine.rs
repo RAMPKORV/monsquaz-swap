@@ -9777,7 +9777,7 @@ impl EventTick<'_> {
             &Effect::HostAlert {
                 key: assignment.id.clone(),
                 content: format!(
-                    "The edit deadline passed for track {}. The pair counts as seen and the track waits for the next holder.",
+                    "The edit deadline passed for track {}. The pair counts as seen and the track waits for its next editor.",
                     assignment.track_code
                 ),
             },

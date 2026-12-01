@@ -230,6 +230,14 @@ pub enum EngineError {
     RewindReasonEmpty,
     #[error("track {track} has no mainline version {version}")]
     RewindVersionNotFound { track: String, version: u32 },
+    #[error("track {track} has no version {version}")]
+    QuarantineVersionNotFound { track: String, version: u32 },
+    #[error("that version is already out of the album")]
+    QuarantineAlready,
+    #[error("that version is not out of the album")]
+    QuarantineNotActive,
+    #[error("pick a reason from the list: wrong file, policy, author request, or other")]
+    QuarantineReasonUnknown,
     #[error("the track title is empty")]
     EmptyTitle,
     #[error("the track title is longer than 80 characters")]
@@ -5082,7 +5090,7 @@ fn submit_inner(
     } else {
         store.store(&prepared.delivery)?
     };
-    let version = current.version + 1;
+    let version = FileRepo::next_version(db.conn(), request.event_id, &assignment.track_code)?;
     let file = file_record(
         request.event_id,
         &assignment.track_code,
@@ -5318,7 +5326,7 @@ pub fn rewind_track(
     }
     TrackRepo::get(db.conn(), event_id, track_code)?
         .ok_or_else(|| EngineError::TrackNotFound(track_code.to_string()))?;
-    let files = FileRepo::list_for_track(db.conn(), event_id, track_code)?;
+    let files = FileRepo::list_live_for_track(db.conn(), event_id, track_code)?;
     let current = files
         .last()
         .ok_or_else(|| EngineError::NoFile(track_code.to_string()))?;
@@ -5392,7 +5400,7 @@ pub fn rewind_track(
     if !FileRepo::mark_extra(&transaction, event_id, track_code, current.version)? {
         return Err(EngineError::NoFile(track_code.to_string()));
     }
-    let new_version = current.version + 1;
+    let new_version = FileRepo::next_version(&transaction, event_id, track_code)?;
     let rewind_file = FileRecord {
         id: format!("{event_id}:{track_code}:{new_version}"),
         event_id: event_id.to_string(),
@@ -6102,7 +6110,9 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
                 created_at: comment.created_at,
             })
             .collect();
-        let files = FileRepo::list_for_track(db.conn(), event_id, &track.code)?;
+        // MSW-127: a quarantined version is out of the album, so it is out of
+        // the reveal too. The bytes stay on this computer.
+        let files = FileRepo::list_live_for_track(db.conn(), event_id, &track.code)?;
         let final_version = files.last().map(|file| file.version).unwrap_or(0);
         let versions = files
             .iter()
@@ -9062,8 +9072,10 @@ fn file_record(
     }
 }
 
+/// The current basis of a track: the highest version that is not quarantined
+/// (MSW-127). A quarantined version never reaches the next holder.
 fn latest_file(db: &Db, event_id: &str, track_code: &str) -> Result<FileRecord, EngineError> {
-    FileRepo::list_for_track(db.conn(), event_id, track_code)?
+    FileRepo::list_live_for_track(db.conn(), event_id, track_code)?
         .pop()
         .ok_or_else(|| EngineError::NoFile(track_code.to_string()))
 }

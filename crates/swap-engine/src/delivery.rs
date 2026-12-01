@@ -438,6 +438,34 @@ pub(crate) fn enqueue_effect(
     enqueue_pending(conn, event_id, &PendingDelivery::from_effect(effect), now)
 }
 
+/// Drop the unsent copies of one file (MSW-127). A version that left the
+/// chain must not reach anyone. The row stays as a cancelled record.
+pub(crate) fn cancel_pending_file(
+    conn: &Connection,
+    track_code: &str,
+    sha256: &str,
+    now: i64,
+) -> Result<usize, DeliveryError> {
+    let mut cancelled = 0;
+    for row in DeliveryRepo::pending_of_kind(conn, "file", 1_000)? {
+        let Ok(delivery) = PendingDelivery::decode(&row.payload) else {
+            continue;
+        };
+        if let PendingDelivery::File {
+            track_code: code,
+            sha256: sha,
+            ..
+        } = &delivery
+            && code == track_code
+            && sha == sha256
+            && DeliveryRepo::cancel(conn, &row.id, now, "the file left the album")?
+        {
+            cancelled += 1;
+        }
+    }
+    Ok(cancelled)
+}
+
 pub(crate) fn enqueue_pending(
     conn: &Connection,
     event_id: &str,

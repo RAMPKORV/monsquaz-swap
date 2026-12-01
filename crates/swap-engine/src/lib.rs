@@ -22,6 +22,7 @@ pub mod mid_event;
 pub mod plan_check;
 pub mod preferences;
 pub mod prepare;
+pub mod quarantine;
 #[cfg(not(loom))]
 mod queues;
 #[cfg(loom)]
@@ -96,6 +97,10 @@ pub use mid_event::{
 pub use plan_check::{PlanBlock, PlanHole};
 pub use prepare::{
     AB_SECONDS, DeliveryPreparer, OpenMptPreparer, PassthroughPreparer, PreparedBytes,
+};
+pub use quarantine::{
+    QUARANTINE_REASONS, QuarantineOutcome, QuarantinePreview, QuarantineReason,
+    UnquarantineOutcome, quarantine, quarantine_preview, quarantined_dm, unquarantine,
 };
 pub use round_length::{
     MAX_ROUND_SECS, MIN_ROUND_SECS, RoundLengthBound, RoundLengthOutcome, RoundLengthReason,

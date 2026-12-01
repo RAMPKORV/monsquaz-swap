@@ -1,8 +1,8 @@
 use swap_core::{AssignmentStatus, EventState, Membership, Readiness, Role, TrackState};
 use swap_db::{
     AssignmentRecord, AssignmentRepo, Connection, Db, DbError, EventRecord, EventRepo, FileRecord,
-    FileRepo, ParticipantRecord, ParticipantRepo, RestoreRepo, SeenRepo, TrackRecord, TrackRepo,
-    migrations,
+    FileRepo, ParticipantRecord, ParticipantRepo, QuarantineRepo, RestoreRepo, SeenRepo,
+    TrackRecord, TrackRepo, migrations,
 };
 
 fn event() -> EventRecord {
@@ -413,6 +413,68 @@ fn files_round_trip() {
     FileRepo::insert(db.conn(), &file).unwrap();
     let files = FileRepo::list_for_track(db.conn(), "evt-1", "T01").unwrap();
     assert_eq!(files, vec![file]);
+}
+
+#[test]
+fn a_quarantined_version_leaves_the_live_chain_and_keeps_its_number() {
+    let db = Db::open_in_memory().unwrap();
+    seed_event(&db);
+    let file = |version: u32, sha: &str| FileRecord {
+        id: format!("evt-1:T01:{version}"),
+        event_id: "evt-1".to_string(),
+        track_code: "T01".to_string(),
+        version,
+        holder_id: "alice".to_string(),
+        sha256: sha.to_string(),
+        size: 1_024,
+        extension: "it".to_string(),
+        storage_path: format!("vault/{sha}"),
+        original_sha256: None,
+        original_storage_path: None,
+        audio_verified: true,
+        scrub_summary_json: "{}".to_string(),
+        created_at: 1_000,
+        source: "participant".to_string(),
+        basis_version: None,
+        extra_material: false,
+    };
+    FileRepo::insert(db.conn(), &file(1, "aaa")).unwrap();
+    FileRepo::insert(db.conn(), &file(2, "bbb")).unwrap();
+
+    assert!(QuarantineRepo::quarantine(db.conn(), "evt-1", "T01", 2, "policy", 2_000).unwrap());
+    assert!(
+        !QuarantineRepo::quarantine(db.conn(), "evt-1", "T01", 2, "other", 2_100).unwrap(),
+        "a second quarantine keeps the first row"
+    );
+    let live = FileRepo::list_live_for_track(db.conn(), "evt-1", "T01").unwrap();
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].version, 1);
+    assert_eq!(
+        FileRepo::list_for_track(db.conn(), "evt-1", "T01")
+            .unwrap()
+            .len(),
+        2,
+        "the bytes stay"
+    );
+    assert_eq!(
+        FileRepo::next_version(db.conn(), "evt-1", "T01").unwrap(),
+        3,
+        "a new upload never takes the quarantined number"
+    );
+
+    assert!(QuarantineRepo::release(db.conn(), "evt-1", "T01", 2, 3_000).unwrap());
+    assert!(!QuarantineRepo::release(db.conn(), "evt-1", "T01", 2, 3_100).unwrap());
+    assert_eq!(
+        FileRepo::list_live_for_track(db.conn(), "evt-1", "T01")
+            .unwrap()
+            .len(),
+        2
+    );
+    let row = QuarantineRepo::get(db.conn(), "evt-1", "T01", 2)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.reason, "policy");
+    assert_eq!(row.released_at, Some(3_000));
 }
 
 #[test]

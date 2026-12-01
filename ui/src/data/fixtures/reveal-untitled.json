@@ -4,890 +4,895 @@
   "now": 1797703200,
   "state": "reveal-untitled",
   "views": {
-    "audit": [
-      {
-        "action": "Track comment added",
-        "actor": "Zeynep",
-        "at": "19 Dec, 18:00",
-        "atSeconds": 1797699600,
-        "changes": [],
-        "code": "A-0030",
-        "details": [
-          {
-            "label": "Kind",
-            "value": "comment"
-          },
-          {
-            "label": "Track",
-            "value": "S37GD2"
-          }
-        ],
-        "id": "audit-30",
-        "reason": "The holder added a comment to the track.",
-        "subject": "S37GD2"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "13 Dec, 18:00",
-        "atSeconds": 1797181200,
-        "changes": [],
-        "code": "A-0029",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "15 Dec, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "Yes"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "12"
-          }
-        ],
-        "id": "audit-29",
-        "reason": "The host opened the round.",
-        "subject": "R12"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "11 Dec, 18:00",
-        "atSeconds": 1797008400,
-        "changes": [],
-        "code": "A-0028",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "13 Dec, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "11"
-          }
-        ],
-        "id": "audit-28",
-        "reason": "The host opened the round.",
-        "subject": "R11"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "9 Dec, 18:00",
-        "atSeconds": 1796835600,
-        "changes": [],
-        "code": "A-0027",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "11 Dec, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "10"
-          }
-        ],
-        "id": "audit-27",
-        "reason": "The host opened the round.",
-        "subject": "R10"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "7 Dec, 18:00",
-        "atSeconds": 1796662800,
-        "changes": [],
-        "code": "A-0026",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "9 Dec, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "9"
-          }
-        ],
-        "id": "audit-26",
-        "reason": "The host opened the round.",
-        "subject": "R9"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "5 Dec, 18:00",
-        "atSeconds": 1796490000,
-        "changes": [],
-        "code": "A-0025",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "7 Dec, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "8"
-          }
-        ],
-        "id": "audit-25",
-        "reason": "The host opened the round.",
-        "subject": "R8"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "3 Dec, 18:00",
-        "atSeconds": 1796317200,
-        "changes": [],
-        "code": "A-0024",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "5 Dec, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "7"
-          }
-        ],
-        "id": "audit-24",
-        "reason": "The host opened the round.",
-        "subject": "R7"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "1 Dec, 18:00",
-        "atSeconds": 1796144400,
-        "changes": [],
-        "code": "A-0023",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "3 Dec, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "6"
-          }
-        ],
-        "id": "audit-23",
-        "reason": "The host opened the round.",
-        "subject": "R6"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "29 Nov, 18:00",
-        "atSeconds": 1795971600,
-        "changes": [],
-        "code": "A-0022",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "1 Dec, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "5"
-          }
-        ],
-        "id": "audit-22",
-        "reason": "The host opened the round.",
-        "subject": "R5"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "27 Nov, 18:00",
-        "atSeconds": 1795798800,
-        "changes": [],
-        "code": "A-0021",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "29 Nov, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "4"
-          }
-        ],
-        "id": "audit-21",
-        "reason": "The host opened the round.",
-        "subject": "R4"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "25 Nov, 18:00",
-        "atSeconds": 1795626000,
-        "changes": [],
-        "code": "A-0020",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "27 Nov, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "3"
-          }
-        ],
-        "id": "audit-20",
-        "reason": "The host opened the round.",
-        "subject": "R3"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 20:50",
-        "atSeconds": 1795549800,
-        "changes": [],
-        "code": "A-0019",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SZCHAD"
-          }
-        ],
-        "id": "audit-19",
-        "reason": "The host named the track.",
-        "subject": "SZCHAD"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 20:40",
-        "atSeconds": 1795549200,
-        "changes": [],
-        "code": "A-0018",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SXPNS2"
-          }
-        ],
-        "id": "audit-18",
-        "reason": "The host named the track.",
-        "subject": "SXPNS2"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 20:30",
-        "atSeconds": 1795548600,
-        "changes": [],
-        "code": "A-0017",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SV76T6"
-          }
-        ],
-        "id": "audit-17",
-        "reason": "The host named the track.",
-        "subject": "SV76T6"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 20:20",
-        "atSeconds": 1795548000,
-        "changes": [],
-        "code": "A-0016",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SUENNZ"
-          }
-        ],
-        "id": "audit-16",
-        "reason": "The host named the track.",
-        "subject": "SUENNZ"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 20:10",
-        "atSeconds": 1795547400,
-        "changes": [],
-        "code": "A-0015",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SUDJCA"
-          }
-        ],
-        "id": "audit-15",
-        "reason": "The host named the track.",
-        "subject": "SUDJCA"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 20:00",
-        "atSeconds": 1795546800,
-        "changes": [],
-        "code": "A-0014",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SP6SB8"
-          }
-        ],
-        "id": "audit-14",
-        "reason": "The host named the track.",
-        "subject": "SP6SB8"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 19:50",
-        "atSeconds": 1795546200,
-        "changes": [],
-        "code": "A-0013",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SHCB7Z"
-          }
-        ],
-        "id": "audit-13",
-        "reason": "The host named the track.",
-        "subject": "SHCB7Z"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 19:40",
-        "atSeconds": 1795545600,
-        "changes": [],
-        "code": "A-0012",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SG9DBL"
-          }
-        ],
-        "id": "audit-12",
-        "reason": "The host named the track.",
-        "subject": "SG9DBL"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 19:30",
-        "atSeconds": 1795545000,
-        "changes": [],
-        "code": "A-0011",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SCZ7MH"
-          }
-        ],
-        "id": "audit-11",
-        "reason": "The host named the track.",
-        "subject": "SCZ7MH"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 19:20",
-        "atSeconds": 1795544400,
-        "changes": [],
-        "code": "A-0010",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "SA5BPJ"
-          }
-        ],
-        "id": "audit-10",
-        "reason": "The host named the track.",
-        "subject": "SA5BPJ"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 19:10",
-        "atSeconds": 1795543800,
-        "changes": [],
-        "code": "A-0009",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "S3HP9J"
-          }
-        ],
-        "id": "audit-9",
-        "reason": "The host named the track.",
-        "subject": "S3HP9J"
-      },
-      {
-        "action": "Track title set",
-        "actor": "Host",
-        "at": "24 Nov, 19:00",
-        "atSeconds": 1795543200,
-        "changes": [],
-        "code": "A-0008",
-        "details": [
-          {
-            "label": "Actor",
-            "value": "host"
-          },
-          {
-            "label": "Fallback",
-            "value": "No"
-          },
-          {
-            "label": "Track",
-            "value": "S37GD2"
-          }
-        ],
-        "id": "audit-8",
-        "reason": "The host named the track.",
-        "subject": "S37GD2"
-      },
-      {
-        "action": "Round opened",
-        "actor": "Host",
-        "at": "23 Nov, 18:00",
-        "atSeconds": 1795453200,
-        "changes": [],
-        "code": "A-0007",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "25 Nov, 18:00"
-          },
-          {
-            "label": "Final",
-            "value": "No"
-          },
-          {
-            "label": "Offers",
-            "value": "12"
-          },
-          {
-            "label": "Round",
-            "value": "2"
-          }
-        ],
-        "id": "audit-7",
-        "reason": "The host opened the round.",
-        "subject": "R2"
-      },
-      {
-        "action": "Event started",
-        "actor": "Host",
-        "at": "23 Nov, 21:00",
-        "atSeconds": 1795464000,
-        "changes": [],
-        "code": "A-0006",
-        "details": [
-          {
-            "label": "Posted in the channel",
-            "value": "Yes"
-          }
-        ],
-        "id": "audit-6",
-        "reason": "The host locked the schedule and started the event.",
-        "subject": "Plan v1"
-      },
-      {
-        "action": "Schedule generated",
-        "actor": "Host",
-        "at": "23 Nov, 19:10",
-        "atSeconds": 1795457400,
-        "changes": [],
-        "code": "A-0005",
-        "details": [
-          {
-            "label": "Rounds",
-            "value": "11"
-          }
-        ],
-        "id": "audit-5",
-        "reason": "The planner generated a draft schedule.",
-        "subject": "Plan v1"
-      },
-      {
-        "action": "Seed round closed and roster locked",
-        "actor": "Host",
-        "at": "23 Nov, 19:00",
-        "atSeconds": 1795456800,
-        "changes": [],
-        "code": "A-0004",
-        "details": [
-          {
-            "label": "Active",
-            "value": "12"
-          },
-          {
-            "label": "Fill Ins",
-            "value": "2"
-          }
-        ],
-        "id": "audit-4",
-        "reason": "The host closed the seed round and locked the roster.",
-        "subject": "Seed round"
-      },
-      {
-        "action": "Seed round opened",
-        "actor": "Host",
-        "at": "16 Nov, 20:01",
-        "atSeconds": 1794855660,
-        "changes": [],
-        "code": "A-0003",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "23 Nov, 19:00"
-          },
-          {
-            "label": "Pack Id",
-            "value": "pc1b1548da9c0cfa9"
-          },
-          {
-            "label": "Round",
-            "value": "1"
-          }
-        ],
-        "id": "audit-3",
-        "reason": "The host opened the seed round.",
-        "subject": "R01"
-      },
-      {
-        "action": "Pack uploaded",
-        "actor": "Host",
-        "at": "16 Nov, 20:00",
-        "atSeconds": 1794855600,
-        "changes": [],
-        "code": "A-0002",
-        "details": [
-          {
-            "label": "File",
-            "value": "night-shift-pack.zip"
-          },
-          {
-            "label": "File hash",
-            "value": "c1b1548da9c0cfa9ef7bf07fd0e2bf6b7c9ca6be68a51bae89f07cb866f2b4df"
-          },
-          {
-            "label": "File size",
-            "value": "152"
-          },
-          {
-            "label": "Track Format",
-            "value": "mptm"
-          }
-        ],
-        "id": "audit-2",
-        "reason": "The host uploaded the starter pack.",
-        "subject": "Starter pack"
-      },
-      {
-        "action": "Event created",
-        "actor": "Host",
-        "at": "16 Nov, 19:00",
-        "atSeconds": 1794852000,
-        "changes": [],
-        "code": "A-0001",
-        "details": [
-          {
-            "label": "Allowed extensions",
-            "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
-          },
-          {
-            "label": "Async late seeds",
-            "value": "No"
-          },
-          {
-            "label": "Async release time",
-            "value": "18:00"
-          },
-          {
-            "label": "Async wave offset secs",
-            "value": "7200"
-          },
-          {
-            "label": "Claim window secs",
-            "value": "86400"
-          },
-          {
-            "label": "Expiry protection",
-            "value": "strike_cooldown"
-          },
-          {
-            "label": "Fill in claim window secs",
-            "value": "21600"
-          },
-          {
-            "label": "Fill in flow",
-            "value": "host_appoints"
-          },
-          {
-            "label": "Fill in window secs",
-            "value": "86400"
-          },
-          {
-            "label": "Final round window secs",
-            "value": "172800"
-          },
-          {
-            "label": "Group count",
-            "value": "2"
-          },
-          {
-            "label": "Group mode",
-            "value": "Manual"
-          },
-          {
-            "label": "Group size",
-            "value": "7"
-          },
-          {
-            "label": "Handoff policy",
-            "value": "Strict"
-          },
-          {
-            "label": "Host timezone",
-            "value": "Europe/Stockholm"
-          },
-          {
-            "label": "Max file bytes",
-            "value": "20971520"
-          },
-          {
-            "label": "Mode",
-            "value": "classic"
-          },
-          {
-            "label": "Pack required",
-            "value": "Yes"
-          },
-          {
-            "label": "Pack type",
-            "value": "Module template + samples"
-          },
-          {
-            "label": "Quiet hours end",
-            "value": "8"
-          },
-          {
-            "label": "Quiet hours start",
-            "value": "22"
-          },
-          {
-            "label": "Reoffer after expiry",
-            "value": "never"
-          },
-          {
-            "label": "Rotation",
-            "value": "Participants"
-          },
-          {
-            "label": "Round window secs",
-            "value": "172800"
-          },
-          {
-            "label": "Schedule visibility",
-            "value": "Hidden"
-          },
-          {
-            "label": "Seed min",
-            "value": "2"
-          },
-          {
-            "label": "Seed window secs",
-            "value": "604800"
-          },
-          {
-            "label": "Skip visibility",
-            "value": "anonymous_aggregate"
-          },
-          {
-            "label": "Status post",
-            "value": "Yes"
-          },
-          {
-            "label": "Swap cadence",
-            "value": "K rounds"
-          }
-        ],
-        "id": "audit-1",
-        "reason": "The host created the event.",
-        "subject": "Night Shift Vol. 2"
-      }
-    ],
+    "audit": {
+      "entries": [
+        {
+          "action": "Track comment added",
+          "actor": "Zeynep",
+          "at": "19 Dec, 18:00",
+          "atSeconds": 1797699600,
+          "changes": [],
+          "code": "A-0030",
+          "details": [
+            {
+              "label": "Kind",
+              "value": "comment"
+            },
+            {
+              "label": "Track",
+              "value": "S37GD2"
+            }
+          ],
+          "id": "audit-30",
+          "reason": "The holder added a comment to the track.",
+          "subject": "S37GD2"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "13 Dec, 18:00",
+          "atSeconds": 1797181200,
+          "changes": [],
+          "code": "A-0029",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "15 Dec, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "Yes"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "12"
+            }
+          ],
+          "id": "audit-29",
+          "reason": "The host opened the round.",
+          "subject": "R12"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "11 Dec, 18:00",
+          "atSeconds": 1797008400,
+          "changes": [],
+          "code": "A-0028",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "13 Dec, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "11"
+            }
+          ],
+          "id": "audit-28",
+          "reason": "The host opened the round.",
+          "subject": "R11"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "9 Dec, 18:00",
+          "atSeconds": 1796835600,
+          "changes": [],
+          "code": "A-0027",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "11 Dec, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "10"
+            }
+          ],
+          "id": "audit-27",
+          "reason": "The host opened the round.",
+          "subject": "R10"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "7 Dec, 18:00",
+          "atSeconds": 1796662800,
+          "changes": [],
+          "code": "A-0026",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "9 Dec, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "9"
+            }
+          ],
+          "id": "audit-26",
+          "reason": "The host opened the round.",
+          "subject": "R9"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "5 Dec, 18:00",
+          "atSeconds": 1796490000,
+          "changes": [],
+          "code": "A-0025",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "7 Dec, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "8"
+            }
+          ],
+          "id": "audit-25",
+          "reason": "The host opened the round.",
+          "subject": "R8"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "3 Dec, 18:00",
+          "atSeconds": 1796317200,
+          "changes": [],
+          "code": "A-0024",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "5 Dec, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "7"
+            }
+          ],
+          "id": "audit-24",
+          "reason": "The host opened the round.",
+          "subject": "R7"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "1 Dec, 18:00",
+          "atSeconds": 1796144400,
+          "changes": [],
+          "code": "A-0023",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "3 Dec, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "6"
+            }
+          ],
+          "id": "audit-23",
+          "reason": "The host opened the round.",
+          "subject": "R6"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "29 Nov, 18:00",
+          "atSeconds": 1795971600,
+          "changes": [],
+          "code": "A-0022",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "1 Dec, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "5"
+            }
+          ],
+          "id": "audit-22",
+          "reason": "The host opened the round.",
+          "subject": "R5"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "27 Nov, 18:00",
+          "atSeconds": 1795798800,
+          "changes": [],
+          "code": "A-0021",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "29 Nov, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "4"
+            }
+          ],
+          "id": "audit-21",
+          "reason": "The host opened the round.",
+          "subject": "R4"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "25 Nov, 18:00",
+          "atSeconds": 1795626000,
+          "changes": [],
+          "code": "A-0020",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "27 Nov, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "3"
+            }
+          ],
+          "id": "audit-20",
+          "reason": "The host opened the round.",
+          "subject": "R3"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 20:50",
+          "atSeconds": 1795549800,
+          "changes": [],
+          "code": "A-0019",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SZCHAD"
+            }
+          ],
+          "id": "audit-19",
+          "reason": "The host named the track.",
+          "subject": "SZCHAD"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 20:40",
+          "atSeconds": 1795549200,
+          "changes": [],
+          "code": "A-0018",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SXPNS2"
+            }
+          ],
+          "id": "audit-18",
+          "reason": "The host named the track.",
+          "subject": "SXPNS2"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 20:30",
+          "atSeconds": 1795548600,
+          "changes": [],
+          "code": "A-0017",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SV76T6"
+            }
+          ],
+          "id": "audit-17",
+          "reason": "The host named the track.",
+          "subject": "SV76T6"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 20:20",
+          "atSeconds": 1795548000,
+          "changes": [],
+          "code": "A-0016",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SUENNZ"
+            }
+          ],
+          "id": "audit-16",
+          "reason": "The host named the track.",
+          "subject": "SUENNZ"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 20:10",
+          "atSeconds": 1795547400,
+          "changes": [],
+          "code": "A-0015",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SUDJCA"
+            }
+          ],
+          "id": "audit-15",
+          "reason": "The host named the track.",
+          "subject": "SUDJCA"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 20:00",
+          "atSeconds": 1795546800,
+          "changes": [],
+          "code": "A-0014",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SP6SB8"
+            }
+          ],
+          "id": "audit-14",
+          "reason": "The host named the track.",
+          "subject": "SP6SB8"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 19:50",
+          "atSeconds": 1795546200,
+          "changes": [],
+          "code": "A-0013",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SHCB7Z"
+            }
+          ],
+          "id": "audit-13",
+          "reason": "The host named the track.",
+          "subject": "SHCB7Z"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 19:40",
+          "atSeconds": 1795545600,
+          "changes": [],
+          "code": "A-0012",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SG9DBL"
+            }
+          ],
+          "id": "audit-12",
+          "reason": "The host named the track.",
+          "subject": "SG9DBL"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 19:30",
+          "atSeconds": 1795545000,
+          "changes": [],
+          "code": "A-0011",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SCZ7MH"
+            }
+          ],
+          "id": "audit-11",
+          "reason": "The host named the track.",
+          "subject": "SCZ7MH"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 19:20",
+          "atSeconds": 1795544400,
+          "changes": [],
+          "code": "A-0010",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SA5BPJ"
+            }
+          ],
+          "id": "audit-10",
+          "reason": "The host named the track.",
+          "subject": "SA5BPJ"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 19:10",
+          "atSeconds": 1795543800,
+          "changes": [],
+          "code": "A-0009",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "S3HP9J"
+            }
+          ],
+          "id": "audit-9",
+          "reason": "The host named the track.",
+          "subject": "S3HP9J"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "24 Nov, 19:00",
+          "atSeconds": 1795543200,
+          "changes": [],
+          "code": "A-0008",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "S37GD2"
+            }
+          ],
+          "id": "audit-8",
+          "reason": "The host named the track.",
+          "subject": "S37GD2"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "23 Nov, 18:00",
+          "atSeconds": 1795453200,
+          "changes": [],
+          "code": "A-0007",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "25 Nov, 18:00"
+            },
+            {
+              "label": "Final",
+              "value": "No"
+            },
+            {
+              "label": "Offers",
+              "value": "12"
+            },
+            {
+              "label": "Round",
+              "value": "2"
+            }
+          ],
+          "id": "audit-7",
+          "reason": "The host opened the round.",
+          "subject": "R2"
+        },
+        {
+          "action": "Event started",
+          "actor": "Host",
+          "at": "23 Nov, 21:00",
+          "atSeconds": 1795464000,
+          "changes": [],
+          "code": "A-0006",
+          "details": [
+            {
+              "label": "Posted in the channel",
+              "value": "Yes"
+            }
+          ],
+          "id": "audit-6",
+          "reason": "The host locked the schedule and started the event.",
+          "subject": "Plan v1"
+        },
+        {
+          "action": "Schedule generated",
+          "actor": "Host",
+          "at": "23 Nov, 19:10",
+          "atSeconds": 1795457400,
+          "changes": [],
+          "code": "A-0005",
+          "details": [
+            {
+              "label": "Rounds",
+              "value": "11"
+            }
+          ],
+          "id": "audit-5",
+          "reason": "The planner generated a draft schedule.",
+          "subject": "Plan v1"
+        },
+        {
+          "action": "Seed round closed and roster locked",
+          "actor": "Host",
+          "at": "23 Nov, 19:00",
+          "atSeconds": 1795456800,
+          "changes": [],
+          "code": "A-0004",
+          "details": [
+            {
+              "label": "Active",
+              "value": "12"
+            },
+            {
+              "label": "Fill Ins",
+              "value": "2"
+            }
+          ],
+          "id": "audit-4",
+          "reason": "The host closed the seed round and locked the roster.",
+          "subject": "Seed round"
+        },
+        {
+          "action": "Seed round opened",
+          "actor": "Host",
+          "at": "16 Nov, 20:01",
+          "atSeconds": 1794855660,
+          "changes": [],
+          "code": "A-0003",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "23 Nov, 19:00"
+            },
+            {
+              "label": "Pack Id",
+              "value": "pc1b1548da9c0cfa9"
+            },
+            {
+              "label": "Round",
+              "value": "1"
+            }
+          ],
+          "id": "audit-3",
+          "reason": "The host opened the seed round.",
+          "subject": "R01"
+        },
+        {
+          "action": "Pack uploaded",
+          "actor": "Host",
+          "at": "16 Nov, 20:00",
+          "atSeconds": 1794855600,
+          "changes": [],
+          "code": "A-0002",
+          "details": [
+            {
+              "label": "File",
+              "value": "night-shift-pack.zip"
+            },
+            {
+              "label": "File hash",
+              "value": "c1b1548da9c0cfa9ef7bf07fd0e2bf6b7c9ca6be68a51bae89f07cb866f2b4df"
+            },
+            {
+              "label": "File size",
+              "value": "152"
+            },
+            {
+              "label": "Track Format",
+              "value": "mptm"
+            }
+          ],
+          "id": "audit-2",
+          "reason": "The host uploaded the starter pack.",
+          "subject": "Starter pack"
+        },
+        {
+          "action": "Event created",
+          "actor": "Host",
+          "at": "16 Nov, 19:00",
+          "atSeconds": 1794852000,
+          "changes": [],
+          "code": "A-0001",
+          "details": [
+            {
+              "label": "Allowed extensions",
+              "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
+            },
+            {
+              "label": "Async late seeds",
+              "value": "No"
+            },
+            {
+              "label": "Async release time",
+              "value": "18:00"
+            },
+            {
+              "label": "Async wave offset secs",
+              "value": "7200"
+            },
+            {
+              "label": "Claim window secs",
+              "value": "86400"
+            },
+            {
+              "label": "Expiry protection",
+              "value": "strike_cooldown"
+            },
+            {
+              "label": "Fill in claim window secs",
+              "value": "21600"
+            },
+            {
+              "label": "Fill in flow",
+              "value": "host_appoints"
+            },
+            {
+              "label": "Fill in window secs",
+              "value": "86400"
+            },
+            {
+              "label": "Final round window secs",
+              "value": "172800"
+            },
+            {
+              "label": "Group count",
+              "value": "2"
+            },
+            {
+              "label": "Group mode",
+              "value": "Manual"
+            },
+            {
+              "label": "Group size",
+              "value": "7"
+            },
+            {
+              "label": "Handoff policy",
+              "value": "Strict"
+            },
+            {
+              "label": "Host timezone",
+              "value": "Europe/Stockholm"
+            },
+            {
+              "label": "Max file bytes",
+              "value": "20971520"
+            },
+            {
+              "label": "Mode",
+              "value": "classic"
+            },
+            {
+              "label": "Pack required",
+              "value": "Yes"
+            },
+            {
+              "label": "Pack type",
+              "value": "Module template + samples"
+            },
+            {
+              "label": "Quiet hours end",
+              "value": "8"
+            },
+            {
+              "label": "Quiet hours start",
+              "value": "22"
+            },
+            {
+              "label": "Reoffer after expiry",
+              "value": "never"
+            },
+            {
+              "label": "Rotation",
+              "value": "Participants"
+            },
+            {
+              "label": "Round window secs",
+              "value": "172800"
+            },
+            {
+              "label": "Schedule visibility",
+              "value": "Hidden"
+            },
+            {
+              "label": "Seed min",
+              "value": "2"
+            },
+            {
+              "label": "Seed window secs",
+              "value": "604800"
+            },
+            {
+              "label": "Skip visibility",
+              "value": "anonymous_aggregate"
+            },
+            {
+              "label": "Status post",
+              "value": "Yes"
+            },
+            {
+              "label": "Swap cadence",
+              "value": "K rounds"
+            }
+          ],
+          "id": "audit-1",
+          "reason": "The host created the event.",
+          "subject": "Night Shift Vol. 2"
+        }
+      ],
+      "hasMore": false,
+      "nextBeforeId": 1,
+      "total": 30
+    },
     "mission": {
       "activity": [
         {

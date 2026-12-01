@@ -4,258 +4,263 @@
   "now": 1795460400,
   "state": "flexible",
   "views": {
-    "audit": [
-      {
-        "action": "Schedule generated",
-        "actor": "Host",
-        "at": "23 Nov, 19:10",
-        "atSeconds": 1795457400,
-        "changes": [],
-        "code": "A-0006",
-        "details": [
-          {
-            "label": "Rounds",
-            "value": "11"
-          }
-        ],
-        "id": "audit-6",
-        "reason": "The planner generated a draft schedule.",
-        "subject": "Plan v1"
-      },
-      {
-        "action": "Seed round closed and roster locked",
-        "actor": "Host",
-        "at": "23 Nov, 19:00",
-        "atSeconds": 1795456800,
-        "changes": [],
-        "code": "A-0005",
-        "details": [
-          {
-            "label": "Active",
-            "value": "12"
-          },
-          {
-            "label": "Fill Ins",
-            "value": "2"
-          }
-        ],
-        "id": "audit-5",
-        "reason": "The host closed the seed round and locked the roster.",
-        "subject": "Seed round"
-      },
-      {
-        "action": "Availability added",
-        "actor": "Host",
-        "at": "20 Nov, 19:00",
-        "atSeconds": 1795197600,
-        "changes": [],
-        "code": "A-0004",
-        "details": [
-          {
-            "label": "Ends At",
-            "value": "2 Dec, 18:00"
-          },
-          {
-            "label": "Note",
-            "value": "Travelling"
-          },
-          {
-            "label": "Starts At",
-            "value": "30 Nov, 18:00"
-          }
-        ],
-        "id": "audit-4",
-        "reason": "The host added an away range.",
-        "subject": "Aiko"
-      },
-      {
-        "action": "Seed round opened",
-        "actor": "Host",
-        "at": "16 Nov, 20:01",
-        "atSeconds": 1794855660,
-        "changes": [],
-        "code": "A-0003",
-        "details": [
-          {
-            "label": "Deadline",
-            "value": "23 Nov, 19:00"
-          },
-          {
-            "label": "Pack Id",
-            "value": "pc1b1548da9c0cfa9"
-          },
-          {
-            "label": "Round",
-            "value": "1"
-          }
-        ],
-        "id": "audit-3",
-        "reason": "The host opened the seed round.",
-        "subject": "R01"
-      },
-      {
-        "action": "Pack uploaded",
-        "actor": "Host",
-        "at": "16 Nov, 20:00",
-        "atSeconds": 1794855600,
-        "changes": [],
-        "code": "A-0002",
-        "details": [
-          {
-            "label": "File",
-            "value": "night-shift-pack.zip"
-          },
-          {
-            "label": "File hash",
-            "value": "c1b1548da9c0cfa9ef7bf07fd0e2bf6b7c9ca6be68a51bae89f07cb866f2b4df"
-          },
-          {
-            "label": "File size",
-            "value": "152"
-          },
-          {
-            "label": "Track Format",
-            "value": "mptm"
-          }
-        ],
-        "id": "audit-2",
-        "reason": "The host uploaded the starter pack.",
-        "subject": "Starter pack"
-      },
-      {
-        "action": "Event created",
-        "actor": "Host",
-        "at": "16 Nov, 19:00",
-        "atSeconds": 1794852000,
-        "changes": [],
-        "code": "A-0001",
-        "details": [
-          {
-            "label": "Allowed extensions",
-            "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
-          },
-          {
-            "label": "Async late seeds",
-            "value": "No"
-          },
-          {
-            "label": "Async release time",
-            "value": "18:00"
-          },
-          {
-            "label": "Async wave offset secs",
-            "value": "7200"
-          },
-          {
-            "label": "Claim window secs",
-            "value": "86400"
-          },
-          {
-            "label": "Expiry protection",
-            "value": "strike_cooldown"
-          },
-          {
-            "label": "Fill in claim window secs",
-            "value": "21600"
-          },
-          {
-            "label": "Fill in flow",
-            "value": "host_appoints"
-          },
-          {
-            "label": "Fill in window secs",
-            "value": "86400"
-          },
-          {
-            "label": "Final round window secs",
-            "value": "172800"
-          },
-          {
-            "label": "Group count",
-            "value": "2"
-          },
-          {
-            "label": "Group mode",
-            "value": "Manual"
-          },
-          {
-            "label": "Group size",
-            "value": "7"
-          },
-          {
-            "label": "Handoff policy",
-            "value": "Flexible"
-          },
-          {
-            "label": "Host timezone",
-            "value": "Europe/Stockholm"
-          },
-          {
-            "label": "Max file bytes",
-            "value": "20971520"
-          },
-          {
-            "label": "Mode",
-            "value": "classic"
-          },
-          {
-            "label": "Pack required",
-            "value": "Yes"
-          },
-          {
-            "label": "Pack type",
-            "value": "Module template + samples"
-          },
-          {
-            "label": "Quiet hours end",
-            "value": "8"
-          },
-          {
-            "label": "Quiet hours start",
-            "value": "22"
-          },
-          {
-            "label": "Reoffer after expiry",
-            "value": "never"
-          },
-          {
-            "label": "Rotation",
-            "value": "Participants"
-          },
-          {
-            "label": "Round window secs",
-            "value": "172800"
-          },
-          {
-            "label": "Schedule visibility",
-            "value": "Hidden"
-          },
-          {
-            "label": "Seed min",
-            "value": "2"
-          },
-          {
-            "label": "Seed window secs",
-            "value": "604800"
-          },
-          {
-            "label": "Skip visibility",
-            "value": "anonymous_aggregate"
-          },
-          {
-            "label": "Status post",
-            "value": "Yes"
-          },
-          {
-            "label": "Swap cadence",
-            "value": "K rounds"
-          }
-        ],
-        "id": "audit-1",
-        "reason": "The host created the event.",
-        "subject": "Night Shift Vol. 2"
-      }
-    ],
+    "audit": {
+      "entries": [
+        {
+          "action": "Schedule generated",
+          "actor": "Host",
+          "at": "23 Nov, 19:10",
+          "atSeconds": 1795457400,
+          "changes": [],
+          "code": "A-0006",
+          "details": [
+            {
+              "label": "Rounds",
+              "value": "11"
+            }
+          ],
+          "id": "audit-6",
+          "reason": "The planner generated a draft schedule.",
+          "subject": "Plan v1"
+        },
+        {
+          "action": "Seed round closed and roster locked",
+          "actor": "Host",
+          "at": "23 Nov, 19:00",
+          "atSeconds": 1795456800,
+          "changes": [],
+          "code": "A-0005",
+          "details": [
+            {
+              "label": "Active",
+              "value": "12"
+            },
+            {
+              "label": "Fill Ins",
+              "value": "2"
+            }
+          ],
+          "id": "audit-5",
+          "reason": "The host closed the seed round and locked the roster.",
+          "subject": "Seed round"
+        },
+        {
+          "action": "Availability added",
+          "actor": "Host",
+          "at": "20 Nov, 19:00",
+          "atSeconds": 1795197600,
+          "changes": [],
+          "code": "A-0004",
+          "details": [
+            {
+              "label": "Ends At",
+              "value": "2 Dec, 18:00"
+            },
+            {
+              "label": "Note",
+              "value": "Travelling"
+            },
+            {
+              "label": "Starts At",
+              "value": "30 Nov, 18:00"
+            }
+          ],
+          "id": "audit-4",
+          "reason": "The host added an away range.",
+          "subject": "Aiko"
+        },
+        {
+          "action": "Seed round opened",
+          "actor": "Host",
+          "at": "16 Nov, 20:01",
+          "atSeconds": 1794855660,
+          "changes": [],
+          "code": "A-0003",
+          "details": [
+            {
+              "label": "Deadline",
+              "value": "23 Nov, 19:00"
+            },
+            {
+              "label": "Pack Id",
+              "value": "pc1b1548da9c0cfa9"
+            },
+            {
+              "label": "Round",
+              "value": "1"
+            }
+          ],
+          "id": "audit-3",
+          "reason": "The host opened the seed round.",
+          "subject": "R01"
+        },
+        {
+          "action": "Pack uploaded",
+          "actor": "Host",
+          "at": "16 Nov, 20:00",
+          "atSeconds": 1794855600,
+          "changes": [],
+          "code": "A-0002",
+          "details": [
+            {
+              "label": "File",
+              "value": "night-shift-pack.zip"
+            },
+            {
+              "label": "File hash",
+              "value": "c1b1548da9c0cfa9ef7bf07fd0e2bf6b7c9ca6be68a51bae89f07cb866f2b4df"
+            },
+            {
+              "label": "File size",
+              "value": "152"
+            },
+            {
+              "label": "Track Format",
+              "value": "mptm"
+            }
+          ],
+          "id": "audit-2",
+          "reason": "The host uploaded the starter pack.",
+          "subject": "Starter pack"
+        },
+        {
+          "action": "Event created",
+          "actor": "Host",
+          "at": "16 Nov, 19:00",
+          "atSeconds": 1794852000,
+          "changes": [],
+          "code": "A-0001",
+          "details": [
+            {
+              "label": "Allowed extensions",
+              "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
+            },
+            {
+              "label": "Async late seeds",
+              "value": "No"
+            },
+            {
+              "label": "Async release time",
+              "value": "18:00"
+            },
+            {
+              "label": "Async wave offset secs",
+              "value": "7200"
+            },
+            {
+              "label": "Claim window secs",
+              "value": "86400"
+            },
+            {
+              "label": "Expiry protection",
+              "value": "strike_cooldown"
+            },
+            {
+              "label": "Fill in claim window secs",
+              "value": "21600"
+            },
+            {
+              "label": "Fill in flow",
+              "value": "host_appoints"
+            },
+            {
+              "label": "Fill in window secs",
+              "value": "86400"
+            },
+            {
+              "label": "Final round window secs",
+              "value": "172800"
+            },
+            {
+              "label": "Group count",
+              "value": "2"
+            },
+            {
+              "label": "Group mode",
+              "value": "Manual"
+            },
+            {
+              "label": "Group size",
+              "value": "7"
+            },
+            {
+              "label": "Handoff policy",
+              "value": "Flexible"
+            },
+            {
+              "label": "Host timezone",
+              "value": "Europe/Stockholm"
+            },
+            {
+              "label": "Max file bytes",
+              "value": "20971520"
+            },
+            {
+              "label": "Mode",
+              "value": "classic"
+            },
+            {
+              "label": "Pack required",
+              "value": "Yes"
+            },
+            {
+              "label": "Pack type",
+              "value": "Module template + samples"
+            },
+            {
+              "label": "Quiet hours end",
+              "value": "8"
+            },
+            {
+              "label": "Quiet hours start",
+              "value": "22"
+            },
+            {
+              "label": "Reoffer after expiry",
+              "value": "never"
+            },
+            {
+              "label": "Rotation",
+              "value": "Participants"
+            },
+            {
+              "label": "Round window secs",
+              "value": "172800"
+            },
+            {
+              "label": "Schedule visibility",
+              "value": "Hidden"
+            },
+            {
+              "label": "Seed min",
+              "value": "2"
+            },
+            {
+              "label": "Seed window secs",
+              "value": "604800"
+            },
+            {
+              "label": "Skip visibility",
+              "value": "anonymous_aggregate"
+            },
+            {
+              "label": "Status post",
+              "value": "Yes"
+            },
+            {
+              "label": "Swap cadence",
+              "value": "K rounds"
+            }
+          ],
+          "id": "audit-1",
+          "reason": "The host created the event.",
+          "subject": "Night Shift Vol. 2"
+        }
+      ],
+      "hasMore": false,
+      "nextBeforeId": 1,
+      "total": 6
+    },
     "mission": {
       "activity": [
         {

@@ -99,6 +99,24 @@ impl Db {
         &mut self.conn
     }
 
+    /// Count the SQL statements this connection runs into `counter`. The
+    /// performance measurement uses it to compare a load before and after a
+    /// change (MSW-261). It only observes; it does not change a query.
+    pub fn trace_queries(
+        &mut self,
+        counter: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ) -> Result<(), DbError> {
+        self.conn.trace_v2(
+            rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+            Some(move |event: rusqlite::trace::TraceEvent<'_>| {
+                if matches!(event, rusqlite::trace::TraceEvent::Stmt(_, _)) {
+                    counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            }),
+        )?;
+        Ok(())
+    }
+
     /// Install the hook that runs before every event state transition.
     pub fn with_transition_hook(mut self, hook: TransitionHook) -> Self {
         self.transition_hook = Some(hook);

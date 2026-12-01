@@ -12,9 +12,9 @@ use tauri::{AppHandle, Manager, State};
 use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundKind, RoundStatus};
 use swap_db::delete::{EventDeleteError, delete_event};
 use swap_db::{
-    AssignmentRepo, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord, EventRepo,
-    ExpiryStateRepo, LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo, RestoreRepo,
-    RoundRepo, SeenRepo, TrackRepo,
+    AssignmentRepo, AuditRecord, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord,
+    EventRepo, ExpiryStateRepo, LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo,
+    RestoreRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
@@ -27,8 +27,8 @@ use swap_engine::{
     plan_edit_candidates, redact_track_comment, reject_late_seed, remove_availability,
     reopen_seed_round, repair_group_schedule, request_restore, reveal_package, reveal_with_channel,
     reveal_zip, set_track_title, start_async_event, start_event_accepting_gaps,
-    start_event_with_channel, unresolved_turns, update_event_settings, upload_pack,
-    verify_commitment,
+    start_event_with_channel, unresolved_turns, unresolved_turns_for_rounds, update_event_settings,
+    upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -4410,9 +4410,8 @@ fn mission_control_with_health(
     let settings_json: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
         .unwrap_or_default()
         .normalized();
-    let audit =
-        AuditRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    let activity = audit
+    let activity = AuditRepo::page(db.conn(), &event.id, 6, None)
+        .map_err(|error| error.to_string())?
         .iter()
         .take(6)
         .map(|entry| ActivityDto {
@@ -5202,6 +5201,11 @@ fn round_rows(
     }];
     let assignments =
         AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    // One pass for every exchange round: the per-round call reloaded the plan,
+    // the assignments, and the passed slots inside the loop (MSW-261).
+    let round_indexes: Vec<u32> = (0..event_summary.exchange_rounds).collect();
+    let unresolved_by_round =
+        unresolved_turns_for_rounds(db, &event.id, &round_indexes).unwrap_or_default();
     for index in 0..event_summary.exchange_rounds {
         let round_no = index + 2;
         let cells: Vec<String> = tracks
@@ -5225,9 +5229,9 @@ fn round_rows(
             .collect();
         let opened = cells.iter().any(|cell| cell != "planned");
         let resolved = opened
-            && unresolved_turns(db, &event.id, index)
-                .map(|turns| turns.is_empty())
-                .unwrap_or(true)
+            && unresolved_by_round
+                .get(&index)
+                .is_none_or(|turns| turns.is_empty())
             && cells
                 .iter()
                 .all(|cell| cell == "submitted" || cell == "gap");
@@ -5361,34 +5365,100 @@ fn bot_health(
 }
 
 #[tauri::command]
-pub async fn host_audit_log(app: AppHandle) -> Result<Vec<AuditEntryDto>, String> {
+pub async fn host_audit_log(
+    app: AppHandle,
+    limit: Option<u32>,
+    before_id: Option<i64>,
+) -> Result<AuditPageDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let settings = read_settings(&app).unwrap_or_default();
-        audit_log(&db, &settings)
+        audit_page(
+            &db,
+            &settings,
+            limit.map(|limit| limit as usize).unwrap_or(AUDIT_PAGE_SIZE),
+            before_id,
+        )
     })
     .await
 }
 
+/// The default page of the audit log. The view loads older pages on request,
+/// so it never renders or transfers the whole log (MSW-261).
+const AUDIT_PAGE_SIZE: usize = 200;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditPageDto {
+    entries: Vec<AuditEntryDto>,
+    has_more: bool,
+    total: usize,
+    /// Pass this to `host_audit_log` as `before_id` for the next older page.
+    next_before_id: Option<i64>,
+}
+
+fn audit_page(
+    db: &Db,
+    settings: &SettingsDto,
+    limit: usize,
+    before_id: Option<i64>,
+) -> Result<AuditPageDto, String> {
+    let Some(event) = current_event(db)? else {
+        return Ok(AuditPageDto {
+            entries: Vec::new(),
+            has_more: false,
+            total: 0,
+            next_before_id: None,
+        });
+    };
+    // One extra row tells whether an older page exists, with no count query.
+    // The repository caps a page at 1000 rows, so the probe fits.
+    let limit = limit.clamp(1, 999);
+    let mut records = AuditRepo::page(db.conn(), &event.id, limit + 1, before_id)
+        .map_err(|error| error.to_string())?;
+    let has_more = records.len() > limit;
+    records.truncate(limit);
+    let next_before_id = records.last().map(|record| record.id);
+    let total = AuditRepo::count(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    Ok(AuditPageDto {
+        entries: audit_entries(db, settings, &event.id, records)?,
+        has_more,
+        total,
+        next_before_id,
+    })
+}
+
+/// Every entry of the current event. The e2e driver and the tests use it; the
+/// audit view loads one page at a time through `audit_page`.
+#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
 fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, String> {
     let Some(event) = current_event(db)? else {
         return Ok(Vec::new());
     };
-    let entries =
+    let records =
         AuditRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    audit_entries(db, settings, &event.id, records)
+}
+
+fn audit_entries(
+    db: &Db,
+    settings: &SettingsDto,
+    event_id: &str,
+    entries: Vec<AuditRecord>,
+) -> Result<Vec<AuditEntryDto>, String> {
     let names: std::collections::HashMap<String, String> =
-        ParticipantRepo::list_for_event(db.conn(), &event.id)
+        ParticipantRepo::list_for_event(db.conn(), event_id)
             .map_err(|error| error.to_string())?
             .into_iter()
             .map(|participant| (participant.user_id, participant.display_name))
             .collect();
-    let pack_id = PackRepo::get_for_event(db.conn(), &event.id)
+    let pack_id = PackRepo::get_for_event(db.conn(), event_id)
         .ok()
         .flatten()
         .map(|pack| pack.id);
     // A deadline row names its assignment: the track, the holder, and the round.
     let assignment_subjects: std::collections::HashMap<String, String> =
-        AssignmentRepo::list_for_event(db.conn(), &event.id)
+        AssignmentRepo::list_for_event(db.conn(), event_id)
             .map_err(|error| error.to_string())?
             .into_iter()
             .map(|assignment| {
@@ -7790,6 +7860,289 @@ mod tests {
         assert_eq!(entries[0].action, "Event created");
         assert_eq!(entries[0].subject, "Live Mission");
 
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Build a 40-participant event with `rounds` exchange rounds. The host
+    /// commands create the state; the harness only measures the loads.
+    fn synthetic_event(db: &Db, rounds: u32) -> String {
+        let created = create_host_event(
+            db,
+            EventDraftDto {
+                name: "Measured Event".to_string(),
+                rounds: Some(rounds),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id;
+        for index in 0..40 {
+            let id = format!("u-{index:02}");
+            seed_person(db, &event_id, &id, &format!("Person {index:02}"));
+            seed_track(db, &event_id, &format!("T{index:02}"), &id);
+        }
+        let now = now_secs();
+        lock_roster(db, &event_id, now).unwrap();
+        generate_schedule(db, &event_id, now + 1).unwrap();
+        swap_engine::start_event(db, &event_id, now + 2).unwrap();
+        if rounds > 1 {
+            // Direct rows keep the measurement about reads, not about
+            // opening nine rounds through Discord delivery. Rounds 2..N-1 are
+            // submitted; the last round is live, so the queue and the round
+            // rows have work to do.
+            let plan = PlanRepo::latest(db.conn(), &event_id)
+                .unwrap()
+                .expect("the generated plan is current");
+            let planned = PlanRepo::list_assignments(db.conn(), &event_id, plan.version).unwrap();
+            let last = planned.iter().map(|row| row.round).max().unwrap_or(0);
+            for row in &planned {
+                let live = row.round == last;
+                AssignmentRepo::insert(
+                    db.conn(),
+                    &swap_db::AssignmentRecord {
+                        id: format!("assign-{}-{}", row.round, row.track_code),
+                        event_id: event_id.clone(),
+                        track_code: row.track_code.clone(),
+                        participant_id: row.participant_id.clone(),
+                        round: row.round,
+                        status: if live {
+                            AssignmentStatus::Offered
+                        } else {
+                            AssignmentStatus::Submitted
+                        },
+                        offered_at: now + 3,
+                        claimed_at: None,
+                        due_at: Some(now + 3 + 86_400),
+                        submitted_at: if live { None } else { Some(now + 4) },
+                        created_at: now + 3,
+                        updated_at: now + 3,
+                        extension_secs: 0,
+                        claim_deadline_at: Some(now + 3 + 3_600),
+                        late_by_host: false,
+                    },
+                )
+                .unwrap();
+            }
+        }
+        event_id
+    }
+
+    /// Add 500 host actions so the audit page has older pages.
+    fn measured_event(db: &Db, rounds: u32) -> String {
+        let event_id = synthetic_event(db, rounds);
+        let now = now_secs();
+        for index in 0..500 {
+            AuditRepo::insert(
+                db.conn(),
+                &event_id,
+                now + 10 + index,
+                "Host",
+                "Deadline kept",
+                None,
+                &serde_json::json!({ "note": format!("entry {index}") }).to_string(),
+            )
+            .unwrap();
+        }
+        event_id
+    }
+
+    fn measured_load<T>(
+        db: &mut Db,
+        counter: &std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        load: impl FnOnce(&Db) -> T,
+    ) -> (T, std::time::Duration, usize) {
+        counter.store(0, std::sync::atomic::Ordering::Relaxed);
+        let started = std::time::Instant::now();
+        let value = load(db);
+        let elapsed = started.elapsed();
+        (
+            value,
+            elapsed,
+            counter.load(std::sync::atomic::Ordering::Relaxed),
+        )
+    }
+
+    /// MSW-261: measure the mission and audit loads on a synthetic
+    /// 40-participant, 10-round event. Read the numbers with
+    /// `cargo test -p monsquaz-swap msw261 -- --nocapture`.
+    #[test]
+    fn msw261_measure_the_mission_and_audit_loads() {
+        let (mut db, directory) = test_db("msw261-measure");
+        let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        db.trace_queries(counter.clone()).unwrap();
+        let event_id = measured_event(&db, 10);
+        let settings = SettingsDto::default();
+
+        let (mission, mission_time, mission_queries) = measured_load(&mut db, &counter, |db| {
+            mission_control(db, &settings).unwrap()
+        });
+        let (audit, audit_time, audit_queries) = measured_load(&mut db, &counter, |db| {
+            audit_page(db, &settings, AUDIT_PAGE_SIZE, None).unwrap()
+        });
+        let before = audit.next_before_id;
+        let (older, older_time, older_queries) = measured_load(&mut db, &counter, |db| {
+            audit_page(db, &settings, AUDIT_PAGE_SIZE, before).unwrap()
+        });
+        let (last, _, _) = measured_load(&mut db, &counter, |db| {
+            audit_page(db, &settings, AUDIT_PAGE_SIZE, older.next_before_id).unwrap()
+        });
+        eprintln!(
+            "MSW-261 mission load: {mission_time:?}, {mission_queries} queries, {} rounds, {} activity rows",
+            mission.rounds.len(),
+            mission.activity.len()
+        );
+        eprintln!(
+            "MSW-261 audit load: {audit_time:?}, {audit_queries} queries, {} of {} entries",
+            audit.entries.len(),
+            audit.total
+        );
+        eprintln!(
+            "MSW-261 audit older page: {older_time:?}, {older_queries} queries, {} entries",
+            older.entries.len()
+        );
+        assert_eq!(
+            mission.rounds.len() as u32,
+            mission.event.as_ref().unwrap().exchange_rounds + 1
+        );
+        assert_eq!(mission.activity.len(), 6);
+        assert_eq!(audit.entries.len(), AUDIT_PAGE_SIZE);
+        assert!(audit.has_more);
+        assert_eq!(audit.total, 505);
+        assert_eq!(older.entries.len(), AUDIT_PAGE_SIZE);
+        assert!(older.has_more);
+        assert_eq!(last.entries.len(), 105);
+        assert!(!last.has_more);
+        // The round loop must not reload the plan and the assignments for
+        // every round: the query count stays below the 10-round baseline.
+        assert!(
+            mission_queries < 145,
+            "the mission load ran {mission_queries} queries"
+        );
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+        let _ = event_id;
+    }
+
+    /// MSW-261: the batched load returns exactly what one call per round
+    /// returned. This is the equivalence guard for the round rows rewrite.
+    #[test]
+    fn unresolved_turns_for_rounds_matches_one_call_per_round() {
+        let (db, directory) = test_db("msw261-turns");
+        let event_id = synthetic_event(&db, 10);
+        let indexes: Vec<u32> = (0..10).collect();
+        let batched = swap_engine::unresolved_turns_for_rounds(&db, &event_id, &indexes).unwrap();
+        for index in &indexes {
+            assert_eq!(
+                batched.get(index).cloned().unwrap_or_default(),
+                swap_engine::unresolved_turns(&db, &event_id, *index).unwrap(),
+                "round index {index}"
+            );
+        }
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// MSW-261: the round rows read the plan, the assignments, and the passed
+    /// slots once, not once per round. The round states still follow the
+    /// per-round definition.
+    #[test]
+    fn the_round_rows_load_scans_the_plan_once() {
+        let (mut db, directory) = test_db("msw261-round-rows");
+        let counter = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        db.trace_queries(counter.clone()).unwrap();
+        let event_id = synthetic_event(&db, 10);
+        let event = EventRepo::get(db.conn(), &event_id).unwrap().unwrap();
+        let event_summary = summary(&db, &event).unwrap();
+        counter.store(0, std::sync::atomic::Ordering::Relaxed);
+        let rows = round_rows(&db, &event, &event_summary).unwrap();
+        let queries = counter.load(std::sync::atomic::Ordering::Relaxed);
+        eprintln!(
+            "MSW-261 round_rows: {queries} queries for {} rounds",
+            rows.len()
+        );
+        assert_eq!(rows.len() as u32, event_summary.exchange_rounds + 1);
+        // Eleven per-round reloads cost about 55 queries; one pass costs 16.
+        assert!(queries < 30, "round_rows ran {queries} queries");
+        for (index, row) in rows.iter().skip(1).enumerate() {
+            let turns = swap_engine::unresolved_turns(&db, &event_id, index as u32).unwrap();
+            let opened = row.cells.iter().any(|cell| cell != "planned");
+            let submitted = row
+                .cells
+                .iter()
+                .all(|cell| cell == "submitted" || cell == "gap");
+            let expected = if !opened {
+                "planned"
+            } else if turns.is_empty()
+                && submitted
+                && (row.round < event_summary.round
+                    || matches!(event.state, EventState::Reveal | EventState::Archived))
+            {
+                "done"
+            } else {
+                "current"
+            };
+            assert_eq!(row.state, expected, "round {}", row.round);
+        }
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// MSW-261: the audit log loads a page, and older pages continue where
+    /// the last one stopped. The mission activity never loads the whole log.
+    #[test]
+    fn the_audit_log_loads_a_page_and_older_pages_continue() {
+        let (db, directory) = test_db("msw261-audit-page");
+        let event_id = synthetic_event(&db, 2);
+        let now = now_secs();
+        for index in 0..250 {
+            AuditRepo::insert(
+                db.conn(),
+                &event_id,
+                now + 100 + index,
+                "Host",
+                "Deadline kept",
+                None,
+                &serde_json::json!({ "note": format!("entry {index}") }).to_string(),
+            )
+            .unwrap();
+        }
+        let settings = SettingsDto::default();
+        let total = AuditRepo::count(db.conn(), &event_id).unwrap();
+        assert!(total > AUDIT_PAGE_SIZE && total <= 2 * AUDIT_PAGE_SIZE);
+        let first = audit_page(&db, &settings, AUDIT_PAGE_SIZE, None).unwrap();
+        assert_eq!(first.entries.len(), AUDIT_PAGE_SIZE);
+        assert!(first.has_more);
+        assert_eq!(first.total, total);
+        let older = audit_page(&db, &settings, AUDIT_PAGE_SIZE, first.next_before_id).unwrap();
+        assert_eq!(older.entries.len(), total - AUDIT_PAGE_SIZE);
+        assert!(!older.has_more);
+
+        // The pages are the newest rows, in the same order and content as the
+        // full log, with no row repeated or lost.
+        let all = audit_log(&db, &settings).unwrap();
+        assert_eq!(all.len(), total);
+        let mut pages: Vec<String> = first
+            .entries
+            .iter()
+            .chain(older.entries.iter())
+            .map(|entry| entry.id.clone())
+            .collect();
+        let all_ids: Vec<String> = all.iter().map(|entry| entry.id.clone()).collect();
+        assert_eq!(pages, all_ids);
+        pages.sort();
+        pages.dedup();
+        assert_eq!(pages.len(), total);
+
+        let mission = mission_control(&db, &settings).unwrap();
+        assert_eq!(mission.activity.len(), 6);
+        assert_eq!(
+            mission.activity[0].action,
+            all.first()
+                .map(|entry| entry.action.clone())
+                .unwrap_or_default()
+        );
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

@@ -62,7 +62,7 @@ pub use engine::{
     set_track_title, set_track_title_for_user, set_track_title_for_user_on_track, signup, skip,
     start_async_event, start_event, start_event_accepting_gaps, start_event_with_channel, submit,
     submit_attachment, submit_for_participant, tick_deadlines, titles_waiting, unresolved_turns,
-    upload_pack, verify_commitment,
+    unresolved_turns_for_rounds, upload_pack, verify_commitment,
 };
 pub use exports::{
     ExportError, KeepsakeBatch, KeepsakeFolder, Runbook, RunbookDeadline, RunbookRecovery,

@@ -9,6 +9,7 @@
 import type {
   AddPersonCheck,
   AuditEntry,
+  AuditPage,
   BackupStatus,
   EventDraft,
   BotPreview,
@@ -39,7 +40,7 @@ export type Fixture = {
     people: PeopleData;
     plan: PlanData;
     reveal: RevealPackage | null;
-    audit: AuditEntry[];
+    audit: AuditPage;
     settings: Omit<HostSettings, "gateway" | "keychainError">;
   };
   fillInCandidates: Record<string, FillInCandidate[]>;
@@ -607,7 +608,7 @@ export async function demoPlan(scenario: Scenario): Promise<PlanData> {
 }
 
 export async function demoAuditLog(scenario: Scenario): Promise<AuditEntry[]> {
-  return (await loadFixture(scenario)).views.audit;
+  return (await loadFixture(scenario)).views.audit.entries;
 }
 
 export async function demoRevealPackage(

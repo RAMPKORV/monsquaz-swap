@@ -7800,17 +7800,59 @@ pub fn unresolved_turns(
     unresolved_turns_conn(db.conn(), event_id, round_index)
 }
 
+/// The unresolved turns of many exchange rounds, in one pass. `round_rows`
+/// needs every round and must not reload the plan, the assignments, and the
+/// passed slots for each round (MSW-261). The result is the same as one
+/// `unresolved_turns` call per round index.
+pub fn unresolved_turns_for_rounds(
+    db: &Db,
+    event_id: &str,
+    round_indexes: &[u32],
+) -> Result<std::collections::HashMap<u32, Vec<UnresolvedTurn>>, EngineError> {
+    Ok(unresolved_turns_for_rounds_conn(db.conn(), event_id, round_indexes)?.unwrap_or_default())
+}
+
 pub(crate) fn unresolved_turns_conn(
     conn: &Connection,
     event_id: &str,
     round_index: u32,
 ) -> Result<Vec<UnresolvedTurn>, EngineError> {
+    Ok(
+        unresolved_turns_for_rounds_conn(conn, event_id, &[round_index])?
+            .unwrap_or_default()
+            .remove(&round_index)
+            .unwrap_or_default(),
+    )
+}
+
+/// `None` when the event has no plan: every round is then resolved.
+fn unresolved_turns_for_rounds_conn(
+    conn: &Connection,
+    event_id: &str,
+    round_indexes: &[u32],
+) -> Result<Option<std::collections::HashMap<u32, Vec<UnresolvedTurn>>>, EngineError> {
     let Some(plan) = PlanRepo::latest(conn, event_id)? else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let planned = PlanRepo::list_assignments(conn, event_id, plan.version)?;
     let assignments = AssignmentRepo::list_for_event(conn, event_id)?;
     let passed = host_passed_slots(conn, event_id)?;
+    let mut by_round = std::collections::HashMap::new();
+    for &round_index in round_indexes {
+        by_round.insert(
+            round_index,
+            unresolved_in_round(&planned, &assignments, &passed, round_index),
+        );
+    }
+    Ok(Some(by_round))
+}
+
+fn unresolved_in_round(
+    planned: &[PlanAssignmentRecord],
+    assignments: &[AssignmentRecord],
+    passed: &std::collections::HashSet<(u32, String)>,
+    round_index: u32,
+) -> Vec<UnresolvedTurn> {
     let mut unresolved = Vec::new();
     for row in planned.iter().filter(|row| row.round == round_index) {
         let rows: Vec<&AssignmentRecord> = assignments
@@ -7857,7 +7899,7 @@ pub(crate) fn unresolved_turns_conn(
             }),
         }
     }
-    Ok(unresolved)
+    unresolved
 }
 
 /// Pass each unresolved turn in one round that no person can take, and refuse

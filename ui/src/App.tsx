@@ -76,6 +76,7 @@ import {
   repairGroups,
   startAsyncEvent,
   startEvent,
+  loadAllAuditLog,
   loadAuditLog,
   loadFillInReview,
   loadBackupStatus,
@@ -120,6 +121,16 @@ import { PlannerSkeleton, PlannerView } from "./views/Planner";
 import { RevealSkeleton, RevealView } from "./views/Reveal";
 
 type LoadStatus = "loading" | "ready" | "error";
+
+/** The region a background refresh updates. Only it shows as busy (MSW-261). */
+type RefreshKind =
+  | "mission"
+  | "plan"
+  | "people"
+  | "setup"
+  | "settings"
+  | "audit"
+  | "reveal";
 
 /** Waits between start-up load attempts: about 7.5 seconds in total. */
 const START_RETRY_MS = [250, 500, 1000, 2000, 4000];
@@ -220,6 +231,12 @@ export default function App() {
   );
   const [saving, setSaving] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  // A refresh keeps the last data on screen and marks only its region busy.
+  // `status` stays "ready", so no action blanks the screen (MSW-261).
+  const [busyRegion, setBusyRegion] = useState<RefreshKind | null>(null);
+  const [auditHasMore, setAuditHasMore] = useState(false);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditBeforeId, setAuditBeforeId] = useState<number | null>(null);
   const [botLock, setBotLock] = useState<WriterStatus | "unknown" | null>(null);
   // A restore or a takeover stops the bot here until the host reconnects:
   // the pill and the Settings card say so, not only the restore dialog.
@@ -486,7 +503,10 @@ export default function App() {
         setMission(nextMission);
         setSettings(nextSettings);
         setOriginalSettings(nextSettings);
-        setAudit(nextAudit);
+        setAudit(nextAudit.entries);
+        setAuditHasMore(nextAudit.hasMore);
+        setAuditTotal(nextAudit.total);
+        setAuditBeforeId(nextAudit.nextBeforeId);
         setSetup(nextSetup);
         setPeople(nextPeople);
         setPlan(nextPlan);
@@ -572,15 +592,17 @@ export default function App() {
     return () => document.body.classList.remove("no-scroll");
   }, [botDialogOpen, paletteOpen]);
 
+  // The 30 s poll refreshes the mission snapshot only. A full reload blanked
+  // the screen and refetched every command (MSW-261).
   useEffect(() => {
     if (view !== "mission") {
       return;
     }
     const timer = window.setInterval(() => {
-      setReloadToken((value) => value + 1);
+      void refreshMission({ quiet: true });
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [view]);
+  }, [view, scenario]);
 
   useEffect(() => {
     if (view !== "reveal" || isDemoMode()) {
@@ -625,9 +647,73 @@ export default function App() {
   }, []);
 
 
+  /** Reload every command. Only a new event, a restore, or a retry needs it. */
   function reloadView() {
     reloadFocus.current = true;
     setReloadToken((value) => value + 1);
+  }
+
+  /**
+   * Update one region in place. The last data stays on screen and only the
+   * affected region reports busy, so an action never shows a skeleton.
+   */
+  async function refreshRegion(
+    region: RefreshKind,
+    load: () => Promise<void>,
+    quiet = false,
+  ): Promise<void> {
+    if (!quiet) {
+      setBusyRegion(region);
+    }
+    try {
+      await load();
+    } catch (error) {
+      // A failed refresh never replaces what is on screen.
+      if (!quiet) {
+        showError(`Could not refresh the page. ${errorDetail(error)}`);
+      }
+    } finally {
+      if (!quiet) {
+        setBusyRegion((current) => (current === region ? null : current));
+      }
+    }
+  }
+
+  function refreshMission(options?: { quiet?: boolean }) {
+    return refreshRegion(
+      "mission",
+      async () => setMission(await loadMissionControl(scenario)),
+      options?.quiet,
+    );
+  }
+
+  function refreshPlan() {
+    return refreshRegion("plan", async () => setPlan(await loadPlan(scenario)));
+  }
+
+  function refreshPeople() {
+    return refreshRegion(
+      "people",
+      async () => setPeople(await loadPeople(scenario)),
+    );
+  }
+
+  function refreshSettings() {
+    return refreshRegion("settings", async () => {
+      const next = await loadSettings(scenario);
+      setSettings(next);
+      setOriginalSettings(next);
+    });
+  }
+
+  async function loadOlderAudit() {
+    await refreshRegion("audit", async () => {
+      const page = await loadAuditLog(scenario, auditBeforeId);
+      setAudit((current) => [...(current ?? []), ...page.entries]);
+      setAuditHasMore(page.hasMore);
+      setAuditTotal(page.total);
+      setAuditBeforeId(page.nextBeforeId);
+    });
   }
 
   async function notify(label: string) {
@@ -706,7 +792,7 @@ export default function App() {
       try {
         await startAsyncEvent();
         setToast("The queue is open. Dispatch the first wave when ready.");
-        reloadView();
+        void refreshMission();
       } catch (error) {
         showError(`Could not start the queue. ${errorDetail(error)}`);
       }
@@ -716,7 +802,7 @@ export default function App() {
       try {
         const result = await dispatchAsyncWave();
         setToast(`Wave dispatched. ${result.offers} offers queued.`);
-        reloadView();
+        void refreshMission();
       } catch (error) {
         showError(`Could not dispatch the wave. ${errorDetail(error)}`);
       }
@@ -728,7 +814,7 @@ export default function App() {
         setToast(
           `Roster locked. ${result.active} active, ${result.fillIns} without a seed.`,
         );
-        reloadView();
+        void refreshMission();
       } catch (error) {
         showError(`Could not close joining. ${errorDetail(error)}`);
       }
@@ -745,7 +831,7 @@ export default function App() {
       try {
         const opened = await openRound(roundNo - 2);
         setToast(`Round ${roundNo} opened. ${opened.offers} offers queued.`);
-        reloadView();
+        void refreshMission();
       } catch (error) {
         showError(`Could not open the round. ${errorDetail(error)}`);
       }
@@ -798,9 +884,10 @@ export default function App() {
       return;
     }
     try {
-      await generatePlan();
+      // The plan command returns the new plan: no second load.
+      setPlan(await generatePlan());
       setToast("Schedule generated. Review the matrix before you lock it.");
-      reloadView();
+      void refreshMission();
     } catch (error) {
       const detail =
         typeof error === "string"
@@ -856,7 +943,7 @@ export default function App() {
           ? `File added for ${turn.displayName}. The turn was late.`
           : `File added for ${turn.displayName}.`,
       );
-      reloadView();
+      void refreshMission();
     } catch (error) {
       // The reason stays next to the control the host used.
       throw typeof error === "string"
@@ -908,9 +995,9 @@ export default function App() {
 
   async function handleAddPerson(userId: string, name: string) {
     try {
-      await addPerson(userId, name);
+      setPeople(await addPerson(userId, name));
       setToast(`${name} is in the roster for the rounds ahead.`);
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not add ${name}. ${errorDetail(error)}`);
       throw error;
@@ -927,9 +1014,9 @@ export default function App() {
       return;
     }
     try {
-      await setParticipantPaused(userId, paused);
+      setPeople(await setParticipantPaused(userId, paused));
       setToast(paused ? "Participant paused." : "Participant resumed.");
-      reloadView();
+      void refreshMission();
     } catch (error) {
       const detail =
         typeof error === "string"
@@ -938,7 +1025,7 @@ export default function App() {
             ? error.message
             : "The participant was not changed.";
       showError(`Could not update the participant. ${detail}`);
-      reloadView();
+      void refreshPeople();
     }
   }
 
@@ -948,9 +1035,8 @@ export default function App() {
       return;
     }
     try {
-      await setClaimCap(userId, claimCap);
+      setPeople(await setClaimCap(userId, claimCap));
       setToast(`Claim cap set to ${claimCap}. Generate the schedule again.`);
-      reloadView();
     } catch (error) {
       const detail =
         typeof error === "string"
@@ -974,16 +1060,16 @@ export default function App() {
     }
     try {
       if (leave) {
-        await markParticipantLeft(userId);
+        setPeople(await markParticipantLeft(userId));
         setToast("The participant left the event. Any held track returned unchanged.");
       } else {
-        await restoreParticipant(userId);
+        setPeople(await restoreParticipant(userId));
         setToast("The bot asks the participant to confirm the return.");
       }
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not update the participant. ${errorDetail(error)}`);
-      reloadView();
+      void refreshPeople();
     }
   }
 
@@ -994,11 +1080,10 @@ export default function App() {
     note: string,
   ) {
     try {
-      await addAvailability(participantId, startsAt, endsAt, note);
+      setPeople(await addAvailability(participantId, startsAt, endsAt, note));
       setToast(
         "Away range saved. Regenerate the draft schedule to apply it.",
       );
-      reloadView();
     } catch (error) {
       showError(`Could not save the away range. ${errorDetail(error)}`);
     }
@@ -1006,9 +1091,8 @@ export default function App() {
 
   async function handleRemoveAvailability(id: string) {
     try {
-      await removeAvailability(id);
+      setPeople(await removeAvailability(id));
       setToast("Away range removed.");
-      reloadView();
     } catch (error) {
       showError(`Could not remove the away range. ${errorDetail(error)}`);
     }
@@ -1027,7 +1111,7 @@ export default function App() {
     try {
       await assignFillIn(trackCode, roundNo, participantId, dueAt);
       setToast("Someone will take the empty track. The offer is queued.");
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not send the offer to take the track. ${errorDetail(error)}`);
       throw error;
@@ -1038,7 +1122,7 @@ export default function App() {
     try {
       await passFillIn(trackCode, roundNo);
       setToast("Track passed unchanged. The next round opens normally.");
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not pass the track. ${errorDetail(error)}`);
       throw error;
@@ -1061,7 +1145,7 @@ export default function App() {
               : "Nobody on the list can take it. The track passes unchanged."
             : "List saved. The bot waits for quiet hours to end, then offers the track.",
       );
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not save the list. ${errorDetail(error)}`);
       throw error;
@@ -1119,10 +1203,10 @@ export default function App() {
               : "Deadline kept open.",
         );
       }
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not apply the decision. ${errorDetail(error)}`);
-      reloadView();
+      void refreshMission();
     }
   }
 
@@ -1158,7 +1242,8 @@ export default function App() {
     try {
       await startEvent(acceptEmptyCells);
       setToast("Schedule locked. The event is live.");
-      reloadView();
+      void refreshPlan();
+      void refreshMission();
     } catch (error) {
       const detail =
         typeof error === "string"
@@ -1284,6 +1369,7 @@ export default function App() {
           : `${created.name} is ready.`,
       );
       setView("mission");
+      // A new event replaces every page: a full load is the right load.
       reloadView();
     } catch (error) {
       showError(`Could not create the event. ${errorDetail(error)}`);
@@ -1296,7 +1382,7 @@ export default function App() {
       setSetup(saved);
       setSetupProblem(null);
       setToast("Settings saved.");
-      reloadView();
+      void refreshMission();
     } catch (error) {
       const detail = errorDetail(error);
       setSetupProblem(detail);
@@ -1316,7 +1402,7 @@ export default function App() {
           ? "Round 1 is open."
           : "Round 1 is open. The starter pack is queued for delivery.",
       );
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not open Round 1. ${errorDetail(error)}`);
     }
@@ -1329,7 +1415,7 @@ export default function App() {
       setToast(
         `${intake} closed. ${result.active} active, ${result.fillIns} without a seed.`,
       );
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not close the ${intake.toLowerCase()}. ${errorDetail(error)}`);
     }
@@ -1339,7 +1425,7 @@ export default function App() {
     try {
       await extendSeedDeadline(deadlineAt);
       setToast("Seed deadline moved. The new time is in the audit log.");
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not move the seed deadline. ${errorDetail(error)}`);
     }
@@ -1349,7 +1435,7 @@ export default function App() {
     try {
       await decideLateSeed(id, accept, accept ? "host approved" : "host declined");
       setToast(accept ? "Late seed accepted." : "Late seed declined.");
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not decide the late seed. ${errorDetail(error)}`);
     }
@@ -1363,7 +1449,7 @@ export default function App() {
     try {
       await moveRoundDeadline(roundNo, deadlineAt, reason);
       setToast(`Round ${roundNo} deadline moved. Holders were notified.`);
-      reloadView();
+      void refreshMission();
     } catch (error) {
       showError(`Could not move the deadline. ${errorDetail(error)}`);
     }
@@ -1678,16 +1764,41 @@ export default function App() {
         mode={mission?.event?.mode}
       />
     ) : view === "audit" && audit ? (
-      <AuditLogView
-        entries={audit}
-        hasEvent={Boolean(mission?.event)}
-        timezone={settings?.timezone ?? localZone()}
-        onExport={() => {
-          exportAuditCsv(audit);
-          setToast("Audit log exported as CSV.");
-        }}
-        onNavigate={() => setView(mission?.event ? "mission" : "setup")}
-      />
+      <>
+        <AuditLogView
+          entries={audit}
+          hasEvent={Boolean(mission?.event)}
+          timezone={settings?.timezone ?? localZone()}
+          onExport={() => {
+            // The export is complete even when the view shows one page.
+            void (async () => {
+              try {
+                exportAuditCsv(await loadAllAuditLog(scenario));
+                setToast("Audit log exported as CSV.");
+              } catch (error) {
+                showError(`Could not export the audit log. ${errorDetail(error)}`);
+              }
+            })();
+          }}
+          onNavigate={() => setView(mission?.event ? "mission" : "setup")}
+        />
+        {auditHasMore ? (
+          <div className="view">
+            <p className="muted">
+              Showing {audit.length} of {auditTotal} entries, newest first.
+            </p>
+            <div>
+              <Button
+                variant="secondary"
+                disabled={busyRegion === "audit"}
+                onClick={() => void loadOlderAudit()}
+              >
+                {busyRegion === "audit" ? "Loading older entries…" : "Load older"}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </>
     ) : hasEvent ? (
       <div className="view">
         <PageHeader
@@ -1824,7 +1935,12 @@ export default function App() {
           mission={mission}
           botConfigured={settings ? settings.botConfigured : true}
         />
-        <main id="main" className="content" tabIndex={-1}>
+        <main
+          id="main"
+          className="content"
+          tabIndex={-1}
+          aria-busy={busyRegion === view ? true : undefined}
+        >
           {content}
         </main>
         {/* Both live regions stay in the grid, empty until a message comes, so
@@ -1879,7 +1995,10 @@ export default function App() {
             setBotDialogOpen(false);
             setBotDialogIntent(null);
             if (!demo) {
-              reloadView();
+              // The dialog changes the bot row and the channel map, not the
+              // roster or the schedule.
+              void refreshSettings();
+              void refreshMission();
             }
           }}
         />

@@ -113,7 +113,7 @@ export function peopleCsv(
     "Person",
     "Role",
     "Status",
-    "Tracks / claim cap",
+    "Claim cap",
     "Timezone",
     "Joined",
   ];
@@ -122,7 +122,7 @@ export function peopleCsv(
       row.displayName,
       row.role,
       shownStatus(row),
-      `${row.handoffsUsed} / ${Math.min(row.maxHandoffs, capLimit)}`,
+      `at most ${Math.min(row.maxHandoffs, capLimit)}`,
       row.timezone,
       formatDate(row.joinedAt, timezone),
     ]

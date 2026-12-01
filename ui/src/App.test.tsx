@@ -386,9 +386,9 @@ describe("App", () => {
     setUrl("?demo=1&view=people");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
-    expect(screen.getByRole("columnheader", { name: "Tracks / claim cap" })).toBeInTheDocument();
-    // The cell reads "2 of 20", not "2 / 20".
-    expect(screen.getAllByText(/^\d+ of \d+$/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("columnheader", { name: "Claim cap" })).toBeInTheDocument();
+    // The cap states the limit. A used count would contradict a fill-in turn.
+    expect(screen.getAllByText(/^at most \d+$/).length).toBeGreaterThan(0);
     // The menu says what each action does to offers.
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     expect(screen.getByRole("menuitem", { name: "Away dates (auto-resume)" })).toBeInTheDocument();
@@ -401,7 +401,7 @@ describe("App", () => {
     const priya = screen.getByRole("row", { name: /Priya/ });
     expect(within(priya).getByText("Editing")).toBeInTheDocument();
     // The claim cap is derived: 11 editing rounds, not the setup maximum 20.
-    expect(within(priya).getByText("2 of 11")).toBeInTheDocument();
+    expect(within(priya).getByText("at most 11")).toBeInTheDocument();
     // One legend explains the chips and the active total.
     const legend = screen.getByLabelText("Status legend");
     expect(legend).toHaveTextContent("Ready: no track held now.");
@@ -423,7 +423,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     // A queue event has no per-round limit, so the stored cap stays.
     const noor = screen.getByRole("row", { name: /Noor/ });
-    expect(within(noor).getByText("1 of 20")).toBeInTheDocument();
+    expect(within(noor).getByText("at most 20")).toBeInTheDocument();
   });
 
   // TODO(scenario): map "The people table names the track, the round, and the due time" after approval.
@@ -584,7 +584,7 @@ describe("App", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Claim cap for Priya",
     });
-    expect(dialog).toHaveTextContent("Priya currently edits 2 of 11 tracks.");
+    expect(dialog).toHaveTextContent("Each person edits at most 11 tracks.");
     expect(within(dialog).getByLabelText("Claim cap")).toHaveAttribute("max", "11");
     expect(dialog).toHaveTextContent("Enter 1 to 11.");
   });
@@ -650,7 +650,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     // The row and the dialog name the same number.
     expect(
-      screen.getByText("Tracks / claim cap: 2 / 11."),
+      screen.getByText(/^Claim cap: at most 11 planned turns\. A fill-in turn does not count\.$/),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
     expect(
@@ -681,7 +681,7 @@ describe("App", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Tracks / claim cap: 2 / 11."),
+      screen.getByText(/^Claim cap: at most 11 planned turns\. A fill-in turn does not count\.$/),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
     expect(
@@ -746,7 +746,7 @@ describe("App", () => {
     expect(
       screen.queryByRole("columnheader", { name: "Role" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Tracks / claim cap" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Claim cap" })).toBeInTheDocument();
     expect(screen.queryByText("All ready")).not.toBeInTheDocument();
     const totals = screen.getByLabelText("Participant totals");
     // Late and Editing are not Ready. The total never counts them as ready.

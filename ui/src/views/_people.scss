@@ -89,8 +89,12 @@
 }
 
 .people-table .col-tracks {
-  width: 88px;
+  width: 96px;
   text-align: right;
+}
+
+.people-table .handoff-count {
+  white-space: nowrap;
 }
 
 .people-table .col-action {

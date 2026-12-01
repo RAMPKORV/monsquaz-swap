@@ -10,6 +10,8 @@ import {
 } from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
+import { claimCapSentence } from "../components/claimCap";
+import { StatusPostToggle } from "../StatusPostToggle";
 
 /** A clock hour, always in the 24-hour form that host copy uses. */
 const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
@@ -530,6 +532,8 @@ export function SetupView({
                   minExchangeRounds={data.minExchangeRounds}
                   derivedRounds={derivedRounds}
                   roundsProblem={roundsProblem}
+                  people={data.event?.participants ?? null}
+                  tracks={data.event?.tracks ?? null}
                 />
               ) : (
                 <CreateReviewStep
@@ -538,6 +542,7 @@ export function SetupView({
                   timezone={timezone}
                   readiness={readiness}
                   onAction={onAction}
+                  onStatusPost={(statusPost) => update("statusPost", statusPost)}
                 />
               )
             ) : null}
@@ -549,6 +554,8 @@ export function SetupView({
                 minExchangeRounds={data.minExchangeRounds}
                 derivedRounds={derivedRounds}
                 roundsProblem={roundsProblem}
+                people={data.event?.participants ?? null}
+                tracks={data.event?.tracks ?? null}
               />
             ) : null}
             {editing && step === 1 ? (
@@ -589,6 +596,7 @@ export function SetupView({
                 readiness={readiness}
                 onEdit={setStep}
                 onAction={onAction}
+                onStatusPost={(statusPost) => update("statusPost", statusPost)}
               />
             ) : null}
 
@@ -843,6 +851,7 @@ function LockedSetup({
           onEdit={undefined}
           onAction={onAction}
           showReadiness={false}
+          onStatusPost={(statusPost) => update("statusPost", statusPost)}
         />
       </section>
     </>
@@ -884,6 +893,9 @@ function BasicsStep(props: {
   derivedRounds: number | null;
   /** The engine's refusal of a round length, at the field that causes it. */
   roundsProblem: string | null;
+  /** MSW-206: the roster facts that the claim cap sentence needs. */
+  people: number | null;
+  tracks: number | null;
 }) {
   return (
     <div className="wizard-grid">
@@ -901,6 +913,8 @@ function BasicsFields({
   minExchangeRounds,
   derivedRounds,
   roundsProblem,
+  people,
+  tracks,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
@@ -910,6 +924,8 @@ function BasicsFields({
   derivedRounds: number | null;
   /** The engine's refusal of a round length, at the field that causes it. */
   roundsProblem: string | null;
+  people: number | null;
+  tracks: number | null;
 }) {
   const zone = timezone || draft.hostTimezone || "UTC";
   const reminderFailure = claimReminderFailure(draft);
@@ -1260,7 +1276,11 @@ function BasicsFields({
             label="Claim cap"
             htmlFor="async-claims"
             helpId="async-claims-help"
-            help="The target number of tracks each person edits. The app computes editors per track. A fractional result is a warning. Enter 1 to 40."
+            help={`${claimCapSentence({
+              cap: draft.asyncClaimsPerParticipant,
+              people,
+              tracks: draft.asyncExpectedSongs ?? tracks,
+            })} Enter 1 to 40.`}
           >
             <input
               id="async-claims"
@@ -1453,6 +1473,8 @@ function CreateStartStep({
   minExchangeRounds,
   derivedRounds,
   roundsProblem,
+  people,
+  tracks,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
@@ -1460,6 +1482,8 @@ function CreateStartStep({
   minExchangeRounds: number;
   derivedRounds: number | null;
   roundsProblem: string | null;
+  people: number | null;
+  tracks: number | null;
 }) {
   const [applied, setApplied] = useState<EventDraft | null>(() =>
     matchingPreset(draft) ? { ...draft } : null,
@@ -1542,6 +1566,8 @@ function CreateStartStep({
           minExchangeRounds={minExchangeRounds}
           derivedRounds={derivedRounds}
           roundsProblem={roundsProblem}
+          people={people}
+          tracks={tracks}
         />
         <h3>Starter pack and files</h3>
         <FilesStep draft={draft} update={update} />
@@ -2008,12 +2034,14 @@ function CreateReviewStep({
   timezone,
   readiness,
   onAction,
+  onStatusPost,
 }: {
   data: SetupData;
   draft: EventDraft;
   timezone?: string;
   readiness: SetupReadiness | null;
   onAction: (label: string) => void;
+  onStatusPost: (statusPost: boolean) => void;
 }) {
   const editing = draft.rounds;
   const cap = draft.asyncClaimsPerParticipant ?? editing;
@@ -2047,7 +2075,11 @@ function CreateReviewStep({
           value={
             cap === null
               ? "Set from the seeded roster"
-              : `${cap} tracks per person`
+              : claimCapSentence({
+                  cap,
+                  people: data.event?.participants ?? null,
+                  tracks: draft.asyncExpectedSongs ?? data.event?.tracks ?? null,
+                })
           }
         />
         <ReviewRow label="Starter pack" value={packMessage[draft.packType]} />
@@ -2060,6 +2092,15 @@ function CreateReviewStep({
           value={`${draft.roundWindowHours} hours`}
         />
       </ReviewSection>
+      <section className="review-section" aria-label="Announcement">
+        <div className="review-section__head">
+          <h3>Announcement</h3>
+        </div>
+        <StatusPostToggle
+          checked={draft.statusPost}
+          onChange={onStatusPost}
+        />
+      </section>
       {roundsErrorMessage ? (
         <div className="field-error" role="alert">
           {roundsErrorMessage}
@@ -2141,6 +2182,7 @@ function ReviewStep({
   readiness,
   onEdit,
   onAction,
+  onStatusPost,
   showReadiness = true,
 }: {
   data: SetupData;
@@ -2149,6 +2191,7 @@ function ReviewStep({
   readiness: SetupReadiness | null;
   onEdit?: (step: number) => void;
   onAction: (label: string) => void;
+  onStatusPost: (statusPost: boolean) => void;
   /** The locked page already knows the bot and channels; keep the rows out. */
   showReadiness?: boolean;
 }) {
@@ -2238,7 +2281,12 @@ function ReviewStep({
               label="Claim cap"
               value={
                 draft.asyncClaimsPerParticipant
-                  ? `${draft.asyncClaimsPerParticipant} per person · ${draft.asyncClaimsPerParticipant} editors per track`
+                  ? claimCapSentence({
+                      cap: draft.asyncClaimsPerParticipant,
+                      people: data.event?.participants ?? null,
+                      tracks:
+                        draft.asyncExpectedSongs ?? data.event?.tracks ?? null,
+                    })
                   : "From the seeded roster"
               }
             />
@@ -2303,6 +2351,15 @@ function ReviewStep({
           }
         />
       </ReviewSection>
+      <section className="review-section" aria-label="Announcement">
+        <div className="review-section__head">
+          <h3>Announcement</h3>
+        </div>
+        <StatusPostToggle
+          checked={draft.statusPost}
+          onChange={onStatusPost}
+        />
+      </section>
       <ReviewSection title="Starter pack" step={1} onEdit={onEdit}>
         <ReviewRow label="Starter pack type" value={draft.packType} />
         <ReviewRow

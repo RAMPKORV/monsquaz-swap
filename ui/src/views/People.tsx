@@ -34,9 +34,19 @@ import {
   statusCounts,
 } from "../peopleStatus";
 import { exportPeopleCsv, loadBotMembers } from "../data/client";
+import {
+  linkAccounts,
+  removeParticipant,
+  unlinkAccounts,
+} from "../data/client";
 import { pickFile } from "../pick";
 import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
+import {
+  CLAIM_CAP_COLUMN,
+  claimCapColumnValue,
+  claimCapSentence,
+} from "../components/claimCap";
 
 /**
  * The most tracks one person can edit. A rounds event gives one track per
@@ -165,6 +175,30 @@ export function PeopleView({
   const [claimError, setClaimError] = useState<string | null>(null);
   const capLimit = claimCapLimit(data.event);
 
+  // MSW-116: the two host actions that act on a person, not on a turn.
+  const [personDialog, setPersonDialog] = useState<{
+    kind: "remove" | "link";
+    row: PersonRow;
+  } | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const kind = params.get("dialog");
+    if (kind !== "remove" && kind !== "link") {
+      return null;
+    }
+    const id = params.get("person");
+    const row = id
+      ? data.rows.find((entry) => entry.id === id)
+      : data.rows[0];
+    if (!row || row.status === "Left" || row.status === "Removed") {
+      return null;
+    }
+    return { kind, row };
+  });
+  const [removeReason, setRemoveReason] = useState("");
+  const [linkTarget, setLinkTarget] = useState("");
+  const [personBusy, setPersonBusy] = useState(false);
+  const [personError, setPersonError] = useState<string | null>(null);
+
   // MSW-246: a shared screen shows "a track", never the code.
   const [hideCodes, setHideCodes] = useState(
     () => new URLSearchParams(window.location.search).get("hideCodes") === "1",
@@ -190,6 +224,17 @@ export function PeopleView({
     [members, roster],
   );
   const picked = members?.find((member) => member.id === memberId) ?? null;
+  // MSW-116: the second account is a roster account. The engine links two
+  // members of the event, so the picker lists those and the host types no id.
+  const linkCandidates = personDialog
+    ? rows.filter(
+        (entry) =>
+          entry.id !== personDialog.row.id &&
+          entry.status !== "Left" &&
+          entry.status !== "Removed" &&
+          !entry.linkedName,
+      )
+    : [];
   const confirmRefusal = adding
     ? "The person is being added."
     : checking
@@ -404,6 +449,61 @@ export function PeopleView({
     setClaimFor(row);
     setClaimValue(String(shownClaimCap(row, data.event)));
     setClaimError(null);
+  }
+
+  function openPersonAction(kind: "remove" | "link", row: PersonRow) {
+    setMenuFor(null);
+    setPersonError(null);
+    setRemoveReason("");
+    setLinkTarget("");
+    setPersonDialog({ kind, row });
+  }
+
+  async function runPersonAction() {
+    if (!personDialog || personBusy) {
+      return;
+    }
+    setPersonBusy(true);
+    setPersonError(null);
+    try {
+      const next =
+        personDialog.kind === "remove"
+          ? await removeParticipant(personDialog.row.id, removeReason)
+          : await linkAccounts(personDialog.row.id, linkTarget);
+      setRows(next.rows);
+      setPersonDialog(null);
+    } catch (error) {
+      setPersonError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : personDialog.kind === "remove"
+              ? "The person was not removed. Try again."
+              : "The accounts were not linked. Try again.",
+      );
+    } finally {
+      setPersonBusy(false);
+    }
+  }
+
+  async function runUnlink(row: PersonRow) {
+    setMenuFor(null);
+    setPersonError(null);
+    try {
+      const next = await unlinkAccounts(row.id);
+      setRows(next.rows);
+    } catch (error) {
+      setFileError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The accounts were not unlinked. Try again.",
+      });
+    }
   }
 
   function togglePause(row: PersonRow) {
@@ -731,7 +831,7 @@ export function PeopleView({
                   Timezone
                 </th>
                 <th scope="col" className="col-tracks">
-                  Tracks / claim cap
+                  {CLAIM_CAP_COLUMN}
                 </th>
                 <th scope="col" className="col-joined">
                   Joined
@@ -776,6 +876,12 @@ export function PeopleView({
                             {row.away.length > 1
                               ? ` +${row.away.length - 1}`
                               : ""}
+                          </small>
+                        ) : null}
+                        {row.linkedName ? (
+                          <small className="person-meta">
+                            <Icon name="users" size={13} /> Linked to{" "}
+                            {row.linkedName} (same person)
                           </small>
                         ) : null}
                       </span>
@@ -873,9 +979,9 @@ export function PeopleView({
                     {row.timezone}
                   </td>
                   <td className="col-tracks">
-                    <span className="cell-label">Tracks / claim cap</span>
+                    <span className="cell-label">{CLAIM_CAP_COLUMN}</span>
                     <span className="handoff-count">
-                      {row.handoffsUsed} of {shownClaimCap(row, data.event)}
+                      {claimCapColumnValue(shownClaimCap(row, data.event))}
                     </span>
                   </td>
                   <td className="col-joined">
@@ -895,6 +1001,9 @@ export function PeopleView({
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
+                      onRemove={() => openPersonAction("remove", row)}
+                      onLink={() => openPersonAction("link", row)}
+                      onUnlink={() => void runUnlink(row)}
                       onCopied={setCopyNote}
                       onAddFile={() => void addFile(row)}
                     />
@@ -995,8 +1104,8 @@ export function PeopleView({
                   </li>
                 )}
                 <li>
-                  Tracks / claim cap: {leaveFor.row.handoffsUsed} /{" "}
-                  {shownClaimCap(leaveFor.row, data.event)}.
+                  Claim cap: {claimCapColumnValue(shownClaimCap(leaveFor.row, data.event))}{" "}
+                  planned turns. A fill-in turn does not count.
                 </li>
                 {leaveFor.row.role === "Participant" ? (
                   <li>
@@ -1194,9 +1303,13 @@ export function PeopleView({
           }
         >
           <p>
-            {claimFor.displayName} currently edits {claimFor.handoffsUsed} of{" "}
-            {shownClaimCap(claimFor, data.event)} tracks. Full coverage needs
-            every editing round. A raise can make a strict plan possible.
+            {claimCapSentence({
+              cap: shownClaimCap(claimFor, data.event),
+              people: data.event?.participants ?? null,
+              tracks: data.event?.tracks ?? null,
+            })}{" "}
+            A fill-in turn does not count toward this cap. Full coverage needs
+            every editing round, and a raise can make a strict plan possible.
           </p>
           <Field
             label="Claim cap"
@@ -1217,6 +1330,163 @@ export function PeopleView({
           {claimError ? (
             <p className="field-help field-help--danger" role="alert">
               {claimError}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
+
+      {personDialog ? (
+        <Dialog
+          title={
+            personDialog.kind === "remove"
+              ? `Remove ${personDialog.row.displayName} from the event`
+              : `Link another account to ${personDialog.row.displayName}`
+          }
+          onClose={() => {
+            if (!personBusy) {
+              setPersonDialog(null);
+              setPersonError(null);
+            }
+          }}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setPersonDialog(null);
+                  setPersonError(null);
+                }}
+                disabled={personBusy}
+              >
+                Cancel
+              </Button>
+              {personDialog.kind === "remove" ? (
+                <Button
+                  variant="danger"
+                  className="dialog__danger-action"
+                  onClick={() => void runPersonAction()}
+                  disabled={personBusy || removeReason === ""}
+                  describedBy={
+                    removeReason === "" ? "remove-reason-refusal" : undefined
+                  }
+                >
+                  {personBusy
+                    ? "Removing…"
+                    : `Remove ${personDialog.row.displayName}`}
+                </Button>
+              ) : (
+                <Button
+                  variant="danger"
+                  className="dialog__danger-action"
+                  onClick={() => void runPersonAction()}
+                  disabled={personBusy || linkTarget === ""}
+                  describedBy={
+                    linkTarget === "" ? "link-account-refusal" : undefined
+                  }
+                >
+                  {personBusy
+                    ? "Linking…"
+                    : linkTarget
+                      ? `Link ${
+                          linkCandidates.find((entry) => entry.id === linkTarget)
+                            ?.displayName ?? "accounts"
+                        }`
+                      : "Link accounts"}
+                </Button>
+              )}
+            </>
+          }
+        >
+          {personDialog.kind === "remove" ? (
+            <>
+              <ul className="dialog-list">
+                <li>
+                  Their open turn is revoked. The track waits for its next holder
+                  unchanged.
+                </li>
+                <li>Their seed and their past credits stay in the album.</li>
+                <li>
+                  The bot sends one message. They get no more messages about this
+                  event.
+                </li>
+                <li>
+                  The audit log records the reason. The person does not read it.
+                </li>
+                <li>They can join again only as a new person.</li>
+              </ul>
+              <Field
+                label="Reason"
+                htmlFor="remove-reason"
+                helpId="remove-reason-help"
+                help="Host-only. The person reads a plain message without a reason."
+              >
+                <select
+                  id="remove-reason"
+                  className="input"
+                  value={removeReason}
+                  onChange={(event) => setRemoveReason(event.target.value)}
+                >
+                  <option value="">Choose a reason</option>
+                  <option value="inactive">They did not take part</option>
+                  <option value="asked_to_stop">They asked to stop</option>
+                  <option value="conduct">Their conduct broke the event rules</option>
+                  <option value="other">Another reason</option>
+                </select>
+              </Field>
+              {removeReason === "" ? (
+                <p className="field-help" id="remove-reason-refusal">
+                  Choose a reason first.
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p>
+                The two accounts share seen tracks and own-track exclusions. A
+                track that either account has seen, or seeded, is never offered
+                to either one. You can unlink them at any time.
+              </p>
+              <p className="field-help">
+                The link never moves a turn, a seed, or a credit. Participants
+                never see it.
+              </p>
+              <Field
+                label="Other account"
+                htmlFor="link-account"
+                helpId="link-account-help"
+                help={
+                  linkCandidates.length === 0
+                    ? "No other account in this event can be linked."
+                    : "Choose the other account of this person. You never type an ID."
+                }
+              >
+                <select
+                  id="link-account"
+                  className="input"
+                  value={linkTarget}
+                  disabled={linkCandidates.length === 0}
+                  onChange={(event) => setLinkTarget(event.target.value)}
+                >
+                  <option value="">Choose the other account</option>
+                  {linkCandidates.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.displayName}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {linkTarget === "" ? (
+                <p className="field-help" id="link-account-refusal">
+                  {linkCandidates.length === 0
+                    ? "No other account in this event can be linked."
+                    : "Choose the other account first."}
+                </p>
+              ) : null}
+            </>
+          )}
+          {personError ? (
+            <p className="field-help field-help--danger" role="alert">
+              {personError}
             </p>
           ) : null}
         </Dialog>
@@ -1403,6 +1673,9 @@ function RowActions({
   onPause,
   onLeave,
   onRestore,
+  onRemove,
+  onLink,
+  onUnlink,
   onCopied,
   onAddFile,
 }: {
@@ -1415,6 +1688,9 @@ function RowActions({
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
+  onRemove: () => void;
+  onLink: () => void;
+  onUnlink: () => void;
   onCopied: (note: { ok: boolean; text: string }) => void;
   onAddFile: () => void;
 }) {
@@ -1544,6 +1820,18 @@ function RowActions({
             run: onPause,
           },
           { label: "Mark as left…", icon: "minus" as const, run: onLeave },
+          row.linkedName
+            ? {
+                label: `Unlink ${row.linkedName}`,
+                icon: "minus" as const,
+                run: onUnlink,
+              }
+            : {
+                label: "Link another account…",
+                icon: "users" as const,
+                run: onLink,
+              },
+          { label: "Remove from the event…", icon: "trash" as const, run: onRemove },
           addFileItem,
           {
             label: "Copy Discord ID (for support)",

@@ -110,16 +110,16 @@ describe("people status", () => {
     const csv = peopleCsv(roster, "Europe/Stockholm");
     const lines = csv.split("\n");
     expect(lines[0]).toBe(
-      '"Person","Role","Status","Tracks / claim cap","Timezone","Joined"',
+      '"Person","Role","Status","Claim cap","Timezone","Joined"',
     );
     expect(lines).toContain(
-      '"Fill","Fill-in","Editing","2 / 20","Europe/Stockholm","16 Nov 2026"',
+      '"Fill","Fill-in","Editing","at most 20","Europe/Stockholm","16 Nov 2026"',
     );
     expect(lines).toContain(
-      '"Expired","Participant","Offer expired","2 / 20","Europe/Stockholm","16 Nov 2026"',
+      '"Expired","Participant","Offer expired","at most 20","Europe/Stockholm","16 Nov 2026"',
     );
     expect(lines).toContain(
-      '"Late","Participant","Late","2 / 20","Europe/Stockholm","16 Nov 2026"',
+      '"Late","Participant","Late","at most 20","Europe/Stockholm","16 Nov 2026"',
     );
   });
 });

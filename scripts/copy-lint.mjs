@@ -62,6 +62,99 @@ const patterns = [
   },
 ];
 
+// Copy that MSW-273 replaced. A retired sentence cannot come back, also in the
+// participant DMs and the host backup errors that live in Rust.
+const retired = [
+  {
+    id: "paused-deadline",
+    pattern: /on hold and moves by the pause/i,
+    use: '"Each deadline moves later by the length of the pause."',
+  },
+  {
+    id: "outbox-wait",
+    pattern: /wait in the outbox/i,
+    use: '"The bot cannot send now. Its messages stay queued."',
+  },
+  {
+    id: "needs-a-call",
+    pattern: /Needs a call/i,
+    use: '"Needs your decision"',
+  },
+  {
+    id: "waiting-for-a-call",
+    pattern: /Waiting for a call/i,
+    use: '"Other decisions waiting for you"',
+  },
+  {
+    id: "card-close",
+    pattern: /Close this card|Close this alert|Close these alerts/,
+    use: '"Dismiss this card."',
+  },
+  {
+    id: "extension-limit",
+    pattern: /Extension limit reached/,
+    use: '"Extend 6 hours", disabled, with a helper line',
+  },
+  {
+    id: "hole-holder",
+    pattern: /has no holder for this track/,
+    use: "the three short sentences of MSW-273",
+  },
+  {
+    id: "join-number",
+    pattern: /The join asks you for no number/,
+    use: '"The /swap join command needs no numbers."',
+  },
+  {
+    id: "reoffer-help",
+    pattern: /After cooldown waits for the expiry cooldown/,
+    use: "one line per option, option name first",
+  },
+  {
+    id: "away-dates",
+    pattern: /must be after Away from/,
+    use: '"later than the start date"',
+  },
+  {
+    id: "disk-space",
+    pattern: /full\. Free space, then/,
+    use: '"Free disk space"',
+  },
+  {
+    id: "seed-ask",
+    pattern: /Send your seed here/,
+    use: '"Send one track file in this DM"',
+  },
+  {
+    id: "hours-unit",
+    pattern: /\b\d+ h\b/,
+    use: '"N hours"',
+  },
+  {
+    id: "days-unit",
+    pattern: /\bseven days\b/i,
+    use: '"7 days"',
+  },
+  {
+    id: "week-unit",
+    pattern: /one week ahead|one year ahead/i,
+    use: '"1 week ahead"',
+  },
+  {
+    id: "size-decimals",
+    pattern: /\b\d+\.0 MB\b/,
+    use: '"N MB"',
+  },
+];
+
+// Participant copy and the host error text live in Rust.
+const retiredFiles = [
+  "src-tauri/src/host.rs",
+  "src-tauri/src/backup_host.rs",
+  "crates/swap-engine/src/inbound.rs",
+  "crates/swap-engine/src/delivery.rs",
+].filter((file) => fs.existsSync(file));
+
 // The interface says "bot key". Discord calls the value a token, and Discord's
 // own button is "Reset Token", so those two phrases may appear as written.
 // Everything else is host copy: a quoted string or a run of JSX text that
@@ -123,8 +216,24 @@ for (const file of files) {
   });
 }
 
+// Retired copy: the interface and the Rust participant copy.
+const retiredScan = [...files, ...retiredFiles.filter((file) => !files.includes(file))];
+for (const file of retiredScan) {
+  const relative = path.relative(root, file);
+  const text = fs.readFileSync(file, "utf8");
+  text.split("\n").forEach((line, index) => {
+    for (const { id, pattern, use } of retired) {
+      if (pattern.test(line)) {
+        hits.push(`${relative}:${index + 1} retired ${id} — use ${use}`);
+      }
+    }
+  });
+}
+
 if (hits.length === 0) {
-  console.log(`copy: pass. ${bans.length} banned terms, ${files.length} files.`);
+  console.log(
+    `copy: pass. ${bans.length} banned terms, ${retired.length} retired strings, ${files.length} files.`,
+  );
   process.exit(0);
 }
 console.error(`copy: fail. ${hits.length} banned terms.`);

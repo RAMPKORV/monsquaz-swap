@@ -57,7 +57,7 @@ Refusals == People
 \* direct send_dm without buttons). scripts/tests/guidance-catalog.test.mjs
 \* checks the text, the buttons, and the text actions against the code.
 Catalog ==
-    [ join       |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/inbound.rs", says |-> "Send your seed here"],
+    [ join       |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/inbound.rs", says |-> "Send one track file in this DM"],
       seed_ack   |-> [task |-> "none", actions |-> {}],
       seed_refused |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/copy.rs", says |-> "Send a smaller file."],
       fillin     |-> [task |-> "none", actions |-> {}],

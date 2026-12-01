@@ -3,7 +3,6 @@ Feature: Joining and seeding
   A participant joins by submitting a seed track.
   A signup without a seed does not make a participant.
 
-  @pending
   Scenario: A guild member joins by submitting a seed
     Given an open event in the join phase
     When a guild member submits an allowed seed file and accepts the rules
@@ -33,7 +32,6 @@ Feature: Joining and seeding
     And the host sees the member on the delivery-risk list
     And the member cannot join until the fallback is approved
 
-  @pending
   Scenario: Signup collects scheduling inputs
     Given a guild member who joins
     Then the app records the display name of the member
@@ -113,7 +111,6 @@ Feature: Joining and seeding
     And the bot posts the seed instructions in the channel
     And a seed sent before the deadline becomes one track for that participant
 
-  @pending
   Scenario: The host locks the roster
     Given an event with 8 seeded participants and 2 unseeded signups
     When the host closes Round 1 and locks the roster

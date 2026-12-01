@@ -3,7 +3,6 @@ Feature: Reveal and album
   The host triggers the reveal after the release stream.
   The whole server can see the reveal.
 
-  @pending
   Scenario: The host triggers the reveal
     Given an event whose assignments are all resolved
     When the host finishes the release stream
@@ -20,7 +19,6 @@ Feature: Reveal and album
     And the app offers "Fix this turn" for each blocking turn
     And the app offers "Review the turns"
 
-  @pending
   Scenario: A reveal without the host action is refused
     Given an event whose assignments are all resolved
     And the host does not press Reveal
@@ -28,7 +26,6 @@ Feature: Reveal and album
     Then the app does not publish the reveal
     And the app publishes nothing to the reveal channel
 
-  @pending
   Scenario: Credits show the full history
     Given a track with a seed and three edits
     When the reveal publishes the credits
@@ -76,7 +73,6 @@ Feature: Reveal and album
     And the UI does not receive file bytes or absolute paths
     And the app caches the rendered preview
 
-  @pending
   Scenario: The host records a comment before the reveal
     Given a track with no comments
     When the host adds a comment for a participant

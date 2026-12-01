@@ -160,7 +160,6 @@ Feature: Host operations and recovery
     And the recipient receives the message
     And the delivery row records the recovery
 
-  @pending
   Scenario: The host restarts during an active event
     Given an active event with committed assignments
     When the host closes the app and starts it again
@@ -169,7 +168,6 @@ Feature: Host operations and recovery
     And the app retries each unacknowledged effect
     And the app never loses a committed effect
 
-  @pending
   Scenario: A failed command does not change state
     Given a command that changes an assignment and enqueues an effect
     When the command fails before it commits

@@ -3,7 +3,6 @@ Feature: Anonymity until reveal
   Participants must not learn who made what before the reveal.
   The host can see the mapping.
 
-  @pending
   Scenario: A participant view hides the owner
     Given a track with a known owner and contributors
     When a participant views the track
@@ -59,7 +58,6 @@ Feature: Anonymity until reveal
     And the exchange matrix starts at R2
     And the seed band is host-only
 
-  @pending
   Scenario: Comments are host and reveal only
     Given a submission with a comment
     When the next participant receives the track
@@ -67,7 +65,6 @@ Feature: Anonymity until reveal
     And the host can read the comment
     And the comment can be published at the reveal
 
-  @pending
   Scenario: Skips stay private
     Given a participant who skipped a turn
     When another participant opens the event view

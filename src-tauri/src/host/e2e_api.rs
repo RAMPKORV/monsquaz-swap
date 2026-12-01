@@ -13,8 +13,8 @@ use swap_db::{AssignmentRepo, Db};
 use swap_engine::{
     EngineError, accept_late_seed, add_availability, add_track_comment, assign_fill_in,
     edit_plan_assignment, extend_seed_deadline, fill_in_review, move_round_deadline, open_round,
-    open_seed_round, pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates,
-    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
+    open_seed_round, pass_fill_in_unchanged, pause_event, pending_late_seeds, plan_edit_candidates,
+    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round, resume_event,
     reveal_with_channel, reveal_zip, set_track_title, upload_pack, verify_commitment,
 };
 
@@ -533,6 +533,30 @@ impl E2eHost {
                     .map_err(|error| error.to_string())?;
                 let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
                 to_value(summary(db, &event)?)
+            }
+            "host_pause_event" => {
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let outcome =
+                    pause_event(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                Ok(json!({
+                    "changed": outcome.changed,
+                    "reason": outcome.reason,
+                    "shiftSecs": outcome.shift_secs,
+                    "event": summary(db, &event)?,
+                }))
+            }
+            "host_resume_event" => {
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let outcome =
+                    resume_event(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                Ok(json!({
+                    "changed": outcome.changed,
+                    "reason": outcome.reason,
+                    "shiftSecs": outcome.shift_secs,
+                    "event": summary(db, &event)?,
+                }))
             }
             "host_verify_commitment" => {
                 let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;

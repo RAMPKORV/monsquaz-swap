@@ -298,6 +298,9 @@ run_claim_mutation "host add skips the claim" "ActiveWasSeen" \
   '/\ phase[t][p] \in {"claimed", "overdue"}' '/\ phase[t][p] \in {"idle", "claimed", "overdue"}'
 run_claim_mutation "host add keeps the holder" "HolderHasTurn" \
   '/\ holder'"'"' = [h \in Tracks |-> IF h = t THEN NoOne ELSE holder[h]]' '/\ holder'"'"' = holder'
+# MSW-113: a pause never loses a deadline.
+run_claim_mutation "an expiry ignores the pause" "NoExpiryWhilePaused" \
+  '/\ ~paused' '/\ TRUE'
 
 echo "TLA+ claim finishability PR model"
 run_tlc specs/tla/SwapClaimFinishPR.cfg specs/tla/SwapClaimFinishPR.tla

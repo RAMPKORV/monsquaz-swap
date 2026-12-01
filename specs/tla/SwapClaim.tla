@@ -43,9 +43,21 @@ VARIABLES
     now,
     \* Pairs the host resolved after their deadline (MSW-201).
     \* @type: Set(<<Str, Str>>);
-    late
+    late,
+    \* The host paused the event, so the event clock waits (MSW-113).
+    \* @type: Bool;
+    paused,
+    \* The event time when the pause began.
+    \* @type: Int;
+    pauseBegan,
+    \* Pairs that an expiry removed while the event was paused. The real
+    \* system never adds a pair here; the mutation does, and the invariant
+    \* catches it.
+    \* @type: Set(<<Str, Str>>);
+    expiredWhilePaused
 
-vars == <<phase, seen, banned, holder, due, now, late>>
+vars == <<phase, seen, banned, holder, due, now, late, paused, pauseBegan,
+          expiredWhilePaused>>
 
 Init ==
     /\ phase = [t \in Tracks |-> [p \in Participants |-> "idle"]]
@@ -55,6 +67,9 @@ Init ==
     /\ due = [t \in Tracks |-> [p \in Participants |-> 0]]
     /\ now = 0
     /\ late = {}
+    /\ paused = FALSE
+    /\ pauseBegan = 0
+    /\ expiredWhilePaused = {}
 
 Offer(t, p) ==
     /\ phase[t][p] = "idle"
@@ -67,7 +82,8 @@ Offer(t, p) ==
     /\ <<t, p>> \notin banned
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "offered"]]
     /\ due' = [due EXCEPT ![t] = [due[t] EXCEPT ![p] = now + ClaimWindow]]
-    /\ UNCHANGED <<seen, banned, holder, now, late>>
+    /\ UNCHANGED <<seen, banned, holder, now, late, paused, pauseBegan,
+                   expiredWhilePaused>>
 
 Claim(t, p) ==
     /\ phase[t][p] = "offered"
@@ -76,33 +92,42 @@ Claim(t, p) ==
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "claimed"]]
     /\ seen' = seen \cup {<<t, p>>}
     /\ holder' = [holder EXCEPT ![t] = p]
-    /\ UNCHANGED <<banned, due, now, late>>
+    /\ UNCHANGED <<banned, due, now, late, paused, pauseBegan,
+                   expiredWhilePaused>>
 
 Expire(t, p) ==
     /\ phase[t][p] = "offered"
+    \* A paused event never loses a deadline (MSW-113).
+    /\ ~paused
     /\ now >= due[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "idle"]]
     /\ banned' = banned \cup {<<t, p>>}
-    /\ UNCHANGED <<seen, holder, due, now, late>>
+    /\ expiredWhilePaused' =
+        IF paused THEN expiredWhilePaused \cup {<<t, p>>}
+        ELSE expiredWhilePaused
+    /\ UNCHANGED <<seen, holder, due, now, late, paused, pauseBegan>>
 
 SkipBefore(t, p) ==
     /\ phase[t][p] = "offered"
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "idle"]]
-    /\ UNCHANGED <<seen, banned, holder, due, now, late>>
+    /\ UNCHANGED <<seen, banned, holder, due, now, late, paused, pauseBegan,
+                   expiredWhilePaused>>
 
 Submit(t, p) ==
     /\ phase[t][p] = "claimed"
     /\ now <= due[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
-    /\ UNCHANGED <<seen, banned, due, now, late>>
+    /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
+                   expiredWhilePaused>>
 
 \* The deadline passed and the holder still has the track. The host decides.
 PassDue(t, p) ==
     /\ phase[t][p] = "claimed"
     /\ now > due[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "overdue"]]
-    /\ UNCHANGED <<seen, banned, holder, due, now, late>>
+    /\ UNCHANGED <<seen, banned, holder, due, now, late, paused, pauseBegan,
+                   expiredWhilePaused>>
 
 \* The host adds a file for the holder (MSW-201). It counts before or after
 \* the deadline; a late add is recorded and the holder is released.
@@ -111,18 +136,38 @@ SubmitByHost(t, p) ==
     /\ late' = IF phase[t][p] = "overdue" THEN late \cup {<<t, p>>} ELSE late
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [h \in Tracks |-> IF h = t THEN NoOne ELSE holder[h]]
-    /\ UNCHANGED <<seen, banned, due, now>>
+    /\ UNCHANGED <<seen, banned, due, now, paused, pauseBegan, expiredWhilePaused>>
 
 SkipAfter(t, p) ==
     /\ phase[t][p] = "claimed"
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
-    /\ UNCHANGED <<seen, banned, due, now, late>>
+    /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
+                   expiredWhilePaused>>
+
+\* The host pauses the event. Every deadline waits (MSW-113).
+Pause ==
+    /\ ~paused
+    /\ paused' = TRUE
+    /\ pauseBegan' = now
+    /\ UNCHANGED <<phase, seen, banned, holder, due, now, late,
+                   expiredWhilePaused>>
+
+\* The host resumes the event. Every open deadline moves by the pause length.
+Resume ==
+    LET shift == now - pauseBegan
+    IN  /\ paused
+        /\ paused' = FALSE
+        /\ due' = [t \in Tracks |->
+                      [p \in Participants |-> due[t][p] + shift]]
+        /\ UNCHANGED <<phase, seen, banned, holder, now, late, pauseBegan,
+                       expiredWhilePaused>>
 
 Tick ==
     /\ now < MaxTime
     /\ now' = now + 1
-    /\ UNCHANGED <<phase, seen, banned, holder, due, late>>
+    /\ UNCHANGED <<phase, seen, banned, holder, due, late, paused, pauseBegan,
+                   expiredWhilePaused>>
 
 Next ==
     \/ \E t \in Tracks, p \in Participants : Offer(t, p)
@@ -133,6 +178,8 @@ Next ==
     \/ \E t \in Tracks, p \in Participants : PassDue(t, p)
     \/ \E t \in Tracks, p \in Participants : SubmitByHost(t, p)
     \/ \E t \in Tracks, p \in Participants : SkipAfter(t, p)
+    \/ Pause
+    \/ Resume
     \/ Tick
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(Tick)
@@ -145,6 +192,10 @@ TypeOK ==
     /\ due \in [Tracks -> [Participants -> Nat]]
     /\ now \in Nat
     /\ late \subseteq Tracks \X Participants
+    /\ paused \in BOOLEAN
+    /\ pauseBegan \in Nat
+    /\ pauseBegan <= now
+    /\ expiredWhilePaused \subseteq Tracks \X Participants
 
 NoRepeat ==
     \A t \in Tracks, p \in Participants :
@@ -195,6 +246,10 @@ LateWasDone ==
     \A t \in Tracks, p \in Participants :
         <<t, p>> \in late => phase[t][p] = "done"
 
+\* A pause never loses a deadline (MSW-113).
+NoExpiryWhilePaused ==
+    expiredWhilePaused = {}
+
 Inv ==
     /\ TypeOK
     /\ NoRepeat
@@ -207,4 +262,5 @@ Inv ==
     /\ ActiveWasSeen
     /\ HolderHasTurn
     /\ LateWasDone
+    /\ NoExpiryWhilePaused
 =============================================================================

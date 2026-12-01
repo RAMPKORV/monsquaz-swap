@@ -23,12 +23,12 @@ use swap_engine::{
     decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
     extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
     handover_sheet, late_seed_feasibility, leave_event, lock_roster, move_round_deadline,
-    next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds,
-    plan_edit_candidates, redact_track_comment, reject_late_seed, remove_availability,
-    reopen_seed_round, repair_group_schedule, request_restore, reveal_package, reveal_with_channel,
-    reveal_zip, set_track_title, start_async_event, start_event_accepting_gaps,
-    start_event_with_channel, unresolved_turns, unresolved_turns_for_rounds, update_event_settings,
-    upload_pack, verify_commitment,
+    next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pause_event,
+    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
+    remove_availability, reopen_seed_round, repair_group_schedule, request_restore, resume_event,
+    reveal_package, reveal_with_channel, reveal_zip, set_track_title, start_async_event,
+    start_event_accepting_gaps, start_event_with_channel, unresolved_turns,
+    unresolved_turns_for_rounds, update_event_settings, upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -131,6 +131,18 @@ pub struct GapReasonDto {
 struct JoinInfoDto {
     formats: Vec<String>,
     max_file_mib: u64,
+}
+
+/// The answer of one event pause or resume (MSW-113).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PauseEventDto {
+    /// False when the call changed nothing. `reason` then says why.
+    changed: bool,
+    reason: Option<String>,
+    /// The pause length on resume, in seconds.
+    shift_secs: i64,
+    event: EventSummaryDto,
 }
 
 #[derive(Debug, Serialize)]
@@ -3533,6 +3545,45 @@ pub async fn host_move_round_deadline(
     .await
 }
 
+/// Pause the whole event (MSW-113). The answer carries the reason when the
+/// call was a no-op, so the host sees why nothing changed.
+#[tauri::command]
+pub async fn host_pause_event(app: AppHandle) -> Result<PauseEventDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let outcome = pause_event(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        Ok(PauseEventDto {
+            changed: outcome.changed,
+            reason: outcome.reason,
+            shift_secs: outcome.shift_secs,
+            event: summary(&db, &event)?,
+        })
+    })
+    .await
+}
+
+/// Resume the whole event (MSW-113). Every open deadline moves by the pause
+/// length. The answer carries the reason when the call was a no-op.
+#[tauri::command]
+pub async fn host_resume_event(app: AppHandle) -> Result<PauseEventDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let outcome =
+            resume_event(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        Ok(PauseEventDto {
+            changed: outcome.changed,
+            reason: outcome.reason,
+            shift_secs: outcome.shift_secs,
+            event: summary(&db, &event)?,
+        })
+    })
+    .await
+}
+
 /// Add a file for a participant who cannot send it through Discord (MSW-201).
 /// The file goes through the participant intake, and a late add marks the turn.
 #[tauri::command]
@@ -6183,6 +6234,19 @@ mod tests {
         assert_eq!(
             event_phase(EventState::Draft, false, false, 0, 0, false),
             ("setup", None)
+        );
+    }
+
+    // MSW-113: the phase label says Paused whether a round is open or not.
+    #[test]
+    fn the_phase_says_paused_for_a_paused_event() {
+        assert_eq!(
+            event_phase(EventState::Paused, true, true, 0, 5, true),
+            ("paused", None)
+        );
+        assert_eq!(
+            event_phase(EventState::Paused, false, true, 2, 11, true),
+            ("paused", None)
         );
     }
 

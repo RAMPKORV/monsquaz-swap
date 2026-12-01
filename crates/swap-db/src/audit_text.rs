@@ -48,6 +48,11 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
         ),
         "Event created" => ("Event", "The host created the event."),
         "Event deleted" => ("Event", "The host deleted the event and its local data."),
+        "Event paused" => ("Event", "The host paused the event. Every deadline waits."),
+        "Event resumed" => (
+            "Event",
+            "The host resumed the event. Every open deadline moved by the pause.",
+        ),
         "Event revealed" => ("Event", "The host revealed the album to everyone."),
         "Event started" => (
             "Event",
@@ -235,6 +240,8 @@ mod tests {
             "Delivery cancelled",
             "Draft schedule invalidated",
             "Event created",
+            "Event paused",
+            "Event resumed",
             "Event revealed",
             "Event started",
             "Every backup deleted",

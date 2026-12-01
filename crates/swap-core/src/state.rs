@@ -25,7 +25,9 @@ impl EventState {
                 | (Self::Active, Self::Paused)
                 | (Self::Active, Self::Reveal)
                 | (Self::Paused, Self::Active)
+                | (Self::Paused, Self::Signup)
                 | (Self::Paused, Self::Reveal)
+                | (Self::Signup, Self::Paused)
                 | (Self::Reveal, Self::Archived)
         )
     }
@@ -571,6 +573,12 @@ mod tests {
         }
         assert!(EventState::Draft.can_transition_to(EventState::Signup));
         assert!(!EventState::Draft.can_transition_to(EventState::Archived));
+        // MSW-113: the host pauses the seed round and the exchange rounds.
+        assert!(EventState::Signup.can_transition_to(EventState::Paused));
+        assert!(EventState::Paused.can_transition_to(EventState::Signup));
+        assert!(EventState::Active.can_transition_to(EventState::Paused));
+        assert!(EventState::Paused.can_transition_to(EventState::Active));
+        assert!(!EventState::Paused.can_transition_to(EventState::Paused));
 
         let memberships = [
             Membership::SignedUp,

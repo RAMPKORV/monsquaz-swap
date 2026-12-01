@@ -96,6 +96,10 @@ export function joinCard(event: EventSummary): JoinCardCopy {
   if (event.phase === "setup" || (!event.seedRoundOpen && event.phase === "seed-round")) {
     return card("Joining has not opened", "Open the seed round to start intake.", null);
   }
+  if (event.phase === "paused") {
+    // A paused event takes no seed. The roster is not locked; the clock waits.
+    return card("Joining is closed", "The event is paused.", null);
+  }
   if (event.phase !== "seed-round") {
     return card(
       "Joining is closed",
@@ -146,6 +150,9 @@ export function missionPhaseLine(
   const relative = (at: number) => formatRelative(at);
   const instant = (at: number) => formatInstant(at, timezone);
   if (event.mode === "Async") {
+    if (event.phase === "paused") {
+      return "Paused · no deadline runs";
+    }
     if (event.phase === "setup") {
       return event.packNeeded && !event.packId
         ? `Setup · upload the ${packNoun(event.packType)} to open seed intake`
@@ -217,6 +224,9 @@ export function quietLine(
 ): string {
   const instant = (at: number) => formatInstant(at, timezone);
   if (event.mode === "Async") {
+    if (event.phase === "paused") {
+      return "Nothing needs you. The event is paused.";
+    }
     if (event.phase === "setup") {
       return event.packNeeded && !event.packId
         ? `Upload the ${packNoun(event.packType)} to open seed intake.`

@@ -5363,6 +5363,7 @@ fn mission_control_with_health(
                 let tracks = swap_engine::outage_held_tracks(db, &event.id, &decision.id)
                     .unwrap_or_default();
                 let held = match tracks.as_slice() {
+                    [] => "No deadline fell inside the window.".to_string(),
                     [one] => format!(
                         "1 deadline passed while the bot was offline: track {one}. It is on hold, so nothing expired."
                     ),
@@ -5372,11 +5373,28 @@ fn mission_control_with_health(
                         many.join(", ")
                     ),
                 };
+                // The messages that never left the bot, one line per person
+                // (MSW-270). A queued offer is re-offered, not counted as
+                // expired.
+                let undelivered = swap_db::OutageUndeliveredRepo::list(db.conn(), &decision.id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|record| record.line)
+                    .collect::<Vec<_>>();
+                let messages = if undelivered.is_empty() {
+                    "People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again."
+                        .to_string()
+                } else {
+                    format!(
+                        "These messages did not leave the bot: {}. A queued offer is offered again with a new claim window. Everyone in the window must run /swap join again.",
+                        undelivered.join("; ")
+                    )
+                };
                 (
                     "Outage",
                     format!("The bot was offline for {length}"),
                     format!(
-                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline. People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again."
+                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline. {messages}"
                     ),
                 )
             } else if decision.kind == "expiry" {

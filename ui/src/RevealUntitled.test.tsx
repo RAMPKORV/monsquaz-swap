@@ -90,7 +90,7 @@ describe("the reveal warns about untitled tracks", () => {  // scenario: The pub
 });
 
 describe("the album list names each track", () => {
-  // scenario: An untitled album row keeps its code and its seed owner
+  // TODO(scenario): map "An untitled album row keeps its code and its seed owner" after approval.
   it("falls back to the code and shows the owner on the row", () => {
     renderReveal(
       packageWith([track("S4K2M", null), track("S7F3A", "Midnight Draft")]),
@@ -104,7 +104,7 @@ describe("the album list names each track", () => {
     const titled = within(album).getByRole("button", {
       name: /Midnight Draft/,
     });
-    expect(within(titled).getByText(/Ari · 1 edit/)).toBeInTheDocument();
+    expect(within(titled).getByText(/Ari · S7F3A · 1 edit/)).toBeInTheDocument();
     expect(within(album).queryByRole("button", { name: /Untitled track/ })).toBeNull();
   });
 });

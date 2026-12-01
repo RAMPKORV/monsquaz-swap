@@ -6372,4 +6372,27 @@ select.input {
   .table-card {
     overflow-x: auto;
   }
+
+  /* The name is the row's handle; a mid-word break makes it unreadable. */
+  .people-table th:first-child,
+  .people-table td:first-child {
+    white-space: nowrap;
+  }
+
+  /* Narrower gutters keep the row menu on screen without a side scroll. */
+  .people-table th,
+  .people-table td {
+    padding-right: var(--space-2);
+    padding-left: var(--space-2);
+  }
+
+  /* One step smaller lets every column keep its data on one line. */
+  .people-table,
+  .audit-table {
+    font-size: var(--text-sm);
+  }
+
+  .people-table .col-timezone {
+    white-space: nowrap;
+  }
 }

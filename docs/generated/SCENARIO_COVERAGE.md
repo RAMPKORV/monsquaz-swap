@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 480 scenarios. Mapped: 372. Pending: 108. Exempt: 0.
+Total: 480 scenarios. Mapped: 371. Pending: 108. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@ Total: 480 scenarios. Mapped: 372. Pending: 108. Exempt: 0.
 | `ops.feature` | 95 | 84 | 11 | 0 |
 | `participation.feature` | 14 | 11 | 3 | 0 |
 | `privacy.feature` | 8 | 3 | 5 | 0 |
-| `reveal.feature` | 27 | 15 | 12 | 0 |
+| `reveal.feature` | 27 | 14 | 12 | 0 |
 | `scheduling.feature` | 23 | 18 | 5 | 0 |
 | `security.feature` | 10 | 6 | 4 | 0 |
 | `ux_guidance.feature` | 1 | 1 | 0 | 0 |
@@ -165,6 +165,7 @@ Total: 480 scenarios. Mapped: 372. Pending: 108. Exempt: 0.
 - The app exports the album package (pending)
 - A large export uses the host choice (pending)
 - The schedule is disclosed at the reveal (pending)
+- The publish dialog names each untitled track (error)
 - A stream-safe reveal names untitled tracks after Show names (pending)
 - The reveal reports the package publish state (pending)
 

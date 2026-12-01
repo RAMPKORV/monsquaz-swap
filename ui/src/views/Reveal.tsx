@@ -459,6 +459,7 @@ export function RevealView({
                     </strong>
                     <span>
                       {streamSafe ? "Seed owner" : track.seedOwnerName} ·{" "}
+                      {track.title ? `${track.trackCode} · ` : ""}
                       {countOf(track.stats.edits, "edit")}
                     </span>
                   </span>

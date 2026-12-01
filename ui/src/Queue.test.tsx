@@ -103,7 +103,7 @@ describe("queue rows", () => {
     ).toBeInTheDocument();
   });
 
-  // scenario: The badge leaves a row the host has opened
+  // TODO(scenario): map "The badge leaves a row the host has opened" after approval.
   it("keeps the badge for unseen rows only", () => {
     const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
     render(<Queue items={items} handlers={handlers()} empty={null} />);

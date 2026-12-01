@@ -90,7 +90,7 @@ describe("AuditLogView", () => {
     );
   });
 
-  // scenario: The empty audit log states its fact once
+  // TODO(scenario): map "The empty audit log states its fact once" after approval.
   it("prints no subtitle when the centred empty state carries the fact", () => {
     render(
       <AuditLogView

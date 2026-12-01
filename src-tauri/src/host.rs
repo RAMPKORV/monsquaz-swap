@@ -639,6 +639,10 @@ pub struct EventDraftDto {
     /// default is on. A missing value keeps the stored value.
     #[serde(default)]
     status_post: Option<bool>,
+    /// Why the host changes the round length (MSW-114). The host picks one
+    /// from a short list, and the audit entry carries it.
+    #[serde(default)]
+    round_length_reason: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -659,6 +663,15 @@ pub struct SetupDataDto {
     /// The exchange rounds that a plan or an open round already needs. The
     /// rounds field refuses a lower number before the save can.
     min_exchange_rounds: u32,
+    /// The shortest round that the phase chain allows (MSW-114).
+    round_length_min_hours: i64,
+    /// The longest allowed round (MSW-114).
+    round_length_max_hours: i64,
+    /// The first round that a length change moves. `None` when no round can
+    /// change, and the form shows the control as read-only.
+    round_length_from_round: Option<u32>,
+    /// Why the round length control is read-only, when it is.
+    round_length_locked_reason: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1014,6 +1027,7 @@ fn default_draft() -> EventDraftDto {
         fill_in_claim_window_hours: Some(6),
         fill_in_flow: Some(FillInFlow::HostAppoints),
         status_post: Some(true),
+        round_length_reason: "group_needs_time".to_string(),
     }
 }
 
@@ -1076,6 +1090,7 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
         fill_in_claim_window_hours: Some(settings.fill_in_claim_window_secs / 3600),
         fill_in_flow: Some(settings.fill_in_flow),
         status_post: Some(settings.status_post),
+        round_length_reason: "group_needs_time".to_string(),
     }
 }
 
@@ -1501,6 +1516,7 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
     let Some(event) = current_event(db)? else {
         let mut draft = default_draft();
         draft.host_timezone = host_timezone.to_string();
+        let bounds = swap_engine::round_length::min_length(&EventSettings::default());
         return Ok(SetupDataDto {
             first_run: true,
             event: None,
@@ -1511,12 +1527,30 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
             editable: editable_keys(SettingsLock::Open),
             notice: None,
             min_exchange_rounds: 0,
+            round_length_min_hours: bounds / 3_600,
+            round_length_max_hours: swap_engine::MAX_ROUND_SECS / 3_600,
+            round_length_from_round: Some(2),
+            round_length_locked_reason: None,
         });
     };
     let settings: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
         .unwrap_or_default()
         .normalized();
     let lock = SettingsLock::of(event.state);
+    let bound =
+        swap_engine::round_length_bound(db, &event.id).map_err(|error| error.to_string())?;
+    let mut editable = editable_keys(lock);
+    // MSW-114: the length changes from the next unopened round. When no round
+    // is left, the control is read-only and names the reason.
+    let mut round_length_locked_reason = None;
+    if editable.iter().any(|key| key == "round_length") && bound.from_round.is_none() {
+        editable.retain(|key| key != "round_length");
+        round_length_locked_reason = Some(if lock == SettingsLock::Revealed {
+            "The event is revealed, so the round length stays.".to_string()
+        } else {
+            "Every round is open or closed, so the round length stays.".to_string()
+        });
+    }
     Ok(SetupDataDto {
         first_run: false,
         event: Some(summary(db, &event)?),
@@ -1524,9 +1558,13 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
         warnings: Vec::new(),
         locked: lock != SettingsLock::Open,
         locked_when: lock.when().map(str::to_string),
-        editable: editable_keys(lock),
+        editable,
         notice: None,
         min_exchange_rounds: min_exchange_rounds(db, &event)?,
+        round_length_min_hours: bound.min_secs / 3_600,
+        round_length_max_hours: bound.max_secs / 3_600,
+        round_length_from_round: bound.from_round,
+        round_length_locked_reason,
     })
 }
 
@@ -1583,8 +1621,17 @@ fn update_host_event(
         .unwrap_or_default()
         .normalized();
     let next = settings_from_draft(&draft, &current);
-    let outcome = update_event_settings(db, &event.id, &draft.name, &next, "Host", now_secs())
-        .map_err(action_error)?;
+    let reason = swap_engine::round_length::RoundLengthReason::parse(&draft.round_length_reason);
+    let outcome = update_event_settings(
+        db,
+        &event.id,
+        &draft.name,
+        &next,
+        "Host",
+        reason,
+        now_secs(),
+    )
+    .map_err(action_error)?;
     let mut data = setup_data(db, host_timezone)?;
     data.notice = outcome.notice;
     Ok(data)
@@ -6903,13 +6950,71 @@ mod tests {
         assert_eq!(saved.draft.round_window_hours, 36);
         assert!(saved.locked);
         let entries = AuditRepo::list_for_event(db.conn(), &created.id).unwrap();
-        assert!(
-            entries
-                .iter()
-                .any(|entry| entry.action == "Settings changed: round length 24 h -> 36 h"),
-            "{entries:?}"
-        );
+        let change = entries
+            .iter()
+            .find(|entry| entry.action == "Round length changed")
+            .unwrap_or_else(|| panic!("{entries:?}"));
+        assert_eq!(change.subject.as_deref(), Some("R2"));
+        let detail: serde_json::Value = serde_json::from_str(&change.detail_json).unwrap();
+        assert_eq!(detail["oldSecs"], 24 * 3_600);
+        assert_eq!(detail["newSecs"], 36 * 3_600);
+        assert_eq!(detail["reason"], "group_needs_time");
         assert!(entries.iter().all(|entry| entry.actor == "Host"));
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_setup_names_the_round_length_bound_and_the_round_it_starts_from() {
+        let (db, directory) = test_db("setup-round-bound");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert_eq!(setup.round_length_min_hours, 24);
+        assert_eq!(setup.round_length_max_hours, 336);
+        assert_eq!(setup.round_length_from_round, Some(2));
+        assert_eq!(setup.round_length_locked_reason, None);
+        assert!(setup.draft.round_length_reason == "group_needs_time");
+
+        // Once every round is open, the control stays but names the reason.
+        let event = current_event(&db).unwrap().unwrap();
+        EventRepo::set_state(db.conn(), &event.id, swap_core::EventState::Active, 100).unwrap();
+        RoundRepo::insert(
+            db.conn(),
+            &swap_db::EventRoundRecord {
+                event_id: event.id.clone(),
+                round_no: 2,
+                kind: RoundKind::Exchange,
+                status: RoundStatus::Open,
+                opened_at: Some(100),
+                closed_at: None,
+                deadline_at: None,
+                original_deadline_at: None,
+                final_round: true,
+                deadline_moves: 0,
+            },
+        )
+        .unwrap();
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert!(!setup.editable.contains(&"round_length".to_string()));
+        assert_eq!(setup.round_length_from_round, None);
+        assert_eq!(
+            setup.round_length_locked_reason.as_deref(),
+            Some("Every round is open or closed, so the round length stays.")
+        );
+
+        // A revealed event hides the change card, so it names no reason.
+        EventRepo::set_state(db.conn(), &event.id, swap_core::EventState::Reveal, 100).unwrap();
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert!(setup.editable.is_empty());
+        assert_eq!(setup.round_length_from_round, None);
+        assert_eq!(setup.round_length_locked_reason, None);
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

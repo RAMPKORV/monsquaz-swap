@@ -796,6 +796,7 @@
         "quietHoursStart": 22,
         "reofferAfterExpiry": "never",
         "rotation": "Participants",
+        "roundLengthReason": "group_needs_time",
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
@@ -868,6 +869,10 @@
       "lockedWhen": null,
       "minExchangeRounds": 0,
       "notice": null,
+      "roundLengthFromRound": 2,
+      "roundLengthLockedReason": null,
+      "roundLengthMaxHours": 336,
+      "roundLengthMinHours": 24,
       "warnings": []
     }
   }

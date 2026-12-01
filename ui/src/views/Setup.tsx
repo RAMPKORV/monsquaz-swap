@@ -577,10 +577,24 @@ function LockedSetup({
   onAction: (label: string) => void;
   onSave: () => void;
 }) {
+  // MSW-114: the control shows the bound that the phase chain allows, and it
+  // says why it is read-only when no round can change.
+  const lengthEditable = editable.has("round_length");
+  const lengthReason = data.roundLengthLockedReason;
+  const showLength = lengthEditable || lengthReason !== null;
+  const minHours = data.roundLengthMinHours;
+  const maxHours = data.roundLengthMaxHours;
+  const fromRound = data.roundLengthFromRound;
+  const lengthHelp = lengthEditable
+    ? draft.mode === "Async"
+      ? `Hours to edit and submit after a claim. The shortest is ${minHours} h. A claim that is open keeps its deadline.`
+      : `New rounds use this length. The shortest is ${minHours} h: the claim window. A round that is open keeps its deadline.`
+    : (lengthReason ?? "");
+
   return (
     <>
       {/* After the reveal nothing changes, so an empty change card is noise. */}
-      {editable.size > 0 ? (
+      {editable.size > 0 || showLength ? (
         <section className="card wizard-card" aria-labelledby="locked-change-title">
           <div className="card__header">
             <div>
@@ -594,17 +608,13 @@ function LockedSetup({
             </div>
           </div>
 
-          {editable.has("round_length") ? (
+          {showLength ? (
             <div className="form-grid">
               <Field
                 label={draft.mode === "Async" ? "Edit window" : "Round window"}
                 htmlFor="locked-round-window"
                 helpId="locked-round-help"
-                help={
-                  draft.mode === "Async"
-                    ? "Hours to edit and submit after a claim. A claim that is open keeps its deadline."
-                    : "New rounds use this length. A round that is open keeps its deadline."
-                }
+                help={lengthHelp}
               >
                 <div className="number-control">
                   <input
@@ -612,16 +622,48 @@ function LockedSetup({
                     aria-describedby="locked-round-help"
                     className="input"
                     type="number"
-                    min={12}
-                    max={336}
+                    min={minHours}
+                    max={maxHours}
+                    disabled={!lengthEditable}
                     value={draft.roundWindowHours}
                     onChange={(event) =>
-                      update("roundWindowHours", Number(event.target.value) || 12)
+                      update("roundWindowHours", Number(event.target.value) || minHours)
                     }
                   />
                   <span>hours</span>
                 </div>
               </Field>
+              {lengthEditable ? (
+                <Field
+                  label="Why the length changes"
+                  htmlFor="locked-round-reason"
+                  helpId="locked-round-reason-help"
+                  help="This reason goes in the event log."
+                >
+                  <select
+                    id="locked-round-reason"
+                    aria-describedby="locked-round-reason-help"
+                    className="input"
+                    value={draft.roundLengthReason ?? "group_needs_time"}
+                    onChange={(event) =>
+                      update(
+                        "roundLengthReason",
+                        event.target.value as EventDraft["roundLengthReason"],
+                      )
+                    }
+                  >
+                    <option value="too_short">The round was too short</option>
+                    <option value="holiday">A holiday</option>
+                    <option value="group_needs_time">The group needs time</option>
+                    <option value="other">Other</option>
+                  </select>
+                </Field>
+              ) : null}
+              {fromRound !== null && lengthEditable ? (
+                <p className="field-help" id="locked-round-scope">
+                  This length applies from Round {fromRound} onward.
+                </p>
+              ) : null}
               {editable.has("quiet_hours") ? (
                 <>
                   <HourOfDayField
@@ -645,16 +687,18 @@ function LockedSetup({
             </div>
           ) : null}
 
-          <div className="wizard-actions">
-            <Button
-              variant="primary"
-              icon="check"
-              onClick={onSave}
-              disabled={!canSave}
-            >
-              Save changes
-            </Button>
-          </div>
+          {editable.size > 0 ? (
+            <div className="wizard-actions">
+              <Button
+                variant="primary"
+                icon="check"
+                onClick={onSave}
+                disabled={!canSave}
+              >
+                Save changes
+              </Button>
+            </div>
+          ) : null}
         </section>
       ) : null}
 

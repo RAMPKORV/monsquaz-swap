@@ -452,7 +452,16 @@ export type EventDraft = {
   fillInWindowHours: number;
   fillInClaimWindowHours: number;
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";
+  /** Why the host changes the round length (MSW-114). */
+  roundLengthReason: RoundLengthReason;
 };
+
+/** The short list of reasons for a round length change (MSW-114). */
+export type RoundLengthReason =
+  | "too_short"
+  | "holiday"
+  | "group_needs_time"
+  | "other";
 
 export type ExpiryProtection =
   | "strike_cooldown"
@@ -481,6 +490,14 @@ export type SetupData = {
   notice: string | null;
   /** The exchange rounds that a plan or an open round already needs. */
   minExchangeRounds: number;
+  /** The shortest round that the phase chain allows (MSW-114). */
+  roundLengthMinHours: number;
+  /** The longest allowed round (MSW-114). */
+  roundLengthMaxHours: number;
+  /** The first round a length change moves, or null when none can change. */
+  roundLengthFromRound: number | null;
+  /** Why the round length control is read-only, when it is (MSW-114). */
+  roundLengthLockedReason: string | null;
 };
 
 /** What the host has connected, for the setup readiness check. */

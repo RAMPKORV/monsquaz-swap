@@ -285,7 +285,7 @@ Samples....: 31
         assert_eq!(parse_info(""), InfoFacts::default());
     }
 
-    // scenario: a sidecar failure shows the facts that need no sidecar
+    // TODO(scenario): A file that the bot could not fully measure shows only what it measured (D-102, proposal pending approval)
     #[test]
     fn a_missing_sidecar_keeps_the_facts_that_need_no_sidecar() {
         let bytes = mod_bytes(&["kick", "snare"], 1);
@@ -337,7 +337,7 @@ Samples....: 31
         bytes
     }
 
-    // scenario: one edit is summarised against the version before it
+    // TODO(scenario): The host sees what one edit changed (D-102, proposal pending approval)
     #[test]
     fn a_real_module_gives_its_length_and_shape() {
         let binary = match crate::executable_on_path() {

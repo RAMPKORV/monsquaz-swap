@@ -20,12 +20,14 @@ use swap_core::AssignmentStatus;
 use swap_db::{AssignmentRecord, AssignmentRepo, Db, EventRepo};
 use swap_discord::{GatewayHealth, GatewayState};
 use swap_engine::{
-    EventSettings, JoinRequest, PassthroughPreparer, SubmitRequest, add_availability,
+    DeliveryPreparer, EventSettings, JoinRequest, PreparedBytes, SubmitRequest, add_availability,
     add_track_comment, assign_fill_in, claim, fill_in_candidates, join_with_seed, open_seed_round,
     record_online, recover_outage, request_extension, set_participant_ready, set_track_title,
     signup, skip, submit, tick_deadlines, upload_pack,
 };
-use swap_files::BlobStore;
+use swap_files::{
+    BlobStore, FileKind, ModuleFacts, NameGuard, PrepareError, SampleFact, sha256_hex,
+};
 
 const SECRET: &str = "4d6f6e73717561772053776170203230";
 const HOUR: i64 = 3_600;
@@ -132,6 +134,70 @@ fn module_bytes(salt: u64) -> Vec<u8> {
         *byte = (mixed.rotate_left(index as u32 % 63) & 0xFF) as u8;
     }
     bytes
+}
+
+/// The names that a demo module can hold. Every module has the first four.
+const DEMO_SAMPLES: [&str; 10] = [
+    "Kick",
+    "Snare",
+    "Hat closed",
+    "Bass",
+    "Trumpet",
+    "Pad warm",
+    "Vox chop",
+    "Riser",
+    "Clap",
+    "Lead saw",
+];
+
+/// The demo preparer keeps the bytes and gives each file a length, a shape,
+/// and a sample set that follow from its bytes. The demo fixtures then show
+/// the change summary of D-102 as a host sees it, with no sidecar and the same
+/// result on every machine.
+struct DemoPreparer;
+
+impl DeliveryPreparer for DemoPreparer {
+    fn prepare(
+        &self,
+        bytes: &[u8],
+        _kind: FileKind,
+        _extension: &str,
+        _guard: &NameGuard,
+    ) -> std::result::Result<PreparedBytes, PrepareError> {
+        let sha256 = sha256_hex(bytes);
+        // One number from the bytes: the fixture files differ only by salt.
+        let seed = bytes.iter().fold(0u64, |sum, byte| {
+            sum.wrapping_mul(31).wrapping_add(u64::from(*byte))
+        });
+        let patterns = 6 + (seed % 9) as u32;
+        let samples: Vec<SampleFact> = DEMO_SAMPLES
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index < 4 || (seed >> index) & 1 == 1)
+            .map(|(_, name)| SampleFact {
+                name: (*name).to_string(),
+                sha256: sha256_hex(name.as_bytes()),
+            })
+            .collect();
+        Ok(PreparedBytes {
+            delivery: bytes.to_vec(),
+            original_sha256: sha256.clone(),
+            delivery_sha256: sha256,
+            audio_verified: false,
+            scrub_summary_json: "{}".to_string(),
+            facts: Some(ModuleFacts {
+                duration_ms: Some(u64::from(patterns) * 9_600 + (seed % 7) * 1_000),
+                size: Some(180_000 + (seed % 97) * 4_096),
+                patterns: Some(patterns),
+                orders: Some(patterns + (seed % 3) as u32),
+                channels: Some(16),
+                instruments: Some(samples.len() as u32),
+                samples: Some(samples.len() as u32),
+                sample_list: Some(samples),
+                instrument_names: None,
+            }),
+        })
+    }
 }
 
 struct Shape {
@@ -305,7 +371,7 @@ impl World {
         join_with_seed(
             &self.db,
             &self.store,
-            &PassthroughPreparer,
+            &DemoPreparer,
             &JoinRequest {
                 event_id: &self.event,
                 user_id: &person.id,
@@ -384,7 +450,7 @@ impl World {
         submit(
             &self.db,
             &self.store,
-            &PassthroughPreparer,
+            &DemoPreparer,
             &SubmitRequest {
                 event_id: &self.event,
                 user_id: &assignment.participant_id,
@@ -1097,11 +1163,13 @@ fn async_world(late_seeds: bool) -> Result<World> {
     for person in world.people.clone() {
         let _ = set_participant_ready(&world.db, &world.event, &person.id, true, world.now);
     }
-    world.at(CREATED + 8 * DAY)?;
+    // MSW-279: the start releases the first batch, and each offer has a
+    // 24-hour claim window from that moment. The claims must follow the
+    // start, not a dispatch one day later.
     world.call("host_async_dispatch", json!({}))?;
     let active = AssignmentRepo::list_active(world.db.conn(), &world.event).map_err(err)?;
     for (index, assignment) in active.iter().enumerate() {
-        let at = CREATED + 8 * DAY + HOUR + index as i64 * 1_200;
+        let at = CREATED + 7 * DAY + 2 * HOUR + index as i64 * 1_200;
         if index % 4 == 3 {
             continue;
         }
@@ -1114,7 +1182,7 @@ fn async_world(late_seeds: bool) -> Result<World> {
         join_with_seed(
             &world.db,
             &world.store,
-            &PassthroughPreparer,
+            &DemoPreparer,
             &JoinRequest {
                 event_id: &world.event,
                 user_id: "200000000000000099",
@@ -1124,11 +1192,13 @@ fn async_world(late_seeds: bool) -> Result<World> {
                 filename: "late.mptm",
                 bytes: &module_bytes(99),
             },
-            CREATED + 8 * DAY + 20 * HOUR,
+            CREATED + 7 * DAY + 20 * HOUR,
         )
         .map_err(err)?;
     }
-    world.at(CREATED + 9 * DAY)?;
+    // One hour before the first claim window closes: every state of the
+    // first batch is on the page, and no offer has expired yet.
+    world.at(CREATED + 8 * DAY)?;
     Ok(world)
 }
 

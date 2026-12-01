@@ -592,7 +592,7 @@ mod tests {
         NameGuard::for_sender(["Hana", "hana_k"])
     }
 
-    // scenario: The scrub keeps the sample names and the instrument names
+    // TODO(scenario): The scrub keeps the sample names and the instrument names (D-108, proposal pending approval)
     #[test]
     fn a_mod_loses_its_song_name_and_keeps_its_sample_names() {
         let mut bytes = vec![0u8; 1084];
@@ -607,7 +607,7 @@ mod tests {
         assert!(scrubbed.summary.changed());
     }
 
-    // scenario: The scrub blanks a name that holds the sender's own name
+    // TODO(scenario): The scrub blanks a name that holds the sender's own name (D-108, proposal pending approval)
     #[test]
     fn a_mod_sample_name_with_the_senders_name_is_blanked() {
         let mut bytes = vec![0u8; 1084];

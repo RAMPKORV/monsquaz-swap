@@ -2543,10 +2543,10 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
     expect(
-      screen.getByText("Before: Noor is editing track SP6SB8 in Round 2."),
+      screen.getByText("Before: Noor is editing track SXPNS2 in Round 2."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("After: track SP6SB8 goes back to the queue unchanged."),
+      screen.getByText("After: track SXPNS2 goes back to the queue unchanged."),
     ).toBeInTheDocument();
   });
 

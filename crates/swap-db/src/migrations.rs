@@ -801,7 +801,7 @@ CREATE TABLE outage_undelivered (
 -- hash: a rewind and an accepted late seed reuse the row of their bytes. The
 -- host-only change summary reads these rows; it is never stored as a
 -- sentence. A fact that the format or the sidecar cannot supply stays NULL.
--- A file with no row reads as "not summarised".
+-- A file with no row reads as "not measured".
 CREATE TABLE version_facts (
     event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
     sha256 TEXT NOT NULL,

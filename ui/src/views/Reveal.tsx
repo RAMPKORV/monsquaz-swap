@@ -17,6 +17,7 @@ import type { PublishResult } from "../PublishDialog";
 import { trackLabel } from "../untitled";
 import type {
   AudioStatus,
+  ChangeSummary,
   Decision,
   EventSummary,
   PublishBlocker,
@@ -26,6 +27,39 @@ import type {
   RevealVersion,
 } from "../types";
 import { cycleLabel } from "./mission/terms";
+
+/**
+ * What one version holds and what its editor changed (D-102): the length, the
+ * change against the version that the editor received, and the names that are
+ * new. The names are where a host sees a name that gives a person away, so
+ * the stream-safe view leaves them out.
+ */
+export function VersionSummary({
+  summary,
+  showNames,
+}: {
+  summary: ChangeSummary | null | undefined;
+  showNames: boolean;
+}) {
+  if (!summary) {
+    return null;
+  }
+  if (!summary.summarised) {
+    return <span className="reveal-lineage__change">Not measured</span>;
+  }
+  const facts = [summary.length, summary.change].filter(Boolean).join(" · ");
+  return (
+    <>
+      {facts ? <span className="reveal-lineage__change">{facts}</span> : null}
+      {showNames && summary.newNames.length > 0 ? (
+        <span className="reveal-lineage__change">
+          {summary.newNames.length === 1 ? "New name: " : "New names: "}
+          {summary.newNames.join(", ")}
+        </span>
+      ) : null}
+    </>
+  );
+}
 
 export function RevealSkeleton() {
   return (
@@ -543,6 +577,7 @@ export function RevealView({
                         {version.extraMaterial ? " · kept as a B-side" : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
+                      <VersionSummary summary={version.summary} showNames={!streamSafe} />
                     </div>
                     <span className="reveal-lineage__kind">.{version.extension}</span>
                   </li>

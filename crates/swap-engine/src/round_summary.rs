@@ -35,7 +35,7 @@ pub struct ChangeSummary {
     /// version. Empty for a seed: the starter pack review covers a seed.
     pub new_names: Vec<String>,
     /// False when this version has no stored facts. The surface says
-    /// "not summarised" and shows no number.
+    /// "not measured" and shows no number.
     pub summarised: bool,
 }
 
@@ -50,7 +50,7 @@ impl ChangeSummary {
 }
 
 /// The words that a surface shows for a version with no facts.
-pub const NOT_SUMMARISED: &str = "not summarised";
+pub const NOT_SUMMARISED: &str = "not measured";
 
 /// The facts of one version, as the comparison reads them. A list is `None`
 /// when the format or the read gave none.
@@ -147,6 +147,12 @@ fn summarise(
 /// The one line that compares the version a person received with the version
 /// that the person delivered. Every part names a fact that both versions
 /// measured; a fact that one side lacks is left out.
+///
+/// The line leads with what a host asks first: how much longer, which samples,
+/// how many patterns. A weaker signal speaks only when the stronger one of
+/// its kind is silent: the orders when the patterns did not change, the
+/// instrument count when no sample fact exists, and the size when nothing
+/// else changed. The line then stays short enough to scan in a sheet.
 pub fn change_line(before: &Facts, after: &Facts) -> String {
     let mut parts = Vec::new();
     if let (Some(before), Some(after)) = (before.duration_ms, after.duration_ms) {
@@ -157,25 +163,42 @@ pub fn change_line(before: &Facts, after: &Facts) -> String {
             parts.push(format!("{} {direction}", format_span(delta)));
         }
     }
-    match (&before.sample_list, &after.sample_list) {
+    let samples = match (&before.sample_list, &after.sample_list) {
         (Some(old), Some(new)) => {
             let diff = sample_diff(old, new);
-            parts.extend(count_phrase(diff.added, "sample", "added"));
-            parts.extend(count_phrase(diff.removed, "sample", "removed"));
-            parts.extend(count_phrase(diff.changed, "sample", "changed"));
-            parts.extend(count_phrase(diff.renamed.len() as u32, "sample", "renamed"));
+            [
+                count_phrase(diff.added, "sample", "added"),
+                count_phrase(diff.removed, "sample", "removed"),
+                count_phrase(diff.changed, "sample", "changed"),
+                count_phrase(diff.renamed.len() as u32, "sample", "renamed"),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
         }
         // No sample list on one side: the counts still compare.
-        _ => parts.extend(more_or_fewer(before.samples, after.samples, "sample")),
+        _ => more_or_fewer(before.samples, after.samples, "sample")
+            .into_iter()
+            .collect(),
+    };
+    let sample_fact = before.sample_list.is_some() && after.sample_list.is_some()
+        || before.samples.is_some() && after.samples.is_some();
+    parts.extend(samples);
+    let patterns = more_or_fewer(before.patterns, after.patterns, "pattern");
+    if patterns.is_none() {
+        parts.extend(more_or_fewer(before.orders, after.orders, "order"));
     }
-    parts.extend(more_or_fewer(before.patterns, after.patterns, "pattern"));
-    parts.extend(more_or_fewer(before.orders, after.orders, "order"));
-    parts.extend(more_or_fewer(
-        before.instruments,
-        after.instruments,
-        "instrument",
-    ));
-    if let (Some(before), Some(after)) = (before.size, after.size) {
+    parts.extend(patterns);
+    if !sample_fact {
+        parts.extend(more_or_fewer(
+            before.instruments,
+            after.instruments,
+            "instrument",
+        ));
+    }
+    if parts.is_empty()
+        && let (Some(before), Some(after)) = (before.size, after.size)
+    {
         let delta = (after.abs_diff(before) + 512) / 1_024;
         if delta > 0 {
             let direction = if after > before { "larger" } else { "smaller" };
@@ -364,9 +387,11 @@ mod tests {
         after.size = Some(20_480);
         after.patterns = Some(3);
         after.orders = Some(3);
+        // The orders and the size are weaker signals of the same edit: the
+        // patterns and the samples already say it.
         assert_eq!(
             change_line(&before, &after),
-            "12 s longer · 1 sample added · 2 more patterns · 2 more orders · 10 KB larger"
+            "12 s longer · 1 sample added · 2 more patterns"
         );
         assert_eq!(new_names(&before, &after), ["snare"]);
     }
@@ -411,7 +436,7 @@ mod tests {
         longer.instruments = Some(1);
         assert_eq!(
             change_line(&longer, &after),
-            "2 min 10 s shorter · 1 sample removed · 1 fewer pattern · 1 fewer instrument"
+            "2 min 10 s shorter · 1 sample removed · 1 fewer pattern"
         );
     }
 
@@ -427,6 +452,25 @@ mod tests {
         let line = change_line(&before, &after);
         assert_eq!(line, "30 s shorter · 2 more samples · 3 more patterns");
         assert!(new_names(&before, &after).is_empty());
+    }
+
+    #[test]
+    fn a_weaker_signal_speaks_only_when_the_stronger_one_is_silent() {
+        // The order list changed and the patterns did not: the orders speak.
+        let before = facts(Some(vec![sample("kick", "aaa")]));
+        let mut reordered = before.clone();
+        reordered.orders = Some(4);
+        assert_eq!(change_line(&before, &reordered), "3 more orders");
+        // No sample fact on either side: the instrument count speaks.
+        let mut plain = facts(None);
+        plain.samples = None;
+        let mut more = plain.clone();
+        more.instruments = Some(2);
+        assert_eq!(change_line(&plain, &more), "2 more instruments");
+        // Nothing but the size changed: the size speaks.
+        let mut larger = before.clone();
+        larger.size = Some(10_240 + 4_096);
+        assert_eq!(change_line(&before, &larger), "4 KB larger");
     }
 
     #[test]
@@ -469,6 +513,6 @@ mod tests {
         let summary = ChangeSummary::default();
         assert!(!summary.summarised);
         assert!(summary.length.is_none());
-        assert_eq!(summary.change_cell(), "not summarised");
+        assert_eq!(summary.change_cell(), "not measured");
     }
 }

@@ -216,8 +216,16 @@ are in `docs/SETUP.md`.
 - 20 MiB cap for bot redistribution. Larger files use a link download or a
   host import.
 - Format changes are forbidden by default.
-- Module-aware scrub zeroes the song title, message, tracker name, instrument,
-  sample, and file names. A malformed header is refused, not guessed.
+- Module-aware scrub removes the song title, the song message, and the
+  internal file names. It keeps the sample names and the instrument names,
+  and blanks one that holds the sender's own Discord name or user name
+  (D-108). It keeps the tracker name of an XM and blanks XM text with its
+  shape kept, because a player reads both to choose the playback rules
+  (MSW-303). A malformed header is refused, not guessed.
+- The module readers follow the format: an IT sample name is at 0x14 of its
+  header, XM sample headers follow the instrument header, and MOD sample
+  audio follows the patterns. `scripts/real-modules.sh` checks the scrub on
+  real modules; hand-made fixtures alone once hid three wrong offsets.
 - A/B render compares the WAV `data` chunks, not the container metadata.
   `openmpt123` runs in a temporary directory with a 30 second wall-clock limit.
   A preview is 15 seconds. The delivery blob and the untouched original are

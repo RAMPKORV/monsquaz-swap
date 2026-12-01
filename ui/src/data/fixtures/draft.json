@@ -392,13 +392,15 @@
     },
     "reveal": {
       "album": [],
+      "albumBytes": 611,
       "eventName": "Night Shift Vol. 2",
       "eventState": "Draft",
       "posts": [
         "Night Shift Vol. 2 — reveal"
       ],
       "publishBlockers": [],
-      "published": false
+      "published": false,
+      "uploadLimit": 10485760
     },
     "settings": {
       "announcementChannelId": "1184276040001",

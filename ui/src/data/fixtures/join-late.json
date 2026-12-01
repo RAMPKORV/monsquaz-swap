@@ -1138,6 +1138,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:02",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1168,6 +1174,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:19",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1198,6 +1210,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:27",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1228,6 +1246,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:56",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1258,6 +1282,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:21",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1288,6 +1318,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:04",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1318,6 +1354,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:29",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1348,6 +1390,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:02",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1378,6 +1426,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:58",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1408,6 +1462,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:11",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1438,18 +1498,26 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:00",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
         }
       ],
+      "albumBytes": null,
       "eventName": "Night Shift Vol. 2",
       "eventState": "Signup",
       "posts": [
         "Night Shift Vol. 2 — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep\n**SV76T6** (SV76T6)\nStarted by Sofía\n**SUDJCA** (SUDJCA)\nStarted by Lena K\n**S37GD2** (S37GD2)\nStarted by Tomáš\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya\n**SP6SB8** (SP6SB8)\nStarted by Kwame\n**SCZ7MH** (SCZ7MH)\nStarted by Noor\n**SG9DBL** (SG9DBL)\nStarted by Priya\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas\n**S3HP9J** (S3HP9J)\nStarted by Aiko"
       ],
       "publishBlockers": [],
-      "published": false
+      "published": false,
+      "uploadLimit": 10485760
     },
     "settings": {
       "announcementChannelId": "1184276040001",

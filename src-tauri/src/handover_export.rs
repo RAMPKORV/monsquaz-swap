@@ -347,7 +347,7 @@ mod tests {
             row(&"a".repeat(64))
         );
         // A file that the bot could not measure: the words, and no number.
-        assert!(row(&"b".repeat(64)).ends_with(",3,,not summarised,"));
+        assert!(row(&"b".repeat(64)).ends_with(",3,,not measured,"));
         // An empty spot has no file and no summary.
         assert!(lines.last().unwrap().ends_with(",0,,,"));
     }
@@ -374,6 +374,6 @@ mod tests {
         assert!(html.contains("<td class=\"num\">3:04</td>"));
         assert!(html.contains("12 s longer · 1 sample added"));
         assert!(html.contains("<span class=\"names\">New names: Riser, Vox, lead</span>"));
-        assert!(html.contains("<td class=\"muted\">not summarised</td>"));
+        assert!(html.contains("<td class=\"muted\">not measured</td>"));
     }
 }

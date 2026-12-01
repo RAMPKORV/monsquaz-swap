@@ -2714,6 +2714,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:02",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -2744,6 +2750,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:19",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -2774,6 +2786,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:27",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -2804,6 +2822,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:17",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -2834,6 +2858,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:56",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -2864,6 +2894,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:21",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -2894,6 +2930,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:04",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -2924,6 +2966,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:29",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -2954,6 +3002,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:02",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -2984,6 +3038,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:58",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -3014,6 +3074,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:11",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -3044,11 +3110,18 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:00",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
         }
       ],
+      "albumBytes": null,
       "eventName": "Night Shift Vol. 2",
       "eventState": "ScheduleReview",
       "posts": [
@@ -3061,7 +3134,8 @@
           "trackCode": null
         }
       ],
-      "published": false
+      "published": false,
+      "uploadLimit": 10485760
     },
     "settings": {
       "announcementChannelId": "1184276040001",

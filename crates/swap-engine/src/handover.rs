@@ -659,16 +659,13 @@ mod tests {
             .unwrap();
         let summary = edit_row.summary.as_ref().expect("the edit has a file");
         assert!(summary.summarised);
-        assert_eq!(
-            summary.change.as_deref(),
-            Some("1 sample added · 2 KB larger")
-        );
+        assert_eq!(summary.change.as_deref(), Some("1 sample added"));
         assert_eq!(summary.new_names, ["Riser"]);
 
         // D-100: the summary is for the host. No queued message carries it.
         for row in DeliveryRepo::pending(db.conn(), 1_000).unwrap() {
             let payload = String::from_utf8_lossy(&row.payload).into_owned();
-            for leak in ["sample added", "Riser", "KB larger", "not summarised"] {
+            for leak in ["sample added", "Riser", "not measured"] {
                 assert!(!payload.contains(leak), "{leak} is in a message: {payload}");
             }
         }

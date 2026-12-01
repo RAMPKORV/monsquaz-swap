@@ -3409,6 +3409,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:02",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -3422,6 +3428,14 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "1 sample added · 1 sample removed",
+                "length": "1:02",
+                "newNames": [
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -3435,6 +3449,16 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "48 s longer · 3 samples added · 2 samples removed · 5 more patterns",
+                "length": "1:50",
+                "newNames": [
+                  "Vox chop",
+                  "Riser",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -3448,6 +3472,15 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "14 s shorter · 2 samples added · 2 samples removed · 1 fewer pattern",
+                "length": "1:36",
+                "newNames": [
+                  "Pad warm",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -3461,6 +3494,15 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "32 s longer · 2 samples added · 3 samples removed · 3 more patterns",
+                "length": "2:08",
+                "newNames": [
+                  "Trumpet",
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -3474,6 +3516,16 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "26 s shorter · 3 samples added · 1 sample removed · 3 fewer patterns",
+                "length": "1:42",
+                "newNames": [
+                  "Pad warm",
+                  "Clap",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -3487,6 +3539,14 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "19 s shorter · 1 sample added · 2 samples removed · 2 fewer patterns",
+                "length": "1:22",
+                "newNames": [
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -3500,6 +3560,12 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "37 s longer · 1 sample removed · 4 more patterns",
+                "length": "2:00",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -3513,6 +3579,15 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "16 s longer · 2 samples added · 2 more patterns",
+                "length": "2:16",
+                "newNames": [
+                  "Trumpet",
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -3526,6 +3601,14 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "46 s shorter · 1 sample added · 2 samples removed · 5 fewer patterns",
+                "length": "1:30",
+                "newNames": [
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -3539,6 +3622,15 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "19 s shorter · 2 samples added · 1 sample removed · 2 fewer patterns",
+                "length": "1:11",
+                "newNames": [
+                  "Pad warm",
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -3552,6 +3644,14 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "21 s longer · 1 sample added · 4 samples removed · 2 more patterns",
+                "length": "1:32",
+                "newNames": [
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 12
             }
           ]
@@ -3660,6 +3760,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:19",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -3673,6 +3779,14 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "8 s shorter · 1 sample added · 4 samples removed · 1 fewer pattern",
+                "length": "1:11",
+                "newNames": [
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -3686,6 +3800,12 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "1 s shorter · 1 sample removed",
+                "length": "1:10",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -3699,6 +3819,18 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "22 s longer · 5 samples added · 2 more patterns",
+                "length": "1:32",
+                "newNames": [
+                  "Trumpet",
+                  "Vox chop",
+                  "Riser",
+                  "Clap",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -3712,6 +3844,12 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "6 s shorter · 4 samples removed",
+                "length": "1:26",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -3725,6 +3863,14 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "19 s longer · 1 sample added · 2 more patterns",
+                "length": "1:45",
+                "newNames": [
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -3738,6 +3884,12 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "15 s shorter · 3 samples removed · 2 fewer patterns",
+                "length": "1:30",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -3751,6 +3903,15 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "28 s longer · 2 samples added · 3 more patterns",
+                "length": "1:59",
+                "newNames": [
+                  "Vox chop",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -3764,6 +3925,16 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "1 s shorter · 3 samples added · 1 sample removed",
+                "length": "1:58",
+                "newNames": [
+                  "Trumpet",
+                  "Pad warm",
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -3777,6 +3948,14 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "7 s shorter · 1 sample added · 2 samples removed · 1 fewer pattern",
+                "length": "1:50",
+                "newNames": [
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -3790,6 +3969,14 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "12 s shorter · 1 sample added · 2 samples removed · 1 fewer pattern",
+                "length": "1:38",
+                "newNames": [
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -3803,6 +3990,12 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "6 s shorter · 1 sample removed · 1 fewer pattern",
+                "length": "1:31",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 12
             }
           ]
@@ -3911,6 +4104,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:27",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -3924,6 +4123,14 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "5 s shorter · 1 sample added · 1 sample removed · 1 fewer pattern",
+                "length": "1:21",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -3937,6 +4144,12 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "29 s longer · 2 samples removed · 3 more patterns",
+                "length": "1:51",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -3950,6 +4163,15 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "14 s longer · 2 samples added · 1 sample removed · 2 more patterns",
+                "length": "2:05",
+                "newNames": [
+                  "Riser",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -3963,6 +4185,15 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "10 s longer · 2 samples added · 1 more pattern",
+                "length": "2:16",
+                "newNames": [
+                  "Trumpet",
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -3976,6 +4207,12 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "48 s shorter · 2 samples removed · 5 fewer patterns",
+                "length": "1:28",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -3989,6 +4226,15 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "12 s longer · 2 samples added · 2 samples removed · 1 more pattern",
+                "length": "1:41",
+                "newNames": [
+                  "Vox chop",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -4002,6 +4248,14 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "19 s shorter · 1 sample added · 1 sample removed · 2 fewer patterns",
+                "length": "1:21",
+                "newNames": [
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -4015,6 +4269,16 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "14 s shorter · 3 samples added · 1 sample removed · 1 fewer pattern",
+                "length": "1:07",
+                "newNames": [
+                  "Trumpet",
+                  "Pad warm",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -4028,6 +4292,12 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "1 min 3 s longer · 2 samples removed · 6 more patterns",
+                "length": "2:10",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -4041,6 +4311,14 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "32 s shorter · 1 sample added · 1 sample removed · 3 fewer patterns",
+                "length": "1:38",
+                "newNames": [
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 11
             }
           ]
@@ -4149,6 +4427,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:17",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -4162,6 +4446,14 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "21 s shorter · 1 sample added · 2 samples removed · 2 fewer patterns",
+                "length": "1:56",
+                "newNames": [
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -4175,6 +4467,14 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "18 s shorter · 1 sample added · 2 samples removed · 2 fewer patterns",
+                "length": "1:38",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -4188,6 +4488,14 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "29 s shorter · 1 sample added · 1 sample removed · 3 fewer patterns",
+                "length": "1:08",
+                "newNames": [
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -4201,6 +4509,16 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "33 s longer · 3 samples added · 1 sample removed · 3 more patterns",
+                "length": "1:42",
+                "newNames": [
+                  "Pad warm",
+                  "Vox chop",
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -4214,6 +4532,14 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "7 s longer · 1 sample added · 2 samples removed · 1 more pattern",
+                "length": "1:49",
+                "newNames": [
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -4227,6 +4553,15 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "12 s shorter · 2 samples added · 1 fewer pattern",
+                "length": "1:37",
+                "newNames": [
+                  "Vox chop",
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -4240,6 +4575,14 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "43 s longer · 1 sample added · 4 samples removed · 4 more patterns",
+                "length": "2:20",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -4253,6 +4596,15 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "29 s shorter · 2 samples added · 3 fewer patterns",
+                "length": "1:50",
+                "newNames": [
+                  "Pad warm",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -4266,6 +4618,12 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "20 s longer · 3 samples removed · 2 more patterns",
+                "length": "2:10",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -4279,6 +4637,16 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "4 s longer · 3 samples added · 1 sample removed · 1 more pattern",
+                "length": "2:15",
+                "newNames": [
+                  "Vox chop",
+                  "Riser",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -4292,6 +4660,15 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "1 min 16 s shorter · 2 samples added · 2 samples removed · 8 fewer patterns",
+                "length": "0:58",
+                "newNames": [
+                  "Trumpet",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 12
             }
           ]
@@ -4409,6 +4786,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:56",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -4422,6 +4805,14 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "3 s longer · 1 sample added · 2 samples removed",
+                "length": "1:59",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -4435,6 +4826,15 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "1 s shorter · 2 samples added · 2 samples removed",
+                "length": "1:58",
+                "newNames": [
+                  "Vox chop",
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -4448,6 +4848,15 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "3 s shorter · 2 samples added",
+                "length": "1:55",
+                "newNames": [
+                  "Pad warm",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -4461,6 +4870,15 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "15 s shorter · 2 samples added · 3 samples removed · 2 fewer patterns",
+                "length": "1:40",
+                "newNames": [
+                  "Trumpet",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -4474,6 +4892,14 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "21 s longer · 1 sample added · 1 sample removed · 2 more patterns",
+                "length": "2:01",
+                "newNames": [
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -4487,6 +4913,15 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "4 s longer · 2 samples added · 2 samples removed · 1 more pattern",
+                "length": "2:05",
+                "newNames": [
+                  "Clap",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -4500,6 +4935,12 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "9 s longer · 3 samples removed · 1 more pattern",
+                "length": "2:15",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -4513,6 +4954,15 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "54 s shorter · 2 samples added · 6 fewer patterns",
+                "length": "1:20",
+                "newNames": [
+                  "Pad warm",
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -4526,6 +4976,15 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "38 s longer · 2 samples added · 1 sample removed · 4 more patterns",
+                "length": "1:59",
+                "newNames": [
+                  "Trumpet",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -4539,6 +4998,12 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "21 s shorter · 1 sample removed · 2 fewer patterns",
+                "length": "1:38",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -4552,6 +5017,14 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "39 s shorter · 1 sample added · 2 samples removed · 4 fewer patterns",
+                "length": "0:58",
+                "newNames": [
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 12
             }
           ]
@@ -4660,6 +5133,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:21",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -4673,6 +5152,14 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "36 s longer · 1 sample added · 3 samples removed · 4 more patterns",
+                "length": "1:58",
+                "newNames": [
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -4686,6 +5173,16 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "18 s longer · 3 samples added · 1 sample removed · 2 more patterns",
+                "length": "2:16",
+                "newNames": [
+                  "Pad warm",
+                  "Riser",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -4699,6 +5196,14 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "1 min 18 s shorter · 1 sample added · 2 samples removed · 8 fewer patterns",
+                "length": "0:57",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -4712,6 +5217,14 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "50 s longer · 1 sample added · 2 samples removed · 5 more patterns",
+                "length": "1:47",
+                "newNames": [
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -4725,6 +5238,12 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "1 s longer · 2 samples removed",
+                "length": "1:48",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -4738,6 +5257,14 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "29 s longer · 1 sample added · 3 more patterns",
+                "length": "2:18",
+                "newNames": [
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -4751,6 +5278,16 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "23 s shorter · 3 samples added · 1 sample removed · 2 fewer patterns",
+                "length": "1:55",
+                "newNames": [
+                  "Pad warm",
+                  "Riser",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -4764,6 +5301,14 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "25 s longer · 1 sample added · 3 samples removed · 2 more patterns",
+                "length": "2:20",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -4777,6 +5322,15 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "4 s shorter · 2 samples added",
+                "length": "2:16",
+                "newNames": [
+                  "Pad warm",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -4790,6 +5344,14 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "9 s shorter · 1 sample added · 1 sample removed · 1 fewer pattern",
+                "length": "2:06",
+                "newNames": [
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -4803,6 +5365,12 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "10 s shorter · 2 samples removed · 1 fewer pattern",
+                "length": "1:56",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 12
             }
           ]
@@ -4911,6 +5479,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:04",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -4924,6 +5498,16 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "45 s shorter · 3 samples added · 1 sample removed · 5 fewer patterns",
+                "length": "1:19",
+                "newNames": [
+                  "Riser",
+                  "Clap",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -4937,6 +5521,14 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "48 s longer · 1 sample added · 5 more patterns",
+                "length": "2:07",
+                "newNames": [
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -4950,6 +5542,12 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "29 s shorter · 5 samples removed · 3 fewer patterns",
+                "length": "1:38",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -4963,6 +5561,15 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "35 s shorter · 2 samples added · 1 sample removed · 4 fewer patterns",
+                "length": "1:02",
+                "newNames": [
+                  "Riser",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -4976,6 +5583,16 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "1 min 12 s longer · 3 samples added · 1 sample removed · 8 more patterns",
+                "length": "2:15",
+                "newNames": [
+                  "Trumpet",
+                  "Pad warm",
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -4989,6 +5606,14 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "5 s shorter · 1 sample added · 1 fewer pattern",
+                "length": "2:09",
+                "newNames": [
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -5002,6 +5627,14 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "2 s shorter · 1 sample added · 2 samples removed",
+                "length": "2:07",
+                "newNames": [
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -5015,6 +5648,12 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "51 s shorter · 3 samples removed · 5 fewer patterns",
+                "length": "1:16",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -5028,6 +5667,15 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "4 s longer · 2 samples added",
+                "length": "1:20",
+                "newNames": [
+                  "Trumpet",
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -5041,6 +5689,15 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "26 s longer · 2 samples added · 1 sample removed · 3 more patterns",
+                "length": "1:47",
+                "newNames": [
+                  "Vox chop",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -5054,6 +5711,12 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "2 s shorter · 2 samples removed",
+                "length": "1:45",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 12
             }
           ]
@@ -5162,6 +5825,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:29",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -5175,6 +5844,16 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "30 s longer · 3 samples added · 3 more patterns",
+                "length": "2:00",
+                "newNames": [
+                  "Pad warm",
+                  "Vox chop",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -5188,6 +5867,14 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "9 s shorter · 1 sample added · 2 samples removed · 1 fewer pattern",
+                "length": "1:50",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -5201,6 +5888,14 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "10 s shorter · 1 sample added · 2 samples removed · 1 fewer pattern",
+                "length": "1:40",
+                "newNames": [
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -5214,6 +5909,14 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "26 s longer · 1 sample added · 3 samples removed · 3 more patterns",
+                "length": "2:06",
+                "newNames": [
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -5227,6 +5930,15 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "9 s longer · 2 samples added · 1 sample removed · 1 more pattern",
+                "length": "2:16",
+                "newNames": [
+                  "Riser",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -5240,6 +5952,15 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "1 min 5 s shorter · 2 samples added · 1 sample removed · 7 fewer patterns",
+                "length": "1:11",
+                "newNames": [
+                  "Vox chop",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -5253,6 +5974,14 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "44 s longer · 1 sample added · 3 samples removed · 5 more patterns",
+                "length": "1:55",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -5266,6 +5995,15 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "23 s longer · 2 samples added · 2 more patterns",
+                "length": "2:18",
+                "newNames": [
+                  "Riser",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -5279,6 +6017,16 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "1 min 18 s shorter · 3 samples added · 3 samples removed · 8 fewer patterns",
+                "length": "0:59",
+                "newNames": [
+                  "Pad warm",
+                  "Vox chop",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -5292,6 +6040,15 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "10 s longer · 2 samples added · 1 sample removed · 1 more pattern",
+                "length": "1:10",
+                "newNames": [
+                  "Riser",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -5305,6 +6062,12 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "16 s longer · 1 sample removed · 2 more patterns",
+                "length": "1:26",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 12
             }
           ]
@@ -5413,6 +6176,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:02",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -5426,6 +6195,15 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "24 s longer · 2 samples added · 3 more patterns",
+                "length": "1:27",
+                "newNames": [
+                  "Vox chop",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -5439,6 +6217,14 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "7 s shorter · 1 sample added · 1 sample removed · 1 fewer pattern",
+                "length": "1:19",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -5452,6 +6238,15 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "59 s longer · 2 samples added · 2 samples removed · 6 more patterns",
+                "length": "2:19",
+                "newNames": [
+                  "Pad warm",
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -5465,6 +6260,14 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "18 s shorter · 1 sample added · 1 sample removed · 2 fewer patterns",
+                "length": "2:01",
+                "newNames": [
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -5478,6 +6281,12 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "57 s shorter · 2 samples removed · 6 fewer patterns",
+                "length": "1:03",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -5491,6 +6300,15 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "1 min 5 s longer · 2 samples added · 1 sample removed · 7 more patterns",
+                "length": "2:08",
+                "newNames": [
+                  "Trumpet",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -5504,6 +6322,16 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "1 s longer · 3 samples added · 2 samples removed",
+                "length": "2:09",
+                "newNames": [
+                  "Pad warm",
+                  "Riser",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -5517,6 +6345,14 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "1 sample added · 1 sample removed",
+                "length": "2:09",
+                "newNames": [
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -5530,6 +6366,15 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "2 s shorter · 2 samples added · 2 samples removed",
+                "length": "2:07",
+                "newNames": [
+                  "Vox chop",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -5543,6 +6388,14 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "17 s shorter · 1 sample added · 1 sample removed · 2 fewer patterns",
+                "length": "1:50",
+                "newNames": [
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -5556,6 +6409,15 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "19 s shorter · 2 samples added · 2 samples removed · 2 fewer patterns",
+                "length": "1:31",
+                "newNames": [
+                  "Trumpet",
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 12
             }
           ]
@@ -5664,6 +6526,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:58",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -5677,6 +6545,14 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "55 s shorter · 1 sample added · 1 sample removed · 6 fewer patterns",
+                "length": "1:02",
+                "newNames": [
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -5690,6 +6566,14 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "5 s longer · 1 sample added · 1 sample removed · 1 more pattern",
+                "length": "1:08",
+                "newNames": [
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -5703,6 +6587,15 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "1 s shorter · 2 samples added · 2 samples removed",
+                "length": "1:07",
+                "newNames": [
+                  "Trumpet",
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -5716,6 +6609,16 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "4 s longer · 3 samples added · 1 sample removed",
+                "length": "1:11",
+                "newNames": [
+                  "Vox chop",
+                  "Clap",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -5729,6 +6632,12 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "1 s longer · 3 samples removed",
+                "length": "1:12",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -5742,6 +6651,15 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "14 s longer · 2 samples added · 2 more patterns",
+                "length": "1:26",
+                "newNames": [
+                  "Pad warm",
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -5755,6 +6673,16 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "11 s longer · 3 samples added · 2 samples removed · 1 more pattern",
+                "length": "1:38",
+                "newNames": [
+                  "Trumpet",
+                  "Riser",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -5768,6 +6696,12 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "36 s shorter · 1 sample removed · 4 fewer patterns",
+                "length": "1:01",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -5781,6 +6715,15 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "1 s shorter · 2 samples added · 3 samples removed",
+                "length": "1:00",
+                "newNames": [
+                  "Riser",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -5794,6 +6737,15 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "1 min 17 s longer · 2 samples added · 8 more patterns",
+                "length": "2:18",
+                "newNames": [
+                  "Pad warm",
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -5807,6 +6759,14 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "1 s longer · 1 sample added · 2 samples removed",
+                "length": "2:19",
+                "newNames": [
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 12
             }
           ]
@@ -5915,6 +6875,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:11",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -5928,6 +6894,17 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "17 s longer · 4 samples added · 2 more patterns",
+                "length": "1:28",
+                "newNames": [
+                  "Trumpet",
+                  "Vox chop",
+                  "Riser",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -5941,6 +6918,12 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "11 s longer · 2 samples removed · 1 more pattern",
+                "length": "1:40",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -5954,6 +6937,14 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "2 s longer · 1 sample added · 2 samples removed",
+                "length": "1:42",
+                "newNames": [
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -5967,6 +6958,12 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "4 s longer · 1 more pattern",
+                "length": "1:46",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -5980,6 +6977,14 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "37 s shorter · 1 sample added · 2 samples removed · 4 fewer patterns",
+                "length": "1:09",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -5993,6 +6998,15 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "4 s longer · 2 samples added",
+                "length": "1:13",
+                "newNames": [
+                  "Riser",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -6006,6 +7020,15 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "45 s longer · 2 samples added · 2 samples removed · 5 more patterns",
+                "length": "1:58",
+                "newNames": [
+                  "Pad warm",
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -6019,6 +7042,12 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "28 s shorter · 1 sample removed · 3 fewer patterns",
+                "length": "1:29",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -6032,6 +7061,15 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "28 s shorter · 2 samples added · 1 sample removed · 3 fewer patterns",
+                "length": "1:00",
+                "newNames": [
+                  "Trumpet",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -6045,6 +7083,14 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "1 min 16 s longer · 1 sample added · 2 samples removed · 8 more patterns",
+                "length": "2:17",
+                "newNames": [
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 11
             }
           ]
@@ -6153,6 +7199,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:00",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
@@ -6166,6 +7218,12 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "30 s shorter · 3 samples removed · 3 fewer patterns",
+                "length": "1:29",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 2
             },
             {
@@ -6179,6 +7237,16 @@
               "playable": true,
               "role": "edit",
               "round": 1,
+              "summary": {
+                "change": "30 s shorter · 3 samples added · 2 samples removed · 3 fewer patterns",
+                "length": "0:58",
+                "newNames": [
+                  "Pad warm",
+                  "Vox chop",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 3
             },
             {
@@ -6192,6 +7260,16 @@
               "playable": true,
               "role": "edit",
               "round": 2,
+              "summary": {
+                "change": "32 s longer · 3 samples added · 1 sample removed · 3 more patterns",
+                "length": "1:31",
+                "newNames": [
+                  "Trumpet",
+                  "Riser",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 4
             },
             {
@@ -6205,6 +7283,14 @@
               "playable": true,
               "role": "edit",
               "round": 3,
+              "summary": {
+                "change": "18 s shorter · 1 sample added · 1 sample removed · 2 fewer patterns",
+                "length": "1:13",
+                "newNames": [
+                  "Vox chop"
+                ],
+                "summarised": true
+              },
               "version": 5
             },
             {
@@ -6218,6 +7304,14 @@
               "playable": true,
               "role": "edit",
               "round": 4,
+              "summary": {
+                "change": "52 s longer · 1 sample added · 6 more patterns",
+                "length": "2:05",
+                "newNames": [
+                  "Riser"
+                ],
+                "summarised": true
+              },
               "version": 6
             },
             {
@@ -6231,6 +7325,12 @@
               "playable": true,
               "role": "edit",
               "round": 5,
+              "summary": {
+                "change": "16 s shorter · 5 samples removed · 2 fewer patterns",
+                "length": "1:49",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 7
             },
             {
@@ -6244,6 +7344,15 @@
               "playable": true,
               "role": "edit",
               "round": 6,
+              "summary": {
+                "change": "15 s longer · 2 samples added · 1 sample removed · 2 more patterns",
+                "length": "2:04",
+                "newNames": [
+                  "Pad warm",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 8
             },
             {
@@ -6257,6 +7366,16 @@
               "playable": true,
               "role": "edit",
               "round": 7,
+              "summary": {
+                "change": "6 s shorter · 3 samples added · 1 fewer pattern",
+                "length": "1:58",
+                "newNames": [
+                  "Trumpet",
+                  "Riser",
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 9
             },
             {
@@ -6270,6 +7389,12 @@
               "playable": true,
               "role": "edit",
               "round": 8,
+              "summary": {
+                "change": "45 s shorter · 1 sample removed · 5 fewer patterns",
+                "length": "1:13",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 10
             },
             {
@@ -6283,6 +7408,14 @@
               "playable": true,
               "role": "edit",
               "round": 9,
+              "summary": {
+                "change": "53 s longer · 1 sample added · 3 samples removed · 6 more patterns",
+                "length": "2:06",
+                "newNames": [
+                  "Lead saw"
+                ],
+                "summarised": true
+              },
               "version": 11
             },
             {
@@ -6296,11 +7429,21 @@
               "playable": true,
               "role": "edit",
               "round": 10,
+              "summary": {
+                "change": "10 s longer · 2 samples added · 1 sample removed · 1 more pattern",
+                "length": "2:17",
+                "newNames": [
+                  "Pad warm",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 12
             }
           ]
         }
       ],
+      "albumBytes": null,
       "eventName": "Night Shift Vol. 2",
       "eventState": "Reveal",
       "posts": [
@@ -6308,7 +7451,8 @@
         "Night Shift Vol. 2 — reveal (continued)\n**Tracker Ghosts** (SXPNS2)\nStarted by Mateus · edited by R2 Aiko · R3 Lena K · R4 Kwame · R5 Sofía · R6 Ilya · R7 Jonas · R8 Tomáš · R9 Hana · R10 Priya · R11 Noor · R12 Zeynep\n**Neon Orchard** (SHCB7Z)\nStarted by Jonas · edited by R3 Mateus · R4 Aiko · R5 Tomáš · R6 Kwame · R7 Priya · R8 Lena K · R9 Zeynep · R10 Noor · R11 Hana · R12 Sofía · 1 skipped turn\n**Glass Elevator** (S3HP9J)\nStarted by Aiko · edited by R2 Lena K · R3 Kwame · R4 Hana · R5 Jonas · R6 Priya · R7 Zeynep · R8 Ilya · R9 Sofía · R10 Tomáš · R11 Mateus · R12 Noor"
       ],
       "publishBlockers": [],
-      "published": true
+      "published": true,
+      "uploadLimit": 10485760
     },
     "settings": {
       "announcementChannelId": "1184276040001",

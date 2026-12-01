@@ -43,6 +43,10 @@ describe("i18n", () => {
     expect(text).toContain("3. Make one track from the starter pack");
     expect(text).toContain(".it, .xm");
     expect(text).toContain("20 MB");
+    // MSW-284: a second account is not the same person until the host links it.
+    expect(text).toContain(
+      "A second account counts as you only after the host links it. Ask the host before you join with another account.",
+    );
   });
 
   it("drops the run-it-again advice while the bot is online", () => {

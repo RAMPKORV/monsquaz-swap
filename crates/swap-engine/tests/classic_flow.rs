@@ -6148,6 +6148,14 @@ fn the_reveal_zip_carries_the_tracks_and_credits() {
     let bytes = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
     assert!(!bytes.is_empty());
     assert!(bytes.windows(12).any(|window| window == b"credits.json"));
+    // REQ-REVEAL-004: the ZIP opens with a cover made from the title and the
+    // credits (MSW-282).
+    let cover = zip_entry(&bytes, "cover.svg").expect("the ZIP carries a cover");
+    let cover = String::from_utf8(cover).unwrap();
+    assert!(cover.starts_with("<svg"), "{cover}");
+    assert!(cover.contains("Test Swap"), "{cover}");
+    assert!(cover.contains("User 0"), "{cover}");
+    assert!(cover.contains("Seed: User 0"), "{cover}");
 }
 
 #[test]
@@ -8916,23 +8924,25 @@ fn the_credits_show_the_seed_three_edits_and_the_fill_in() {
         "each edit carries its round"
     );
 
-    // The public post lists the editors in round order, with the step-in, and
-    // no round numbers.
+    // The public post lists each pass in round order, with its round label and
+    // the step-in. Round index 0 is R2 because R1 is the seed round (MSW-282).
     let post = package.posts.join("\n");
     let listed = edits
         .iter()
         .map(|entry| {
+            let label = format!("R{}", entry.round + 2);
             if entry.fill_in {
-                format!("{} (stepped in)", entry.display_name)
+                format!("{label} {} (stepped in)", entry.display_name)
             } else {
-                entry.display_name.clone()
+                format!("{label} {}", entry.display_name)
             }
         })
         .collect::<Vec<_>>()
-        .join(", ");
+        .join(" · ");
     assert!(post.contains(&format!("edited by {listed}")), "{post}");
-    assert!(!post.contains("R02"), "{post}");
-    assert!(!post.to_lowercase().contains("round"), "{post}");
+    assert!(post.contains("R2 "), "{post}");
+    assert!(post.contains("R3 "), "{post}");
+    assert!(post.contains("R4 "), "{post}");
 }
 
 // scenario: The host records a comment before the reveal

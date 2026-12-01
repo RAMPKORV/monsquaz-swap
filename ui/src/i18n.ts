@@ -25,6 +25,13 @@ export const messages = {
       "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline.",
     formats: "Allowed formats:",
     size: "Maximum size: {size} MB.",
+    /**
+     * MSW-284: the seen ledger merges only after the host links a second
+     * account, so the join card must say that a second account is not
+     * automatic.
+     */
+    samePerson:
+      "A second account counts as you only after the host links it. Ask the host before you join with another account.",
     next: "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     asyncNext:
       "The swap starts when seed intake closes. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
@@ -212,6 +219,7 @@ export function joinInstructions(
     `3. ${messages.join.seedLabel}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
+    messages.join.samePerson,
     asyncMode ? messages.join.asyncNext : messages.join.next,
   ].join("\n");
 }

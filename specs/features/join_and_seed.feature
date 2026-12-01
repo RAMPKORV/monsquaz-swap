@@ -289,6 +289,15 @@ Feature: Joining and seeding
     And the bot sends no DMs unless the host asks again
 
   @leave
+  Scenario: A mistaken removal can be undone
+    Given a removed participant who submitted an edit
+    When the host restores the participant
+    Then the participant returns to the active roster
+    And every seen track stays seen
+    And the participant never receives a seen track again
+    And the audit log records the host restore
+
+  @leave
   Scenario: A restore invitation expires after 7 days
     Given a participant who left the event
     And the host asked the participant to return 7 days ago

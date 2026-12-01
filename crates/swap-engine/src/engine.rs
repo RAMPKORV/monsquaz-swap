@@ -315,6 +315,8 @@ pub enum EngineError {
     PlanBlocked(crate::plan_check::PlanBlock),
     #[error("the participant has not left the event")]
     ParticipantNotLeft,
+    #[error("the participant is not removed from the event")]
+    ParticipantNotRemoved,
     #[error("a restore request is already pending for this participant")]
     RestorePending,
     #[error("there is no pending restore request for this participant")]
@@ -513,6 +515,9 @@ pub struct TrackCredits {
     pub seed_owner_name: String,
     pub entries: Vec<CreditEntry>,
     pub comments: Vec<RevealComment>,
+    /// The accounts whose version a rewind kept as extra material (D-053).
+    /// The public post marks that pass as a B-side (MSW-282).
+    pub bside_holders: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -6302,6 +6307,7 @@ pub fn reveal_with_channel(
     };
     let titles = TrackTitleRepo::list_for_event(&transaction, event_id)?;
     let all_comments = TrackCommentRepo::list_for_event(&transaction, event_id)?;
+    let mode = settings.mode;
     let mut tracks = Vec::new();
     for track in TrackRepo::list_for_event(&transaction, event_id)? {
         let entries = assignments
@@ -6327,6 +6333,13 @@ pub fn reveal_with_channel(
                         .is_some_and(|participant| participant.role == Role::FillIn),
             })
             .collect();
+        // D-053: a rewind keeps the discarded version as credited extra
+        // material. The public post marks that pass as a B-side (MSW-282).
+        let bside_holders = FileRepo::list_live_for_track(&transaction, event_id, &track.code)?
+            .into_iter()
+            .filter(|file| file.extra_material)
+            .map(|file| file.holder_id)
+            .collect();
         tracks.push(TrackCredits {
             title: titles
                 .iter()
@@ -6348,6 +6361,7 @@ pub fn reveal_with_channel(
             seed_owner_name: participant_name(&track.owner_id),
             seed_owner: track.owner_id,
             entries,
+            bside_holders,
         });
     }
     let order = album_order(
@@ -6375,7 +6389,7 @@ pub fn reveal_with_channel(
     let effects = reveal_channel_id
         .filter(|channel_id| !channel_id.trim().is_empty())
         .map(|channel_id| {
-            let mut effects = reveal_messages(&event.name, &tracks, skip_visibility)
+            let mut effects = reveal_messages(&event.name, &tracks, skip_visibility, mode)
                 .into_iter()
                 .map(|content| Effect::Channel {
                     channel_id: channel_id.to_string(),
@@ -6471,30 +6485,43 @@ fn reveal_messages(
     event_name: &str,
     tracks: &[TrackCredits],
     skips: SkipVisibility,
+    mode: Mode,
 ) -> Vec<String> {
     const LIMIT: usize = 1_800;
     let event_name = safe_reveal_text(event_name);
     let mut messages = Vec::new();
     let mut current = format!("{event_name} — reveal");
     for track in tracks {
+        // MSW-282: one pass per turn, in round order, with its round label.
+        // A rewind pass is marked as a B-side.
         let editors = {
-            let names = track
+            let mut submitted = track
                 .entries
                 .iter()
                 .filter(|entry| entry.status == AssignmentStatus::Submitted)
+                .collect::<Vec<_>>();
+            submitted.sort_by_key(|entry| entry.round);
+            let names = submitted
+                .iter()
                 .map(|entry| {
-                    let name = safe_reveal_text(&entry.display_name);
+                    let mut pass = format!(
+                        "{} {}",
+                        pass_label(mode, entry.round),
+                        safe_reveal_text(&entry.display_name)
+                    );
                     if entry.fill_in {
-                        format!("{name} (stepped in)")
-                    } else {
-                        name
+                        pass.push_str(" (stepped in)");
                     }
+                    if track.bside_holders.contains(&entry.participant_id) {
+                        pass.push_str(" (B-side)");
+                    }
+                    pass
                 })
                 .collect::<Vec<_>>();
             if names.is_empty() {
                 String::new()
             } else {
-                format!(" · edited by {}", names.join(", "))
+                format!(" · edited by {}", names.join(" · "))
             }
         };
         let title = track
@@ -6559,6 +6586,15 @@ fn reveal_messages(
         }
     }
     bounded
+}
+
+/// The label of one pass in the public reveal post (MSW-282). Classic rounds
+/// start at R2 because R1 is the seed round; async waves start at wave 1.
+fn pass_label(mode: Mode, round: u32) -> String {
+    match mode {
+        Mode::Classic => format!("R{}", round + 2),
+        Mode::Async => format!("Wave {}", round + 1),
+    }
 }
 
 fn safe_reveal_text(value: &str) -> String {
@@ -6797,12 +6833,20 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
             seed_owner_name: track.seed_owner_name.clone(),
             entries: track.credits.clone(),
             comments: track.comments.clone(),
+            bside_holders: track
+                .versions
+                .iter()
+                .filter(|version| version.extra_material)
+                .map(|version| version.holder_id.clone())
+                .collect(),
         })
         .collect();
+    let settings = parse_settings(&event)?;
     let posts = reveal_messages(
         &event.name,
         &credits,
-        parse_settings(&event)?.skip_visibility,
+        settings.skip_visibility,
+        settings.mode,
     );
     Ok(RevealPackage {
         event_name: event.name,
@@ -6900,6 +6944,13 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
             "extras": extras,
         }));
     }
+    // REQ-REVEAL-004: the cover is an image made from the event title and the
+    // credits, so the album opens with the names (MSW-282).
+    writer
+        .start_file("cover.svg", options)
+        .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+    std::io::Write::write_all(&mut writer, reveal_cover(&package).as_bytes())
+        .map_err(|error| EngineError::RevealZip(error.to_string()))?;
     let seal = match verify_commitment(db, event_id) {
         Ok(seal) => Some(seal),
         Err(EngineError::NoPlan) => None,
@@ -6937,6 +6988,58 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
         .finish()
         .map(|cursor| cursor.into_inner())
         .map_err(|error| EngineError::RevealZip(error.to_string()))
+}
+
+/// The cover image of the reveal ZIP (REQ-REVEAL-004, MSW-282). It is an SVG
+/// built from the event name and the credits, so it needs no image library
+/// and no network. The font is the reader's own sans-serif face.
+fn reveal_cover(package: &RevealPackage) -> String {
+    let event_name = escape_xml(&package.event_name);
+    let mut rows = String::new();
+    let mut y = 260;
+    for track in &package.album {
+        let title = escape_xml(track.title.as_deref().unwrap_or(&track.track_code));
+        let editors = track
+            .credits
+            .iter()
+            .filter(|credit| credit.status == AssignmentStatus::Submitted)
+            .map(|credit| escape_xml(&credit.display_name))
+            .collect::<Vec<_>>();
+        let credit_line = if editors.is_empty() {
+            format!("Seed: {}", escape_xml(&track.seed_owner_name))
+        } else {
+            format!(
+                "Seed: {} · Edits: {}",
+                escape_xml(&track.seed_owner_name),
+                editors.join(", ")
+            )
+        };
+        rows.push_str(&format!(
+            "<text x=\"80\" y=\"{y}\" font-size=\"34\" fill=\"#f5f1e8\">{:02}  {title}</text>\n\
+             <text x=\"80\" y=\"{}\" font-size=\"22\" fill=\"#9aa4b2\">{credit_line}</text>\n",
+            track.position,
+            y + 32
+        ));
+        y += 84;
+    }
+    let height = y.max(360);
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1200\" height=\"{height}\" viewBox=\"0 0 1200 {height}\">\n\
+         <rect width=\"1200\" height=\"{height}\" fill=\"#0b1020\"/>\n\
+         <text x=\"80\" y=\"120\" font-size=\"64\" fill=\"#f5f1e8\" font-family=\"sans-serif\">{event_name}</text>\n\
+         <text x=\"80\" y=\"170\" font-size=\"26\" fill=\"#9aa4b2\" font-family=\"sans-serif\">An album from Monsquaz Swap · {tracks} tracks</text>\n\
+         {rows}</svg>\n",
+        tracks = package.album.len(),
+    )
+}
+
+fn escape_xml(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 pub fn set_track_title(
@@ -10258,6 +10361,7 @@ mod reveal_tests {
                 fill_in: false,
             }],
             comments: Vec::new(),
+            bside_holders: Vec::new(),
         };
         let content = reveal_dm_content("Reveal", "channel-1", std::slice::from_ref(&track), "u2");
         assert!(content.contains("**Midnight Draft**"), "{content}");
@@ -10284,6 +10388,7 @@ mod reveal_tests {
                 fill_in: false,
             }],
             comments: Vec::new(),
+            bside_holders: Vec::new(),
         };
         let content = reveal_dm_content("Reveal", "channel-1", &[track], "u2");
         assert!(content.contains("Track S7F3A"), "{content}");
@@ -10310,6 +10415,7 @@ mod reveal_tests {
                     fill_in: false,
                 }],
                 comments: Vec::new(),
+                bside_holders: Vec::new(),
             })
             .collect::<Vec<_>>();
         let content = reveal_dm_content("Reveal", "channel-1", &tracks, "u2");
@@ -10333,8 +10439,14 @@ mod reveal_tests {
                 fill_in: false,
             }],
             comments: Vec::new(),
+            bside_holders: Vec::new(),
         };
-        let messages = reveal_messages("Long reveal", &[track], SkipVisibility::default());
+        let messages = reveal_messages(
+            "Long reveal",
+            &[track],
+            SkipVisibility::default(),
+            Mode::Classic,
+        );
         assert!(messages.len() > 1);
         assert!(
             messages
@@ -10375,11 +10487,13 @@ mod reveal_tests {
                 body: "A great bassline.".to_string(),
                 created_at: 10,
             }],
+            bside_holders: Vec::new(),
         };
-        let messages = reveal_messages("Reveal", &[track], SkipVisibility::default());
+        let messages =
+            reveal_messages("Reveal", &[track], SkipVisibility::default(), Mode::Classic);
         let text = messages.join("\n");
         assert!(text.contains(
-            "**Midnight Draft** (SAAAA)\nStarted by Seed · edited by Editor (stepped in) · 1 skipped turn"
+            "**Midnight Draft** (SAAAA)\nStarted by Seed · edited by R2 Editor (stepped in) · 1 skipped turn"
         ));
         assert!(text.contains("Editor: A great bassline."));
         assert!(!text.contains("No edit"));
@@ -10409,6 +10523,7 @@ mod reveal_tests {
             seed_owner_name: "Seed".to_string(),
             entries,
             comments: Vec::new(),
+            bside_holders: Vec::new(),
         }
     }
 
@@ -10416,28 +10531,89 @@ mod reveal_tests {
     #[test]
     fn the_default_reveal_post_counts_skips_without_names() {
         let post = |skips| {
-            reveal_messages("R", &[skipped_track(skips)], SkipVisibility::default()).join("\n")
+            reveal_messages(
+                "R",
+                &[skipped_track(skips)],
+                SkipVisibility::default(),
+                Mode::Classic,
+            )
+            .join("\n")
         };
-        assert!(post(0).ends_with("Started by Seed · edited by Editor"));
-        assert!(post(1).ends_with("Started by Seed · edited by Editor · 1 skipped turn"));
+        assert!(post(0).ends_with("Started by Seed · edited by R2 Editor"));
+        assert!(post(1).ends_with("Started by Seed · edited by R2 Editor · 1 skipped turn"));
         let two = post(2);
-        assert!(two.ends_with("Started by Seed · edited by Editor · 2 skipped turns"));
+        assert!(two.ends_with("Started by Seed · edited by R2 Editor · 2 skipped turns"));
         assert!(!two.contains("Skipper"));
     }
 
     #[test]
     fn a_host_only_reveal_post_has_no_skip_text() {
-        let text = reveal_messages("R", &[skipped_track(2)], SkipVisibility::HostOnly).join("\n");
-        assert!(text.ends_with("Started by Seed · edited by Editor"));
+        let text = reveal_messages(
+            "R",
+            &[skipped_track(2)],
+            SkipVisibility::HostOnly,
+            Mode::Classic,
+        )
+        .join("\n");
+        assert!(text.ends_with("Started by Seed · edited by R2 Editor"));
         assert!(!text.contains("skip"));
     }
 
     #[test]
     fn a_public_named_reveal_post_names_who_skipped() {
-        let text =
-            reveal_messages("R", &[skipped_track(2)], SkipVisibility::PublicNamed).join("\n");
+        let text = reveal_messages(
+            "R",
+            &[skipped_track(2)],
+            SkipVisibility::PublicNamed,
+            Mode::Classic,
+        )
+        .join("\n");
         assert!(
-            text.ends_with("Started by Seed · edited by Editor · skipped by Skipper 0, Skipper 1")
+            text.ends_with(
+                "Started by Seed · edited by R2 Editor · skipped by Skipper 0, Skipper 1"
+            )
+        );
+    }
+
+    // MSW-282: the post lists each pass in round order and marks a B-side.
+    #[test]
+    fn the_reveal_post_lists_passes_in_order_and_marks_a_bside() {
+        let track = TrackCredits {
+            track_code: "SAAAA".to_string(),
+            title: Some("Midnight Draft".to_string()),
+            seed_owner: "u1".to_string(),
+            seed_owner_name: "Seed".to_string(),
+            entries: vec![
+                CreditEntry {
+                    round: 2,
+                    participant_id: "u4".to_string(),
+                    display_name: "Cara".to_string(),
+                    status: AssignmentStatus::Submitted,
+                    fill_in: false,
+                },
+                CreditEntry {
+                    round: 0,
+                    participant_id: "u2".to_string(),
+                    display_name: "Alice".to_string(),
+                    status: AssignmentStatus::Submitted,
+                    fill_in: false,
+                },
+                CreditEntry {
+                    round: 1,
+                    participant_id: "u3".to_string(),
+                    display_name: "Bob".to_string(),
+                    status: AssignmentStatus::Submitted,
+                    fill_in: false,
+                },
+            ],
+            comments: Vec::new(),
+            bside_holders: vec!["u3".to_string()],
+        };
+        let text = reveal_messages("Reveal", &[track], SkipVisibility::default(), Mode::Classic)
+            .join("\n");
+        assert!(
+            text.contains("Started by Seed · edited by R2 Alice · R3 Bob (B-side) · R4 Cara"),
+            "{text}"
         );
     }
 
@@ -10463,9 +10639,15 @@ mod reveal_tests {
                 body: "@here look".to_string(),
                 created_at: 10,
             }],
+            bside_holders: Vec::new(),
         };
-        let text =
-            reveal_messages("Event @everyone", &[track], SkipVisibility::default()).join("\n");
+        let text = reveal_messages(
+            "Event @everyone",
+            &[track],
+            SkipVisibility::default(),
+            Mode::Classic,
+        )
+        .join("\n");
         assert!(!text.contains("@everyone"));
         assert!(!text.contains("@here"));
         assert!(!text.contains("<@123>"));

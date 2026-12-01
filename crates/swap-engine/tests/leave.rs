@@ -11,12 +11,14 @@ use swap_discord::{
     Action, CustomId, DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher,
     FakeDiscord, InboundEvent, InteractionRef, MessageId, SlashCommand,
 };
+use swap_engine::leave::{RESTORED_TEXT, restore_removed};
 use swap_engine::{
     Effect, EngineError, EventSettings, FillInFlow, FixedClock, InboundService, JoinRequest,
-    LEAVE_CONFIRM_SECS, LeaveActor, PassthroughPreparer, SubmitRequest, answer_restore, claim,
-    create_event_with_secret, generate_schedule, join_with_seed, leave_event, lock_roster,
-    open_round, open_seed_round, request_restore, reveal_package, start_event,
-    start_event_accepting_gaps, submit, tick_deadlines,
+    LEAVE_CONFIRM_SECS, LeaveActor, PassthroughPreparer, PendingDelivery, RemoveReason,
+    SubmitRequest, answer_restore, claim, create_event_with_secret, fill_in_review,
+    generate_schedule, join_with_seed, leave_event, lock_roster, open_round, open_seed_round,
+    remove_event, request_restore, reveal_package, start_event, start_event_accepting_gaps, submit,
+    tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -476,6 +478,85 @@ fn a_restore_is_only_for_a_person_who_left() {
     assert!(matches!(
         request_restore(&fixture.db, EVENT, &user(0), T4),
         Err(EngineError::ParticipantNotLeft)
+    ));
+}
+
+// scenario: A mistaken removal can be undone
+#[test]
+fn a_restored_person_keeps_history_and_never_sees_a_track_twice() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (person, assignment_id, seen_track) = round_zero[0].clone();
+    fixture.claim_and_submit(&person, &assignment_id, T4 + 1);
+    let codes = |rows: Vec<swap_db::SeenPairRecord>| {
+        rows.into_iter()
+            .map(|row| row.track_code)
+            .collect::<Vec<_>>()
+    };
+    let seen_before =
+        codes(SeenRepo::list_for_participant(fixture.db.conn(), EVENT, &person).unwrap());
+    assert!(seen_before.contains(&seen_track));
+
+    remove_event(&fixture.db, EVENT, &person, RemoveReason::Inactive, T4 + 3).unwrap();
+    assert_eq!(fixture.membership(&person), Membership::Removed);
+    let seen_after_removal =
+        codes(SeenRepo::list_for_participant(fixture.db.conn(), EVENT, &person).unwrap());
+    assert_eq!(
+        seen_after_removal, seen_before,
+        "a removal never deletes a seen row"
+    );
+
+    restore_removed(&fixture.db, EVENT, &person, T4 + 4).unwrap();
+    assert_eq!(fixture.membership(&person), Membership::Active);
+    let seen_after_restore =
+        codes(SeenRepo::list_for_participant(fixture.db.conn(), EVENT, &person).unwrap());
+    assert_eq!(
+        seen_after_restore, seen_before,
+        "the restore keeps every seen row"
+    );
+    assert!(
+        fixture
+            .audit_actions()
+            .contains(&("Host".to_string(), "Participant restored".to_string())),
+        "the restore is audited"
+    );
+    // The person is told once: one plain restore message is queued.
+    let told = fixture.pending_for(&person).into_iter().filter(|row| {
+        matches!(
+            PendingDelivery::decode(&row.payload),
+            Ok(PendingDelivery::Dm { content, .. }) if content == RESTORED_TEXT
+        )
+    });
+    assert_eq!(told.count(), 1, "the restored person gets one message");
+
+    // The seen track is never offered to this person again: the fill-in
+    // review names the seen rule, not a temporary state.
+    let review = fill_in_review(&fixture.db, EVENT, &seen_track, 2, T4 + 5).unwrap();
+    let ineligible = review
+        .ineligible
+        .iter()
+        .find(|row| row.participant_id == person)
+        .expect("the review names the restored person");
+    assert_eq!(ineligible.reason, "the person has seen the track");
+
+    // History stays: the reveal keeps the submitted credit.
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == seen_track)
+        .expect("the track is in the album");
+    assert!(
+        track
+            .credits
+            .iter()
+            .any(|credit| credit.participant_id == person
+                && credit.status == AssignmentStatus::Submitted),
+        "the restored person keeps the credit"
+    );
+    assert!(matches!(
+        restore_removed(&fixture.db, EVENT, &person, T4 + 6),
+        Err(EngineError::ParticipantNotRemoved)
     ));
 }
 

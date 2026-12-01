@@ -56,6 +56,22 @@ describe("mission phase line", () => {
     );
   });
 
+  // MSW-113: a paused event says so in the phase line. No deadline runs.
+  it("says Paused for a paused event, classic and async", () => {
+    expect(missionPhaseLine(event({ phase: "paused", stage: "Paused" }))).toBe(
+      "Paused · no deadline runs",
+    );
+    expect(
+      missionPhaseLine(event({ mode: "Async", phase: "paused", stage: "Paused" })),
+    ).toBe("Paused · no deadline runs");
+    expect(quietLine(event({ phase: "paused", stage: "Paused" }))).toBe(
+      "Nothing needs you. The event is paused.",
+    );
+    expect(
+      quietLine(event({ mode: "Async", phase: "paused", stage: "Paused" })),
+    ).toBe("Nothing needs you. The event is paused.");
+  });
+
   it("uses the explicit phase after the seed round", () => {
     expect(
       missionPhaseLine(
@@ -234,6 +250,15 @@ describe("join card phase", () => {
     const card = joinCard(event({ ...joining, mode: "Async" }));
     expect(card.open).toBe(true);
     expect(card.open).toBe(true);
+  });
+
+  // MSW-113: a paused event is not a locked roster, and it takes no seed.
+  it("closes the join card while the event is paused", () => {
+    const card = joinCard(event({ ...joining, phase: "paused", stage: "Paused" }));
+    expect(card.open).toBe(false);
+    expect(card.note).toBe("The event is paused.");
+    expect(card.headline).not.toContain("roster is locked");
+    expect(canCloseJoin({ ...joining, phase: "paused", stage: "Paused" })).toBe(false);
   });
 
   // The chip and the close control read one state (MSW-252).

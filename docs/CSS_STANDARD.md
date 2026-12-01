@@ -657,3 +657,99 @@ portal spinner that `.app--static` does not reach, and it waits for two
 identical consecutive frames. Glyph anti-aliasing became stable with grayscale
 text. `scripts/pixel-diff.sh HEAD HEAD` now reports 0 changed screens, and
 `scripts/pixel-diff-selftest.sh` holds that control in `scripts/check.sh`.
+
+## Refactor evidence (MSW-255, second pass)
+
+Date 2026-12-01. Branch `refactor/scss-dry`. Base `dfdc948a`. The first pass
+nested three families and added five mixins. This pass adds the measurement,
+the token gate, and the dead-rule removal.
+
+| Check | Command | Result |
+|---|---|---|
+| CSS parity | `pnpm --dir ui test:scss` | pass; 917 canonical rules |
+| Stylelint | `pnpm --dir ui lint:scss` | 150 baselined, 0 new, 0 advisory, 0 stale |
+| UI tests | `pnpm --dir ui test` | 575 pass |
+| Source lines | `find ui/src -name '*.scss' \| xargs wc -l` | 6592 before, 6384 after |
+| Compiled rules | `node scripts/scss-duplicates.mjs` | 955 before, 918 after |
+| Token census | `node scripts/scss-tokens.mjs` | 0 literals in a token family, 8 annotated one-offs |
+| Pixel diff | `scripts/pixel-diff.sh dfdc948a HEAD` | 176 of 652 screens changed, each listed below |
+
+### Duplication
+
+| Measure | Before | After |
+|---|---|---|
+| rules | 955 | 918 |
+| exact duplicate blocks | 73 | 75 |
+| redundant rules | 166 | 165 |
+| near duplicate changes | 269 | 210 |
+| single-declaration rules | 327 | 307 |
+
+The block count rises because consistency turns a near duplicate into an exact
+one. Two rules that used `8px` and `var(--space-2)` were a near duplicate; they
+are now one duplicate block. Thirteen such pairs became exact. The near
+duplicate count falls by 59 for the same reason.
+
+`scripts/scss-duplicates.mjs` gives every block a cascade verdict. Eight of the
+75 can merge at the first user, and the rest cannot: a rule between the two
+occurrences sets the same property family. Merging one of those would move a
+declaration across that rule, which changes the result. The tool prints the
+blocking selector, so the next pass can merge the eight without a judgement
+call.
+
+### Tokens
+
+| Family | Literals before | Literals after |
+|---|---|---|
+| colour | 0 | 0 |
+| space | 360 declarations | 0 |
+| radius | 3 (`999px`, `50%`) | 0 |
+| type size | 0 | 0 |
+
+Eight values stay off the scale with a reason on the line:
+
+| Value | Rule | Reason |
+|---|---|---|
+| `40px` | `.people-table td:first-child` at 640 | clearance for the row menu |
+| `20px` | `.lock-holes` | list indent is a text measure |
+| `112px` | `.setup-view` | scroll clearance for the fixed footer |
+| 5 inset shadows | marker and cue rings, not elevation | not elevation |
+
+Stylelint blocks a raw value in those families. The proof:
+
+```text
+components/_toggle.scss:24 scale-unlimited/declaration-strict-value
+  Expected variable, function or keyword for "7px" of "padding"
+components/_toggle.scss:25 scale-unlimited/declaration-strict-value
+  Expected variable, function or keyword for "#123456" of "color"
+```
+
+A bare `// token-exempt:` keeps the finding. A marker with a reason drops it,
+and `scripts/scss-tokens.mjs` counts the marker.
+
+### Deliberate visual changes
+
+| Screen | Change | Why |
+|---|---|---|
+| dialogs with a list | `padding-left` 18 → 16 px | on the space scale |
+| setup readiness | icon `margin-top` 2 → 4 px | on the space scale |
+| people actions | row error `margin-top` 6 → 8 px | on the space scale |
+| summary and handover labels | tracking 0.04 and 0.05 → 0.06 em | one role, one value |
+| backup and restore headings | weight 650 → 600 | one heading weight |
+| people, settings summaries | 3 first-column paddings 0.5 px apart | one rule |
+| restore radio | `border-radius` 50% → token | same circle |
+
+A spacing change moves text by at most 2 px, which the 8 px tolerance absorbs.
+The tracking change moves a label by 0.24 px per glyph. On
+`people-leave-dialog` one label wraps, so the list below it moves by 2 px. That
+screen shows the largest count, 10,557 pixels (12,374 with the fill-in list).
+A capture of that screen with only the tracking change reverted is
+byte-identical to the branch capture, so the tracking owns those pixels.
+
+No other family moved a screen. The three merged rules and the deletions keep
+their screens identical: `mission-first-run*`, `people-populated*`, `plan-*`,
+and `matrix-*` do not appear in the changed list.
+
+### Placeholders
+
+There is no placeholder and no `@extend`. See "Placeholders for shared blocks"
+above for the measurement.

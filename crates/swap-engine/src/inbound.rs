@@ -1324,7 +1324,7 @@ impl InboundService {
             )
         } else {
             format!(
-                "You're in. Send one track file in this DM. That file is your seed. Allowed file: {seed}. {cap}"
+                "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {cap}"
             )
         };
         let content = crate::copy::name_event(&event.name, &content);

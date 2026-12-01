@@ -33,9 +33,9 @@ describe("status post toggle", () => {
       name: /Keep a status post in the announcement channel/,
     });
     expect(toggle).toHaveAttribute("aria-checked", "true");
-    expect(
-      screen.getByText(/The bot edits one message/),
-    ).toHaveTextContent(/never names a person or a track/);
+    expect(screen.getByText(/The bot edits one message/)).toHaveTextContent(
+      /never names a person or a track/,
+    );
   });
 
   it("states the locked value instead of a control that cannot save", async () => {
@@ -52,9 +52,7 @@ describe("status post toggle", () => {
       />,
     );
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/On\. The setting is locked\./),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/On\. The setting is locked\./)).toBeInTheDocument();
   });
 
   it("saves the host's choice with the event", async () => {

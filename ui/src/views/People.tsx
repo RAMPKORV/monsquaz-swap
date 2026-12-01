@@ -1,12 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type {
-  AddPersonCheck,
-  MemberOption,
-  NudgeResult,
-  PeopleData,
-  PersonRow,
-} from "../types";
+import type { AddPersonCheck, MemberOption, NudgeResult, PeopleData, PersonRow } from "../types";
 import {
   Button,
   Dialog,
@@ -27,26 +21,13 @@ import {
   formatZonedField,
   zonedEpoch,
 } from "../format";
-import {
-  STATUS_FILTERS,
-  matchesStatus,
-  shownStatus,
-  statusCounts,
-} from "../peopleStatus";
+import { STATUS_FILTERS, matchesStatus, shownStatus, statusCounts } from "../peopleStatus";
 import { exportPeopleCsv, loadBotMembers } from "../data/client";
-import {
-  linkAccounts,
-  removeParticipant,
-  unlinkAccounts,
-} from "../data/client";
+import { linkAccounts, removeParticipant, unlinkAccounts } from "../data/client";
 import { pickFile } from "../pick";
 import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
-import {
-  CLAIM_CAP_COLUMN,
-  claimCapColumnValue,
-  claimCapSentence,
-} from "../components/claimCap";
+import { CLAIM_CAP_COLUMN, claimCapColumnValue, claimCapSentence } from "../components/claimCap";
 
 /**
  * The most tracks one person can edit. A rounds event gives one track per
@@ -141,10 +122,7 @@ export function PeopleView({
         ? (rows.find((entry) => entry.status === "Left") ?? rows[0])
         : (rows.find((entry) => entry.status !== "Left") ?? rows[0]);
     if (dialog === "leave" && person === "fillin") {
-      row =
-        rows.find(
-          (entry) => entry.role === "Fill-in" && entry.status !== "Left",
-        ) ?? row;
+      row = rows.find((entry) => entry.role === "Fill-in" && entry.status !== "Left") ?? row;
     }
     return row ? { row, leave: dialog === "leave", step: 1 } : null;
   });
@@ -153,12 +131,8 @@ export function PeopleView({
       ? (data.rows[0] ?? null)
       : null,
   );
-  const [awayStart, setAwayStart] = useState(() =>
-    formatZonedField(nowSecs() + 86_400, timezone),
-  );
-  const [awayEnd, setAwayEnd] = useState(() =>
-    formatZonedField(nowSecs() + 2 * 86_400, timezone),
-  );
+  const [awayStart, setAwayStart] = useState(() => formatZonedField(nowSecs() + 86_400, timezone));
+  const [awayEnd, setAwayEnd] = useState(() => formatZonedField(nowSecs() + 2 * 86_400, timezone));
   const [awayNote, setAwayNote] = useState("");
   const [awayError, setAwayError] = useState<string | null>(null);
   const [claimFor, setClaimFor] = useState<PersonRow | null>(() =>
@@ -167,8 +141,7 @@ export function PeopleView({
       : null,
   );
   const [claimValue, setClaimValue] = useState(() =>
-    new URLSearchParams(window.location.search).get("dialog") === "claim" &&
-    data.rows[0]
+    new URLSearchParams(window.location.search).get("dialog") === "claim" && data.rows[0]
       ? String(shownClaimCap(data.rows[0], data.event))
       : "",
   );
@@ -186,9 +159,7 @@ export function PeopleView({
       return null;
     }
     const id = params.get("person");
-    const row = id
-      ? data.rows.find((entry) => entry.id === id)
-      : data.rows[0];
+    const row = id ? data.rows.find((entry) => entry.id === id) : data.rows[0];
     if (!row || row.status === "Left" || row.status === "Removed") {
       return null;
     }
@@ -360,8 +331,7 @@ export function PeopleView({
                   ...person,
                   nudge: {
                     allowed: false,
-                    reason:
-                      "You nudged this turn recently. One nudge for each turn.",
+                    reason: "You nudged this turn recently. One nudge for each turn.",
                     lastAt: nowSecs(),
                   },
                 }
@@ -432,9 +402,7 @@ export function PeopleView({
   const awayStartAt = zonedEpoch(awayStart, timezone);
   const awayEndAt = zonedEpoch(awayEnd, timezone);
   const awayValid =
-    Number.isFinite(awayStartAt) &&
-    Number.isFinite(awayEndAt) &&
-    awayStartAt < awayEndAt;
+    Number.isFinite(awayStartAt) && Number.isFinite(awayEndAt) && awayStartAt < awayEndAt;
 
   function openAway(row: PersonRow) {
     setMenuFor(null);
@@ -514,10 +482,8 @@ export function PeopleView({
           ? {
               ...person,
               status: person.status === "Paused" ? "Ready" : "Paused",
-              expiryStrikes:
-                person.status === "Paused" ? 0 : person.expiryStrikes,
-              cooldownUntil:
-                person.status === "Paused" ? null : person.cooldownUntil,
+              expiryStrikes: person.status === "Paused" ? 0 : person.expiryStrikes,
+              cooldownUntil: person.status === "Paused" ? null : person.cooldownUntil,
             }
           : person,
       ),
@@ -629,9 +595,8 @@ export function PeopleView({
         </p>
       ) : null}
       <p className="field-help">
-        Holding shows the track,{" "}
-        {data.event?.mode === "Async" ? "the wave" : "the round"}, and the due
-        time.{" "}
+        Holding shows the track, {data.event?.mode === "Async" ? "the wave" : "the round"}, and the
+        due time.{" "}
         <button
           type="button"
           className="link-button"
@@ -651,8 +616,8 @@ export function PeopleView({
         <div className="banner banner--warn" role="status">
           <Icon name="eye-off" size={20} />
           <div>
-            <strong>Open schedule is on.</strong> Participants also see the full
-            matrix, seed owners, group names, editor names, titles, and comments.
+            <strong>Open schedule is on.</strong> Participants also see the full matrix, seed
+            owners, group names, editor names, titles, and comments.
           </div>
         </div>
       ) : null}
@@ -660,15 +625,11 @@ export function PeopleView({
       <p className="field-help" aria-label="Participant totals">
         {[
           `${counts.active} active`,
-          counts.ready > 0 && counts.ready !== counts.active
-            ? `${counts.ready} ready`
-            : null,
+          counts.ready > 0 && counts.ready !== counts.active ? `${counts.ready} ready` : null,
           counts.late > 0 ? `${counts.late} late` : null,
           counts.editing > 0 ? `${counts.editing} editing` : null,
           counts.expired > 0
-            ? `${counts.expired} ${
-                counts.expired === 1 ? "offer expired" : "offers expired"
-              }`
+            ? `${counts.expired} ${counts.expired === 1 ? "offer expired" : "offers expired"}`
             : null,
           counts.paused > 0 ? `${counts.paused} paused` : null,
           fillIns > 0
@@ -678,32 +639,24 @@ export function PeopleView({
           .filter(Boolean)
           .join(" · ")}
       </p>
-      <p
-        className="field-help status-legend"
-        role="note"
-        aria-label="Status legend"
-      >
-        <strong>Ready</strong>: no track held now. <strong>Editing</strong>: a
-        track is due now. <strong>Late</strong>: a track is past its due time.{" "}
-        <strong>Active</strong>: everyone who has not left or been removed.
+      <p className="field-help status-legend" role="note" aria-label="Status legend">
+        <strong>Ready</strong>: no track held now. <strong>Editing</strong>: a track is due now.{" "}
+        <strong>Late</strong>: a track is past its due time. <strong>Active</strong>: everyone who
+        has not left or been removed.
       </p>
       {counts.gone > 0 ? (
         <p className="field-help">
-          {counts.gone} {counts.gone === 1 ? "person is" : "people are"} left or
-          removed. They stay in the table with no actions.
+          {counts.gone} {counts.gone === 1 ? "person is" : "people are"} left or removed. They stay
+          in the table with no actions.
         </p>
       ) : null}
 
       {risk > 0 ? (
         <p className="banner banner--warn">
           <Icon name="alert" size={16} />
-          {riskRow?.displayName ?? "One participant"} did not get the join DM.
-          Review the private thread setting.
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => onAction("Open settings")}
-          >
+          {riskRow?.displayName ?? "One participant"} did not get the join DM. Review the private
+          thread setting.
+          <button type="button" className="link-button" onClick={() => onAction("Open settings")}>
             Open settings
           </button>
         </p>
@@ -776,9 +729,7 @@ export function PeopleView({
         <EmptyState
           icon="users"
           title={
-            rows.length === 0
-              ? "Nobody has seeded a track yet"
-              : "No people match this filter"
+            rows.length === 0 ? "Nobody has seeded a track yet" : "No people match this filter"
           }
           detail={
             rows.length === 0
@@ -810,16 +761,11 @@ export function PeopleView({
             filtered.length > 16 ? "table-card--bounded" : ""
           }`}
           tabIndex={filtered.length > 16 ? 0 : undefined}
-          aria-label={
-            filtered.length > 16
-              ? "Participant table, scroll for more rows"
-              : undefined
-          }
+          aria-label={filtered.length > 16 ? "Participant table, scroll for more rows" : undefined}
         >
           <table className="people-table">
             <caption className="visually-hidden">
-              Participants, status, seed track, timezone, tracks, join date,
-              and actions
+              Participants, status, seed track, timezone, tracks, join date, and actions
             </caption>
             <thead>
               <tr>
@@ -859,29 +805,20 @@ export function PeopleView({
                               title="The bot could not send a direct message."
                             >
                               <Icon name="alert" size={13} />
-                              <span className="visually-hidden">
-                                Message failure
-                              </span>
+                              <span className="visually-hidden">Message failure</span>
                             </span>
                           ) : null}
                         </span>
                         {row.away.length > 0 ? (
                           <small className="person-meta person-away">
                             <Icon name="calendar" size={13} /> Away{" "}
-                            {formatAwayShort(
-                              row.away[0].startsAt,
-                              row.away[0].endsAt,
-                              timezone,
-                            )}
-                            {row.away.length > 1
-                              ? ` +${row.away.length - 1}`
-                              : ""}
+                            {formatAwayShort(row.away[0].startsAt, row.away[0].endsAt, timezone)}
+                            {row.away.length > 1 ? ` +${row.away.length - 1}` : ""}
                           </small>
                         ) : null}
                         {row.linkedName ? (
                           <small className="person-meta person-linked">
-                            <Icon name="users" size={13} /> Linked to{" "}
-                            {row.linkedName} (same person)
+                            <Icon name="users" size={13} /> Linked to {row.linkedName} (same person)
                           </small>
                         ) : null}
                       </span>
@@ -897,8 +834,8 @@ export function PeopleView({
                           : shownStatus(row) === "Editing"
                             ? "info"
                             : row.status === "Left" || row.status === "Removed"
-                            ? "muted"
-                            : "warn"
+                              ? "muted"
+                              : "warn"
                       }
                     >
                       {shownStatus(row)}
@@ -906,14 +843,9 @@ export function PeopleView({
                     {row.expiryStrikes > 0 ? (
                       <small className="muted person-expiry">
                         {row.expiryStrikes}{" "}
-                        {row.expiryStrikes === 1
-                          ? "expired offer"
-                          : "expired offers"}
+                        {row.expiryStrikes === 1 ? "expired offer" : "expired offers"}
                         {row.cooldownUntil
-                          ? ` · cooldown until ${formatInstant(
-                              row.cooldownUntil,
-                              timezone,
-                            )}`
+                          ? ` · cooldown until ${formatInstant(row.cooldownUntil, timezone)}`
                           : ""}
                       </small>
                     ) : null}
@@ -926,9 +858,7 @@ export function PeopleView({
                           {hideCodes ? (
                             <span className="muted">a track</span>
                           ) : (
-                            <code className="track-code">
-                              {row.holding.trackCode}
-                            </code>
+                            <code className="track-code">{row.holding.trackCode}</code>
                           )}{" "}
                           ·{" "}
                           {data.event?.mode === "Async"
@@ -945,19 +875,12 @@ export function PeopleView({
                           icon="mail"
                           onClick={() => void nudgeOne(row)}
                           disabled={!row.nudge.allowed}
-                          describedBy={
-                            row.nudge.allowed
-                              ? undefined
-                              : `nudge-reason-${row.id}`
-                          }
+                          describedBy={row.nudge.allowed ? undefined : `nudge-reason-${row.id}`}
                         >
                           Nudge
                         </Button>
                         {!row.nudge.allowed ? (
-                          <div
-                            className="field-help"
-                            id={`nudge-reason-${row.id}`}
-                          >
+                          <div className="field-help" id={`nudge-reason-${row.id}`}>
                             {row.nudge.reason}
                           </div>
                         ) : null}
@@ -992,9 +915,7 @@ export function PeopleView({
                     <RowActions
                       row={row}
                       open={menuFor === row.id}
-                      onToggle={() =>
-                        setMenuFor(menuFor === row.id ? null : row.id)
-                      }
+                      onToggle={() => setMenuFor(menuFor === row.id ? null : row.id)}
                       onAway={() => openAway(row)}
                       onClaimCap={() => openClaim(row)}
                       canSetClaimCap={Boolean(onSetClaimCap)}
@@ -1088,8 +1009,7 @@ export function PeopleView({
                   <>
                     <li>
                       Before: {leaveFor.row.displayName} holds track{" "}
-                      {leaveFor.row.holding.trackCode} in Round{" "}
-                      {leaveFor.row.holding.roundNo}.
+                      {leaveFor.row.holding.trackCode} in Round {leaveFor.row.holding.roundNo}.
                     </li>
                     <li>
                       {data.event?.mode === "Async"
@@ -1099,19 +1019,16 @@ export function PeopleView({
                   </>
                 ) : (
                   <li>
-                    {leaveFor.row.displayName} holds no track now. No round gets
-                    a gap from this change.
+                    {leaveFor.row.displayName} holds no track now. No round gets a gap from this
+                    change.
                   </li>
                 )}
                 <li>
-                  Claim cap: {claimCapColumnValue(shownClaimCap(leaveFor.row, data.event))}{" "}
-                  planned turns. A fill-in turn does not count.
+                  Claim cap: {claimCapColumnValue(shownClaimCap(leaveFor.row, data.event))} planned
+                  turns. A fill-in turn does not count.
                 </li>
                 {leaveFor.row.role === "Participant" ? (
-                  <li>
-                    This person&apos;s seed track stays in the event and keeps
-                    circulating.
-                  </li>
+                  <li>This person&apos;s seed track stays in the event and keeps circulating.</li>
                 ) : (
                   <li>This person has no personal seed track.</li>
                 )}
@@ -1159,12 +1076,7 @@ export function PeopleView({
                     return;
                   }
                   setAwayError(null);
-                  onAddAvailability(
-                    awayFor.id,
-                    awayStartAt,
-                    awayEndAt,
-                    awayNote.trim(),
-                  );
+                  onAddAvailability(awayFor.id, awayStartAt, awayEndAt, awayNote.trim());
                   setAwayFor(null);
                 }}
               >
@@ -1175,19 +1087,18 @@ export function PeopleView({
         >
           {data.event?.mode === "Async" ? (
             <p>
-              This event sends offers in waves, so an away range does not
-              change a plan. Use Pause to stop this person&apos;s offers until
-              they are ready again.
+              This event sends offers in waves, so an away range does not change a plan. Use Pause
+              to stop this person&apos;s offers until they are ready again.
             </p>
           ) : strictAway ? (
             <p className="dialog__warning">
-              This blocks the whole schedule until the dates are removed:
-              everyone edits every round in this event.
+              This blocks the whole schedule until the dates are removed: everyone edits every round
+              in this event.
             </p>
           ) : (
             <p>
-              The planner skips this person in the rounds that overlap the away
-              dates. Each empty round needs someone to take it, or a manual edit.
+              The planner skips this person in the rounds that overlap the away dates. Each empty
+              round needs someone to take it, or a manual edit.
             </p>
           )}
           {awayFor.away.length > 0 ? (
@@ -1282,17 +1193,13 @@ export function PeopleView({
                     await onSetClaimCap?.(claimFor.id, count);
                     setRows((current) =>
                       current.map((person) =>
-                        person.id === claimFor.id
-                          ? { ...person, maxHandoffs: count }
-                          : person,
+                        person.id === claimFor.id ? { ...person, maxHandoffs: count } : person,
                       ),
                     );
                     setClaimFor(null);
                   } catch (error) {
                     setClaimError(
-                      error instanceof Error
-                        ? error.message
-                        : "The claim cap was not changed.",
+                      error instanceof Error ? error.message : "The claim cap was not changed.",
                     );
                   }
                 }}
@@ -1308,8 +1215,8 @@ export function PeopleView({
               people: data.event?.participants ?? null,
               tracks: data.event?.tracks ?? null,
             })}{" "}
-            A fill-in turn does not count toward this cap. Full coverage needs
-            every editing round, and a raise can make a strict plan possible.
+            A fill-in turn does not count toward this cap. Full coverage needs every editing round,
+            and a raise can make a strict plan possible.
           </p>
           <Field
             label="Claim cap"
@@ -1366,13 +1273,9 @@ export function PeopleView({
                   className="dialog__danger-action"
                   onClick={() => void runPersonAction()}
                   disabled={personBusy || removeReason === ""}
-                  describedBy={
-                    removeReason === "" ? "remove-reason-refusal" : undefined
-                  }
+                  describedBy={removeReason === "" ? "remove-reason-refusal" : undefined}
                 >
-                  {personBusy
-                    ? "Removing…"
-                    : `Remove ${personDialog.row.displayName}`}
+                  {personBusy ? "Removing…" : `Remove ${personDialog.row.displayName}`}
                 </Button>
               ) : (
                 <Button
@@ -1380,16 +1283,14 @@ export function PeopleView({
                   className="dialog__danger-action"
                   onClick={() => void runPersonAction()}
                   disabled={personBusy || linkTarget === ""}
-                  describedBy={
-                    linkTarget === "" ? "link-account-refusal" : undefined
-                  }
+                  describedBy={linkTarget === "" ? "link-account-refusal" : undefined}
                 >
                   {personBusy
                     ? "Linking…"
                     : linkTarget
                       ? `Link ${
-                          linkCandidates.find((entry) => entry.id === linkTarget)
-                            ?.displayName ?? "accounts"
+                          linkCandidates.find((entry) => entry.id === linkTarget)?.displayName ??
+                          "accounts"
                         }`
                       : "Link accounts"}
                 </Button>
@@ -1400,18 +1301,10 @@ export function PeopleView({
           {personDialog.kind === "remove" ? (
             <>
               <ul className="dialog-list">
-                <li>
-                  Their open turn is revoked. The track waits for its next holder
-                  unchanged.
-                </li>
+                <li>Their open turn is revoked. The track waits for its next holder unchanged.</li>
                 <li>Their seed and their past credits stay in the album.</li>
-                <li>
-                  The bot sends one message. They get no more messages about this
-                  event.
-                </li>
-                <li>
-                  The audit log records the reason. The person does not read it.
-                </li>
+                <li>The bot sends one message. They get no more messages about this event.</li>
+                <li>The audit log records the reason. The person does not read it.</li>
                 <li>They can join again only as a new person.</li>
               </ul>
               <Field
@@ -1442,13 +1335,12 @@ export function PeopleView({
           ) : (
             <>
               <p>
-                The two accounts share seen tracks and own-track exclusions. A
-                track that either account has seen, or seeded, is never offered
-                to either one. You can unlink them at any time.
+                The two accounts share seen tracks and own-track exclusions. A track that either
+                account has seen, or seeded, is never offered to either one. You can unlink them at
+                any time.
               </p>
               <p className="field-help">
-                The link never moves a turn, a seed, or a credit. Participants
-                never see it.
+                The link never moves a turn, a seed, or a credit. Participants never see it.
               </p>
               <Field
                 label="Other account"
@@ -1535,8 +1427,8 @@ export function PeopleView({
           }
         >
           <p>
-            The person joins for the rounds that have not opened. The app
-            checks the plan before it adds anyone.
+            The person joins for the rounds that have not opened. The app checks the plan before it
+            adds anyone.
           </p>
           {membersError ? (
             <p className="field-help field-help--danger" role="alert">
@@ -1600,31 +1492,20 @@ export function PeopleView({
                   : `${addCheck.name} can take any track in the plan.`}
               </li>
               <li>
-                {addCheck.name} has seen no tracks, so no track is closed to{" "}
-                {addCheck.name}.
+                {addCheck.name} has seen no tracks, so no track is closed to {addCheck.name}.
               </li>
               <li>History is unchanged. Past credits keep their names.</li>
-              {addCheck.allowed &&
-              data.event?.stage === "Schedule review" &&
-              !addCheck.fillIn ? (
-                <li>
-                  The draft schedule is set aside. Generate it again before the
-                  event starts.
-                </li>
+              {addCheck.allowed && data.event?.stage === "Schedule review" && !addCheck.fillIn ? (
+                <li>The draft schedule is set aside. Generate it again before the event starts.</li>
               ) : null}
             </ul>
           ) : null}
           {addCheck && !addCheck.allowed ? (
-            <p
-              className="dialog__warning"
-              id="add-person-check-reason"
-              role="alert"
-            >
+            <p className="dialog__warning" id="add-person-check-reason" role="alert">
               {addCheck.reason}
             </p>
           ) : null}
-          {confirmRefusal !== null &&
-          !(addCheck && !addCheck.allowed) ? (
+          {confirmRefusal !== null && !(addCheck && !addCheck.allowed) ? (
             <p className="field-help" id="add-person-confirm-help">
               {confirmRefusal}
             </p>
@@ -1720,9 +1601,7 @@ function RowActions({
       );
       const below = rect.bottom + 4;
       const top =
-        below + height > window.innerHeight - 8
-          ? Math.max(8, rect.top - height - 4)
-          : below;
+        below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : below;
       setPosition({ top, left });
     }
     place();
@@ -1894,9 +1773,7 @@ function RowActions({
                   }}
                 >
                   <Icon name={item.icon} size={15} /> {item.label}
-                  {item.hint ? (
-                    <span className="row-menu__hint">{item.hint}</span>
-                  ) : null}
+                  {item.hint ? <span className="row-menu__hint">{item.hint}</span> : null}
                 </button>
               ))}
             </div>,
@@ -1907,23 +1784,12 @@ function RowActions({
   );
 }
 
-function formatAwayShort(
-  startsAt: number,
-  endsAt: number,
-  timezone?: string,
-) {
+function formatAwayShort(startsAt: number, endsAt: number, timezone?: string) {
   return `${formatDay(startsAt, timezone)}–${formatDay(endsAt, timezone)}`;
 }
 
-function formatAwayRange(
-  startsAt: number,
-  endsAt: number,
-  timezone?: string,
-) {
-  return `${formatInstant(startsAt, timezone)} to ${formatInstant(
-    endsAt,
-    timezone,
-  )}`;
+function formatAwayRange(startsAt: number, endsAt: number, timezone?: string) {
+  return `${formatInstant(startsAt, timezone)} to ${formatInstant(endsAt, timezone)}`;
 }
 
 export function PeopleSkeleton() {

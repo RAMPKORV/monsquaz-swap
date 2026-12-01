@@ -19,11 +19,7 @@ export type ClaimCapFacts = {
 };
 
 /** How many people edit each track, rounded to the nearest whole number. */
-export function editorsPerTrack(
-  cap: number,
-  people: number,
-  tracks: number,
-): number | null {
+export function editorsPerTrack(cap: number, people: number, tracks: number): number | null {
   if (
     !Number.isInteger(cap) ||
     !Number.isInteger(people) ||
@@ -42,9 +38,7 @@ export function claimCapSentence({ cap, people, tracks }: ClaimCapFacts): string
   if (cap === null) {
     return "Each person edits at most the number you set.";
   }
-  const capPart = `Each person edits at most ${cap} ${
-    cap === 1 ? "track" : "tracks"
-  }.`;
+  const capPart = `Each person edits at most ${cap} ${cap === 1 ? "track" : "tracks"}.`;
   if (people === null || tracks === null) {
     return capPart;
   }
@@ -54,9 +48,7 @@ export function claimCapSentence({ cap, people, tracks }: ClaimCapFacts): string
   }
   return `${capPart} The event has ${tracks} ${
     tracks === 1 ? "track" : "tracks"
-  }, so each track gets about ${editors} ${
-    editors === 1 ? "editor" : "editors"
-  }.`;
+  }, so each track gets about ${editors} ${editors === 1 ? "editor" : "editors"}.`;
 }
 
 /** The People column. It names the limit, not a used count. */

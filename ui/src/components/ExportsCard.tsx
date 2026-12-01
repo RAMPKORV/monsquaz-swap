@@ -97,9 +97,7 @@ export function ExportsCard() {
   // A download that has no readiness answer yet stays off with a reason.
   const checking = readiness === null && readError === null;
   const blocked = (reason: string | null | undefined) =>
-    checking
-      ? "Checking what is ready…"
-      : (reason ?? readError ?? null);
+    checking ? "Checking what is ready…" : (reason ?? readError ?? null);
 
   const zipReason = blocked(readiness?.revealZip);
   const runbookReason = blocked(readiness?.runbook);
@@ -111,8 +109,7 @@ export function ExportsCard() {
         <div>
           <h2 id="exports-title">Album exports</h2>
           <p className="card__subtitle">
-            One file for the reveal, one page to run the event, and one folder
-            for each person.
+            One file for the reveal, one page to run the event, and one folder for each person.
           </p>
         </div>
       </div>
@@ -155,13 +152,9 @@ export function ExportsCard() {
             icon="download"
             onClick={() => void run("keepsakes")}
             disabled={busy !== null || keepsakesReason !== null}
-            describedBy={
-              keepsakesReason ? "export-keepsakes-reason" : undefined
-            }
+            describedBy={keepsakesReason ? "export-keepsakes-reason" : undefined}
           >
-            {busy === "keepsakes"
-              ? "Saving the keepsakes…"
-              : "Download keepsakes"}
+            {busy === "keepsakes" ? "Saving the keepsakes…" : "Download keepsakes"}
           </Button>
           {keepsakesReason ? (
             <p className="field-help" id="export-keepsakes-reason">
@@ -171,8 +164,8 @@ export function ExportsCard() {
         </div>
       </div>
       <p className="field-help">
-        The runbook and the keepsakes are host files. They stay on this
-        computer until you send them.
+        The runbook and the keepsakes are host files. They stay on this computer until you send
+        them.
       </p>
       {note ? (
         <p className="field-help" role="status">
@@ -187,8 +180,7 @@ export function ExportsCard() {
       {folders && folders.length > 0 ? (
         <details className="advanced-settings">
           <summary>
-            Folder map for {folders.length}{" "}
-            {folders.length === 1 ? "person" : "people"}
+            Folder map for {folders.length} {folders.length === 1 ? "person" : "people"}
           </summary>
           <ul className="dialog-list">
             {folders.map((folder) => (

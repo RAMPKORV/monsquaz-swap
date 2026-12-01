@@ -2,11 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EventSummary, PeopleData, PersonRow } from "../types";
 import { PeopleView } from "./People";
-import {
-  linkAccounts,
-  removeParticipant,
-  unlinkAccounts,
-} from "../data/client";
+import { linkAccounts, removeParticipant, unlinkAccounts } from "../data/client";
 
 vi.mock("../data/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../data/client")>();
@@ -134,9 +130,7 @@ describe("remove from the event", () => {
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
 
-    await waitFor(() =>
-      expect(removeParticipant).toHaveBeenCalledWith("100", "inactive"),
-    );
+    await waitFor(() => expect(removeParticipant).toHaveBeenCalledWith("100", "inactive"));
   });
 
   it("offers every short reason the engine accepts", async () => {
@@ -144,7 +138,11 @@ describe("remove from the event", () => {
     const menu = await openMenu("Noor");
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove from the event…" }));
     const select = screen.getByLabelText("Reason");
-    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
       "Choose a reason",
       "They did not take part",
       "They asked to stop",
@@ -171,9 +169,7 @@ describe("link another account", () => {
 
     fireEvent.change(picker, { target: { value: "200" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Link Priya" }));
-    await waitFor(() =>
-      expect(linkAccounts).toHaveBeenCalledWith("100", "200"),
-    );
+    await waitFor(() => expect(linkAccounts).toHaveBeenCalledWith("100", "200"));
   });
 
   it("offers Unlink with the linked name and runs the command", async () => {

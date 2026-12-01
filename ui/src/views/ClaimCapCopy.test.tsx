@@ -42,9 +42,7 @@ describe("claim cap copy in the host UI", () => {
         onSave={vi.fn()}
       />,
     );
-    const pattern = new RegExp(
-      expected.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-    );
+    const pattern = new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     expect(screen.getByText(pattern)).toBeInTheDocument();
     first.unmount();
 

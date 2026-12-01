@@ -1,12 +1,5 @@
 export type ViewKey =
-  | "mission"
-  | "audit"
-  | "settings"
-  | "setup"
-  | "people"
-  | "plan"
-  | "reveal"
-  | "help";
+  "mission" | "audit" | "settings" | "setup" | "people" | "plan" | "reveal" | "help";
 export type Theme = "dark" | "light";
 export type Scenario =
   | "default"
@@ -467,23 +460,11 @@ export type EventDraft = {
 };
 
 /** The short list of reasons for a round length change (MSW-114). */
-export type RoundLengthReason =
-  | "too_short"
-  | "holiday"
-  | "group_needs_time"
-  | "other";
+export type RoundLengthReason = "too_short" | "holiday" | "group_needs_time" | "other";
 
-export type ExpiryProtection =
-  | "strike_cooldown"
-  | "cooldown_only"
-  | "host_review"
-  | "none";
+export type ExpiryProtection = "strike_cooldown" | "cooldown_only" | "host_review" | "none";
 
-export type ReofferAfterExpiry =
-  | "never"
-  | "after_cooldown"
-  | "last_resort"
-  | "host_decides";
+export type ReofferAfterExpiry = "never" | "after_cooldown" | "last_resort" | "host_decides";
 
 export type SetupData = {
   firstRun: boolean;
@@ -509,7 +490,6 @@ export type SetupData = {
   /** Why the round length control is read-only, when it is (MSW-114). */
   roundLengthLockedReason: string | null;
   formats: string[];
-
 };
 
 /** What the host has connected, for the setup readiness check. */
@@ -907,13 +887,7 @@ export type RestoreCheck = {
   /** `others`: the host chose "Send to the others" and some people wait. */
   state: "waiting" | "blocked" | "others" | "finished";
   backupAt: number | null;
-  blockedReason:
-    | "offline"
-    | "no_access"
-    | "unreadable"
-    | "partial"
-    | "other_bot"
-    | null;
+  blockedReason: "offline" | "no_access" | "unreadable" | "partial" | "other_bot" | null;
   unreadParticipants: number;
   summary: {
     turns: number;

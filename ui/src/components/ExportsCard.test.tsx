@@ -45,19 +45,11 @@ describe("album exports", () => {
   it("offers all three downloads and states the keepsake blocker", async () => {
     render(<ExportsCard />);
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Download keepsakes" }),
-      ).toBeDisabled(),
+      expect(screen.getByRole("button", { name: "Download keepsakes" })).toBeDisabled(),
     );
-    expect(
-      screen.getByText("The final audio is missing for SUENNZ."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Download runbook" }),
-    ).toBeEnabled();
-    expect(
-      screen.getByRole("button", { name: "Download reveal ZIP" }),
-    ).toBeEnabled();
+    expect(screen.getByText("The final audio is missing for SUENNZ.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download runbook" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Download reveal ZIP" })).toBeEnabled();
   });
 
   it("runs the runbook command with the path the host chose", async () => {
@@ -70,13 +62,9 @@ describe("album exports", () => {
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     await waitFor(() =>
-      expect(exportRunbook).toHaveBeenCalledWith(
-        "/home/host/monsquaz-runbook.zip",
-      ),
+      expect(exportRunbook).toHaveBeenCalledWith("/home/host/monsquaz-runbook.zip"),
     );
-    expect(
-      await screen.findByText("Runbook saved as monsquaz-runbook.zip."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Runbook saved as monsquaz-runbook.zip.")).toBeInTheDocument();
   });
 
   it("runs the keepsake command and shows the host-only folder map", async () => {
@@ -101,9 +89,7 @@ describe("album exports", () => {
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     await waitFor(() =>
-      expect(exportKeepsakes).toHaveBeenCalledWith(
-        "/home/host/monsquaz-keepsakes.zip",
-      ),
+      expect(exportKeepsakes).toHaveBeenCalledWith("/home/host/monsquaz-keepsakes.zip"),
     );
     expect(await screen.findByText(/track-01/)).toBeInTheDocument();
     expect(screen.getByText(/Noor/)).toBeInTheDocument();
@@ -111,9 +97,7 @@ describe("album exports", () => {
 
   it("keeps the ZIP download wired to its command", async () => {
     vi.mocked(save).mockResolvedValue("/home/host/monsquaz-reveal.zip");
-    vi.mocked(exportRevealZip).mockResolvedValue(
-      "/home/host/monsquaz-reveal.zip",
-    );
+    vi.mocked(exportRevealZip).mockResolvedValue("/home/host/monsquaz-reveal.zip");
     render(<ExportsCard />);
     const button = await screen.findByRole("button", {
       name: "Download reveal ZIP",
@@ -121,9 +105,7 @@ describe("album exports", () => {
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     await waitFor(() =>
-      expect(exportRevealZip).toHaveBeenCalledWith(
-        "/home/host/monsquaz-reveal.zip",
-      ),
+      expect(exportRevealZip).toHaveBeenCalledWith("/home/host/monsquaz-reveal.zip"),
     );
   });
 });

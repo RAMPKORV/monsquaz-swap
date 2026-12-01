@@ -110,9 +110,7 @@ export async function loadFixture(scenario: Scenario): Promise<Fixture> {
   return structuredClone(fixture);
 }
 
-export async function demoMissionControl(
-  scenario: Scenario,
-): Promise<MissionControl> {
+export async function demoMissionControl(scenario: Scenario): Promise<MissionControl> {
   const mission = (await loadFixture(scenario)).views.mission;
   const query = new URLSearchParams(window.location.search);
   const flow = query.get("fillinFlow");
@@ -164,8 +162,7 @@ export async function demoMissionControl(
     mission.bot = {
       status: "Offline",
       label: mission.bot.label,
-      detail:
-        "Discord rejected the bot key. Offers and receipts wait in the outbox.",
+      detail: "Discord rejected the bot key. Offers and receipts wait in the outbox.",
       lastSeen: null,
     };
   }
@@ -179,9 +176,7 @@ export async function demoMissionControl(
   }
   if (new URLSearchParams(window.location.search).get("addFile") === "card") {
     // Review-only state for MSW-201: show the missed deadline card first.
-    const index = mission.decisions.findIndex(
-      (decision) => decision.kind === "Deadline",
-    );
+    const index = mission.decisions.findIndex((decision) => decision.kind === "Deadline");
     if (index > 0) {
       mission.decisions.unshift(mission.decisions.splice(index, 1)[0]!);
     }
@@ -207,15 +202,12 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
               : "online",
       attempt: health.status === "Online" ? 0 : 3,
       lastError: health.status === "Online" ? null : health.detail,
-      connectedAt:
-        health.status === "Online" ? fixture.now - 14 : null,
+      connectedAt: health.status === "Online" ? fixture.now - 14 : null,
       handlerErrors: 0,
     },
   };
   // The readiness screenshots and tests choose how much of Discord is set up.
-  const readiness = new URLSearchParams(window.location.search).get(
-    "readiness",
-  );
+  const readiness = new URLSearchParams(window.location.search).get("readiness");
   if (readiness === "ready") {
     return settings;
   }
@@ -262,9 +254,7 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
       state: scenario === "offline" ? "failed" : "reconnecting",
       attempt: 3,
       lastError:
-        scenario === "offline"
-          ? "Discord rejected the bot key"
-          : "Discord is not answering",
+        scenario === "offline" ? "Discord rejected the bot key" : "Discord is not answering",
       connectedAt: null,
       handlerErrors: 0,
     };
@@ -315,8 +305,7 @@ export async function demoSetup(scenario: Scenario): Promise<SetupData> {
     // (MSW-114). The engine fixture always keeps one round to change.
     setup.editable = setup.editable.filter((key) => key !== "round_length");
     setup.roundLengthFromRound = null;
-    setup.roundLengthLockedReason =
-      "Every round is open or closed, so the round length stays.";
+    setup.roundLengthLockedReason = "Every round is open or closed, so the round length stays.";
   }
   return setup;
 }
@@ -552,10 +541,7 @@ export async function demoUnlinkAccounts(userId: string): Promise<PeopleData> {
 }
 
 /** MSW-246: the new person joins the roster for the rounds ahead. */
-export async function demoAddPerson(
-  userId: string,
-  displayName: string,
-): Promise<PeopleData> {
+export async function demoAddPerson(userId: string, displayName: string): Promise<PeopleData> {
   const scenario = (new URLSearchParams(window.location.search).get("state") ??
     "default") as Scenario;
   const people = await demoPeople(scenario);
@@ -638,8 +624,7 @@ export async function demoHandover(scenario: Scenario): Promise<HandoverSheet> {
       rounds: plan.totalRounds,
       tracks: plan.tracks,
       plannedCells: plan.matrix.reduce(
-        (sum, track) =>
-          sum + track.cells.filter((cell) => cell.participantName).length,
+        (sum, track) => sum + track.cells.filter((cell) => cell.participantName).length,
         0,
       ),
       gaps: plan.gaps,
@@ -701,9 +686,7 @@ export async function demoAuditLog(scenario: Scenario): Promise<AuditEntry[]> {
   return (await loadFixture(scenario)).views.audit.entries;
 }
 
-export async function demoRevealPackage(
-  scenario: Scenario,
-): Promise<RevealPackage | null> {
+export async function demoRevealPackage(scenario: Scenario): Promise<RevealPackage | null> {
   return (await loadFixture(scenario)).views.reveal;
 }
 
@@ -783,17 +766,11 @@ export type BackupScenario =
   | "restore-others"
   | "restore-finished";
 
-const longBackupEvent =
-  "Midwinter Relay: Twelve Producers, One Long Night (Deluxe Edition)";
+const longBackupEvent = "Midwinter Relay: Twelve Producers, One Long Night (Deluxe Edition)";
 
-
-export function demoBackupStatus(
-  scenario: BackupScenario = "default",
-): BackupStatus {
+export function demoBackupStatus(scenario: BackupScenario = "default"): BackupStatus {
   const now = Math.floor(nowSecs());
-  const event = (state: string, name = "Night Shift Vol. 2") => [
-    { name, state },
-  ];
+  const event = (state: string, name = "Night Shift Vol. 2") => [{ name, state }];
   const backup = (
     id: string,
     kind: string,
@@ -808,9 +785,7 @@ export function demoBackupStatus(
     events: event(state, name),
   });
   const folderName =
-    scenario === "long"
-      ? "Samsung_T9_Shield_Backups_2026_11_28_Night_Shift_Vol_2"
-      : "Swap backups";
+    scenario === "long" ? "Samsung_T9_Shield_Backups_2026_11_28_Night_Shift_Vol_2" : "Swap backups";
   const manual = [
     backup("demo-manual", "manual", 25 * 60, "active"),
     backup("demo-daily", "daily", 9 * 3600, "active"),
@@ -821,22 +796,10 @@ export function demoBackupStatus(
     ...manual,
     backup("demo-draft", "transition", 8 * 86_400, "draft", longBackupEvent),
     backup("demo-seed", "transition", 10 * 86_400, "signup", longBackupEvent),
-    backup(
-      "demo-lock",
-      "transition",
-      12 * 86_400,
-      "schedule_review",
-      longBackupEvent,
-    ),
+    backup("demo-lock", "transition", 12 * 86_400, "schedule_review", longBackupEvent),
     backup("demo-round", "transition", 14 * 86_400, "active", longBackupEvent),
     backup("demo-pause", "transition", 18 * 86_400, "paused", longBackupEvent),
-    backup(
-      "demo-archive",
-      "transition",
-      21 * 86_400,
-      "archived",
-      longBackupEvent,
-    ),
+    backup("demo-archive", "transition", 21 * 86_400, "archived", longBackupEvent),
     {
       id: "demo-incomplete",
       kind: "transition",
@@ -846,11 +809,7 @@ export function demoBackupStatus(
     },
   ];
   const backups =
-    scenario === "empty" || scenario === "error"
-      ? []
-      : scenario === "long"
-        ? long
-        : manual;
+    scenario === "empty" || scenario === "error" ? [] : scenario === "long" ? long : manual;
   const folderError =
     scenario === "error"
       ? {
@@ -894,15 +853,15 @@ export function demoBackupStatus(
             }
           : scenario === "no-lock"
             ? {
-              state: "free" as const,
-              heartbeatAt: null,
-              lostLockAt: null,
-            }
-          : {
-              state: "own" as const,
-              heartbeatAt: now - 120,
-              lostLockAt: null,
-            };
+                state: "free" as const,
+                heartbeatAt: null,
+                lostLockAt: null,
+              }
+            : {
+                state: "own" as const,
+                heartbeatAt: now - 120,
+                lostLockAt: null,
+              };
   return {
     folderName: scenario === "empty" ? null : folderName,
     folderError,
@@ -916,10 +875,7 @@ export function demoBackupStatus(
   };
 }
 
-function demoRestoreCheck(
-  scenario: BackupScenario,
-  now: number,
-): BackupStatus["restoreCheck"] {
+function demoRestoreCheck(scenario: BackupScenario, now: number): BackupStatus["restoreCheck"] {
   const base = {
     backupAt: now - 3 * 3600,
     blockedReason: null,

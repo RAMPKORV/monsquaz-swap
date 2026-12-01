@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog } from "./components";
+import { Button, Dialog, Field } from "./components";
 import { countOf } from "./i18n";
 import type { PublishBlocker, RevealAlbumTrack } from "./types";
 import { untitledTracks } from "./untitled";
@@ -10,11 +10,17 @@ export interface PublishResult {
   blocked: PublishBlocker[];
 }
 
+/** One http or https address, with no space (D-106). */
+const ALBUM_LINK = /^https?:\/\/\S+$/i;
+
 /**
  * The one publish check and confirm (MSW-254). Mission control and the Reveal
  * tab render this component, so both routes show the same titles, the same
  * turns, and the same anonymity statement. Naming a track happens here, in
  * the dialog, and never needs the Show names control.
+ *
+ * D-106: when the album ZIP is too large to attach, the dialog asks for the
+ * link where the host put the album.
  */
 export function PublishDialog({
   album,
@@ -22,6 +28,8 @@ export function PublishDialog({
   posts,
   maskPosts = false,
   pendingLateSeeds = 0,
+  albumBytes = null,
+  uploadLimit = null,
   onSetTitle,
   onPublish,
   onClose,
@@ -34,18 +42,29 @@ export function PublishDialog({
   /** True while the stream is shared: the posts stay masked. */
   maskPosts?: boolean;
   pendingLateSeeds?: number;
+  /** The size of the reveal ZIP in bytes, when the app can build it (D-106). */
+  albumBytes?: number | null;
+  /** The server upload limit in bytes, from the transport adapter (D-106). */
+  uploadLimit?: number | null;
   onSetTitle: (trackCode: string, title: string) => Promise<void>;
-  onPublish: () => Promise<PublishResult>;
+  onPublish: (albumLink?: string) => Promise<PublishResult>;
   onClose: () => void;
   onReviewTurns: () => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [albumLinkDraft, setAlbumLinkDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
   // The album is the one source: a saved title arrives in the new album.
   const untitled = untitledTracks(album);
+  const albumTooLarge = albumBytes !== null && uploadLimit !== null && albumBytes > uploadLimit;
+  const albumLink = albumLinkDraft.trim();
+  const albumLinkInvalid = albumLink.length > 0 && !ALBUM_LINK.test(albumLink);
+  // A too-large album needs a link; the engine refuses the publish without it.
+  const albumLinkMissing = albumTooLarge && albumLink.length === 0;
+  const publishOff = busy || blockers.length > 0 || albumLinkMissing || albumLinkInvalid;
 
   useEffect(() => {
     if (editing) {
@@ -76,12 +95,12 @@ export function PublishDialog({
   }
 
   async function publish() {
-    if (busy || blockers.length > 0) {
+    if (busy || blockers.length > 0 || albumLinkMissing || albumLinkInvalid) {
       return;
     }
     setBusy(true);
     try {
-      await onPublish();
+      await onPublish(albumLink || undefined);
       onClose();
     } catch {
       // The app reports the error; the dialog stays for another try.
@@ -107,7 +126,7 @@ export function PublishDialog({
             actionId="publish-reveal"
             flowStep="publish"
             className="dialog__danger-action"
-            disabled={busy || blockers.length > 0}
+            disabled={publishOff}
             onClick={() => void publish()}
           >
             Publish reveal
@@ -131,6 +150,46 @@ export function PublishDialog({
           <Button variant="secondary" onClick={onReviewTurns}>
             Review the turns
           </Button>
+        </div>
+      ) : null}
+      {albumTooLarge ? (
+        <div>
+          <Field
+            label="Album link"
+            htmlFor="album-link"
+            helpId="album-link-help"
+            help={
+              <>
+                The album ZIP is {megabytes(albumBytes)} MB. Discord accepts{" "}
+                {megabytes(uploadLimit)} MB on this server, so the bot cannot attach it. Put the
+                album on a shared drive and paste the link.
+              </>
+            }
+          >
+            <input
+              id="album-link"
+              data-field="album-link"
+              className="input"
+              type="url"
+              inputMode="url"
+              value={albumLinkDraft}
+              maxLength={500}
+              placeholder="https://…"
+              aria-describedby="album-link-help"
+              aria-invalid={albumLinkInvalid}
+              onChange={(event) => setAlbumLinkDraft(event.target.value)}
+            />
+          </Field>
+          {albumLinkInvalid ? (
+            <p className="field-help" role="status">
+              The link must start with http:// or https://.
+            </p>
+          ) : null}
+          {albumLinkMissing ? (
+            <p className="field-help" role="status">
+              Add the link before you publish. The bot cannot attach this album.
+            </p>
+          ) : null}
         </div>
       ) : null}
       {untitled.length > 0 ? (
@@ -223,6 +282,15 @@ export function PublishDialog({
 
 function titleFieldId(trackCode: string): string {
   return `publish-title-${trackCode}`;
+}
+
+/** A byte count in whole or one-place megabytes: "9.6", "12". */
+function megabytes(bytes: number | null): string {
+  if (bytes === null) {
+    return "0";
+  }
+  const value = bytes / (1024 * 1024);
+  return value >= 10 ? Math.round(value).toString() : value.toFixed(1).replace(/\.0$/, "");
 }
 
 /** The row states the turn; the menu states the choices. */

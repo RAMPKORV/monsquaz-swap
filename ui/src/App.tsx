@@ -1523,9 +1523,9 @@ export default function App() {
    * MSW-254: the one publish path. Mission control and the Reveal tab both
    * confirm with the same dialog and both land here.
    */
-  async function publishReveal(): Promise<PublishResult> {
+  async function publishReveal(albumLink?: string): Promise<PublishResult> {
     try {
-      const revealed = await revealEvent();
+      const revealed = await revealEvent(albumLink);
       if (!revealed.published) {
         // The reveal show owns the turn list. Show it with the engine's
         // refusal, so a mission publish that races a new turn still explains

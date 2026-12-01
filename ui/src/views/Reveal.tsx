@@ -88,7 +88,7 @@ export function RevealView({
     body: string,
   ) => Promise<void>;
   onRedact: (commentId: string) => Promise<void>;
-  onPublish: () => Promise<PublishResult>;
+  onPublish: (albumLink?: string) => Promise<PublishResult>;
   onAction: (message: string) => void;
   onExport: () => Promise<void>;
   onGoToMission: (blocker: PublishBlocker) => void;
@@ -251,8 +251,8 @@ export function RevealView({
     }
   }
 
-  async function publish() {
-    const result = await onPublish();
+  async function publish(albumLink?: string) {
+    const result = await onPublish(albumLink);
     if (!result.published) {
       setPublishBlocked(result.blocked);
     } else {
@@ -329,10 +329,7 @@ export function RevealView({
           </StatusChip>
           {/* The state stays on screen in both modes: the chip says what the
               room can read, and the toggle says what the next click does. */}
-          <StatusChip
-            tone={streamSafe ? "ok" : "warn"}
-            icon={streamSafe ? "eye-off" : "monitor"}
-          >
+          <StatusChip tone={streamSafe ? "ok" : "warn"} icon={streamSafe ? "eye-off" : "monitor"}>
             {streamSafe ? "Names hidden" : "Names visible"}
           </StatusChip>
           <span id="stream-safe-help" className="visually-hidden">
@@ -902,6 +899,8 @@ export function RevealView({
           posts={data.posts}
           maskPosts={streamSafe}
           pendingLateSeeds={pendingLateSeeds}
+          albumBytes={data.albumBytes ?? null}
+          uploadLimit={data.uploadLimit ?? null}
           onSetTitle={onSetTitle}
           onPublish={publish}
           onClose={() => setConfirmPublish(false)}

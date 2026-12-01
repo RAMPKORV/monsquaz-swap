@@ -10,7 +10,7 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **2/61**.
+Formalized scenarios marked `@pending`: **0/61**.
 The pilot has 61 formalized scenarios from 53 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
@@ -25,7 +25,7 @@ Defaults are separate from the current event settings. A host-set
 
 - Solver: `z3 5.3.2`
 - Rules: **67** must rules.
-- Formalized scenarios: **61** (2 pending).
+- Formalized scenarios: **61** (0 pending).
 - Reachable premises: **14**.
 - Rule pairs checked: **2211**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.
@@ -121,8 +121,8 @@ postcondition.
 | `S-FILL-PASS-ASYNC` | No eligible fill-in exists | No eligible fill-in exists | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-PASS-UNCHANGED` |
 | `S-SCHEDULE-ROUND` | Every participant receives one unseen track per round | Every participant receives one unseen track per round | [`specs/features/scheduling.feature`](../../specs/features/scheduling.feature) | no | PASS | PASS | `R-NO-REPEAT`, `R-NO-OWN-TRACK`, `R-ONE-ASSIGNMENT-PER-PERSON-ROUND`, `R-ONE-ASSIGNMENT-PER-TRACK-ROUND` |
 | `S-CLASSIC-LENGTH` | A default classic event runs N total rounds | A default classic event runs N total rounds | [`specs/features/scheduling.feature`](../../specs/features/scheduling.feature) | no | PASS | PASS | `R-CLASSIC-LENGTH`, `R-ROUNDS-HOST-OPENED` |
-| `S-REVEAL-HOST` | The host triggers the reveal | The host triggers the reveal | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | yes | PASS | PASS | `R-REVEAL-HOST-TRIGGER` |
-| `S-REVEAL-NO-HOST` | A reveal without the host action is refused | A reveal without the host action is refused | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | yes | PASS | PASS | `R-REVEAL-AFTER-HOST` |
+| `S-REVEAL-HOST` | The host triggers the reveal | The host triggers the reveal | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | no | PASS | PASS | `R-REVEAL-HOST-TRIGGER` |
+| `S-REVEAL-NO-HOST` | A reveal without the host action is refused | A reveal without the host action is refused | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | no | PASS | PASS | `R-REVEAL-AFTER-HOST` |
 | `S-REVEAL-PENDING` | The reveal is refused while work is pending | The reveal is refused while work is pending | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | no | PASS | PASS | `R-REVEAL-NO-ACTIVE` |
 | `S-REVEAL-LATE-SEED` | The reveal waits for late seed decisions | The reveal waits for late seed decisions | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-REVEAL-NO-LATE-SEED` |
 | `S-SOFT-DEADLINE` | A soft deadline does not move a track | A soft deadline does not move a track | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-NO-AUTO-ADVANCE` |

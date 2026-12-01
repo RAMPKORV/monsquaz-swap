@@ -123,6 +123,10 @@ pub struct EventSettings {
     pub group_mode: Option<String>,
     pub group_count: Option<u32>,
     pub group_size: Option<u32>,
+    /// The nested group shape (MSW-071). `None` or an empty list keeps the
+    /// flat single level.
+    #[serde(default)]
+    pub group_levels: Option<Vec<swap_core::GroupLevel>>,
     pub rotation: Option<String>,
     pub scheduler: Option<String>,
     pub swap_cadence: Option<String>,
@@ -182,6 +186,7 @@ impl Default for EventSettings {
             group_mode: None,
             group_count: None,
             group_size: None,
+            group_levels: None,
             rotation: None,
             scheduler: None,
             swap_cadence: None,
@@ -231,6 +236,8 @@ pub enum SettingsError {
     GroupCount,
     #[error("the group size must be between 2 and 20")]
     GroupSize,
+    #[error("the nested group level must have between 1 and 10 children")]
+    GroupLevel,
     #[error("the scheduler must be balanced, random_matching, or cyclic")]
     Scheduler,
     #[error("the pack type must be template_samples, samples_only, reference_track, or none")]
@@ -310,6 +317,14 @@ impl EventSettings {
             && !(2..=20).contains(&size)
         {
             return Err(SettingsError::GroupSize);
+        }
+        if let Some(levels) = &self.group_levels
+            && (levels.len() > swap_core::MAX_LEVELS
+                || levels
+                    .iter()
+                    .any(|level| !(1..=swap_core::MAX_CHILD_COUNT).contains(&level.count)))
+        {
+            return Err(SettingsError::GroupLevel);
         }
         if let Some(scheduler) = &self.scheduler
             && swap_core::ScheduleStrategy::parse(scheduler).is_none()
@@ -403,6 +418,11 @@ impl EventSettings {
     /// True when the host must upload a pack before the seed round opens.
     pub fn requires_pack(&self) -> bool {
         self.pack_type() != PackType::None && self.pack_required.unwrap_or(true)
+    }
+
+    /// The nested level shape. An empty list means a flat plan.
+    pub fn levels(&self) -> Vec<swap_core::GroupLevel> {
+        self.group_levels.clone().unwrap_or_default()
     }
 
     /// The effective rotation. An event with no value rotates participants.

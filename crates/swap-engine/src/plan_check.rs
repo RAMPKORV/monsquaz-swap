@@ -101,11 +101,24 @@ pub(crate) struct LockInput<'a> {
     pub allow_gaps: bool,
     /// The host confirmed that the empty cells stay empty (MSW-217).
     pub accept_gaps: bool,
+    /// The nested group shape (MSW-071). An empty list makes no level claim.
+    pub levels: &'a [swap_core::GroupLevel],
 }
 
 /// Check the plan with the independent checker. `Ok` also covers a plan that
 /// the checker cannot represent; `validate_plan_assignments` still runs.
 pub(crate) fn check_before_lock(lock: &LockInput<'_>) -> Result<(), PlanBlock> {
+    // MSW-071: a nested level that cannot hold the plan is a level-shaped
+    // conflict. The host sees it in the preview, before the lock.
+    if let Some(conflict) = swap_core::level_conflict(lock.levels, lock.active.len(), lock.rounds) {
+        return Err(PlanBlock {
+            round_no: 2,
+            reason: conflict.to_string(),
+            tracks: Vec::new(),
+            eligible: Vec::new(),
+            holes: Vec::new(),
+        });
+    }
     // MSW-217: an empty cell is never locked in silence. The host must confirm
     // the empty cells with one explicit action.
     let holes = if lock.accept_gaps {
@@ -337,6 +350,7 @@ mod tests {
             departed: &BTreeSet::new(),
             allow_gaps: false,
             accept_gaps: false,
+            levels: &[],
         })
     }
 
@@ -404,6 +418,7 @@ mod tests {
                 departed: &BTreeSet::new(),
                 allow_gaps: true,
                 accept_gaps: true,
+                levels: &[],
             }),
             Ok(())
         );
@@ -444,5 +459,52 @@ mod tests {
         );
         assert!(block.eligible.len() < block.tracks.len());
         assert!(block.to_string().contains("can go only to"));
+    }
+
+    // MSW-071: a nested level that cannot hold the plan blocks the lock.
+    #[test]
+    fn a_level_shape_that_cannot_hold_the_plan_blocks_the_lock() {
+        let plan = [
+            row(0, "SA", "b"),
+            row(0, "SB", "c"),
+            row(0, "SC", "a"),
+            row(1, "SA", "c"),
+            row(1, "SB", "a"),
+            row(1, "SC", "b"),
+        ];
+        let active: BTreeSet<String> = ["a", "b", "c"].iter().map(|id| id.to_string()).collect();
+        let owners: BTreeMap<String, String> = OWNERS
+            .iter()
+            .map(|(track, owner)| (track.to_string(), owner.to_string()))
+            .collect();
+        let names: BTreeMap<String, String> = BTreeMap::new();
+        let levels = [swap_core::GroupLevel::new(
+            3,
+            swap_core::LevelMovement::WholeGroups,
+        )];
+        let block = check_before_lock(&LockInput {
+            assignments: &plan,
+            rounds: 2,
+            active: &active,
+            owners: &owners,
+            names: &names,
+            departed: &BTreeSet::new(),
+            allow_gaps: false,
+            accept_gaps: false,
+            levels: &levels,
+        })
+        .unwrap_err();
+        assert_eq!(block.round_no, 2);
+        assert_eq!(
+            block.reason,
+            "group level 1 leaves a group of 1; a group needs at least two people to swap"
+        );
+        assert!(block.holes.is_empty());
+        assert!(
+            block
+                .to_string()
+                .contains("group level 1 leaves a group of 1"),
+            "{block}"
+        );
     }
 }

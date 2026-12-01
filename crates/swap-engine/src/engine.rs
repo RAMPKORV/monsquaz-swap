@@ -2348,7 +2348,9 @@ fn generate_schedule_internal(
     } else {
         event.seed.wrapping_add(u64::from(version - 1))
     };
-    let grouped_plan = settings.mode == Mode::Classic && settings.group_count.unwrap_or(1) > 1;
+    let levels = settings.levels();
+    let grouped_plan = settings.mode == Mode::Classic
+        && (settings.group_count.unwrap_or(1) > 1 || !levels.is_empty());
     if grouped_plan && !free_tracks.is_empty() {
         return Err(EngineError::PlanInvalid(
             "a group plan cannot carry a seed whose owner left; use a single group".to_string(),
@@ -2383,15 +2385,27 @@ fn generate_schedule_internal(
         } else {
             swap_core::default_cadence(rounds)
         };
-        let group_plan = swap_core::group_schedule(
-            &group_people,
-            &group_specs,
-            &group_sizes,
-            rounds,
-            cadence,
-            plan_seed,
-            settings.rotation(),
-        )?;
+        // MSW-071: a nested shape carries the level conflict before the lock.
+        let group_plan = if levels.is_empty() {
+            swap_core::group_schedule(
+                &group_people,
+                &group_specs,
+                &group_sizes,
+                rounds,
+                cadence,
+                plan_seed,
+                settings.rotation(),
+            )?
+        } else {
+            swap_core::nested_group_schedule(
+                &group_people,
+                &group_specs,
+                &levels,
+                rounds,
+                cadence,
+                plan_seed,
+            )?
+        };
         let fallback = group_plan.phases.iter().any(|phase| phase.global_pool);
         (group_plan.assignments, fallback)
     } else {
@@ -2681,6 +2695,7 @@ fn infeasible_plan(
         departed: &std::collections::BTreeSet::new(),
         allow_gaps: false,
         accept_gaps: false,
+        levels: &[],
     }) {
         Err(block) if !block.tracks.is_empty() => EngineError::PlanBlocked(block),
         _ => EngineError::Schedule(swap_core::ScheduleError::Infeasible { round }),
@@ -3138,6 +3153,7 @@ pub fn plan_lock_check(
     let assignments = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
     let (active, owners, names, departed) = plan_roster(db.conn(), event_id)?;
     let settings = parse_settings(&event)?;
+    let levels = settings.levels();
     Ok(
         crate::plan_check::check_before_lock(&crate::plan_check::LockInput {
             assignments: &assignments,
@@ -3148,6 +3164,7 @@ pub fn plan_lock_check(
             departed: &departed,
             allow_gaps: settings.handoff_policy.as_deref() == Some("Flexible"),
             accept_gaps: false,
+            levels: &levels,
         })
         .err(),
     )
@@ -3234,6 +3251,7 @@ fn start_event_inner(
     let settings = parse_settings(&event)?;
     // MSW-107: the untrusted planner proposes; the independent checker decides.
     // MSW-217: empty cells need an explicit host confirmation.
+    let levels = settings.levels();
     let lock_input = crate::plan_check::LockInput {
         assignments: &assignments,
         rounds: plan.rounds,
@@ -3243,6 +3261,7 @@ fn start_event_inner(
         departed: &departed,
         allow_gaps: settings.handoff_policy.as_deref() == Some("Flexible"),
         accept_gaps,
+        levels: &levels,
     };
     crate::plan_check::check_before_lock(&lock_input).map_err(EngineError::PlanBlocked)?;
     let accepted_holes = if accept_gaps {

@@ -795,6 +795,7 @@ export type BackupScenario =
   | "empty"
   | "long"
   | "foreign"
+  | "foreign-newer"
   | "locked"
   | "lost"
   | "no-lock"
@@ -875,8 +876,23 @@ export function demoBackupStatus(scenario: BackupScenario = "default"): BackupSt
           state: "foreign" as const,
           heartbeatAt: now - 42,
           lostLockAt: null,
+          ownerName: "3f9c1a2e",
+          newerCopy: null,
         }
-      : scenario === "locked"
+      : scenario === "foreign-newer"
+        ? {
+            state: "foreign" as const,
+            heartbeatAt: now - 42,
+            lostLockAt: null,
+            ownerName: "3f9c1a2e",
+            newerCopy: {
+              ownerName: "3f9c1a2e",
+              lastSeen: now - 42,
+              sequence: 42,
+              backupId: "demo-daily",
+            },
+          }
+        : scenario === "locked"
         ? {
             // The other computer checked in 2 minutes ago; the takeover is
             // older. The lock is still active and clears 5 minutes after the

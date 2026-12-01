@@ -1,6 +1,6 @@
 import { plural } from "./i18n";
 import { botState, type BotState } from "./botState";
-import { formatDuration, localZone } from "./format";
+import { formatDuration, formatInstant, localZone } from "./format";
 import { reportProblem } from "./report";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
@@ -9,7 +9,9 @@ import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import "./App.scss";
 import {
   Button,
+  Dialog,
   ErrorState,
+  Field,
   BrandMark,
   PageHeader,
   Eyebrow,
@@ -31,6 +33,7 @@ import type {
   AuditEntry,
   EventDraft,
   NudgeResult,
+  HostProblem,
   HostSettings,
   MissionControl,
   PeopleData,
@@ -84,6 +87,8 @@ import {
   loadAuditLog,
   loadFillInReview,
   loadBackupStatus,
+  reloadFromOwner,
+  takeOverWriter,
   loadMissionControl,
   loadPeople,
   loadPlan,
@@ -248,6 +253,19 @@ export default function App() {
   const [backupRefresh, setBackupRefresh] = useState(0);
   const unknownLock = botLock === "unknown";
   const foreignLock = botLock !== "unknown" && botLock?.state === "foreign";
+  // Another computer owns the event, or its copy is ahead of this one
+  // (MSW-271). Either way this computer is read-only until it acts.
+  const ownerName =
+    botLock !== "unknown" ? (botLock?.ownerName ?? null) : null;
+  const newerCopy = botLock !== "unknown" ? (botLock?.newerCopy ?? null) : null;
+  const readOnly = foreignLock || Boolean(newerCopy);
+  const [takeoverOpen, setTakeoverOpen] = useState(false);
+  const [takeoverTyped, setTakeoverTyped] = useState("");
+  const [takeoverBusy, setTakeoverBusy] = useState(false);
+  const [takeoverProblem, setTakeoverProblem] = useState<HostProblem | null>(
+    null,
+  );
+  const [reloadBusy, setReloadBusy] = useState(false);
   const lostLock =
     botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
   const freeLock =
@@ -315,6 +333,55 @@ export default function App() {
   }
   function handleBotLock(writer: WriterStatus | "unknown") {
     setBotLock(writer);
+  }
+  // Takeover keeps the typed confirmation (MSW-271). The banner switches off
+  // when the status reads this computer as the owner.
+  async function handleTakeOver() {
+    if (takeoverTyped.trim() !== "TAKE OVER" || takeoverBusy) {
+      return;
+    }
+    setTakeoverBusy(true);
+    setTakeoverProblem(null);
+    try {
+      const status = await takeOverWriter(takeoverTyped.trim());
+      setBotLock(status.writer);
+      setTakeoverOpen(false);
+      setTakeoverTyped("");
+      setBotStopped(false);
+      setToast("This computer now owns the event. Start the bot here.");
+      // The status above is the new truth. The demo URL keeps the old
+      // scenario, so only a real app re-reads it.
+      if (!demo) {
+        setBackupRefresh((count) => count + 1);
+      }
+    } catch (reason) {
+      setTakeoverProblem(describeHostError(reason));
+    } finally {
+      setTakeoverBusy(false);
+    }
+  }
+  // Reload the owner's copy when the folder holds one that reaches it. The
+  // current data stays in the recovery folder, so nothing is lost.
+  async function handleReloadFromOwner() {
+    if (reloadBusy) {
+      return;
+    }
+    setReloadBusy(true);
+    try {
+      const status = await reloadFromOwner();
+      setBotLock(status.writer);
+      setToast(
+        "Reloaded from the other computer's copy. This computer stays read-only until it takes over.",
+      );
+      if (!demo) {
+        setBackupRefresh((count) => count + 1);
+      }
+      reloadView();
+    } catch (reason) {
+      showError(`Could not reload. ${errorDetail(reason)}`);
+    } finally {
+      setReloadBusy(false);
+    }
   }
   // Every view needs the bot status, not only Settings: Mission control and the
   // status pill say when another computer runs the bot.
@@ -1994,7 +2061,70 @@ export default function App() {
           tabIndex={-1}
           aria-busy={busyRegion === view ? true : undefined}
         >
-          {content}
+          {readOnly ? (
+            <section
+              className="banner banner--warn"
+              role="status"
+              aria-labelledby="read-only-title"
+              data-testid="read-only-banner"
+            >
+              <Icon name="alert" size={20} />
+              <div>
+                <h2 id="read-only-title">
+                  {foreignLock
+                    ? "Another computer owns this event"
+                    : "This copy is older than the other computer's"}
+                </h2>
+                <p>
+                  You can read everything here, but this computer cannot
+                  change the settings, the rounds, the schedule, the people,
+                  or restore a backup.
+                </p>
+                <p className="banner__meta">
+                  {foreignLock ? (
+                    <>
+                      {ownerName ? `${ownerName} was` : "The other computer was"}{" "}
+                      last seen{" "}
+                      {botLock?.heartbeatAt
+                        ? formatInstant(botLock.heartbeatAt, settings?.timezone)
+                        : "recently"}
+                      .
+                    </>
+                  ) : null}
+                  {newerCopy ? (
+                    <>
+                      {" "}
+                      The other computer's copy is newer and was last seen{" "}
+                      {formatInstant(newerCopy.lastSeen, settings?.timezone)}.
+                      {newerCopy.backupId
+                        ? " Reload it here, or take over if the other computer stopped."
+                        : " Take over only if the other computer stopped."}
+                    </>
+                  ) : null}
+                </p>
+                <div className="banner__actions">
+                  {newerCopy?.backupId ? (
+                    <Button
+                      variant={foreignLock ? "secondary" : "primary"}
+                      disabled={reloadBusy}
+                      onClick={() => void handleReloadFromOwner()}
+                    >
+                      {reloadBusy ? "Reloading…" : "Reload from the other computer's copy"}
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant={foreignLock ? "primary" : "secondary"}
+                    onClick={() => setTakeoverOpen(true)}
+                  >
+                    Take over
+                  </Button>
+                </div>
+              </div>
+            </section>
+          ) : null}
+          {/* While another computer owns the event every control is off: the
+              banner above says who owns it and what to do (MSW-271). */}
+          <div inert={readOnly ? true : undefined}>{content}</div>
         </main>
         {/* Both live regions stay in the grid, empty until a message comes, so
             a screen reader announces the first message too. The toast takes its
@@ -2028,6 +2158,76 @@ export default function App() {
         mode={mission?.event?.mode}
         botConfigured={botSetUp}
       />
+
+      {takeoverOpen ? (
+        <Dialog
+          title="Take over this event?"
+          labelledBy="takeover-title"
+          describedBy="takeover-scope takeover-help"
+          onClose={() => {
+            if (!takeoverBusy) {
+              setTakeoverOpen(false);
+              setTakeoverTyped("");
+              setTakeoverProblem(null);
+            }
+          }}
+          closeDisabled={takeoverBusy}
+          returnFocusId="read-only-title"
+          busy={takeoverBusy}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                disabled={takeoverBusy}
+                onClick={() => {
+                  setTakeoverOpen(false);
+                  setTakeoverTyped("");
+                  setTakeoverProblem(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                disabled={takeoverBusy || takeoverTyped.trim() !== "TAKE OVER"}
+                onClick={() => void handleTakeOver()}
+              >
+                Take over
+              </Button>
+            </>
+          }
+        >
+          <p id="takeover-scope">
+            This computer becomes the owner of the event data. Take over only
+            if the other computer stopped.
+          </p>
+          <p id="takeover-help">
+            Stop the bot on the other computer first. Two bots for one event
+            send duplicate messages. The app records the takeover.
+          </p>
+          <p className="dialog__warning" id="takeover-instructions">
+            Type <code>TAKE OVER</code> in capital letters to continue.
+          </p>
+          <Field label="Confirmation" htmlFor="takeover-word">
+            <input
+              id="takeover-word"
+              className="input"
+              value={takeoverTyped}
+              disabled={takeoverBusy}
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={takeoverTyped.length > 0 && takeoverTyped.trim() !== "TAKE OVER"}
+              aria-describedby="takeover-scope takeover-instructions"
+              onChange={(event) => setTakeoverTyped(event.target.value)}
+            />
+          </Field>
+          {takeoverProblem ? (
+            <p className="banner banner--danger" role="alert">
+              {takeoverProblem.message}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
 
       {botDialogOpen && settings ? (
         <BotSetupDialog

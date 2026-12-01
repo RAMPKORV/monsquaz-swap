@@ -32,4 +32,12 @@ fi
 
 ref="${1:-HEAD}"
 echo "pixel-diff-selftest: capturing $ref twice"
-exec scripts/pixel-diff.sh "$ref" "$ref"
+set +e
+scripts/pixel-diff.sh "$ref" "$ref"
+status=$?
+set -e
+if [ "$status" -eq 3 ]; then
+  echo "pixel-diff-selftest: the capture itself failed, so determinism is unproven" >&2
+  exit 3
+fi
+exit "$status"

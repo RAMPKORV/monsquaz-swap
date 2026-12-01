@@ -125,6 +125,25 @@
       "status": "locked",
       "description": "Every element with the status-chip class contains an icon (svg) and non-empty text. Status never uses color alone."
     },
+    "trailing-adornment": {
+      "status": "locked",
+      "description": "A control with a trailing adornment must keep the same inset on both sides. The adornment's distance to the control's inner right edge must equal the left text inset, within 1px. The gate measures the captured pages and self-tests on design/fixtures/trailing-adornment-*.html.",
+      "fields": [
+        "select",
+        "input.input",
+        "textarea.input",
+        "[role=combobox]"
+      ],
+      "backgroundFields": [
+        "select"
+      ],
+      "adornment": "[data-adornment=trailing]",
+      "tolerancePx": 1,
+      "fixtures": {
+        "fail": "design/fixtures/trailing-adornment-tight.html",
+        "pass": "design/fixtures/trailing-adornment-even.html"
+      }
+    },
     "overlap": {
       "status": "locked",
       "description": "A text box outside an interactive control must not intersect a visible button, link, input, select, textarea, or summary on the same paint layer. Text in one layer may cover text in another, as a dialog or a popover does. An unbreakable value (an id, a url, a path) that escapes its grid or flex track is the defect this rule catches.",
@@ -211,6 +230,38 @@
       "fixtures": {
         "fail": "design/fixtures/fixed-overlay-covered.html",
         "pass": "design/fixtures/fixed-overlay-clear.html"
+      }
+    },
+    "block-rhythm": {
+      "status": "locked",
+      "description": "Stacked blocks keep the spacing rhythm. The gate walks the direct children of the main region, of the view, and of each card. The vertical gap between two adjacent siblings must be a step of the rhythm scale. The gap includes margin collapse, because the gate measures the rendered space. A banner-like block that is followed by a heading must have the standard step or more. The gate measures every captured page and self-tests on design/fixtures/block-rhythm-*.html.",
+      "scale": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        24,
+        32,
+        48,
+        64
+      ],
+      "standardStepPx": 16,
+      "tolerancePx": 0.5,
+      "containers": [
+        "main.content",
+        "main.content > .view",
+        ".card"
+      ],
+      "banner": [
+        ".banner",
+        ".warning",
+        "[data-testid=read-only-banner]"
+      ],
+      "headings": "h1, h2, h3, h4, h5, h6",
+      "fixtures": {
+        "fail": "design/fixtures/block-rhythm-flush.html",
+        "pass": "design/fixtures/block-rhythm-spaced.html"
       }
     },
     "text-rhythm": {

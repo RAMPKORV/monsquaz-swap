@@ -21,8 +21,13 @@ const SEP = "\u0000";
 const withoutAbsolutePaths = (text) =>
   String(text ?? "").replace(/\/[^\s:]*\/ui\/src\//g, "ui/src/");
 
-const keyOf = (entry) =>
-  [entry.file, entry.rule, withoutAbsolutePaths(entry.text)].join(SEP);
+// A compiler diagnostic ends with a code frame, and the frame holds line
+// numbers. The first line names the finding. The key uses only that line, so
+// an edit that moves an old finding does not make it a new one. The count
+// still catches a second finding of the same kind in the file.
+const summaryOf = (text) => withoutAbsolutePaths(text).split("\n")[0].trim();
+
+const keyOf = (entry) => [entry.file, entry.rule, summaryOf(entry.text)].join(SEP);
 
 /**
  * @param {object} options
@@ -60,7 +65,9 @@ export function runBaseline({ name, baselineFile, reason, findings, update, stag
   const baseline = JSON.parse(readFileSync(baselineFile, "utf8"));
   const allowed = new Map();
   for (const entry of baseline.entries) {
-    allowed.set([entry.file, entry.rule, entry.text].join(SEP), entry.count);
+    // Two old entries can share one summary line: their counts add up.
+    const id = keyOf(entry);
+    allowed.set(id, (allowed.get(id) ?? 0) + entry.count);
   }
 
   const fresh = [];

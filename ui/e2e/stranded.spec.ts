@@ -50,7 +50,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   await page.locator("#event-name").fill("Stranded Round");
   await page.getByText("Advanced", { exact: true }).click();
   await page.locator("#rounds").fill("2");
-  await page.getByRole("button", { name: "Use the defaults" }).click();
+  await page.getByRole("button", { name: "Review settings" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
   await expect(
     page.getByRole("heading", { name: "Stranded Round", exact: true }),

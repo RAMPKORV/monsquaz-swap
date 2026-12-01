@@ -63,7 +63,7 @@ describe("One-step event setup", () => {
       target: { value: "First Swap" },
     });
     const useDefaults = screen.getByRole("button", {
-      name: "Use the defaults",
+      name: "Review settings",
     });
     expect(useDefaults).toBeEnabled();
     fireEvent.click(useDefaults);
@@ -89,7 +89,9 @@ describe("One-step event setup", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Small (4–6 people)" }),
     );
-    expect(screen.getByText("4 rounds · 3 editing rounds · cap 3")).toBeVisible();
+    expect(
+      screen.getByText("4 rounds · 3 editing rounds · each person edits at most 3 tracks"),
+    ).toBeVisible();
 
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
     expect(screen.getByLabelText("Editing rounds")).toHaveValue(3);
@@ -104,7 +106,9 @@ describe("One-step event setup", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Medium (8–12 people)" }),
     );
-    expect(screen.getByText("8 rounds · 7 editing rounds · cap 7")).toBeVisible();
+    expect(
+      screen.getByText("8 rounds · 7 editing rounds · each person edits at most 7 tracks"),
+    ).toBeVisible();
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
     fireEvent.change(screen.getByLabelText("Editing rounds"), {
       target: { value: "6" },
@@ -157,7 +161,7 @@ describe("One-step event setup", () => {
       target: { value: "Winter Swap" },
     });
     const useDefaults = screen.getByRole("button", {
-      name: "Use the defaults",
+      name: "Review settings",
     });
     expect(useDefaults).toBeDisabled();
     expect(useDefaults).toHaveAccessibleDescription(message);

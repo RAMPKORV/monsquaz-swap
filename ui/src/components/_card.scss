@@ -19,7 +19,15 @@
 }
 
 .status-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: var(--space-1) var(--space-4);
   margin-top: 0;
+}
+
+.status-legend span {
+  display: block;
+  margin-bottom: var(--space-1);
 }
 
 .card > :is(.header-actions, .settings-header-actions, .join-actions, .queue__actions, .button) {
@@ -73,10 +81,19 @@
   border-radius: var(--radius-sm);
   color: var(--muted);
   font-size: var(--text-md);
+  /* MSW-286: the shared banner class owns the step under it. The read-only
+     banner sits in the main region's block flow, which has no other gap. */
+  margin-block-end: var(--space-4);
 
   > div {
     max-width: 78ch;
   }
+}
+
+/* A stack that already spaces its items keeps its own gap, so the banner
+   does not double it. */
+:is(.view, .wizard-grid, .dialog__body) > .banner {
+  margin-block-end: 0;
 }
 
 .banner strong,

@@ -76,10 +76,6 @@
       "query": "demo=1&static=1&view=mission&state=dense"
     },
     {
-      "id": "mission-decision",
-      "query": "demo=1&static=1&view=mission&dialog=decision"
-    },
-    {
       "id": "mission-missed",
       "query": "demo=1&static=1&view=mission&dialog=missed",
       "contrast": true
@@ -138,6 +134,11 @@
     {
       "id": "people-menu",
       "query": "demo=1&static=1&view=people&menu=first",
+      "contrast": true
+    },
+    {
+      "id": "people-delivery-risk",
+      "query": "demo=1&static=1&view=people&risk=1",
       "contrast": true
     },
     {
@@ -322,6 +323,17 @@
     {
       "id": "setup-revealed",
       "query": "demo=1&static=1&view=setup&state=published",
+      "contrast": true
+    },
+    {
+      "id": "setup-locked",
+      "query": "demo=1&static=1&view=setup",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "setup-locked-light",
+      "query": "demo=1&static=1&view=setup&theme=light",
       "contrast": true
     },
     {
@@ -791,8 +803,16 @@
       "query": "demo=1&static=1&view=mission&backup=foreign&theme=dark"
     },
     {
+      "id": "mission-bot-foreign-light",
+      "query": "demo=1&static=1&view=mission&backup=foreign&theme=light"
+    },
+    {
       "id": "mission-bot-lost",
       "query": "demo=1&static=1&view=mission&backup=lost&theme=dark"
+    },
+    {
+      "id": "mission-bot-lost-light",
+      "query": "demo=1&static=1&view=mission&backup=lost&theme=light"
     },
     {
       "id": "mission-bot-no-lock",

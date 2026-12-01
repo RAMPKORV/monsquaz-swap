@@ -167,8 +167,10 @@ describe("late seed counts", () => {
         name: "Publish the reveal?",
       });
       expect(dialog).toHaveTextContent(
-        `${count} late ${count === 1 ? "seed waits" : "seeds wait"} for you. Accept or decline ${count === 1 ? "it" : "each one"} first.`,
+        `${count} late ${count === 1 ? "seed waits" : "seeds wait"} for you. Accept or decline ${count === 1 ? "it" : "each one"} in mission control; the reveal publishes without ${count === 1 ? "it" : "them"}.`,
       );
+      // The dialog does not claim a gate that the engine does not run.
+      expect(dialog).not.toHaveTextContent(/before you publish/i);
     },
   );
 });

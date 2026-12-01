@@ -11,6 +11,28 @@ pub(crate) fn name_event(event_name: &str, content: &str) -> String {
     }
 }
 
+/// How many extensions one turn still allows, as one sentence. The ask and
+/// the answer both name it, so a person never spends the last one unseen.
+pub fn extension_budget(left: i64) -> String {
+    match left {
+        0 => "You have no extensions left for this track.".to_string(),
+        1 => "You have 1 extension left for this track.".to_string(),
+        count => format!("You have {count} extensions left for this track."),
+    }
+}
+
+/// The confirmation before an extension. The first 6 hours of a claimed turn
+/// are approved at once, so that ask does not say "ask the host". Both forms
+/// name the amount and the extensions that remain.
+pub fn extension_ask(track_code: &str, left: i64, approved_at_once: bool) -> String {
+    let budget = extension_budget(left);
+    if approved_at_once {
+        format!("Add 6 hours to track {track_code}? The bot approves this at once. {budget}")
+    } else {
+        format!("Ask the host for 6 more hours for track {track_code}? {budget}")
+    }
+}
+
 /// The answer when a turn has no extension left. A deadline that has already
 /// passed is not a future action.
 pub(crate) fn no_more_extensions(track_code: &str, due_at: i64, now: i64) -> String {
@@ -25,9 +47,103 @@ pub(crate) fn no_more_extensions(track_code: &str, due_at: i64, now: i64) -> Str
     }
 }
 
+/// The join DM (MSW-251, D-087, D-104). When a pack is on its way, the pack
+/// carries the one seed ask: the join DM names the seed format and size and
+/// nothing asks twice. Without a pack, the join DM asks, names the tracker, and
+/// gives the seed deadline. `seed_due` is the deadline of the open seed round.
+/// The bot never promises a start time: the host closes joining (invariant 5).
+/// Every arm ends with the three rules and the second-account rule.
+pub fn join_invite(seed: &str, cap: &str, seed_due: Option<i64>, pack: bool) -> String {
+    let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org.";
+    let ask = match (pack, seed_due) {
+        (true, Some(at)) => format!(
+            "You're in. Your starter pack arrives in this chat. Seeds are due <t:{at}:f>. The swap starts when the host closes joining. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+        ),
+        (true, None) => format!(
+            "You're in. Your starter pack arrives in this chat. The swap starts when the host closes joining. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+        ),
+        (false, Some(at)) => format!(
+            "You're in. Send one track file in this DM before <t:{at}:f>. That file is your seed. It must be {seed}. {tracker} {cap}"
+        ),
+        (false, None) => format!(
+            "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {tracker} {cap}"
+        ),
+    };
+    format!("{ask}\n{}\n{}", join_rules(), second_account_rule())
+}
+
 /// The answer when the host does not take a seed.
 pub(crate) const SEED_NOT_ADDED: &str =
     "The host could not add your seed. You can still get a track to edit later. It arrives here.";
+
+/// The three rules that every join-shaped DM states (D-104): the join DM, the
+/// welcome of a person the host adds, and the late-seed receipt. One short
+/// block, three sentences. It names nothing that the host can see.
+pub fn join_rules() -> &'static str {
+    "Three rules: your name stays secret until the reveal. You never get the track you seeded. Your name appears in the credits at the end."
+}
+
+/// The second-account rule in every join-shaped DM (MSW-302). The join card in
+/// the channel says the same sentence, so a person who joins from the DM alone
+/// reads it too.
+pub fn second_account_rule() -> &'static str {
+    "A second account counts as you only after the host links it."
+}
+
+/// `/swap join` when the participants are fixed (MSW-302). The host add is the
+/// only way in, so the refusal names it.
+pub fn join_refused_closed() -> &'static str {
+    "There is no signup event open now. Ask the host to add you."
+}
+
+/// A seed DM with no event that takes a seed (MSW-302). The host add is the
+/// only way in, so the refusal names it.
+pub fn seed_refused_no_event() -> &'static str {
+    "There is no active swap event for you. Ask the host to add you."
+}
+
+/// The one DM that a person who became a fill-in gets at the lock and at the
+/// host add (MSW-302). It names the role, forbids a seed, and undoes the seed
+/// ask in a starter pack that arrived before the lock.
+pub fn fill_in_notice() -> &'static str {
+    "You are a fill-in. Do not send a seed; a track may arrive when no one else can take it. If your starter pack asks for a seed, ignore that."
+}
+
+/// The confirmation before a skip on the track card (D-107). It names the two
+/// costs: the turn is gone, and unsent work is lost.
+pub fn skip_confirm(track_code: &str) -> String {
+    format!(
+        "Skip track {track_code}? Your turn is burned and the track goes on to the next person. Work you have not sent is lost."
+    )
+}
+
+/// The answer when a person asks the host to restore them, twice (D-107).
+pub fn restore_asked() -> &'static str {
+    "You asked the host to restore you. You get a message here when the host decides."
+}
+
+/// The DM after one missed offer under the strike and cooldown preset
+/// (MSW-299). It names the strike and its 24 h cost, then the way back.
+pub fn offer_expired_cooldown(until: i64) -> String {
+    format!(
+        "Your offer expired. A missed offer is a strike: your next offer can come <t:{until}:R>, 24 hours from now. The Claim and Skip buttons in the old offer do nothing."
+    )
+}
+
+/// The DM after a second missed offer pauses the person (MSW-299). The way
+/// back is the participant's own command, not a host action.
+pub fn offer_expired_paused() -> &'static str {
+    "Your offer expired. That is the second strike, so your offers are paused. Press Resume on your track card, or type /swap resume."
+}
+
+/// The DM when the host decides what happens after a missed offer (MSW-299).
+/// The copy does not promise an automatic next offer, because a person holds
+/// the next step.
+pub fn offer_expired_host_decides(track_code: &str) -> String {
+    format!(
+        "Your offer for track {track_code} expired. The host decides the next step; you will hear here."
+    )
+}
 
 /// A file size in MB, as the interface says it. The
 /// participant compares it with the limit in the same sentence (MSW-200).
@@ -54,12 +170,18 @@ pub fn format_list(allowed: &[String]) -> String {
 }
 
 /// Each refused-seed sentence names the fact and the one change to make
-/// (MSW-200). The participant never reads a generic "not allowed".
+/// (MSW-200). The participant never reads a generic "not allowed". The bot
+/// sends the message, so participant copy never names the host app.
 pub fn seed_refused_too_large(size: u64, limit: u64) -> String {
+    let limit = megabytes(limit);
+    let mut size = megabytes(size);
+    // A file a few bytes above the limit rounds to the limit. "20 MB ... up to
+    // 20 MB" reads as a wrong refusal, so the sentence says which side it is on.
+    if size == limit {
+        size = format!("a little more than {limit}");
+    }
     format!(
-        "That file is {}. This event takes up to {}. Send a smaller file.",
-        megabytes(size),
-        megabytes(limit)
+        "That file is {size}. This event takes up to {limit}. Send a smaller file, or ask the host to raise the limit."
     )
 }
 
@@ -67,9 +189,22 @@ pub fn seed_refused_empty() -> String {
     "That file is empty. Export the track again and send the new file.".to_string()
 }
 
-pub fn seed_refused_no_extension() -> String {
-    "That file name has no extension. Give it the extension your tracker uses, such as .it."
-        .to_string()
+/// The extension that the event takes, as one example. The old sentence
+/// always said ".it", which is wrong for an event that takes only another
+/// format (F3).
+pub fn seed_refused_no_extension(allowed: &[String]) -> String {
+    let hint = match allowed {
+        [only] => format!(
+            "Give it the extension this event takes, .{}.",
+            only.trim_start_matches('.')
+        ),
+        [first, ..] => format!(
+            "Give it the extension your tracker uses, such as .{}.",
+            first.trim_start_matches('.')
+        ),
+        [] => "Give it the extension your tracker uses, such as .it.".to_string(),
+    };
+    format!("That file name has no extension. {hint}")
 }
 
 pub fn seed_refused_extension(extension: &str, allowed: &[String]) -> String {
@@ -81,35 +216,59 @@ pub fn seed_refused_extension(extension: &str, allowed: &[String]) -> String {
 }
 
 pub fn seed_refused_unknown() -> String {
-    "The app does not know that file type. Export the track from your tracker again and send the new file."
+    "The bot does not know that file type. Export the track from your tracker again and send the new file."
         .to_string()
 }
 
-pub fn seed_refused_mismatch(extension: &str, detected: &str, detected_extension: &str) -> String {
-    format!(
-        "The file content is {detected}, but the name ends in .{extension}. Rename it to .{detected_extension}, or export the track again."
-    )
+/// A name that disagrees with the content. When the content's format is not
+/// one the event takes, a rename would cause a second refusal, so the export
+/// leads and names the event's format (F3, F7).
+pub fn seed_refused_mismatch(
+    extension: &str,
+    detected: &str,
+    detected_extension: &str,
+    allowed: &[String],
+) -> String {
+    let taken: Vec<&str> = allowed
+        .iter()
+        .map(|value| value.trim_start_matches('.'))
+        .collect();
+    if taken.contains(&detected_extension) {
+        return format!(
+            "The file content is {detected}, but the name ends in .{extension}. Export the track again as .{detected_extension}, or rename the file to .{detected_extension}."
+        );
+    }
+    match taken.as_slice() {
+        [only] => format!(
+            "The file content is {detected}, but this event takes .{only}. Export the track again as .{only}."
+        ),
+        _ => format!(
+            "The file content is {detected}, but this event takes {}. Export the track again in one of those formats.",
+            format_list(allowed)
+        ),
+    }
 }
 
 pub fn seed_refused_name() -> String {
-    "The app cannot use that file name. Rename the file and send it again.".to_string()
+    "The bot cannot use that file name. Give the file a plain name, with no slash, and send it again."
+        .to_string()
 }
 
 pub fn seed_refused_archive() -> String {
-    "The app cannot open that archive safely. Send the track file itself, not a zip.".to_string()
+    "The bot could not open that zip. Send the track file itself, not a zip.".to_string()
 }
 
 pub fn seed_refused_unreadable() -> String {
-    "The app cannot read that file. Export the track again from your tracker and send it."
+    "The bot cannot read that file. Export the track again from your tracker and send it."
         .to_string()
 }
 
 pub fn seed_refused_tags() -> String {
-    "The app cannot remove the tags from that file. Export the track again and send it.".to_string()
+    "The bot cannot remove the tags from that file. Export the track again and send it.".to_string()
 }
 
 pub fn seed_refused_audio() -> String {
-    "The app cannot check the audio in that file. Export it again and send the new file."
+    "The bot cannot check the audio in that file. Export it again and send the new file."
         .to_string()
 }
 
@@ -138,13 +297,221 @@ mod tests {
     }
 
     #[test]
-    fn a_size_names_the_actual_value_and_the_limit() {
+    fn a_size_that_rounds_to_the_limit_does_not_read_as_equal_to_it() {
+        // One byte over: "That file is 20 MB. This event takes up to 20 MB."
+        // reads as a wrong refusal.
+        assert_eq!(
+            seed_refused_too_large(20 * 1024 * 1024 + 1, 20 * 1024 * 1024),
+            "That file is a little more than 20 MB. This event takes up to 20 MB. Send a smaller file, or ask the host to raise the limit."
+        );
+    }
+
+    #[test]
+    fn a_size_names_the_actual_value_the_limit_and_the_phone_lever() {
         assert_eq!(megabytes(9_961_472), "9.5 MB");
         assert_eq!(megabytes(8_388_608), "8 MB");
         assert_eq!(
             seed_refused_too_large(9_961_472, 8_388_608),
-            "That file is 9.5 MB. This event takes up to 8 MB. Send a smaller file."
+            "That file is 9.5 MB. This event takes up to 8 MB. Send a smaller file, or ask the host to raise the limit."
         );
+    }
+
+    // scenario: The join DM states the three rules
+    #[test]
+    fn the_join_rules_name_secrecy_no_own_track_and_the_credit() {
+        let rules = join_rules();
+        assert!(
+            rules.contains("your name stays secret until the reveal"),
+            "{rules}"
+        );
+        assert!(
+            rules.contains("You never get the track you seeded."),
+            "{rules}"
+        );
+        assert!(
+            rules.contains("Your name appears in the credits at the end."),
+            "{rules}"
+        );
+        // D-104: the block says nothing about what the host can see.
+        assert!(!rules.to_lowercase().contains("host"), "{rules}");
+        assert!(
+            second_account_rule().contains("the host links it"),
+            "{}",
+            second_account_rule()
+        );
+    }
+
+    // scenario: A missed offer names the strike and its cost
+    #[test]
+    fn a_strike_names_the_cost_and_the_button_that_no_longer_works() {
+        let text = offer_expired_cooldown(1_764_412_800);
+        assert!(text.contains("strike"), "{text}");
+        assert!(text.contains("24 hours"), "{text}");
+        assert!(text.contains("<t:1764412800:R>"), "{text}");
+        assert!(text.contains("do nothing"), "{text}");
+        assert!(offer_expired_paused().contains("/swap resume"));
+        assert!(!offer_expired_paused().contains("the host resumes you"));
+        assert_eq!(
+            offer_expired_host_decides("S7F3A"),
+            "Your offer for track S7F3A expired. The host decides the next step; you will hear here."
+        );
+    }
+
+    // scenario: A skip from the card asks before it burns the turn
+    #[test]
+    fn a_skip_confirm_names_the_burned_turn_and_the_lost_work() {
+        let text = skip_confirm("S7F3A");
+        assert!(text.starts_with("Skip track S7F3A?"), "{text}");
+        assert!(text.contains("turn is burned"), "{text}");
+        assert!(text.contains("the next person"), "{text}");
+        assert!(text.contains("Work you have not sent is lost."), "{text}");
+    }
+
+    // scenario: A join after the lock names the host add
+    #[test]
+    fn both_join_refusals_name_the_host_add() {
+        for text in [join_refused_closed(), seed_refused_no_event()] {
+            assert!(text.ends_with("Ask the host to add you."), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_fill_in_is_told_not_to_send_a_seed_and_to_ignore_the_pack() {
+        let text = fill_in_notice();
+        assert!(text.starts_with("You are a fill-in."), "{text}");
+        assert!(text.contains("Do not send a seed"), "{text}");
+        assert!(text.contains("ignore that"), "{text}");
+    }
+
+    #[test]
+    fn a_missing_extension_names_the_event_format() {
+        assert_eq!(
+            seed_refused_no_extension(&["xm".to_string()]),
+            "That file name has no extension. Give it the extension this event takes, .xm."
+        );
+        assert_eq!(
+            seed_refused_no_extension(&["it".to_string(), "xm".to_string()]),
+            "That file name has no extension. Give it the extension your tracker uses, such as .it."
+        );
+    }
+
+    #[test]
+    fn a_mismatch_never_points_at_a_format_the_event_refuses() {
+        // F3: a WAV named song.it in an .it-only event must not be told to
+        // rename it to .wav, which the next refusal would refuse again.
+        assert_eq!(
+            seed_refused_mismatch("it", "a WAV audio file", "wav", &["it".to_string()]),
+            "The file content is a WAV audio file, but this event takes .it. Export the track again as .it."
+        );
+        // The rename is the weaker fix, so the export comes first (F7).
+        assert_eq!(
+            seed_refused_mismatch(
+                "it",
+                "an XM module",
+                "xm",
+                &["it".to_string(), "xm".to_string()]
+            ),
+            "The file content is an XM module, but the name ends in .it. Export the track again as .xm, or rename the file to .xm."
+        );
+    }
+
+    #[test]
+    fn the_archive_refusal_names_what_the_bot_could_not_do() {
+        assert_eq!(
+            seed_refused_archive(),
+            "The bot could not open that zip. Send the track file itself, not a zip."
+        );
+    }
+
+    #[test]
+    fn participant_refusals_name_the_bot_and_never_the_app() {
+        let formats = ["it".to_string()];
+        for text in [
+            seed_refused_empty(),
+            seed_refused_unknown(),
+            seed_refused_mismatch("it", "an XM module", "xm", &formats),
+            seed_refused_name(),
+            seed_refused_archive(),
+            seed_refused_unreadable(),
+            seed_refused_tags(),
+            seed_refused_audio(),
+        ] {
+            assert!(!text.contains("The app"), "{text}");
+            assert!(!text.contains("the app"), "{text}");
+        }
+        assert!(seed_refused_unknown().starts_with("The bot "));
+        assert!(seed_refused_name().starts_with("The bot "));
+        assert!(seed_refused_archive().starts_with("The bot "));
+    }
+
+    #[test]
+    fn an_extension_ask_names_the_amount_and_the_budget() {
+        assert_eq!(
+            extension_ask("S7F3A", 2, true),
+            "Add 6 hours to track S7F3A? The bot approves this at once. You have 2 extensions left for this track."
+        );
+        assert_eq!(
+            extension_ask("S7F3A", 1, false),
+            "Ask the host for 6 more hours for track S7F3A? You have 1 extension left for this track."
+        );
+        assert_eq!(
+            extension_budget(0),
+            "You have no extensions left for this track."
+        );
+    }
+
+    #[test]
+    fn a_join_with_a_pack_leaves_the_one_seed_ask_to_the_pack() {
+        let text = join_invite(
+            "one track you made (.it, up to 8 MB)",
+            "You will edit up to 3 tracks. Change that any time with /swap status.",
+            Some(1_764_412_800),
+            true,
+        );
+        assert!(
+            text.contains(
+                "Seeds are due <t:1764412800:f>. The swap starts when the host closes joining."
+            ),
+            "{text}"
+        );
+        assert!(text.ends_with(second_account_rule()), "{text}");
+        assert!(text.contains(join_rules()), "{text}");
+        assert!(
+            text.contains("Your seed is one track you made (.it, up to 8 MB)."),
+            "{text}"
+        );
+        // The pack owns the ask, so the join never asks a second time.
+        assert!(!text.contains("Send one track file"), "{text}");
+        assert!(!text.contains("The pack asks for your seed"), "{text}");
+        assert_eq!(text.matches("<t:").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn a_join_without_a_pack_asks_with_a_deadline_and_a_tracker() {
+        let text = join_invite(
+            "one track you made (.it, up to 8 MB)",
+            "You will edit up to 3 tracks.",
+            Some(1_764_412_800),
+            false,
+        );
+        assert!(
+            text.contains("Send one track file in this DM before <t:1764412800:f>."),
+            "{text}"
+        );
+        assert!(text.contains("Get OpenMPT at openmpt.org."), "{text}");
+        assert_eq!(text.matches("<t:").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn a_join_before_the_deadline_opens_says_when_the_swap_starts() {
+        let text = join_invite(
+            "one tracker module (up to 8 MB)",
+            "You will edit up to 3 tracks.",
+            None,
+            false,
+        );
+        assert!(!text.contains("<t:"), "{text}");
+        assert!(text.contains("Send one track file in this DM."), "{text}");
     }
 
     #[test]

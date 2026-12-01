@@ -2,7 +2,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { demoHandover, demoHandoverFile, type Fixture } from "./demo";
+import {
+  demoHandover,
+  demoHandoverFile,
+  demoMissionControl,
+  type Fixture,
+} from "./demo";
+import {
+  demoPause,
+  demoResume,
+  resetDemoEvent,
+} from "./demoStore";
+import { nowSecs } from "../format";
 
 const directory = join(__dirname, "fixtures");
 const fixtures: Fixture[] = readdirSync(directory)
@@ -117,13 +128,60 @@ describe("engine fixtures", () => {
     }
   });
 
+  it("keeps every decision outside the paused window", async () => {
+    resetDemoEvent();
+    window.history.pushState({}, "", "/?paused=1");
+    const mission = await demoMissionControl("default");
+    const pausedAt = mission.event?.pausedAt ?? 0;
+    expect(pausedAt).toBeGreaterThan(0);
+    // The engine holds the clock while paused, so no decision can become due
+    // inside the window.
+    expect(
+      mission.decisions.filter(
+        (decision) =>
+          decision.dueAt != null &&
+          decision.dueAt > pausedAt &&
+          decision.dueAt <= nowSecs(),
+      ),
+    ).toEqual([]);
+    expect(mission.decisions.some((decision) => decision.kind === "Deadline")).toBe(
+      false,
+    );
+  });
+
+  // MSW-113: the engine moves every open deadline by the pause length.
+  it("moves open deadlines by the pause length on resume", async () => {
+    resetDemoEvent();
+    window.history.pushState({}, "", "/");
+    const before = await demoMissionControl("default");
+    const shiftSecs = 2 * 3600 + 15 * 60;
+    resetDemoEvent();
+    demoPause(nowSecs());
+    demoResume(shiftSecs);
+    const after = await demoMissionControl("default");
+    expect(after.event?.roundDeadlineAt).toBe(
+      (before.event?.roundDeadlineAt ?? 0) + shiftSecs,
+    );
+    expect(after.event?.seedDeadlineAt).toBe(
+      (before.event?.seedDeadlineAt ?? 0) + shiftSecs,
+    );
+    const deadlineBefore = before.decisions.find(
+      (decision) => decision.kind === "Deadline",
+    );
+    const deadlineAfter = after.decisions.find(
+      (decision) => decision.id === deadlineBefore?.id,
+    );
+    expect(deadlineAfter?.dueAt).toBe(
+      (deadlineBefore?.dueAt ?? 0) + shiftSecs,
+    );
+  });
+
   // MSW-277: a preview build writes the sheet it shows, not an empty file.
-  it("writes the handover sheet as a CSV and as a printable page", async () => {
-    const sheet = await demoHandover("default");
+  it("writes the handover sheet as a CSV and as a printable page", async () => {    const sheet = await demoHandover("default");
     const lines = demoHandoverFile(sheet, "csv").trim().split("\r\n");
     expect(lines).toHaveLength(sheet.rows.length + 1);
     expect(lines[0]).toBe(
-      "Round,Track,Title,Holder,Planned holder,Status,Fill-in,Deadline,File SHA-256,Versions",
+      "Round,Track,Title,Person editing now,Planned person,Status,Fill-in,Deadline,File SHA-256,Versions",
     );
     expect(lines[1]!.split(",")[1]).toBe(sheet.rows[0]!.trackCode);
     const page = demoHandoverFile(sheet, "html");

@@ -189,8 +189,8 @@ Portal. Do not write the token in the notes, Discord, or the tracker.
 3. Keep the ZIP below 20 MiB.
 4. Check that the module format is in the allowed file types.
 5. In setup, choose "Starter pack type": "Module template + samples".
-6. Keep "Review unknown samples" on. The app flags a new sample for host
-   review. It does not reject the seed automatically.
+6. Keep "A pack is required before Round 1 opens" on. The app flags a new
+   sample for host review. It does not reject the seed automatically.
 7. On Mission control, in "Round 1 · Seed round", choose "Upload the starter
    pack...". The app keeps the file on this computer and sends it to each
    participant by direct message.
@@ -215,7 +215,7 @@ Open Setup. The wizard has four steps: "Basics", "Pack and files", "Groups",
 | Fill-in edit window | 24 hours | One day to edit a rescued track. |
 | Fill-in claim window | 6 hours | For chain and list offers. A host appointment uses its due time. |
 | Starter pack type | Module template + samples | Tests the pack path. |
-| Review unknown samples | On | Flags a new sample. Never rejects. |
+| A pack is required before Round 1 opens | On | Flags a new sample. Never rejects. |
 | Allowed file types | Modules, audio, zip | The default. It matches the formats in the join card. |
 | Round window | 48 hours (or 24 hours) | See 1.1. 48 hours lets an offer expire before the round closes. |
 | Quiet hours | 22 to 08, local | Reminders wait at night. |

@@ -77,3 +77,15 @@
     background: var(--danger-soft);
   }
 }
+
+/* A consequence worth a second look that is passive and reversible: showing
+   names warns, while publish and redact keep the danger tone. */
+.button--warn {
+  border-color: var(--warn);
+  background: transparent;
+  color: var(--warn);
+
+  &:hover:not(:disabled) {
+    background: var(--warn-soft);
+  }
+}

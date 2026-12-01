@@ -149,7 +149,7 @@
           "subject": "Plan v1"
         },
         {
-          "action": "Seed round closed and roster locked",
+          "action": "Seed round closed and participants fixed",
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "atSeconds": 1795456800,
@@ -166,7 +166,7 @@
             }
           ],
           "id": "audit-4",
-          "reason": "The host closed the seed round and locked the roster.",
+          "reason": "The host closed the seed round and fixed the participants.",
           "subject": "Seed round"
         },
         {
@@ -567,7 +567,7 @@
         {
           "caption": "3 active",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "done"
         },
         {
@@ -905,6 +905,7 @@
             {
               "createdAt": 1794859200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "0e3bb31da6b5ba3fd0f8915d80e2eae8",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -934,6 +935,7 @@
             {
               "createdAt": 1794877200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a1a6087b3b50b052c922798c239a4156",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -971,6 +973,7 @@
             {
               "createdAt": 1794895200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "35105dd8cfeba6656b15a8d213e69984",
               "finalVersion": true,
               "holderId": "284019376528223286",
@@ -1097,7 +1100,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the roster lock",
+      "lockedWhen": "after the participants are fixed",
       "minExchangeRounds": 2,
       "notice": null,
       "roundLengthFromRound": 3,

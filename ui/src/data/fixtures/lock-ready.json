@@ -242,8 +242,8 @@
           "canReoffer": false,
           "deadline": null,
           "decisionId": null,
-          "detail": "A person without a seed can take an empty track after the roster locks. You can wait or invite another seed.",
-          "due": "Before roster lock",
+          "detail": "A person without a seed can take an empty track after the participants are fixed. You can wait or invite another seed.",
+          "due": "Before the participants are fixed",
           "dueAt": null,
           "extensionsUsed": null,
           "holderId": null,
@@ -337,7 +337,7 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Close joining",
-        "detail": "12 seeds are in and 2 people still need a seed. Close joining locks the roster; those people can then take an empty track.",
+        "detail": "12 seeds are in and 2 people still need a seed. Close joining locks the participants; those people can then take an empty track.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
         "title": "Close joining",
@@ -765,7 +765,7 @@
         {
           "caption": "Not locked",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "current"
         },
         {
@@ -1241,6 +1241,7 @@
             {
               "createdAt": 1795021200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "bccfafcd468b6b3b696741b5552cebf0",
               "finalVersion": true,
               "holderId": "284019376583657203",
@@ -1270,6 +1271,7 @@
             {
               "createdAt": 1794949200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "29655a6fb1f0752868834bf096840e2e",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -1299,6 +1301,7 @@
             {
               "createdAt": 1794913200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e3a45a886fc15761d0c032148cc8b8fc",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -1328,6 +1331,7 @@
             {
               "createdAt": 1795057200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "503a052adb26614ebac70f56d38d04ce",
               "finalVersion": true,
               "holderId": "284019376599495465",
@@ -1357,6 +1361,7 @@
             {
               "createdAt": 1795039200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "0a79054398f7438736b65364abd21550",
               "finalVersion": true,
               "holderId": "284019376591576334",
@@ -1386,6 +1391,7 @@
             {
               "createdAt": 1794967200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "770eafe6045c4d7491687deabc124166",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -1415,6 +1421,7 @@
             {
               "createdAt": 1794931200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "314daffec22d2fad84f329b78b254ee4",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -1444,6 +1451,7 @@
             {
               "createdAt": 1794859200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "9de35aa12d92399afe9f759cca62d776",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -1473,6 +1481,7 @@
             {
               "createdAt": 1794985200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "217d04e0a1b3baa3e0fc16265ca14fc0",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -1502,6 +1511,7 @@
             {
               "createdAt": 1794877200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "8e12af830d18c4909cc79cc3a4f1010e",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -1531,6 +1541,7 @@
             {
               "createdAt": 1795003200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "11087df211e7b1c8d67c7104b8511b4c",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -1560,6 +1571,7 @@
             {
               "createdAt": 1794895200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a472d34fa682a7db137c012c9c20bbdc",
               "finalVersion": true,
               "holderId": "284019376528223286",

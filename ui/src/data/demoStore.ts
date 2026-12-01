@@ -13,6 +13,8 @@ type DemoEventState = {
   pausedAt: number | null;
   roundDeadlineAt: number | null;
   seedDeadlineAt: number | null;
+  /** The pause length the engine moves open deadlines by on resume. */
+  shiftSecs: number;
   /** The late seeds the host accepted or declined. */
   decidedLateSeeds: string[];
   /** The assignments whose decision the host resolved in the preview. */
@@ -25,6 +27,7 @@ function blank(): DemoEventState {
     pausedAt: null,
     roundDeadlineAt: null,
     seedDeadlineAt: null,
+    shiftSecs: 0,
     decidedLateSeeds: [],
     resolvedAssignments: [],
   };
@@ -48,6 +51,10 @@ export function demoPause(pausedAt: number): void {
 export function demoResume(shiftSecs: number): void {
   state.paused = false;
   state.pausedAt = null;
+  // The engine moves every open deadline by the pause length on resume. An
+  // explicit preview move already names its absolute instant, so only the
+  // fixture deadlines need the shift later.
+  state.shiftSecs += shiftSecs;
   if (state.roundDeadlineAt !== null) {
     state.roundDeadlineAt += shiftSecs;
   }
@@ -99,6 +106,21 @@ export function applyDemoEventState(mission: MissionControl): MissionControl {
   }
   if (state.roundDeadlineAt !== null) {
     event.roundDeadlineAt = state.roundDeadlineAt;
+  }
+  if (state.shiftSecs !== 0) {
+    // MSW-113: the same rule as the engine. A deadline the host set after the
+    // resume is absolute, so only the fixture deadlines take the shift.
+    if (state.seedDeadlineAt === null && event.seedDeadlineAt != null) {
+      event.seedDeadlineAt += state.shiftSecs;
+    }
+    if (state.roundDeadlineAt === null && event.roundDeadlineAt != null) {
+      event.roundDeadlineAt += state.shiftSecs;
+    }
+    for (const decision of mission.decisions) {
+      if (decision.dueAt != null) {
+        decision.dueAt += state.shiftSecs;
+      }
+    }
   }
   if (state.decidedLateSeeds.length > 0) {
     mission.lateSeeds = mission.lateSeeds.filter(

@@ -36,11 +36,11 @@ export function planChip(input: {
   }
   if (committed) {
     return holeCount > 0
-      ? { label: `Locked · ${holeCount} empty cells`, tone: "warn" }
+      ? { label: `Locked · ${holeCount} empty spots`, tone: "warn" }
       : { label: "Locked", tone: "ok" };
   }
   return holeCount > 0
-    ? { label: `Draft · ${holeCount} empty cells`, tone: "warn" }
+    ? { label: `Draft · ${holeCount} empty spots`, tone: "warn" }
     : { label: status, tone: "info" };
 }
 
@@ -76,7 +76,7 @@ export function planLegend(canFillIn: boolean): string[] {
   return [
     "R01 shows who seeded the track. Every later cell shows who edits it in that round.",
     "The group under a track code is the group that seeded it.",
-    "Gap means that no person holds the track in that round.",
+    "An empty spot means that no person edits the track in that round.",
     ...(canFillIn
       ? [
           "A shuffle mark before a name means the person cannot finish that turn. Select the cell to appoint a fill-in.",
@@ -367,8 +367,8 @@ export function PlannerView({
 
   if (data.event?.mode === "Async") {
     const releaseLine = release
-      ? `Wave ${release.wave} releases ${formatInstant(release.at, timezone)}.`
-      : "The bot sends offers in daily waves.";
+      ? `Batch ${release.wave} releases ${formatInstant(release.at, timezone)}.`
+      : "The bot sends offers in daily batches.";
     return (
       <div className="view">
         <PageHeader
@@ -377,8 +377,8 @@ export function PlannerView({
         />
         <EmptyState
           icon="shuffle"
-          title="The queue runs in waves"
-          detail={`${releaseLine} Mission control shows the queue and can send a wave now.`}
+          title="The queue runs in batches"
+          detail={`${releaseLine} Mission control shows the queue and can send a batch now.`}
         />
       </div>
     );
@@ -592,11 +592,11 @@ export function PlannerView({
                 : `${holeCount} assignments are empty.`}
             </strong>{" "}
             {data.handoffPolicy === "Flexible"
-              ? "A lower claim cap or a stranded turn can leave a cell empty."
+              ? "A lower claim cap or a turn no one can take can leave an empty spot."
               : "A claim cap is lower than the round count. Each person gets the earliest rounds up to the cap."}{" "}
             {data.status === "Draft"
-              ? `Fill ${holeCount === 1 ? "the gap" : "the gaps"} with a manual edit.`
-              : `Fill ${holeCount === 1 ? "the gap" : "the gaps"} by appointing a fill-in.`}
+              ? `Fill ${holeCount === 1 ? "the empty spot" : "the empty spots"} with a manual edit.`
+              : `Fill ${holeCount === 1 ? "the empty spot" : "the empty spots"} by appointing a fill-in.`}
           </div>
         </div>
       ) : null}
@@ -624,7 +624,7 @@ export function PlannerView({
                 holeCount > 0 ? (
                   <>
                     <strong>Lock schedule is unavailable.</strong> {holeSummary}{" "}
-                    Fill the empty cells, or lock with empty cells and confirm
+                    Fill the empty spots, or lock with empty spots and confirm
                     what stays empty.
                   </>
                 ) : (
@@ -668,7 +668,7 @@ export function PlannerView({
                 icon="lock"
                 onClick={() => setConfirmGapsLock(true)}
               >
-                Lock with empty cells…
+                Lock with empty spots…
               </Button>
             ) : null}
             <Button
@@ -745,7 +745,7 @@ export function PlannerView({
                 Rebuild draft…
               </Button>
               <span className="field-help">
-                Rebuilds from the full roster. Earlier rounds can change. The
+                Rebuilds from everyone. Earlier rounds can change. The
                 no-repeat rule still applies.
               </span>
             </div>
@@ -804,7 +804,7 @@ export function PlannerView({
                   ) : null}
                   {canEdit ? (
                     <p className="field-help matrix-edit-help">
-                      Select a cell to change the holder. The two assignments in
+                      Select a cell to change who edits it. The two assignments in
                       that round swap, and the planner validates the result.
                     </p>
                   ) : null}
@@ -974,7 +974,7 @@ export function PlannerView({
                                     className="matrix-gap matrix-gap--action"
                                     aria-haspopup="dialog"
                                     {...cellProps(trackIndex, roundIndex)}
-                                    aria-label={`Gap: assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}`}
+                                    aria-label={`Empty spot: assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}`}
                                     onClick={() =>
                                       setFillInTarget({
                                         trackCode: cell.trackCode,
@@ -988,7 +988,7 @@ export function PlannerView({
                                       })
                                     }
                                   >
-                                    Gap
+                                    Empty spot
                                   </button>
                                 ) : canEdit ? (
                                   <button
@@ -996,7 +996,7 @@ export function PlannerView({
                                     className="matrix-edit matrix-gap--action"
                                     aria-haspopup="dialog"
                                     {...cellProps(trackIndex, roundIndex)}
-                                    aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, gap with no holder`}
+                                    aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, empty spot with no person`}
                                     onClick={() =>
                                       setEditCell({
                                         round: cell.round,
@@ -1004,11 +1004,11 @@ export function PlannerView({
                                       })
                                     }
                                   >
-                                    <span className="matrix-gap">Gap</span>
+                                    <span className="matrix-gap">Empty spot</span>
                                   </button>
                                 ) : (
-                                  <span className="matrix-gap" aria-label="Gap: no holder">
-                                    Gap
+                                  <span className="matrix-gap" aria-label="Empty spot: no person">
+                                    Empty spot
                                   </span>
                                 )
                               ) : canFillIn && cell.fillInAvailable ? (
@@ -1017,7 +1017,7 @@ export function PlannerView({
                                   className="matrix-edit matrix-edit--fill-in"
                                   aria-haspopup="dialog"
                                   {...cellProps(trackIndex, roundIndex)}
-                                  aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}, holder ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
+                                  aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}, person ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
                                   onClick={() =>
                                     setFillInTarget({
                                       trackCode: cell.trackCode,
@@ -1035,7 +1035,7 @@ export function PlannerView({
                                   {shortName(cell.participantName)}
                                   <span className="visually-hidden">
                                     {" "}
-                                    (stranded ·{" "}
+                                    (no one can take it ·{" "}
                                     {cell.assignmentState ?? "needs someone"})
                                   </span>
                                 </button>
@@ -1045,7 +1045,7 @@ export function PlannerView({
                                   className="matrix-edit"
                                   aria-haspopup="dialog"
                                   {...cellProps(trackIndex, roundIndex)}
-                                  aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, current holder ${cell.participantName}`}
+                                  aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, edited by ${cell.participantName}`}
                                   title={cell.participantName}
                                   onClick={() =>
                                     setEditCell({
@@ -1190,7 +1190,7 @@ export function PlannerView({
 
       {editCell ? (
         <Dialog
-          title={`Change the Round ${editCell.round + 2} holder`}
+          title={`Change who edits in Round ${editCell.round + 2}`}
           initialFocusId="edit-holder"
           onClose={() => {
             setEditCell(null);
@@ -1270,9 +1270,9 @@ export function PlannerView({
             <>
               <p>
                 Track <code>{editCell.trackCode}</code> in Round{" "}
-                {editCell.round + 2} is held by{" "}
+                {editCell.round + 2} is edited by{" "}
                 <strong>{editTarget.participantName}</strong>. Choose a new
-                holder. The two people swap tracks in this round.
+                person. The two people swap tracks in this round.
               </p>
               {editCandidatesLoading ? (
                 <p className="dialog__meta" role="status">
@@ -1281,12 +1281,12 @@ export function PlannerView({
               ) : editCandidates.length === 0 ? (
                 <p className="dialog__meta" id="edit-no-swap-help">
                   No person in this round can take this track without breaking a
-                  rule. Close this dialog to keep the current holder, or replace
+                  rule. Close this dialog to keep the person who edits it, or replace
                   the draft to change the structure.
                 </p>
               ) : (
                 <label className="field">
-                  <span className="dialog__label">New holder</span>
+                  <span className="dialog__label">New person</span>
                   <select
                     id="edit-holder"
                     className="input"
@@ -1370,7 +1370,7 @@ export function PlannerView({
           }
         >
           <p>
-            The current draft is discarded. The new draft uses the same roster
+            The current draft is discarded. The new draft uses the same people
             and rules with a new seed, so the matrix can change. Review it
             before you lock.
           </p>
@@ -1403,7 +1403,7 @@ export function PlannerView({
           }
         >
           <p>
-            The current draft is discarded. The new draft uses the full roster
+            The current draft is discarded. The new draft uses everyone
             and a new seed, so earlier rounds can change. Review the matrix
             before you lock it.
           </p>
@@ -1452,7 +1452,7 @@ export function PlannerView({
 
       {confirmGapsLock ? (
         <Dialog
-          title="Lock with empty cells?"
+          title="Lock with empty spots?"
           onClose={() => setConfirmGapsLock(false)}
           footer={
             <>
@@ -1471,16 +1471,16 @@ export function PlannerView({
                 }}
               >
                 Lock with {holeCount}{" "}
-                {holeCount === 1 ? "empty cell" : "empty cells"}
+                {holeCount === 1 ? "empty spot" : "empty spots"}
               </Button>
             </>
           }
         >
           <p>
             {holeCount === 1
-              ? "One planned cell stays empty."
-              : `${holeCount} planned cells stay empty.`}{" "}
-            No participant gets a turn in these cells. The turns do not happen.
+              ? "One planned spot stays empty."
+              : `${holeCount} planned spots stay empty.`}{" "}
+            No participant gets a turn here. These turns do not happen.
           </p>
           <ul className="lock-holes">
             {holes.map((hole) => (
@@ -1490,8 +1490,8 @@ export function PlannerView({
             ))}
           </ul>
           <p className="field-help">
-            Fill the cells with a manual edit, or replace the draft, to give
-            every cell a holder. The audit log records the empty cells that you
+            Fill the spots with a manual edit, or replace the draft, to give
+            every cell a person. The audit log records the empty spots that you
             confirm.
           </p>
         </Dialog>
@@ -1654,7 +1654,7 @@ function PlanGraph({
       >
         <title id="graph-figure-title">Round {data.graph.round + 2} assignment graph</title>
         <desc id="graph-figure-desc">
-          Tracks on the left connect to the people who hold them in this round.
+          Tracks on the left connect to the participants who edit them in this round.
           The graph does not show owners or group membership.{" "}
           {participantView
             ? "The matrix above shows only the sample participant's assignments."

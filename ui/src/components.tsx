@@ -6,7 +6,7 @@ import { reportProblem } from "./report";
 import { localZone, parseZonedField } from "./format";
 import { assertAction } from "./contract/actions";
 
-type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
+type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "warn";
 
 /**
  * The id of the element that says why the event is read-only on this computer
@@ -457,7 +457,7 @@ export function Dialog({
       }
       const focusable = Array.from(
         dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])',
         ),
       );
       if (focusable.length === 0) {

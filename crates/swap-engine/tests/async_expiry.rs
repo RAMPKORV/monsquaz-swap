@@ -1299,7 +1299,7 @@ fn the_tick_reports_a_failed_release_wave() {
     let failed = swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT)
         .unwrap()
         .into_iter()
-        .filter(|entry| entry.action == "Async release wave failed")
+        .filter(|entry| entry.action == "Async release batch failed")
         .collect::<Vec<_>>();
     assert_eq!(failed.len(), 1, "the host log shows the failed wave once");
     assert!(failed[0].detail_json.contains("injected offer failure"));
@@ -1334,6 +1334,6 @@ fn the_tick_reports_a_failed_release_wave() {
         swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT)
             .unwrap()
             .iter()
-            .any(|entry| entry.action == "Async release wave")
+            .any(|entry| entry.action == "Async release batch")
     );
 }

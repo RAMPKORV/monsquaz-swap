@@ -19,7 +19,9 @@ for (const line of terms.split("\n")) {
   if (!banned || /^-+$/.test(banned) || banned === "Do not use") continue;
   for (const term of banned.split(",")) {
     const clean = term.trim();
-    if (clean) bans.push({ use, term: clean });
+    // A "~" term is a plain word: it fails only in copy, so an identifier such
+    // as `holder` or `nextWave` stays legal (D-099).
+    if (clean) bans.push({ use, term: clean.replace(/^~/, ""), copyOnly: clean.startsWith("~") });
   }
 }
 
@@ -166,12 +168,26 @@ const tokenAllowed = [
 ];
 
 function tokenWord(text) {
-  let rest = text;
+  let rest = text.replace(/\$\{[^}]*\}/g, " ");
   for (const phrase of tokenAllowed) {
     rest = rest.split(phrase).join(" ");
   }
   return /\btokens?\b/i.test(rest);
 }
+
+// D-099: plain words. A "~" term in docs/ui/terms.md fails only in copy (a
+// quoted string or JSX text), so identifiers such as `holder`, `nextWave`, and
+// `RosterLock` stay legal. The glossary keeps the old words as history.
+// Participant and host copy in Rust. A comment or an identifier is not copy.
+const plainFiles = [
+  ...retiredFiles,
+  "crates/swap-engine/src/engine.rs",
+  "crates/swap-engine/src/leave.rs",
+  "crates/swap-engine/src/plan_check.rs",
+  "crates/swap-engine/src/cohost_card.rs",
+  "crates/swap-engine/src/exports.rs",
+  "src-tauri/src/handover_export.rs",
+].filter((file) => fs.existsSync(file));
 
 /** The interface copy on one source line: quoted strings and JSX text. */
 function interfaceCopy(line) {
@@ -179,10 +195,8 @@ function interfaceCopy(line) {
   const quoted =
     /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^'\\]*(?:\\.[^'\\]*)*)'|`([^`\\]*(?:\\.[^`\\]*)*)`/g;
   for (const match of line.matchAll(quoted)) {
-    // A template literal may hold code between its parts.
-    const text = (match[1] ?? match[2] ?? match[3] ?? "")
-      .replace(/\$\{[^}]*\}/g, " ")
-      .trim();
+    // Keep the code between template parts: "Wave ${n}" still reads as copy.
+    const text = (match[1] ?? match[2] ?? match[3] ?? "").trim();
     if (text) found.push(text);
   }
   const jsx = [...line.matchAll(/>([^<>]+)</g)]
@@ -197,7 +211,8 @@ for (const file of files) {
   const relative = path.relative(root, file);
   const text = fs.readFileSync(file, "utf8");
   text.split("\n").forEach((line, index) => {
-    for (const { use, term } of bans) {
+    for (const { use, term, copyOnly } of bans) {
+      if (copyOnly) continue;
       const pattern = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
       if (pattern.test(line) && !allowed(relative, term)) {
         hits.push(`${relative}:${index + 1} "${term}" — use "${use}"`);
@@ -230,9 +245,28 @@ for (const file of retiredScan) {
   });
 }
 
+// Plain words (D-099): the interface and the Rust participant copy.
+for (const file of new Set([...files, ...plainFiles])) {
+  const relative = path.relative(root, file);
+  const text = fs.readFileSync(file, "utf8");
+  text.split("\n").forEach((line, index) => {
+    for (const copy of interfaceCopy(line)) {
+      // Code between template parts is not copy: `${release.wave}` is a name.
+      const words = copy.replace(/\$\{[^}]*\}/g, " ");
+      for (const { use, term, copyOnly } of bans) {
+        if (!copyOnly) continue;
+        const pattern = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+        if (pattern.test(words)) {
+          hits.push(`${relative}:${index + 1} plain-word "${term}" — use "${use}" in "${copy}"`);
+        }
+      }
+    }
+  });
+}
+
 if (hits.length === 0) {
   console.log(
-    `copy: pass. ${bans.length} banned terms, ${retired.length} retired strings, ${files.length} files.`,
+    `copy: pass. ${bans.length} banned terms, ${bans.filter((ban) => ban.copyOnly).length} plain words, ${retired.length} retired strings, ${files.length} files.`,
   );
   process.exit(0);
 }

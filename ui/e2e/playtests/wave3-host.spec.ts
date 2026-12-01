@@ -107,7 +107,7 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     await snap(page, "wizard-basics-empty");
     await page.locator("#event-name").fill("Sunday Chiptune #12");
     await snap(page, "wizard-basics-named");
-    await page.getByRole("button", { name: "Use the defaults" }).click();
+    await page.getByRole("button", { name: "Review settings" }).click();
     await snap(page, "wizard-review");
     await page.getByRole("button", { name: "Create event" }).click();
     await expect(
@@ -149,11 +149,11 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     if ((await closeJoining.count()) > 0) {
       await closeJoining.first().click();
     } else {
-      await page.getByRole("button", { name: "Lock roster", exact: true }).first().click();
+      await page.getByRole("button", { name: "Lock the participants", exact: true }).first().click();
     }
     const lockDialog = page.getByRole("dialog");
     const closeLock = lockDialog.getByRole("button", {
-      name: /^(Close joining|Close and lock roster|Lock roster)$/,
+      name: /^(Close joining|Close and lock the participants|Lock the participants)$/,
     });
     await closeLock.first().click();
     // The toast is brief; the state it names is the assertion.

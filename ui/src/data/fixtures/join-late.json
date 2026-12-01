@@ -354,7 +354,7 @@
       ],
       "nextAction": {
         "actionLabel": "Close joining",
-        "detail": "All seeds are in. Close joining locks the roster and builds the schedule.",
+        "detail": "All seeds are in. Close joining locks the participants and builds the schedule.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
         "title": "Close joining",
@@ -726,7 +726,7 @@
         {
           "caption": "Not locked",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "current"
         },
         {
@@ -1130,6 +1130,7 @@
             {
               "createdAt": 1795021200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "305bfe8de59717672d1a89428ac2ec70",
               "finalVersion": true,
               "holderId": "284019376583657203",
@@ -1159,6 +1160,7 @@
             {
               "createdAt": 1794949200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "9cf1a93050fc21549166a91298d6c8d8",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -1188,6 +1190,7 @@
             {
               "createdAt": 1794913200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5730a9490ecd038dc6c824599e6f1d24",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -1217,6 +1220,7 @@
             {
               "createdAt": 1795039200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "c3c653eb7a320d7ae6723325af1a0474",
               "finalVersion": true,
               "holderId": "284019376591576334",
@@ -1246,6 +1250,7 @@
             {
               "createdAt": 1794967200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e2b2a917932b3f1b374b803d7065f6e8",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -1275,6 +1280,7 @@
             {
               "createdAt": 1794931200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4f4853b9fe9049082c3eb27b2a3b1250",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -1304,6 +1310,7 @@
             {
               "createdAt": 1794859200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "098753d2bc612b41f37f7b154ed97d64",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -1333,6 +1340,7 @@
             {
               "createdAt": 1794985200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "761cfe7527c6352e8c9dcc9c485013b4",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -1362,6 +1370,7 @@
             {
               "createdAt": 1794877200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "950953a140bf66cf2b4aa7625267f7a0",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -1391,6 +1400,7 @@
             {
               "createdAt": 1795003200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "019efe43ac2470bc696bce24c2255e98",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -1420,6 +1430,7 @@
             {
               "createdAt": 1794895200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e16926f2e61c02ecdf8f7eca71864ae2",
               "finalVersion": true,
               "holderId": "284019376528223286",

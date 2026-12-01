@@ -458,7 +458,7 @@ export function MissionControlView({
       <p className={`privacy-line${event.openSchedule ? " privacy-line--warn" : ""}`}>
         <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
         {event.openSchedule
-          ? `Open schedule is on. Everyone can see who edits which track in each ${event.mode === "Async" ? "wave" : "round"}. Seed owners, titles, and comments stay hidden until the reveal.`
+          ? `Open schedule is on. Everyone can see who edits which track in each ${event.mode === "Async" ? "batch" : "round"}. Seed owners, titles, and comments stay hidden until the reveal.`
           : messages.privacy}
       </p>
 
@@ -718,7 +718,7 @@ export function MissionControlView({
             label="New deadline"
             htmlFor="move-round-deadline"
             helpId="move-round-deadline-help"
-            help="The bot sends the new time to every holder."
+            help="The bot sends the new time to everyone editing."
           >
             <ZonedDateTimeInput
               id="move-round-deadline"
@@ -831,7 +831,7 @@ function AsyncCard({
         <div>
           <h2 id="async-overview-title">Queue</h2>
           <p className="card__subtitle">
-            One global queue. Claims are on demand. A wave is one batch of offers the bot sends.
+            One global queue. Claims are on demand. A batch is one group of offers the bot sends.
           </p>
         </div>
         <StatusChip tone="info">Claim-first</StatusChip>
@@ -854,13 +854,13 @@ function AsyncCard({
       </dl>
       <div className="seed-round-row">
         <p className="field-help">
-          Next wave {overview.nextWave} · {formatInstant(overview.nextReleaseAt, zone)}
+          Next batch {overview.nextWave} · {formatInstant(overview.nextReleaseAt, zone)}
         </p>
         {event.stage === "Active" && data.nextAction?.actionLabel !== "Send offers now" ? (
           <Button
             variant="secondary"
             icon="refresh"
-            onClick={() => onAction("Dispatch async wave")}
+            onClick={() => onAction("Send the next batch")}
           >
             Send offers now
           </Button>
@@ -1260,10 +1260,10 @@ function SeedRoundCard({
           </h2>
           <p className="card__subtitle">
             {asyncMode
-              ? `Each participant makes one track${make}. When intake closes, the roster locks and the queue opens.`
+              ? `Each participant makes one track${make}. When intake closes, the participants are fixed and the queue opens.`
               : `Each seeded participant makes one track${make}. Round 1 is the seed round and counts in the event length. ${exchangeRangeLine(
                   event.totalRounds,
-                )} A person without a seed becomes a fill-in when the roster locks.`}
+                )} A person without a seed becomes a fill-in when the participants are fixed.`}
           </p>
         </div>
         <StatusChip tone={seedTone}>{seedState}</StatusChip>
@@ -1418,7 +1418,7 @@ function SeedRoundCard({
                 label="New seed deadline"
                 htmlFor="seed-deadline-move"
                 helpId="seed-deadline-move-help"
-                help="The new deadline applies to late seeds and the roster close."
+                help="The new deadline applies to late seeds and the end of joining."
               >
                 <ZonedDateTimeInput
                   id="seed-deadline-move"
@@ -1475,15 +1475,15 @@ function SeedRoundCard({
           )}
           <p className="field-help">
             {seedClosed
-              ? "Closing joining locks the roster. "
-              : "Closing joining stops seed intake and locks the roster. "}
+              ? "Closing joining locks the participants. "
+              : "Closing joining stops seed intake and locks the participants. "}
             {asyncMode
-              ? "The queue can start after the roster is locked."
+              ? "The queue can start after the participants are fixed."
               : "New people cannot join after this."}
           </p>
           {event.seeded < 2 ? (
             <p className="field-help" id="seed-minimum-help">
-              At least two seeds are needed before the roster can lock.
+              At least two seeds are needed before the participants can be fixed.
             </p>
           ) : null}
           {length ? (
@@ -1499,7 +1499,7 @@ function SeedRoundCard({
             <div>
               <dt>Seeds in</dt>
               <dd aria-live="polite">
-                {event.seeded} of {event.participants} participants. Minimum to lock the roster: 2.
+                {event.seeded} of {event.participants} participants. Minimum to lock: 2.
               </dd>
             </div>
             <div>
@@ -1538,8 +1538,8 @@ function SeedRoundCard({
           }
         >
           <p>
-            Seed intake stops and the roster locks with {event.seeded} seeded participants. New
-            participants cannot join after this. The host can reopen the seed round before the
+            Seed intake stops and the participants are fixed. {event.seeded} participants seeded a
+            track. New people cannot join after this. The host can reopen the seed round before the
             schedule starts.
           </p>
         </Dialog>

@@ -1285,7 +1285,7 @@ export function BotSetupDialog({
                 !ownerName
                   ? "The app does not know the bot owner. Choose a person in the server."
                   : members === null
-                    ? "Loading the people in the server."
+                    ? "Loading the participants in the server."
                     : "Choose a person in the server."
               }
             >

@@ -102,7 +102,7 @@
 
   &:disabled {
     border-color: var(--line);
-    background: var(--surface-2);
+    background-color: var(--surface-2);
     color: var(--faint);
     cursor: not-allowed;
 
@@ -127,7 +127,16 @@
 }
 
 select.input {
+  /* MSW-288: one inset token for the text and the chevron, so the control
+     reads even. The chevron is a background image, so the browser's own
+     arrow cannot sit at a different inset in each engine. */
+  padding-right: var(--space-6);
   cursor: pointer;
+  appearance: none;
+  background-image: var(--select-chevron);
+  background-position: right var(--space-2) center;
+  background-repeat: no-repeat;
+  background-size: 12px 8px;
 }
 
 .number-control,

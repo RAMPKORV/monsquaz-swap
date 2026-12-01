@@ -68,6 +68,8 @@ describe("the reveal warns about untitled tracks", () => {
     expect(within(dialog).getByText(/1 track has no title\./)).toBeInTheDocument();
     // MSW-254: the fix is in the dialog. Show names is for identities only.
     expect(dialog).not.toHaveTextContent(/Show names/i);
+    // The engine publishes the code as the title, so the dialog says so.
+    expect(dialog).toHaveTextContent("S4K2M (S4K2M)");
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Name this track" }),
     );
@@ -140,8 +142,8 @@ describe("the publish dialog recomputes its untitled count", () => {
     render(<Live />);
     fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
     const dialog = screen.getByRole("dialog", { name: "Publish the reveal?" });
-    // MSW-285: the label matches the album row.
-    expect(within(dialog).getByText(/Untitled · S4K2M/)).toBeInTheDocument();
+    // The dialog states what the post reads, with the real code.
+    expect(within(dialog).getByText(/S4K2M \(S4K2M\)/)).toBeInTheDocument();
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Name this track" }),
     );
@@ -152,7 +154,7 @@ describe("the publish dialog recomputes its untitled count", () => {
     await waitFor(() =>
       expect(within(dialog).queryByText(/has no title/)).not.toBeInTheDocument(),
     );
-    expect(within(dialog).queryByText(/Untitled · S4K2M/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/S4K2M \(S4K2M\)/)).not.toBeInTheDocument();
   });
 });
 

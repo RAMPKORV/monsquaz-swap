@@ -190,7 +190,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   );
   record("offer", firstOffer.content);
   // One line, one decision: no code and no rule in the offer.
-  expect(firstOffer.content).toMatch(/A track for you\. Due <t:\d+:f>\.$/);
+  expect(firstOffer.content).toMatch(/A track for you\. Claim it by <t:\d+:f>\.$/);
   expect(firstOffer.content.toLowerCase()).not.toContain("seen");
   expect(firstOffer.buttons.map((candidate) => candidate.label)).toEqual([
     "Claim",

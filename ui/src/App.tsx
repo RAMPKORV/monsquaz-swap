@@ -16,6 +16,7 @@ import {
   PageHeader,
   Eyebrow,
   NoEventState,
+  ReadOnlyContext,
   StatusChip,
   statusIcon,
   type StatusTone,
@@ -288,6 +289,65 @@ export default function App() {
     null,
   );
   const [reloadBusy, setReloadBusy] = useState(false);
+  const readOnlyGate = useRef<HTMLFieldSetElement | null>(null);
+  // A disabled fieldset turns every form control off and keeps the event
+  // readable. The reason goes on each control too, so a screen-reader user
+  // meets it at the control and not only in the banner (MSW-271). The one
+  // pass also covers the controls that a view renders as plain HTML.
+  useEffect(() => {
+    const gate = readOnlyGate.current;
+    if (!gate || !readOnly) {
+      return;
+    }
+    const reason = "read-only-reason";
+    const controls =
+      "button, input, select, textarea, a[href], [role='button'], [role='switch'], summary";
+    const mark = (node: Element) => {
+      if (!node.matches(controls)) {
+        return;
+      }
+      const element = node as HTMLElement;
+      const current = element.getAttribute("aria-describedby") ?? "";
+      if (current.split(/\s+/).includes(reason)) {
+        return;
+      }
+      element.dataset.readOnlyDescribedby = current;
+      element.setAttribute(
+        "aria-describedby",
+        [current, reason].filter(Boolean).join(" "),
+      );
+    };
+    for (const node of gate.querySelectorAll(controls)) {
+      mark(node);
+    }
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element) {
+            mark(node);
+            for (const child of node.querySelectorAll(controls)) {
+              mark(child);
+            }
+          }
+        }
+      }
+    });
+    observer.observe(gate, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      for (const element of gate.querySelectorAll<HTMLElement>(
+        "[data-read-only-describedby]",
+      )) {
+        const previous = element.dataset.readOnlyDescribedby ?? "";
+        if (previous) {
+          element.setAttribute("aria-describedby", previous);
+        } else {
+          element.removeAttribute("aria-describedby");
+        }
+        delete element.dataset.readOnlyDescribedby;
+      }
+    };
+  }, [readOnly]);
   const lostLock =
     botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
   const freeLock =
@@ -2113,6 +2173,11 @@ export default function App() {
             >
               <Icon name="alert" size={20} />
               <div>
+                <p id="read-only-reason" className="visually-hidden">
+                  {foreignLock
+                    ? "This event is read-only because another computer owns it. Take over to change it on this computer."
+                    : "This copy is older than the other computer's. Reload it, or take over to change the event here."}
+                </p>
                 <p>
                   <strong id="read-only-title">
                     {foreignLock
@@ -2169,9 +2234,21 @@ export default function App() {
               </div>
             </section>
           ) : null}
-          {/* While another computer owns the event every control is off: the
-              banner above says who owns it and what to do (MSW-271). */}
-          <div inert={readOnly ? true : undefined}>{content}</div>
+          {/* While another computer owns the event every form control is off,
+              and each one names the reason (MSW-271). A disabled fieldset does
+              it natively, keeps the event facts in the accessibility tree, and
+              leaves the reading order alone. */}
+          <ReadOnlyContext.Provider
+            value={readOnly ? "read-only-reason" : null}
+          >
+            <fieldset
+              ref={readOnlyGate}
+              disabled={readOnly}
+              aria-describedby={readOnly ? "read-only-reason" : undefined}
+            >
+              {content}
+            </fieldset>
+          </ReadOnlyContext.Provider>
         </main>
         {/* Both live regions stay in the grid, empty until a message comes, so
             a screen reader announces the first message too. The toast takes its

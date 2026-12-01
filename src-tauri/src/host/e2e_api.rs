@@ -691,7 +691,11 @@ impl E2eHost {
         Some(match command {
             "host_reveal" => self.reveal(db),
             "host_reveal_package" => (|| -> Result<Value, String> {
-                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
+                to_value(reveal_package_dto(
+                    &self.preview_secret()?,
+                    db,
+                    &swap_files::BlobStore::new(self.data_dir.join("files")),
+                )?)
             })(),
             "host_set_track_title" => (|| -> Result<Value, String> {
                 {
@@ -700,7 +704,11 @@ impl E2eHost {
                     let event = current(db)?;
                     set_track_title(db, &event.id, &track_code, &title, "host", now_secs())
                         .map_err(|error| error.to_string())?;
-                    to_value(reveal_package_dto(&self.preview_secret()?, db)?)
+                    to_value(reveal_package_dto(
+                        &self.preview_secret()?,
+                        db,
+                        &swap_files::BlobStore::new(self.data_dir.join("files")),
+                    )?)
                 }
             })(),
             "host_add_track_comment" => (|| -> Result<Value, String> {
@@ -720,7 +728,11 @@ impl E2eHost {
                         now_secs(),
                     )
                     .map_err(|error| error.to_string())?;
-                    to_value(reveal_package_dto(&self.preview_secret()?, db)?)
+                    to_value(reveal_package_dto(
+                        &self.preview_secret()?,
+                        db,
+                        &swap_files::BlobStore::new(self.data_dir.join("files")),
+                    )?)
                 }
             })(),
             "host_redact_track_comment" => (|| -> Result<Value, String> {
@@ -728,7 +740,11 @@ impl E2eHost {
                     let comment_id = string(args, "commentId")?;
                     redact_track_comment(db, &comment_id, now_secs())
                         .map_err(|error| error.to_string())?;
-                    to_value(reveal_package_dto(&self.preview_secret()?, db)?)
+                    to_value(reveal_package_dto(
+                        &self.preview_secret()?,
+                        db,
+                        &swap_files::BlobStore::new(self.data_dir.join("files")),
+                    )?)
                 }
             })(),
             "host_export_reveal_zip" => (|| -> Result<Value, String> {

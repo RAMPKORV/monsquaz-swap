@@ -915,6 +915,26 @@ impl AssignmentRepo {
         Ok(changed > 0)
     }
 
+    /// Move every open turn of one event by the pause length (MSW-113). The
+    /// due time and the claim cutoff move together. A submitted or expired
+    /// turn keeps its times.
+    pub fn shift_open_deadlines(
+        conn: &Connection,
+        event_id: &str,
+        delta: i64,
+        updated_at: i64,
+    ) -> Result<usize, DbError> {
+        Ok(conn.execute(
+            "UPDATE assignments
+             SET due_at = due_at + ?2,
+                 claim_deadline_at = claim_deadline_at + ?2,
+                 updated_at = ?3
+             WHERE event_id = ?1 AND status IN ('offered', 'claimed', 'overdue')
+               AND (due_at IS NOT NULL OR claim_deadline_at IS NOT NULL)",
+            params![event_id, delta, updated_at],
+        )?)
+    }
+
     pub fn submit(
         conn: &Connection,
         id: &str,
@@ -1753,6 +1773,21 @@ impl MetaRepo {
             params![key, value],
         )?;
         Ok(())
+    }
+
+    /// Write a value only when the key is free. False means another writer
+    /// won the key, so the caller must treat its action as a no-op.
+    pub fn set_if_absent(conn: &Connection, key: &str, value: &str) -> Result<bool, DbError> {
+        let changed = conn.execute(
+            "INSERT INTO meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO NOTHING",
+            params![key, value],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn remove(conn: &Connection, key: &str) -> Result<bool, DbError> {
+        Ok(conn.execute("DELETE FROM meta WHERE key = ?1", params![key])? > 0)
     }
 }
 
@@ -3114,6 +3149,22 @@ impl RoundRepo {
              WHERE event_id = ?1 AND round_no > ?2 AND status = 'planned'
                AND deadline_at IS NOT NULL",
             params![event_id, after_round as i64, delta],
+        )?)
+    }
+
+    /// Move the deadline of the open round by the pause length (MSW-113).
+    /// A closed round keeps its deadline, and a planned round is not open.
+    pub fn shift_open_deadline(
+        conn: &Connection,
+        event_id: &str,
+        delta: i64,
+    ) -> Result<usize, DbError> {
+        Ok(conn.execute(
+            "UPDATE event_rounds
+             SET deadline_at = deadline_at + ?2,
+                 original_deadline_at = original_deadline_at + ?2
+             WHERE event_id = ?1 AND status = 'open' AND deadline_at IS NOT NULL",
+            params![event_id, delta],
         )?)
     }
 

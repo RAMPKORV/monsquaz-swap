@@ -359,7 +359,7 @@ pub struct GroupRepairOutcome {
     pub sizes: Vec<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AsyncWaveOutcome {
     pub offers: usize,
     pub effects: Vec<Effect>,
@@ -3526,32 +3526,82 @@ fn async_release_anchor(settings: &EventSettings, now: i64) -> (i64, NaiveDate) 
     (local_release_instant(date, hour, minute, zone), date)
 }
 
+/// The next release wave after `now`, with the local date that names its
+/// wave key (MSW-113).
+fn next_release_after(settings: &EventSettings, now: i64) -> (u32, i64, NaiveDate) {
+    let (first, date) = async_release_anchor(settings, now);
+    let second = first + settings.async_wave_offset_secs;
+    if now < first {
+        (1, first, date)
+    } else if now < second {
+        (2, second, date)
+    } else {
+        let (hour, minute) = async_release_parts(settings);
+        let tomorrow = date.succ_opt().unwrap_or(date);
+        (
+            1,
+            local_release_instant(tomorrow, hour, minute, release_zone(settings)),
+            tomorrow,
+        )
+    }
+}
+
+/// The next release wave at or after `now`. A pause that starts exactly on a
+/// release instant still owes that wave.
+fn release_at_or_after(settings: &EventSettings, now: i64) -> (u32, i64, NaiveDate) {
+    let (first, date) = async_release_anchor(settings, now);
+    let second = first + settings.async_wave_offset_secs;
+    if now <= first {
+        (1, first, date)
+    } else if now <= second {
+        (2, second, date)
+    } else {
+        let (hour, minute) = async_release_parts(settings);
+        let tomorrow = date.succ_opt().unwrap_or(date);
+        (
+            1,
+            local_release_instant(tomorrow, hour, minute, release_zone(settings)),
+            tomorrow,
+        )
+    }
+}
+
+fn release_meta_key(event_id: &str, wave: u32, date: &str) -> String {
+    format!("async-release:{event_id}:{date}:{wave}")
+}
+
 pub fn next_async_release(db: &Db, event_id: &str, now: i64) -> Result<AsyncRelease, EngineError> {
     let event = load_event(db, event_id)?;
     let settings = parse_settings(&event)?;
     if settings.mode != Mode::Async {
         return Err(EngineError::NotAsyncMode);
     }
-    let (first, date) = async_release_anchor(&settings, now);
-    let second = first + settings.async_wave_offset_secs;
-    if now < first {
-        Ok(AsyncRelease {
-            next_wave: 1,
-            next_at: first,
-        })
-    } else if now < second {
-        Ok(AsyncRelease {
-            next_wave: 2,
-            next_at: second,
-        })
-    } else {
-        let (hour, minute) = async_release_parts(&settings);
-        let tomorrow = date.succ_opt().unwrap_or(date);
-        Ok(AsyncRelease {
-            next_wave: 1,
-            next_at: local_release_instant(tomorrow, hour, minute, release_zone(&settings)),
-        })
+    // A paused release keeps its moved wall time until the next tick sends it.
+    if let Some(pending) = paused_release(db, event_id)? {
+        return Ok(AsyncRelease {
+            next_wave: pending.wave,
+            next_at: pending.at,
+        });
     }
+    let (next_wave, next_at, _) = next_release_after(&settings, now);
+    Ok(AsyncRelease { next_wave, next_at })
+}
+
+/// One release wave that the pause moved forward. The record survives until
+/// the wave is sent, so a restart still sends it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct PausedRelease {
+    wave: u32,
+    at: i64,
+    /// The local day that names the wave key, as `YYYY-MM-DD`.
+    date: String,
+}
+
+fn paused_release(db: &Db, event_id: &str) -> Result<Option<PausedRelease>, EngineError> {
+    let Some(raw) = MetaRepo::get(db.conn(), &pause_release_key(event_id))? else {
+        return Ok(None);
+    };
+    Ok(Some(serde_json::from_str(&raw)?))
 }
 
 /// Dispatch the release wave that is due now. The host can call this from the
@@ -3566,6 +3616,22 @@ pub fn dispatch_async_release(
     if settings.mode != Mode::Async {
         return Err(EngineError::NotAsyncMode);
     }
+    // A moved release keeps its own wave and its own day key. It never
+    // dispatches before the moved wall time (MSW-113).
+    if let Some(pending) = paused_release(db, event_id)? {
+        if now < pending.at {
+            return Ok(AsyncWaveOutcome {
+                offers: 0,
+                effects: Vec::new(),
+                skips: Vec::new(),
+            });
+        }
+        require_state(&event, EventState::Active, "async release", "active")?;
+        let key = release_meta_key(event_id, pending.wave, &pending.date);
+        let outcome = dispatch_release_wave(db, event_id, now, pending.wave, &key)?;
+        MetaRepo::remove(db.conn(), &pause_release_key(event_id))?;
+        return Ok(outcome.unwrap_or_default());
+    }
     let (first, date) = async_release_anchor(&settings, now);
     let second = first + settings.async_wave_offset_secs;
     let wave = if now >= second {
@@ -3579,23 +3645,28 @@ pub fn dispatch_async_release(
             skips: Vec::new(),
         });
     };
-    let key = format!(
-        "async-release:{event_id}:{}:{wave}",
-        date.format("%Y-%m-%d")
-    );
+    let key = release_meta_key(event_id, wave, &date.format("%Y-%m-%d").to_string());
     require_state(&event, EventState::Active, "async release", "active")?;
+    Ok(dispatch_release_wave(db, event_id, now, wave, &key)?.unwrap_or_default())
+}
+
+/// Send one release wave and record its day key in the same transaction.
+/// `None` means the wave already went out.
+fn dispatch_release_wave(
+    db: &Db,
+    event_id: &str,
+    now: i64,
+    wave: u32,
+    key: &str,
+) -> Result<Option<AsyncWaveOutcome>, EngineError> {
     // The wave, the wave mark, and the audit commit together, so a failure
     // cannot send a wave twice or lose its mark.
     let transaction = begin(db)?;
-    if MetaRepo::get(&transaction, &key)?.is_some() {
-        return Ok(AsyncWaveOutcome {
-            offers: 0,
-            effects: Vec::new(),
-            skips: Vec::new(),
-        });
+    if MetaRepo::get(&transaction, key)?.is_some() {
+        return Ok(None);
     }
     let sent = dispatch_async_wave_in(&transaction, event_id, now, "worker").and_then(|outcome| {
-        MetaRepo::set(&transaction, &key, "1")?;
+        MetaRepo::set(&transaction, key, "1")?;
         AuditRepo::insert(
             &transaction,
             event_id,
@@ -3610,13 +3681,13 @@ pub fn dispatch_async_release(
     match sent {
         Ok(outcome) => {
             commit(transaction)?;
-            Ok(outcome)
+            Ok(Some(outcome))
         }
         Err(error) => {
             // The wave rolls back and runs again at the next tick. The host
             // log gets one entry for each failed wave (MSW-147).
             drop(transaction);
-            record_failed_wave(db, event_id, &key, wave, &error, now)?;
+            record_failed_wave(db, event_id, key, wave, &error, now)?;
             Err(error)
         }
     }
@@ -7881,6 +7952,236 @@ pub fn host_passed_slots(
         passed.insert((round as u32, track));
     }
     Ok(passed)
+}
+
+/// What one pause or resume did. `shift_secs` is the pause length in seconds
+/// on resume and 0 on pause. A no-op carries the reason (MSW-113).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PauseOutcome {
+    pub state: EventState,
+    pub changed: bool,
+    pub reason: Option<String>,
+    pub shift_secs: i64,
+    pub moved_turns: usize,
+}
+
+pub const ALREADY_PAUSED: &str = "The event is already paused.";
+pub const NOT_PAUSED: &str = "The event is not paused.";
+
+fn pause_key(event_id: &str) -> String {
+    format!("event-pause:{event_id}")
+}
+
+fn pause_release_key(event_id: &str) -> String {
+    format!("event-pause-release:{event_id}")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct PauseRecord {
+    paused_at: i64,
+    previous_state: EventState,
+}
+
+/// Pause the whole event (D-055, MSW-113). No offer, reminder, expiry, nudge,
+/// or async wave runs while the event is paused. The state and the pause start
+/// commit together, so a crash cannot pause half the event.
+pub fn pause_event(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, EngineError> {
+    let outcome = pause_event_in(db, event_id, now)?;
+    if outcome.changed {
+        // One public line. No direct message goes out at a pause.
+        status_post::refresh_quietly(db, event_id, None, now);
+    }
+    Ok(outcome)
+}
+
+fn pause_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, EngineError> {
+    let event = load_event(db, event_id)?;
+    if event.state == EventState::Paused {
+        return Ok(PauseOutcome {
+            state: EventState::Paused,
+            changed: false,
+            reason: Some(ALREADY_PAUSED.to_string()),
+            shift_secs: 0,
+            moved_turns: 0,
+        });
+    }
+    if !matches!(event.state, EventState::Active | EventState::Signup) {
+        return Err(EngineError::WrongEventState {
+            action: "event pause",
+            state: event.state,
+            expected: "active or signup",
+        });
+    }
+    let next = event.state.transition_to(EventState::Paused)?;
+    let transaction = begin_transition(db, event_id)?;
+    let current = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if current.state == EventState::Paused {
+        return Ok(PauseOutcome {
+            state: EventState::Paused,
+            changed: false,
+            reason: Some(ALREADY_PAUSED.to_string()),
+            shift_secs: 0,
+            moved_turns: 0,
+        });
+    }
+    let record = PauseRecord {
+        paused_at: now,
+        previous_state: current.state,
+    };
+    // A second writer that loses the key sees the other pause and stops.
+    if !MetaRepo::set_if_absent(
+        &transaction,
+        &pause_key(event_id),
+        &serde_json::to_string(&record)?,
+    )? {
+        return Ok(PauseOutcome {
+            state: EventState::Paused,
+            changed: false,
+            reason: Some(ALREADY_PAUSED.to_string()),
+            shift_secs: 0,
+            moved_turns: 0,
+        });
+    }
+    EventRepo::set_state(&transaction, event_id, next, now)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Event paused",
+        None,
+        &serde_json::json!({
+            "pausedAt": now,
+            "previousState": record.previous_state,
+        })
+        .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(PauseOutcome {
+        state: next,
+        changed: true,
+        reason: None,
+        shift_secs: 0,
+        moved_turns: 0,
+    })
+}
+
+/// Resume the event (D-055, MSW-113). Every open deadline moves forward by
+/// the pause length. The shift comes from the pause interval, never from
+/// "now", so a late resume never shortens a deadline.
+pub fn resume_event(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, EngineError> {
+    let outcome = resume_event_in(db, event_id, now)?;
+    if outcome.changed {
+        status_post::refresh_quietly(db, event_id, None, now);
+    }
+    Ok(outcome)
+}
+
+fn resume_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, EngineError> {
+    let event = load_event(db, event_id)?;
+    if event.state != EventState::Paused {
+        return Ok(PauseOutcome {
+            state: event.state,
+            changed: false,
+            reason: Some(NOT_PAUSED.to_string()),
+            shift_secs: 0,
+            moved_turns: 0,
+        });
+    }
+    let transaction = begin_transition(db, event_id)?;
+    let current = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if current.state != EventState::Paused {
+        return Ok(PauseOutcome {
+            state: current.state,
+            changed: false,
+            reason: Some(NOT_PAUSED.to_string()),
+            shift_secs: 0,
+            moved_turns: 0,
+        });
+    }
+    // A pause row from an older build has no start. Then the shift is zero,
+    // and the event still resumes.
+    let record: Option<PauseRecord> = MetaRepo::get(&transaction, &pause_key(event_id))?
+        .map(|raw| serde_json::from_str(&raw))
+        .transpose()?;
+    let paused_at = record.map(|record| record.paused_at).unwrap_or(now);
+    let previous = record
+        .map(|record| record.previous_state)
+        .unwrap_or(EventState::Active);
+    let shift = (now - paused_at).max(0);
+    let next = current.state.transition_to(previous)?;
+    let rounds = RoundRepo::shift_open_deadline(&transaction, event_id, shift)?;
+    let moved_turns = AssignmentRepo::shift_open_deadlines(&transaction, event_id, shift, now)?;
+    shift_async_release(&transaction, event_id, paused_at, shift, now)?;
+    MetaRepo::remove(&transaction, &pause_key(event_id))?;
+    EventRepo::set_state(&transaction, event_id, next, now)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Event resumed",
+        None,
+        &serde_json::json!({
+            "pausedAt": paused_at,
+            "resumedAt": now,
+            "durationSecs": shift,
+            "movedRounds": rounds,
+            "movedTurns": moved_turns,
+        })
+        .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(PauseOutcome {
+        state: next,
+        changed: true,
+        reason: None,
+        shift_secs: shift,
+        moved_turns,
+    })
+}
+
+/// Move the pending async release wall time by the pause length. The wave
+/// keeps its own day key, so it still sends once (MSW-113).
+fn shift_async_release(
+    conn: &Connection,
+    event_id: &str,
+    paused_at: i64,
+    shift: i64,
+    now: i64,
+) -> Result<(), EngineError> {
+    let event = EventRepo::get(conn, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    let settings = parse_settings(&event)?;
+    if settings.mode != Mode::Async {
+        return Ok(());
+    }
+    let key = pause_release_key(event_id);
+    let existing: Option<PausedRelease> = MetaRepo::get(conn, &key)?
+        .map(|raw| serde_json::from_str(&raw))
+        .transpose()?;
+    let moved = match existing {
+        Some(mut release) => {
+            release.at += shift;
+            release
+        }
+        None => {
+            let (wave, at, date) = release_at_or_after(&settings, paused_at);
+            PausedRelease {
+                wave,
+                at: at + shift,
+                date: date.format("%Y-%m-%d").to_string(),
+            }
+        }
+    };
+    let moved = PausedRelease {
+        at: moved.at.max(now),
+        ..moved
+    };
+    MetaRepo::set(conn, &key, &serde_json::to_string(&moved)?)?;
+    Ok(())
 }
 
 pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> {

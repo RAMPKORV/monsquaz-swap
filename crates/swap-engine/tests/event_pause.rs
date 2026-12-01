@@ -1,0 +1,341 @@
+//! Event pause and resume (MSW-113, D-055).
+//!
+//! A pause freezes the event clock: no offer expires, no reminder fires, and
+//! no async wave releases. Resume moves every open deadline forward by the
+//! pause length, computed from the pause interval and not from "now".
+
+use swap_core::{AssignmentStatus, EventState};
+use swap_db::{
+    AssignmentRepo, AuditRepo, Db, DeliveryRepo, MetaRepo, PackRecord, PackRepo, RoundRepo,
+};
+use swap_engine::{
+    EventSettings, JoinRequest, Mode, PassthroughPreparer, claim, create_event_with_secret,
+    dispatch_async_release, generate_schedule, join_with_seed, lock_roster, next_async_release,
+    open_round, open_seed_round, pause_event, resume_event, start_async_event, start_event,
+    status_post::status_post_text, tick_deadlines,
+};
+use swap_files::BlobStore;
+
+const EVENT: &str = "evt-pause";
+const SECRET: &str = "0000000000000000000000000000002c";
+const T0: i64 = 1_000;
+const T1: i64 = 2_000;
+const T2: i64 = 2_100;
+const T3: i64 = 2_200;
+const T4: i64 = 2_300;
+
+struct Fixture {
+    db: Db,
+    store: BlobStore,
+    _directory: tempfile::TempDir,
+}
+
+impl Fixture {
+    fn new(people: usize, settings: EventSettings) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let db = Db::open_in_memory().unwrap();
+        let store = BlobStore::new(directory.path().join("blobs"));
+        create_event_with_secret(&db, EVENT, "Pause Swap", 42, &settings, Some(SECRET), T0)
+            .unwrap();
+        MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
+        let blob = store.store(b"IMPMtest-pack").unwrap();
+        PackRepo::insert(
+            db.conn(),
+            &PackRecord {
+                id: "pack-1".to_string(),
+                event_id: EVENT.to_string(),
+                filename: "pack.zip".to_string(),
+                sha256: blob.sha256.clone(),
+                size: blob.size,
+                storage_path: blob.relative_path.clone(),
+                created_at: T0,
+                locked_at: None,
+            },
+        )
+        .unwrap();
+        open_seed_round(&db, EVENT, T0 + 1_000_000, None, T0).unwrap();
+        for index in 0..people {
+            let user_id = user(index);
+            let bytes = seed_bytes(index as u8);
+            join_with_seed(
+                &db,
+                &store,
+                &PassthroughPreparer,
+                &JoinRequest {
+                    event_id: EVENT,
+                    user_id: &user_id,
+                    display_name: &format!("User {index}"),
+                    timezone: "Europe/Stockholm",
+                    max_handoffs: 20,
+                    filename: "seed.it",
+                    bytes: &bytes,
+                },
+                T0,
+            )
+            .unwrap();
+        }
+        Self {
+            db,
+            store,
+            _directory: directory,
+        }
+    }
+
+    fn classic(settings: EventSettings) -> Self {
+        let fixture = Self::new(3, settings);
+        lock_roster(&fixture.db, EVENT, T1).unwrap();
+        generate_schedule(&fixture.db, EVENT, T2).unwrap();
+        start_event(&fixture.db, EVENT, T3).unwrap();
+        fixture
+    }
+
+    fn async_event(settings: EventSettings) -> Self {
+        let fixture = Self::new(2, settings);
+        lock_roster(&fixture.db, EVENT, T1).unwrap();
+        start_async_event(&fixture.db, EVENT, T2).unwrap();
+        fixture
+    }
+
+    fn open_first_round(&self, now: i64) {
+        open_round(&self.db, EVENT, 0, now).unwrap();
+    }
+
+    fn active(&self) -> Vec<swap_db::AssignmentRecord> {
+        AssignmentRepo::list_active(self.db.conn(), EVENT).unwrap()
+    }
+}
+
+fn user(index: usize) -> String {
+    format!("user-{index:02}")
+}
+
+fn seed_bytes(tag: u8) -> Vec<u8> {
+    let mut bytes = b"IMPM".to_vec();
+    bytes.push(tag);
+    bytes.resize(64, tag);
+    bytes
+}
+
+fn window(seconds: i64) -> EventSettings {
+    EventSettings {
+        round_window_secs: seconds,
+        final_round_window_secs: seconds,
+        ..EventSettings::default()
+    }
+}
+
+fn audit_actions(db: &Db) -> Vec<String> {
+    AuditRepo::list_for_event(db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.action)
+        .collect()
+}
+
+// MSW-113: A paused event sends no reminder and no expiry
+#[test]
+fn no_expiry_or_reminder_fires_while_paused() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    let first = fixture.active()[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &first.id,
+        &first.participant_id,
+        T4,
+    )
+    .unwrap();
+
+    let paused = pause_event(&fixture.db, EVENT, T4 + 50).unwrap();
+    assert!(paused.changed);
+    assert_eq!(paused.state, EventState::Paused);
+
+    // The round deadline and the hold deadline would both have fired here.
+    let during = tick_deadlines(&fixture.db, T4 + 120).unwrap();
+    assert_eq!(during.expired_offers, 0);
+    assert_eq!(during.reminders, 0);
+    assert_eq!(during.overdue, 0);
+
+    let still_offered = fixture
+        .active()
+        .iter()
+        .filter(|assignment| assignment.status == AssignmentStatus::Offered)
+        .count();
+    assert_eq!(still_offered, fixture.active().len() - 1);
+    assert!(!audit_actions(&fixture.db).contains(&"Offer expired".to_string()));
+    assert!(!audit_actions(&fixture.db).contains(&"Deadline passed".to_string()));
+}
+
+// MSW-113: Resume moves the round and the offer deadlines by the pause length
+#[test]
+fn resume_shifts_each_deadline_by_the_pause_duration() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    let before = fixture.active();
+    let deadline = RoundRepo::get(fixture.db.conn(), EVENT, 2)
+        .unwrap()
+        .unwrap()
+        .deadline_at
+        .unwrap();
+    assert_eq!(deadline, T4 + 100);
+
+    pause_event(&fixture.db, EVENT, T4 + 50).unwrap();
+    let resumed = resume_event(&fixture.db, EVENT, T4 + 250).unwrap();
+    assert!(resumed.changed);
+    assert_eq!(resumed.state, EventState::Active);
+    assert_eq!(resumed.shift_secs, 200);
+
+    let after = RoundRepo::get(fixture.db.conn(), EVENT, 2)
+        .unwrap()
+        .unwrap()
+        .deadline_at
+        .unwrap();
+    assert_eq!(after, deadline + 200);
+    for (old, new) in before.iter().zip(fixture.active().iter()) {
+        assert_eq!(new.due_at, old.due_at.map(|due| due + 200));
+        assert_eq!(
+            new.claim_deadline_at,
+            old.claim_deadline_at.map(|due| due + 200)
+        );
+    }
+}
+
+// MSW-113: An open offer stays claimable after resume
+#[test]
+fn an_offer_stays_claimable_after_resume() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    let offer = fixture.active()[0].clone();
+    pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    resume_event(&fixture.db, EVENT, T4 + 200).unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &offer.id,
+        &offer.participant_id,
+        T4 + 250,
+    )
+    .unwrap();
+    let claimed = fixture
+        .active()
+        .into_iter()
+        .find(|assignment| assignment.id == offer.id)
+        .unwrap();
+    assert_eq!(claimed.status, AssignmentStatus::Claimed);
+}
+
+// MSW-113: A second pause is a no-op with a reason
+#[test]
+fn pausing_twice_is_a_no_op() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    let audits = audit_actions(&fixture.db);
+    let again = pause_event(&fixture.db, EVENT, T4 + 20).unwrap();
+    assert!(!again.changed);
+    assert_eq!(again.state, EventState::Paused);
+    assert_eq!(
+        again.reason.as_deref(),
+        Some("The event is already paused.")
+    );
+    assert_eq!(audit_actions(&fixture.db), audits);
+}
+
+// MSW-113: Resume on a running event is a no-op with a reason
+#[test]
+fn resuming_a_running_event_is_a_no_op() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    let audits = audit_actions(&fixture.db);
+    let result = resume_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    assert!(!result.changed);
+    assert_eq!(result.state, EventState::Active);
+    assert_eq!(result.reason.as_deref(), Some("The event is not paused."));
+    assert_eq!(audit_actions(&fixture.db), audits);
+}
+
+// MSW-113: The status post says Paused
+#[test]
+fn the_status_post_says_paused() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    let text = status_post_text(&fixture.db, EVENT, T4 + 10)
+        .unwrap()
+        .expect("the status post renders");
+    assert!(text.contains("Paused"), "the post says Paused: {text}");
+
+    resume_event(&fixture.db, EVENT, T4 + 20).unwrap();
+    let text = status_post_text(&fixture.db, EVENT, T4 + 20)
+        .unwrap()
+        .expect("the status post renders");
+    assert!(!text.contains("Paused"), "the post leaves Paused: {text}");
+}
+
+// MSW-113: Pause and resume send no DM
+#[test]
+fn pause_and_resume_send_no_dm() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    let before = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap().len();
+    pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    resume_event(&fixture.db, EVENT, T4 + 20).unwrap();
+    let pending = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
+    let new_kinds: Vec<&str> = pending[before.min(pending.len())..]
+        .iter()
+        .map(|row| row.kind.as_str())
+        .collect();
+    assert!(
+        new_kinds.iter().all(|kind| *kind == "status_post"),
+        "only the status post is sent: {new_kinds:?}"
+    );
+    assert!(
+        pending
+            .iter()
+            .all(|row| row.recipient_id.is_some() || row.kind != "dm")
+    );
+}
+
+// MSW-113: The seed deadline moves by the pause length
+#[test]
+fn the_seed_deadline_moves_by_the_pause_length() {
+    let fixture = Fixture::new(2, window(100));
+    let seed = RoundRepo::get(fixture.db.conn(), EVENT, 1)
+        .unwrap()
+        .unwrap();
+    let deadline = seed.deadline_at.unwrap();
+    pause_event(&fixture.db, EVENT, T0 + 100).unwrap();
+    let resumed = resume_event(&fixture.db, EVENT, T0 + 700).unwrap();
+    assert_eq!(resumed.shift_secs, 600);
+    let seed = RoundRepo::get(fixture.db.conn(), EVENT, 1)
+        .unwrap()
+        .unwrap();
+    assert_eq!(seed.deadline_at, Some(deadline + 600));
+    assert_eq!(seed.status, swap_core::RoundStatus::Open);
+}
+
+// MSW-113: An async release wall time moves by the pause length
+#[test]
+fn an_async_release_moves_by_the_pause_length() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_release_time: Some("18:00".to_string()),
+        host_timezone: Some("UTC".to_string()),
+        async_wave_offset_secs: 2 * 60 * 60,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::async_event(settings);
+    // 2026-01-15 17:00 UTC, two hours before the 18:00 release.
+    let paused_at = 1_768_496_400;
+    let resumed_at = paused_at + 7_200;
+    pause_event(&fixture.db, EVENT, paused_at).unwrap();
+    resume_event(&fixture.db, EVENT, resumed_at).unwrap();
+    let release = next_async_release(&fixture.db, EVENT, resumed_at).unwrap();
+    assert_eq!(release.next_wave, 1);
+    assert_eq!(release.next_at, 1_768_507_200, "18:00 plus two hours");
+    let wave = dispatch_async_release(&fixture.db, EVENT, release.next_at).unwrap();
+    assert_eq!(wave.offers, 2);
+}

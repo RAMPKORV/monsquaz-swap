@@ -219,6 +219,8 @@ pub fn run() {
             host::host_pending_late_seeds,
             host::host_decide_late_seed,
             host::host_move_round_deadline,
+            host::host_pause_event,
+            host::host_resume_event,
             host::host_verify_commitment,
             host::host_submit_for_participant,
             host::host_open_round,

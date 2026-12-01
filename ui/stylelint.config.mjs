@@ -35,20 +35,19 @@ export default {
     "no-duplicate-selectors": true,
     "declaration-block-no-duplicate-properties": true,
 
-    // Structural order: a blockless `@include` emits declarations, so it
-    // leads the block (docs/CSS_STANDARD.md shows both includes first), then
-    // the custom properties, the declarations, and finally the nested rules
-    // and the at-rules that own a block.
+    // Structural order: custom properties first, then the declarations, then
+    // the nested rules and the at-rules that own a block. A blockless
+    // `@include` is not listed: it emits declarations, so it can sit anywhere
+    // those declarations belong in the block (docs/CSS_STANDARD.md).
     "order/order": [
       [
-        { type: "at-rule", name: "include", hasBlock: false },
         "custom-properties",
         "dollar-variables",
         "declarations",
         "rules",
         { type: "at-rule", hasBlock: true },
       ],
-      { unspecified: "bottom" },
+      { unspecified: "ignore" },
     ],
     "order/properties-order": [
       [

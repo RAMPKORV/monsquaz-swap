@@ -94,8 +94,9 @@ async fn the_full_async_journey_reaches_a_reveal() {
         EventState::Active
     );
 
-    // Wave one of the first day. The periodic worker and the host action both
-    // dispatch the due wave, so the test waits for the offer DMs.
+    // The start sent wave one with the offers (MSW-279). The daily release
+    // at the first window finds every track held, so it adds no offer; the
+    // offer DMs from the start wave are still in flight.
     let first_wave = next_midnight() + 30 * 60;
     app.advance(first_wave - app.now());
     app.dispatch_async_release(&event)

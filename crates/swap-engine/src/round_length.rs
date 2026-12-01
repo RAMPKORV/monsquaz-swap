@@ -95,6 +95,23 @@ pub fn min_length(settings: &EventSettings) -> i64 {
     }
 }
 
+/// The async claim and edit windows lock when the queue starts (D-033,
+/// MSW-279). A classic round length stays editable from the next round.
+pub fn require_unlocked(
+    state: swap_core::EventState,
+    settings: &EventSettings,
+) -> Result<(), EngineError> {
+    if settings.mode == crate::settings::Mode::Async
+        && matches!(
+            state,
+            swap_core::EventState::Active | swap_core::EventState::Paused
+        )
+    {
+        return Err(EngineError::AsyncWindowLocked);
+    }
+    Ok(())
+}
+
 /// The bound for the current event, and the first round a change can move.
 pub fn round_length_bound(
     db: &swap_db::Db,
@@ -149,6 +166,7 @@ pub fn change_round_length(
         });
     }
     let settings = parse_settings(&event)?;
+    require_unlocked(event.state, &settings)?;
     let target = match from_round {
         Some(round) => named_round(&transaction, event_id, round)?,
         None => target_round(&transaction, event_id)?.ok_or_else(|| {

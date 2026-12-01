@@ -3494,9 +3494,8 @@ fn async_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
     };
     let fixture = Fixture::with_settings(4, 0, settings);
     lock_roster(&fixture.db, EVENT, T1).unwrap();
-    start_async_event(&fixture.db, EVENT, T2).unwrap();
-
-    let wave = dispatch_async_wave(&fixture.db, EVENT, T3).unwrap();
+    // The start dispatches the first wave (MSW-279).
+    let wave = start_async_event(&fixture.db, EVENT, T2).unwrap();
     assert_eq!(wave.offers, 4);
     assert_eq!(
         SeenRepo::list_for_event(fixture.db.conn(), EVENT)
@@ -3535,12 +3534,12 @@ fn async_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
         1
     );
 
-    let reminder = tick_deadlines(&fixture.db, T3 + 12 * 60 * 60 + 1).unwrap();
+    let reminder = tick_deadlines(&fixture.db, T2 + 12 * 60 * 60 + 1).unwrap();
     assert_eq!(reminder.reminders, 3);
-    let second = tick_deadlines(&fixture.db, T3 + 12 * 60 * 60 + 1).unwrap();
+    let second = tick_deadlines(&fixture.db, T2 + 12 * 60 * 60 + 1).unwrap();
     assert_eq!(second.reminders, 0);
 
-    let expiry = tick_deadlines(&fixture.db, T3 + 24 * 60 * 60 + 1).unwrap();
+    let expiry = tick_deadlines(&fixture.db, T2 + 24 * 60 * 60 + 1).unwrap();
     assert_eq!(expiry.expired_offers, 3);
     let expired = offers
         .iter()
@@ -3556,10 +3555,10 @@ fn async_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
             .and_then(|state| state.cooldown_until)
             .is_some()
     );
-    participant.updated_at = T3 + 48 * 60 * 60 + 3;
+    participant.updated_at = T2 + 48 * 60 * 60 + 3;
     ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
 
-    let next = dispatch_async_wave(&fixture.db, EVENT, T3 + 48 * 60 * 60 + 3).unwrap();
+    let next = dispatch_async_wave(&fixture.db, EVENT, T2 + 48 * 60 * 60 + 3).unwrap();
     assert!(next.offers >= 1);
     let assignments = AssignmentRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
     assert!(!assignments.iter().any(|assignment| {
@@ -5605,8 +5604,26 @@ fn async_fixture(settings: EventSettings) -> Fixture {
         )
         .unwrap();
     fixture.lock_roster_only();
+    // The start now dispatches the first wave (MSW-279). These tests send
+    // their own waves, so the start finds nobody ready.
+    for index in 0..3 {
+        set_readiness(&fixture.db, &user(index), Readiness::Paused);
+    }
     start_async_event(&fixture.db, EVENT, T3).unwrap();
+    for index in 0..3 {
+        set_readiness(&fixture.db, &user(index), Readiness::Ready);
+    }
     fixture
+}
+
+/// Set one participant's readiness without the open-event rule. The tests
+/// below prep a queue before the start.
+fn set_readiness(db: &Db, user_id: &str, readiness: Readiness) {
+    let mut participant = ParticipantRepo::get(db.conn(), EVENT, user_id)
+        .unwrap()
+        .unwrap();
+    participant.readiness = readiness;
+    ParticipantRepo::upsert(db.conn(), &participant).unwrap();
 }
 
 fn late_join(

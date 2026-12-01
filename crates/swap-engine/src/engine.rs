@@ -353,6 +353,14 @@ pub enum EngineError {
     /// MSW-114: the named round already opened, so its deadline is fixed.
     #[error("Round {round} is open, so its length stays. Change the length from the next round.")]
     RoundLengthRoundOpen { round: u32 },
+    /// MSW-279: D-033 freezes the claim and edit windows at queue start.
+    #[error(
+        "The async claim and edit windows lock when the queue starts. Extend one offer to give a participant more time."
+    )]
+    AsyncWindowLocked,
+    /// MSW-279: a stopped queue sends no offers until the host acts.
+    #[error("The async queue is stopped, so no offers are sent.")]
+    AsyncQueueStopped,
     #[error("The mode cannot change because seeds exist.")]
     ModeHasSeeds,
     #[error("The allowlist cannot change because files are stored.")]
@@ -599,6 +607,8 @@ pub struct DeadlineReport {
     pub reminders: usize,
     pub decisions: usize,
     pub expired_offers: usize,
+    /// Claimed async turns that the tick resolved as seen (MSW-280).
+    pub missed_edits: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3585,7 +3595,14 @@ fn start_event_inner(
     })
 }
 
-pub fn start_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineError> {
+/// Open the async queue. The start freezes the claim and edit windows
+/// (D-033) and sends the first wave, so no participant waits for the daily
+/// release.
+pub fn start_async_event(
+    db: &Db,
+    event_id: &str,
+    now: i64,
+) -> Result<AsyncWaveOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(
         &event,
@@ -3632,6 +3649,8 @@ pub fn start_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), Engine
         });
     }
     EventRepo::set_state(&transaction, event_id, EventState::Active, now)?;
+    MetaRepo::remove(&transaction, &async_release_stop_key(event_id))?;
+    let wave = dispatch_async_wave_in(&transaction, event_id, now, "Host")?;
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -3639,10 +3658,51 @@ pub fn start_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), Engine
         "Host",
         "Event started",
         None,
-        &serde_json::json!({ "mode": "async" }).to_string(),
+        &serde_json::json!({ "mode": "async", "offers": wave.offers }).to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(wave)
+}
+
+/// Stop the async queue. The host keeps the event active, but the queue sends
+/// no further offers until a new start. Open offers and claimed turns finish
+/// (D-033).
+pub fn stop_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineError> {
+    let event = load_event(db, event_id)?;
+    require_state(&event, EventState::Active, "async queue stop", "active")?;
+    if parse_settings(&event)?.mode != Mode::Async {
+        return Err(EngineError::NotAsyncMode);
+    }
+    let transaction = begin_transition(db, event_id)?;
+    let current = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if current.state != EventState::Active {
+        return Err(EngineError::WrongEventState {
+            action: "async queue stop",
+            state: current.state,
+            expected: "active",
+        });
+    }
+    MetaRepo::set(&transaction, &async_release_stop_key(event_id), "1")?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Async queue stopped",
+        None,
+        "{}",
     )?;
     commit(transaction)?;
     Ok(())
+}
+
+fn async_release_stop_key(event_id: &str) -> String {
+    format!("async-stop:{event_id}")
+}
+
+fn async_queue_stopped(conn: &Connection, event_id: &str) -> Result<bool, EngineError> {
+    Ok(MetaRepo::get(conn, &async_release_stop_key(event_id))?.is_some())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3663,6 +3723,9 @@ pub struct AsyncCoverage {
     pub offered_pairs: usize,
     pub claimed_handoffs: usize,
     pub target_handoffs: usize,
+    /// Seen pairs whose turn ended without a submitted edit: a claimed
+    /// deadline miss, a claim-then-skip, or a leave (MSW-280).
+    pub missed_edits: usize,
     /// Claims a person can still take. Every queue line reads this number.
     pub waiting_claims: usize,
     pub gaps: Vec<AsyncGap>,
@@ -3823,6 +3886,17 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
         offered_pairs,
         claimed_handoffs: claims,
         target_handoffs: participants.len().saturating_mul(target_claims),
+        missed_edits: assignments
+            .iter()
+            .filter(|assignment| assignment.status == AssignmentStatus::SkippedAfterClaim)
+            .map(|assignment| {
+                (
+                    assignment.track_code.as_str(),
+                    assignment.participant_id.as_str(),
+                )
+            })
+            .collect::<HashSet<_>>()
+            .len(),
         waiting_claims: crate::counts::waiting_claims(
             &participants,
             &seen,
@@ -4065,6 +4139,11 @@ fn dispatch_release_wave(
     if MetaRepo::get(&transaction, key)?.is_some() {
         return Ok(None);
     }
+    // A stopped queue sends no wave. The check reads the stop mark after
+    // BEGIN IMMEDIATE, so a stop that commits first wins (MSW-279).
+    if async_queue_stopped(&transaction, event_id)? {
+        return Ok(None);
+    }
     let sent = dispatch_async_wave_in(&transaction, event_id, now, "worker").and_then(|outcome| {
         MetaRepo::set(&transaction, key, "1")?;
         AuditRepo::insert(
@@ -4130,6 +4209,9 @@ pub fn dispatch_async_wave(
         return Err(EngineError::NotAsyncMode);
     }
     let transaction = begin(db)?;
+    if async_queue_stopped(&transaction, event_id)? {
+        return Err(EngineError::AsyncQueueStopped);
+    }
     let outcome = dispatch_async_wave_in(&transaction, event_id, now, "Host")?;
     commit(transaction)?;
     Ok(outcome)
@@ -9498,6 +9580,7 @@ impl DeadlineReport {
         self.reminders += other.reminders;
         self.decisions += other.decisions;
         self.expired_offers += other.expired_offers;
+        self.missed_edits += other.missed_edits;
     }
 }
 
@@ -9629,6 +9712,77 @@ impl EventTick<'_> {
         Ok(())
     }
 
+    /// Resolve a claimed async turn whose edit deadline passed (MSW-280).
+    /// Seen means seen: the pair is recorded, the turn becomes a claimed skip,
+    /// and the track goes back to the queue for the next holder.
+    fn miss_claimed(
+        &self,
+        assignment: &AssignmentRecord,
+        report: &mut DeadlineReport,
+    ) -> Result<(), EngineError> {
+        SeenRepo::record(
+            self.conn,
+            self.event_id,
+            &assignment.track_code,
+            &assignment.participant_id,
+            &assignment.id,
+            "deadline_missed",
+            self.now,
+        )?;
+        AssignmentRepo::update_status(
+            self.conn,
+            &assignment.id,
+            AssignmentStatus::SkippedAfterClaim,
+            self.now,
+        )?;
+        move_track(
+            self.conn,
+            self.event_id,
+            &assignment.track_code,
+            TrackState::AwaitingHandoff,
+        )?;
+        AuditRepo::insert(
+            self.conn,
+            self.event_id,
+            self.now,
+            "worker",
+            "Claimed deadline missed",
+            None,
+            &serde_json::json!({
+                "assignmentId": assignment.id,
+                "trackCode": assignment.track_code,
+                "participantId": assignment.participant_id,
+            })
+            .to_string(),
+        )?;
+        enqueue_effect(
+            self.conn,
+            self.event_id,
+            &Effect::Dm {
+                user_id: assignment.participant_id.clone(),
+                content: format!(
+                    "The edit deadline for track {} has passed, so your turn is over. You do not need to send a file for it. The track goes on to the next person.",
+                    assignment.track_code
+                ),
+            },
+            self.now,
+        )?;
+        enqueue_effect(
+            self.conn,
+            self.event_id,
+            &Effect::HostAlert {
+                key: assignment.id.clone(),
+                content: format!(
+                    "The edit deadline passed for track {}. The pair counts as seen and the track waits for the next holder.",
+                    assignment.track_code
+                ),
+            },
+            self.now,
+        )?;
+        report.missed_edits += 1;
+        Ok(())
+    }
+
     /// Mark a claimed track overdue at its edit deadline, or send the
     /// progress reminder.
     fn due(
@@ -9652,6 +9806,13 @@ impl EventTick<'_> {
             assignment.claimed_at.unwrap_or(assignment.offered_at)
         };
         if self.now >= due_at {
+            // MSW-280: an async claimed miss ends the turn at the deadline.
+            // The pair counts as seen and the track returns to the pool. The
+            // host hears about it, but no open decision holds the track.
+            if self.settings.mode == Mode::Async && assignment.status == AssignmentStatus::Claimed {
+                self.miss_claimed(assignment, report)?;
+                return Ok(());
+            }
             // An overdue turn stays open. When the host extends it, the moved
             // deadline can pass again and the turn needs a fresh decision
             // (MSW-212). A closed decision never means a resolved turn.

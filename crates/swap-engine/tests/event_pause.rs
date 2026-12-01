@@ -92,7 +92,15 @@ impl Fixture {
     fn async_event(settings: EventSettings) -> Self {
         let fixture = Self::new(2, settings);
         lock_roster(&fixture.db, EVENT, T1).unwrap();
+        // The start dispatches the first wave (MSW-279). The test sends its
+        // own wave, so the start finds nobody ready.
+        for index in 0..2 {
+            set_readiness(&fixture.db, &user(index), swap_core::Readiness::Paused);
+        }
         start_async_event(&fixture.db, EVENT, T2).unwrap();
+        for index in 0..2 {
+            set_readiness(&fixture.db, &user(index), swap_core::Readiness::Ready);
+        }
         fixture
     }
 
@@ -107,6 +115,16 @@ impl Fixture {
 
 fn user(index: usize) -> String {
     format!("user-{index:02}")
+}
+
+/// Set one participant's readiness before the start. The fixture uses it to
+/// keep the start wave empty.
+fn set_readiness(db: &Db, user_id: &str, readiness: swap_core::Readiness) {
+    let mut participant = swap_db::ParticipantRepo::get(db.conn(), EVENT, user_id)
+        .unwrap()
+        .unwrap();
+    participant.readiness = readiness;
+    swap_db::ParticipantRepo::upsert(db.conn(), &participant).unwrap();
 }
 
 fn seed_bytes(tag: u8) -> Vec<u8> {

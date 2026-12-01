@@ -713,6 +713,9 @@ MSW-113.
 with a date preview and one channel note. The current round uses Move round
 deadline. The seal covers assignments, not dates.
 **Consequences:** a wrong round length is fixable without a replan.
+**Exception:** an async event has no planned rounds. Its claim and edit
+windows lock at queue start (D-033, MSW-279). The host extends one offer
+instead.
 
 ## D-057 — Automatic backups and restore
 

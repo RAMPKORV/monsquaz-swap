@@ -27,6 +27,9 @@ struct Fixture {
     db: Db,
     store: BlobStore,
     _directory: tempfile::TempDir,
+    /// The wave that the start dispatched (MSW-279). The first call to
+    /// `offers` reads it instead of dispatching an empty second wave.
+    first_wave: std::cell::RefCell<Option<swap_engine::AsyncWaveOutcome>>,
 }
 
 impl Fixture {
@@ -74,15 +77,26 @@ impl Fixture {
             .unwrap();
         }
         lock_roster(&db, EVENT, T1).unwrap();
-        start_async_event(&db, EVENT, T2).unwrap();
+        let first_wave = start_async_event(&db, EVENT, T2).unwrap();
         Self {
             db,
             store,
             _directory: directory,
+            first_wave: std::cell::RefCell::new(Some(first_wave)),
         }
     }
 
+    fn first_wave(&self) -> swap_engine::AsyncWaveOutcome {
+        self.first_wave
+            .borrow_mut()
+            .take()
+            .expect("the start dispatches the first wave")
+    }
+
     fn offers(&self, now: i64) -> Vec<(String, String, String)> {
+        if self.first_wave.borrow().is_some() {
+            return offers(&self.first_wave().effects);
+        }
         offers(&dispatch_async_wave(&self.db, EVENT, now).unwrap().effects)
     }
 
@@ -745,6 +759,9 @@ fn a_daily_window_runs_two_dispatch_waves() {
         ..async_settings()
     };
     let fixture = Fixture::new(4, settings);
+    // The start wave holds every track. Let it expire so the daily window
+    // starts with ready people.
+    fixture.expire_all(T2 + DAY + 1);
     let paused = user(3);
     set_participant_ready(&fixture.db, EVENT, &paused, false, T3).unwrap();
     // 2026-01-15 18:00 UTC.
@@ -928,7 +945,7 @@ async fn an_offer_delivers_the_claim_deadline_and_no_file() {
     let claim_window = settings.claim_window_secs;
     let fixture = Fixture::new(3, settings);
     // A ready participant with no current track gets an offer for a pool track.
-    let wave = dispatch_async_wave(&fixture.db, EVENT, T3).unwrap();
+    let wave = fixture.first_wave();
     assert_eq!(wave.offers, 3);
     let (person, due_at) = wave
         .effects
@@ -942,7 +959,7 @@ async fn an_offer_delivers_the_claim_deadline_and_no_file() {
         .expect("the wave offers a track");
     assert_eq!(
         due_at,
-        T3 + claim_window,
+        T2 + claim_window,
         "the offer carries the claim deadline"
     );
     assert!(
@@ -1079,12 +1096,19 @@ fn the_queue_stops_offers_at_the_claim_cap() {
 // scenario: A pause during a release wave stops the offer
 #[test]
 fn a_pause_during_a_wave_stops_the_offer() {
-    let fixture = Fixture::new(3, async_settings());
+    let settings = EventSettings {
+        expiry_protection: ExpiryProtection::None,
+        ..async_settings()
+    };
+    let fixture = Fixture::new(3, settings);
+    // The start wave expires, so the next wave has tracks to offer.
+    fixture.expire_all(T2 + DAY + 1);
+    let wave_at = T2 + DAY + 2;
     let path = fixture._directory.path().join("swap.db");
     let wave_db = Db::open(&path).unwrap();
     let host = Db::open(&path).unwrap();
     host.conn().execute_batch("BEGIN IMMEDIATE").unwrap();
-    let wave = std::thread::spawn(move || dispatch_async_wave(&wave_db, EVENT, T3));
+    let wave = std::thread::spawn(move || dispatch_async_wave(&wave_db, EVENT, wave_at));
     // Give the wave time to reach the write lock. A slow start only reads the
     // pause after the commit, so the test cannot fail on a correct engine.
     std::thread::sleep(std::time::Duration::from_millis(300));
@@ -1177,7 +1201,7 @@ fn exposure_completeness_reports_the_unexposed_pairs_and_never_forces_them() {
         ..async_settings()
     };
     let fixture = Fixture::new(20, settings);
-    let wave = dispatch_async_wave(&fixture.db, EVENT, T3).unwrap();
+    let wave = fixture.first_wave();
     assert_eq!(wave.offers, 20);
     // One person takes a track. Every other offer expires.
     let (claimer, assignment, _) = offers(&wave.effects)[0].clone();
@@ -1248,7 +1272,13 @@ fn exposure_completeness_reports_the_unexposed_pairs_and_never_forces_them() {
 // scenario: A failed release wave sends nothing and runs again
 #[test]
 fn the_tick_reports_a_failed_release_wave() {
-    let fixture = Fixture::new(3, async_settings());
+    let settings = EventSettings {
+        expiry_protection: ExpiryProtection::None,
+        ..async_settings()
+    };
+    let fixture = Fixture::new(3, settings);
+    // The start wave expires, so the next daily wave has ready people.
+    fixture.expire_all(T2 + DAY + 1);
     fixture
         .db
         .conn()
@@ -1257,8 +1287,8 @@ fn the_tick_reports_a_failed_release_wave() {
              BEGIN SELECT RAISE(ABORT, 'injected offer failure'); END;",
         )
         .unwrap();
-    // 20:00 in Stockholm on the first day: the first release wave is due.
-    let now = 19 * 60 * 60;
+    // 18:00 UTC on the second day: the first release wave of that day is due.
+    let now = DAY + 18 * 60 * 60;
     let error = tick_deadlines(&fixture.db, now).unwrap_err();
     assert!(
         error.to_string().contains("injected offer failure"),
@@ -1281,7 +1311,7 @@ fn the_tick_reports_a_failed_release_wave() {
     assert!(
         MetaRepo::get(
             fixture.db.conn(),
-            &format!("async-release:{EVENT}:1970-01-01:1")
+            &format!("async-release:{EVENT}:1970-01-02:1")
         )
         .unwrap()
         .is_none(),

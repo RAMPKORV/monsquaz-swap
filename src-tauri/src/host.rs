@@ -1963,6 +1963,85 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
     })
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoHostRowDto {
+    user_id: String,
+    status: String,
+    invited_at: i64,
+    expires_at: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoHostsDto {
+    event: Option<EventSummaryDto>,
+    rows: Vec<CoHostRowDto>,
+}
+
+/// MSW-117: invite one Discord user as a co-host. The invite is one DM with
+/// Accept and Decline; it expires in seven days.
+#[tauri::command]
+pub async fn host_invite_cohost(app: AppHandle, user_id: String) -> Result<CoHostsDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        swap_engine::invite_cohost(&db, &event.id, &user_id, now_secs())
+            .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        cohosts_data(&db)
+    })
+    .await
+}
+
+/// MSW-117: revoke one co-host. The next execute re-checks the role.
+#[tauri::command]
+pub async fn host_revoke_cohost(app: AppHandle, user_id: String) -> Result<CoHostsDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        swap_engine::revoke_cohost(&db, &event.id, &user_id, now_secs())
+            .map_err(|error| error.to_string())?;
+        cohosts_data(&db)
+    })
+    .await
+}
+
+/// MSW-117: the co-host rows for the host screen.
+#[tauri::command]
+pub async fn host_cohosts(app: AppHandle) -> Result<CoHostsDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        cohosts_data(&db)
+    })
+    .await
+}
+
+fn cohosts_data(db: &Db) -> Result<CoHostsDto, String> {
+    let event = current_event(db)?;
+    let Some(event) = event else {
+        return Ok(CoHostsDto {
+            event: None,
+            rows: Vec::new(),
+        });
+    };
+    let rows = swap_engine::list_cohosts(db, &event.id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|row| CoHostRowDto {
+            user_id: row.user_id,
+            status: row.status,
+            invited_at: row.invited_at,
+            expires_at: row.expires_at,
+        })
+        .collect();
+    Ok(CoHostsDto {
+        event: Some(summary(db, &event)?),
+        rows,
+    })
+}
+
 /// MSW-246: one nudge for the turn the person holds now.
 #[tauri::command]
 pub async fn host_nudge_person(

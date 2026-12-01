@@ -6,6 +6,7 @@
 //! transport and the UI call the same commands.
 
 pub mod clock;
+pub mod cohost;
 pub mod copy;
 pub mod delivery;
 pub mod effects;
@@ -38,6 +39,11 @@ pub mod status_post;
 pub mod writer_lease;
 
 pub use clock::{Clock, FixedClock, SystemClock};
+pub use cohost::{
+    Actor, COHOST_INVITE_TTL_SECS, CoHostDecision, CoHostError, CoHostInvite, DecisionOutcome,
+    accept_cohost_invite, decline_cohost_invite, execute_decision, invite_buttons, invite_cohost,
+    invite_text, list_cohosts, revoke_cohost,
+};
 pub use delivery::{
     DeliveryError, DeliveryReport, DeliveryWorker, PendingDelivery, RESTORE_TEXT, dispatch_pending,
 };

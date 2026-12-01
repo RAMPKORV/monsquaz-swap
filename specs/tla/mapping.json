@@ -464,6 +464,46 @@
           "functions": ["restore check tests"]
         }
       ]
+    },
+    {
+      "name": "SwapCoHost",
+      "spec": "specs/tla/SwapCoHost.tla",
+      "configs": ["specs/tla/SwapCoHostPR.cfg", "specs/tla/SwapCoHostMutation.tla"],
+      "actions": ["Invite", "Accept", "ExpireInvite", "Decline", "Revoke", "OpenRound", "Decide", "Reveal", "Delete", "Tick"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/cohost.rs",
+          "functions": ["Actor", "CoHostDecision", "invite_cohost", "accept_cohost_invite", "decline_cohost_invite", "revoke_cohost", "execute_decision", "require_active"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["open_round_as", "decide_deadline_as", "move_round_deadline_as", "accept_late_seed_as", "reject_late_seed_as", "require_actor", "with_actor"]
+        },
+        {
+          "path": "crates/swap-engine/src/mid_event.rs",
+          "functions": ["add_person_as", "nudge_as"]
+        },
+        {
+          "path": "crates/swap-engine/src/fill_in_chain.rs",
+          "functions": ["pass_fill_in_unchanged_as", "pass_in"]
+        },
+        {
+          "path": "crates/swap-engine/src/inbound.rs",
+          "functions": ["cohost_answer"]
+        },
+        {
+          "path": "crates/swap-engine/src/delivery.rs",
+          "functions": ["PendingDelivery::CoHostInvite"]
+        },
+        {
+          "path": "crates/swap-db/src/repos.rs",
+          "functions": ["CoHostRepo::upsert", "CoHostRepo::is_active", "CoHostRepo::set_status"]
+        },
+        {
+          "path": "crates/swap-engine/tests/cohost.rs",
+          "functions": ["co-host tests"]
+        }
+      ]
     }
   ]
 }

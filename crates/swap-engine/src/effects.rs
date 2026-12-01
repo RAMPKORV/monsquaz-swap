@@ -60,6 +60,13 @@ pub enum Effect {
         event_id: String,
         content: String,
     },
+    /// The co-host invite (MSW-117). One DM with Accept and Decline. The
+    /// invite expires in seven days, so the DM carries the time.
+    CoHostInvite {
+        user_id: String,
+        event_id: String,
+        expires_at: i64,
+    },
     /// The one claim reminder for an offer (MSW-086). The delivery worker
     /// drops it when the offer is no longer open.
     ClaimReminder {
@@ -141,6 +148,23 @@ pub async fn dispatch(
                             nonce: None,
                             content: content.clone(),
                             buttons: prompt_buttons(event_id, action.as_ref()),
+                        },
+                    )
+                    .await
+            }
+            Effect::CoHostInvite {
+                user_id,
+                event_id,
+                expires_at,
+            } => {
+                discord
+                    .send_dm(
+                        &DiscordUserId::new(user_id.clone()),
+                        OutboundMessage {
+                            selects: Vec::new(),
+                            nonce: None,
+                            content: crate::cohost::invite_text(*expires_at),
+                            buttons: crate::cohost::invite_buttons(event_id),
                         },
                     )
                     .await

@@ -441,7 +441,8 @@ fn run_inner(
             Effect::Dm { .. }
             | Effect::Prompt { .. }
             | Effect::ClaimReminder { .. }
-            | Effect::RevealDm { .. } => summary.dms += 1,
+            | Effect::RevealDm { .. }
+            | Effect::CoHostInvite { .. } => summary.dms += 1,
             Effect::Offer { .. } => summary.offers += 1,
             Effect::TrackFile { .. } => summary.files += 1,
             Effect::Channel { .. } | Effect::ChannelFile { .. } => summary.channels += 1,
@@ -750,6 +751,7 @@ fn audit_outbound(
                     return (false, "a message leaks a participant name".to_string());
                 }
             }
+            Effect::CoHostInvite { .. } => {}
         }
     }
     (true, String::new())

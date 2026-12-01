@@ -39,6 +39,10 @@ pub enum Action {
     /// Set the timezone. The token is the zone index, or `skip`.
     Zone,
     Verify,
+    /// Accept one co-host invite (MSW-117).
+    CoHostAccept,
+    /// Decline one co-host invite (MSW-117).
+    CoHostDecline,
 }
 
 impl Action {
@@ -71,6 +75,8 @@ impl Action {
             Self::Region => "region",
             Self::Zone => "zone",
             Self::Verify => "verify",
+            Self::CoHostAccept => "cohost_ok",
+            Self::CoHostDecline => "cohost_no",
         }
     }
 
@@ -103,6 +109,8 @@ impl Action {
             "region" => Self::Region,
             "zone" => Self::Zone,
             "verify" => Self::Verify,
+            "cohost_ok" => Self::CoHostAccept,
+            "cohost_no" => Self::CoHostDecline,
             _ => return None,
         })
     }

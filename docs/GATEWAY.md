@@ -153,6 +153,25 @@ still confirm the dedupe (MSW-044).
 - The gateway health appears in the mission control and settings views. The
   states are starting, online, reconnecting, stopped, and failed.
 
+## Co-host (MSW-117)
+
+- `host_invite_cohost` writes one `co_hosts` row and sends one DM with Accept
+  and Decline. The invite expires seven days after the host sends it.
+- `host_revoke_cohost` sets the row to `revoked`. The decision command re-reads
+  the row on every execute, so a revoke stops a card that is already on screen.
+- The co-host decision surface is `swap_engine::cohost::execute_decision`. It
+  allows the day-to-day decisions: open a round, mark a missed turn, extend,
+  pass, nudge, add a person, and resolve a late seed. It refuses reveal,
+  delete, restore, co-host management, and settings changes by name.
+- Every decision audit row records `actorRole` and, for a co-host,
+  `actorUserId`. The `actor` column reads `Co-host <id>`, so one row answers
+  "who opened Round 3".
+- A participant message from a co-host decision names no decider. The message
+  says "You got one more hour" and never "a co-host did this".
+- D-086 keeps the swap command free of a host subcommand. The decision surface
+  is a command call; a later decision card supplies the button. There is no
+  slash command with options.
+
 ## Deadlines and reminders
 
 The dispatcher calls the deadline tick at startup and every 30 seconds. The

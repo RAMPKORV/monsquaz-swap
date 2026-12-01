@@ -739,6 +739,9 @@ future plan cell that now breaks an invariant becomes a hole (D-052).
 **Decision:** the host names a co-host Discord user. The co-host can resolve
 decision cards through slash commands (extend, missed, appoint fill-in). Every
 host action records its actor. Discord never shows the mapping.
+**Status:** D-086 supersedes the slash-command mechanism. A decision command is
+a button press, and the swap command has no host subcommand. The role, the
+permission limit, and the audit rule stay.
 **Consequences:** implements the D-010 deputy. Building in MSW-117.
 
 ## D-060 — Host import version

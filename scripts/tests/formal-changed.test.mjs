@@ -18,6 +18,7 @@ test("a copy or next-action change runs the guidance model", () => {
     "SwapDelivery",
     "SwapGuidance",
     "SwapRestore",
+    "SwapCoHost",
   ]);
   assert.deepEqual(touchedModels(mapping, ["ui/src/views/mission/phase.ts"]), [
     "SwapClaimFinish",

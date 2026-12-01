@@ -28,16 +28,18 @@
   margin-top: 2px;
 }
 
-.readiness-item--ready svg {
-  color: var(--ok);
-}
+// Tone → colour for the icon at the start of the row. `state` in the TSX
+// holds the same three names.
+$readiness-tones: (
+  ready: var(--ok),
+  blocked: var(--warn),
+  note: var(--muted),
+);
 
-.readiness-item--blocked svg {
-  color: var(--warn);
-}
-
-.readiness-item--note svg {
-  color: var(--muted);
+@each $name, $color in $readiness-tones {
+  .readiness-item--#{$name} svg {
+    color: $color;
+  }
 }
 
 .readiness-item__copy {

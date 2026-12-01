@@ -27,27 +27,20 @@
   margin-top: var(--space-1);
 }
 
-.warning--info {
-  border-left-color: var(--info);
-}
+// Tone → colour. The map keeps one source for the three tones.
+$warning-tones: (
+  info: var(--info),
+  warn: var(--warn),
+  danger: var(--danger),
+);
 
-.warning--info svg {
-  color: var(--info);
-}
+@each $name, $color in $warning-tones {
+  .warning--#{$name} {
+    border-left-color: $color;
+  }
 
-.warning--warn {
-  border-left-color: var(--warn);
-}
-
-.warning--warn svg {
-  color: var(--warn);
-}
-
-.warning--danger {
-  border-left-color: var(--danger);
-}
-
-.warning--danger svg {
-  color: var(--danger);
+  .warning--#{$name} svg {
+    color: $color;
+  }
 }
 

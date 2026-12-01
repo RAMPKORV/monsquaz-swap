@@ -17,7 +17,7 @@ use swap_db::{
     TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo,
     Transaction, TransactionBehavior,
 };
-use swap_files::{BlobStore, FileError, StoredBlob, ValidatedFile};
+use swap_files::{BlobStore, FileError, MODULE_EXTENSIONS, StoredBlob, ValidatedFile};
 use thiserror::Error;
 
 use crate::delivery::{DeliveryError, PendingDelivery, enqueue_effect, enqueue_pending};
@@ -30,7 +30,7 @@ use crate::ids::{
 use crate::prepare::{DeliveryPreparer, PreparedBytes};
 use crate::settings::{
     EventSettings, ExpiryProtection, Mode, PackType, ReofferAfterExpiry, SettingsError,
-    SkipVisibility,
+    SkipVisibility, format_phrase,
 };
 use crate::status_post;
 
@@ -184,6 +184,8 @@ pub enum EngineError {
     NoActiveAssignment,
     #[error("the file format changed from .{current} to .{submitted}")]
     FormatChange { current: String, submitted: String },
+    #[error("the event uses .{required} files, not .{submitted}")]
+    WrongTrackFormat { required: String, submitted: String },
     #[error("the reveal is blocked by {count} active assignments")]
     PendingAssignments { count: usize, ids: Vec<String> },
     #[error("the reveal package could not be built: {0}")]
@@ -709,6 +711,8 @@ pub struct PackOutcome {
     pub id: String,
     pub sha256: String,
     pub size: u64,
+    /// The format of a module template starter file (D-087).
+    pub track_format: Option<String>,
 }
 
 /// The file extensions that each pack type accepts (D-044, D-087).
@@ -724,8 +728,6 @@ fn pack_extensions(pack_type: PackType) -> &'static [&'static str] {
         PackType::None => &[],
     }
 }
-
-const MODULE_EXTENSIONS: &[&str] = &["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
 
 /// The lower-case extension of a pack file name, or an empty string.
 fn pack_extension(filename: &str) -> String {
@@ -790,18 +792,27 @@ pub fn upload_pack(
     if !pack_extensions(pack_type).contains(&extension.as_str()) {
         return Err(EngineError::PackTypeRejected { extension });
     }
-    if pack_type == PackType::TemplateSamples && extension == "zip" {
-        let formats = zip_module_formats(bytes)?;
-        if formats.is_empty() {
-            return Err(EngineError::PackNoModule);
+    // D-087: the template starter file sets the one track format. A samples
+    // or reference pack leaves the saved file types in place.
+    let track_format = if pack_type == PackType::TemplateSamples {
+        if extension == "zip" {
+            let formats = zip_module_formats(bytes)?;
+            if formats.is_empty() {
+                return Err(EngineError::PackNoModule);
+            }
+            if formats.len() > 1 {
+                return Err(EngineError::PackTwoFormats {
+                    first: formats[0].clone(),
+                    second: formats[1].clone(),
+                });
+            }
+            formats.into_iter().next()
+        } else {
+            Some(extension.clone())
         }
-        if formats.len() > 1 {
-            return Err(EngineError::PackTwoFormats {
-                first: formats[0].clone(),
-                second: formats[1].clone(),
-            });
-        }
-    }
+    } else {
+        None
+    };
     if let Some(pack) = PackRepo::get_for_event(db.conn(), event_id)?
         && let Some(locked_at) = pack.locked_at
     {
@@ -814,6 +825,15 @@ pub fn upload_pack(
     let id = format!("p{}", &blob.sha256[..16]);
     let transaction = begin(db)?;
     PackRepo::delete_for_event(&transaction, event_id)?;
+    let mut updated = settings;
+    updated.track_format = track_format.clone();
+    EventRepo::set_setup(
+        &transaction,
+        event_id,
+        &event.name,
+        &serde_json::to_string(&updated)?,
+        now,
+    )?;
     PackRepo::insert(
         &transaction,
         &PackRecord {
@@ -834,14 +854,20 @@ pub fn upload_pack(
         "Host",
         "Pack uploaded",
         Some(&id),
-        &serde_json::json!({ "filename": filename, "sha256": blob.sha256, "size": blob.size })
-            .to_string(),
+        &serde_json::json!({
+            "filename": filename,
+            "sha256": blob.sha256,
+            "size": blob.size,
+            "trackFormat": track_format,
+        })
+        .to_string(),
     )?;
     commit(transaction)?;
     Ok(PackOutcome {
         id,
         sha256: blob.sha256,
         size: blob.size,
+        track_format,
     })
 }
 
@@ -989,7 +1015,7 @@ pub fn open_seed_round(
                         &pack.filename,
                         deadline_at,
                         now,
-                        &settings.normalized_extensions(),
+                        &settings.track_extensions(),
                     ),
                 },
                 now,
@@ -1041,6 +1067,10 @@ pub fn open_seed_round(
         } else {
             ""
         };
+        let format_line = match settings.track_extensions().as_slice() {
+            [only] => format!(" Use {}.", format_phrase(only)),
+            _ => String::new(),
+        };
         let opening = if settings.mode == Mode::Async {
             "Seed intake is open."
         } else {
@@ -1049,7 +1079,7 @@ pub fn open_seed_round(
         effects.push(Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "{opening} {instruction} before <t:{deadline_at}:f>.{audio_line}{pack_line}"
+                "{opening} {instruction}{format_line} before <t:{deadline_at}:f>.{audio_line}{pack_line}"
             ),
         });
         for effect in &effects {
@@ -1185,6 +1215,7 @@ pub fn join_with_seed(
     if !async_late {
         require_state(&event, EventState::Signup, "joining", "signup")?;
     }
+    require_track_format(&settings, request.filename)?;
     let validated = settings
         .file_policy()
         .validate(request.filename, request.bytes)?;
@@ -4924,6 +4955,7 @@ fn submit_inner(
             return Err(EngineError::DuplicateFile);
         }
     }
+    require_track_format(&settings, request.filename)?;
     let validated = settings
         .file_policy()
         .validate(request.filename, request.bytes)?;
@@ -8491,6 +8523,27 @@ pub(crate) fn commit(transaction: Transaction<'_>) -> Result<(), EngineError> {
 pub(crate) fn load_event(db: &Db, event_id: &str) -> Result<EventRecord, EngineError> {
     EventRepo::get(db.conn(), event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))
+}
+
+/// Refuse a file that is not in the one track format before any other check,
+/// so the participant gets a message that names the format (D-087). A file
+/// with no extension keeps the file policy's own refusal.
+fn require_track_format(settings: &EventSettings, filename: &str) -> Result<(), EngineError> {
+    let Some(required) = &settings.track_format else {
+        return Ok(());
+    };
+    let submitted = std::path::Path::new(filename)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if submitted.is_empty() || &submitted == required {
+        return Ok(());
+    }
+    Err(EngineError::WrongTrackFormat {
+        required: required.clone(),
+        submitted,
+    })
 }
 
 pub(crate) fn parse_settings(event: &EventRecord) -> Result<EventSettings, EngineError> {

@@ -261,7 +261,7 @@ fn runbook_settings(settings: &EventSettings, exchange_rounds: u32) -> Vec<Runbo
             format!(
                 "up to {} MB; {}",
                 settings.max_file_bytes / (1024 * 1024),
-                settings.allowed_extensions.join(", ")
+                settings.track_extensions().join(", ")
             ),
         ),
         row(

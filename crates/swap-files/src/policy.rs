@@ -11,6 +11,10 @@ pub const DEFAULT_EXTENSIONS: &[&str] = &[
     "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3",
 ];
 
+/// The module formats that a starter pack can set as the track format
+/// (D-087).
+pub const MODULE_EXTENSIONS: &[&str] = &["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileKind {
     It,

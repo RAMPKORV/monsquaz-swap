@@ -15,7 +15,7 @@
         "details": [
           {
             "label": "Allowed extensions",
-            "value": "it, xm, mod, s3m, mptm"
+            "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
           },
           {
             "label": "Async late seeds",
@@ -228,10 +228,15 @@
       "join": {
         "formats": [
           "it",
+          "mptm",
           "xm",
           "mod",
           "s3m",
-          "mptm"
+          "mtm",
+          "669",
+          "wav",
+          "flac",
+          "mp3"
         ],
         "maxFileMib": 20
       },
@@ -406,13 +411,6 @@
     },
     "setup": {
       "draft": {
-        "allowlist": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm"
-        ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
@@ -505,6 +503,18 @@
         "tracks": 0
       },
       "firstRun": false,
+      "formats": [
+        "it",
+        "mptm",
+        "xm",
+        "mod",
+        "s3m",
+        "mtm",
+        "669",
+        "wav",
+        "flac",
+        "mp3"
+      ],
       "locked": false,
       "lockedWhen": null,
       "minExchangeRounds": 0,

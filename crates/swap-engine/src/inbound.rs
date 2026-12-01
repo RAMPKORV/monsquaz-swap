@@ -887,7 +887,7 @@ impl InboundService {
                 &pack.filename,
                 deadline,
                 now,
-                &settings.normalized_extensions(),
+                &settings.track_extensions(),
             ),
         };
         enqueue_pending(db.conn(), event_id, &delivery, now).map_err(|error| error.to_string())?;
@@ -1303,7 +1303,7 @@ impl InboundService {
         let max_mib = upload_limit_mib(upload_limit, &settings);
         // D-087: name the one format; otherwise a person does not need the
         // whole list to act. A refusal still names the expected format.
-        let seed = match settings.normalized_extensions().as_slice() {
+        let seed = match settings.track_extensions().as_slice() {
             [only] => format!("one track you made (.{only}, up to {max_mib} MB)"),
             _ => format!("one tracker module (up to {max_mib} MB)"),
         };
@@ -3337,6 +3337,7 @@ fn terminal_join(error: &EngineError) -> bool {
         EngineError::AlreadySeeded
             | EngineError::ParticipantLeft
             | EngineError::WrongEventState { .. }
+            | EngineError::WrongTrackFormat { .. }
             | EngineError::File(_)
             | EngineError::Prepare(_)
             | EngineError::Settings(_)
@@ -3465,11 +3466,19 @@ fn seed_refusal(error: &EngineError, settings: &EventSettings) -> Option<SeedRef
         )),
         EngineError::File(FileError::UnsupportedExtension(extension)) => Some(refusal(
             "extension",
-            crate::copy::seed_refused_extension(extension, &settings.allowed_extensions),
+            crate::copy::seed_refused_extension(extension, &settings.track_extensions()),
             &format!(
-                "Ask them to export the track as {}, or add the format to the event.",
-                crate::copy::format_list(&settings.allowed_extensions)
+                "Ask them to export the track as {}.",
+                crate::copy::format_list(&settings.track_extensions())
             ),
+        )),
+        EngineError::WrongTrackFormat {
+            required,
+            submitted,
+        } => Some(refusal(
+            "format",
+            crate::copy::seed_refused_extension(submitted, std::slice::from_ref(required)),
+            &format!("Ask them to export the track as .{required}."),
         )),
         EngineError::File(FileError::UnknownType) => Some(refusal(
             "unknown",
@@ -3555,6 +3564,7 @@ fn terminal_submit(error: &EngineError) -> bool {
         error,
         EngineError::NoActiveAssignment
             | EngineError::FormatChange { .. }
+            | EngineError::WrongTrackFormat { .. }
             | EngineError::File(_)
             | EngineError::Prepare(_)
             | EngineError::OfferExpired
@@ -3615,6 +3625,10 @@ fn submit_message(error: &EngineError) -> String {
         EngineError::FormatChange { current, submitted } => {
             format!("Keep the same file format. This track uses .{current}, not .{submitted}.")
         }
+        EngineError::WrongTrackFormat {
+            required,
+            submitted,
+        } => crate::copy::seed_refused_extension(submitted, std::slice::from_ref(required)),
         EngineError::OfferExpired => "The offer expired. Wait for the next offer.".to_string(),
         EngineError::DeadlinePassed => {
             "The edit deadline passed before you sent this file. The file was not stored. Ask the host for more time."
@@ -3798,6 +3812,20 @@ mod tests {
         for (error, expected) in cases {
             assert_eq!(join_message(&error, &settings), expected, "{error:?}");
         }
+    }
+
+    // scenario: The track format blocks a forbidden type
+    #[test]
+    fn a_wrong_format_names_the_track_format() {
+        let error = EngineError::WrongTrackFormat {
+            required: "it".to_string(),
+            submitted: "xm".to_string(),
+        };
+        let expected = "This event does not take .xm files. Send .it instead.";
+        assert!(terminal_join(&error));
+        assert!(terminal_submit(&error));
+        assert_eq!(join_message(&error, &EventSettings::default()), expected);
+        assert_eq!(submit_message(&error), expected);
     }
 
     #[test]

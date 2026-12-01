@@ -429,7 +429,6 @@ export type EventDraft = {
   roundWindowHours: number;
   quietHoursStart: number;
   quietHoursEnd: number;
-  allowlist: string[];
   packType: "Module template + samples" | "Samples only" | "Reference track" | "None";
   packRequired: boolean;
   groupMode: "Lookup" | "Single group" | "Manual";
@@ -498,6 +497,8 @@ export type SetupData = {
   roundLengthFromRound: number | null;
   /** Why the round length control is read-only, when it is (MSW-114). */
   roundLengthLockedReason: string | null;
+  formats: string[];
+
 };
 
 /** What the host has connected, for the setup readiness check. */

@@ -56,8 +56,8 @@ function stepEntries(editing: boolean) {
     { id: "basics", label: "Basics", detail: "Name, mode, windows" },
     {
       id: "files",
-      label: "Starter pack and files",
-      detail: "Allowlist and review",
+      label: "Starter pack",
+      detail: "Type and review",
     },
     { id: "groups", label: "Groups", detail: "Rotation and cadence" },
     {
@@ -79,7 +79,7 @@ function createSteps() {
 function stepIntro(index: number, editing: boolean): string {
   return [
     "Set the name, mode, and deadline windows.",
-    "Choose what people can submit and how the starter pack is reviewed.",
+    "Choose the starter pack and how its samples are reviewed.",
     "Decide how people rotate for a large classic event.",
     editing
       ? "Check the shape, then save your changes."
@@ -87,7 +87,8 @@ function stepIntro(index: number, editing: boolean): string {
   ][index]!;
 }
 
-const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "zip"];
+/** The formats an event without a starter pack takes (D-087). */
+const DEFAULT_FORMATS = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3"];
 
 const NAME_FAILURE = "Add an event name to continue.";
 const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";
@@ -112,7 +113,6 @@ const shapeLabels: Partial<Record<keyof EventDraft, string>> = {
   roundWindowHours: "round window",
   quietHoursStart: "quiet hours start",
   quietHoursEnd: "quiet hours end",
-  allowlist: "allowed file types",
   packType: "starter pack type",
   packRequired: "starter pack review",
   groupMode: "group suggestion",
@@ -371,7 +371,7 @@ export function SetupView({
   // straight to Review, and an empty name is not a finished Basics step.
   const stepComplete = [
     !nameMissing && !reminderFailure && !releaseInvalid && !roundsErrorMessage,
-    draft.allowlist.length > 0,
+    true,
     draft.mode === "Async" ||
       draft.groupMode !== "Manual" ||
       (draft.groupCount >= 1 && draft.groupSize >= 2),
@@ -1567,15 +1567,6 @@ function FilesStep({
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
 }) {
-  function toggleExtension(extension: string) {
-    update(
-      "allowlist",
-      draft.allowlist.includes(extension)
-        ? draft.allowlist.filter((value) => value !== extension)
-        : [...draft.allowlist, extension],
-    );
-  }
-
   return (
     <div className="wizard-grid">
       <div className="form-grid">
@@ -1621,29 +1612,11 @@ function FilesStep({
         ) : null}
       </div>
 
-      <fieldset className="allowlist-field">
-        <legend className="field-label">Allowed file types</legend>
-        <div className="chip-row">
-          {extensions.map((extension) => {
-            const active = draft.allowlist.includes(extension);
-            return (
-              <button
-                key={extension}
-                type="button"
-                className={`chip ${active ? "chip--active" : ""}`}
-                aria-pressed={active}
-                onClick={() => toggleExtension(extension)}
-              >
-                .{extension}
-              </button>
-            );
-          })}
-        </div>
-        <p className="field-help">
-          Default is modules, audio, and zip. Format changes are refused; the
-          original format must stay.
-        </p>
-      </fieldset>
+      <p className="field-help">
+        {draft.packType === "Module template + samples"
+          ? "Your starter file sets the track format for every seed and edit."
+          : `The app takes the default formats: ${DEFAULT_FORMATS.map((item) => `.${item}`).join(", ")}.`}
+      </p>
 
       <div className="fact-row">
         <span>
@@ -2146,7 +2119,7 @@ function ReviewExtras({
       <details className="advanced-settings review-preview">
         <summary>Preview the join message</summary>
         <JoinInstructions
-          formats={draft.allowlist}
+          formats={data.formats}
           maxMib={20}
           exampleTimezone={timezone}
           preview
@@ -2330,11 +2303,15 @@ function ReviewStep({
           }
         />
       </ReviewSection>
-      <ReviewSection title="Starter pack and files" step={1} onEdit={onEdit}>
+      <ReviewSection title="Starter pack" step={1} onEdit={onEdit}>
         <ReviewRow label="Starter pack type" value={draft.packType} />
         <ReviewRow
-          label="Allowed file types"
-          value={draft.allowlist.map((item) => `.${item}`).join(", ") || "None"}
+          label="Track format"
+          value={
+            draft.packType === "Module template + samples"
+              ? "From your starter file"
+              : "The default formats"
+          }
         />
       </ReviewSection>
       {draft.mode !== "Async" ? (

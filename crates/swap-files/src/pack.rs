@@ -9,14 +9,13 @@
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read};
 
-use crate::policy::{FileKind, detect_kind, sha256_hex};
+use crate::policy::{FileKind, MODULE_EXTENSIONS, detect_kind, sha256_hex};
 
 /// Bound the pack zip before this module reads it. The upload already checked
 /// the archive; this second bound keeps a restored pack from a huge entry.
 const MAX_ZIP_ENTRIES: usize = 100;
 const MAX_ZIP_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
 
-const MODULE_EXTENSIONS: &[&str] = &["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
 const SAMPLE_EXTENSIONS: &[&str] = &["wav", "flac", "mp3", "ogg"];
 
 /// One sample inside a module. The hash covers the stored sample bytes, so an

@@ -132,7 +132,7 @@
           },
           {
             "label": "Pack Id",
-            "value": "p25bda316b7315dd7"
+            "value": "pc1b1548da9c0cfa9"
           },
           {
             "label": "Round",
@@ -157,11 +157,15 @@
           },
           {
             "label": "File hash",
-            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
+            "value": "c1b1548da9c0cfa9ef7bf07fd0e2bf6b7c9ca6be68a51bae89f07cb866f2b4df"
           },
           {
             "label": "File size",
-            "value": "150"
+            "value": "152"
+          },
+          {
+            "label": "Track Format",
+            "value": "mptm"
           }
         ],
         "id": "audit-2",
@@ -178,7 +182,7 @@
         "details": [
           {
             "label": "Allowed extensions",
-            "value": "it, xm, mod, s3m, mptm"
+            "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
           },
           {
             "label": "Async late seeds",
@@ -375,7 +379,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": 4,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -425,10 +429,6 @@
       "firstRun": false,
       "join": {
         "formats": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
           "mptm"
         ],
         "maxFileMib": 20
@@ -903,7 +903,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": 4,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -1262,7 +1262,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": 4,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -2665,7 +2665,7 @@
           "versions": [
             {
               "createdAt": 1795021200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "3284e471505070bb53ef557085dfef3c",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -2677,7 +2677,7 @@
             },
             {
               "createdAt": 1795550400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "c5ef39cee4eb66ceb69862fa6979f9e4",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -2689,7 +2689,7 @@
             },
             {
               "createdAt": 1795723200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "59598f2c79865ce1e5ae407689c494e4",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -2733,7 +2733,7 @@
           "versions": [
             {
               "createdAt": 1794949200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "ecc3e48a0e2152f4c3800b4acd27acac",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -2745,7 +2745,7 @@
             },
             {
               "createdAt": 1795553100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "802e39e7a2bc49075102315d4792025c",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -2757,7 +2757,7 @@
             },
             {
               "createdAt": 1795725900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "13988f4537573f1aa9b5976ea424acd4",
               "finalVersion": true,
               "holderId": "284019376583657203",
@@ -2801,7 +2801,7 @@
           "versions": [
             {
               "createdAt": 1794913200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "a702e4a2cbf2352d28bd1fb61c2ee464",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -2813,7 +2813,7 @@
             },
             {
               "createdAt": 1795547700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "03c7e42716ddca102dcaba3382c4286c",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -2825,7 +2825,7 @@
             },
             {
               "createdAt": 1795720500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "97323984ab78c0237ca347b270d4070c",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -2869,7 +2869,7 @@
           "versions": [
             {
               "createdAt": 1795057200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "5ee63d64c25eeef187559261712937ac",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -2881,7 +2881,7 @@
             },
             {
               "createdAt": 1795558500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "cb7be8072dc3f8de2389380a4982d996",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -2893,7 +2893,7 @@
             },
             {
               "createdAt": 1795731300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "381192a9992902cb0c259298aea1f7ec",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -2937,7 +2937,7 @@
           "versions": [
             {
               "createdAt": 1795039200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "a4a73d4c048e0cb87068fde79fbf2b6a",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -2949,7 +2949,7 @@
             },
             {
               "createdAt": 1795528800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "ac8f92db14cac73d5eca114e5ce7d554",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -2961,7 +2961,7 @@
             },
             {
               "createdAt": 1795701600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "19253d7d802fd12a916234458546d22e",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -3005,7 +3005,7 @@
           "versions": [
             {
               "createdAt": 1794967200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "85bae81feb94db173bcee5970c3f43f4",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -3017,7 +3017,7 @@
             },
             {
               "createdAt": 1795534200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "f25092c256f9e50406d5d72af82e8dea",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -3029,7 +3029,7 @@
             },
             {
               "createdAt": 1795707000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "c39392781d873e59925a88dc4ebddb2c",
               "finalVersion": true,
               "holderId": "284019376528223286",
@@ -3073,7 +3073,7 @@
           "versions": [
             {
               "createdAt": 1794931200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "30293d1a88ec4846b363cd6f1b411436",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -3085,7 +3085,7 @@
             },
             {
               "createdAt": 1795545000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "e4d60a1ad90dd39a71a73290f123701a",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -3097,7 +3097,7 @@
             },
             {
               "createdAt": 1795717800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "78405f786da8c9adf5db30f6d50d28d4",
               "finalVersion": true,
               "holderId": "284019376599495465",
@@ -3141,7 +3141,7 @@
           "versions": [
             {
               "createdAt": 1794859200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "be015f5fafd7e774a7aaf9d0b749b44a",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -3153,7 +3153,7 @@
             },
             {
               "createdAt": 1795536900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "516bb4bd4472dd874e95e5071daffa70",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -3165,7 +3165,7 @@
             },
             {
               "createdAt": 1795709700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "972cb4a486a1fb4ee6a9f843d52c8e62",
               "finalVersion": true,
               "holderId": "284019376591576334",
@@ -3209,7 +3209,7 @@
           "versions": [
             {
               "createdAt": 1794985200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "2a970a021b3cf161dc3985c2d6b5b164",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -3221,7 +3221,7 @@
             },
             {
               "createdAt": 1795539600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "705809e95d6c0f28f2f48506fdcb0d32",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -3233,7 +3233,7 @@
             },
             {
               "createdAt": 1795712400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "03c25f46f207053b17acec044a4cee48",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -3277,7 +3277,7 @@
           "versions": [
             {
               "createdAt": 1794877200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "49835f2e34362302686b2b4a60a5231a",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -3289,7 +3289,7 @@
             },
             {
               "createdAt": 1795555800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "dcedb48bc8d1191559ac2df8c26dff04",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -3301,7 +3301,7 @@
             },
             {
               "createdAt": 1795728600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "fd7b2b1e5c5df5e31ae268f899a6b94c",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -3345,7 +3345,7 @@
           "versions": [
             {
               "createdAt": 1795003200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "6a10d5c0c7c2ffd0f34bb9447b457e16",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -3357,7 +3357,7 @@
             },
             {
               "createdAt": 1795715100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "244fd5d98593e20920e24500791d559c",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -3401,7 +3401,7 @@
           "versions": [
             {
               "createdAt": 1794895200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "90e5807bf0f8ebf675ce520b9838689a",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -3413,7 +3413,7 @@
             },
             {
               "createdAt": 1795531500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "4b248094aec9ce2f809c0a6f070e11f4",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -3425,7 +3425,7 @@
             },
             {
               "createdAt": 1795704300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "b7ba2b371a2ed81cd4c4d81d4d3a192e",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -3479,13 +3479,6 @@
     },
     "setup": {
       "draft": {
-        "allowlist": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm"
-        ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
@@ -3534,7 +3527,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": 4,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -3552,6 +3545,9 @@
         "tracks": 12
       },
       "firstRun": false,
+      "formats": [
+        "mptm"
+      ],
       "locked": true,
       "lockedWhen": "after the roster lock",
       "minExchangeRounds": 11,

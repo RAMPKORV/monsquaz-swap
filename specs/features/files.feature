@@ -3,13 +3,19 @@ Feature: Files, packs, and metadata
   The app must accept only allowed files.
   The app must not trust a file name or its metadata.
 
-  @pending
-  Scenario: The allowlist blocks a forbidden type
-    Given an event whose allowlist contains modules, audio, and zip
+  Scenario: The track format blocks a forbidden type
+    Given an event whose track format is IT
     When a participant submits an executable file
     Then the app rejects the file
-    And the bot explains the allowed types
+    And the bot names the track format
     And the app does not store the file as a track version
+
+  Scenario: A seed in another format is refused with the track format
+    Given an event whose track format is IT
+    When a participant sends an XM seed
+    Then the app rejects the seed
+    And the bot tells the participant to send an IT file
+    And the app does not store the seed
 
   @pending
   Scenario: A format change is refused

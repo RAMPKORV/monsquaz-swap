@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 480 scenarios. Mapped: 372. Pending: 108. Exempt: 0.
+Total: 481 scenarios. Mapped: 374. Pending: 107. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -11,7 +11,7 @@ Total: 480 scenarios. Mapped: 372. Pending: 108. Exempt: 0.
 | `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 35 | 27 | 8 | 0 |
 | `delivery.feature` | 21 | 12 | 9 | 0 |
-| `files.feature` | 29 | 21 | 8 | 0 |
+| `files.feature` | 30 | 23 | 7 | 0 |
 | `fill_ins.feature` | 32 | 30 | 2 | 0 |
 | `groups.feature` | 15 | 11 | 4 | 0 |
 | `handover.feature` | 5 | 3 | 2 | 0 |
@@ -75,7 +75,6 @@ Total: 480 scenarios. Mapped: 372. Pending: 108. Exempt: 0.
 
 ### `files.feature`
 
-- The allowlist blocks a forbidden type (pending)
 - A format change is refused (pending)
 - The pack check reports an unknown sample (pending)
 - Added instruments and altered pack samples are allowed (pending)

@@ -334,7 +334,7 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
     );
     values.insert("claim_window", hours(settings.claim_window_secs));
     values.insert("round_length", hours(settings.round_window_secs));
-    values.insert("allowlist", settings.normalized_extensions().join(", "));
+    values.insert("allowlist", settings.track_extensions().join(", "));
     values.insert(
         "pack_type",
         settings

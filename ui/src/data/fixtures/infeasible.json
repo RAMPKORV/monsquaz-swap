@@ -40,7 +40,7 @@
           },
           {
             "label": "Pack Id",
-            "value": "p25bda316b7315dd7"
+            "value": "pc1b1548da9c0cfa9"
           },
           {
             "label": "Round",
@@ -65,11 +65,15 @@
           },
           {
             "label": "File hash",
-            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
+            "value": "c1b1548da9c0cfa9ef7bf07fd0e2bf6b7c9ca6be68a51bae89f07cb866f2b4df"
           },
           {
             "label": "File size",
-            "value": "150"
+            "value": "152"
+          },
+          {
+            "label": "Track Format",
+            "value": "mptm"
           }
         ],
         "id": "audit-2",
@@ -86,7 +90,7 @@
         "details": [
           {
             "label": "Allowed extensions",
-            "value": "it, xm, mod, s3m, mptm"
+            "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
           },
           {
             "label": "Async late seeds",
@@ -231,7 +235,7 @@
           "actor": "Host",
           "at": "16 Nov, 20:00",
           "id": "activity-2",
-          "subject": "p25bda316b7315dd7"
+          "subject": "pc1b1548da9c0cfa9"
         },
         {
           "action": "Event created",
@@ -269,7 +273,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": 2,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -319,10 +323,6 @@
       "firstRun": false,
       "join": {
         "formats": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
           "mptm"
         ],
         "maxFileMib": 20
@@ -797,7 +797,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": 2,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -1156,7 +1156,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": 2,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -1219,7 +1219,7 @@
           "versions": [
             {
               "createdAt": 1795021200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "e2f7b825e0783b764e4a8636caa5a2ce",
               "finalVersion": true,
               "holderId": "284019376583657203",
@@ -1248,7 +1248,7 @@
           "versions": [
             {
               "createdAt": 1794949200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "76620d837513318995385e2799733ccc",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -1277,7 +1277,7 @@
           "versions": [
             {
               "createdAt": 1794913200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "bc230d6ab7424f50c461d77fd031c30a",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -1306,7 +1306,7 @@
           "versions": [
             {
               "createdAt": 1795057200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "4f8d62c84bdd45630d1272fdcc09a7d4",
               "finalVersion": true,
               "holderId": "284019376599495465",
@@ -1335,7 +1335,7 @@
           "versions": [
             {
               "createdAt": 1795039200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "30a10d9c32e413c251728cb3e5162d86",
               "finalVersion": true,
               "holderId": "284019376591576334",
@@ -1364,7 +1364,7 @@
           "versions": [
             {
               "createdAt": 1794967200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "c40b62f9c77f09d5270f38fde305ed84",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -1393,7 +1393,7 @@
           "versions": [
             {
               "createdAt": 1794931200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "09cc62e109ae279cb32d717d8baa3b3a",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -1422,7 +1422,7 @@
           "versions": [
             {
               "createdAt": 1794859200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "9d36b83e9e491daf36ce0cd53f2cc32c",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -1451,7 +1451,7 @@
           "versions": [
             {
               "createdAt": 1794985200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "7e4a6312854fec0ee93bb35992f4d6ee",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -1480,7 +1480,7 @@
           "versions": [
             {
               "createdAt": 1794877200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "11b4b87019eae22150a6935bb9454a5c",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -1509,7 +1509,7 @@
           "versions": [
             {
               "createdAt": 1795003200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "05292986a5edca9ba76cfa40640218f4",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -1538,7 +1538,7 @@
           "versions": [
             {
               "createdAt": 1794895200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "71bed4291152d4889a5eaf32c2ef9704",
               "finalVersion": true,
               "holderId": "284019376528223286",
@@ -1586,13 +1586,6 @@
     },
     "setup": {
       "draft": {
-        "allowlist": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm"
-        ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
@@ -1641,7 +1634,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": 2,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -1659,6 +1652,9 @@
         "tracks": 12
       },
       "firstRun": false,
+      "formats": [
+        "mptm"
+      ],
       "locked": true,
       "lockedWhen": "after the roster lock",
       "minExchangeRounds": 0,

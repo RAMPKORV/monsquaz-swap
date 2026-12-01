@@ -70,20 +70,23 @@ async function openParticipantMenu() {
   return screen.getByRole("menu");
 }
 
+// MSW-277: the preview applies no participant action, so each of these says
+// the one truth line instead of claiming a change.
 const rowMenuCases = [
   {
     scenario: "?demo=1",
     item: "Pause offers",
-    effect: /the participant is paused/i,
+    effect: /this changes nothing here/i,
   },
   {
     scenario: "?demo=1&state=expiry",
     item: "Resume offers",
-    effect: /expiry strikes and the cooldown are cleared/i,
+    effect: /this changes nothing here/i,
   },
   {
     scenario: "?demo=1",
     item: "Mark as left…",
+    // The dialog states the consequence before it asks for the confirmation.
     effect: /No one is editing|goes back to the queue unchanged|holds no track now/i,
   },
   {
@@ -1055,8 +1058,10 @@ describe("App", () => {
       await screen.findByRole("button", { name: "Approve 6 hours" }),
     );
     expect(
-      await screen.findByText(/host action “approve”/i),
+      await screen.findByText(/this changes nothing here/i),
     ).toBeInTheDocument();
+    // MSW-277: the debug line is gone from every shipped path.
+    expect(screen.queryByText(/is applied to this decision/i)).toBeNull();
   });
 
   it("confirms a missed turn before it changes seen state", async () => {
@@ -1085,7 +1090,7 @@ describe("App", () => {
       ).getByRole("button", { name: "Mark missed" }),
     );
     expect(
-      await screen.findByText(/host action “missed”/i),
+      await screen.findByText(/this changes nothing here/i),
     ).toBeInTheDocument();
   });
 
@@ -1663,7 +1668,7 @@ describe("App", () => {
       within(card).getByRole("button", { name: "Send them the message" }),
     );
     expect(
-      await screen.findByText(/the bot would post the re-join note now/),
+      await screen.findByText(/this changes nothing here/i),
     ).toBeInTheDocument();
   });
   // scenario: The join phase closes joining from its primary action
@@ -2671,6 +2676,98 @@ describe("App", () => {
     expect(screen.getByText("1 of 14")).toBeInTheDocument();
   });
 
+  // MSW-277: a host command must never say it worked and not work.
+  it("pauses the event, then shows the banner and Resume", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Pause the event" }),
+    );
+    expect(
+      await screen.findByText("Event paused. Deadlines are on hold."),
+    ).toBeInTheDocument();
+    // The screen agrees with the toast: the banner is here and Pause is gone.
+    expect(
+      await screen.findByRole("heading", { name: /^Paused/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Pause the event" }),
+    ).toBeNull();
+    // Every time is on hold, and the header says so.
+    expect(await screen.findByText(/Paused · no deadline runs/)).toBeInTheDocument();
+  });
+
+  it("resumes the event and clears the paused header", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Pause the event" }),
+    );
+    const resume = await screen.findByRole("button", { name: "Resume" });
+    fireEvent.click(resume);
+    expect(
+      await screen.findByText(
+        /Event resumed. (No deadline moved|Every open deadline moved)/,
+      ),
+    ).toBeInTheDocument();
+    // The banner is gone and the exchange round is back.
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: /^Paused/ }),
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      await screen.findByRole("button", { name: "Pause the event" }),
+    ).toBeInTheDocument();
+  });
+
+  it("moves the header deadline when the host extends six hours", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const description = () =>
+      document.querySelector(".page-header__description")?.textContent ?? "";
+    expect(description()).toMatch(/Round 3 deadline passed/);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Extend 6 hours/ }),
+    );
+    expect(
+      await screen.findByText("Deadline extended by six hours."),
+    ).toBeInTheDocument();
+    // The header reads the same store, so the old time is gone.
+    await waitFor(() => expect(description()).toMatch(/Round 3 closes/));
+    // The decision the toast answered is no longer on the screen.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: /Hana missed the deadline/ }),
+      ).toBeNull(),
+    );
+  });
+
+  it("saves the handover sheet in the preview without a raw error", async () => {
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Handover sheet" }));
+    const dialog = await screen.findByRole("dialog", { name: "Handover sheet" });
+    // The sheet has loaded when its save controls leave the waiting state.
+    const save = within(dialog).getByRole("button", { name: "Save CSV" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    expect(
+      await screen.findByText(/Handover CSV saved to your downloads/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Cannot read properties/)).toBeNull();
+    expect(screen.queryByText(/Could not/)).toBeNull();
+    const link = click.mock.instances[0] as unknown as HTMLAnchorElement;
+    expect(link.download).toBe("monsquaz-handover.csv");
+    expect(link.href.startsWith("data:text/csv")).toBe(true);
+    click.mockRestore();
+  });
+
   it("pauses a participant from the roster", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -2679,7 +2776,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Pause offers" }));
     expect(
-      await screen.findByText(/the participant is paused/i),
+      await screen.findByText(/this changes nothing here/i),
     ).toBeInTheDocument();
   });
 
@@ -2694,7 +2791,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Resume offers" }));
     expect(screen.queryByText("2 expired offers")).not.toBeInTheDocument();
     expect(
-      await screen.findByText(/expiry strikes and the cooldown are cleared/i),
+      await screen.findByText(/this changes nothing here/i),
     ).toBeInTheDocument();
   });
 
@@ -2737,7 +2834,7 @@ describe("App", () => {
     fireEvent.click(first);
     fireEvent.click(screen.getByRole("button", { name: "Mark as left now" }));
     expect(
-      await screen.findByText(/the participant left the event/i),
+      await screen.findByText(/this changes nothing here/i),
     ).toBeInTheDocument();
   });
 
@@ -2777,7 +2874,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText(/Noor holds no track now/)).not.toBeInTheDocument();
     expect(
-      screen.queryByText(/the participant left the event/i),
+      screen.queryByText(/this changes nothing here/i),
     ).not.toBeInTheDocument();
   });
 
@@ -2801,7 +2898,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Send the restore DM" }));
     expect(
-      await screen.findByText(/the bot asks the participant/i),
+      await screen.findByText(/this changes nothing here/i),
     ).toBeInTheDocument();
   });
 
@@ -2913,7 +3010,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Replace draft…" }));
     fireEvent.click(screen.getByRole("button", { name: "Replace draft" }));
     expect(
-      await screen.findByText(/a draft schedule is generated/i),
+      await screen.findByText(/this changes nothing here/i),
     ).toBeInTheDocument();
   });
 
@@ -3512,7 +3609,9 @@ describe("App", () => {
     const menu = within(list!).getByLabelText("More actions for SP6SB8");
     fireEvent.change(menu, { target: { value: "extend" } });
     expect(
-      await screen.findByText(/host action “extend”/i),
+      await screen.findByText(
+        /Deadline extended by six hours|this changes nothing here/i,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -3651,7 +3750,7 @@ describe("toast lifecycle", () => {
     expect(toastTone("Resolve the claim cap in mission control.")).toBe(
       "warning",
     );
-    expect(toastTone("Preview: the schedule is locked.")).toBe("info");
+    expect(toastTone("Preview: this changes nothing here.")).toBe("info");
     expect(toastTone("Schedule saved as a new version.")).toBe("success");
   });
 
@@ -4199,7 +4298,7 @@ describe("async queue", () => {
     fireEvent.click(
       within(card).getByRole("button", { name: "Dismiss" }),
     );
-    expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
+    expect(await screen.findByText(/this changes nothing here/i)).toBeInTheDocument();
   });
 
   it("closes every expiry in one step", async () => {
@@ -4207,7 +4306,7 @@ describe("async queue", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
     fireEvent.click(screen.getByRole("button", { name: /^Dismiss all \d+ expired offers$/ }));
-    expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
+    expect(await screen.findByText(/this changes nothing here/i)).toBeInTheDocument();
   });
   // scenario: The host uses a participant menu with a mouse
 

@@ -28,7 +28,8 @@ import type {
   Scenario,
   SetupData,
 } from "../types";
-import { nowSecs, setNow } from "../format";
+import { formatInstant, nowSecs, setNow } from "../format";
+import { applyDemoEventState } from "./demoStore";
 
 export type Fixture = {
   state: string;
@@ -221,7 +222,9 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
       mission.decisions.unshift(mission.decisions.splice(index, 1)[0]!);
     }
   }
-  return mission;
+  // MSW-277: the state the preview applied to the last host action comes last,
+  // so a screenshot query can never mask it.
+  return applyDemoEventState(mission);
 }
 
 export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
@@ -673,6 +676,76 @@ export async function demoHandover(scenario: Scenario): Promise<HandoverSheet> {
     },
     rows,
   };
+}
+
+/**
+ * MSW-277: a preview build has no save dialog and no writer, so it hands the
+ * sheet to the browser's own download. The real host writes the same rows from
+ * the database; this mirror keeps the preview honest.
+ */
+export function demoHandoverFile(sheet: HandoverSheet, format: "csv" | "html"): string {
+  const cell = (value: string | number | null) => (value === null ? "" : String(value));
+  const time = (at: number | null) => (at === null ? "" : formatInstant(at));
+  const columns = [
+    "Round",
+    "Track",
+    "Title",
+    "Holder",
+    "Planned holder",
+    "Status",
+    "Fill-in",
+    "Deadline",
+    "File SHA-256",
+    "Versions",
+  ];
+  const rows = sheet.rows.map((row) => [
+    row.round,
+    row.trackCode,
+    cell(row.title),
+    cell(row.holder),
+    cell(row.plannedHolder),
+    row.status,
+    row.fillIn ? "yes" : "no",
+    time(row.deadlineAt),
+    cell(row.fileSha256),
+    row.versionCount,
+  ]);
+  if (format === "csv") {
+    const escape = (value: string) =>
+      /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+    return [columns, ...rows]
+      .map((row) => row.map((value) => escape(String(value))).join(","))
+      .join("\r\n");
+  }
+  const head = columns.map((column) => `<th>${column}</th>`).join("");
+  const body = rows
+    .map(
+      (row) =>
+        `<tr>${row.map((value) => `<td>${String(value).replace(/</g, "&lt;")}</td>`).join("")}</tr>`,
+    )
+    .join("\n");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${sheet.header.eventName} · handover sheet</title>
+<style>
+body { font: 14px/1.4 system-ui, sans-serif; margin: 2rem; color: #111; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid #ccc; padding: 0.35rem 0.5rem; text-align: left; }
+</style>
+</head>
+<body>
+<h1>${sheet.header.eventName}</h1>
+<p>${sheet.header.rows} rows · ${sheet.header.gaps} empty cells · ${sheet.header.fillIns} fill-ins · schedule v${sheet.header.scheduleVersion}</p>
+<table>
+<thead><tr>${head}</tr></thead>
+<tbody>
+${body}
+</tbody>
+</table>
+</body>
+</html>`;
 }
 
 export async function demoPlan(scenario: Scenario): Promise<PlanData> {

@@ -541,6 +541,11 @@ shot mission-outage-dark-zoom200 "view=mission&state=outage" 640 400
 shot mission-outage-light-zoom200 "view=mission&state=outage&theme=light" 640 400
 shot mission-seed-error-dark-1280 "view=mission&state=seed-setup&seedError=1" 1280 800
 
+# MSW-275: a 66-character event name at the app's minimum window, 768, and 360.
+shot mission-header-long-dark-1024 "view=mission&state=long" 1024 820
+shot mission-header-long-dark-768 "view=mission&state=long" 768 900
+shot mission-header-long-dark-360 "view=mission&state=long" 360 800
+
 shot people-empty-dark-1280 "view=people&state=empty" 1280 800
 shot people-loading-dark-1280 "view=people&state=loading" 1280 800
 shot people-populated-dark-1280 "view=people" 1280 800

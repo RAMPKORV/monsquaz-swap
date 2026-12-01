@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Fixture } from "./demo";
+import { demoHandover, demoHandoverFile, type Fixture } from "./demo";
 
 const directory = join(__dirname, "fixtures");
 const fixtures: Fixture[] = readdirSync(directory)
@@ -115,6 +115,21 @@ describe("engine fixtures", () => {
         fixture.state,
       ).toContain(event.phase);
     }
+  });
+
+  // MSW-277: a preview build writes the sheet it shows, not an empty file.
+  it("writes the handover sheet as a CSV and as a printable page", async () => {
+    const sheet = await demoHandover("default");
+    const lines = demoHandoverFile(sheet, "csv").trim().split("\r\n");
+    expect(lines).toHaveLength(sheet.rows.length + 1);
+    expect(lines[0]).toBe(
+      "Round,Track,Title,Holder,Planned holder,Status,Fill-in,Deadline,File SHA-256,Versions",
+    );
+    expect(lines[1]!.split(",")[1]).toBe(sheet.rows[0]!.trackCode);
+    const page = demoHandoverFile(sheet, "html");
+    expect(page.startsWith("<!doctype html>")).toBe(true);
+    expect(page).toContain(sheet.header.eventName);
+    expect(page).toContain(`${sheet.header.rows} rows`);
   });
 
   it("uses realistic names", () => {

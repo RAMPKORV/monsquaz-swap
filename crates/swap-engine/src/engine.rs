@@ -956,23 +956,50 @@ pub(crate) fn pack_caption(
     now: i64,
     extensions: &[String],
 ) -> String {
-    let formats = format_list(extensions);
     let send = if deadline_at > now {
         format!("Send that one file here before <t:{deadline_at}:f>.")
     } else {
         "Send that one file here. The seed deadline has passed. The host reviews late seeds."
             .to_string()
     };
+    pack_steps(pack_type, filename, extensions, &send)
+}
+
+/// The pack caption for a person a host adds mid-event (MSW-260). The steps
+/// are the same as a signup reads; step 3 waits for the track the host gives
+/// them, so nothing asks them for a seed.
+pub(crate) fn fill_in_pack_caption(
+    pack_type: PackType,
+    filename: &str,
+    extensions: &[String],
+) -> String {
+    pack_steps(
+        pack_type,
+        filename,
+        extensions,
+        "Send that one file here when your track arrives.",
+    )
+}
+
+/// The three pack steps, with the third step that the caller owns: a signup
+/// sends a seed, a person a host adds waits for a track (MSW-260).
+fn pack_steps(
+    pack_type: PackType,
+    filename: &str,
+    extensions: &[String],
+    step_three: &str,
+) -> String {
+    let formats = format_list(extensions);
     match pack_type {
         PackType::ReferenceTrack => format!(
-            "Reference track {filename}. Make one track in its style and export it as {formats}. Do not use its audio. {send}"
+            "Reference track {filename}. Make one track in its style and export it as {formats}. Do not use its audio. {step_three}"
         ),
         PackType::SamplesOnly => format!(
-            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {send}"
+            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {step_three}"
         ),
-        PackType::None => send,
+        PackType::None => step_three.to_string(),
         PackType::TemplateSamples => format!(
-            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {send}"
+            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {step_three}"
         ),
     }
 }

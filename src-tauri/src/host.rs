@@ -2346,6 +2346,10 @@ fn add_person(
         )
         .map_err(|error| error.to_string())?;
     }
+    // MSW-260: the person's first contact is the same welcome and starter pack
+    // that a signup gets, in the same transaction as the roster row.
+    swap_engine::mid_event::welcome_fill_in(&transaction, &event.id, user_id, now)
+        .map_err(|error| error.to_string())?;
     transaction.commit().map_err(|error| error.to_string())?;
     Ok(())
 }

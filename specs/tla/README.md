@@ -226,6 +226,40 @@ Guidance properties:
 | `RefusalCleared` | A seed refusal alert exists only while the person still waits for a seed. | MSW-258 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
+Co-host properties (`SwapCoHost.tla`, MSW-117 and MSW-266):
+
+| Property | Meaning | Requirement |
+|---|---|---|
+| `NoCoHostReveal` | A co-host never reveals the album. | D-059, AGENTS invariant 3 |
+| `NoCoHostDelete` | A co-host never deletes the event. | D-059 |
+| `NoRevokedAction` | A revoked person never records a decision. | MSW-117 |
+| `AuditNamesActor` | Every audit row names the actor and the role. | D-059 |
+| `NoDeciderNamed` | A participant never learns who decided. | MSW-117 |
+| `AtMostOneCardPerDecision` | One decision sends at most one card per co-host. | MSW-266 |
+| `NoCardForDecided` | A decision the host took leaves no live card. | MSW-266 |
+| `NoCardActionByRevoked` | A revoked co-host never records a card decision. | MSW-266 |
+| `TypeOK` | Variables have the expected shape. | model hygiene |
+
+`SwapCoHostPR.cfg` uses one host and one other person, two decisions, and four
+ticks. The earlier three-person bound made the card state 27 million states; the
+two-person bound covers both roles and keeps the run at 144,144 distinct states
+in 2–3 seconds. The mutation set must also break the three card invariants:
+
+```bash
+run_cohost_mutation "a second card is sent for one decision" "AtMostOneCardPerDecision" \
+  '    /\ cards[p, d] = 0' '    /\ TRUE'
+run_cohost_mutation "a host decision leaves the card live" "NoCardForDecided" \
+  '    /\ cards'"'"' = [p \in People, other \in Decisions |-> IF other = d THEN 0 ELSE cards[p, other]]' \
+  '    /\ cards'"'"' = cards'
+run_cohost_mutation "a revoked co-host uses a card" "NoCardActionByRevoked" \
+  '    /\ IF status[p] = "cohost"' '    /\ IF TRUE'
+```
+
+All three are detected when the fragment is applied to a copy of
+`SwapCoHost.tla` and TLC runs with only the named invariant (checked on
+2026-12-01). The lines belong in `scripts/formal/check.sh` next to the existing
+`run_cohost_mutation` entries.
+
 Every checked property has a mutation that makes TLC report that same
 invariant. `OneTrackPerPerson` is kept as an implied reader property and is
 covered by `AtMostOneActivePerPerson`. The script rejects parse errors and

@@ -703,8 +703,8 @@ impl E2eHost {
             "host_export_runbook" => {
                 let path = string(args, "path")?;
                 let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let bytes = runbook_zip(db, &event.id, now_secs())
-                    .map_err(|error| error.to_string())?;
+                let bytes =
+                    runbook_zip(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
                 fs::write(&path, bytes).map_err(|error| error.to_string())?;
                 Ok(Value::Null)
             }

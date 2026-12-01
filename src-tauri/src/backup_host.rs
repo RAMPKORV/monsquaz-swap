@@ -94,7 +94,7 @@ impl HostError {
     fn restore_full(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not restore the backup. The bot is off. The app did not change your event data. The app data drive is full. Free space on this computer, then choose Check backup.".to_string(),
+            message: "The app could not restore the backup. The bot is off. The app did not change your event data. The app data drive is full. Free disk space on this computer, then choose Check backup.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -1851,7 +1851,7 @@ mod tests {
         );
         assert_eq!(full.code, CODE_WRITE);
         assert!(full.message.contains("backup drive is full"));
-        assert!(full.message.contains("Free space"));
+        assert!(full.message.contains("Free disk space"));
         assert!(!full.message.contains("folder is writable"));
 
         let read_only = map_create_error(

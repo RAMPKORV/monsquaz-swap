@@ -163,6 +163,7 @@ describes.
 | Single-writer guard and fencing | `specs/tla/SwapWriter.tla` | — | implemented |
 | Inbound DM recovery and outage deadlines | `specs/tla/SwapInbound.tla` | — | implemented |
 | Restore check after a restore during an event | `specs/tla/SwapRestore.tla` | MSW-183 | implemented |
+| Co-host roles and audited decisions | `specs/tla/SwapCoHost.tla` | MSW-117 | implemented |
 | Rust mutation testing | `cargo-mutants` nightly | MSW-097 | planned |
 
 ## Gates

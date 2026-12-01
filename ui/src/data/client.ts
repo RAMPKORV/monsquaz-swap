@@ -1503,16 +1503,11 @@ export async function resumeEvent(): Promise<PauseEvent> {
 }
 
 /** Keep one starter pack review mark, or ask for a new seed (MSW-124). */
-export async function decideSeedReview(
-  trackCode: string,
-  keep: boolean,
-): Promise<SeedReview[]> {
+export async function decideSeedReview(trackCode: string, keep: boolean): Promise<SeedReview[]> {
   if (isDemoMode()) {
     await pause(140);
     const mission = await demoMissionControl(initialScenario());
-    return (mission.seedReviews ?? []).filter(
-      (review) => review.trackCode !== trackCode,
-    );
+    return (mission.seedReviews ?? []).filter((review) => review.trackCode !== trackCode);
   }
   return invoke<SeedReview[]>("host_decide_seed_review", { trackCode, keep });
 }
@@ -1526,9 +1521,7 @@ export async function postJoinMessage(content: string): Promise<boolean> {
   return invoke<boolean>("host_post_join_message", { content });
 }
 
-function demoEventSummary(
-  overrides: Partial<EventSummary> = {},
-): EventSummary {
+function demoEventSummary(overrides: Partial<EventSummary> = {}): EventSummary {
   return {
     id: "preview-event",
     name: "Monsquaz Swap",

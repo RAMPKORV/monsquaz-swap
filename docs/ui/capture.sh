@@ -141,6 +141,20 @@ async function capture(browser, job) {
     if (!installed) {
       throw new Error(`capture ${job.name} did not install the capture sheet`);
     }
+    // A demo page paints a static skeleton before its sample data arrives, and
+    // two identical frames of that skeleton look settled. Wait for the
+    // view-level skeleton to clear; `state=loading` asks for it on purpose.
+    if (!job.url.includes("state=loading")) {
+      await page
+        .waitForFunction(
+          () => !document.querySelector('.view[aria-busy="true"]'),
+          undefined,
+          { timeout: 15000 },
+        )
+        .catch(() => {
+          throw new Error(`capture ${job.name} stayed on its loading skeleton`);
+        });
+    }
     await page.evaluate(() => document.fonts.ready);
     for (const [kind, first, second] of JSON.parse(job.actions || "[]")) {
       if (kind === "click") {

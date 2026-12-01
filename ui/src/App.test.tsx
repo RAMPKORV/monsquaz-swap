@@ -1438,7 +1438,9 @@ describe("App", () => {
     expect(replace).toHaveClass("button--primary");
     const save = within(dialog).getByRole("button", { name: "Save change" });
     expect(save).toBeDisabled();
-    expect(save).toHaveClass("button--secondary");
+    // The candidates load asynchronously, so the button settles into the
+    // blocked variant a tick after the explanation appears.
+    await waitFor(() => expect(save).toHaveClass("button--secondary"));
     expect(
       within(dialog).getByText(
         /Close this dialog to keep the current holder/,

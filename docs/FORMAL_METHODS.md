@@ -152,7 +152,7 @@ describes.
 | Requirement consistency | `specs/requirements/` (Z3) | MSW-137 | implemented |
 | Anonymity projections | `swap-sim` outbound audit | — | partial |
 | DB-enforced invariants | SQLite constraints and triggers | MSW-081 | planned |
-| Type-level anonymity | `HostOnly<T>` + `Revealed` capability | MSW-105 | planned |
+| Type-level anonymity | `HostOnly<T>` + `Revealed` capability, with a `compile_fail` proof | MSW-105 | in place |
 | Engine trace validation | NDJSON traces and a Python checker | MSW-106 | implemented: claim, schedule, reveal |
 | Planner checker | `crates/swap-plan-check/verus/flat_plan_check.rs` | MSW-107, MSW-133 | checker and certificate verifier proved; product integration open |
 | Inductive invariants | `SwapClaimInductive.tla`, `SwapDeliveryInductive.tla` (Apalache) | MSW-108 | implemented |

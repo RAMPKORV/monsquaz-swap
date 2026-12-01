@@ -776,3 +776,85 @@ and `matrix-*` do not appear in the changed list.
 
 There is no placeholder and no `@extend`. See "Placeholders for shared blocks"
 above for the measurement.
+
+## Token families for tracking, weight, border width, and stacking
+
+The client asked for the four families that the first pass left unscaled.
+
+| Family | Scale | Steps in use | Literals before | After |
+|---|---|---|---|---|
+| tracking | `--tracking-normal/wide/eyebrow` | 0, 0.04em, 0.06em | 4 values, 8 uses | 0 |
+| weight | `--weight-regular/medium/semibold/bold/black` | 400, 500, 600, 800, 900 | 5 values, 63 uses | 0 |
+| border width | `--border-hairline/thin/strong` | 1px, 2px, 3px | 4 values, 106 uses | 0 |
+| stacking | `--z-raised/dropdown/modal/top` | 10, 20, 40, 60 | 7 values, 9 uses | 0 |
+
+The census reads all four families. It reports `0` literals in a token family
+and 14 annotated one-offs in total (8 from the first pass, 6 new).
+
+### Collapsed values
+
+| Value | Step | Reason |
+|---|---|---|
+| `letter-spacing: 0.01em` | `--tracking-normal` (0) | 0.12px per glyph on one heading |
+| `letter-spacing: 0.02em` | `--tracking-normal` (0) | 0.24px per glyph on one label |
+| `border: 4px` in forced-colors | `--border-strong` (3px) | 1px thinner ring, high-contrast mode only |
+
+### Stacking
+
+| Rule | Before | After | Reason |
+|---|---|---|---|
+| `.row-menu__panel` | 100 | `--z-dropdown` (20) | a dropdown must stay under a modal |
+| `.dialog-backdrop` | 80 | `--z-modal` (40) | one name for the modal layer |
+| `.popover` | 30 | `--z-dropdown` (20) | one name for a dropdown |
+| `.skip-link` | 100 | `--z-top` (60) | above every layer, one step |
+| table head, wizard | 2 | `--z-raised` (10) | one name for in-page raise |
+
+Three values stay literal: the matrix corner, head, and body column at 4, 3,
+and 1. They are local counters in one stacking context. The ladder would put
+two of them on the same plane and the corner would fall behind the head. Each
+carries `// token-exempt: one local counter inside the matrix`.
+
+### What the gate does not cover
+
+| Property | Values | Reason |
+|---|---|---|
+| dimensions | 61 | a control height, an icon box, a column width: geometry, not a scale |
+| grid tracks | 22 | a layout measure that follows the view |
+| outline and offset | 5 | the focus ring, one pattern in `focus-ring()` |
+| position | 13 | a placement, not a rhythm |
+| motion, transform, mask, scroll margin | 10 | a one-off effect |
+| flex | 4 | a grow or shrink factor, not a length |
+| text underline offset | 1 | a link underline, one pattern |
+
+### Gate proof
+
+```text
+components/_toggle.scss:24 scale-unlimited/declaration-strict-value
+  Expected variable, function or keyword for "0.037em" of "letter-spacing"
+components/_toggle.scss:25 ... for "650" of "font-weight"
+components/_toggle.scss:26 ... for "3px" of "border-width"
+components/_toggle.scss:27 ... for "5000" of "z-index"
+```
+
+Each reverted on its own; the gate returned to 0 new.
+
+### Deliberate visual changes
+
+The value-level diff of the compiled CSS holds nine changed declarations and
+nothing else. Two of them paint. The other seven are a layer or a width that no
+captured state shows:
+
+| Screen family | Change | Screens | Pixels |
+|---|---|---|---|
+| mission, command palette | round label tracking 0.02em -> 0 | 39 | 16 to 1124 |
+| settings | backup history heading tracking 0.01em -> 0 | 84 | up to 1124 |
+
+123 of 652 screens changed, 16 to 1124 pixels, mean 509. Each is one of these
+two declarations. A capture of `mission-populated-dark-1280` and of
+`settings-backups-populated-dark-1280` with only those two declarations
+reverted is byte-identical to the merge base, so the tracking owns every
+changed pixel.
+
+The layer changes moved nothing: no captured state shows a dropdown, a modal,
+and a raised table head at once. The forced-colors ring at 4px is not in the
+capture matrix. The border and weight tokens carry their old values.

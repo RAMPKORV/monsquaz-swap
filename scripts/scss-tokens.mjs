@@ -92,7 +92,7 @@ function declarations(file) {
     if (!text) return;
     if (line.includes("// token-exempt:")) {
       const exempt = line.slice(line.indexOf("// token-exempt:") + 17).trim();
-      out.push({ file, line: index + 1, exempt, text });
+      out.push({ file: path.relative(root, file), line: index + 1, exempt, text });
       return;
     }
     if (text.endsWith("{")) {
@@ -233,7 +233,11 @@ if (process.argv.includes("--json")) {
     if (rare) offScale = familyRows.length;
     else adopt = familyRows.length;
   }
-  console.log(`families: ${families.join(", ")}`);
+  console.log(
+    report.length === 0
+      ? "every literal in a token family is a token"
+      : `families: ${families.join(", ")}`,
+  );
   console.log(`distinct literal values with a token family: ${report.length}`);
   console.log(`  a token already carries the value: ${adopt}`);
   console.log(`  off the scale: ${offScale}`);

@@ -8,6 +8,9 @@ use tokio::sync::watch;
 use crate::InboundEvent;
 
 /// Subcommands that every guild-scoped `swap` command contains.
+/// How long one inbound handler may run before the gateway counts an error.
+const HANDLER_TIMEOUT_SECS: u64 = 5;
+
 pub const SWAP_SUBCOMMANDS: &[(&str, &str)] = &[
     ("join", "Join the event with one seed track."),
     ("status", "Show your tracks and deadlines."),
@@ -84,12 +87,6 @@ impl Default for GatewayHealth {
             last_event_at: None,
             handler_errors: 0,
         }
-    }
-}
-
-impl GatewayHealth {
-    pub fn is_online(&self) -> bool {
-        self.state == GatewayState::Online
     }
 }
 
@@ -462,7 +459,7 @@ impl Supervisor {
                     result = session.next_event() => match result {
                         Ok(Some(event)) => {
                             let handled = tokio::time::timeout(
-                                Duration::from_secs(5),
+                                Duration::from_secs(HANDLER_TIMEOUT_SECS),
                                 self.handler.handle(event),
                             )
                             .await;

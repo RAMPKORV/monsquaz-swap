@@ -112,11 +112,6 @@ impl E2eHost {
         serde_json::to_value(&self.settings).map_err(|error| error.to_string())
     }
 
-    pub fn replace_settings(&mut self, settings: SettingsDto) -> Result<(), String> {
-        self.settings = settings;
-        self.persist()
-    }
-
     pub fn configure_bot(
         &mut self,
         mapping: BotMapping<'_>,
@@ -166,19 +161,63 @@ impl E2eHost {
 
     /// The browser calls one command. Unknown commands fail with a clear text.
     pub fn dispatch(&mut self, db: &Db, command: &str, args: &Value) -> Result<Value, String> {
-        match command {
+        if let Some(result) = self.dispatch_bot(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_event_setup(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_event_lifecycle(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_event_check(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_people(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_availability(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_plan(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_seeds(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_reveal(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_fill_in(db, command, args) {
+            return result;
+        }
+        if let Some(result) = self.dispatch_export(db, command, args) {
+            return result;
+        }
+        Err(format!("the E2E bridge does not implement {command}"))
+    }
+
+    fn dispatch_bot(
+        &mut self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
             "host_settings" => self.settings_value(),
-            "save_host_settings" => {
-                let settings: SettingsDto = serde_json::from_value(
-                    args.get("settings")
-                        .cloned()
-                        .ok_or_else(|| "the settings are missing".to_string())?,
-                )
-                .map_err(|error| error.to_string())?;
-                self.settings = settings;
-                self.persist()?;
-                self.settings_value()
-            }
+            "save_host_settings" => (|| -> Result<Value, String> {
+                {
+                    let settings: SettingsDto = serde_json::from_value(
+                        args.get("settings")
+                            .cloned()
+                            .ok_or_else(|| "the settings are missing".to_string())?,
+                    )
+                    .map_err(|error| error.to_string())?;
+                    self.settings = settings;
+                    self.persist()?;
+                    self.settings_value()
+                }
+            })(),
             "host_bot_status" => Ok(json!({
                 "configured": self.settings.bot_configured,
                 "tokenStorage": self.settings.token_storage,
@@ -191,561 +230,779 @@ impl E2eHost {
                     "handlerErrors": gateway.handler_errors,
                 })),
             })),
-            "host_bot_save" => {
-                let input = args
-                    .get("input")
-                    .cloned()
-                    .ok_or_else(|| "the bot setup input is missing".to_string())?;
-                let guild_id = string(&input, "guildId")?;
-                let guild_name = self.defaults.guild_name.clone();
-                let announcement = string(&input, "announcementChannelId")?;
-                let reveal = string(&input, "revealChannelId")?;
-                let session_only = bool_arg(&input, "allowSessionOnly").unwrap_or(true);
-                self.configure_bot(
-                    BotMapping {
-                        guild_id: &guild_id,
-                        guild_name: &guild_name,
-                        announcement_id: &announcement,
-                        announcement_name: "announcements",
-                        reveal_id: &reveal,
-                        reveal_name: "reveal",
-                    },
-                    session_only,
-                )?;
-                self.settings_value()
-            }
-            "host_bot_clear" => {
-                self.clear_bot()?;
-                self.settings_value()
-            }
-            "host_event_setup" => to_value(setup_data(db, &self.settings.timezone)?),
-            "host_mission_control" => to_value(mission_control_with_health(
-                db,
-                &self.settings,
-                self.gateway.clone(),
-                // The bridge has no writer lock. The real app reads it here.
-                None,
-                self.audio.clone(),
-            )?),
-            "host_create_event" => {
-                let draft: EventDraftDto = serde_json::from_value(
-                    args.get("draft")
+            "host_bot_save" => (|| -> Result<Value, String> {
+                {
+                    let input = args
+                        .get("input")
                         .cloned()
-                        .ok_or_else(|| "the event draft is missing".to_string())?,
+                        .ok_or_else(|| "the bot setup input is missing".to_string())?;
+                    let guild_id = string(&input, "guildId")?;
+                    let guild_name = self.defaults.guild_name.clone();
+                    let announcement = string(&input, "announcementChannelId")?;
+                    let reveal = string(&input, "revealChannelId")?;
+                    let session_only = bool_arg(&input, "allowSessionOnly").unwrap_or(true);
+                    self.configure_bot(
+                        BotMapping {
+                            guild_id: &guild_id,
+                            guild_name: &guild_name,
+                            announcement_id: &announcement,
+                            announcement_name: "announcements",
+                            reveal_id: &reveal,
+                            reveal_name: "reveal",
+                        },
+                        session_only,
+                    )?;
+                    self.settings_value()
+                }
+            })(),
+            "host_bot_clear" => (|| -> Result<Value, String> {
+                {
+                    self.clear_bot()?;
+                    self.settings_value()
+                }
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_event_setup(
+        &mut self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_event_setup" => {
+                (|| -> Result<Value, String> { to_value(setup_data(db, &self.settings.timezone)?) })(
                 )
-                .map_err(|error| error.to_string())?;
-                let secret = args.get("secret").and_then(Value::as_str);
-                to_value(create_host_event_with_secret(db, draft, secret)?)
             }
-            "host_update_event" => {
-                let draft: EventDraftDto = serde_json::from_value(
-                    args.get("draft")
-                        .cloned()
-                        .ok_or_else(|| "the event draft is missing".to_string())?,
-                )
-                .map_err(|error| error.to_string())?;
-                to_value(update_host_event(db, draft, &self.settings.timezone)?)
-            }
-            "host_people" => to_value(people_data(db)?),
-            "host_set_participant_paused" => {
-                let user_id = string(args, "userId")?;
-                let paused = bool_arg(args, "paused")?;
-                to_value(set_participant_paused(db, &user_id, paused)?)
-            }
-            "host_mark_participant_left" => {
-                let user_id = string(args, "userId")?;
-                to_value(mark_participant_left(db, &user_id)?)
-            }
-            "host_restore_participant" => {
-                let user_id = string(args, "userId")?;
-                to_value(restore_participant(db, &user_id)?)
-            }
-            "host_remove_participant" => {
-                let user_id = string(args, "userId")?;
-                let reason = RemoveReason::from_code(&string(args, "reason")?)
-                    .ok_or_else(|| "Choose a reason for the removal.".to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                remove_event(db, &event.id, &user_id, reason, now_secs())
-                    .map_err(|error| error.to_string())?;
-                to_value(people_data(db)?)
-            }
-            "host_link_accounts" => {
-                let participant_id = string(args, "participantId")?;
-                let linked_id = string(args, "linkedId")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                link_accounts(db, &event.id, &participant_id, &linked_id, now_secs())
-                    .map_err(link_error)?;
-                to_value(people_data(db)?)
-            }
-            "host_unlink_accounts" => {
-                let user_id = string(args, "userId")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                unlink_accounts(db, &event.id, &user_id, now_secs()).map_err(link_error)?;
-                to_value(people_data(db)?)
-            }
-            "host_add_availability" => {
-                let participant_id = string(args, "participantId")?;
-                let starts_at = i64_arg(args, "startsAt")?;
-                let ends_at = i64_arg(args, "endsAt")?;
-                let note = optional_string(args, "note");
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                add_availability(
+            "host_mission_control" => (|| -> Result<Value, String> {
+                to_value(mission_control_with_health(
                     db,
-                    &event.id,
-                    &participant_id,
-                    starts_at,
-                    ends_at,
-                    note.as_deref(),
-                    now_secs(),
-                )
-                .map_err(|error| error.to_string())?;
-                to_value(people_data(db)?)
-            }
-            "host_remove_availability" => {
-                let id = string(args, "id")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                remove_availability(db, &event.id, &id, now_secs())
-                    .map_err(|error| error.to_string())?;
-                to_value(people_data(db)?)
-            }
-            "host_handover_sheet" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                to_value(
-                    handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?,
-                )
-            }
-            "host_export_handover" => {
-                let path = string(args, "path")?;
-                let format = string(args, "format")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let sheet =
-                    handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
-                let text = match format.as_str() {
-                    "csv" => crate::handover_export::handover_csv(&sheet),
-                    "html" => {
-                        crate::handover_export::handover_html(&sheet, &self.settings.timezone)
-                    }
-                    other => return Err(format!("unknown handover format: {other}")),
-                };
-                fs::write(&path, text).map_err(|error| error.to_string())?;
-                Ok(Value::Null)
-            }
-            "host_plan" => to_value(plan_data(db)?),
-            "host_generate_plan" => to_value(generate_host_plan(db)?),
-            "host_repair_groups" => to_value(repair_host_groups(db)?),
-            "host_start_event" => {
-                let channel = self.settings.announcement_channel_id.trim().to_string();
-                let accept_gaps = args
-                    .get("acceptGaps")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false);
-                to_value(start_host_event_with_channel(
-                    db,
-                    if channel.is_empty() {
-                        None
-                    } else {
-                        Some(channel.as_str())
-                    },
-                    accept_gaps,
+                    &self.settings,
+                    self.gateway.clone(),
+                    // The bridge has no writer lock. The real app reads it here.
+                    None,
+                    self.audio.clone(),
                 )?)
-            }
-            "host_lock_roster" => to_value(lock_host_roster(db)?),
-            "host_open_round" => {
-                let round = u32_arg(args, "round")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let now = now_secs();
-                let outcome =
-                    open_round(db, &event.id, round, now).map_err(|error| error.to_string())?;
-                Ok(json!({ "round": round, "offers": outcome.offers }))
-            }
-            "host_reveal" => self.reveal(db),
-            "host_reveal_package" => to_value(reveal_package_dto(&self.preview_secret()?, db)?),
-            "host_set_track_title" => {
-                let track_code = string(args, "trackCode")?;
-                let title = string(args, "title")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                set_track_title(db, &event.id, &track_code, &title, "host", now_secs())
+            })(),
+            "host_create_event" => (|| -> Result<Value, String> {
+                {
+                    let draft: EventDraftDto = serde_json::from_value(
+                        args.get("draft")
+                            .cloned()
+                            .ok_or_else(|| "the event draft is missing".to_string())?,
+                    )
                     .map_err(|error| error.to_string())?;
-                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
-            }
-            "host_add_track_comment" => {
-                let track_code = string(args, "trackCode")?;
-                let participant_id = string(args, "participantId")?;
-                let kind = string(args, "kind")?;
-                let body = string(args, "body")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                add_track_comment(
-                    db,
-                    &event.id,
-                    &track_code,
-                    &participant_id,
-                    &kind,
-                    &body,
-                    now_secs(),
-                )
-                .map_err(|error| error.to_string())?;
-                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
-            }
-            "host_redact_track_comment" => {
-                let comment_id = string(args, "commentId")?;
-                redact_track_comment(db, &comment_id, now_secs())
+                    let secret = args.get("secret").and_then(Value::as_str);
+                    to_value(create_host_event_with_secret(db, draft, secret)?)
+                }
+            })(),
+            "host_update_event" => (|| -> Result<Value, String> {
+                {
+                    let draft: EventDraftDto = serde_json::from_value(
+                        args.get("draft")
+                            .cloned()
+                            .ok_or_else(|| "the event draft is missing".to_string())?,
+                    )
                     .map_err(|error| error.to_string())?;
-                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
+                    to_value(update_host_event(db, draft, &self.settings.timezone)?)
+                }
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_event_lifecycle(
+        &self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_start_event" => (|| -> Result<Value, String> {
+                {
+                    let channel = self.settings.announcement_channel_id.trim().to_string();
+                    let accept_gaps = args
+                        .get("acceptGaps")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false);
+                    to_value(start_host_event_with_channel(
+                        db,
+                        if channel.is_empty() {
+                            None
+                        } else {
+                            Some(channel.as_str())
+                        },
+                        accept_gaps,
+                    )?)
+                }
+            })(),
+            "host_lock_roster" => {
+                (|| -> Result<Value, String> { to_value(lock_host_roster(db)?) })()
             }
-            "host_decide_extension" => {
-                let decision_id = string(args, "decisionId")?;
-                let approve = bool_arg(args, "approve")?;
-                let reason = string(args, "reason")?;
-                let outcome =
-                    swap_engine::decide_extension(db, &decision_id, approve, &reason, now_secs())
+            "host_open_round" => (|| -> Result<Value, String> {
+                {
+                    let round = u32_arg(args, "round")?;
+                    let event = current(db)?;
+                    let now = now_secs();
+                    let outcome =
+                        open_round(db, &event.id, round, now).map_err(|error| error.to_string())?;
+                    Ok(json!({ "round": round, "offers": outcome.offers }))
+                }
+            })(),
+            "host_pause_event" => (|| -> Result<Value, String> {
+                {
+                    let event = current(db)?;
+                    let outcome = pause_event(db, &event.id, now_secs())
                         .map_err(|error| error.to_string())?;
-                Ok(Value::String(
-                    match outcome.status {
-                        swap_engine::ExtensionStatus::Approved => "approved",
-                        swap_engine::ExtensionStatus::Refused => "refused",
-                        swap_engine::ExtensionStatus::PendingHost => "pending",
-                    }
-                    .to_string(),
-                ))
-            }
-            "host_decide_deadline" => {
-                let assignment_id = string(args, "assignmentId")?;
-                let action = string(args, "action")?;
-                let hours = i64_arg(args, "hours")?;
-                let reason = string(args, "reason")?;
-                swap_engine::decide_deadline(
-                    db,
-                    &assignment_id,
-                    &action,
-                    hours,
-                    &reason,
-                    now_secs(),
-                )
-                .map_err(|error| error.to_string())?;
-                Ok(Value::Null)
-            }
-            "host_decide_expiry" => {
-                let decision_id = string(args, "decisionId")?;
-                let action = string(args, "action")?;
-                swap_engine::decide_expiry(db, &decision_id, &action, now_secs())
-                    .map_err(|error| error.to_string())?;
-                Ok(Value::Null)
-            }
-            "host_plan_edit_candidates" => {
-                let round = u32_arg(args, "round")?;
-                let track_code = string(args, "trackCode")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let candidates = plan_edit_candidates(db, &event.id, round, &track_code)
-                    .map_err(|error| friendly_plan_error(db, &event.id, error))?;
-                to_value(
-                    candidates
-                        .into_iter()
-                        .map(|candidate| PlanEditCandidateDto {
-                            participant_id: candidate.participant_id,
-                            participant_name: candidate.participant_name,
-                            current_track: candidate.current_track,
-                        })
-                        .collect::<Vec<_>>(),
-                )
-            }
-            "host_edit_plan_assignment" => {
-                let round = u32_arg(args, "round")?;
-                let track_code = string(args, "trackCode")?;
-                let participant_id = string(args, "participantId")?;
-                let expected_version = u32_arg(args, "expectedVersion")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                edit_plan_assignment(
-                    db,
-                    &event.id,
-                    round,
-                    &track_code,
-                    &participant_id,
-                    expected_version,
-                    now_secs(),
-                )
-                .map_err(|error| friendly_plan_error(db, &event.id, error))?;
-                to_value(plan_data(db)?)
-            }
-            "host_upload_pack" => {
-                let path = string(args, "path")?;
-                let store = swap_files::BlobStore::new(self.data_dir.join("files"));
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let source = Path::new(&path);
-                let filename = source
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .ok_or_else(|| "the pack file has no name".to_string())?;
-                let bytes = fs::read(source).map_err(|error| error.to_string())?;
-                let outcome = upload_pack(db, &store, &event.id, filename, &bytes, now_secs())
-                    .map_err(|error| error.to_string())?;
-                Ok(json!({
-                    "id": outcome.id,
-                    "filename": filename,
-                    "sha256": outcome.sha256,
-                    "size": outcome.size,
-                    "locked": false
-                }))
-            }
-            "host_open_seed_round" => {
-                let deadline_at = i64_arg(args, "deadlineAt")?;
-                let channel_id = optional_string(args, "channelId");
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                open_seed_round(
-                    db,
-                    &event.id,
-                    deadline_at,
-                    channel_id.as_deref(),
-                    now_secs(),
-                )
-                .map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                to_value(summary(db, &event)?)
-            }
-            "host_extend_seed_deadline" => {
-                let deadline_at = i64_arg(args, "deadlineAt")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                extend_seed_deadline(db, &event.id, deadline_at, now_secs())
-                    .map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                to_value(summary(db, &event)?)
-            }
-            "host_reopen_seed_round" => {
-                let deadline_at = i64_arg(args, "deadlineAt")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                reopen_seed_round(db, &event.id, deadline_at, now_secs())
-                    .map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                to_value(summary(db, &event)?)
-            }
-            "host_pending_late_seeds" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let seeds = pending_late_seeds(db, &event.id).map_err(|error| error.to_string())?;
-                to_value(
-                    seeds
-                        .into_iter()
-                        .map(|seed| late_seed_dto(db, seed, now_secs()))
-                        .collect::<Result<Vec<_>, _>>()?,
-                )
-            }
-            "host_decide_late_seed" => {
-                let id = string(args, "id")?;
-                let accept = bool_arg(args, "accept")?;
-                let reason = optional_string(args, "reason");
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                if accept {
-                    accept_late_seed(db, &event.id, &id, now_secs())
+                    let event = current(db)?;
+                    Ok(json!({
+                        "changed": outcome.changed,
+                        "reason": outcome.reason,
+                        "shiftSecs": outcome.shift_secs,
+                        "event": summary(db, &event)?,
+                    }))
+                }
+            })(),
+            "host_resume_event" => (|| -> Result<Value, String> {
+                {
+                    let event = current(db)?;
+                    let outcome = resume_event(db, &event.id, now_secs())
                         .map_err(|error| error.to_string())?;
-                } else {
-                    reject_late_seed(
+                    let event = current(db)?;
+                    Ok(json!({
+                        "changed": outcome.changed,
+                        "reason": outcome.reason,
+                        "shiftSecs": outcome.shift_secs,
+                        "event": summary(db, &event)?,
+                    }))
+                }
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_event_check(
+        &self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_verify_commitment" => (|| -> Result<Value, String> {
+                {
+                    let event = current(db)?;
+                    let outcome =
+                        verify_commitment(db, &event.id).map_err(|error| error.to_string())?;
+                    Ok(json!({
+                        "recipe": outcome.recipe,
+                        "commitment": outcome.commitment,
+                        "verified": outcome.verified
+                    }))
+                }
+            })(),
+            "host_async_dispatch" => {
+                (|| -> Result<Value, String> { to_value(dispatch_host_async_wave(db)?) })()
+            }
+            "host_start_async_event" => (|| -> Result<Value, String> {
+                to_value(start_host_event_with_channel(db, None, false)?)
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_people(
+        &self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_people" => people_value(db),
+            "host_set_participant_paused" => (|| -> Result<Value, String> {
+                {
+                    let user_id = string(args, "userId")?;
+                    let paused = bool_arg(args, "paused")?;
+                    to_value(set_participant_paused(db, &user_id, paused)?)
+                }
+            })(),
+            "host_mark_participant_left" => (|| -> Result<Value, String> {
+                {
+                    let user_id = string(args, "userId")?;
+                    to_value(mark_participant_left(db, &user_id)?)
+                }
+            })(),
+            "host_restore_participant" => (|| -> Result<Value, String> {
+                {
+                    let user_id = string(args, "userId")?;
+                    to_value(restore_participant(db, &user_id)?)
+                }
+            })(),
+            "host_remove_participant" => (|| -> Result<Value, String> {
+                {
+                    let user_id = string(args, "userId")?;
+                    let reason = RemoveReason::from_code(&string(args, "reason")?)
+                        .ok_or_else(|| "Choose a reason for the removal.".to_string())?;
+                    let event = current(db)?;
+                    remove_event(db, &event.id, &user_id, reason, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    people_value(db)
+                }
+            })(),
+            "host_link_accounts" => (|| -> Result<Value, String> {
+                {
+                    let participant_id = string(args, "participantId")?;
+                    let linked_id = string(args, "linkedId")?;
+                    let event = current(db)?;
+                    link_accounts(db, &event.id, &participant_id, &linked_id, now_secs())
+                        .map_err(link_error)?;
+                    people_value(db)
+                }
+            })(),
+            "host_unlink_accounts" => (|| -> Result<Value, String> {
+                {
+                    let user_id = string(args, "userId")?;
+                    let event = current(db)?;
+                    unlink_accounts(db, &event.id, &user_id, now_secs()).map_err(link_error)?;
+                    people_value(db)
+                }
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_availability(
+        &self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_add_availability" => (|| -> Result<Value, String> {
+                {
+                    let participant_id = string(args, "participantId")?;
+                    let starts_at = i64_arg(args, "startsAt")?;
+                    let ends_at = i64_arg(args, "endsAt")?;
+                    let note = optional_string(args, "note");
+                    let event = current(db)?;
+                    add_availability(
                         db,
                         &event.id,
-                        &id,
-                        reason.as_deref().unwrap_or("not a fit for this event"),
+                        &participant_id,
+                        starts_at,
+                        ends_at,
+                        note.as_deref(),
                         now_secs(),
                     )
                     .map_err(|error| error.to_string())?;
+                    people_value(db)
                 }
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                to_value(summary(db, &event)?)
-            }
-            "host_move_round_deadline" => {
-                let round_no = u32_arg(args, "roundNo")?;
-                let deadline_at = i64_arg(args, "deadlineAt")?;
-                let reason = string(args, "reason")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                move_round_deadline(db, &event.id, round_no, deadline_at, &reason, now_secs())
-                    .map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                to_value(summary(db, &event)?)
-            }
-            "host_pause_event" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let outcome =
-                    pause_event(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                Ok(json!({
-                    "changed": outcome.changed,
-                    "reason": outcome.reason,
-                    "shiftSecs": outcome.shift_secs,
-                    "event": summary(db, &event)?,
-                }))
-            }
-            "host_resume_event" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let outcome =
-                    resume_event(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                Ok(json!({
-                    "changed": outcome.changed,
-                    "reason": outcome.reason,
-                    "shiftSecs": outcome.shift_secs,
-                    "event": summary(db, &event)?,
-                }))
-            }
-            "host_verify_commitment" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let outcome =
-                    verify_commitment(db, &event.id).map_err(|error| error.to_string())?;
-                Ok(json!({
-                    "recipe": outcome.recipe,
-                    "commitment": outcome.commitment,
-                    "verified": outcome.verified
-                }))
-            }
-            "host_submit_for_participant" => {
-                let event_id = string(args, "eventId")?;
-                let participant_id = string(args, "participantId")?;
-                let path = string(args, "path")?;
-                let store = swap_files::BlobStore::new(self.data_dir.join("files"));
-                let preparer = swap_engine::OpenMptPreparer::discover()
-                    .map_err(|error| format!("openmpt123 is not available: {error}"))?;
-                to_value(super::add_file_for_participant(
-                    db,
-                    &store,
-                    &preparer,
-                    &event_id,
-                    &participant_id,
-                    &path,
-                    now_secs(),
-                )?)
-            }
-            "host_async_dispatch" => to_value(dispatch_host_async_wave(db)?),
-            "host_start_async_event" => to_value(start_host_event_with_channel(db, None, false)?),
-            "host_fill_in_review" => {
-                let track_code = string(args, "trackCode")?;
-                let round_no = u32_arg(args, "roundNo")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let review =
-                    fill_in_review(db, &event.id, &track_code, round_no, super::now_secs())
+            })(),
+            "host_remove_availability" => (|| -> Result<Value, String> {
+                {
+                    let id = string(args, "id")?;
+                    let event = current(db)?;
+                    remove_availability(db, &event.id, &id, now_secs())
                         .map_err(|error| error.to_string())?;
-                Ok(json!({
-                    "candidates": review
-                        .candidates
-                        .into_iter()
-                        .map(FillInCandidateDto::from)
-                        .map(|candidate| json!(candidate))
-                        .collect::<Vec<_>>(),
-                    "ineligible": review
-                        .ineligible
-                        .into_iter()
-                        .map(|person| json!({
-                            "participantId": person.participant_id,
-                            "displayName": person.display_name,
-                            "seen": person.seen,
-                            "cap": person.cap,
-                            "edits": person.edits,
-                            "reason": person.reason,
-                        }))
-                        .collect::<Vec<_>>(),
-                    "passable": review.passable,
-                }))
+                    people_value(db)
+                }
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_plan(&self, db: &Db, command: &str, args: &Value) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_plan" => (|| -> Result<Value, String> { to_value(plan_data(db)?) })(),
+            "host_generate_plan" => {
+                (|| -> Result<Value, String> { to_value(generate_host_plan(db)?) })()
             }
-            "host_pass_fill_in" => {
-                let track_code = string(args, "trackCode")?;
-                let round_no = u32_arg(args, "roundNo")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                pass_fill_in_unchanged(db, &event.id, &track_code, round_no, now_secs())
+            "host_repair_groups" => {
+                (|| -> Result<Value, String> { to_value(repair_host_groups(db)?) })()
+            }
+            "host_plan_edit_candidates" => (|| -> Result<Value, String> {
+                {
+                    let round = u32_arg(args, "round")?;
+                    let track_code = string(args, "trackCode")?;
+                    let event = current(db)?;
+                    let candidates = plan_edit_candidates(db, &event.id, round, &track_code)
+                        .map_err(|error| friendly_plan_error(db, &event.id, error))?;
+                    to_value(
+                        candidates
+                            .into_iter()
+                            .map(|candidate| PlanEditCandidateDto {
+                                participant_id: candidate.participant_id,
+                                participant_name: candidate.participant_name,
+                                current_track: candidate.current_track,
+                            })
+                            .collect::<Vec<_>>(),
+                    )
+                }
+            })(),
+            "host_edit_plan_assignment" => (|| -> Result<Value, String> {
+                {
+                    let round = u32_arg(args, "round")?;
+                    let track_code = string(args, "trackCode")?;
+                    let participant_id = string(args, "participantId")?;
+                    let expected_version = u32_arg(args, "expectedVersion")?;
+                    let event = current(db)?;
+                    edit_plan_assignment(
+                        db,
+                        &event.id,
+                        round,
+                        &track_code,
+                        &participant_id,
+                        expected_version,
+                        now_secs(),
+                    )
+                    .map_err(|error| friendly_plan_error(db, &event.id, error))?;
+                    to_value(plan_data(db)?)
+                }
+            })(),
+            "host_upload_pack" => (|| -> Result<Value, String> {
+                {
+                    let path = string(args, "path")?;
+                    let store = swap_files::BlobStore::new(self.data_dir.join("files"));
+                    let event = current(db)?;
+                    let source = Path::new(&path);
+                    let filename = source
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .ok_or_else(|| "the pack file has no name".to_string())?;
+                    let bytes = fs::read(source).map_err(|error| error.to_string())?;
+                    let outcome = upload_pack(db, &store, &event.id, filename, &bytes, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    Ok(json!({
+                        "id": outcome.id,
+                        "filename": filename,
+                        "sha256": outcome.sha256,
+                        "size": outcome.size,
+                        "locked": false
+                    }))
+                }
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_seeds(
+        &self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_open_seed_round" => (|| -> Result<Value, String> {
+                {
+                    let deadline_at = i64_arg(args, "deadlineAt")?;
+                    let channel_id = optional_string(args, "channelId");
+                    let event = current(db)?;
+                    open_seed_round(
+                        db,
+                        &event.id,
+                        deadline_at,
+                        channel_id.as_deref(),
+                        now_secs(),
+                    )
                     .map_err(|error| error.to_string())?;
-                Ok(Value::Null)
-            }
-            "host_assign_fill_in" => {
-                let track_code = string(args, "trackCode")?;
-                let round_no = u32_arg(args, "roundNo")?;
-                let participant_id = string(args, "participantId")?;
-                let due_at = args.get("dueAt").and_then(Value::as_i64);
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                assign_fill_in(
-                    db,
-                    &event.id,
-                    &track_code,
-                    round_no,
-                    &participant_id,
-                    due_at,
-                    now_secs(),
-                )
-                .map_err(|error| error.to_string())?;
-                Ok(Value::Null)
-            }
-            "host_start_fill_in_list" => {
-                let track_code = string(args, "trackCode")?;
-                let round_no = u32_arg(args, "roundNo")?;
-                let people: Vec<String> = args
-                    .get("participantIds")
-                    .and_then(Value::as_array)
-                    .map(|values| {
-                        values
-                            .iter()
-                            .filter_map(|value| value.as_str().map(str::to_string))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let outcome = swap_engine::start_fill_in_list(
-                    db,
-                    &event.id,
-                    &track_code,
-                    round_no,
-                    &people,
-                    now_secs(),
-                )
-                .map_err(|error| error.to_string())?;
-                Ok(json!({ "offeredTo": outcome.offered_to, "status": outcome.status }))
-            }
-            "host_export_reveal_zip" => {
-                let path = string(args, "path")?;
-                let store = swap_files::BlobStore::new(self.data_dir.join("files"));
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let bytes = reveal_zip(db, &store, &event.id).map_err(|error| error.to_string())?;
-                fs::write(&path, bytes).map_err(|error| error.to_string())?;
-                Ok(Value::String(path))
-            }
-            "host_export_readiness" => to_value(export_readiness(db)?),
-            "host_export_runbook" => {
-                let path = string(args, "path")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let bytes =
-                    runbook_zip(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
-                fs::write(&path, bytes).map_err(|error| error.to_string())?;
-                Ok(Value::Null)
-            }
-            "host_export_keepsakes" => {
-                let path = string(args, "path")?;
-                let store = swap_files::BlobStore::new(self.data_dir.join("files"));
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let batch = keepsakes(db, &store, &event.id, now_secs())
+                    let event = current(db)?;
+                    to_value(summary(db, &event)?)
+                }
+            })(),
+            "host_extend_seed_deadline" => (|| -> Result<Value, String> {
+                {
+                    let deadline_at = i64_arg(args, "deadlineAt")?;
+                    let event = current(db)?;
+                    extend_seed_deadline(db, &event.id, deadline_at, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    let event = current(db)?;
+                    to_value(summary(db, &event)?)
+                }
+            })(),
+            "host_reopen_seed_round" => (|| -> Result<Value, String> {
+                {
+                    let deadline_at = i64_arg(args, "deadlineAt")?;
+                    let event = current(db)?;
+                    reopen_seed_round(db, &event.id, deadline_at, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    let event = current(db)?;
+                    to_value(summary(db, &event)?)
+                }
+            })(),
+            "host_pending_late_seeds" => (|| -> Result<Value, String> {
+                {
+                    let event = current(db)?;
+                    let seeds =
+                        pending_late_seeds(db, &event.id).map_err(|error| error.to_string())?;
+                    to_value(
+                        seeds
+                            .into_iter()
+                            .map(|seed| late_seed_dto(db, seed, now_secs()))
+                            .collect::<Result<Vec<_>, _>>()?,
+                    )
+                }
+            })(),
+            "host_decide_late_seed" => (|| -> Result<Value, String> {
+                {
+                    let id = string(args, "id")?;
+                    let accept = bool_arg(args, "accept")?;
+                    let reason = optional_string(args, "reason");
+                    let event = current(db)?;
+                    if accept {
+                        accept_late_seed(db, &event.id, &id, now_secs())
+                            .map_err(|error| error.to_string())?;
+                    } else {
+                        reject_late_seed(
+                            db,
+                            &event.id,
+                            &id,
+                            reason.as_deref().unwrap_or("not a fit for this event"),
+                            now_secs(),
+                        )
+                        .map_err(|error| error.to_string())?;
+                    }
+                    let event = current(db)?;
+                    to_value(summary(db, &event)?)
+                }
+            })(),
+            "host_move_round_deadline" => (|| -> Result<Value, String> {
+                {
+                    let round_no = u32_arg(args, "roundNo")?;
+                    let deadline_at = i64_arg(args, "deadlineAt")?;
+                    let reason = string(args, "reason")?;
+                    let event = current(db)?;
+                    move_round_deadline(db, &event.id, round_no, deadline_at, &reason, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    let event = current(db)?;
+                    to_value(summary(db, &event)?)
+                }
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_reveal(
+        &mut self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_reveal" => self.reveal(db),
+            "host_reveal_package" => (|| -> Result<Value, String> {
+                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
+            })(),
+            "host_set_track_title" => (|| -> Result<Value, String> {
+                {
+                    let track_code = string(args, "trackCode")?;
+                    let title = string(args, "title")?;
+                    let event = current(db)?;
+                    set_track_title(db, &event.id, &track_code, &title, "host", now_secs())
+                        .map_err(|error| error.to_string())?;
+                    to_value(reveal_package_dto(&self.preview_secret()?, db)?)
+                }
+            })(),
+            "host_add_track_comment" => (|| -> Result<Value, String> {
+                {
+                    let track_code = string(args, "trackCode")?;
+                    let participant_id = string(args, "participantId")?;
+                    let kind = string(args, "kind")?;
+                    let body = string(args, "body")?;
+                    let event = current(db)?;
+                    add_track_comment(
+                        db,
+                        &event.id,
+                        &track_code,
+                        &participant_id,
+                        &kind,
+                        &body,
+                        now_secs(),
+                    )
                     .map_err(|error| error.to_string())?;
-                fs::write(&path, batch.zip).map_err(|error| error.to_string())?;
-                to_value(
-                    batch
-                        .folders
-                        .into_iter()
-                        .map(|folder| KeepsakeFolderDto {
-                            folder: folder.folder,
-                            user_id: folder.user_id,
-                            display_name: folder.display_name,
-                            tracks: folder.tracks,
+                    to_value(reveal_package_dto(&self.preview_secret()?, db)?)
+                }
+            })(),
+            "host_redact_track_comment" => (|| -> Result<Value, String> {
+                {
+                    let comment_id = string(args, "commentId")?;
+                    redact_track_comment(db, &comment_id, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    to_value(reveal_package_dto(&self.preview_secret()?, db)?)
+                }
+            })(),
+            "host_export_reveal_zip" => (|| -> Result<Value, String> {
+                {
+                    let path = string(args, "path")?;
+                    let store = swap_files::BlobStore::new(self.data_dir.join("files"));
+                    let event = current(db)?;
+                    let bytes =
+                        reveal_zip(db, &store, &event.id).map_err(|error| error.to_string())?;
+                    fs::write(&path, bytes).map_err(|error| error.to_string())?;
+                    Ok(Value::String(path))
+                }
+            })(),
+            "host_export_keepsakes" => (|| -> Result<Value, String> {
+                {
+                    let path = string(args, "path")?;
+                    let store = swap_files::BlobStore::new(self.data_dir.join("files"));
+                    let event = current(db)?;
+                    let batch = keepsakes(db, &store, &event.id, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    fs::write(&path, batch.zip).map_err(|error| error.to_string())?;
+                    to_value(
+                        batch
+                            .folders
+                            .into_iter()
+                            .map(|folder| KeepsakeFolderDto {
+                                folder: folder.folder,
+                                user_id: folder.user_id,
+                                display_name: folder.display_name,
+                                tracks: folder.tracks,
+                            })
+                            .collect::<Vec<_>>(),
+                    )
+                }
+            })(),
+            "host_submit_for_participant" => (|| -> Result<Value, String> {
+                {
+                    let event_id = string(args, "eventId")?;
+                    let participant_id = string(args, "participantId")?;
+                    let path = string(args, "path")?;
+                    let store = swap_files::BlobStore::new(self.data_dir.join("files"));
+                    let preparer = swap_engine::OpenMptPreparer::discover()
+                        .map_err(|error| format!("openmpt123 is not available: {error}"))?;
+                    to_value(super::add_file_for_participant(
+                        db,
+                        &store,
+                        &preparer,
+                        &event_id,
+                        &participant_id,
+                        &path,
+                        now_secs(),
+                    )?)
+                }
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_fill_in(
+        &self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_decide_extension" => (|| -> Result<Value, String> {
+                {
+                    let decision_id = string(args, "decisionId")?;
+                    let approve = bool_arg(args, "approve")?;
+                    let reason = string(args, "reason")?;
+                    let outcome = swap_engine::decide_extension(
+                        db,
+                        &decision_id,
+                        approve,
+                        &reason,
+                        now_secs(),
+                    )
+                    .map_err(|error| error.to_string())?;
+                    Ok(Value::String(
+                        match outcome.status {
+                            swap_engine::ExtensionStatus::Approved => "approved",
+                            swap_engine::ExtensionStatus::Refused => "refused",
+                            swap_engine::ExtensionStatus::PendingHost => "pending",
+                        }
+                        .to_string(),
+                    ))
+                }
+            })(),
+            "host_decide_deadline" => (|| -> Result<Value, String> {
+                {
+                    let assignment_id = string(args, "assignmentId")?;
+                    let action = string(args, "action")?;
+                    let hours = i64_arg(args, "hours")?;
+                    let reason = string(args, "reason")?;
+                    swap_engine::decide_deadline(
+                        db,
+                        &assignment_id,
+                        &action,
+                        hours,
+                        &reason,
+                        now_secs(),
+                    )
+                    .map_err(|error| error.to_string())?;
+                    Ok(Value::Null)
+                }
+            })(),
+            "host_decide_expiry" => (|| -> Result<Value, String> {
+                {
+                    let decision_id = string(args, "decisionId")?;
+                    let action = string(args, "action")?;
+                    swap_engine::decide_expiry(db, &decision_id, &action, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    Ok(Value::Null)
+                }
+            })(),
+            "host_fill_in_review" => (|| -> Result<Value, String> {
+                {
+                    let track_code = string(args, "trackCode")?;
+                    let round_no = u32_arg(args, "roundNo")?;
+                    let event = current(db)?;
+                    let review =
+                        fill_in_review(db, &event.id, &track_code, round_no, super::now_secs())
+                            .map_err(|error| error.to_string())?;
+                    Ok(json!({
+                        "candidates": review
+                            .candidates
+                            .into_iter()
+                            .map(FillInCandidateDto::from)
+                            .map(|candidate| json!(candidate))
+                            .collect::<Vec<_>>(),
+                        "ineligible": review
+                            .ineligible
+                            .into_iter()
+                            .map(|person| json!({
+                                "participantId": person.participant_id,
+                                "displayName": person.display_name,
+                                "seen": person.seen,
+                                "cap": person.cap,
+                                "edits": person.edits,
+                                "reason": person.reason,
+                            }))
+                            .collect::<Vec<_>>(),
+                        "passable": review.passable,
+                    }))
+                }
+            })(),
+            "host_pass_fill_in" => (|| -> Result<Value, String> {
+                {
+                    let track_code = string(args, "trackCode")?;
+                    let round_no = u32_arg(args, "roundNo")?;
+                    let event = current(db)?;
+                    pass_fill_in_unchanged(db, &event.id, &track_code, round_no, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    Ok(Value::Null)
+                }
+            })(),
+            "host_assign_fill_in" => (|| -> Result<Value, String> {
+                {
+                    let track_code = string(args, "trackCode")?;
+                    let round_no = u32_arg(args, "roundNo")?;
+                    let participant_id = string(args, "participantId")?;
+                    let due_at = args.get("dueAt").and_then(Value::as_i64);
+                    let event = current(db)?;
+                    assign_fill_in(
+                        db,
+                        &event.id,
+                        &track_code,
+                        round_no,
+                        &participant_id,
+                        due_at,
+                        now_secs(),
+                    )
+                    .map_err(|error| error.to_string())?;
+                    Ok(Value::Null)
+                }
+            })(),
+            "host_start_fill_in_list" => (|| -> Result<Value, String> {
+                {
+                    let track_code = string(args, "trackCode")?;
+                    let round_no = u32_arg(args, "roundNo")?;
+                    let people: Vec<String> = args
+                        .get("participantIds")
+                        .and_then(Value::as_array)
+                        .map(|values| {
+                            values
+                                .iter()
+                                .filter_map(|value| value.as_str().map(str::to_string))
+                                .collect()
                         })
-                        .collect::<Vec<_>>(),
-                )
+                        .unwrap_or_default();
+                    let event = current(db)?;
+                    let outcome = swap_engine::start_fill_in_list(
+                        db,
+                        &event.id,
+                        &track_code,
+                        round_no,
+                        &people,
+                        now_secs(),
+                    )
+                    .map_err(|error| error.to_string())?;
+                    Ok(json!({ "offeredTo": outcome.offered_to, "status": outcome.status }))
+                }
+            })(),
+            _ => return None,
+        })
+    }
+
+    fn dispatch_export(
+        &self,
+        db: &Db,
+        command: &str,
+        args: &Value,
+    ) -> Option<Result<Value, String>> {
+        Some(match command {
+            "host_handover_sheet" => (|| -> Result<Value, String> {
+                {
+                    let event = current(db)?;
+                    to_value(
+                        handover_sheet(db, &event.id, now_secs())
+                            .map_err(|error| error.to_string())?,
+                    )
+                }
+            })(),
+            "host_export_handover" => (|| -> Result<Value, String> {
+                {
+                    let path = string(args, "path")?;
+                    let format = string(args, "format")?;
+                    let event = current(db)?;
+                    let sheet = handover_sheet(db, &event.id, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    let text = match format.as_str() {
+                        "csv" => crate::handover_export::handover_csv(&sheet),
+                        "html" => {
+                            crate::handover_export::handover_html(&sheet, &self.settings.timezone)
+                        }
+                        other => return Err(format!("unknown handover format: {other}")),
+                    };
+                    fs::write(&path, text).map_err(|error| error.to_string())?;
+                    Ok(Value::Null)
+                }
+            })(),
+            "host_export_readiness" => {
+                (|| -> Result<Value, String> { to_value(export_readiness(db)?) })()
             }
-            "host_audit_log" => {
-                let limit = args
-                    .get("limit")
-                    .and_then(Value::as_u64)
-                    .map(|limit| limit as usize)
-                    .unwrap_or(AUDIT_PAGE_SIZE);
-                let before_id = args
-                    .get("beforeId")
-                    .or_else(|| args.get("before_id"))
-                    .and_then(Value::as_i64);
-                to_value(audit_page(db, &self.settings, limit, before_id)?)
-            }
-            other => Err(format!("the E2E bridge does not implement {other}")),
-        }
+            "host_export_runbook" => (|| -> Result<Value, String> {
+                {
+                    let path = string(args, "path")?;
+                    let event = current(db)?;
+                    let bytes = runbook_zip(db, &event.id, now_secs())
+                        .map_err(|error| error.to_string())?;
+                    fs::write(&path, bytes).map_err(|error| error.to_string())?;
+                    Ok(Value::Null)
+                }
+            })(),
+            "host_audit_log" => (|| -> Result<Value, String> {
+                {
+                    let limit = args
+                        .get("limit")
+                        .and_then(Value::as_u64)
+                        .map(|limit| limit as usize)
+                        .unwrap_or(AUDIT_PAGE_SIZE);
+                    let before_id = args
+                        .get("beforeId")
+                        .or_else(|| args.get("before_id"))
+                        .and_then(Value::as_i64);
+                    to_value(audit_page(db, &self.settings, limit, before_id)?)
+                }
+            })(),
+            _ => return None,
+        })
     }
 
     fn reveal(&mut self, db: &Db) -> Result<Value, String> {
-        let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+        let event = current(db)?;
         let channel = self.settings.reveal_channel_id.trim();
         if channel.is_empty() {
             return Err("Map the reveal channel before you reveal the event.".to_string());
@@ -779,6 +1036,16 @@ impl E2eHost {
 
 fn to_value(value: impl serde::Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
+}
+
+/// The current event, or the message that the bridge returns when there is
+/// none. It keeps the one copy text in one place.
+fn current(db: &Db) -> Result<EventRecord, String> {
+    current_event(db)?.ok_or_else(|| "there is no event".to_string())
+}
+
+fn people_value(db: &Db) -> Result<Value, String> {
+    to_value(people_data(db)?)
 }
 
 /// Build the mission control DTO with the live gateway health.

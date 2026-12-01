@@ -43,6 +43,9 @@ const EVENT_TYPES: EventTypeFlags = EventTypeFlags::INTERACTION_CREATE
     .union(EventTypeFlags::MESSAGE_CREATE)
     .union(EventTypeFlags::READY);
 
+/// How long a close waits for the gateway to confirm it.
+const CLOSE_TIMEOUT_SECS: u64 = 5;
+
 /// Configuration for the live connector. The token is never printed.
 #[derive(Clone)]
 pub struct TwilightConfig {
@@ -506,7 +509,7 @@ impl GatewaySession for TwilightSession {
             code: 1000,
             reason: "host shutdown".into(),
         });
-        let closed = tokio::time::timeout(Duration::from_secs(5), async {
+        let closed = tokio::time::timeout(Duration::from_secs(CLOSE_TIMEOUT_SECS), async {
             loop {
                 match self.shard.next_event(EventTypeFlags::empty()).await {
                     None | Some(Ok(Event::GatewayClose(_))) => break,

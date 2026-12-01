@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
-use swap_core::{AssignmentStatus, EventState};
+use swap_core::AssignmentStatus;
 use swap_db::writer::{self, WriterState};
-use swap_db::{AssignmentRepo, Db, EventRepo, ParticipantRepo};
+use swap_db::{AssignmentRepo, Db, ParticipantRepo};
 use swap_discord::{
     DiscordGuildId, GatewayConnector, GatewayError, GatewayHealth, GatewayState, HealthSink,
     HttpAttachmentFetcher, HttpDiscordPort, SharedHealth, Supervisor, TwilightConfig,
@@ -554,23 +554,6 @@ impl HeadlessApp {
         })
         .await?;
         Ok(track.unwrap_or_default())
-    }
-
-    pub async fn wait_for_event_state(
-        &self,
-        event_id: &str,
-        state: EventState,
-        timeout: Duration,
-    ) -> Result<(), String> {
-        self.wait_until("the event state", timeout, || {
-            self.with_db(|db| {
-                EventRepo::get(db.conn(), event_id)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|event| event.state == state)
-            })
-        })
-        .await
     }
 
     pub async fn wait_for_participant(

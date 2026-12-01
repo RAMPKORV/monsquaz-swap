@@ -5,9 +5,7 @@
 //! The page uses the host time zone, has no script, and prints on landscape
 //! pages with the table header repeated.
 
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
-use swap_engine::{HandoverRow, HandoverSheet};
+use swap_engine::{HandoverRow, HandoverSheet, local_time, utc_iso};
 
 /// The exact column order. A tool that reads the sheet can rely on it.
 pub const CSV_HEADER: &str = "round,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count";
@@ -20,7 +18,7 @@ pub fn handover_csv(sheet: &HandoverSheet) -> String {
         format!("mode,{}", field(&sheet.header.mode)),
         format!("commitment,{}", field(&sheet.header.commitment)),
         format!("schedule_version,{}", sheet.header.schedule_version),
-        format!("exported_at,{}", iso_utc(sheet.header.exported_at)),
+        format!("exported_at,{}", utc_iso(sheet.header.exported_at)),
         format!("rounds,{}", sheet.header.rounds),
         format!("tracks,{}", sheet.header.tracks),
         format!("planned_cells,{}", sheet.header.planned_cells),
@@ -43,7 +41,7 @@ fn csv_row(row: &HandoverRow) -> String {
         field(row.planned_holder.as_deref().unwrap_or("")),
         field(&row.status),
         if row.fill_in { "yes" } else { "no" }.to_string(),
-        row.deadline_at.map(iso_utc).unwrap_or_default(),
+        row.deadline_at.map(utc_iso).unwrap_or_default(),
         field(row.file_sha256.as_deref().unwrap_or("")),
         row.version_count.to_string(),
     ]
@@ -56,24 +54,6 @@ fn field(value: &str) -> String {
     } else {
         value.to_string()
     }
-}
-
-fn iso_utc(seconds: i64) -> String {
-    DateTime::<Utc>::from_timestamp(seconds, 0)
-        .map(|instant| instant.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
-        .unwrap_or_default()
-}
-
-fn local_time(seconds: i64, timezone: &str) -> String {
-    let zone: Tz = timezone.parse().unwrap_or(chrono_tz::UTC);
-    DateTime::<Utc>::from_timestamp(seconds, 0)
-        .map(|instant| {
-            instant
-                .with_timezone(&zone)
-                .format("%Y-%m-%d %H:%M")
-                .to_string()
-        })
-        .unwrap_or_default()
 }
 
 /// A printable page. It has no script and no remote asset, so a saved file

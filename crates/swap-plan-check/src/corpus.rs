@@ -146,11 +146,6 @@ impl Rng {
     pub fn below(&mut self, bound: usize) -> usize {
         (self.next_u64() % bound as u64) as usize
     }
-
-    /// Return a boolean.
-    pub fn flip(&mut self) -> bool {
-        self.next_u64() & 1 == 1
-    }
 }
 
 /// Generate a corpus with at least `plan_count` plans and `cert_count`

@@ -13,7 +13,7 @@ use thiserror::Error;
 use wait_timeout::ChildExt;
 
 use crate::audio::audio_payload;
-use crate::policy::{FileKind, sha256_hex};
+use crate::policy::{FileKind, is_safe_extension, sha256_hex};
 use crate::scrub::{ScrubError, ScrubSummary, scrub_metadata};
 
 pub const PREVIEW_SECONDS: u32 = 15;
@@ -426,14 +426,6 @@ pub fn wav_audio_data(wav: &[u8]) -> Result<&[u8], RenderError> {
         cursor = end + (size % 2);
     }
     Err(RenderError::InvalidWav)
-}
-
-fn is_safe_extension(extension: &str) -> bool {
-    !extension.is_empty()
-        && extension.len() <= 16
-        && extension
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric())
 }
 
 #[cfg(test)]

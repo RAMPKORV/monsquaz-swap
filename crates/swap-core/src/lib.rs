@@ -41,7 +41,4 @@ pub use state::{
     Role, RoundKind, RoundStatus, StateError, Track, TrackState,
 };
 
-/// Backwards-compatible name for the ledger error.
-pub type InvariantError = LedgerError;
-
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");

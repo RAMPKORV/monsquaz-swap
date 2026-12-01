@@ -37,6 +37,8 @@ use crate::port::{
 /// A safety stop for one history read: 500 pages of 100 messages. A read
 /// that stops here reports `complete: false`, and the restore check waits.
 const OWN_HISTORY_PAGES: usize = 500;
+/// How long one Discord HTTP request may take.
+const REQUEST_TIMEOUT_SECS: u64 = 30;
 use crate::setup::validate_bot_token_shape;
 use crate::{DiscordChannelId, DiscordUserId, MessageId};
 
@@ -857,7 +859,7 @@ impl HttpAttachmentFetcher {
 
     fn with_prefixes(prefixes: Vec<String>) -> Result<Self, AttachmentError> {
         let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
+            .timeout(std::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|error| AttachmentError::Transport(error.to_string()))?;

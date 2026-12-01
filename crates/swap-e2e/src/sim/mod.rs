@@ -134,10 +134,6 @@ impl DiscordSim {
         REVEAL_CHANNEL_ID
     }
 
-    pub fn general_channel(&self) -> &'static str {
-        GENERAL_CHANNEL_ID
-    }
-
     pub fn is_ready(&self) -> bool {
         self.shared.ready.load(Ordering::SeqCst)
     }

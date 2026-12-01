@@ -10,7 +10,7 @@
 //! the claim window. In async mode the round is the edit window after a claim,
 //! so one hour is enough.
 
-use swap_core::{EventState, RoundKind, RoundStatus};
+use swap_core::{RoundKind, RoundStatus};
 use swap_db::{AuditRepo, Connection, EventRepo, PlanRepo, RoundRepo};
 
 use crate::delivery::enqueue_effect;
@@ -459,14 +459,6 @@ fn plan_last_round(conn: &Connection, event_id: &str) -> Option<u32> {
         .ok()
         .flatten()
         .map(|plan| plan.rounds + 1)
-}
-
-/// True when the event is in a state where a length change can apply.
-pub fn can_change(state: EventState) -> bool {
-    matches!(
-        SettingsLock::of(state),
-        SettingsLock::Open | SettingsLock::RosterLocked
-    )
 }
 
 #[cfg(test)]

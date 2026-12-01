@@ -1145,13 +1145,18 @@ fn keepsake_markdown(
 // Small helpers
 // ---------------------------------------------------------------------------
 
-fn utc_iso(seconds: i64) -> String {
+/// An instant as an RFC 3339 UTC string, for a file that a person reads.
+#[must_use]
+pub fn utc_iso(seconds: i64) -> String {
     DateTime::<Utc>::from_timestamp(seconds, 0)
         .map(|instant| instant.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
         .unwrap_or_default()
 }
 
-fn local_time(seconds: i64, timezone: &str) -> String {
+/// An instant in the event zone as `YYYY-MM-DD HH:MM`, for a file that a
+/// person reads. An unknown zone falls back to UTC.
+#[must_use]
+pub fn local_time(seconds: i64, timezone: &str) -> String {
     let zone: Tz = timezone.parse().unwrap_or(chrono_tz::UTC);
     DateTime::<Utc>::from_timestamp(seconds, 0)
         .map(|instant| {

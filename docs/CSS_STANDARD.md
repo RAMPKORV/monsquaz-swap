@@ -673,6 +673,7 @@ the token gate, and the dead-rule removal.
 | Compiled rules | `node scripts/scss-duplicates.mjs` | 955 before, 918 after |
 | Token census | `node scripts/scss-tokens.mjs` | 0 literals in a token family, 8 annotated one-offs |
 | Pixel diff | `scripts/pixel-diff.sh dfdc948a HEAD` | 176 of 652 screens changed, each listed below |
+| Determinism control | `scripts/pixel-diff-selftest.sh HEAD` | pass: 0 of 652 changed, 29 within tolerance |
 
 ### Duplication
 

@@ -1,0 +1,19 @@
+// Approved breakpoints (docs/CSS_STANDARD.md). Compile-time values only: a
+// `$` variable must never hold a color, space, radius, or font value.
+//
+// The stylesheet still uses 720, 820, 1180, and 1320 px. They are recorded
+// debt, kept verbatim by the MSW-144 split, and consolidated in a later change
+// with screenshots. Do not add a new value here.
+$breakpoints: (
+  sm: 640px,
+  md: 900px,
+  lg: 1100px,
+  short: 760px,
+);
+
+$debt-breakpoints: (
+  720px,
+  820px,
+  1180px,
+  1320px,
+);

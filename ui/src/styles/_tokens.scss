@@ -1,0 +1,125 @@
+:root {
+  --font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Type scale (px): 12 13 14 16 20 24 32 44. Nothing below 12. */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 32px;
+  --text-4xl: 44px;
+
+  /* Spacing scale (px): 0 4 8 12 16 24 32 48 64. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Radius scale: controls and chips, cards and dialogs, pills. */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-pill: 999px;
+  --content-max: 1392px;
+
+  /* Dark theme: green-tinted neutrals. */
+  --bg: #0e1110;
+  --surface: #151917;
+  --surface-2: #1c211e;
+  --surface-3: #242a26;
+  --field: #0b0e0d;
+  --line: rgba(220, 255, 235, 0.1);
+  --line-strong: rgba(220, 255, 235, 0.18);
+  --field-line: rgba(220, 255, 235, 0.38);
+  --scrim: rgba(4, 8, 6, 0.66);
+  --text: #e8efe9;
+  --muted: #a3ada6;
+  --faint: #8a958d;
+  --action: #1de376;
+  --action-hover: #4eeaa2;
+  --action-ink: #001109;
+  --action-text: #4eeaa2;
+  --action-soft: rgba(29, 227, 118, 0.1);
+  --focus: #4eeaa2;
+  --brand-pink: #ff007f;
+  --brand-pink-shade: #b3005a;
+  --brand-green-shade: #0f9a4f;
+  --brand-pink-text: #ff5aa8;
+  --ok: #4eeaa2;
+  --ok-soft: rgba(78, 234, 162, 0.1);
+  --danger: #ff7a4d;
+  --danger-fill: #c2410c;
+  --danger-ink: #ffffff;
+  --danger-soft: rgba(255, 122, 77, 0.1);
+  --warn: #f2b544;
+  --warn-soft: rgba(242, 181, 68, 0.1);
+  --info: #8fb8ff;
+  --info-soft: rgba(143, 184, 255, 0.1);
+  --skeleton: #1f2521;
+  --skeleton-shine: #2a312c;
+  --band: linear-gradient(
+    90deg,
+    #bbffdd 0 14.2857%,
+    #77ffbb 0 28.5714%,
+    #33ff99 0 42.8571%,
+    #00ff80 0 57.1429%,
+    #00cc66 0 71.4286%,
+    #008844 0 85.7143%,
+    #004422 0 100%
+  );
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f3f5f2;
+  --surface: #ffffff;
+  --surface-2: #eef1ed;
+  --surface-3: #e3e8e2;
+  --field: #ffffff;
+  --line: rgba(0, 30, 15, 0.12);
+  --line-strong: rgba(0, 30, 15, 0.22);
+  --field-line: rgba(0, 30, 15, 0.5);
+  --scrim: rgba(4, 8, 6, 0.5);
+  --text: #101713;
+  --muted: #4d5a52;
+  --faint: #59655d;
+  --action: #1de376;
+  --action-hover: #4eeaa2;
+  --action-ink: #001109;
+  --action-text: #00733a;
+  --action-soft: rgba(0, 115, 58, 0.08);
+  --focus: #00733a;
+  --brand-pink-text: #c80064;
+  --ok: #00733a;
+  --ok-soft: rgba(0, 115, 58, 0.08);
+  --danger: #b03a0a;
+  --danger-fill: #c2410c;
+  --danger-soft: rgba(194, 65, 12, 0.08);
+  --warn: #8a5a00;
+  --warn-soft: rgba(138, 90, 0, 0.08);
+  --info: #2f5fd0;
+  --info-soft: rgba(47, 95, 208, 0.08);
+  --skeleton: #e3e8e2;
+  --skeleton-shine: #eef1ed;
+
+  --band: linear-gradient(
+    90deg,
+    #33ff99 0 20%,
+    #00ff80 0 40%,
+    #00cc66 0 60%,
+    #008844 0 80%,
+    #004422 0 100%
+  );
+  --shadow-popover: 0 8px 24px rgba(16, 23, 19, 0.14);
+  --shadow-dialog: 0 16px 48px rgba(16, 23, 19, 0.2);
+  color-scheme: light;
+}
+

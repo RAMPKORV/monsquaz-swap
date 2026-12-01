@@ -1,0 +1,43 @@
+/* ----------------------------------------------------------- page header */
+
+.page-header,
+.reveal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.page-header__copy {
+  display: flex;
+  min-width: 0;
+  max-width: 76ch;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.page-header h1 {
+  font-size: var(--text-2xl);
+  font-stretch: 112%;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.page-header__description {
+  max-width: 74ch;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.page-header__actions,
+.header-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+

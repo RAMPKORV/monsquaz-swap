@@ -1,0 +1,64 @@
+.readiness {
+  min-width: 0;
+}
+
+.readiness-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.readiness-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: var(--space-3) 8px;
+}
+
+.readiness-item + .readiness-item {
+  border-top: 1px solid var(--line);
+}
+
+.readiness-item svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.readiness-item--ready svg {
+  color: var(--ok);
+}
+
+.readiness-item--blocked svg {
+  color: var(--warn);
+}
+
+.readiness-item--note svg {
+  color: var(--muted);
+}
+
+.readiness-item__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.readiness-item__copy strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.readiness-item__copy span {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.readiness-item .link-button {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+}
+

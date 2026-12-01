@@ -1,0 +1,15 @@
+:is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]:focus,
+:is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+.infeasible-panel__reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+

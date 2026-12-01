@@ -1,0 +1,85 @@
+.reveal-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.reveal-tool {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reveal-tool__fieldset {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reveal-tool__fieldset > legend {
+  padding: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.reveal-tool__hint {
+  color: var(--faint);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.reveal-tool__row {
+  display: flex;
+  gap: 8px;
+}
+
+/* Author and Kind: each label sits above its select. Both fields share the
+   row and can shrink, so a long option never pushes past the card. */
+.reveal-tool__fieldset .reveal-tool__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.reveal-tool__pair {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.reveal-tool__pair .input {
+  width: 100%;
+  min-width: 0;
+}
+
+.reveal-tool textarea {
+  resize: vertical;
+}
+
+.reveal-tool .button {
+  align-self: flex-start;
+}
+
+.reveal-audio__note,
+.reveal-audio__error {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.reveal-audio__note {
+  color: var(--faint);
+}
+
+.reveal-audio__error {
+  color: var(--danger);
+}
+
+/* Join instructions */
+

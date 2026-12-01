@@ -1,0 +1,52 @@
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+/* The card padding is the space at a list's open ends. */
+.toggle-row:first-child {
+  padding-top: 0;
+}
+
+.toggle-row:last-child,
+.channel-map__row:last-child,
+.backup-history__row:last-child {
+  padding-bottom: 0;
+}
+
+.toggle {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  cursor: pointer;
+}
+
+.toggle__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+}
+
+.toggle--on {
+  border-color: var(--action);
+  background: var(--action);
+}
+
+.toggle--on .toggle__thumb {
+  background: var(--action-ink);
+  transform: translateX(16px);
+}
+

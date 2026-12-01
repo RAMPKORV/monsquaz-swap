@@ -1,0 +1,51 @@
+.dialog__actions {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* The destructive action sits apart from the primary, at the start. */
+.dialog__footer-start {
+  margin-right: auto;
+}
+
+/* A cue that the body scrolls; it sits in the footer, so it hides nothing. */
+.dialog__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  color: var(--faint);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.dialog__busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.dialog__busy-icon {
+  animation: dialog-busy-spin 1s linear infinite;
+}
+
+@keyframes dialog-busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog__busy-icon {
+    animation: none;
+  }
+}
+

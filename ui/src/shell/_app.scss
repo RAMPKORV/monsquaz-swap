@@ -1,0 +1,29 @@
+/* ----------------------------------------------------------------- shell */
+
+.app {
+  display: grid;
+  grid-template-areas: "top top"
+    "band band"
+    "nav main"
+    "toast toast";
+  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-rows: 48px 3px minmax(0, 1fr) auto;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app--redaction {
+  grid-template-areas: "main"
+    "toast";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.app--redaction .sidebar,
+.app--redaction .topbar,
+.app--redaction .band {
+  display: none;
+}
+

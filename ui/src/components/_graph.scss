@@ -1,0 +1,83 @@
+.graph-card {
+  padding-bottom: 12px;
+}
+
+.graph-card > .card__header {
+  padding-bottom: 0;
+}
+
+.graph-wrap {
+  padding: 8px 12px 0;
+}
+
+.plan-graph {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 620px;
+}
+
+.graph-edge {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.graph-edge--you {
+  stroke: var(--action-text);
+  stroke-width: 1.6;
+}
+
+.graph-node {
+  fill: var(--surface);
+  stroke: var(--faint);
+  stroke-width: 1;
+}
+
+.graph-rail {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.graph-label {
+  fill: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+}
+
+.graph-caption {
+  fill: var(--faint);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+}
+
+.graph-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  margin-top: 8px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.graph-legend__line {
+  width: 20px;
+  height: 1px;
+  flex: none;
+  background: var(--line-strong);
+}
+
+.empty-graph {
+  margin-top: 4px;
+  padding: 16px 12px;
+  color: var(--faint);
+  font-size: var(--text-md);
+}
+
+
+
+
+
+
+
+

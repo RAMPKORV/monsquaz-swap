@@ -89,7 +89,7 @@
 }
 
 .people-table .col-tracks {
-  width: 96px;
+  width: 88px;
   text-align: right;
 }
 
@@ -97,10 +97,14 @@
   white-space: nowrap;
 }
 
+.people-table .col-joined time {
+  white-space: nowrap;
+}
+
 .person-cell .person-linked {
   display: inline-flex;
-  gap: 4px;
   align-items: center;
+  gap: 4px;
   color: var(--muted);
   font-size: var(--text-xs);
 }

@@ -329,10 +329,7 @@ export function RevealView({
           </StatusChip>
           {/* The state stays on screen in both modes: the chip says what the
               room can read, and the toggle says what the next click does. */}
-          <StatusChip
-            tone={streamSafe ? "ok" : "warn"}
-            icon={streamSafe ? "eye-off" : "monitor"}
-          >
+          <StatusChip tone={streamSafe ? "ok" : "warn"} icon={streamSafe ? "eye-off" : "monitor"}>
             {streamSafe ? "Names hidden" : "Names visible"}
           </StatusChip>
           <span id="stream-safe-help" className="visually-hidden">

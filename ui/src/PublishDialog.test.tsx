@@ -25,9 +25,7 @@ const posts = [
   "Night Shift Vol. 2 — reveal\n**Ninth Order** (SUENNZ)\nStarted by Zeynep · edited by R2 Noor",
 ];
 
-function renderDialog(
-  overrides: Partial<ComponentProps<typeof PublishDialog>> = {},
-): HTMLElement {
+function renderDialog(overrides: Partial<ComponentProps<typeof PublishDialog>> = {}): HTMLElement {
   render(
     <PublishDialog
       album={[track(1, "S4K2M", null), track(2, "S7F3A", null)]}
@@ -47,9 +45,7 @@ describe("the publish dialog ordering", () => {
     const dialog = renderDialog();
     const fix = within(dialog).getByText(/2 tracks have no title\./);
     const preview = within(dialog).getByRole("heading", { name: "What the bot posts" });
-    expect(
-      fix.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(fix.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("keeps the naming flow beside the fix", async () => {

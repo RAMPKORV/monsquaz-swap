@@ -79,7 +79,10 @@ describe("the names state is always visible", () => {
 });
 
 describe("the stream-safe note lists what stays visible", () => {
-  it.each([{ streamSafe: true, published: false }, { streamSafe: true, published: true }])(
+  it.each([
+    { streamSafe: true, published: false },
+    { streamSafe: true, published: true },
+  ])(
     "names the titles, the codes, and the seed owner words (published=$published)",
     ({ streamSafe, published }) => {
       renderReveal(streamSafe, published);

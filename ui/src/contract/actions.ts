@@ -25,6 +25,17 @@ export type ActionSpec = {
   consequenceKey: MessageKey;
   /** True when the action cannot be undone. It then asks once. */
   irreversible: boolean;
+  /**
+   * Set when the action moves a deadline by a length of time, in hours
+   * (D-098). The split button starts on this length.
+   */
+  durationDefault?: number;
+  /**
+   * The lengths the split button offers, in hours. It always contains
+   * `durationDefault`. An entry with a duration default and no alternatives
+   * fails `actions.test.ts`.
+   */
+  alternatives?: readonly number[];
 };
 
 export const actions: readonly ActionSpec[] = [
@@ -121,6 +132,16 @@ export const actions: readonly ActionSpec[] = [
     offeredIn: "turn blocked",
     consequenceKey: "actions.markTurnMissed",
     irreversible: true,
+  },
+  {
+    id: "extend-turn-deadline",
+    command: "decideDeadline",
+    view: "mission",
+    offeredIn: "turn blocked",
+    consequenceKey: "actions.extendTurnDeadline",
+    irreversible: false,
+    durationDefault: 6,
+    alternatives: [1, 3, 6, 12, 24],
   },
 
   // The fill-in launcher.
@@ -263,6 +284,13 @@ export const scannedViews: readonly string[] = [
   "FillInLauncher.tsx",
   "PublishDialog.tsx",
 ];
+
+/**
+ * The components that those views render and that name a registered action
+ * themselves (MSW-289: the deadline card is in mission/Queue.tsx). Their
+ * literals count as rendered; their primaries are not the scan's subject.
+ */
+export const componentViews: readonly string[] = ["views/mission/Queue.tsx"];
 
 /**
  * Primaries that run no host command: they open a view, close a dialog, move

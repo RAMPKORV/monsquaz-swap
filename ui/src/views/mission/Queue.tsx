@@ -388,10 +388,18 @@ export function buildQueue(
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Eyebrow } from "../../components";
+import { SplitButton } from "../../components/SplitButton";
+import { countOf } from "../../i18n";
 import { Icon, type IconName } from "../../icons";
 import { formatInstant, formatWaiting, nowSecs } from "../../format";
 
 type ExpiryAction = "pause" | "cooldown" | "reoffer" | "ignore";
+
+/** The one defaulted deadline length and the menu that replaces it (D-098). */
+export const EXTEND_DEFAULT_HOURS = 6;
+export const EXTEND_ALTERNATIVES = [1, 3, 6, 12, 24] as const;
+/** The session key: every deadline card starts on the last choice. */
+export const EXTEND_MEMORY_KEY = "turn-deadline";
 
 export type QueueHandlers = {
   onDecision: (
@@ -405,6 +413,8 @@ export type QueueHandlers = {
       | "cooldown"
       | "ignore"
       | "reoffer",
+    /** The deadline length in hours, when the action takes one (D-098). */
+    hours?: number,
   ) => void;
   onMarkMissed: (item: QueueItem) => void;
   onAppointFillIn: (item: QueueItem) => void;
@@ -486,6 +496,10 @@ function Actions({
 }) {
   const main = primary ? "primary" : "secondary";
   const [fileError, setFileError] = useState<string | null>(null);
+  // The design matrix opens the deadline menu for its capture (MSW-289).
+  const [splitOpen] = useState(
+    () => new URLSearchParams(window.location.search).get("split") === "1",
+  );
   switch (item.kind) {
     case "Deadline": {
       const limit = (item.decision?.extensionsUsed ?? 0) >= 2;
@@ -493,19 +507,23 @@ function Actions({
       return (
         <ul className="queue__choices" role="list">
           <li>
-            <Button
+            <SplitButton
+              actionId="extend-turn-deadline"
+              memoryKey={EXTEND_MEMORY_KEY}
+              defaultHours={EXTEND_DEFAULT_HOURS}
+              alternatives={EXTEND_ALTERNATIVES}
+              label={(hours) => `Extend ${countOf(hours, "hour")}`}
+              consequence={(hours) =>
+                `The deadline moves ${countOf(hours, "hour")}. Nothing is marked missed.`
+              }
+              onChoose={(hours) => handlers.onDecision(item, "extend", hours)}
               variant={main}
               icon="clock"
               disabled={limit}
-              onClick={() => handlers.onDecision(item, "extend")}
-            >
-              Extend 6 hours
-            </Button>
-            <span className="field-help">
-              {limit
-                ? "A turn can be extended 2 times only."
-                : "The deadline moves 6 hours. Nothing is marked missed."}
-            </span>
+              custom={{ min: 1, max: 48 }}
+              help={limit ? "A turn can be extended 2 times only." : undefined}
+              defaultOpen={splitOpen}
+            />
           </li>
           <li>
             <Button variant="danger" onClick={() => handlers.onMarkMissed(item)}>

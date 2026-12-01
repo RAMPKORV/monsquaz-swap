@@ -150,6 +150,7 @@ export const messages = {
     extendSeedDeadline: "moves the seed deadline",
     moveRoundDeadline: "moves the deadline for every holder",
     markTurnMissed: "ends this turn and records a missed turn",
+    extendTurnDeadline: "moves the deadline by the length you choose",
     offerFillIn: "offers the track to one person",
     startFillInList: "offers the track down your list",
     passFillIn: "keeps the track unchanged and closes its turn",

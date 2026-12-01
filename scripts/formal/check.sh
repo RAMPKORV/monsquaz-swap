@@ -889,6 +889,31 @@ run_restore_mutation "the check keeps a queued file that is in the DM" "NoDuplic
   "    /\\ outbox' = outbox \\ Mine(p, got)" \
   "    /\\ outbox' = outbox"
 
+run_cohost_mutation() {
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapCoHost.tla \
+    specs/tla/SwapCoHostPR.cfg \
+    specs/tla/SwapCoHost.tla \
+    "$3" "$4"
+}
+
+echo "TLA+ co-host check PR model (MSW-117)"
+run_tlc specs/tla/SwapCoHostPR.cfg specs/tla/SwapCoHost.tla
+echo "TLA+ co-host mutations"
+run_cohost_mutation "a co-host reveals the album" "NoCoHostReveal" \
+  "    /\ status[p] = \"host\"
+    /\ audit' = audit \\cup
+        {[actor |-> p, role |-> status[p], action |-> \"reveal\", round |-> 0]}" \
+  "    /\ status[p] \\in {\"host\", \"cohost\"}
+    /\ audit' = audit \\cup
+        {[actor |-> p, role |-> status[p], action |-> \"reveal\", round |-> 0]}"
+run_cohost_mutation "a revoked co-host acts" "NoRevokedAction" \
+  'Active(p) == status[p] \in {"host", "cohost"}' \
+  'Active(p) == status[p] \in {"host", "cohost", "revoked"}'
+run_cohost_mutation "the audit drops the actor role" "AuditNamesActor" \
+  '        {[actor |-> p, role |-> status[p], action |-> "open", round |-> r]}' \
+  '        {[actor |-> p, role |-> "host", action |-> "open", round |-> r]}'
+
 if [ "$MODE" = "nightly" ]; then
   echo "TLA+ claim nightly model"
   run_tlc specs/tla/SwapClaimNightly.cfg specs/tla/SwapClaimNightly.tla

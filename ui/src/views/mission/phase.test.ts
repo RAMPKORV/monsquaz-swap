@@ -351,14 +351,14 @@ describe("gap line", () => {
   });
   // scenario: The async queue counts exposed, offered, and possible pairs
 
-  it("adds exposed, offered, and waiting to the possible count", () => {
+  it("says claims, offers out, and waiting in plain words", () => {
     expect(
       pairsLine({
         exposedPairs: 8,
         offeredPairs: 2,
         possiblePairs: 90,
       } as never),
-    ).toBe("8 exposed · 2 offered of 90 possible.");
+    ).toBe("8 claims, 2 offers out, 80 waiting.");
   });
 });
 

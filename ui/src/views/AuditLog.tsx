@@ -71,9 +71,9 @@ export function AuditLogView({
       <PageHeader
         title="Audit log"
         description={
-          hasEvent
-            ? `Host actions and transitions. Only you can see this log. The CSV export contains participant names and track codes. Event timezone: ${timezone}. Entries cannot be edited or deleted.`
-            : "The audit log starts when you create an event."
+          entries.length === 0
+            ? ""
+            : `Host actions and transitions. Only you can see this log. The CSV export contains participant names and track codes. Event timezone: ${timezone}. Entries cannot be edited or deleted.`
         }
         actions={
           <Button
@@ -88,10 +88,12 @@ export function AuditLogView({
         }
       />
 
+      {/* The empty state says the fact once; this keeps the reason on the
+          disabled control without printing it a second time (MSW-263). */}
       {exportDisabled ? (
-        <p className="field-help" id="audit-export-help">
+        <span className="visually-hidden" id="audit-export-help">
           {exportReason}
-        </p>
+        </span>
       ) : null}
 
       {entries.length === 0 ? (

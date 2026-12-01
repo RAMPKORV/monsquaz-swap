@@ -118,24 +118,46 @@ export function roundWords(text: string): string {
   );
 }
 
+/** A length of time without direction: "42 min", "6h", or "3 d". */
+export function formatDuration(seconds: number): string {
+  const size = Math.abs(seconds);
+  if (size < 60) {
+    return "now";
+  }
+  if (size < 3600) {
+    return `${Math.round(size / 60)} min`;
+  }
+  if (size < 48 * 3600) {
+    return `${Math.round(size / 3600)}h`;
+  }
+  return `${Math.round(size / 86400)} d`;
+}
+
 /** A relative time: "in 6h", "42 min ago", "in 3 d", or "now". */
 export function formatRelative(
   epochSecs: number,
   now: number = nowSecs(),
 ): string {
   const delta = Math.round(epochSecs - now);
-  const size = Math.abs(delta);
-  let amount: string;
-  if (size < 60) {
+  if (Math.abs(delta) < 60) {
     return "now";
-  } else if (size < 3600) {
-    amount = `${Math.round(size / 60)} min`;
-  } else if (size < 48 * 3600) {
-    amount = `${Math.round(size / 3600)}h`;
-  } else {
-    amount = `${Math.round(size / 86400)} d`;
   }
+  const amount = formatDuration(delta);
   return delta > 0 ? `in ${amount}` : `${amount} ago`;
+}
+
+/**
+ * A queue time that carries its direction: "due in 4h" or "waiting 2h".
+ * A bare "4h" beside "2h ago" makes the host read the wrong tense.
+ */
+export function formatWaiting(
+  epochSecs: number,
+  now: number = nowSecs(),
+): string {
+  const delta = epochSecs - now;
+  return delta > 0
+    ? `due in ${formatDuration(delta)}`
+    : `waiting ${formatDuration(delta)}`;
 }
 
 function zoneOffsetSecs(epochSecs: number, zone: string | undefined): number {

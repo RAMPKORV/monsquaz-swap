@@ -306,7 +306,7 @@ export function RevealView({
         />
         {data.eventName ? (
           <EmptyState
-            icon="sparkles"
+            icon="play"
             title="The album is not ready"
             detail={`The reveal show appears after the event has tracks. Start the event and open ${mode === "Async" ? "the queue" : "a round"} first.`}
             action={
@@ -367,7 +367,7 @@ export function RevealView({
           {!data.published ? (
             <Button
               variant="primary"
-              icon="sparkles"
+              icon="play"
               onClick={() => setConfirmPublish(true)}
               disabled={publishBlocked.length > 0}
               describedBy={publishBlocked.length > 0 ? "publish-blockers" : undefined}
@@ -452,9 +452,14 @@ export function RevealView({
                     {String(track.position).padStart(2, "0")}
                   </span>
                   <span className="reveal-album__title">
-                    <strong>{track.title ?? "Untitled track"}</strong>
+                    {/* An untitled track keeps its code, so two seeds never
+                        read the same in the album list (MSW-262). */}
+                    <strong>
+                      {track.title ?? `Untitled · ${track.trackCode}`}
+                    </strong>
                     <span>
-                      {track.trackCode} ·{" "}
+                      {streamSafe ? "Seed owner" : track.seedOwnerName} ·{" "}
+                      {track.title ? `${track.trackCode} · ` : ""}
                       {countOf(track.stats.edits, "edit")}
                     </span>
                   </span>

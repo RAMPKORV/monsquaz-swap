@@ -294,7 +294,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Eyebrow } from "../../components";
 import { Icon, type IconName } from "../../icons";
-import { formatInstant, formatRelative, nowSecs } from "../../format";
+import { formatInstant, formatWaiting, nowSecs } from "../../format";
 
 type ExpiryAction = "pause" | "cooldown" | "reoffer" | "ignore";
 
@@ -348,11 +348,7 @@ const kindIcon: Record<string, IconName> = {
 };
 
 function when(item: QueueItem): string | null {
-  return item.at ? formatRelative(item.at) : null;
-}
-
-function index(position: number): string {
-  return String(position + 1).padStart(2, "0");
+  return item.at ? formatWaiting(item.at) : null;
 }
 
 /** One close action per card. The consequence says what stays. */
@@ -699,11 +695,11 @@ function Meta({ item }: { item: QueueItem }) {
 
 function Row({
   item,
-  position,
+  unseen,
   onOpen,
 }: {
   item: QueueItem;
-  position: number;
+  unseen: boolean;
   onOpen: () => void;
 }) {
   const time = when(item);
@@ -714,7 +710,6 @@ function Row({
         ? { "data-turn": `${item.roundNo}:${item.trackCode}` }
         : {})}
     >
-      <span className="queue-row__index code">{index(position)}</span>
       <span className="queue-row__kind">
         <Icon name={kindIcon[item.kind] ?? "alert"} size={14} />
         {item.kind}
@@ -730,16 +725,21 @@ function Row({
         <span className="visually-hidden">Open:</span> {item.summary}
       </button>
       <span className="queue-row__time">{time ?? ""}</span>
-      {/* The badge itself opens the item; it keeps the badge look. */}
-      <button
-        type="button"
-        className="status-chip status-chip--warn queue-row__open"
-        aria-label={`Needs a call: ${item.summary}`}
-        onClick={onOpen}
-      >
-        <Icon name="alert" size={14} />
-        <span>Needs a call</span>
-      </button>
+      {/* "Needs a call" means the host has not opened this item yet, so it
+          keeps its meaning instead of repeating on every row (MSW-264). */}
+      {unseen ? (
+        <button
+          type="button"
+          className="status-chip status-chip--warn queue-row__open"
+          aria-label={`Needs a call: ${item.summary}`}
+          onClick={onOpen}
+        >
+          <Icon name="alert" size={14} />
+          <span>Needs a call</span>
+        </button>
+      ) : (
+        <span aria-hidden="true" />
+      )}
     </li>
   );
 }
@@ -780,6 +780,15 @@ export function Queue({
   const [openId, setOpenId] = useState<string | null>(null);
   // Cancel closes the card without a decision; the item stays in the list.
   const [closedId, setClosedId] = useState<string | null>(null);
+  // A row is unseen until the host opens it once. The badge then goes away,
+  // because its job (say "look at this") is done.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const open = (id: string) => {
+    setSeen((previous) =>
+      previous.has(id) ? previous : new Set(previous).add(id),
+    );
+    setOpenId(id);
+  };
   if (items.length === 0) {
     return <>{empty}</>;
   }
@@ -804,8 +813,8 @@ export function Queue({
     <Row
       key={item.id}
       item={item}
-      position={items.indexOf(item)}
-      onOpen={() => setOpenId(item.id)}
+      unseen={!seen.has(item.id)}
+      onOpen={() => open(item.id)}
     />
   ));
 

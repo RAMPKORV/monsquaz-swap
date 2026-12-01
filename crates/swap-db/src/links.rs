@@ -151,9 +151,8 @@ mod tests {
     use super::*;
     use crate::db::Db;
 
-    fn db() -> (tempfile::TempDir, Db) {
-        let directory = tempfile::tempdir().unwrap();
-        let db = Db::open(directory.path().join("swap.db")).unwrap();
+    fn db() -> Db {
+        let db = Db::open_in_memory().unwrap();
         db.conn()
             .execute(
                 "INSERT INTO events (id, name, state, seed, created_at, updated_at)
@@ -161,12 +160,12 @@ mod tests {
                 [],
             )
             .unwrap();
-        (directory, db)
+        db
     }
 
     #[test]
     fn an_unlinked_account_is_a_group_of_one() {
-        let (_directory, db) = db();
+        let db = db();
         assert_eq!(
             LinkRepo::accounts(db.conn(), "evt", "alice").unwrap(),
             ["alice"]
@@ -175,7 +174,7 @@ mod tests {
 
     #[test]
     fn a_link_is_symmetric_for_the_group() {
-        let (_directory, db) = db();
+        let db = db();
         LinkRepo::link(db.conn(), "evt", "alice", "alice-alt", 1).unwrap();
         assert_eq!(
             LinkRepo::accounts(db.conn(), "evt", "alice").unwrap(),
@@ -189,7 +188,7 @@ mod tests {
 
     #[test]
     fn an_unlink_closes_the_link_and_keeps_the_row() {
-        let (_directory, db) = db();
+        let db = db();
         LinkRepo::link(db.conn(), "evt", "alice", "alice-alt", 1).unwrap();
         assert!(LinkRepo::unlink(db.conn(), "evt", "alice-alt", 2).unwrap());
         assert_eq!(
@@ -204,7 +203,7 @@ mod tests {
 
     #[test]
     fn a_relink_reopens_the_same_row() {
-        let (_directory, db) = db();
+        let db = db();
         LinkRepo::link(db.conn(), "evt", "alice", "alice-alt", 1).unwrap();
         LinkRepo::unlink(db.conn(), "evt", "alice", 2).unwrap();
         LinkRepo::link(db.conn(), "evt", "alice", "alice-alt", 3).unwrap();

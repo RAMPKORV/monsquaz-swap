@@ -245,7 +245,7 @@ fn a_length_below_the_phase_chain_names_the_bound() {
     .unwrap_err();
     assert_eq!(
         error.to_string(),
-        "The round must last at least 24 h: the claim window. Pick 24 h to 336 h."
+        "The round must last at least 24 hours: the claim window. Pick 24 hours to 336 hours."
     );
     assert_eq!(fixture.deadlines(), before);
     assert_eq!(fixture.settings().round_window_secs, 24 * HOUR);

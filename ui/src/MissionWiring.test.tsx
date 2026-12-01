@@ -57,7 +57,7 @@ describe("event pause and resume (MSW-113)", () => {
     await openMission("?demo=1&static=1&view=mission");
     const pause = screen.getByRole("button", { name: "Pause the event" });
     expect(pause).toHaveAccessibleDescription(
-      "No offers, reminders, or expiries run. Every open deadline moves by the pause.",
+      "No offers, reminders, or expiries run. Each deadline moves later by the length of the pause.",
     );
     fireEvent.click(pause);
     expect(vi.mocked(pauseEvent)).toHaveBeenCalledTimes(1);
@@ -69,7 +69,7 @@ describe("event pause and resume (MSW-113)", () => {
     expect(screen.queryByRole("button", { name: "Pause the event" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Paused 2h$/ })).toBeInTheDocument();
     const resume = screen.getByRole("button", { name: "Resume" });
-    expect(resume).toHaveAccessibleDescription(/moves every open deadline by 2h/);
+    expect(resume).toHaveAccessibleDescription(/moves each deadline later by 2h/);
     fireEvent.click(resume);
     expect(vi.mocked(resumeEvent)).toHaveBeenCalledTimes(1);
   });
@@ -188,7 +188,9 @@ describe("a hole left by a person who left (MSW-259)", () => {
     const card = screen.getByRole("region", {
       name: "Track SP6SB8 needs someone",
     });
-    expect(card).toHaveTextContent("Kwame left, so Round 3 has no holder for this track.");
+    expect(card).toHaveTextContent(
+      "Kwame left. Round 3 has no one for track SP6SB8. Choose another person, or the track goes on unchanged.",
+    );
     fireEvent.click(within(card).getByRole("button", { name: "Appoint a fill-in" }));
     const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
     expect(within(dialog).getByText("SP6SB8")).toBeInTheDocument();

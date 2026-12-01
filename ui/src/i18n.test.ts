@@ -30,7 +30,7 @@ describe("i18n", () => {
     // D-086: the join command takes no option and asks for no number. The
     // bot sends the pack and offers Change limit (MSW-251).
     expect(text).toContain(
-      "2. The bot then sends your starter pack and says how many tracks you can edit. The join asks you for no number.",
+      "2. The bot then sends your starter pack and says how many tracks you can edit. The /swap join command needs no numbers.",
     );
     expect(text).not.toContain("timezone");
     expect(text).not.toMatch(/\(\d+–20\)/);
@@ -64,7 +64,7 @@ describe("i18n", () => {
 
   it("names no cap and no timezone question in the strict options", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
-    expect(text).toContain("The join asks you for no number.");
+    expect(text).toContain("The /swap join command needs no numbers.");
     expect(text).not.toMatch(/\(\d+–20\)/);
     expect(text).not.toContain("timezone");
     expect(text).not.toContain("blocks");

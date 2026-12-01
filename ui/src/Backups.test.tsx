@@ -339,7 +339,7 @@ describe("BackupCard", () => {
           at: T0 - 1_200,
           code: "MSW-BACKUP-003",
           message:
-            "The app could not write the backup. The app did not change your event data. The backup drive is full. Free space, then choose Back up now.",
+            "The app could not write the backup. The app did not change your event data. The backup drive is full. Free disk space, then choose Back up now.",
           detail: "No space left on the drive.",
         },
       }),
@@ -348,7 +348,7 @@ describe("BackupCard", () => {
 
     expect(await screen.findByText("Backups need attention")).toBeInTheDocument();
     expect(
-      screen.getByText(/The backup drive is full\. Free space/i),
+      screen.getByText(/The backup drive is full\. Free disk space/i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/folder is writable/i)).not.toBeInTheDocument();
     expect(screen.getByText("MSW-BACKUP-003")).toBeInTheDocument();
@@ -599,7 +599,7 @@ describe("BackupCard", () => {
     vi.mocked(backupNow).mockRejectedValue({
       code: "MSW-BACKUP-003",
       message:
-        "The app could not write the backup. The app did not change your event data. The backup drive is full. Free space, then choose Back up now.",
+        "The app could not write the backup. The app did not change your event data. The backup drive is full. Free disk space, then choose Back up now.",
       detail: "No space left on the drive.",
     });
     renderCard();

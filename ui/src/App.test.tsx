@@ -1354,6 +1354,9 @@ describe("App", () => {
     });
     fireEvent.click(add);
     const error = await within(dialog).findByRole("alert");
+    expect(error).toHaveTextContent(
+      "The end date must be later than the start date.",
+    );
     expect(within(dialog).getByLabelText("Away from").getAttribute("aria-describedby")).toContain(error.id);
     expect(within(dialog).getByLabelText("Away until").getAttribute("aria-describedby")).toContain(error.id);
   });
@@ -1743,7 +1746,10 @@ describe("App", () => {
     const card = heading.closest("section")!;
     expect(card.textContent).not.toMatch(/\{[a-z]+\}/);
     expect(card.textContent).toContain("Run this in the server:");
-    expect(card.textContent?.match(/\/swap join/g)).toHaveLength(1);
+    // The step names the command, so the reader meets the words once.
+    expect(card.textContent).toContain(
+      "The /swap join command needs no numbers.",
+    );
     expect(card.textContent).toMatch(
       /The bot then sends your starter pack and says how many tracks you can edit/
     );
@@ -1826,7 +1832,7 @@ describe("App", () => {
     expect(field).not.toHaveAttribute("aria-invalid");
     fireEvent.change(field, { target: { value: "2000-01-01T10:00" } });
     expect(field).toHaveAttribute("aria-invalid", "true");
-    const error = screen.getByText("Choose a seed deadline from now up to one year ahead.");
+    const error = screen.getByText("Choose a seed deadline from now up to 1 year ahead.");
     expect(field.getAttribute("aria-describedby")).toContain(error.id);
   });
 
@@ -4143,9 +4149,9 @@ describe("async queue", () => {
     expect(within(card).queryByRole("button", { name: "Review expiry" })).toBeNull();
     const choices = [
       ["Pause Kwame", "No offers until you resume them on Participants."],
-      ["Pause Kwame 24 h", /^Offers to Kwame start again on /],
+      ["Pause Kwame 24 hours", /^Offers to Kwame start again on /],
       ["Offer again", "Kwame gets SV76T6 again now."],
-      ["Close", "Close this alert. The track stays in the queue."],
+      ["Dismiss this alert", "Dismiss this alert. The track stays in the queue."],
     ] as const;
     for (const [name, consequence] of choices) {
       const button = within(card).getByRole("button", { name });
@@ -4156,7 +4162,9 @@ describe("async queue", () => {
     expect(card.querySelector(".button--primary")).toBeNull();
     expect(within(card).queryByText(/not seen/)).toBeNull();
     expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
-    fireEvent.click(within(card).getByRole("button", { name: "Close" }));
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Dismiss this alert" }),
+    );
     expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
   });
 

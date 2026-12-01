@@ -68,10 +68,10 @@ beforeEach(() => {
 describe("starter pack upload errors", () => {
   it("shows the cause once and no repeated heading", async () => {
     const alert = await uploadFailingWith(
-      "MSW-PACK-001: The file is 24.0 MB and the limit is 20.0 MB, so choose a smaller one.",
+      "MSW-PACK-001: The file is 24 MB and the limit is 20 MB, so choose a smaller one.",
     );
     const text = alert.textContent ?? "";
-    expect(count(text, "The file is 24.0 MB")).toBe(1);
+    expect(count(text, "The file is 24 MB")).toBe(1);
     expect(count(text, "could not be uploaded")).toBe(0);
     expect(alert).toHaveTextContent("MSW-PACK-001");
   });

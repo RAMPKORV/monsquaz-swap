@@ -1014,7 +1014,7 @@ async fn the_claim_cap_answer_keeps_the_join_message() {
     press(&service, user_id, &value).await;
     assert_eq!(
         last_answer(&discord).content,
-        "You will edit at most 4 tracks. Send your seed here when you are ready."
+        "You will edit at most 4 tracks. Send one track file in this DM when you are ready."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 4);
     assert!(
@@ -1188,7 +1188,7 @@ async fn a_select_sets_the_claim_cap_and_says_at_most() {
     press_select(&service, user_id, &select, "6").await;
     assert_eq!(
         last_answer(&discord).content,
-        "You will edit at most 6 tracks. Send your seed here when you are ready."
+        "You will edit at most 6 tracks. Send one track file in this DM when you are ready."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 6);
     assert_eq!(claim_cap_audits(&db), 1);
@@ -1221,7 +1221,7 @@ async fn other_number_opens_a_modal_and_sets_the_claim_cap() {
     .await;
     assert_eq!(
         last_answer(&discord).content,
-        "You will edit at most 7 tracks. Send your seed here when you are ready."
+        "You will edit at most 7 tracks. Send one track file in this DM when you are ready."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 7);
 }
@@ -1250,7 +1250,7 @@ async fn a_bad_limit_shows_one_validation_message() {
     let answer = last_answer(&discord);
     assert_eq!(
         answer.content,
-        "Pick a whole number from 4 to 4.\n\nSend your seed here when you are ready. How many tracks will you edit? Pick a number from 4 to 4."
+        "Pick a whole number from 4 to 4.\n\nSend one track file in this DM when you are ready. How many tracks will you edit? Pick a number from 4 to 4."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 4);
 }

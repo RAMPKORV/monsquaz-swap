@@ -156,7 +156,7 @@ describes.
 | Engine trace validation | NDJSON traces and a Python checker | MSW-106 | implemented: claim, schedule, reveal |
 | Planner checker | `crates/swap-plan-check/verus/flat_plan_check.rs` | MSW-107, MSW-133 | checker and certificate verifier proved; product integration open |
 | Inductive invariants | `SwapClaimInductive.tla`, `SwapDeliveryInductive.tla` (Apalache) | MSW-108 | implemented |
-| Flow guidance: no dead end, every task announced | `specs/tla/SwapGuidance.tla` | MSW-176 | implemented (model); copy catalog and UI checks open |
+| Flow guidance: no dead end, every task announced | `specs/tla/SwapGuidance.tla` | MSW-176 | implemented (model and host copy catalog); decision-card UI checks open |
 | Classic schedule | `specs/tla/SwapSchedule.tla` | MSW-037 | implemented |
 | Async queue | `specs/tla/SwapAsync.tla` | MSW-038 | implemented |
 | Reveal gate | `specs/tla/SwapReveal.tla` | MSW-041 | implemented |
@@ -818,7 +818,7 @@ simulation tests.
 | Two writers send | — | `SwapWriter` | writer tests | the one-heartbeat window without a backup folder |
 | Lost inbound message, penalty for an outage | — | `SwapInbound` | inbound recovery tests | several participants; failed DM fetch |
 | Identity before the reveal | — | `SwapReveal` | projections, canaries, outbound audit | type-level anonymity (MSW-105); the open-schedule leak (MSW-120) |
-| A person has a task and no action (dead end) | — | `SwapGuidance` (classic) | — | async, pause, the copy catalog and UI checks (MSW-176) |
+| A person has a task and no action (dead end) | — | `SwapGuidance` (classic) | — | async, pause, the decision-card checks (MSW-176) |
 | Parser and codec panic | Kani (bounded) | — | proptest, fuzz | inputs outside the harness bounds |
 | Inconsistent requirements | Z3 (finite model) | — | known-bad corpus | rules outside the modeled scope |
 | Undefined behaviour | — | — | Miri bounded set | SQLite FFI, child processes |

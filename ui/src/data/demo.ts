@@ -177,6 +177,46 @@ export async function demoMissionControl(
       lastSeen: null,
     };
   }
+  // Review-only state: a paused event, with the pause length on the banner.
+  if (query.get("paused") === "1" && mission.event) {
+    mission.event.stage = "Paused";
+    mission.event.phase = "paused";
+    mission.event.pausedAt = Math.floor(nowSecs()) - 2 * 3600 - 15 * 60;
+  }
+  // Review-only state: seeds that differ from the starter pack (MSW-124).
+  if (query.get("packReview") === "1" && mission.event) {
+    mission.seedReviews = [
+      {
+        trackCode: "SP6SB8",
+        displayName: "Hana",
+        reasons: [
+          "It adds the instrument Fast Tracker.",
+          "It adds 3 samples that the pack does not have.",
+        ],
+        fix: "Ask for a file that uses only the pack, or keep it.",
+        flaggedAt: Math.floor(nowSecs()) - 3 * 3600,
+      },
+      {
+        trackCode: "SV76T6",
+        displayName: "Tove",
+        reasons: ["It changes the level of the hi-hat sample."],
+        fix: "Ask for the unedited sample, or keep it.",
+        flaggedAt: Math.floor(nowSecs()) - 40 * 60,
+      },
+    ];
+  }
+  // Review-only state: a hole that a person who left carries (MSW-259).
+  if (query.get("leftHole") === "1" && mission.event) {
+    mission.holes = [
+      {
+        roundNo: mission.event.round,
+        trackCode: "SP6SB8",
+        participantId: "u-left",
+        displayName: "Kwame",
+        reason: "the person left",
+      },
+    ];
+  }
   if (new URLSearchParams(window.location.search).get("addFile") === "card") {
     // Review-only state for MSW-201: show the missed deadline card first.
     const index = mission.decisions.findIndex(

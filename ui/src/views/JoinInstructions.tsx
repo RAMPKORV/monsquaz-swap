@@ -22,6 +22,7 @@ export function JoinInstructions({
   note = null,
   open = true,
   botOnline = false,
+  onPost,
 }: {
   formats: string[];
   maxMib: number;
@@ -51,9 +52,16 @@ export function JoinInstructions({
   open?: boolean;
   /** True when the gateway answers, so retrying would join twice. */
   botOnline?: boolean;
+  /**
+   * MSW-240: post this exact text to the announcement channel through the
+   * outbox. Absent when the host cannot post now.
+   */
+  onPost?: (content: string) => Promise<boolean>;
 }) {
   const showSteps = printSteps && open;
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [status, setStatus] = useState<
+    "idle" | "copied" | "failed" | "posting" | "posted"
+  >("idle");
   const [showPreview, setShowPreview] = useState(false);
   const timer = useRef<number | null>(null);
   const exampleOverride = new URLSearchParams(window.location.search).get(
@@ -177,6 +185,26 @@ export function JoinInstructions({
       {/* The steps above are the one printed place; the copied text holds
           them when the card offers the copy action. */}
       <div className="join-actions">
+        {!open || !onPost ? null : (
+          <Button
+            id="post-join-message"
+            variant="secondary"
+            icon="mail"
+            disabled={preview || status === "posting" || status === "posted"}
+            describedBy="post-join-help"
+            onClick={async () => {
+              setStatus("posting");
+              try {
+                const sent = await onPost(text);
+                setStatus(sent ? "posted" : "failed");
+              } catch {
+                setStatus("failed");
+              }
+            }}
+          >
+            {status === "posted" ? "Join message posted" : "Post the join message"}
+          </Button>
+        )}
         {!open ? null : (
           <Button
             variant="secondary"
@@ -199,6 +227,13 @@ export function JoinInstructions({
               ? messages.join.copyFailed
               : ""}
         </span>
+        {!open || !onPost ? null : (
+          <span className="field-help" id="post-join-help">
+            {status === "posted"
+              ? "The message is in the announcement channel."
+              : "Sends this text to the announcement channel for you."}
+          </span>
+        )}
       </div>
       {!open ? null : (
         <details

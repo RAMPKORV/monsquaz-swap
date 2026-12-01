@@ -110,8 +110,9 @@ export function HandoverSheetDialog({
       }
     >
       <p>
-        Every planned cell, who holds it, its status, the deadline, and the
-        delivered file hash. Save it any time. The page prints offline.
+        Every planned turn: the person editing it, its status, the deadline,
+        the delivered file hash, and what each edit changed. Save it any time.
+        The page prints offline.
       </p>
       {problem ? (
         <p className="banner banner--danger" role="alert">
@@ -141,7 +142,7 @@ export function HandoverSheetDialog({
             <dd>{sheet.header.rows}</dd>
           </div>
           <div>
-            <dt>Unplanned cells</dt>
+            <dt>Empty spots</dt>
             <dd>{sheet.header.gaps}</dd>
           </div>
           <div>

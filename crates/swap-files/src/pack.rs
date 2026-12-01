@@ -320,7 +320,7 @@ fn it_sample(bytes: &[u8], offset: usize) -> Option<Option<SampleInfo>> {
     if bytes.get(offset..offset.checked_add(4)?)? != b"IMPS" {
         return None;
     }
-    let name = read_name(bytes, offset.checked_add(0x20)?, 26)?;
+    let name = read_name(bytes, offset.checked_add(crate::scrub::IT_SAMPLE_NAME)?, 26)?;
     let length = u32_at(bytes, offset.checked_add(0x30)?)?;
     let flags = *bytes.get(offset.checked_add(0x12)?)?;
     // Bit 3 marks a compressed sample. Its stored bytes are not the audio, so
@@ -351,12 +351,12 @@ fn xm_profile(bytes: &[u8]) -> Option<ModuleProfile> {
     let instruments = u16_at(bytes, 72)? as usize;
     let mut cursor = 60usize.checked_add(header_size)?;
     for _ in 0..patterns {
-        let length = u32_at(bytes, cursor)? as usize;
-        if length < 9 {
+        let header_length = u32_at(bytes, cursor)? as usize;
+        if header_length < 9 {
             return None;
         }
         let packed = u16_at(bytes, cursor.checked_add(7)?)? as usize;
-        cursor = cursor.checked_add(length)?.checked_add(packed)?;
+        cursor = cursor.checked_add(header_length)?.checked_add(packed)?;
         if cursor > bytes.len() {
             return None;
         }
@@ -365,11 +365,11 @@ fn xm_profile(bytes: &[u8]) -> Option<ModuleProfile> {
     let mut sample_list = Vec::new();
     for _ in 0..instruments {
         let size = u32_at(bytes, cursor)? as usize;
-        if size < 33 {
+        if size < 29 {
             return None;
         }
-        let end = cursor.checked_add(size)?;
-        if end > bytes.len() {
+        let header_end = cursor.checked_add(size)?;
+        if header_end > bytes.len() {
             return None;
         }
         let name = read_name(bytes, cursor.checked_add(4)?, 22)?;
@@ -377,45 +377,39 @@ fn xm_profile(bytes: &[u8]) -> Option<ModuleProfile> {
             instrument_names.insert(name);
         }
         let count = u16_at(bytes, cursor.checked_add(27)?)? as usize;
-        let header_size = u32_at(bytes, cursor.checked_add(29)?)? as usize;
-        if count > 0 && header_size < 40 {
+        if count == 0 {
+            cursor = header_end;
+            continue;
+        }
+        let sample_header_size = u32_at(bytes, cursor.checked_add(29)?)? as usize;
+        if size < 33 || sample_header_size < 40 {
             return None;
         }
-        // The sample headers sit inside the instrument header; their audio
-        // follows it, in the same order.
+        // The sample headers follow the instrument header, and the audio of
+        // every sample follows the last header. A sample length is in bytes
+        // for an 8-bit and for a 16-bit sample.
         let mut headers = Vec::with_capacity(count);
-        let mut stored_total = 0usize;
         for index in 0..count {
-            let header = cursor
-                .checked_add(33)?
-                .checked_add(index.checked_mul(header_size)?)?;
+            let header = header_end.checked_add(index.checked_mul(sample_header_size)?)?;
             let length = u32_at(bytes, header)?;
             let name = read_name(bytes, header.checked_add(18)?, 22)?;
-            let sample_type = *bytes.get(header.checked_add(14)?)?;
-            let stored = if sample_type & 0x10 != 0 {
-                (length as usize).checked_mul(2)?
-            } else {
-                length as usize
-            };
-            stored_total = stored_total.checked_add(stored)?;
-            headers.push((name, length, stored));
+            headers.push((name, length));
         }
-        let data_start = end;
-        let data_end = data_start.checked_add(stored_total)?;
-        if data_end > bytes.len() {
-            return None;
-        }
-        let mut offset = data_start;
-        for (name, length, stored) in headers {
-            let data = bytes.get(offset..offset.checked_add(stored)?)?;
-            offset += stored;
+        let mut offset = header_end.checked_add(count.checked_mul(sample_header_size)?)?;
+        for (name, length) in headers {
+            let data = bytes.get(offset..offset.checked_add(length as usize)?)?;
+            offset = offset.checked_add(length as usize)?;
+            // An empty slot is not a sample.
+            if length == 0 {
+                continue;
+            }
             sample_list.push(SampleInfo {
                 name,
                 length,
                 sha256: sha256_hex(data),
             });
         }
-        cursor = data_end;
+        cursor = offset;
     }
     Some(ModuleProfile {
         kind: FileKind::Xm,
@@ -428,17 +422,30 @@ fn mod_profile(bytes: &[u8]) -> Option<ModuleProfile> {
     if bytes.len() < 1084 {
         return None;
     }
+    // The sample audio follows the patterns. A pattern is 64 rows of 4 bytes
+    // for each channel, and the file stores every pattern up to the highest
+    // number in the 128-entry order table: ProTracker reads the whole table,
+    // not only the song length.
+    let channels = mod_channels(bytes.get(1080..1084)?)?;
+    let patterns = bytes.get(952..1080)?.iter().copied().max()? as usize + 1;
+    let pattern_bytes = patterns
+        .checked_mul(64)?
+        .checked_mul(channels)?
+        .checked_mul(4)?;
     let mut samples = Vec::new();
-    let mut offset = 1084usize;
+    let mut offset = 1084usize.checked_add(pattern_bytes)?;
     for index in 0..31 {
         let header = 20 + index * 30;
         let name = read_name(bytes, header, 22)?;
-        let length = u16_at(bytes, header.checked_add(22)?)? as usize * 2;
-        if length == 0 {
-            continue;
-        }
+        // A MOD stores the sample length in 16-bit words, big-endian.
+        let words = u16_be_at(bytes, header.checked_add(22)?)?;
+        let length = words as usize * 2;
         let data = bytes.get(offset..offset.checked_add(length)?)?;
         offset = offset.checked_add(length)?;
+        // ProTracker writes one word for an empty slot. It is not a sample.
+        if words <= 1 {
+            continue;
+        }
         samples.push(SampleInfo {
             name,
             length: length as u32,
@@ -450,6 +457,19 @@ fn mod_profile(bytes: &[u8]) -> Option<ModuleProfile> {
         instruments: Vec::new(),
         samples,
     })
+}
+
+/// The channel count that a MOD signature names. `None` for a signature whose
+/// pattern layout this reader does not place: FLT8 stores each 8-channel
+/// pattern as two 4-channel patterns. No profile is better than a hash of the
+/// wrong bytes.
+fn mod_channels(signature: &[u8]) -> Option<usize> {
+    match signature {
+        b"M.K." | b"M!K!" | b"M&K!" | b"N.T." | b"FLT4" | b"4CHN" => Some(4),
+        b"6CHN" => Some(6),
+        b"8CHN" | b"CD81" | b"OKTA" | b"OCTA" | b"FA08" => Some(8),
+        _ => None,
+    }
 }
 
 /// A tracker name is zero-padded ASCII. An all-zero name is empty.
@@ -486,6 +506,11 @@ fn file_stem(name: &str) -> Option<String> {
 fn u16_at(bytes: &[u8], offset: usize) -> Option<u16> {
     let slice = bytes.get(offset..offset.checked_add(2)?)?;
     Some(u16::from_le_bytes([slice[0], slice[1]]))
+}
+
+fn u16_be_at(bytes: &[u8], offset: usize) -> Option<u16> {
+    let slice = bytes.get(offset..offset.checked_add(2)?)?;
+    Some(u16::from_be_bytes([slice[0], slice[1]]))
 }
 
 fn u32_at(bytes: &[u8], offset: usize) -> Option<u32> {
@@ -639,7 +664,8 @@ mod tests {
             let mut padded = [0u8; 26];
             let raw = name.as_bytes();
             padded[..raw.len()].copy_from_slice(raw);
-            bytes[offset + 0x20..offset + 0x3A].copy_from_slice(&padded);
+            // An IT sample header: the name is at 0x14 and the length at 0x30.
+            bytes[offset + 0x14..offset + 0x2E].copy_from_slice(&padded);
             bytes[offset + 0x30..offset + 0x34].copy_from_slice(&(data.len() as u32).to_le_bytes());
             bytes[offset + 0x48..offset + 0x4C]
                 .copy_from_slice(&(data_offset as u32).to_le_bytes());
@@ -650,6 +676,10 @@ mod tests {
         bytes
     }
 
+    /// A real XM layout: the instrument has its full 263-byte header, the
+    /// sample header follows that header, and the audio follows the sample
+    /// header. The filler byte is never in the audio, so a reader that places
+    /// the sample header inside the instrument header reads the wrong bytes.
     fn xm_module(instrument: &str, sample_name: &str, data: &[u8]) -> Vec<u8> {
         let mut bytes = vec![0u8; 80];
         bytes[..17].copy_from_slice(b"Extended Module: ");
@@ -657,16 +687,19 @@ mod tests {
         bytes[70..72].copy_from_slice(&0u16.to_le_bytes()); // patterns
         bytes[72..74].copy_from_slice(&1u16.to_le_bytes()); // instruments
         let instrument_offset = 336usize;
-        let size = 33 + 40;
-        bytes.resize(instrument_offset + size, 0);
+        let size = 263usize;
+        bytes.resize(instrument_offset, 0);
+        bytes.resize(instrument_offset + size, 0xEE);
         bytes[instrument_offset..instrument_offset + 4]
             .copy_from_slice(&(size as u32).to_le_bytes());
         let mut padded = [0u8; 22];
         padded[..instrument.len()].copy_from_slice(instrument.as_bytes());
         bytes[instrument_offset + 4..instrument_offset + 26].copy_from_slice(&padded);
+        bytes[instrument_offset + 26] = 0;
         bytes[instrument_offset + 27..instrument_offset + 29].copy_from_slice(&1u16.to_le_bytes());
         bytes[instrument_offset + 29..instrument_offset + 33].copy_from_slice(&40u32.to_le_bytes());
-        let header = instrument_offset + 33;
+        let header = bytes.len();
+        bytes.resize(header + 40, 0);
         bytes[header..header + 4].copy_from_slice(&(data.len() as u32).to_le_bytes());
         let mut padded = [0u8; 22];
         padded[..sample_name.len()].copy_from_slice(sample_name.as_bytes());
@@ -675,14 +708,91 @@ mod tests {
         bytes
     }
 
+    /// A real MOD layout: 31 sample headers, the order table, the signature,
+    /// one 1024-byte pattern, and then the sample audio.
     fn mod_module(sample_name: &str, data: &[u8]) -> Vec<u8> {
+        mod_with_patterns(b"M.K.", &[(sample_name, data)], &[0])
+    }
+
+    /// `orders` is the order table. The file stores every pattern up to the
+    /// highest number in it. Each pattern is filled with a byte that is never
+    /// in the sample audio, so a reader that starts at the wrong offset
+    /// hashes the wrong bytes.
+    fn mod_with_patterns(signature: &[u8; 4], samples: &[(&str, &[u8])], orders: &[u8]) -> Vec<u8> {
+        let channels = match signature {
+            b"6CHN" => 6,
+            b"8CHN" => 8,
+            _ => 4,
+        };
         let mut bytes = vec![0u8; 1084];
-        bytes[20..20 + sample_name.len()].copy_from_slice(sample_name.as_bytes());
-        let words = (data.len() / 2) as u16;
-        bytes[20 + 22..20 + 24].copy_from_slice(&words.to_le_bytes());
-        bytes[1080..1084].copy_from_slice(b"M.K.");
-        bytes.extend_from_slice(data);
+        for (index, (name, data)) in samples.iter().enumerate() {
+            let header = 20 + index * 30;
+            bytes[header..header + name.len()].copy_from_slice(name.as_bytes());
+            let words = (data.len() / 2) as u16;
+            bytes[header + 22..header + 24].copy_from_slice(&words.to_be_bytes());
+        }
+        bytes[950] = orders.len() as u8;
+        bytes[952..952 + orders.len()].copy_from_slice(orders);
+        bytes[1080..1084].copy_from_slice(signature);
+        let patterns = orders.iter().copied().max().unwrap_or(0) as usize + 1;
+        bytes.resize(1084 + patterns * 64 * channels * 4, 0xEE);
+        for (_, data) in samples {
+            bytes.extend_from_slice(data);
+        }
         bytes
+    }
+
+    #[test]
+    fn a_mod_reads_its_sample_audio_after_every_pattern() {
+        // Three patterns are stored: the order table plays 0 and 2.
+        let bytes = mod_with_patterns(
+            b"M.K.",
+            &[("kick", b"12345678"), ("snare", b"abcd")],
+            &[0, 2],
+        );
+        let profile = module_profile(&bytes, FileKind::Mod).unwrap();
+        assert_eq!(profile.samples.len(), 2);
+        assert_eq!(profile.samples[0].name, "kick");
+        assert_eq!(profile.samples[0].length, 8);
+        assert_eq!(profile.samples[0].sha256, sha256_hex(b"12345678"));
+        assert_eq!(profile.samples[1].name, "snare");
+        assert_eq!(profile.samples[1].sha256, sha256_hex(b"abcd"));
+    }
+
+    #[test]
+    fn a_mod_with_more_channels_has_larger_patterns() {
+        for signature in [b"6CHN", b"8CHN"] {
+            let bytes = mod_with_patterns(signature, &[("kick", b"1234")], &[1]);
+            let profile = module_profile(&bytes, FileKind::Mod).unwrap();
+            assert_eq!(
+                profile.samples[0].sha256,
+                sha256_hex(b"1234"),
+                "{signature:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_mod_that_the_reader_cannot_place_has_no_profile() {
+        // FLT8 stores each 8-channel pattern as two 4-channel patterns, so
+        // the plain layout does not apply. No profile is better than a hash
+        // of the wrong bytes.
+        let flt8 = mod_with_patterns(b"FLT8", &[("kick", b"1234")], &[0]);
+        assert_eq!(module_profile(&flt8, FileKind::Mod), None);
+        // An order table that names a pattern outside the file.
+        let mut short = mod_with_patterns(b"M.K.", &[("kick", b"1234")], &[0]);
+        short[952 + 5] = 90;
+        assert_eq!(module_profile(&short, FileKind::Mod), None);
+    }
+
+    #[test]
+    fn a_mod_slot_with_one_word_is_an_empty_slot() {
+        // ProTracker writes a 1-word length for an empty slot.
+        let bytes = mod_with_patterns(b"M.K.", &[("empty", b"\0\0"), ("kick", b"1234")], &[0]);
+        let profile = module_profile(&bytes, FileKind::Mod).unwrap();
+        assert_eq!(profile.samples.len(), 1);
+        assert_eq!(profile.samples[0].name, "kick");
+        assert_eq!(profile.samples[0].sha256, sha256_hex(b"1234"));
     }
 
     #[test]

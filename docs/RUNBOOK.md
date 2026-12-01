@@ -69,6 +69,9 @@ The app stores the token in the OS keychain. It never shows the token again.
    During the event it shows the actual holder.
 4. Keep one copy offline. The sheet rebuilds the event if a ZIP is lost.
 
+The last three columns are the change summary. Only the host sees it before
+the reveal. A participant message never has it.
+
 The sheet has one row for each track and round. A gap row has no holder. A
 fill-in row names the fill-in and sets `fill_in` to `yes`.
 
@@ -86,6 +89,9 @@ The CSV columns are, in order:
 | `deadline_utc` | The turn deadline in UTC. |
 | `file_sha256` | The SHA-256 of the delivered file. |
 | `version_count` | The file version at this cell. The seed file is 1. |
+| `length` | The length of the file as `m:ss`. Empty when the app did not measure it. |
+| `change` | What the edit changed: the length, the samples, and the patterns. `not measured` when the app has no facts for the file. |
+| `new_names` | The sample names and instrument names that are new in this file. Read them: a name can give a person away. |
 
 The event block before the table names the event, the mode, the commitment,
 the schedule version, and the export time. The CSV uses UTC and a fixed

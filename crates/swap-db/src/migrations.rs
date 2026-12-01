@@ -795,6 +795,29 @@ CREATE TABLE outage_undelivered (
     PRIMARY KEY (decision_id, user_id)
 ) STRICT;
 "#,
+    r#"
+-- Migration 027: the measured facts of one delivered file (D-102, MSW-292).
+-- The facts are a property of the delivered bytes, so the key is the content
+-- hash: a rewind and an accepted late seed reuse the row of their bytes. The
+-- host-only change summary reads these rows; it is never stored as a
+-- sentence. A fact that the format or the sidecar cannot supply stays NULL.
+-- A file with no row reads as "not measured".
+CREATE TABLE version_facts (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    sha256 TEXT NOT NULL,
+    duration_ms INTEGER,
+    size INTEGER,
+    patterns INTEGER,
+    orders INTEGER,
+    channels INTEGER,
+    instruments INTEGER,
+    samples INTEGER,
+    samples_json TEXT,
+    instruments_json TEXT,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (event_id, sha256)
+) STRICT;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

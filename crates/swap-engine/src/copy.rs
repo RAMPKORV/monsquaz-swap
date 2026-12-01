@@ -47,6 +47,12 @@ pub(crate) fn no_more_extensions(track_code: &str, due_at: i64, now: i64) -> Str
     }
 }
 
+/// The one rule about the file itself (D-108). The sample names and the
+/// instrument names stay in the file, so the next person reads them. The pack
+/// message states the rule; a join with no pack states it in the join DM.
+pub const NAME_RULE: &str =
+    "Do not write your name in the file. The next person can read the sample names.";
+
 /// The join DM (MSW-251, D-087, D-104). When a pack is on its way, the pack
 /// carries the one seed ask: the join DM names the seed format and size and
 /// nothing asks twice. Without a pack, the join DM asks, names the tracker, and
@@ -63,10 +69,10 @@ pub fn join_invite(seed: &str, cap: &str, seed_due: Option<i64>, pack: bool) -> 
             "You're in. Your starter pack arrives in this chat. The swap starts when the host closes joining. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
         ),
         (false, Some(at)) => format!(
-            "You're in. Send one track file in this DM before <t:{at}:f>. That file is your seed. It must be {seed}. {tracker} {cap}"
+            "You're in. Send one track file in this DM before <t:{at}:f>. That file is your seed. It must be {seed}. {tracker} {cap}\n{NAME_RULE}"
         ),
         (false, None) => format!(
-            "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {tracker} {cap}"
+            "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {tracker} {cap}\n{NAME_RULE}"
         ),
     };
     format!("{ask}\n{}\n{}", join_rules(), second_account_rule())
@@ -484,6 +490,17 @@ mod tests {
         assert!(!text.contains("Send one track file"), "{text}");
         assert!(!text.contains("The pack asks for your seed"), "{text}");
         assert_eq!(text.matches("<t:").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn a_join_without_a_pack_states_the_name_rule_and_a_join_with_a_pack_leaves_it_to_the_pack() {
+        let rule = "Do not write your name in the file.";
+        for seed_due in [Some(1_764_412_800), None] {
+            let asks = join_invite("one track you made (.it, up to 8 MB)", "", seed_due, false);
+            assert_eq!(asks.matches(rule).count(), 1, "{asks}");
+            let pack = join_invite("one track you made (.it, up to 8 MB)", "", seed_due, true);
+            assert!(!pack.contains(rule), "{pack}");
+        }
     }
 
     #[test]

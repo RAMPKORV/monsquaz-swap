@@ -775,6 +775,8 @@ export type HandoverRow = {
   deadlineAt: number | null;
   fileSha256: string | null;
   versionCount: number;
+  /** The change summary of the file at this cell, when it has a file. */
+  summary?: ChangeSummary | null;
 };
 
 export type HandoverSheet = {
@@ -869,6 +871,23 @@ export type RevealVersion = {
   finalVersion: boolean;
   /** True for a version a rewind kept as credited extra material (a B-side). */
   extraMaterial: boolean;
+  /**
+   * What this version holds and what its editor changed (D-102). Host-only
+   * until the reveal. Absent in data from an older version of the app.
+   */
+  summary?: ChangeSummary | null;
+};
+
+/** The measured facts of one delivered version, as the engine words them. */
+export type ChangeSummary = {
+  /** The length as m:ss, or null when it was not measured. */
+  length: string | null;
+  /** The change against the version that the editor received, as one line. */
+  change: string | null;
+  /** The sample and instrument names that are new in this version. */
+  newNames: string[];
+  /** False when the bot could not measure the file. */
+  summarised: boolean;
 };
 
 export type RevealStats = {

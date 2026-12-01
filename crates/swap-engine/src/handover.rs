@@ -15,6 +15,7 @@ use swap_db::{
 };
 
 use crate::engine::{EngineError, load_event, parse_settings};
+use crate::round_summary::{ChangeSummary, summaries_for_event};
 use crate::settings::Mode;
 
 /// The event facts at the top of the sheet.
@@ -70,6 +71,10 @@ pub struct HandoverRow {
     pub imported_by_host: bool,
     /// The overridden rule and the host's reason, when the host imported it.
     pub import_override: Option<HandoverImport>,
+    /// What the file at this cell holds and what its editor changed (D-102).
+    /// `None` for a cell with no file. The sheet is host-only, so the summary
+    /// is too (D-100).
+    pub summary: Option<ChangeSummary>,
 }
 
 /// The audit facts of one overridden host import, for the handover sheet.
@@ -164,6 +169,7 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
             version_count: file.map(|file| file.version).unwrap_or(0),
             imported_by_host: false,
             import_override: None,
+            summary: None,
         })
     }
 
@@ -212,6 +218,7 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
                                     version_count: 0,
                                     imported_by_host: false,
                                     import_override: None,
+                                    summary: None,
                                 }
                             }
                         }
@@ -257,6 +264,15 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
                     file_for(&assignment.track_code, &assignment.participant_id),
                 ));
             }
+        }
+    }
+
+    // D-102: what the file at each cell holds, and what its editor changed.
+    let summaries = summaries_for_event(db, event_id)?;
+    for row in &mut rows {
+        if row.version_count > 0 {
+            let file_id = format!("{event_id}:{}:{}", row.track_code, row.version_count);
+            row.summary = summaries.get(&file_id).cloned();
         }
     }
 
@@ -382,6 +398,7 @@ fn holder_row(
         version_count: file.map(|file| file.version).unwrap_or(0),
         imported_by_host: false,
         import_override: None,
+        summary: None,
     }
 }
 
@@ -404,6 +421,7 @@ fn gap_row(
         version_count: 0,
         imported_by_host: false,
         import_override: None,
+        summary: None,
     }
 }
 
@@ -480,6 +498,177 @@ mod tests {
         }
         lock_roster(db, "evt-1", 1_500).unwrap();
         generate_schedule(db, "evt-1", 1_600).unwrap();
+    }
+
+    /// A MOD with named samples. Each sample holds 8 bytes of audio, filled
+    /// with its `fill` byte, so two samples with one fill are the same audio.
+    fn mod_with(title: &str, samples: &[(&str, u8)], patterns: u8) -> Vec<u8> {
+        let mut bytes = vec![0u8; 1084];
+        bytes[..title.len()].copy_from_slice(title.as_bytes());
+        for (index, (name, _)) in samples.iter().enumerate() {
+            let header = 20 + index * 30;
+            bytes[header..header + name.len()].copy_from_slice(name.as_bytes());
+            // The length in 16-bit words, big-endian: 8 bytes.
+            bytes[header + 22..header + 24].copy_from_slice(&4u16.to_be_bytes());
+        }
+        bytes[950] = patterns;
+        for index in 0..patterns {
+            bytes[952 + index as usize] = index;
+        }
+        bytes[1080..1084].copy_from_slice(b"M.K.");
+        bytes.resize(1084 + patterns as usize * 1024, 0);
+        for (_, fill) in samples {
+            bytes.extend_from_slice(&[*fill; 8]);
+        }
+        bytes
+    }
+
+    fn mod_event(db: &Db) {
+        let settings = EventSettings {
+            pack_required: Some(false),
+            rounds: Some(2),
+            track_format: Some("mod".to_string()),
+            ..EventSettings::default()
+        };
+        create_event_with_secret(
+            db,
+            "evt-1",
+            "Names Swap",
+            42,
+            &settings,
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        open_seed_round(db, "evt-1", 2_000, None, 1_000).unwrap();
+    }
+
+    // TODO(scenario): The scrub keeps the sample names and the instrument names (D-108, proposal pending approval)
+    // TODO(scenario): The scrub blanks a name that holds the sender's own name (D-108, proposal pending approval)
+    // TODO(scenario): The host sees what one edit changed (D-102, proposal pending approval)
+    // TODO(scenario): The change summary never reaches a participant (D-100, proposal pending approval)
+    #[test]
+    fn names_survive_the_handoff_and_the_host_sees_what_an_edit_changed() {
+        use crate::engine::join_with_seed_from;
+        use crate::prepare::OpenMptPreparer;
+        use swap_db::DeliveryRepo;
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        mod_event(&db);
+        // The real scrub, without the sidecar: no A/B render, no length.
+        let preparer = OpenMptPreparer::unverified();
+        for (index, name, handle) in [
+            (1u8, "Hana", "hana_k"),
+            (2, "Tove", "tove"),
+            (3, "Ari", "ari"),
+        ] {
+            let seed = mod_with(
+                "My secret song",
+                &[("Trumpet", 10 + index), ("hana_vox", 20 + index)],
+                1,
+            );
+            join_with_seed_from(
+                &db,
+                &store,
+                &preparer,
+                &JoinRequest {
+                    event_id: "evt-1",
+                    user_id: &format!("user-{index}"),
+                    display_name: name,
+                    timezone: "Europe/Stockholm",
+                    max_handoffs: 5,
+                    filename: "seed.mod",
+                    bytes: &seed,
+                },
+                &[handle],
+                1_100,
+            )
+            .unwrap();
+        }
+
+        // Hana's delivered seed: the title is gone, the pack's name stays, and
+        // the name with her own name is blank.
+        let hana_track = TrackRepo::list_for_event(db.conn(), "evt-1")
+            .unwrap()
+            .into_iter()
+            .find(|track| track.owner_id == "user-1")
+            .unwrap();
+        let seed_file = FileRepo::list_for_track(db.conn(), "evt-1", &hana_track.code)
+            .unwrap()
+            .remove(0);
+        let delivered = store.read(&seed_file.sha256).unwrap();
+        assert!(delivered[..20].iter().all(|byte| *byte == 0), "the title");
+        assert_eq!(&delivered[20..27], b"Trumpet");
+        assert!(delivered[50..72].iter().all(|byte| *byte == 0), "her name");
+        // Tove's seed keeps "hana_vox": it is not Tove's name.
+        let tove_track = TrackRepo::list_for_event(db.conn(), "evt-1")
+            .unwrap()
+            .into_iter()
+            .find(|track| track.owner_id == "user-2")
+            .unwrap();
+        let tove_seed = FileRepo::list_for_track(db.conn(), "evt-1", &tove_track.code)
+            .unwrap()
+            .remove(0);
+        assert_eq!(&store.read(&tove_seed.sha256).unwrap()[50..58], b"hana_vox");
+
+        lock_roster(&db, "evt-1", 1_500).unwrap();
+        generate_schedule(&db, "evt-1", 1_600).unwrap();
+        start_event(&db, "evt-1", 1_700).unwrap();
+        open_round(&db, "evt-1", 0, 2_000).unwrap();
+        let turn = AssignmentRepo::list_active(db.conn(), "evt-1")
+            .unwrap()
+            .into_iter()
+            .find(|assignment| assignment.track_code == hana_track.code)
+            .unwrap();
+        claim(&db, &store, "evt-1", &turn.id, &turn.participant_id, 2_100).unwrap();
+        // The editor keeps both samples of the seed, adds a riser, and writes
+        // two more patterns. The second sample has no name: the scrub blanked
+        // it in the seed, and its audio is the same.
+        let edit = mod_with("", &[("Trumpet", 11), ("", 21), ("Riser", 99)], 3);
+        submit(
+            &db,
+            &store,
+            &preparer,
+            &SubmitRequest {
+                event_id: "evt-1",
+                user_id: &turn.participant_id,
+                filename: "edit.mod",
+                bytes: &edit,
+            },
+            2_200,
+        )
+        .unwrap();
+
+        let sheet = handover_sheet(&db, "evt-1", 9_000).unwrap();
+        let seed_row = sheet
+            .rows
+            .iter()
+            .find(|row| row.round == 1 && row.track_code == hana_track.code)
+            .unwrap();
+        let seed_summary = seed_row.summary.as_ref().expect("the seed has a file");
+        assert!(seed_summary.summarised);
+        // A seed has no version before it, and no sidecar means no length.
+        assert_eq!(seed_summary.change, None);
+        assert_eq!(seed_summary.length, None);
+        let edit_row = sheet
+            .rows
+            .iter()
+            .find(|row| row.round == 2 && row.track_code == hana_track.code)
+            .unwrap();
+        let summary = edit_row.summary.as_ref().expect("the edit has a file");
+        assert!(summary.summarised);
+        assert_eq!(summary.change.as_deref(), Some("1 sample added"));
+        assert_eq!(summary.new_names, ["Riser"]);
+
+        // D-100: the summary is for the host. No queued message carries it.
+        for row in DeliveryRepo::pending(db.conn(), 1_000).unwrap() {
+            let payload = String::from_utf8_lossy(&row.payload).into_owned();
+            for leak in ["sample added", "Riser", "not measured"] {
+                assert!(!payload.contains(leak), "{leak} is in a message: {payload}");
+            }
+        }
     }
 
     #[test]

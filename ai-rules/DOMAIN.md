@@ -339,9 +339,11 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   the file remains too large.
 - Resubmission before deadline: latest valid version wins; every version is
   retained.
-- Metadata: module-aware scrub (names/messages/AUTH/edit history where safe),
-  A/B render validation, untouched originals in a host-only vault. Never claim
-  perfect scrubbing for arbitrary formats.
+- Metadata: module-aware scrub (song title, messages, internal file names,
+  AUTH/edit history where safe), A/B render validation, untouched originals in
+  a host-only vault. Sample names and instrument names stay, because a person
+  needs them to work; a name that holds the sender's own name is blanked
+  (D-108). Never claim perfect scrubbing for arbitrary formats.
 - Pack: hash-based sample report + host review; never auto-reject for a
   suspected new sample; instruments may be added; derivatives of pack samples
   are allowed.

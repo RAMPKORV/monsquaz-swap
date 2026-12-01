@@ -220,7 +220,7 @@ mod tests {
         bytes.resize(1084 + 1024, 0);
         let prepared = support
             .preparer()
-            .prepare(&bytes, FileKind::Mod, "mod")
+            .prepare(&bytes, FileKind::Mod, "mod", &swap_files::NameGuard::none())
             .unwrap();
         assert!(!prepared.audio_verified);
         assert!(

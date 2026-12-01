@@ -37,6 +37,13 @@
   color: var(--muted);
 }
 
+/* What the version holds and what its editor changed (D-102). It is a fact
+   under the credit, so it is quieter than the credit. */
+.reveal-lineage__change {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .reveal-lineage__kind {
   margin-left: auto;
 

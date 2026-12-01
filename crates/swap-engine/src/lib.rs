@@ -34,6 +34,7 @@ mod queues;
 pub mod queues;
 pub mod restore_recovery;
 pub mod round_length;
+pub mod round_summary;
 pub mod seed_review;
 pub mod settings;
 pub mod settings_update;
@@ -67,15 +68,16 @@ pub use engine::{
     decide_extension, decide_extension_as, dispatch_async_release, dispatch_async_wave,
     edit_plan_assignment, event_status, expire_offer, extend_after_outage, extend_seed_deadline,
     generate_schedule, host_passed_slots, import_for_participant, join_with_seed,
-    late_seed_feasibility, left_holes, list_availability, lock_roster, move_round_deadline,
-    next_async_release, open_decisions, open_round, open_seed_round, outage_held_tracks,
-    participant_schedule, pause_event, paused_since, pending_late_seeds, plan_edit_candidates,
-    post_join_message, record_online, recover_outage, redact_track_comment, reject_late_seed,
-    rejoin_note, remove_availability, reopen_seed_round, repair_group_schedule, request_extension,
-    resume_event, reveal, reveal_delivering, reveal_package, reveal_with_channel, reveal_zip,
-    rewind_track, round_holes, send_outage_note, set_participant_ready, set_track_title,
-    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
-    start_event, start_event_accepting_gaps, start_event_with_channel, stop_async_event, submit,
+    join_with_seed_from, late_seed_feasibility, left_holes, list_availability, lock_roster,
+    move_round_deadline, next_async_release, open_decisions, open_round, open_seed_round,
+    outage_held_tracks, participant_schedule, pause_event, paused_since, pending_late_seeds,
+    plan_edit_candidates, post_join_message, record_online, recover_outage, redact_track_comment,
+    reject_late_seed, rejoin_note, remove_availability, reopen_seed_round, repair_group_schedule,
+    request_extension, resume_event, reveal, reveal_delivering, reveal_package,
+    reveal_with_channel, reveal_zip, rewind_track, round_holes, send_outage_note,
+    set_participant_ready, set_track_title, set_track_title_for_user,
+    set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
+    start_event_accepting_gaps, start_event_with_channel, stop_async_event, submit,
     submit_attachment, submit_for_participant, tick_deadlines, titles_waiting, unresolved_turns,
     unresolved_turns_for_rounds, upload_pack, verify_commitment,
 };
@@ -120,6 +122,7 @@ pub use round_length::{
     MAX_ROUND_SECS, MIN_ROUND_SECS, RoundLengthBound, RoundLengthOutcome, RoundLengthReason,
     change_round_length, require_unlocked, round_length_bound,
 };
+pub use round_summary::{ChangeSummary, NOT_SUMMARISED, summaries_for_event};
 pub use seed_review::{
     SeedIntake, SeedReview, SeedReviewError, SeedReviewOutcome, decide_seed_review,
     record_seed_review, review_card, seed_reviews,

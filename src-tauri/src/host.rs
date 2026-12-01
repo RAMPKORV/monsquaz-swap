@@ -410,6 +410,10 @@ pub struct RevealShowVersionDto {
     final_version: bool,
     /// True for a version that a rewind kept as credited extra material (D-053).
     extra_material: bool,
+    /// What this version holds and what its editor changed (D-102). The
+    /// reveal page is the host's page, so the summary stays host-only until
+    /// the host publishes (D-100).
+    summary: Option<swap_engine::ChangeSummary>,
 }
 
 #[derive(Debug, Serialize)]
@@ -4589,6 +4593,7 @@ fn reveal_package_dto(
                         playable: version.playable,
                         final_version: version.final_version,
                         extra_material: version.extra_material,
+                        summary: version.summary,
                     })
                     .collect(),
                 stats: RevealShowStatsDto {
@@ -7110,11 +7115,20 @@ mod tests {
             playable: true,
             final_version: false,
             extra_material: false,
+            summary: Some(swap_engine::ChangeSummary {
+                length: Some("3:04".to_string()),
+                change: Some("1 sample added".to_string()),
+                new_names: vec!["Riser".to_string()],
+                summarised: true,
+            }),
         };
         let json = serde_json::to_value(&dto).unwrap();
         let object = json.as_object().unwrap();
 
         assert_eq!(object["fileId"], "00112233445566778899aabbccddeeff");
+        // The summary is words and names, never bytes or a path.
+        assert_eq!(object["summary"]["newNames"][0], "Riser");
+        assert_eq!(object["summary"]["length"], "3:04");
         for forbidden in [
             "bytes",
             "storagePath",

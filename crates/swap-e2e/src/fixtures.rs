@@ -123,7 +123,7 @@ fn sine_sample(length: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use swap_files::policy::detect_kind;
-    use swap_files::{FilePolicy, scrub_metadata};
+    use swap_files::{FilePolicy, NameGuard, scrub_metadata};
 
     use super::*;
 
@@ -140,7 +140,8 @@ mod tests {
     #[test]
     fn the_scrub_removes_the_title_and_keeps_the_module_valid() {
         let bytes = mod_track("A secret title", 4, 1);
-        let scrubbed = scrub_metadata(&bytes, swap_files::FileKind::Mod).unwrap();
+        let scrubbed =
+            scrub_metadata(&bytes, swap_files::FileKind::Mod, &NameGuard::none()).unwrap();
         assert!(scrubbed.summary.song_name);
         assert_eq!(&scrubbed.bytes[..20], &[0u8; 20]);
         assert_eq!(
@@ -185,9 +186,15 @@ mod tests {
     fn openmpt_renders_the_same_audio_after_the_scrub() {
         let renderer = swap_files::OpenMptRenderer::discover().expect("openmpt123 is required");
         let bytes = mod_track("A secret title", 2, 0);
-        let prepared =
-            swap_files::prepare_module(&renderer, &bytes, swap_files::FileKind::Mod, "mod", 2)
-                .unwrap();
+        let prepared = swap_files::prepare_module(
+            &renderer,
+            &bytes,
+            swap_files::FileKind::Mod,
+            "mod",
+            2,
+            &NameGuard::none(),
+        )
+        .unwrap();
         assert!(prepared.audio_matches);
         assert!(prepared.summary.changed());
         assert_eq!(&prepared.bytes[..20], &[0u8; 20]);

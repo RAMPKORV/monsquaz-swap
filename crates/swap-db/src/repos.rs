@@ -4454,3 +4454,103 @@ fn row_to_expired_pair(row: &Row<'_>) -> rusqlite::Result<ExpiredPairRecord> {
         last_assignment_id: row.get(6)?,
     })
 }
+
+/// The measured facts of one delivered file (D-102, MSW-292). The key is the
+/// content hash, because the facts are a property of the bytes. These rows are
+/// host-only. A column that the format or the sidecar cannot supply stays
+/// NULL, so a surface never reads a guessed number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersionFactsRecord {
+    pub event_id: String,
+    /// The SHA-256 of the delivered bytes: `files.sha256`.
+    pub sha256: String,
+    pub duration_ms: Option<u64>,
+    pub size: Option<u64>,
+    pub patterns: Option<u32>,
+    pub orders: Option<u32>,
+    pub channels: Option<u32>,
+    pub instruments: Option<u32>,
+    pub samples: Option<u32>,
+    /// A JSON array of the samples (name and audio hash), or `None` when the
+    /// format or the read gave no sample list.
+    pub samples_json: Option<String>,
+    /// A JSON array of the instrument names, with the same `None` rule.
+    pub instruments_json: Option<String>,
+    pub created_at: i64,
+}
+
+pub struct VersionFactsRepo;
+
+const VERSION_FACTS_COLUMNS: &str = "event_id, sha256, duration_ms, size, patterns, orders,
+     channels, instruments, samples, samples_json, instruments_json, created_at";
+
+impl VersionFactsRepo {
+    /// Store the facts of one delivered file. The same bytes measure the same,
+    /// so a second insert keeps the first row.
+    pub fn insert(conn: &Connection, facts: &VersionFactsRecord) -> Result<(), DbError> {
+        conn.execute(
+            "INSERT INTO version_facts (event_id, sha256, duration_ms, size, patterns, orders,
+                 channels, instruments, samples, samples_json, instruments_json, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT(event_id, sha256) DO NOTHING",
+            params![
+                &facts.event_id,
+                &facts.sha256,
+                facts.duration_ms.map(|value| value as i64),
+                facts.size.map(|value| value as i64),
+                facts.patterns.map(i64::from),
+                facts.orders.map(i64::from),
+                facts.channels.map(i64::from),
+                facts.instruments.map(i64::from),
+                facts.samples.map(i64::from),
+                &facts.samples_json,
+                &facts.instruments_json,
+                facts.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Every row of one event. The read behind every change summary.
+    pub fn list_for_event(
+        conn: &Connection,
+        event_id: &str,
+    ) -> Result<Vec<VersionFactsRecord>, DbError> {
+        let mut statement = conn.prepare(&format!(
+            "SELECT {VERSION_FACTS_COLUMNS} FROM version_facts WHERE event_id = ?1 ORDER BY sha256"
+        ))?;
+        let rows = statement
+            .query_map(params![event_id], row_to_version_facts)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+}
+
+fn row_to_version_facts(row: &Row<'_>) -> rusqlite::Result<VersionFactsRecord> {
+    // A negative or an oversize number cannot come from this app. It reads as
+    // "not measured", never as a wrong number.
+    let large = |index: usize| -> rusqlite::Result<Option<u64>> {
+        Ok(row
+            .get::<_, Option<i64>>(index)?
+            .and_then(|value| u64::try_from(value).ok()))
+    };
+    let count = |index: usize| -> rusqlite::Result<Option<u32>> {
+        Ok(row
+            .get::<_, Option<i64>>(index)?
+            .and_then(|value| u32::try_from(value).ok()))
+    };
+    Ok(VersionFactsRecord {
+        event_id: row.get(0)?,
+        sha256: row.get(1)?,
+        duration_ms: large(2)?,
+        size: large(3)?,
+        patterns: count(4)?,
+        orders: count(5)?,
+        channels: count(6)?,
+        instruments: count(7)?,
+        samples: count(8)?,
+        samples_json: row.get(9)?,
+        instruments_json: row.get(10)?,
+        created_at: row.get(11)?,
+    })
+}

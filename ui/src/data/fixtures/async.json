@@ -1,18 +1,209 @@
 {
   "fillInCandidates": {},
   "note": "An async queue after the first release batch.",
-  "now": 1795629600,
+  "now": 1795543200,
   "state": "async",
   "views": {
     "audit": {
       "entries": [
         {
-          "action": "Async batch sent",
-          "actor": "Host",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0026",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-26",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Zeynep"
+        },
+        {
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0025",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-25",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Jonas"
+        },
+        {
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0024",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-24",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Priya"
+        },
+        {
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0023",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-23",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Ilya"
+        },
+        {
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0022",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-22",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Sofía"
+        },
+        {
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0021",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-21",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Kwame"
+        },
+        {
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0020",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-20",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Lena K"
+        },
+        {
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0019",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-19",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Aiko"
+        },
+        {
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0018",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-18",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Mateus"
+        },
+        {
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0017",
+          "details": [
+            {
+              "label": "Expiry Strikes Reset",
+              "value": "No"
+            }
+          ],
+          "id": "audit-17",
+          "reason": "The participant marked themselves ready.",
+          "subject": "Noor"
+        },
+        {
+          "action": "Event started",
+          "actor": "Host",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0016",
+          "details": [
+            {
+              "label": "Mode",
+              "value": "async"
+            },
+            {
+              "label": "Offers",
+              "value": "10"
+            }
+          ],
+          "id": "audit-16",
+          "reason": "The host locked the schedule and started the event.",
+          "subject": "Event"
+        },
+        {
+          "action": "Async batch sent",
+          "actor": "Host",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0015",
           "details": [
             {
               "label": "Offers",
@@ -23,17 +214,17 @@
               "value": "0"
             }
           ],
-          "id": "audit-26",
+          "id": "audit-15",
           "reason": "The host sent a batch of async offers.",
           "subject": "R00"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0025",
+          "code": "A-0014",
           "details": [
             {
               "label": "Participant Id",
@@ -48,17 +239,17 @@
               "value": "SHCB7Z"
             }
           ],
-          "id": "audit-25",
+          "id": "audit-14",
           "reason": "eligible track",
           "subject": "SHCB7Z"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0024",
+          "code": "A-0013",
           "details": [
             {
               "label": "Participant Id",
@@ -73,17 +264,17 @@
               "value": "SCZ7MH"
             }
           ],
-          "id": "audit-24",
+          "id": "audit-13",
           "reason": "eligible track",
           "subject": "SCZ7MH"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0023",
+          "code": "A-0012",
           "details": [
             {
               "label": "Participant Id",
@@ -95,20 +286,20 @@
             },
             {
               "label": "Track",
-              "value": "S3HP9J"
+              "value": "SUENNZ"
             }
           ],
-          "id": "audit-23",
+          "id": "audit-12",
           "reason": "eligible track",
-          "subject": "S3HP9J"
+          "subject": "SUENNZ"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0022",
+          "code": "A-0011",
           "details": [
             {
               "label": "Participant Id",
@@ -120,20 +311,20 @@
             },
             {
               "label": "Track",
-              "value": "SUENNZ"
+              "value": "SUDJCA"
             }
           ],
-          "id": "audit-22",
+          "id": "audit-11",
           "reason": "eligible track",
-          "subject": "SUENNZ"
+          "subject": "SUDJCA"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0021",
+          "code": "A-0010",
           "details": [
             {
               "label": "Participant Id",
@@ -145,20 +336,20 @@
             },
             {
               "label": "Track",
-              "value": "SG9DBL"
+              "value": "S3HP9J"
             }
           ],
-          "id": "audit-21",
+          "id": "audit-10",
           "reason": "eligible track",
-          "subject": "SG9DBL"
+          "subject": "S3HP9J"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0020",
+          "code": "A-0009",
           "details": [
             {
               "label": "Participant Id",
@@ -173,17 +364,17 @@
               "value": "SV76T6"
             }
           ],
-          "id": "audit-20",
+          "id": "audit-9",
           "reason": "eligible track",
           "subject": "SV76T6"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0019",
+          "code": "A-0008",
           "details": [
             {
               "label": "Participant Id",
@@ -195,20 +386,20 @@
             },
             {
               "label": "Track",
-              "value": "SA5BPJ"
+              "value": "SP6SB8"
             }
           ],
-          "id": "audit-19",
+          "id": "audit-8",
           "reason": "eligible track",
-          "subject": "SA5BPJ"
+          "subject": "SP6SB8"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0018",
+          "code": "A-0007",
           "details": [
             {
               "label": "Participant Id",
@@ -220,20 +411,20 @@
             },
             {
               "label": "Track",
-              "value": "SXPNS2"
+              "value": "SA5BPJ"
             }
           ],
-          "id": "audit-18",
+          "id": "audit-7",
           "reason": "eligible track",
-          "subject": "SXPNS2"
+          "subject": "SA5BPJ"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0017",
+          "code": "A-0006",
           "details": [
             {
               "label": "Participant Id",
@@ -245,20 +436,20 @@
             },
             {
               "label": "Track",
-              "value": "SUDJCA"
+              "value": "SG9DBL"
             }
           ],
-          "id": "audit-17",
+          "id": "audit-6",
           "reason": "eligible track",
-          "subject": "SUDJCA"
+          "subject": "SG9DBL"
         },
         {
           "action": "Async offer",
           "actor": "Bot",
-          "at": "24 Nov, 19:00",
-          "atSeconds": 1795543200,
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
           "changes": [],
-          "code": "A-0016",
+          "code": "A-0005",
           "details": [
             {
               "label": "Participant Id",
@@ -270,199 +461,12 @@
             },
             {
               "label": "Track",
-              "value": "SP6SB8"
-            }
-          ],
-          "id": "audit-16",
-          "reason": "eligible track",
-          "subject": "SP6SB8"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0015",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-15",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Zeynep"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0014",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-14",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Jonas"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0013",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-13",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Priya"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0012",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-12",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Ilya"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0011",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-11",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Sofía"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0010",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-10",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Kwame"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0009",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-9",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Lena K"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0008",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-8",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Aiko"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0007",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-7",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Mateus"
-        },
-        {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0006",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
-          "id": "audit-6",
-          "reason": "The participant marked themselves ready.",
-          "subject": "Noor"
-        },
-        {
-          "action": "Event started",
-          "actor": "Host",
-          "at": "23 Nov, 20:00",
-          "atSeconds": 1795460400,
-          "changes": [],
-          "code": "A-0005",
-          "details": [
-            {
-              "label": "Mode",
-              "value": "async"
+              "value": "SXPNS2"
             }
           ],
           "id": "audit-5",
-          "reason": "The host locked the schedule and started the event.",
-          "subject": "Event"
+          "reason": "eligible track",
+          "subject": "SXPNS2"
         },
         {
           "action": "Seed intake closed and participants fixed",
@@ -688,46 +692,46 @@
     "mission": {
       "activity": [
         {
-          "action": "Async batch sent",
-          "actor": "Host",
-          "at": "24 Nov, 19:00",
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
           "id": "activity-26",
-          "subject": "R00"
+          "subject": "284019376583657203"
         },
         {
-          "action": "Async offer",
-          "actor": "worker",
-          "at": "24 Nov, 19:00",
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
           "id": "activity-25",
-          "subject": "SHCB7Z"
+          "subject": "284019376575738072"
         },
         {
-          "action": "Async offer",
-          "actor": "worker",
-          "at": "24 Nov, 19:00",
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
           "id": "activity-24",
-          "subject": "SCZ7MH"
+          "subject": "284019376567818941"
         },
         {
-          "action": "Async offer",
-          "actor": "worker",
-          "at": "24 Nov, 19:00",
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
           "id": "activity-23",
-          "subject": "S3HP9J"
+          "subject": "284019376559899810"
         },
         {
-          "action": "Async offer",
-          "actor": "worker",
-          "at": "24 Nov, 19:00",
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
           "id": "activity-22",
-          "subject": "SUENNZ"
+          "subject": "284019376551980679"
         },
         {
-          "action": "Async offer",
-          "actor": "worker",
-          "at": "24 Nov, 19:00",
+          "action": "Participant ready",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
           "id": "activity-21",
-          "subject": "SG9DBL"
+          "subject": "284019376544061548"
         }
       ],
       "asyncOverview": {
@@ -763,12 +767,12 @@
             "trackCode": "S3HP9J"
           },
           {
-            "participantId": "284019376551980679",
+            "participantId": "284019376559899810",
             "reason": "not offered",
             "trackCode": "S3HP9J"
           },
           {
-            "participantId": "284019376559899810",
+            "participantId": "284019376567818941",
             "reason": "not offered",
             "trackCode": "S3HP9J"
           },
@@ -793,7 +797,7 @@
             "trackCode": "SA5BPJ"
           },
           {
-            "participantId": "284019376528223286",
+            "participantId": "284019376536142417",
             "reason": "not offered",
             "trackCode": "SA5BPJ"
           },
@@ -868,11 +872,6 @@
             "trackCode": "SG9DBL"
           },
           {
-            "participantId": "284019376520304155",
-            "reason": "not offered",
-            "trackCode": "SG9DBL"
-          },
-          {
             "participantId": "284019376528223286",
             "reason": "not offered",
             "trackCode": "SG9DBL"
@@ -884,6 +883,11 @@
           },
           {
             "participantId": "284019376544061548",
+            "reason": "not offered",
+            "trackCode": "SG9DBL"
+          },
+          {
+            "participantId": "284019376551980679",
             "reason": "not offered",
             "trackCode": "SG9DBL"
           },
@@ -941,6 +945,11 @@
             "participantId": "284019376567818941",
             "reason": "not offered",
             "trackCode": "SHCB7Z"
+          },
+          {
+            "participantId": "284019376512385024",
+            "reason": "not offered",
+            "trackCode": "SP6SB8"
           },
           {
             "participantId": "284019376520304155",
@@ -949,11 +958,6 @@
           },
           {
             "participantId": "284019376528223286",
-            "reason": "not offered",
-            "trackCode": "SP6SB8"
-          },
-          {
-            "participantId": "284019376536142417",
             "reason": "not offered",
             "trackCode": "SP6SB8"
           },
@@ -988,12 +992,12 @@
             "trackCode": "SUDJCA"
           },
           {
-            "participantId": "284019376528223286",
+            "participantId": "284019376520304155",
             "reason": "not offered",
             "trackCode": "SUDJCA"
           }
         ],
-        "nextReleaseAt": 1795633200,
+        "nextReleaseAt": 1795546800,
         "nextWave": 2,
         "offeredPairs": 2,
         "paused": 0,
@@ -1012,7 +1016,7 @@
       "bot": {
         "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
         "label": "Monsquaz Bot",
-        "lastSeen": "25 Nov, 18:59",
+        "lastSeen": "24 Nov, 18:59",
         "status": "Online"
       },
       "decisions": [],
@@ -1038,10 +1042,10 @@
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "exchange-round",
-        "revealEstimateAt": 1797112800,
+        "revealEstimateAt": 1797030000,
         "rotation": "Participants",
         "round": 2,
-        "roundDeadlineAt": 1795730400,
+        "roundDeadlineAt": 1795647600,
         "rounds": 10,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -1162,10 +1166,10 @@
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "exchange-round",
-        "revealEstimateAt": 1797112800,
+        "revealEstimateAt": 1797030000,
         "rotation": "Participants",
         "round": 2,
-        "roundDeadlineAt": 1795730400,
+        "roundDeadlineAt": 1795647600,
         "rounds": 10,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -1183,11 +1187,11 @@
           "expiryStrikes": 0,
           "handoffsUsed": 1,
           "holding": {
-            "dueAt": 1795725600,
+            "dueAt": 1795647600,
             "lateAddedByHost": false,
             "roundNo": 2,
             "state": "claimed",
-            "trackCode": "SP6SB8"
+            "trackCode": "SXPNS2"
           },
           "id": "284019376512385024",
           "joinedAt": 1794859200,
@@ -1211,8 +1215,14 @@
           "deliveryRisk": false,
           "displayName": "Mateus",
           "expiryStrikes": 0,
-          "handoffsUsed": 1,
-          "holding": null,
+          "handoffsUsed": 0,
+          "holding": {
+            "dueAt": 1795546800,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "offered",
+            "trackCode": "SG9DBL"
+          },
           "id": "284019376520304155",
           "joinedAt": 1794873600,
           "late": false,
@@ -1221,7 +1231,7 @@
           "nudge": {
             "allowed": false,
             "lastAt": null,
-            "reason": "The file is already in."
+            "reason": "They have not claimed the offer yet."
           },
           "restorePending": false,
           "role": "Participant",
@@ -1237,11 +1247,11 @@
           "expiryStrikes": 0,
           "handoffsUsed": 1,
           "holding": {
-            "dueAt": 1795730400,
+            "dueAt": 1795638000,
             "lateAddedByHost": false,
             "roundNo": 2,
             "state": "claimed",
-            "trackCode": "SXPNS2"
+            "trackCode": "SA5BPJ"
           },
           "id": "284019376528223286",
           "joinedAt": 1794888000,
@@ -1267,11 +1277,11 @@
           "expiryStrikes": 0,
           "handoffsUsed": 1,
           "holding": {
-            "dueAt": 1795720800,
+            "dueAt": 1795642800,
             "lateAddedByHost": false,
             "roundNo": 2,
             "state": "claimed",
-            "trackCode": "SA5BPJ"
+            "trackCode": "SP6SB8"
           },
           "id": "284019376536142417",
           "joinedAt": 1794902400,
@@ -1319,14 +1329,8 @@
           "deliveryRisk": false,
           "displayName": "Sofía",
           "expiryStrikes": 0,
-          "handoffsUsed": 0,
-          "holding": {
-            "dueAt": 1795629600,
-            "lateAddedByHost": false,
-            "roundNo": 2,
-            "state": "offered",
-            "trackCode": "SG9DBL"
-          },
+          "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376551980679",
           "joinedAt": 1794931200,
           "late": false,
@@ -1335,7 +1339,7 @@
           "nudge": {
             "allowed": false,
             "lastAt": null,
-            "reason": "They have not claimed the offer yet."
+            "reason": "The file is already in."
           },
           "restorePending": false,
           "role": "Participant",
@@ -1349,14 +1353,8 @@
           "deliveryRisk": false,
           "displayName": "Ilya",
           "expiryStrikes": 0,
-          "handoffsUsed": 0,
-          "holding": {
-            "dueAt": 1795629600,
-            "lateAddedByHost": false,
-            "roundNo": 2,
-            "state": "offered",
-            "trackCode": "SUENNZ"
-          },
+          "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376559899810",
           "joinedAt": 1794945600,
           "late": false,
@@ -1365,7 +1363,7 @@
           "nudge": {
             "allowed": false,
             "lastAt": null,
-            "reason": "They have not claimed the offer yet."
+            "reason": "The file is already in."
           },
           "restorePending": false,
           "role": "Participant",
@@ -1379,8 +1377,14 @@
           "deliveryRisk": false,
           "displayName": "Priya",
           "expiryStrikes": 0,
-          "handoffsUsed": 1,
-          "holding": null,
+          "handoffsUsed": 0,
+          "holding": {
+            "dueAt": 1795546800,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "offered",
+            "trackCode": "SUENNZ"
+          },
           "id": "284019376567818941",
           "joinedAt": 1794960000,
           "late": false,
@@ -1389,7 +1393,7 @@
           "nudge": {
             "allowed": false,
             "lastAt": null,
-            "reason": "The file is already in."
+            "reason": "They have not claimed the offer yet."
           },
           "restorePending": false,
           "role": "Participant",
@@ -1472,10 +1476,10 @@
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "exchange-round",
-        "revealEstimateAt": 1797112800,
+        "revealEstimateAt": 1797030000,
         "rotation": "Participants",
         "round": 2,
-        "roundDeadlineAt": 1795730400,
+        "roundDeadlineAt": 1795647600,
         "rounds": 10,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -1532,6 +1536,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:02",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1570,10 +1580,16 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:19",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
-              "createdAt": 1795592400,
+              "createdAt": 1795509600,
               "extension": "mptm",
               "extraMaterial": false,
               "fileId": "4ff54d10845a1828a1f85e97dce18c90",
@@ -1583,6 +1599,14 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "56 s longer · 1 sample added · 2 samples removed · 6 more patterns",
+                "length": "2:16",
+                "newNames": [
+                  "Pad warm"
+                ],
+                "summarised": true
+              },
               "version": 2
             }
           ]
@@ -1591,9 +1615,9 @@
           "comments": [],
           "credits": [
             {
-              "displayName": "Mateus",
+              "displayName": "Ilya",
               "fillIn": false,
-              "participantId": "284019376520304155",
+              "participantId": "284019376559899810",
               "round": 0,
               "status": "Submitted"
             }
@@ -1621,19 +1645,31 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:27",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
-              "createdAt": 1795590000,
+              "createdAt": 1795507200,
               "extension": "mptm",
               "extraMaterial": false,
               "fileId": "c4734d41fffbdc9a6cb0306a60785e38",
               "finalVersion": true,
-              "holderId": "284019376520304155",
-              "holderName": "Mateus",
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "10 s shorter · 3 samples removed · 1 fewer pattern",
+                "length": "1:16",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 2
             }
           ]
@@ -1664,6 +1700,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:21",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1694,6 +1736,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:04",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1732,10 +1780,16 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:29",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
-              "createdAt": 1795585200,
+              "createdAt": 1795502400,
               "extension": "mptm",
               "extraMaterial": false,
               "fileId": "db774cdf08b853b6f08a886688235d30",
@@ -1745,6 +1799,14 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "51 s longer · 1 sample added · 2 samples removed · 5 more patterns",
+                "length": "2:20",
+                "newNames": [
+                  "Trumpet"
+                ],
+                "summarised": true
+              },
               "version": 2
             }
           ]
@@ -1775,6 +1837,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:02",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1805,6 +1873,12 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:58",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             }
           ]
@@ -1843,10 +1917,16 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "1:11",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
-              "createdAt": 1795587600,
+              "createdAt": 1795504800,
               "extension": "mptm",
               "extraMaterial": false,
               "fileId": "4c9e2a62754b828936a93e1a437aa14c",
@@ -1856,6 +1936,16 @@
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "58 s longer · 3 samples added · 1 sample removed · 6 more patterns",
+                "length": "2:09",
+                "newNames": [
+                  "Trumpet",
+                  "Riser",
+                  "Clap"
+                ],
+                "summarised": true
+              },
               "version": 2
             }
           ]
@@ -1864,9 +1954,9 @@
           "comments": [],
           "credits": [
             {
-              "displayName": "Priya",
+              "displayName": "Sofía",
               "fillIn": false,
-              "participantId": "284019376567818941",
+              "participantId": "284019376551980679",
               "round": 0,
               "status": "Submitted"
             }
@@ -1894,31 +1984,45 @@
               "playable": true,
               "role": "seed",
               "round": null,
+              "summary": {
+                "change": null,
+                "length": "2:00",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 1
             },
             {
-              "createdAt": 1795582800,
+              "createdAt": 1795500000,
               "extension": "mptm",
               "extraMaterial": false,
               "fileId": "7372d51d9e816eaf9d4f6e9655209044",
               "finalVersion": true,
-              "holderId": "284019376567818941",
-              "holderName": "Priya",
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
               "playable": true,
               "role": "edit",
               "round": 0,
+              "summary": {
+                "change": "39 s shorter · 3 samples removed · 4 fewer patterns",
+                "length": "1:20",
+                "newNames": [],
+                "summarised": true
+              },
               "version": 2
             }
           ]
         }
       ],
+      "albumBytes": null,
       "eventName": "Async Autumn Queue",
       "eventState": "Active",
       "posts": [
-        "Async Autumn Queue — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep\n**SV76T6** (SV76T6)\nStarted by Sofía · edited by Batch 1 Kwame\n**SUDJCA** (SUDJCA)\nStarted by Lena K · edited by Batch 1 Mateus\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya\n**SP6SB8** (SP6SB8)\nStarted by Kwame\n**SCZ7MH** (SCZ7MH)\nStarted by Noor · edited by Batch 1 Jonas\n**SG9DBL** (SG9DBL)\nStarted by Priya\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by Batch 1 Zeynep\n**S3HP9J** (S3HP9J)\nStarted by Aiko · edited by Batch 1 Priya"
+        "Async Autumn Queue — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep\n**SV76T6** (SV76T6)\nStarted by Sofía · edited by Batch 1 Kwame\n**SUDJCA** (SUDJCA)\nStarted by Lena K · edited by Batch 1 Ilya\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya\n**SP6SB8** (SP6SB8)\nStarted by Kwame\n**SCZ7MH** (SCZ7MH)\nStarted by Noor · edited by Batch 1 Jonas\n**SG9DBL** (SG9DBL)\nStarted by Priya\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by Batch 1 Zeynep\n**S3HP9J** (S3HP9J)\nStarted by Aiko · edited by Batch 1 Sofía"
       ],
       "publishBlockers": [],
-      "published": false
+      "published": false,
+      "uploadLimit": 10485760
     },
     "settings": {
       "announcementChannelId": "1184276040001",
@@ -2003,10 +2107,10 @@
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "exchange-round",
-        "revealEstimateAt": 1797112800,
+        "revealEstimateAt": 1797030000,
         "rotation": "Participants",
         "round": 2,
-        "roundDeadlineAt": 1795730400,
+        "roundDeadlineAt": 1795647600,
         "rounds": 10,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,

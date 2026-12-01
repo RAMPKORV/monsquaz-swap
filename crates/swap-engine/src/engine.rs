@@ -17,10 +17,11 @@ use swap_db::{
     PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRecord, PlanRepo,
     ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo, SeenRepo, TrackCommentRecord,
     TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo, Transaction,
-    TransactionBehavior,
+    TransactionBehavior, VersionFactsRecord, VersionFactsRepo,
 };
 use swap_files::{
-    BlobStore, FileError, MODULE_EXTENSIONS, PolicyOverrides, StoredBlob, ValidatedFile, sha256_hex,
+    BlobStore, FileError, MODULE_EXTENSIONS, NameGuard, PolicyOverrides, StoredBlob, ValidatedFile,
+    sha256_hex,
 };
 use thiserror::Error;
 
@@ -398,6 +399,10 @@ pub struct SubmitRequest<'a> {
 pub struct SubmissionSource<'a> {
     pub message_id: &'a str,
     pub attachment_id: &'a str,
+    /// The names that the message gave for its author: the Discord display
+    /// name and the user name. The scrub guards them with the stored display
+    /// name (D-108).
+    pub sender_names: &'a [&'a str],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -591,6 +596,9 @@ pub struct RevealVersion {
     /// True when the host imported this version with an explicit override
     /// (MSW-118). The credit still belongs to the participant.
     pub imported_by_host: bool,
+    /// What this version holds and what its editor changed (D-102). It is
+    /// host-only until the reveal (D-100).
+    pub summary: Option<crate::round_summary::ChangeSummary>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1019,16 +1027,17 @@ fn pack_steps(pack_type: PackType, filename: &str, extensions: &[String], send: 
     let formats = format_list(extensions);
     let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.";
     let length = "Make one or two minutes of music. An unfinished idea is fine.";
+    let name_rule = crate::copy::NAME_RULE;
     match pack_type {
         PackType::ReferenceTrack => format!(
-            "Reference track {filename}. {tracker}\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as {formats}. {send}"
+            "Reference track {filename}. {tracker}\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as {formats}. {send}\n{name_rule}"
         ),
         PackType::SamplesOnly => format!(
-            "Starter pack {filename}. {tracker}\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. {length}\n3. Export it as {formats}. {send}"
+            "Starter pack {filename}. {tracker}\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. {length}\n3. Export it as {formats}. {send}\n{name_rule}"
         ),
         PackType::None => send.to_string(),
         PackType::TemplateSamples => format!(
-            "Starter pack {filename}. {tracker}\n1. Open the zip and load the template in OpenMPT.\n2. {length}\n3. Export it as {formats}. {send}"
+            "Starter pack {filename}. {tracker}\n1. Open the zip and load the template in OpenMPT.\n2. {length}\n3. Export it as {formats}. {send}\n{name_rule}"
         ),
     }
 }
@@ -1304,6 +1313,19 @@ pub fn join_with_seed(
     request: &JoinRequest<'_>,
     now: i64,
 ) -> Result<JoinOutcome, EngineError> {
+    join_with_seed_from(db, store, preparer, request, &[], now)
+}
+
+/// The seed intake with the names that the message gave for its author. The
+/// scrub guards them with the display name of the request (D-108).
+pub fn join_with_seed_from(
+    db: &Db,
+    store: &BlobStore,
+    preparer: &dyn DeliveryPreparer,
+    request: &JoinRequest<'_>,
+    sender_names: &[&str],
+    now: i64,
+) -> Result<JoinOutcome, EngineError> {
     let event = load_event(db, request.event_id)?;
     let settings = parse_settings(&event)?;
     // An active async event with late seeds on holds a new seed for the host
@@ -1347,13 +1369,17 @@ pub fn join_with_seed(
         return Err(EngineError::AlreadySeeded);
     }
 
-    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension)?;
+    let guard = NameGuard::for_sender(
+        std::iter::once(request.display_name).chain(sender_names.iter().copied()),
+    );
+    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension, &guard)?;
     let original_blob = store.store(request.bytes)?;
     let delivery_blob = if prepared.delivery == request.bytes {
         original_blob.clone()
     } else {
         store.store(&prepared.delivery)?
     };
+    store_facts(db, request.event_id, &delivery_blob, &prepared, now)?;
 
     if let Some(track) = owned {
         let file = file_record(
@@ -5746,13 +5772,20 @@ fn submit_inner(
         });
     }
 
-    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension)?;
+    let guard = sender_guard(
+        db.conn(),
+        request.event_id,
+        request.user_id,
+        source.map_or(&[][..], |source| source.sender_names),
+    )?;
+    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension, &guard)?;
     let original_blob = store.store(request.bytes)?;
     let delivery_blob = if prepared.delivery == request.bytes {
         original_blob.clone()
     } else {
         store.store(&prepared.delivery)?
     };
+    store_facts(db, request.event_id, &delivery_blob, &prepared, now)?;
     let version = FileRepo::next_version(db.conn(), request.event_id, &assignment.track_code)?;
     let file = file_record(
         request.event_id,
@@ -6965,6 +6998,8 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
             .map(|participant| participant.display_name.clone())
             .unwrap_or_else(|| "Removed participant".to_string())
     };
+    // D-102: what each version holds and what its editor changed.
+    let summaries = crate::round_summary::summaries_for_event(db, event_id)?;
     let mut tracks = Vec::new();
     for track in TrackRepo::list_for_event(db.conn(), event_id)? {
         let mut credits = Vec::new();
@@ -7054,6 +7089,7 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
                     final_version: file.version == final_version,
                     extra_material: file.extra_material,
                     imported_by_host: file.source == "host_import",
+                    summary: summaries.get(&file.id).cloned(),
                 }
             })
             .collect();
@@ -7210,6 +7246,12 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
             "seedOwner": track.seed_owner_name,
             "file": name,
             "credits": track.credits.iter().map(credit_json).collect::<Vec<_>>(),
+            "versions": track
+                .versions
+                .iter()
+                .filter(|version| !version.extra_material)
+                .map(version_json)
+                .collect::<Vec<_>>(),
             "extras": extras,
         }));
     }
@@ -7257,6 +7299,23 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
         .finish()
         .map(|cursor| cursor.into_inner())
         .map_err(|error| EngineError::RevealZip(error.to_string()))
+}
+
+/// One version of a track in the ZIP credits (D-102): who delivered it, its
+/// length, and what it changed. The album is public after the reveal, so the
+/// summary can travel with it then. A fact that the bot did not measure is
+/// null. The new names are not in the album: they are the host's check.
+fn version_json(version: &RevealVersion) -> serde_json::Value {
+    let summary = version
+        .summary
+        .as_ref()
+        .filter(|summary| summary.summarised);
+    serde_json::json!({
+        "version": version.version,
+        "by": version.holder_name,
+        "length": summary.and_then(|summary| summary.length.clone()),
+        "change": summary.and_then(|summary| summary.change.clone()),
+    })
 }
 
 /// The cover image of the reveal ZIP (REQ-REVEAL-004, MSW-282). It is an SVG
@@ -10607,6 +10666,62 @@ struct StoredVersion<'a> {
     prepared: &'a PreparedBytes,
 }
 
+/// The guard of one sender: every name that the app knows for the person
+/// (D-108). The stored display name comes first; `more` holds the names that
+/// the message gave.
+fn sender_guard(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+    more: &[&str],
+) -> Result<NameGuard, EngineError> {
+    let stored =
+        ParticipantRepo::get(conn, event_id, user_id)?.map(|participant| participant.display_name);
+    Ok(NameGuard::for_sender(
+        stored.as_deref().into_iter().chain(more.iter().copied()),
+    ))
+}
+
+/// Store what the preparer measured of the delivered bytes (D-102). The row
+/// is a cache of a measurement, keyed by the content hash, so it needs no
+/// transaction with the file row: a file with no row reads "not measured",
+/// and a row with no file is never read.
+fn store_facts(
+    db: &Db,
+    event_id: &str,
+    delivery: &StoredBlob,
+    prepared: &crate::prepare::PreparedBytes,
+    now: i64,
+) -> Result<(), EngineError> {
+    let Some(facts) = &prepared.facts else {
+        return Ok(());
+    };
+    VersionFactsRepo::insert(
+        db.conn(),
+        &VersionFactsRecord {
+            event_id: event_id.to_string(),
+            sha256: delivery.sha256.clone(),
+            duration_ms: facts.duration_ms,
+            size: facts.size,
+            patterns: facts.patterns,
+            orders: facts.orders,
+            channels: facts.channels,
+            instruments: facts.instruments,
+            samples: facts.samples,
+            samples_json: facts
+                .sample_list
+                .as_ref()
+                .and_then(|samples| serde_json::to_string(samples).ok()),
+            instruments_json: facts
+                .instrument_names
+                .as_ref()
+                .and_then(|names| serde_json::to_string(names).ok()),
+            created_at: now,
+        },
+    )?;
+    Ok(())
+}
+
 fn file_record(
     event_id: &str,
     track_code: &str,
@@ -11231,11 +11346,87 @@ mod random_tests {
 }
 
 #[cfg(test)]
+mod version_json_tests {
+    use super::{RevealVersion, RevealVersionRole, version_json};
+    use crate::round_summary::ChangeSummary;
+
+    fn version(summary: Option<ChangeSummary>) -> RevealVersion {
+        RevealVersion {
+            version: 2,
+            holder_id: "u-noor".to_string(),
+            holder_name: "Noor".to_string(),
+            role: RevealVersionRole::Edit,
+            round: Some(0),
+            file_id: "evt:S1:2".to_string(),
+            extension: "it".to_string(),
+            created_at: 1,
+            playable: true,
+            final_version: true,
+            extra_material: false,
+            imported_by_host: false,
+            summary,
+        }
+    }
+
+    // TODO(scenario): The album credits say what each version changed (D-102, proposal pending approval)
+    #[test]
+    fn the_album_credits_carry_the_length_and_the_change_and_no_new_name() {
+        let entry = version_json(&version(Some(ChangeSummary {
+            length: Some("3:04".to_string()),
+            change: Some("12 s longer · 1 sample added".to_string()),
+            new_names: vec!["Riser".to_string()],
+            summarised: true,
+        })));
+        assert_eq!(
+            entry,
+            serde_json::json!({
+                "version": 2,
+                "by": "Noor",
+                "length": "3:04",
+                "change": "12 s longer · 1 sample added",
+            })
+        );
+        assert!(!entry.to_string().contains("Riser"));
+    }
+
+    #[test]
+    fn a_version_that_was_not_measured_has_null_facts() {
+        for summary in [None, Some(ChangeSummary::default())] {
+            let entry = version_json(&version(summary));
+            assert!(entry["length"].is_null());
+            assert!(entry["change"].is_null());
+            assert_eq!(entry["by"], "Noor");
+        }
+    }
+}
+
+#[cfg(test)]
 mod pack_caption_tests {
     use super::{PackType, pack_caption};
 
     fn extensions(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    // TODO(scenario): The pack message tells a person to keep their name out of the file (D-108, proposal pending approval)
+    #[test]
+    fn every_pack_message_ends_with_the_name_rule() {
+        for pack_type in [
+            PackType::TemplateSamples,
+            PackType::SamplesOnly,
+            PackType::ReferenceTrack,
+        ] {
+            let ask = pack_caption(pack_type, "pack.zip", 2_000, 1_000, &extensions(&["it"]));
+            let fill_in = super::fill_in_pack_caption(pack_type, "pack.zip", &extensions(&["it"]));
+            for text in [ask, fill_in] {
+                assert!(
+                    text.ends_with(
+                        "\nDo not write your name in the file. The next person can read the sample names."
+                    ),
+                    "{pack_type:?}: {text}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -11320,7 +11511,8 @@ mod pack_caption_tests {
             ),
             "{text}"
         );
-        assert_eq!(text.matches("\n").count(), 3, "{text}");
+        // Three steps and the name rule: four lines after the lead.
+        assert_eq!(text.matches("\n").count(), 4, "{text}");
     }
 
     #[test]

@@ -53,11 +53,11 @@ export const messages = {
     preview: "Preview the pack message",
     previewDetail: "The bot sends this message with the starter pack.",
     template:
-      "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.",
+      "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the sample names.",
     samples:
-      "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.",
+      "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the sample names.",
     reference:
-      "Reference track {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.",
+      "Reference track {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the sample names.",
   },
   /**
    * One definition per domain term that the UI shows (MSW-166). The `<Term>`

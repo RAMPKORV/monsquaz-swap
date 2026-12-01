@@ -1,5 +1,5 @@
 use swap_files::policy::detect_kind;
-use swap_files::{FileKind, FilePolicy, scrub_metadata, wav_audio_data};
+use swap_files::{FileKind, FilePolicy, NameGuard, scrub_metadata, wav_audio_data};
 
 struct Rng(u64);
 
@@ -60,7 +60,7 @@ fn random_containers_never_panic_the_policy_or_scrubber() {
         let name = format!("fuzz.{extension}");
         if let Ok(validated) = policy.validate(&name, &bytes) {
             assert_eq!(validated.kind, detect_kind(&bytes, extension));
-            let _ = scrub_metadata(&bytes, validated.kind);
+            let _ = scrub_metadata(&bytes, validated.kind, &NameGuard::none());
         }
     }
 }
@@ -74,20 +74,20 @@ fn hostile_header_counts_are_bounded() {
     it[0x22..0x24].copy_from_slice(&u16::MAX.to_le_bytes());
     it[0x24..0x26].copy_from_slice(&u16::MAX.to_le_bytes());
     it[0x26..0x28].copy_from_slice(&u16::MAX.to_le_bytes());
-    assert!(scrub_metadata(&it, FileKind::It).is_err());
+    assert!(scrub_metadata(&it, FileKind::It, &NameGuard::none()).is_err());
 
     // XM: huge instrument count with almost no body.
     let mut xm = vec![0u8; 345];
     xm[..17].copy_from_slice(b"Extended Module: ");
     xm[60..64].copy_from_slice(&276u32.to_le_bytes());
     xm[72..74].copy_from_slice(&u16::MAX.to_le_bytes());
-    assert!(scrub_metadata(&xm, FileKind::Xm).is_err());
+    assert!(scrub_metadata(&xm, FileKind::Xm, &NameGuard::none()).is_err());
 
     // MTM: 255 samples in a 66-byte file.
     let mut mtm = vec![0u8; 0x42];
     mtm[..3].copy_from_slice(b"MTM");
     mtm[0x1E] = 255;
-    assert!(scrub_metadata(&mtm, FileKind::Mtm).is_err());
+    assert!(scrub_metadata(&mtm, FileKind::Mtm, &NameGuard::none()).is_err());
 }
 
 #[test]

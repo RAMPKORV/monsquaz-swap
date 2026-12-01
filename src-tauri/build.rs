@@ -27,6 +27,9 @@ fn ensure_sidecar_is_optional() {
         .unwrap_or_else(|| serde_json::json!({}));
     config["bundle"]["externalBin"] = serde_json::json!([]);
     // SAFETY: the build script is single threaded.
+    // D-082: this process-wide environment write is the crate's only
+    // unsafe block; the allow stays here instead of the whole crate.
+    #[allow(unsafe_code)]
     unsafe {
         std::env::set_var("TAURI_CONFIG", config.to_string());
     }

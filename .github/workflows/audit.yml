@@ -14,6 +14,7 @@ on:
       - "**/Cargo.toml"
       - ".github/workflows/audit.yml"
       - "audit.toml"
+      - "deny.toml"
   workflow_dispatch:
 
 permissions:
@@ -38,3 +39,28 @@ jobs:
       - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  # MSW-145: the supply-chain gate behind the same policy. cargo-audit reports
+  # an unmaintained crate as a warning; cargo-deny raises it as an error, so
+  # deny.toml lists the three notices with a reviewed date and a removal
+  # condition. A vulnerability, a yanked crate, a new licence, or an unknown
+  # source fails this job.
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: ". -> target"
+          shared-key: ci-deny
+      # Pinned and installed from crates.io: the action that wraps the binary is
+      # not on the pinned action list of this repository.
+      - run: cargo install cargo-deny --version 0.22.2 --locked
+      - run: cargo deny check advisories licenses bans sources

@@ -1,0 +1,6 @@
+# rustfmt settings for the workspace (D-082, MSW-145).
+#
+# These are the values the tree already uses: `cargo fmt --all -- --check`
+# passes with them and no file is reformatted.
+edition = "2024"
+max_width = 100

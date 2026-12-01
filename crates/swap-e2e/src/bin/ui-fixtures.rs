@@ -178,6 +178,9 @@ impl World {
         let dir = tempfile::tempdir().map_err(err)?;
         let clock = dir.path().join("clock");
         // SAFETY: the generator is single threaded at this point.
+        // D-082: this process-wide environment write is the crate's only
+        // unsafe block; the allow stays here instead of the whole crate.
+        #[allow(unsafe_code)]
         unsafe {
             std::env::set_var("MSW_E2E", "1");
             std::env::set_var("MSW_E2E_CLOCK", &clock);

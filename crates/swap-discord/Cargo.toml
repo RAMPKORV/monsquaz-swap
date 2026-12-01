@@ -39,5 +39,5 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 name = "gateway_smoke"
 required-features = ["live"]
 
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+[lints]
+workspace = true

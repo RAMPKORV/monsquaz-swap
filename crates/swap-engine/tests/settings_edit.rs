@@ -8,9 +8,9 @@
 use swap_core::{EventState, RoundKind, RoundStatus};
 use swap_db::{AuditRepo, Db, EventRepo, FileRepo, PlanRecord, PlanRepo, RoundRepo, TrackRepo};
 use swap_engine::{
-    EventSettings, JoinRequest, PassthroughPreparer, SettingsLock, create_event_with_secret,
-    editable_fields, generate_schedule, join_with_seed, lock_roster, open_seed_round, start_event,
-    update_event_settings,
+    EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, SettingsLock,
+    create_event_with_secret, editable_fields, generate_schedule, join_with_seed, lock_roster,
+    open_seed_round, start_event, update_event_settings,
 };
 use swap_files::BlobStore;
 
@@ -133,8 +133,16 @@ fn the_host_edits_before_the_lock_and_the_plan_is_cleared() {
     next.rounds = Some(4);
     next.quiet_hours_start = 21;
 
-    let outcome = update_event_settings(&fixture.db, EVENT, "Spring Swap", &next, "Host", T2)
-        .expect("the host changes the rounds before the lock");
+    let outcome = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Spring Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .expect("the host changes the rounds before the lock");
 
     assert!(outcome.plan_cleared);
     assert_eq!(
@@ -186,8 +194,16 @@ fn a_locked_field_refuses_and_names_when_it_locked() {
     let mut next = fixture.settings();
     next.rounds = Some(3);
 
-    let error = update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T3 + 10)
-        .unwrap_err();
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T3 + 10,
+    )
+    .unwrap_err();
     assert_eq!(
         error.to_string(),
         "The rounds cannot change after the roster lock."
@@ -225,8 +241,16 @@ fn the_safe_subset_applies_after_the_lock() {
     next.quiet_hours_start = 20;
     next.quiet_hours_end = 7;
 
-    let outcome = update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T3 + 10)
-        .expect("the round length and the quiet hours stay editable");
+    let outcome = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T3 + 10,
+    )
+    .expect("the round length and the quiet hours stay editable");
 
     assert!(!outcome.plan_cleared);
     assert_eq!(outcome.notice, None);
@@ -268,14 +292,25 @@ fn the_safe_subset_applies_after_the_lock() {
 #[test]
 fn a_planned_round_keeps_its_status_when_the_length_changes() {
     let fixture = Fixture::started(4);
+    let before = RoundRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
     let mut next = fixture.settings();
-    next.round_window_secs = 12 * HOUR;
-    update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T3 + 10).unwrap();
-    for round in RoundRepo::list_for_event(fixture.db.conn(), EVENT)
-        .unwrap()
-        .iter()
-        .filter(|round| round.kind == RoundKind::Exchange)
-    {
+    // 36 h is above the claim window, so the phase chain of a round fits.
+    next.round_window_secs = 36 * HOUR;
+    update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T3 + 10,
+    )
+    .unwrap();
+    let after = RoundRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    for (before, round) in before.iter().zip(after.iter()) {
+        if round.kind != RoundKind::Exchange {
+            continue;
+        }
         assert_eq!(
             round.status,
             RoundStatus::Planned,
@@ -283,6 +318,12 @@ fn a_planned_round_keeps_its_status_when_the_length_changes() {
             round.round_no
         );
         assert_eq!(round.deadline_moves, 0, "round {}", round.round_no);
+        assert_eq!(
+            round.deadline_at,
+            Some(before.deadline_at.unwrap() + 12 * HOUR),
+            "round {}",
+            round.round_no
+        );
     }
 }
 // scenario: A change cannot break stored data
@@ -295,8 +336,16 @@ fn the_length_cannot_go_below_the_planned_rounds() {
     let mut next = fixture.settings();
     next.rounds = Some(1);
 
-    let error =
-        update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T2).unwrap_err();
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .unwrap_err();
     assert_eq!(
         error.to_string(),
         "The event already has 2 editing rounds. A shorter length would drop a planned round."
@@ -316,8 +365,16 @@ fn a_mode_change_is_refused_once_seeds_exist() {
     let mut next = fixture.settings();
     next.mode = swap_engine::Mode::Async;
 
-    let error =
-        update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T2).unwrap_err();
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .unwrap_err();
     assert_eq!(
         error.to_string(),
         "The mode cannot change because seeds exist."
@@ -331,8 +388,16 @@ fn an_allowlist_change_is_refused_once_files_are_stored() {
     let mut next = fixture.settings();
     next.allowed_extensions = vec!["xm".to_string()];
 
-    let error =
-        update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T2).unwrap_err();
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .unwrap_err();
     assert_eq!(
         error.to_string(),
         "The allowlist cannot change because files are stored."
@@ -346,8 +411,16 @@ fn a_pack_type_change_is_refused_once_files_are_stored() {
     let mut next = fixture.settings();
     next.pack_type = Some("Samples only".to_string());
 
-    let error =
-        update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T2).unwrap_err();
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .unwrap_err();
     assert_eq!(
         error.to_string(),
         "The starter pack type cannot change because a pack or file is stored."
@@ -378,8 +451,16 @@ fn an_unstored_event_keeps_the_added_file_guard_untouched() {
     let mut next = fixture.settings();
     next.allowed_extensions = vec!["xm".to_string()];
 
-    update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T2)
-        .expect("no stored file depends on the allowlist");
+    update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .expect("no stored file depends on the allowlist");
     assert_eq!(
         fixture.settings().allowed_extensions,
         vec!["xm".to_string()]
@@ -392,8 +473,16 @@ fn the_same_form_writes_nothing() {
     let next = fixture.settings();
     let audit_before = fixture.audit_actions().len();
 
-    let outcome = update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T2)
-        .expect("an unchanged form is a no-op");
+    let outcome = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .expect("an unchanged form is a no-op");
 
     assert!(!outcome.plan_cleared);
     assert_eq!(outcome.notice, None);
@@ -410,8 +499,16 @@ fn a_revealed_event_refuses_every_change() {
 
     let mut next = fixture.settings();
     next.quiet_hours_start = 20;
-    let error =
-        update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T2).unwrap_err();
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .unwrap_err();
     assert_eq!(
         error.to_string(),
         "The quiet hours cannot change after the reveal."
@@ -422,7 +519,16 @@ fn a_revealed_event_refuses_every_change() {
 fn an_empty_name_is_refused() {
     let fixture = Fixture::seeded(2);
     let next = fixture.settings();
-    let error = update_event_settings(&fixture.db, EVENT, "  ", &next, "Host", T2).unwrap_err();
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "  ",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .unwrap_err();
     assert_eq!(error.to_string(), "the event name is empty");
 }
 

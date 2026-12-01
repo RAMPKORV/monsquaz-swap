@@ -169,6 +169,10 @@
         {
           "path": "crates/swap-db/src/migrations.rs",
           "functions": ["plans table", "plan_assignments table", "event_rounds kind"]
+        },
+        {
+          "path": "crates/swap-engine/src/round_length.rs",
+          "functions": ["change_round_length", "round_length_bound", "min_length", "apply (the plan and the assignments stay, MSW-114)"]
         }
       ]
     },

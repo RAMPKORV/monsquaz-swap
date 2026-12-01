@@ -27,6 +27,7 @@ mod queues;
 #[doc(hidden)]
 pub mod queues;
 pub mod restore_recovery;
+pub mod round_length;
 pub mod seed_review;
 pub mod settings;
 pub mod settings_update;
@@ -93,6 +94,10 @@ pub use mid_event::{
 pub use plan_check::{PlanBlock, PlanHole};
 pub use prepare::{
     AB_SECONDS, DeliveryPreparer, OpenMptPreparer, PassthroughPreparer, PreparedBytes,
+};
+pub use round_length::{
+    MAX_ROUND_SECS, MIN_ROUND_SECS, RoundLengthBound, RoundLengthOutcome, RoundLengthReason,
+    change_round_length, round_length_bound,
 };
 pub use seed_review::{
     SeedIntake, SeedReview, SeedReviewError, SeedReviewOutcome, decide_seed_review,

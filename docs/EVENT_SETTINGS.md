@@ -25,6 +25,15 @@ The app never accepts a change that breaks stored data. The rounds cannot go
 below the planned rounds or the opened rounds. The mode cannot change when seeds
 exist. The pack type cannot change when files are stored.
 
+A new round length must hold the phase chain of a round (MSW-114). In classic
+mode the shortest round is the claim window, because the claim deadline is the
+round deadline. In async mode the shortest round is one hour to edit. The
+longest round is 336 hours. The app refuses a length outside the bound and
+names the bound. The change applies to the next round and to every later round
+that has not opened. Each affected deadline moves by the same delta. The plan
+and the assignments do not change. The host picks one reason from a short list.
+The app writes one audit entry and one announcement.
+
 The `Lock at commit` column below states whether the event rules need the value
 to stay fixed. MSW-202 makes the setup surface stricter: a row marked `No` is
 still read-only in setup after the lock, because it has no separate change

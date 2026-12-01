@@ -293,6 +293,17 @@ pub enum EngineError {
         "The event already has {planned} editing rounds. A shorter length would drop a planned round."
     )]
     RoundsBelowPlan { planned: u32 },
+    /// MSW-114: the length cannot hold the phase chain of a round.
+    #[error(
+        "The round must last at least {min_hours} h: the claim window. Pick {min_hours} h to {max_hours} h."
+    )]
+    RoundLengthTooShort { min_hours: i64, max_hours: i64 },
+    /// MSW-114: the length is past the documented range.
+    #[error("The round must end within {max_hours} h. Pick {min_hours} h to {max_hours} h.")]
+    RoundLengthTooLong { min_hours: i64, max_hours: i64 },
+    /// MSW-114: the named round already opened, so its deadline is fixed.
+    #[error("Round {round} is open, so its length stays. Change the length from the next round.")]
+    RoundLengthRoundOpen { round: u32 },
     #[error("The mode cannot change because seeds exist.")]
     ModeHasSeeds,
     #[error("The allowlist cannot change because files are stored.")]

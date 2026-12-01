@@ -310,6 +310,14 @@ export async function demoSetup(scenario: Scenario): Promise<SetupData> {
     setup.minExchangeRounds = 6;
     setup.draft.rounds = 4;
   }
+  if (params.get("roundLengthLocked") === "1") {
+    // Review-only overlay: every round is open, so the length is read-only
+    // (MSW-114). The engine fixture always keeps one round to change.
+    setup.editable = setup.editable.filter((key) => key !== "round_length");
+    setup.roundLengthFromRound = null;
+    setup.roundLengthLockedReason =
+      "Every round is open or closed, so the round length stays.";
+  }
   return setup;
 }
 

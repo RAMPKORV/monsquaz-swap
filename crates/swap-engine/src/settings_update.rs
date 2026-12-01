@@ -120,6 +120,7 @@ pub fn update_event_settings(
     name: &str,
     next: &EventSettings,
     actor: &str,
+    reason: crate::round_length::RoundLengthReason,
     now: i64,
 ) -> Result<SettingsUpdate, EngineError> {
     if name.trim().is_empty() {
@@ -165,6 +166,20 @@ pub fn update_event_settings(
     }
 
     let changed_key = |key: &str| changed.iter().any(|(changed, _, _)| *changed == key);
+    // MSW-114: a length change after the lock moves the deadlines of every
+    // round that has not opened, with one audit entry and one announcement.
+    let mut length_change = None;
+    if lock == SettingsLock::RosterLocked && changed_key("round_length") {
+        length_change = Some(crate::round_length::change_after_lock(
+            &transaction,
+            event_id,
+            &current,
+            next.round_window_secs,
+            reason,
+            actor,
+            now,
+        )?);
+    }
     if changed_key("mode") && !TrackRepo::list_for_event(&transaction, event_id)?.is_empty() {
         return Err(EngineError::ModeHasSeeds);
     }
@@ -204,6 +219,10 @@ pub fn update_event_settings(
     }
 
     for (key, old, new) in &changed {
+        // The length change wrote its own entry, with the round range.
+        if length_change.is_some() && *key == "round_length" {
+            continue;
+        }
         AuditRepo::insert(
             &transaction,
             event_id,
@@ -217,7 +236,7 @@ pub fn update_event_settings(
 
     let settings_json = serde_json::to_string(next)?;
     EventRepo::set_setup(&transaction, event_id, name.trim(), &settings_json, now)?;
-    if changed_key("round_length") {
+    if changed_key("round_length") && length_change.is_none() {
         let moved = shift_planned_deadlines(&transaction, event_id, &current, next)?;
         if moved > 0 {
             AuditRepo::insert(

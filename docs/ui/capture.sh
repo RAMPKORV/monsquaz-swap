@@ -820,7 +820,7 @@ assert_text() {
   echo "verified $name"
 }
 
-assert_text mission-expiry "view=mission&state=expiry" "Close all"
+assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
 assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
 assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"

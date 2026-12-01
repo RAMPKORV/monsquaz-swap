@@ -658,6 +658,9 @@ pub struct SetupDataDto {
     /// The exchange rounds that a plan or an open round already needs. The
     /// rounds field refuses a lower number before the save can.
     min_exchange_rounds: u32,
+    /// The module extensions the event takes, derived from the starter pack
+    /// (D-087). The join preview quotes them.
+    formats: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1504,6 +1507,10 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
             editable: editable_keys(SettingsLock::Open),
             notice: None,
             min_exchange_rounds: 0,
+            formats: swap_files::DEFAULT_EXTENSIONS
+                .iter()
+                .map(|value| (*value).to_string())
+                .collect(),
         });
     };
     let settings: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
@@ -1520,6 +1527,7 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
         editable: editable_keys(lock),
         notice: None,
         min_exchange_rounds: min_exchange_rounds(db, &event)?,
+        formats: settings.track_extensions(),
     })
 }
 

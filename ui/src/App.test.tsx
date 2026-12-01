@@ -371,11 +371,15 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(screen.getByText("2 groups of 7")).toBeInTheDocument();
-    // One Edit per section, and the file types are listed, not counted.
+    // One Edit per section. D-087: the starter file fixes the track format, so
+    // the review names the rule instead of listing an editable allowlist.
     expect(screen.getAllByRole("button", { name: /^Edit / })).toHaveLength(3);
-    expect(screen.getByText(/^\.it, /)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Starter pack and files" }));
-    expect(await screen.findByRole("heading", { level: 2, name: /Starter pack and files/ })).toBeInTheDocument();
+    expect(screen.getByText("Track format")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^(From your starter file|The default formats)$/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Starter pack" }));
+    expect(await screen.findByRole("heading", { level: 2, name: /Starter pack/ })).toBeInTheDocument();
   });
 
   it("shows the status that matters and the claim cap column", async () => {

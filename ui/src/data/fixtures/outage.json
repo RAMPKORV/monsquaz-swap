@@ -3815,6 +3815,9 @@
         "tracks": 12
       },
       "firstRun": false,
+      "formats": [
+        "mptm"
+      ],
       "locked": true,
       "lockedWhen": "after the roster lock",
       "minExchangeRounds": 11,

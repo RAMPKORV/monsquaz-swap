@@ -480,6 +480,7 @@ export type SetupData = {
   notice: string | null;
   /** The exchange rounds that a plan or an open round already needs. */
   minExchangeRounds: number;
+  formats: string[];
 };
 
 /** What the host has connected, for the setup readiness check. */

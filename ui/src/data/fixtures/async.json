@@ -1970,6 +1970,9 @@
         "tracks": 10
       },
       "firstRun": false,
+      "formats": [
+        "mptm"
+      ],
       "locked": true,
       "lockedWhen": "after the roster lock",
       "minExchangeRounds": 0,

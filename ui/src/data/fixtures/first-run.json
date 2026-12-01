@@ -171,6 +171,18 @@
       ],
       "event": null,
       "firstRun": true,
+      "formats": [
+        "it",
+        "mptm",
+        "xm",
+        "mod",
+        "s3m",
+        "mtm",
+        "669",
+        "wav",
+        "flac",
+        "mp3"
+      ],
       "locked": false,
       "lockedWhen": null,
       "minExchangeRounds": 0,

@@ -1172,6 +1172,9 @@
         "tracks": 6
       },
       "firstRun": false,
+      "formats": [
+        "mptm"
+      ],
       "locked": false,
       "lockedWhen": null,
       "minExchangeRounds": 0,

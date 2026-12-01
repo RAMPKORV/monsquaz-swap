@@ -113,7 +113,6 @@ const shapeLabels: Partial<Record<keyof EventDraft, string>> = {
   roundWindowHours: "round window",
   quietHoursStart: "quiet hours start",
   quietHoursEnd: "quiet hours end",
-  allowlist: "allowed file types",
   packType: "starter pack type",
   packRequired: "starter pack review",
   groupMode: "group suggestion",
@@ -2076,7 +2075,7 @@ function ReviewExtras({
       <details className="advanced-settings review-preview">
         <summary>Preview the join message</summary>
         <JoinInstructions
-          formats={draft.allowlist}
+          formats={data.formats}
           maxMib={20}
           exampleTimezone={timezone}
           preview

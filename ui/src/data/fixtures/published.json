@@ -6176,6 +6176,9 @@
         "tracks": 12
       },
       "firstRun": false,
+      "formats": [
+        "mptm"
+      ],
       "locked": true,
       "lockedWhen": "after the reveal",
       "minExchangeRounds": 11,

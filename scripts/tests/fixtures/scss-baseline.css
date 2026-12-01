@@ -2175,8 +2175,20 @@ select.input {
 }
 
 .people-table .col-tracks {
-  width: 88px;
+  width: 96px;
   text-align: right;
+}
+
+.people-table .handoff-count {
+  white-space: nowrap;
+}
+
+.person-cell .person-linked {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 
 .people-table .col-action {
@@ -6186,6 +6198,24 @@ select.input {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.export-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.export-row__item {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.export-row__item .field-help {
+  margin: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

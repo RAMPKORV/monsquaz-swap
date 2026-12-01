@@ -13,22 +13,23 @@ use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundKind, Round
 use swap_db::delete::{EventDeleteError, delete_event};
 use swap_db::{
     AssignmentRepo, AuditRecord, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord,
-    EventRepo, ExpiryStateRepo, LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo,
-    RestoreRepo, RoundRepo, SeenRepo, TrackRepo,
+    EventRepo, ExpiryStateRepo, FileRepo, LateSeedRepo, LinkRepo, MetaRepo, PackRepo,
+    ParticipantRepo, PlanRepo, RestoreRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
-    PackType, ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed, add_availability,
-    add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, create_event_in,
-    decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
+    PackType, RemoveReason, ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed,
+    add_availability, add_track_comment, assign_fill_in, async_coverage, async_release_wall_times,
+    create_event_in, decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
     extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
-    handover_sheet, late_seed_feasibility, leave_event, lock_roster, move_round_deadline,
-    next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pause_event,
-    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
-    remove_availability, reopen_seed_round, repair_group_schedule, request_restore, resume_event,
-    reveal_package, reveal_with_channel, reveal_zip, set_track_title, start_async_event,
-    start_event_accepting_gaps, start_event_with_channel, unresolved_turns,
-    unresolved_turns_for_rounds, update_event_settings, upload_pack, verify_commitment,
+    handover_sheet, late_seed_feasibility, leave_event, link_accounts, lock_roster,
+    move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
+    pause_event, pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
+    remove_availability, remove_event, reopen_seed_round, repair_group_schedule, request_restore,
+    resume_event, reveal_package, reveal_with_channel, reveal_zip, set_track_title,
+    start_async_event, start_event_accepting_gaps, start_event_with_channel, unlink_accounts,
+    unresolved_turns, unresolved_turns_for_rounds, update_event_settings, upload_pack,
+    verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -733,6 +734,8 @@ struct PersonRowDto {
     holding: Option<HoldingDto>,
     /// MSW-246: whether the host can nudge this person now, and why not.
     nudge: NudgeDto,
+    /// MSW-116: the other account of this person, when a link is open.
+    linked_name: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1795,6 +1798,94 @@ fn restore_participant(db: &Db, user_id: &str) -> Result<PeopleDataDto, String> 
     people_data(db)
 }
 
+/// D-058, MSW-116: the host removes a person without their consent. The
+/// removal revokes an open turn and keeps the seed and the credits. The reason
+/// stays in the audit log; the person reads one plain message.
+#[tauri::command]
+pub async fn host_remove_participant(
+    app: AppHandle,
+    user_id: String,
+    reason: String,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let reason = RemoveReason::from_code(&reason)
+            .ok_or_else(|| "Choose a reason for the removal.".to_string())?;
+        remove_event(&db, &event.id, &user_id, reason, now_secs()).map_err(
+            |error| match error {
+                EngineError::ParticipantNotInEvent(_) => {
+                    "This person has already left or was removed.".to_string()
+                }
+                other => other.to_string(),
+            },
+        )?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        people_data(&db)
+    })
+    .await
+}
+
+/// D-058, MSW-116: link a second account of the same person. Both accounts are
+/// in the roster, so the host picks both and types no id.
+#[tauri::command]
+pub async fn host_link_accounts(
+    app: AppHandle,
+    participant_id: String,
+    linked_id: String,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        link_accounts(&db, &event.id, &participant_id, &linked_id, now_secs())
+            .map_err(link_error)?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        people_data(&db)
+    })
+    .await
+}
+
+/// D-058, MSW-116: unlink the second account. The seen ledger is untouched, so
+/// the two accounts fall back to their own sets.
+#[tauri::command]
+pub async fn host_unlink_accounts(
+    app: AppHandle,
+    user_id: String,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        unlink_accounts(&db, &event.id, &user_id, now_secs()).map_err(link_error)?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        people_data(&db)
+    })
+    .await
+}
+
+/// The host copy for a link refusal. It never prints an account id.
+fn link_error(error: EngineError) -> String {
+    match error {
+        EngineError::LinkSameAccount => {
+            "That is the same account. Pick the other account of this person.".to_string()
+        }
+        EngineError::LinkAlreadyLinked(_) => {
+            "This person already has a linked account. Unlink it first.".to_string()
+        }
+        EngineError::LinkAccountBusy(_) => {
+            "That account is already linked to someone else. Unlink it first.".to_string()
+        }
+        EngineError::LinkAccountOut(_) => {
+            "That account left or was removed. Pick an account that is still in the event."
+                .to_string()
+        }
+        EngineError::LinkNotFound(_) => "This person has no linked account.".to_string(),
+        other => other.to_string(),
+    }
+}
+
 #[tauri::command]
 pub async fn host_add_availability(
     app: AppHandle,
@@ -1868,6 +1959,20 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         TrackRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let participants =
         ParticipantRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let names: std::collections::HashMap<String, String> = participants
+        .iter()
+        .map(|participant| {
+            (
+                participant.user_id.clone(),
+                participant.display_name.clone(),
+            )
+        })
+        .collect();
+    let links: Vec<_> = LinkRepo::list_for_event(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|link| link.unlinked_at.is_none())
+        .collect();
     let availability = AvailabilityRepo::list_for_event(db.conn(), &event.id)
         .map_err(|error| error.to_string())?;
     let restores: Vec<_> = RestoreRepo::list_pending(db.conn(), &event.id)
@@ -1954,6 +2059,16 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                         reason: Some("The nudge state is not available.".to_string()),
                         last_at: None,
                     }),
+                linked_name: links.iter().find_map(|link| {
+                    let other = if link.participant_id == participant.user_id {
+                        &link.linked_id
+                    } else if link.linked_id == participant.user_id {
+                        &link.participant_id
+                    } else {
+                        return None;
+                    };
+                    names.get(other.as_str()).cloned()
+                }),
             }
         })
         .collect();
@@ -3045,6 +3160,80 @@ pub async fn host_export_handover(
         fs::write(&path, text).map_err(|error| error.to_string())
     })
     .await
+}
+
+/// MSW-125/126: what each download button can do now, and why not.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportReadinessDto {
+    reveal_zip: Option<String>,
+    runbook: Option<String>,
+    keepsakes: Option<String>,
+}
+
+/// Read the blocker for each album export. The UI disables the button and
+/// repeats the sentence, so a disabled control always names its reason.
+#[tauri::command]
+pub async fn host_export_readiness(app: AppHandle) -> Result<ExportReadinessDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        export_readiness(&db)
+    })
+    .await
+}
+
+fn export_readiness(db: &Db) -> Result<ExportReadinessDto, String> {
+    let Some(event) = current_event(db)? else {
+        let reason = Some("There is no event yet.".to_string());
+        return Ok(ExportReadinessDto {
+            reveal_zip: reason.clone(),
+            runbook: reason.clone(),
+            keepsakes: reason,
+        });
+    };
+    let plan = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    if plan.is_none() {
+        let reason = Some("The schedule is not generated yet.".to_string());
+        return Ok(ExportReadinessDto {
+            reveal_zip: None,
+            runbook: reason.clone(),
+            keepsakes: reason,
+        });
+    }
+    // A keepsake batch fails when a submitted track has no final audio. The
+    // check mirrors the export: a track whose live files are all empty has no
+    // final file. A fully quarantined track is a hole, not a missing file.
+    let assignments =
+        AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let mut missing = std::collections::BTreeSet::new();
+    for assignment in assignments
+        .iter()
+        .filter(|assignment| assignment.status == AssignmentStatus::Submitted)
+    {
+        if missing.contains(&assignment.track_code) {
+            continue;
+        }
+        let live = FileRepo::list_live_for_track(db.conn(), &event.id, &assignment.track_code)
+            .map_err(|error| error.to_string())?;
+        let all = FileRepo::list_for_track(db.conn(), &event.id, &assignment.track_code)
+            .map_err(|error| error.to_string())?;
+        if live.is_empty() && all.is_empty() {
+            missing.insert(assignment.track_code.clone());
+        }
+    }
+    let keepsakes = if missing.is_empty() {
+        None
+    } else {
+        Some(format!(
+            "The final audio is missing for {}.",
+            missing.into_iter().collect::<Vec<_>>().join(", ")
+        ))
+    };
+    Ok(ExportReadinessDto {
+        reveal_zip: None,
+        runbook: None,
+        keepsakes,
+    })
 }
 
 /// Save the runbook ZIP: one Markdown page and one printable page.

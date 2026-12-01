@@ -879,7 +879,7 @@ export function PeopleView({
                           </small>
                         ) : null}
                         {row.linkedName ? (
-                          <small className="person-meta">
+                          <small className="person-meta person-linked">
                             <Icon name="users" size={13} /> Linked to{" "}
                             {row.linkedName} (same person)
                           </small>

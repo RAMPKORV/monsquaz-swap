@@ -2096,10 +2096,23 @@ function CreateReviewStep({
         <div className="review-section__head">
           <h3>Announcement</h3>
         </div>
-        <StatusPostToggle
-          checked={draft.statusPost}
-          onChange={onStatusPost}
-        />
+        {data.locked ? (
+          <dl className="review-grid">
+            <ReviewRow
+              label="Status post"
+              value={
+                draft.statusPost
+                  ? "On. The setting is locked."
+                  : "Off. The setting is locked."
+              }
+            />
+          </dl>
+        ) : (
+          <StatusPostToggle
+            checked={draft.statusPost}
+            onChange={onStatusPost}
+          />
+        )}
       </section>
       {roundsErrorMessage ? (
         <div className="field-error" role="alert">
@@ -2355,10 +2368,23 @@ function ReviewStep({
         <div className="review-section__head">
           <h3>Announcement</h3>
         </div>
-        <StatusPostToggle
-          checked={draft.statusPost}
-          onChange={onStatusPost}
-        />
+        {data.locked ? (
+          <dl className="review-grid">
+            <ReviewRow
+              label="Status post"
+              value={
+                draft.statusPost
+                  ? "On. The setting is locked."
+                  : "Off. The setting is locked."
+              }
+            />
+          </dl>
+        ) : (
+          <StatusPostToggle
+            checked={draft.statusPost}
+            onChange={onStatusPost}
+          />
+        )}
       </section>
       <ReviewSection title="Starter pack" step={1} onEdit={onEdit}>
         <ReviewRow label="Starter pack type" value={draft.packType} />

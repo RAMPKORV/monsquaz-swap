@@ -18,6 +18,7 @@ import {
 } from "../components";
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
+import { ExportsCard } from "../components/ExportsCard";
 import { backupNow, describeHostError, isDemoMode } from "../data/client";
 
 /** Every IANA zone the platform knows, with the saved zone first if missing. */
@@ -533,6 +534,8 @@ export function SettingsView({
               ) : null}
             </section>
           ) : null}
+
+          <ExportsCard />
 
           <BackupCard
             timezone={settings.timezone}

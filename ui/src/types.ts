@@ -460,6 +460,8 @@ export type EventDraft = {
   fillInWindowHours: number;
   fillInClaimWindowHours: number;
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";
+  /** MSW-196: keep one living status post in the announcement channel. */
+  statusPost: boolean;
   /** Why the host changes the round length (MSW-114). */
   roundLengthReason: RoundLengthReason;
 };
@@ -555,6 +557,8 @@ export type PersonRow = {
   } | null;
   /** MSW-246: whether the host can nudge this person now, and why not. */
   nudge: NudgeState;
+  /** MSW-116: the other account of this person, when a link is open. */
+  linkedName?: string | null;
 };
 
 /** MSW-246: one nudge for each turn. */
@@ -840,6 +844,21 @@ export type RevealStats = {
   fillIns: number;
   skips: number;
   contributors: number;
+};
+
+/** MSW-125/126: the blocker of each album export, or null when it can run. */
+export type ExportReadiness = {
+  revealZip: string | null;
+  runbook: string | null;
+  keepsakes: string | null;
+};
+
+/** One person's folder in the keepsake ZIP. The map stays with the host. */
+export type KeepsakeFolder = {
+  folder: string;
+  userId: string;
+  displayName: string;
+  tracks: string[];
 };
 
 export type BackupEvent = {

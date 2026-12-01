@@ -97,6 +97,14 @@
   white-space: nowrap;
 }
 
+.person-cell .person-linked {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
 .people-table .col-action {
   width: 104px;
   text-align: right;

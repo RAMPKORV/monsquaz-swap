@@ -551,6 +551,14 @@ shot people-leave-fill-in-dialog-light-1280 "view=people&dialog=leave&person=fil
 shot people-restore-dialog-dark-1280 "view=people&dialog=restore" 1280 800
 shot people-restore-dialog-dark-1024 "view=people&dialog=restore" 1024 700
 shot people-restore-dialog-light-1280 "view=people&dialog=restore&theme=light" 1280 800
+shot people-remove-dialog-dark-1280 "view=people&dialog=remove&person=284019376512385024" 1280 800
+shot people-remove-dialog-dark-1024 "view=people&dialog=remove&person=284019376512385024" 1024 700
+shot people-remove-dialog-light-1280 "view=people&dialog=remove&person=284019376512385024&theme=light" 1280 800
+shot people-link-dialog-dark-1280 "view=people&dialog=link&person=284019376512385024" 1280 800
+shot people-link-dialog-dark-1024 "view=people&dialog=link&person=284019376512385024" 1024 700
+shot people-link-dialog-light-1280 "view=people&dialog=link&person=284019376512385024&theme=light" 1280 800
+pwshot people-linked-menu-dark-1280 "view=people&linked=1&menu=first" 1280 800
+pwshot people-linked-menu-light-1280 "view=people&linked=1&menu=first&theme=light" 1280 800
 shot people-populated-dark-1024 "view=people" 1024 700
 shot people-empty-dark-1024 "view=people&state=empty" 1024 700
 shot people-loading-dark-1024 "view=people&state=loading" 1024 700
@@ -604,6 +612,8 @@ shot plan-group-filter-dark-1280 "view=plan&group=A" 1280 800
 shot plan-group-filter-dark-1024 "view=plan&group=A" 1024 700
 
 shot settings-first-run-dark-1280 "view=settings&state=empty" 1280 800
+shot settings-exports-blocked-dark-1280x2000 "view=settings&exports=blocked" 1280 2000
+shot settings-exports-blocked-light-1280x2000 "view=settings&exports=blocked&theme=light" 1280 2000
 shot settings-populated-dark-1280 "view=settings" 1280 800
 shot settings-populated-light-1280 "view=settings&theme=light" 1280 800
 shot settings-error-dark-1280 "view=settings&state=error" 1280 800

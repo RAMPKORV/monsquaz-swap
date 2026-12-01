@@ -24,6 +24,8 @@ import type {
   TestDmResult,
   EventDraft,
   EventSummary,
+  ExportReadiness,
+  KeepsakeFolder,
   FillInReview,
   GuildOption,
   HandoverSheet,
@@ -65,6 +67,9 @@ import {
   demoHandover,
   demoMissionControl,
   demoPeople,
+  demoRemoveParticipant,
+  demoLinkAccounts,
+  demoUnlinkAccounts,
   demoPlan,
   demoRevealPackage,
   demoSaveSetup,
@@ -658,6 +663,39 @@ export async function restoreParticipant(userId: string): Promise<PeopleData> {
   return invoke<PeopleData>("host_restore_participant", { userId });
 }
 
+/** D-058, MSW-116: the host removes a person. The reason is host-only. */
+export async function removeParticipant(
+  userId: string,
+  reason: string,
+): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoRemoveParticipant(userId);
+  }
+  return invoke<PeopleData>("host_remove_participant", { userId, reason });
+}
+
+/** D-058, MSW-116: link a second account of the same person. */
+export async function linkAccounts(
+  participantId: string,
+  linkedId: string,
+): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoLinkAccounts(participantId, linkedId);
+  }
+  return invoke<PeopleData>("host_link_accounts", { participantId, linkedId });
+}
+
+/** D-058, MSW-116: unlink the second account. The seen ledger is untouched. */
+export async function unlinkAccounts(userId: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoUnlinkAccounts(userId);
+  }
+  return invoke<PeopleData>("host_unlink_accounts", { userId });
+}
+
 export async function addAvailability(
   participantId: string,
   startsAt: number,
@@ -1164,6 +1202,56 @@ export function previewUrl(fileId: string): string {
     return "";
   }
   return convertFileSrc(fileId, "swap-preview");
+}
+
+/** MSW-125/126: what each album download can do now, and why not. */
+export async function loadExportReadiness(): Promise<ExportReadiness> {
+  if (isDemoMode()) {
+    await pause(120);
+    const blocked =
+      new URLSearchParams(window.location.search).get("exports") === "blocked";
+    return {
+      revealZip: null,
+      runbook: blocked ? "The schedule is not generated yet." : null,
+      keepsakes: blocked
+        ? "The final audio is missing for SCZ7MH."
+        : null,
+    };
+  }
+  return invoke<ExportReadiness>("host_export_readiness");
+}
+
+/** MSW-125: the runbook ZIP, written to the path the host chose. */
+export async function exportRunbook(path: string): Promise<void> {
+  if (isDemoMode()) {
+    await pause(240);
+    return;
+  }
+  return invoke<void>("host_export_runbook", { path });
+}
+
+/** MSW-126: the keepsake ZIP, with the host-only folder map. */
+export async function exportKeepsakes(
+  path: string,
+): Promise<KeepsakeFolder[]> {
+  if (isDemoMode()) {
+    await pause(240);
+    return [
+      {
+        folder: "track-01",
+        userId: "1184276030002",
+        displayName: "Noor",
+        tracks: ["SCZ7MH"],
+      },
+      {
+        folder: "track-02",
+        userId: "1184276030003",
+        displayName: "Priya",
+        tracks: ["SUENNZ"],
+      },
+    ];
+  }
+  return invoke<KeepsakeFolder[]>("host_export_keepsakes", { path });
 }
 
 export async function exportRevealZip(path: string): Promise<string> {

@@ -152,6 +152,23 @@
       "contrast": true
     },
     {
+      "id": "people-remove",
+      "query": "demo=1&static=1&view=people&dialog=remove&person=284019376512385024",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "people-link",
+      "query": "demo=1&static=1&view=people&dialog=link&person=284019376512385024",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "people-linked",
+      "query": "demo=1&static=1&view=people&linked=1&menu=first",
+      "contrast": true
+    },
+    {
       "id": "mission-join",
       "query": "demo=1&static=1&view=mission&state=join-phase",
       "contrast": true
@@ -440,6 +457,17 @@
       "query": "demo=1&static=1&view=settings",
       "contrast": true,
       "focus": true
+    },
+    {
+      "id": "settings-exports-blocked",
+      "query": "demo=1&static=1&view=settings&exports=blocked",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "settings-exports-blocked-light",
+      "query": "demo=1&static=1&view=settings&exports=blocked&theme=light",
+      "contrast": true
     },
     {
       "id": "settings-bot",

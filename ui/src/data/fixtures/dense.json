@@ -1218,6 +1218,7 @@
           "id": "284019376512385024",
           "joinedAt": 1794859200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1241,6 +1242,7 @@
           "id": "284019376520304155",
           "joinedAt": 1794866400,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1264,6 +1266,7 @@
           "id": "284019376528223286",
           "joinedAt": 1794873600,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1293,6 +1296,7 @@
           "id": "284019376536142417",
           "joinedAt": 1794880800,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": true,
@@ -1316,6 +1320,7 @@
           "id": "284019376544061548",
           "joinedAt": 1794888000,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1345,6 +1350,7 @@
           "id": "284019376551980679",
           "joinedAt": 1794895200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": true,
@@ -1374,6 +1380,7 @@
           "id": "284019376559899810",
           "joinedAt": 1794902400,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1397,6 +1404,7 @@
           "id": "284019376567818941",
           "joinedAt": 1794909600,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1420,6 +1428,7 @@
           "id": "284019376575738072",
           "joinedAt": 1794916800,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1449,6 +1458,7 @@
           "id": "284019376583657203",
           "joinedAt": 1794924000,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": true,
@@ -1472,6 +1482,7 @@
           "id": "284019376591576334",
           "joinedAt": 1794931200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1501,6 +1512,7 @@
           "id": "284019376599495465",
           "joinedAt": 1794938400,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1524,6 +1536,7 @@
           "id": "284019376607414596",
           "joinedAt": 1794945600,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1547,6 +1560,7 @@
           "id": "284019376615333727",
           "joinedAt": 1794952800,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1570,6 +1584,7 @@
           "id": "284019376623252858",
           "joinedAt": 1794960000,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1599,6 +1614,7 @@
           "id": "284019376631171989",
           "joinedAt": 1794967200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1628,6 +1644,7 @@
           "id": "284019376639091120",
           "joinedAt": 1794974400,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": true,
@@ -1657,6 +1674,7 @@
           "id": "284019376647010251",
           "joinedAt": 1794981600,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": true,
@@ -1686,6 +1704,7 @@
           "id": "284019376654929382",
           "joinedAt": 1794988800,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1715,6 +1734,7 @@
           "id": "284019376662848513",
           "joinedAt": 1794996000,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": true,
@@ -1738,6 +1758,7 @@
           "id": "284019376670767644",
           "joinedAt": 1795111200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1761,6 +1782,7 @@
           "id": "284019376678686775",
           "joinedAt": 1795111800,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1784,6 +1806,7 @@
           "id": "284019376686605906",
           "joinedAt": 1795112400,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1807,6 +1830,7 @@
           "id": "284019376694525037",
           "joinedAt": 1795113000,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1830,6 +1854,7 @@
           "id": "284019376702444168",
           "joinedAt": 1795113600,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1853,6 +1878,7 @@
           "id": "284019376710363299",
           "joinedAt": 1795114200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,

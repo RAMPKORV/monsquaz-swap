@@ -374,6 +374,16 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
       };
     }
   }
+  if (new URLSearchParams(window.location.search).get("linked") === "1") {
+    // Review-only state for MSW-116: the first person shares a second account.
+    const other = people.rows[1];
+    if (people.rows[0] && other) {
+      people.rows[0] = {
+        ...people.rows[0],
+        linkedName: other.displayName,
+      };
+    }
+  }
   if (new URLSearchParams(window.location.search).get("nudged") === "1") {
     // Review-only state for MSW-246: every open turn was nudged just now.
     people.rows = people.rows.map((row) =>
@@ -486,6 +496,59 @@ export async function demoCheckAddPerson(
     fillIn,
     reason: null,
   };
+}
+
+/** MSW-116: the host removes a person. The demo row says Removed. */
+export async function demoRemoveParticipant(userId: string): Promise<PeopleData> {
+  const scenario = (new URLSearchParams(window.location.search).get("state") ??
+    "default") as Scenario;
+  const people = await demoPeople(scenario);
+  people.rows = people.rows.map((row) =>
+    row.id === userId
+      ? {
+          ...row,
+          status: "Removed",
+          holding: null,
+          late: false,
+          nudge: {
+            allowed: false,
+            reason: "This person left the event.",
+            lastAt: null,
+          },
+        }
+      : row,
+  );
+  return people;
+}
+
+/** MSW-116: the demo link names the other account on both rows. */
+export async function demoLinkAccounts(
+  participantId: string,
+  linkedId: string,
+): Promise<PeopleData> {
+  const scenario = (new URLSearchParams(window.location.search).get("state") ??
+    "default") as Scenario;
+  const people = await demoPeople(scenario);
+  const first = people.rows.find((row) => row.id === participantId);
+  const second = people.rows.find((row) => row.id === linkedId);
+  if (first && second) {
+    first.linkedName = second.displayName;
+    second.linkedName = first.displayName;
+  }
+  return people;
+}
+
+/** MSW-116: the demo unlink clears the name on both rows. */
+export async function demoUnlinkAccounts(userId: string): Promise<PeopleData> {
+  const scenario = (new URLSearchParams(window.location.search).get("state") ??
+    "default") as Scenario;
+  const people = await demoPeople(scenario);
+  for (const row of people.rows) {
+    if (row.id === userId) {
+      row.linkedName = null;
+    }
+  }
+  return people;
 }
 
 /** MSW-246: the new person joins the roster for the rounds ahead. */

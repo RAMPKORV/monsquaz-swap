@@ -399,8 +399,8 @@ export async function waitAuditAction(
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ command: "host_audit_log", args: {} }),
-    })) as Array<{ action: string }>;
-    if (value.some((entry) => entry.action === action)) {
+    })) as { entries: Array<{ action: string }> };
+    if (value.entries.some((entry) => entry.action === action)) {
       return;
     }
     await new Promise((done) => setTimeout(done, 40));

@@ -4,7 +4,12 @@
   "now": 1794852000,
   "state": "first-run",
   "views": {
-    "audit": [],
+    "audit": {
+      "entries": [],
+      "hasMore": false,
+      "nextBeforeId": null,
+      "total": 0
+    },
     "mission": {
       "activity": [],
       "asyncOverview": null,

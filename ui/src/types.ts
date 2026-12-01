@@ -317,6 +317,15 @@ export type AuditEntry = {
   code: string;
 };
 
+/** One page of the audit log. The view loads older pages on request. */
+export type AuditPage = {
+  entries: AuditEntry[];
+  hasMore: boolean;
+  total: number;
+  /** Pass as `beforeId` to load the next older page. */
+  nextBeforeId: number | null;
+};
+
 export type AuditChange = {
   label: string;
   before: string;

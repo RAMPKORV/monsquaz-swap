@@ -10,6 +10,7 @@ import {
 import type {
   AddPersonCheck,
   AuditEntry,
+  AuditPage,
   BackupItem,
   BackupStatus,
   RestoreDone,
@@ -387,18 +388,53 @@ export async function clearBotSetup(): Promise<HostSettings> {
   return invoke<HostSettings>("host_bot_clear");
 }
 
-export async function loadAuditLog(scenario: Scenario): Promise<AuditEntry[]> {
+/** The newest page of the audit log. Pass a page's `nextBeforeId` for older. */
+export async function loadAuditLog(
+  scenario: Scenario,
+  beforeId?: number | null,
+): Promise<AuditPage> {
   if (scenario === "loading") {
-    return forceLoading<AuditEntry[]>();
+    return forceLoading<AuditPage>();
   }
   if (scenario === "error") {
     forceError();
   }
   if (isDemoMode()) {
     await pause(180);
+    const entries = await demoAuditLog(scenario);
+    return {
+      entries,
+      hasMore: false,
+      total: entries.length,
+      nextBeforeId: null,
+    };
+  }
+  return invoke<AuditPage>(
+    "host_audit_log",
+    beforeId == null ? {} : { beforeId },
+  );
+}
+
+/** Every entry, for the CSV export. The view itself loads pages. */
+export async function loadAllAuditLog(
+  scenario: Scenario,
+): Promise<AuditEntry[]> {
+  if (isDemoMode()) {
     return demoAuditLog(scenario);
   }
-  return invoke<AuditEntry[]>("host_audit_log");
+  const entries: AuditEntry[] = [];
+  let beforeId: number | null = null;
+  for (;;) {
+    const page: AuditPage = await invoke<AuditPage>("host_audit_log", {
+      limit: 1000,
+      beforeId,
+    });
+    entries.push(...page.entries);
+    if (!page.hasMore || page.nextBeforeId == null) {
+      return entries;
+    }
+    beforeId = page.nextBeforeId;
+  }
 }
 
 export async function saveSettings(

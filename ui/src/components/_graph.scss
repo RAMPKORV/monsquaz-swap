@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .graph-card {
   padding-bottom: 12px;
 }
@@ -51,9 +53,7 @@
 }
 
 .graph-legend {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   padding: 0 12px;
   margin-top: 8px;
   color: var(--faint);

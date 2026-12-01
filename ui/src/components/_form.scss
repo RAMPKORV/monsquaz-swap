@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .link-button {
   display: inline-flex;
   min-height: 24px;
@@ -15,9 +17,7 @@
 }
 
 .save-state {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  @include mx.cluster(4px);
   color: var(--faint);
   font-size: var(--text-sm);
 
@@ -135,9 +135,7 @@ select.input {
 
 .number-control,
 .reveal-comments li > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
 }
 
 .number-control .input {

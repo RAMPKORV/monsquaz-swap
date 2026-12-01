@@ -1,5 +1,7 @@
 /* ----------------------------------------------------------------- cards */
 
+@use "../styles/mixins" as mx;
+
 // `.card` owns a child rhythm. Three rules with a `.card >` prefix stay at the
 // top level because `.status-legend` and the `.matrix-card` rule sit between
 // them in the cascade (docs/CSS_STANDARD.md, "BEM and selectors").
@@ -127,9 +129,7 @@
 }
 
 .privacy-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   color: var(--faint);
   font-size: var(--text-sm);
 }

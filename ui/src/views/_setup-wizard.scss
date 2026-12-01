@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .wizard-steps {
   display: flex;
   gap: 0;
@@ -11,9 +13,7 @@
 }
 
 .wizard-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   width: 100%;
   padding: 8px;
   border: 0;

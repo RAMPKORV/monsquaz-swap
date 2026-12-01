@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .join-card .card__meta {
   color: var(--muted);
 }
@@ -88,9 +90,7 @@
 }
 
 .join-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  @include mx.cluster(12px);
 }
 
 .join-copied {

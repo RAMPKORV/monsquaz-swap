@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .palette {
   width: min(560px, 100%);
   overflow: hidden;
@@ -8,9 +10,7 @@
 }
 
 .palette__search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
   color: var(--faint);
@@ -39,9 +39,7 @@
 }
 
 .palette__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   width: 100%;
   min-height: 32px;
   overflow-wrap: anywhere;

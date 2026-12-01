@@ -1,6 +1,8 @@
 /* ------------------------------------------------------ round patterns */
 
 /* One column set for every row, so each round's cells have the same width. */
+@use "../styles/mixins" as mx;
+
 .rounds__list {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr) auto;
@@ -67,9 +69,7 @@
 }
 
 .round-legend li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
+  @include mx.cluster(var(--space-1));
 }
 
 .round-row--current .round-row__counts {
@@ -129,9 +129,7 @@
 }
 
 .facts__zone {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  @include mx.cluster(4px);
   color: var(--faint);
   font-size: var(--text-xs);
 }

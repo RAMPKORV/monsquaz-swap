@@ -33,6 +33,30 @@
   gap: $gap;
 }
 
+// Horizontal flex that wraps, for a row of chips or buttons.
+@mixin row($gap) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $gap;
+}
+
+// One-line ellipsis. This is a mixin, not the %truncate placeholder: extending
+// a placeholder emits its block where the placeholder partial is used, which
+// is the top of the cascade (docs/CSS_STANDARD.md).
+@mixin truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// A timestamp or a machine value: faint, monospaced, small.
+@mixin faint-mono-time {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
 // One approved breakpoint. `short` is a height query.
 @mixin media($name) {
   @if $name == short {

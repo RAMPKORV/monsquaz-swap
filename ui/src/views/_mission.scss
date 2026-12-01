@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .mission-grid,
 .planner-grid {
   display: grid;
@@ -238,9 +240,7 @@
 }
 
 .first-run__action {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  @include mx.cluster(12px);
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }

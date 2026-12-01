@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .topbar {
   display: grid;
   grid-area: top;
@@ -17,9 +19,7 @@
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   min-width: 0;
   height: 100%;
   padding: 0 16px;
@@ -76,9 +76,7 @@
 }
 
 .topbar__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   padding: 0 16px;
   white-space: nowrap;
 }

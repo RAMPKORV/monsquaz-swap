@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .dialog__actions {
   display: flex;
   flex: 1 1 auto;
@@ -24,9 +26,7 @@
 }
 
 .dialog__busy {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   margin: 0;
   color: var(--muted);
   font-size: var(--text-md);

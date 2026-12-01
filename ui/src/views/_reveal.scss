@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .reveal-header h1 {
   margin: 4px 0 8px;
   font-size: var(--text-3xl);
@@ -22,9 +24,7 @@
 .reveal-unsafe-note,
 .reveal-public-note,
 .reveal-names-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   margin: 0;
   padding: 8px 12px;
   border: 1px solid var(--line-strong);
@@ -92,9 +92,7 @@
 }
 
 .reveal-album__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   width: 100%;
   padding: 8px;
   border: 0;

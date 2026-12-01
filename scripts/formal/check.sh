@@ -172,6 +172,14 @@ run_writer_mutation() {
     "$3" "$4"
 }
 
+run_link_mutation() {
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapLink.tla \
+    specs/tla/SwapLinkMutation.cfg \
+    specs/tla/SwapLinkPR.tla \
+    "$3" "$4"
+}
+
 run_async_mutation_in() {
   local config="$1"
   shift
@@ -695,6 +703,47 @@ run_async_mutation_in specs/tla/SwapAsyncLastResortMutation.cfg "last-resort gua
 run_async_mutation "own track offered" "NoOwnOffer" \
   '    /\ Owner[t] /= p' \
   '    /\ TRUE'
+
+echo "TLA+ alt-account link and host remove PR model"
+run_tlc specs/tla/SwapLinkPR.cfg specs/tla/SwapLinkPR.tla
+# An offer that reads only the account and not the linked group. The link has
+# to exist first, so the guard must read Group.
+run_link_mutation "an offer ignores the linked seen set" "NoGroupRepeat" \
+  '    /\ \A q \in Group(a) : <<q, t>> \notin seen' \
+  '    /\ TRUE'
+run_link_mutation "an offer ignores the linked own track" "NoGroupOwn" \
+  '    /\ \A q \in Group(a) : Owner[t] /= q' \
+  '    /\ TRUE'
+# A link that copies the seen ledger instead of reading the union. The unlink
+# could not restore the previous state, and the copy writes a row that no
+# receipt wrote.
+run_link_mutation "a link copies the seen ledger" "SeenOnlyByTouch" \
+  '    /\ UNCHANGED <<seen, touched, active, held, removed>>' \
+  '    /\ seen'"'"' = seen \cup {<<a, r>> : r \in {s \in Tracks : <<b, s>> \in seen}}
+    /\ UNCHANGED <<touched, active, held, removed>>'
+# A link that moves the other account's turn into the first account. The open
+# round then has two holders for one track.
+run_link_mutation "a link duplicates a turn in the open round" "AtMostOneActivePerTrack" \
+  '    /\ \A t \in Tracks : <<a, t>> \notin Turn /\ <<b, t>> \notin Turn
+    /\ linked'"'"' = linked \cup {<<a, b>>, <<b, a>>}
+    /\ UNCHANGED <<seen, touched, active, held, removed>>' \
+  '    /\ linked'"'"' = linked \cup {<<a, b>>, <<b, a>>}
+    /\ active'"'"' = active \cup {<<a, r>> : r \in {s \in Tracks : <<b, s>> \in active}}
+    /\ UNCHANGED <<seen, touched, held, removed>>'
+# A removal that keeps the held turn would leave a removed person holding a
+# track.
+run_link_mutation "a removal keeps the held turn" "NoTurnAfterRemove" \
+  '    /\ held'"'"' = held \ {<<a, t>> : t \in Tracks}' \
+  '    /\ held'"'"' = held'
+# A removal that writes a receipt would burn the track for the next holder.
+run_link_mutation "a removal writes a seen row" "SeenOnlyByTouch" \
+  '    /\ active'"'"' = active \ {<<a, t>> : t \in Tracks}
+    /\ held'"'"' = held \ {<<a, t>> : t \in Tracks}
+    /\ UNCHANGED <<linked, seen, touched>>' \
+  '    /\ seen'"'"' = seen \cup {<<a, r>> : r \in {s \in Tracks : <<a, s>> \in active}}
+    /\ active'"'"' = active \ {<<a, t>> : t \in Tracks}
+    /\ held'"'"' = held \ {<<a, t>> : t \in Tracks}
+    /\ UNCHANGED <<linked, touched>>'
 
 echo "TLA+ single-writer PR model"
 run_tlc specs/tla/SwapWriterPR.cfg specs/tla/SwapWriter.tla

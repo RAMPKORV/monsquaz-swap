@@ -7,14 +7,15 @@
 //! leaver is cancelled, and the outbox refuses new DMs to the leaver. Only
 //! the host can start a restore, and only the person's confirm completes it.
 
-use swap_core::{AssignmentStatus, EventState, Membership};
+use swap_core::{AssignmentStatus, EventState, Membership, TrackState};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DeliveryRepo, EventRepo, ParticipantRepo, PlanRepo, RestoreRepo,
+    AssignmentRepo, AuditRepo, Db, DeliveryRepo, EventRepo, HostDecisionRepo, ParticipantRepo,
+    PlanRepo, RestoreRepo,
 };
 
 use crate::delivery::{NOTICE_PREFIX, PendingDelivery, enqueue_effect, enqueue_pending};
 use crate::effects::Effect;
-use crate::engine::{EngineError, begin, commit, skip_in};
+use crate::engine::{EngineError, begin, commit, move_track, skip_in};
 
 /// Discord expires an interaction token after 15 minutes. A leave
 /// confirmation that is older than this does nothing.
@@ -27,6 +28,48 @@ pub const RESTORE_REQUEST_SECS: i64 = 7 * 24 * 60 * 60;
 /// The warning that every leave path shows before the confirm. It names no
 /// other participant and no track owner.
 pub const LEAVE_WARNING: &str = "Leave the swap? A track you hold moves on unchanged. Your seed and credits stay. The bot stops messaging you. Only the host can ask you back. Press Confirm within 15 minutes.";
+
+/// The one message that a removed person gets (D-058). It is plain, it names
+/// no other person, and it carries no blame. The reason stays in the host
+/// audit log.
+pub const REMOVED_TEXT: &str = "The host removed you from this swap. Your seed and any edit you sent stay in the album. You will get no more messages about it.";
+
+/// Why the host removed a person. The code is host-facing: the removed person
+/// reads `REMOVED_TEXT`, not the code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoveReason {
+    /// The person did not take part.
+    Inactive,
+    /// The person asked to stop.
+    AskedToStop,
+    /// The person's conduct broke the event rules.
+    Conduct,
+    /// The host chose another reason.
+    Other,
+}
+
+impl RemoveReason {
+    /// The short list that the host picks from.
+    pub const ALL: [Self; 4] = [
+        Self::Inactive,
+        Self::AskedToStop,
+        Self::Conduct,
+        Self::Other,
+    ];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Inactive => "inactive",
+            Self::AskedToStop => "asked_to_stop",
+            Self::Conduct => "conduct",
+            Self::Other => "other",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|reason| reason.code() == code)
+    }
+}
 
 /// Who started the leave. The audit log records the actor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +87,8 @@ impl LeaveActor {
     }
 }
 
+/// One turn that a host or participant action took away from a person: a skip
+/// on leave, or a revocation on removal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedTurn {
     pub assignment_id: String,
@@ -56,6 +101,15 @@ pub struct LeaveOutcome {
     /// The held or offered turn that the leave skipped, if any.
     pub skipped: Option<SkippedTurn>,
     /// The unsent DMs that the leave cancelled.
+    pub cancelled_deliveries: usize,
+}
+
+/// What a removal did to the event (D-058).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoveOutcome {
+    /// The held or offered turn that the removal revoked, if any.
+    pub revoked: Option<SkippedTurn>,
+    /// The unsent DMs that the removal cancelled, besides the one message.
     pub cancelled_deliveries: usize,
 }
 
@@ -176,6 +230,166 @@ pub fn leave_event(
     commit(transaction)?;
     Ok(LeaveOutcome {
         skipped,
+        cancelled_deliveries: cancelled.len(),
+    })
+}
+
+/// Remove a person from the event without their consent (D-058, MSW-116).
+///
+/// The host removes someone mid-event. The removal uses the leave mechanics
+/// without the confirm, and it adds one host reason:
+///
+/// * a held or offered turn is **revoked**. The track returns to the pool
+///   unchanged and starts the fill-in flow for its slot, so the round keeps
+///   going and the cell becomes a hole. A revocation writes no seen row: the
+///   person did not receive the track, and the removal itself never marks a
+///   pair. A claim that happened earlier keeps its own seen row, because a
+///   receipt is seen, and that row cannot block a person who is out.
+/// * the seeds stay. The album still credits a seed that nobody edits, and a
+///   fill-in can still take it.
+/// * the reveal keeps every credit: the seed owner, the edits that the person
+///   sent, and no entry for the removal.
+/// * unsent DMs are cancelled, and the person gets one plain message. The bot
+///   sends nothing else to a removed person.
+///
+/// The host picks the person from the roster and the reason from a short list.
+/// The reason stays in the host audit log; the person reads no blame.
+pub fn remove_event(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    reason: RemoveReason,
+    now: i64,
+) -> Result<RemoveOutcome, EngineError> {
+    let transaction = begin(db)?;
+    let event = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if matches!(event.state, EventState::Reveal | EventState::Archived) {
+        return Err(EngineError::WrongEventState {
+            action: "remove a participant",
+            state: event.state,
+            expected: "draft, signup, schedule review, active, or paused",
+        });
+    }
+    let mut participant = ParticipantRepo::get(&transaction, event_id, user_id)?
+        .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
+    if matches!(
+        participant.membership,
+        Membership::Left | Membership::Removed
+    ) {
+        return Err(EngineError::ParticipantNotInEvent(user_id.to_string()));
+    }
+    participant.membership = participant.membership.transition_to(Membership::Removed)?;
+    participant.updated_at = now;
+    ParticipantRepo::upsert(&transaction, &participant)?;
+
+    let mut revoked = None;
+    if matches!(event.state, EventState::Active | EventState::Paused)
+        && let Some(assignment) =
+            AssignmentRepo::latest_for_participant(&transaction, event_id, user_id)?
+        && matches!(
+            assignment.status,
+            AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
+        )
+    {
+        // D-058: a revocation is not a skip. The status says that the host
+        // took the turn, and the seen ledger keeps no new row.
+        for kind in ["extension", "overdue"] {
+            if let Some(open) =
+                HostDecisionRepo::open_for_assignment(&transaction, &assignment.id, kind)?
+            {
+                HostDecisionRepo::close(
+                    &transaction,
+                    &open.id,
+                    "addressed",
+                    now,
+                    "the host removed the participant",
+                )?;
+            }
+        }
+        AssignmentRepo::update_status(
+            &transaction,
+            &assignment.id,
+            AssignmentStatus::Revoked,
+            now,
+        )?;
+        move_track(
+            &transaction,
+            event_id,
+            &assignment.track_code,
+            TrackState::Pool,
+        )?;
+        crate::fill_in_chain::on_slot_stranded(&transaction, &assignment, now)?;
+        revoked = Some(SkippedTurn {
+            assignment_id: assignment.id.clone(),
+            track_code: assignment.track_code.clone(),
+            status: AssignmentStatus::Revoked,
+        });
+    }
+
+    let cancel_reason = "the recipient was removed from the event";
+    let cancelled = DeliveryRepo::cancel_pending_for_recipient(
+        &transaction,
+        event_id,
+        user_id,
+        now,
+        cancel_reason,
+    )?;
+    // The one message comes after the cancel, so it is the only pending row
+    // for this person. The outbox refuses every later DM to a removed person.
+    enqueue_pending(
+        &transaction,
+        event_id,
+        &PendingDelivery::Removed {
+            user_id: user_id.to_string(),
+            event_id: event_id.to_string(),
+        },
+        now,
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Participant removed",
+        Some(&participant.display_name),
+        &serde_json::json!({
+            "participantId": user_id,
+            "reason": reason.code(),
+            "revokedAssignment": revoked.as_ref().map(|turn| turn.assignment_id.clone()),
+            "revokedTrack": revoked.as_ref().map(|turn| turn.track_code.clone()),
+            "seenAfterRevoke": false,
+        })
+        .to_string(),
+    )?;
+    if !cancelled.is_empty() {
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            "Host",
+            "Deliveries cancelled",
+            Some(&participant.display_name),
+            &serde_json::json!({
+                "count": cancelled.len(),
+                "deliveryIds": cancelled,
+                "reason": cancel_reason,
+            })
+            .to_string(),
+        )?;
+    }
+    enqueue_effect(
+        &transaction,
+        event_id,
+        &Effect::HostAlert {
+            key: format!("{NOTICE_PREFIX}removed:{user_id}:{now}"),
+            content: "You removed a participant. A held track returned to the pool unchanged. Open the host app to fill the slot.".to_string(),
+        },
+        now,
+    )?;
+    commit(transaction)?;
+    Ok(RemoveOutcome {
+        revoked,
         cancelled_deliveries: cancelled.len(),
     })
 }

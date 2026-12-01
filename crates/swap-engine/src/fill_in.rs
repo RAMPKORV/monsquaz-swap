@@ -174,10 +174,10 @@ impl Slot {
         if self.active.contains(user_id) {
             return Ok(Err("the person already holds a track"));
         }
-        if self.track.owner_id == user_id {
+        if crate::links::owns_track(conn, &self.event_id, &self.track.code, user_id)? {
             return Ok(Err("the person owns the track"));
         }
-        if SeenRepo::has(conn, &self.event_id, &self.track.code, user_id)? {
+        if crate::links::has_seen(conn, &self.event_id, &self.track.code, user_id)? {
             return Ok(Err("the person has seen the track"));
         }
         let mut reoffer = false;

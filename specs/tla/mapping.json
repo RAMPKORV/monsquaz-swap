@@ -241,6 +241,34 @@
       ]
     },
     {
+      "name": "SwapLink",
+      "spec": "specs/tla/SwapLink.tla",
+      "configs": ["specs/tla/SwapLinkPR.cfg", "specs/tla/SwapLinkMutation.cfg"],
+      "actions": ["Offer", "Claim", "Skip", "Pass", "Link", "Unlink", "Remove"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/links.rs",
+          "functions": ["link_accounts", "unlink_accounts", "has_seen", "owns_track"]
+        },
+        {
+          "path": "crates/swap-engine/src/leave.rs",
+          "functions": ["remove_event"]
+        },
+        {
+          "path": "crates/swap-db/src/links.rs",
+          "functions": ["LinkRepo::link", "LinkRepo::unlink", "LinkRepo::accounts", "LinkRepo::active_for"]
+        },
+        {
+          "path": "crates/swap-db/src/migrations.rs",
+          "functions": ["alt_links"]
+        },
+        {
+          "path": "crates/swap-engine/tests/links.rs",
+          "functions": ["the link and remove tests"]
+        }
+      ]
+    },
+    {
       "name": "SwapAsync",
       "spec": "specs/tla/SwapAsync.tla",
       "configs": ["specs/tla/SwapAsyncPR.cfg", "specs/tla/SwapAsyncNightly.cfg", "specs/tla/SwapAsyncMutation.cfg", "specs/tla/SwapAsyncCooldownMutation.cfg", "specs/tla/SwapAsyncLastResortMutation.cfg"],

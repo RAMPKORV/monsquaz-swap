@@ -685,3 +685,23 @@ fn migration_fourteen_does_not_pause_a_classic_participant() {
         .unwrap();
     assert_eq!(readiness, "ready");
 }
+
+#[test]
+fn an_identity_replacement_drops_the_alt_account_link() {
+    let db = Db::open_in_memory().unwrap();
+    seed_event(&db);
+    swap_db::LinkRepo::link(db.conn(), "evt-1", "alice", "alice-alt", 1_000).unwrap();
+    assert_eq!(
+        swap_db::LinkRepo::accounts(db.conn(), "evt-1", "alice").unwrap(),
+        ["alice", "alice-alt"]
+    );
+
+    swap_db::PrivacyRepo::replace_identity(db.conn(), "evt-1", "alice", "tombstone").unwrap();
+
+    assert!(
+        swap_db::LinkRepo::list_for_event(db.conn(), "evt-1")
+            .unwrap()
+            .is_empty(),
+        "the old account id does not stay behind"
+    );
+}

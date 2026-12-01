@@ -80,6 +80,18 @@ pub enum EngineError {
     AlreadySeeded,
     #[error("the participant left the event")]
     ParticipantLeft,
+    #[error("participant {0} is not in the event; pick a participant from the roster")]
+    ParticipantNotInEvent(String),
+    #[error("an account cannot be linked to itself; pick another account")]
+    LinkSameAccount,
+    #[error("participant {0} already has a linked account; unlink it first")]
+    LinkAlreadyLinked(String),
+    #[error("account {0} is already linked to another participant; unlink it first")]
+    LinkAccountBusy(String),
+    #[error("account {0} left or was removed; link an account that is still in the event")]
+    LinkAccountOut(String),
+    #[error("account {0} has no linked account; pick a participant that has one")]
+    LinkNotFound(String),
     #[error("the participant must seed a track before this action")]
     NotSeeded,
     #[error(
@@ -2130,12 +2142,15 @@ fn generate_schedule_internal(
         .iter()
         .map(|participant| participant.user_id.as_str())
         .collect();
-    // D-051: the seed of a person who left before the roster lock keeps
-    // circulating. That track has no owner in the roster.
+    // D-051: the seed of a person who left or was removed before the roster
+    // lock keeps circulating. That track has no owner in the roster.
     let departed_ids: Vec<&str> = participants
         .iter()
         .filter(|participant| {
-            participant.membership == Membership::Left && participant.role == Role::Participant
+            matches!(
+                participant.membership,
+                Membership::Left | Membership::Removed
+            ) && participant.role == Role::Participant
         })
         .map(|participant| participant.user_id.as_str())
         .collect();
@@ -2500,11 +2515,16 @@ fn plan_roster(conn: &Connection, event_id: &str) -> Result<PlanRoster, EngineEr
             )
         })
         .collect::<std::collections::BTreeMap<_, _>>();
-    // D-051: a person who left keeps their planned rows as gaps, and their
-    // seed keeps circulating. The plan can still name them.
+    // D-051: a person who left or was removed keeps their planned rows as
+    // gaps, and their seed keeps circulating. The plan can still name them.
     let departed = participants
         .iter()
-        .filter(|participant| participant.membership == Membership::Left)
+        .filter(|participant| {
+            matches!(
+                participant.membership,
+                Membership::Left | Membership::Removed
+            )
+        })
         .map(|participant| participant.user_id.clone())
         .collect::<std::collections::BTreeSet<_>>();
     let owners = TrackRepo::list_for_event(conn, event_id)?
@@ -4410,14 +4430,28 @@ pub fn open_round(
             }
             continue;
         }
-        if SeenRepo::has(
+        let linked_seen = crate::links::has_seen(
             &transaction,
             event_id,
             &planned_assignment.track_code,
             &planned_assignment.participant_id,
-        )? {
+        )?;
+        let linked_own = crate::links::owns_track(
+            &transaction,
+            event_id,
+            &planned_assignment.track_code,
+            &planned_assignment.participant_id,
+        )?;
+        if linked_seen || linked_own {
             // D-051/MSW-080: an upgraded event can already have this pair in
-            // the seen ledger. The cell becomes a gap; the round still opens.
+            // the seen ledger. D-058: a link can make the pair a repeat or an
+            // own track after the plan was committed. The cell becomes a gap;
+            // the round still opens.
+            let reason = if linked_own {
+                "a linked account seeded this track"
+            } else {
+                "the seen ledger already has this pair"
+            };
             AuditRepo::insert(
                 &transaction,
                 event_id,
@@ -4428,7 +4462,7 @@ pub fn open_round(
                 &serde_json::json!({
                     "round": round_no,
                     "trackCode": planned_assignment.track_code,
-                    "reason": "the seen ledger already has this pair",
+                    "reason": reason,
                 })
                 .to_string(),
             )?;
@@ -4440,7 +4474,11 @@ pub fn open_round(
                         "notice:plan-gap:{}:{}:{}",
                         event_id, round_no, planned_assignment.track_code
                     ),
-                    content: "A planned turn is a gap because the person already saw the track. Open the host app to fill the slot.".to_string(),
+                    content: if linked_own {
+                        "A planned turn is a gap because a linked account seeded the track. Open the host app to fill the slot.".to_string()
+                    } else {
+                        "A planned turn is a gap because the person already saw the track. Open the host app to fill the slot.".to_string()
+                    },
                 },
                 now,
             )?;
@@ -9032,8 +9070,10 @@ fn latest_file(db: &Db, event_id: &str, track_code: &str) -> Result<FileRecord, 
 
 /// Insert one offer. Every offer path uses this guard: a seen pair or an own
 /// track is refused with a typed error before the database sees the row.
+/// D-058: both checks read the whole group of the person, so a linked account
+/// can never receive a track that the other account has seen or seeded.
 pub(crate) fn insert_offer(conn: &Connection, offer: &AssignmentRecord) -> Result<(), EngineError> {
-    if SeenRepo::has(
+    if crate::links::has_seen(
         conn,
         &offer.event_id,
         &offer.track_code,
@@ -9044,9 +9084,12 @@ pub(crate) fn insert_offer(conn: &Connection, offer: &AssignmentRecord) -> Resul
             participant: offer.participant_id.clone(),
         });
     }
-    if TrackRepo::get(conn, &offer.event_id, &offer.track_code)?
-        .is_some_and(|track| track.owner_id == offer.participant_id)
-    {
+    if crate::links::owns_track(
+        conn,
+        &offer.event_id,
+        &offer.track_code,
+        &offer.participant_id,
+    )? {
         return Err(EngineError::OwnTrackOffer {
             track: offer.track_code.clone(),
             participant: offer.participant_id.clone(),

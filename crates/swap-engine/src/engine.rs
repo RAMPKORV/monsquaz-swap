@@ -2363,6 +2363,17 @@ fn generate_schedule_internal(
             owner: ParticipantId::new(track.owner_id.clone()),
         })
         .collect();
+    // MSW-267: every pair that the seen ledger holds is a hard planning
+    // constraint, exactly like an own track.
+    let seen: Vec<(ParticipantId, TrackCode)> = SeenRepo::list_for_event(db.conn(), event_id)?
+        .into_iter()
+        .map(|pair| {
+            (
+                ParticipantId::new(pair.participant_id),
+                TrackCode::new(pair.track_code),
+            )
+        })
+        .collect();
     let strategy = match settings.scheduler.as_deref() {
         Some(value) => swap_core::ScheduleStrategy::parse(value).ok_or(SettingsError::Scheduler)?,
         None => swap_core::ScheduleStrategy::default(),
@@ -2414,39 +2425,49 @@ fn generate_schedule_internal(
         };
         // MSW-071: a nested shape carries the level conflict before the lock.
         let group_plan = if levels.is_empty() {
-            swap_core::group_schedule(
+            swap_core::group_schedule_with_seen(
                 &group_people,
                 &group_specs,
                 &group_sizes,
+                &seen,
                 rounds,
                 cadence,
                 plan_seed,
                 settings.rotation(),
-            )?
+            )
         } else {
-            swap_core::nested_group_schedule(
+            swap_core::nested_group_schedule_with_seen(
                 &group_people,
                 &group_specs,
                 &levels,
+                &seen,
                 rounds,
                 cadence,
                 plan_seed,
-            )?
+            )
+        };
+        let group_plan = match group_plan {
+            Ok(plan) => plan,
+            Err(swap_core::GroupScheduleError::Infeasible { round, .. }) => {
+                return Err(infeasible_plan(round, rounds, &active, &tracks, &seen));
+            }
+            Err(error) => return Err(error.into()),
         };
         let fallback = group_plan.phases.iter().any(|phase| phase.global_pool);
         (group_plan.assignments, fallback)
     } else {
-        let schedule = match Schedule::generate_with_free_tracks(
+        let schedule = match Schedule::generate_with_seen(
             &people,
             &specs,
             &free_tracks,
+            &seen,
             rounds,
             plan_seed,
             strategy,
         ) {
             Ok(schedule) => schedule,
             Err(swap_core::ScheduleError::Infeasible { round }) if free_tracks.is_empty() => {
-                return Err(infeasible_plan(round, &active, &tracks));
+                return Err(infeasible_plan(round, rounds, &active, &tracks, &seen));
             }
             Err(error) => return Err(error.into()),
         };
@@ -2492,6 +2513,21 @@ fn generate_schedule_internal(
             !blocked.contains(&(assignment.participant.0.clone(), assignment.round))
         });
         gaps = gaps.saturating_add((before - assignments.len()) as u32);
+    }
+
+    // MSW-267: the last gate. Every planner path ends here, and no plan with a
+    // seen pair is stored.
+    if let Some(assignment) = assignments
+        .iter()
+        .find(|assignment| is_seen(&seen, &assignment.participant, &assignment.track))
+    {
+        return Err(infeasible_plan(
+            assignment.round,
+            rounds,
+            &active,
+            &tracks,
+            &seen,
+        ));
     }
 
     let settings_json = serde_json::to_string(&settings)?;
@@ -2691,10 +2727,15 @@ fn swapped_assignments(
 /// The planner found no complete round. When the first exchange round has a
 /// verified Hall certificate, name its blocking tracks and eligible people
 /// (MSW-107); otherwise keep the planner error.
+///
+/// MSW-267: the certificate counts the seen ledger, so the people it names are
+/// the people who can still take the track without a repeat.
 fn infeasible_plan(
     round: u32,
+    rounds: u32,
     active: &[&ParticipantRecord],
     tracks: &[TrackRecord],
+    seen: &[(ParticipantId, TrackCode)],
 ) -> EngineError {
     let ids = active
         .iter()
@@ -2713,6 +2754,9 @@ fn infeasible_plan(
         .iter()
         .map(|track| (track.code.clone(), track.owner_id.clone()))
         .collect::<std::collections::BTreeMap<_, _>>();
+    if let Some(block) = seen_conflict(round, rounds, active, tracks, seen) {
+        return EngineError::PlanBlocked(block);
+    }
     match crate::plan_check::check_before_lock(&crate::plan_check::LockInput {
         assignments: &[],
         rounds: 1,
@@ -2727,6 +2771,152 @@ fn infeasible_plan(
         Err(block) if !block.tracks.is_empty() => EngineError::PlanBlocked(block),
         _ => EngineError::Schedule(swap_core::ScheduleError::Infeasible { round }),
     }
+}
+
+fn is_seen(seen: &[(ParticipantId, TrackCode)], person: &ParticipantId, track: &TrackCode) -> bool {
+    seen.iter()
+        .any(|(other_person, other_track)| other_person == person && other_track == track)
+}
+
+/// The smallest conflict that the seen ledger causes (MSW-267).
+///
+/// A track needs one different holder in each round, and no holder may be the
+/// owner or a person who already worked the track. When a track has fewer
+/// eligible holders than rounds, the event cannot complete and fewer rounds
+/// fix it. Otherwise a Hall set of tracks with too few eligible people names
+/// the tracks and the people; a fill-in or a smaller roster fixes it.
+fn seen_conflict(
+    round: u32,
+    rounds: u32,
+    active: &[&ParticipantRecord],
+    tracks: &[TrackRecord],
+    seen: &[(ParticipantId, TrackCode)],
+) -> Option<crate::plan_check::PlanBlock> {
+    // The classic plan gives one track to each person. With free tracks the
+    // shape differs, and this certificate does not apply.
+    if seen.is_empty() || active.is_empty() || tracks.len() != active.len() {
+        return None;
+    }
+    let eligible: Vec<Vec<usize>> = tracks
+        .iter()
+        .map(|track| {
+            active
+                .iter()
+                .enumerate()
+                .filter(|(_, participant)| {
+                    participant.user_id != track.owner_id
+                        && !is_seen(
+                            seen,
+                            &ParticipantId::new(participant.user_id.clone()),
+                            &TrackCode::new(track.code.clone()),
+                        )
+                })
+                .map(|(index, _)| index)
+                .collect()
+        })
+        .collect();
+    let name_of = |index: usize| active[index].display_name.clone();
+    // One exchange round needs every track and every person. Hall's theorem
+    // names the tracks that can go only to too few people.
+    let mut track_of_person: Vec<Option<usize>> = vec![None; active.len()];
+    fn augment(
+        track: usize,
+        eligible: &[Vec<usize>],
+        visited: &mut [bool],
+        track_of_person: &mut [Option<usize>],
+    ) -> bool {
+        for &person in &eligible[track] {
+            if visited[person] {
+                continue;
+            }
+            visited[person] = true;
+            let free = match track_of_person[person] {
+                None => true,
+                Some(other) => augment(other, eligible, visited, track_of_person),
+            };
+            if free {
+                track_of_person[person] = Some(track);
+                return true;
+            }
+        }
+        false
+    }
+    let mut unmatched = Vec::new();
+    for track in 0..tracks.len() {
+        let mut visited = vec![false; active.len()];
+        if !augment(track, &eligible, &mut visited, &mut track_of_person) {
+            unmatched.push(track);
+        }
+    }
+    if unmatched.is_empty() {
+        // A track needs one different holder in each round, so a track with
+        // fewer eligible holders than rounds can never finish the event. Fewer
+        // rounds is the smallest fix.
+        for (index, track) in tracks.iter().enumerate() {
+            if eligible[index].len() < rounds as usize {
+                let mut people: Vec<String> = eligible[index]
+                    .iter()
+                    .map(|&person| name_of(person))
+                    .collect();
+                people.sort();
+                return Some(crate::plan_check::PlanBlock {
+                    round_no: round + 2,
+                    reason: format!(
+                        "track {} needs {rounds} different holders, but only {} people can still take it. Use fewer rounds or add a fill-in",
+                        track.code,
+                        eligible[index].len()
+                    ),
+                    tracks: vec![track.code.clone()],
+                    eligible: people,
+                    holes: Vec::new(),
+                });
+            }
+        }
+        return None;
+    }
+    let mut reached_tracks = unmatched;
+    let mut reached_people: Vec<usize> = Vec::new();
+    let mut next = 0;
+    while next < reached_tracks.len() {
+        let track = reached_tracks[next];
+        next += 1;
+        for &person in &eligible[track] {
+            if reached_people.contains(&person) {
+                continue;
+            }
+            reached_people.push(person);
+            if let Some(other) = track_of_person[person]
+                && !reached_tracks.contains(&other)
+            {
+                reached_tracks.push(other);
+            }
+        }
+    }
+    let mut blocking: Vec<String> = reached_tracks
+        .iter()
+        .map(|&track| tracks[track].code.clone())
+        .collect();
+    blocking.sort();
+    let mut people: Vec<String> = reached_people
+        .iter()
+        .map(|&person| name_of(person))
+        .collect();
+    people.sort();
+    let reason = if blocking.len() == 1 {
+        format!(
+            "track {} has too few people who have not worked it. Add a fill-in, remove a person, or use a different claim cap",
+            blocking[0]
+        )
+    } else {
+        "the tracks below have too few people who have not worked them. Add a fill-in, remove a person, or use a different claim cap".to_string()
+    };
+    Some(crate::plan_check::PlanBlock {
+        round_no: round + 2,
+        reason,
+        tracks: blocking,
+        eligible: people,
+        holes: Vec::new(),
+    })
 }
 
 fn validate_plan_assignments(

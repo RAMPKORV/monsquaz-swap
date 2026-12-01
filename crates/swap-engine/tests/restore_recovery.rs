@@ -12,9 +12,9 @@ use swap_db::{
 use swap_discord::{DiscordChannelId, DiscordError, DiscordUserId, FakeDiscord};
 use swap_engine::restore_recovery::{self as recovery, RecoveryOutcome};
 use swap_engine::{
-    DeliveryWorker, Effect, EventSettings, JoinRequest, PassthroughPreparer, SubmitRequest, claim,
-    create_event_with_secret, generate_schedule, join_with_seed, lock_roster, open_round,
-    open_seed_round, start_event, submit,
+    DeliveryWorker, Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer,
+    SubmitRequest, claim, create_event_with_secret, generate_schedule, join_with_seed, lock_roster,
+    open_round, open_seed_round, start_event, submit,
 };
 use swap_files::BlobStore;
 
@@ -545,16 +545,23 @@ async fn a_backup_from_before_the_roster_lock_still_gets_the_check() {
         assert!(seen(&db, &offer.2, &offer.0), "{offer:?} must be seen");
     }
 
-    // The event moves on again: nobody gets a track a second time.
-    let again = lock_start_open_at(&db.lock().unwrap(), 1_000);
+    // The event moves on again. With four people and three rounds, every
+    // person works every other track once, so the two seen pairs leave no
+    // complete plan. The planner refuses and names the fix instead of
+    // planning a repeat (MSW-267).
+    lock_roster(&db.lock().unwrap(), EVENT, T0 + 1_100).unwrap();
+    let error = generate_schedule(&db.lock().unwrap(), EVENT, T0 + 1_110).unwrap_err();
+    let EngineError::PlanBlocked(block) = error else {
+        panic!("a repeat must be refused, got {error:?}");
+    };
+    assert!(
+        block.to_string().contains("fewer rounds"),
+        "the conflict names the fix: {block}"
+    );
     for offer in &offers[..2] {
-        assert!(
-            !again
-                .iter()
-                .any(|next| next.0 == offer.0 && next.2 == offer.2),
-            "{offer:?} must not be offered again"
-        );
+        assert!(seen(&db, &offer.2, &offer.0), "{offer:?} stays seen");
     }
+    drop(db);
 }
 
 // scenario: A restore of an event before the roster lock runs the restore check

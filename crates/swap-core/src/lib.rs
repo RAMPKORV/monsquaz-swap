@@ -23,8 +23,9 @@ pub use groups::{
     GroupConflict, GroupLevel, GroupPhase, GroupRecommendation, GroupRotation, GroupSchedule,
     GroupScheduleError, GroupShape, GroupWarning, LevelMovement, MAX_CHILD_COUNT, MAX_GROUP_COUNT,
     MAX_GROUP_SIZE, MAX_LEVELS, MAX_PHASES, MIN_GROUP_SIZE, MIN_PHASES, default_cadence,
-    group_schedule, group_sizes, group_warnings, level_conflict, nested_group_schedule,
-    phase_count, recommend_groups, suggest_groups,
+    group_schedule, group_schedule_with_seen, group_sizes, group_warnings, level_conflict,
+    nested_group_schedule, nested_group_schedule_with_seen, phase_count, recommend_groups,
+    suggest_groups,
 };
 pub use hole::{HoleReason, round_hole_reason};
 pub use ids::{ParticipantId, TrackCode};

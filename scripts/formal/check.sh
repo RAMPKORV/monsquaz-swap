@@ -913,6 +913,13 @@ run_cohost_mutation() {
 echo "TLA+ co-host check PR model (MSW-117)"
 run_tlc specs/tla/SwapCoHostPR.cfg specs/tla/SwapCoHost.tla
 echo "TLA+ co-host mutations"
+run_cohost_mutation "a second card is sent for one decision" "AtMostOneCardPerDecision" \
+  '    /\ cards[p, d] = 0' '    /\ TRUE'
+run_cohost_mutation "a host decision leaves the card live" "NoCardForDecided" \
+  "                    IF other = d THEN 0 ELSE cards[p, other]]" \
+  "                    IF FALSE THEN 0 ELSE cards[p, other]]"
+run_cohost_mutation "a revoked co-host uses a card" "NoCardActionByRevoked" \
+  '    /\ IF status[p] = "cohost"' '    /\ IF TRUE'
 run_cohost_mutation "a co-host reveals the album" "NoCoHostReveal" \
   "    /\ status[p] = \"host\"
     /\ audit' = audit \\cup

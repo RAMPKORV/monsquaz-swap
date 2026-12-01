@@ -99,7 +99,8 @@ export function MissionControlView({
   botConfigured: boolean;
   channelsReady: boolean;
   onAction: (label: string) => void;
-  onDecision: (decision: Decision, action: string) => void;
+  /** `hours` is the length that the deadline card's split button chose (D-098). */
+  onDecision: (decision: Decision, action: string, hours?: number) => void;
   onSendRejoinNote: (item: QueueItem) => void;
   /** MSW-201: add a file for the person on a missed card. */
   onAddFile?: (participantId: string, path: string) => Promise<void>;
@@ -313,9 +314,9 @@ export function MissionControlView({
     onSeedReview: (trackCode, keep) => {
       void onDecideSeedReview(trackCode, keep);
     },
-    onDecision: (item, action) => {
+    onDecision: (item, action, hours) => {
       if (item.decision) {
-        onDecision(item.decision, action);
+        onDecision(item.decision, action, hours);
       }
     },
     onMarkMissed: (item) => setConfirmMiss(item),

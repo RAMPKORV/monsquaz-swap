@@ -7326,6 +7326,86 @@ fn an_extension_after_a_long_silence_moves_the_round_deadline_from_now() {
     let _ = track_code;
 }
 
+/// One claimed turn that passed its deadline, with its host decision open.
+fn overdue_turn() -> (Fixture, String, i64) {
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, _) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due).unwrap();
+    (fixture, assignment_id, due)
+}
+
+// TODO(scenario): A length from the menu moves the deadline by that length (D-098, proposal pending approval)
+#[test]
+fn the_host_extends_by_any_whole_length_from_the_menu() {
+    use swap_engine::decide_deadline;
+
+    for hours in [1, 3, 24, 168] {
+        let (fixture, assignment_id, due) = overdue_turn();
+        let now = due + 60;
+        let extended =
+            decide_deadline(&fixture.db, &assignment_id, "extend", hours, "Host", now).unwrap();
+        assert_eq!(
+            extended.due_at,
+            Some(now + hours * 3_600),
+            "{hours} hours from now"
+        );
+        // The DM states the length in the singular for one hour.
+        let unit = if hours == 1 { "hour" } else { "hours" };
+        let told = format!("The host gave you {hours} more {unit} for track");
+        assert!(
+            DeliveryRepo::pending(fixture.db.conn(), 1_000)
+                .unwrap()
+                .iter()
+                .any(|row| String::from_utf8_lossy(&row.payload).contains(&told)),
+            "no DM says: {told}"
+        );
+    }
+}
+
+// TODO(scenario): The host cannot extend by less than 1 hour or by more than 7 days (D-098, proposal pending approval)
+#[test]
+fn the_host_extension_refuses_a_length_outside_one_hour_to_seven_days() {
+    use swap_engine::decide_deadline;
+
+    for hours in [-6, 0, 169, 10_000] {
+        let (fixture, assignment_id, due) = overdue_turn();
+        assert!(
+            matches!(
+                decide_deadline(&fixture.db, &assignment_id, "extend", hours, "Host", due + 60),
+                Err(EngineError::InvalidExtensionHours)
+            ),
+            "{hours} hours must be refused"
+        );
+        let after = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .due_at;
+        assert_eq!(after, Some(due), "a refused length moves nothing");
+    }
+}
+
 /// Claim and submit every offered track in one round, with distinct bytes.
 fn edit_every_offer(fixture: &Fixture, offers: &[(String, String, String)], at: i64) -> Vec<u8> {
     let mut target_edit = Vec::new();

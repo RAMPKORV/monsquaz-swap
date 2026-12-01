@@ -1,4 +1,5 @@
-import { plural } from "./i18n";
+import { countOf, plural } from "./i18n";
+import { durationOf } from "./contract/actions";
 import { botState, gatewayFromBotHealth, type BotState } from "./botState";
 import { formatDuration, formatInstant, localZone } from "./format";
 import { reportProblem } from "./report";
@@ -1334,7 +1335,7 @@ export default function App() {
     }
   }
 
-  async function handleDecision(decision: Decision, action: string) {
+  async function handleDecision(decision: Decision, action: string, chosenHours?: number) {
     // MSW-277: the preview applies a moved or a kept deadline and nothing else.
     // The debug line is gone; a preview that cannot apply an action says so.
     if (
@@ -1379,7 +1380,11 @@ export default function App() {
               : "Extension refused.",
         );
       } else if (decision.assignmentId) {
-        const hours = action === "extend" ? 6 : 0;
+        // D-098: the deadline card sends the length that the host chose.
+        const hours =
+          action === "extend"
+            ? (chosenHours ?? durationOf("extend-turn-deadline").defaultHours)
+            : 0;
         await decideDeadline(
           decision.assignmentId,
           action,
@@ -1390,7 +1395,7 @@ export default function App() {
           action === "missed"
             ? "Turn marked missed. The pair counts as seen."
             : action === "extend"
-              ? "Deadline extended by six hours."
+              ? `Deadline extended by ${countOf(hours, "hour")}.`
               : "Deadline kept open.",
         );
       }
@@ -1959,8 +1964,8 @@ export default function App() {
         mode={mission?.event?.mode}
         pendingLateSeeds={mission?.lateSeeds.length ?? 0}
         decisions={mission?.decisions}
-        onDecision={(decision, action) => {
-          void handleDecision(decision, action);
+        onDecision={(decision, action, hours) => {
+          void handleDecision(decision, action, hours);
         }}
         onSetTitle={handleSetTrackTitle}
         onAddComment={async (trackCode, participantId, kind, body) => {

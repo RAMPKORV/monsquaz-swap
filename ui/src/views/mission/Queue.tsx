@@ -395,12 +395,6 @@ import { formatInstant, formatWaiting, nowSecs } from "../../format";
 
 type ExpiryAction = "pause" | "cooldown" | "reoffer" | "ignore";
 
-/** The one defaulted deadline length and the menu that replaces it (D-098). */
-export const EXTEND_DEFAULT_HOURS = 6;
-export const EXTEND_ALTERNATIVES = [1, 3, 6, 12, 24] as const;
-/** The session key: every deadline card starts on the last choice. */
-export const EXTEND_MEMORY_KEY = "turn-deadline";
-
 export type QueueHandlers = {
   onDecision: (
     item: QueueItem,
@@ -509,18 +503,15 @@ function Actions({
           <li>
             <SplitButton
               actionId="extend-turn-deadline"
-              memoryKey={EXTEND_MEMORY_KEY}
-              defaultHours={EXTEND_DEFAULT_HOURS}
-              alternatives={EXTEND_ALTERNATIVES}
               label={(hours) => `Extend ${countOf(hours, "hour")}`}
               consequence={(hours) =>
                 `The deadline moves ${countOf(hours, "hour")}. Nothing is marked missed.`
               }
+              menuConsequence="The deadline moves by the length you choose. Nothing is marked missed."
               onChoose={(hours) => handlers.onDecision(item, "extend", hours)}
               variant={main}
               icon="clock"
               disabled={limit}
-              custom={{ min: 1, max: 48 }}
               help={limit ? "A turn can be extended 2 times only." : undefined}
               defaultOpen={splitOpen}
             />

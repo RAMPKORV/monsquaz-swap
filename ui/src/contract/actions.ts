@@ -36,6 +36,19 @@ export type ActionSpec = {
    * fails `actions.test.ts`.
    */
   alternatives?: readonly number[];
+  /**
+   * The shortest and the longest length that the command takes, in hours. The
+   * free field of the split button uses it. `actions.test.ts` checks it against
+   * the range in the engine.
+   */
+  durationRange?: readonly [min: number, max: number];
+};
+
+/** The lengths of a registered duration action (D-098). */
+export type DurationSpec = {
+  defaultHours: number;
+  alternatives: readonly number[];
+  range: readonly [min: number, max: number];
 };
 
 export const actions: readonly ActionSpec[] = [
@@ -142,6 +155,7 @@ export const actions: readonly ActionSpec[] = [
     irreversible: false,
     durationDefault: 6,
     alternatives: [1, 3, 6, 12, 24],
+    durationRange: [1, 168],
   },
 
   // The fill-in launcher.
@@ -284,6 +298,27 @@ export const scannedViews: readonly string[] = [
   "FillInLauncher.tsx",
   "PublishDialog.tsx",
 ];
+
+/**
+ * The default, the menu, and the range of a duration action. The split button
+ * reads them here, so a card cannot offer a length that the registry does not
+ * name (D-098).
+ */
+export function durationOf(id: string): DurationSpec {
+  const spec = actions.find((action) => action.id === id);
+  if (
+    spec?.durationDefault === undefined ||
+    spec.alternatives === undefined ||
+    spec.durationRange === undefined
+  ) {
+    throw new Error(`"${id}" is not a registered duration action.`);
+  }
+  return {
+    defaultHours: spec.durationDefault,
+    alternatives: spec.alternatives,
+    range: spec.durationRange,
+  };
+}
 
 /**
  * The components that those views render and that name a registered action

@@ -1,22 +1,28 @@
 // The split button (MSW-289, D-098).
 //
-// The primary is the default duration: one press runs it, exactly as before.
-// The chevron opens a short menu of other lengths, and each item says the same
-// consequence as the primary with the number substituted. A host who prefers
-// one hour keeps that choice for the session, so the next card starts on it.
+// The primary is the default length: one press runs it, exactly as before.
+// The chevron opens a short menu of other lengths. The menu states the one
+// consequence once, because every item differs only by its number. A host who
+// prefers one hour keeps that choice for the session, so the next card starts
+// on it.
+//
+// The lengths come from the action registry: the default, the menu, and the
+// range of the free field. A card cannot offer a length that the registry
+// does not name.
 //
 // The menu is a real `role="menu"`. Enter or Space presses the default, Down
 // or Alt+Down opens the menu, the arrows move, and Escape closes the menu and
 // returns the focus to the primary.
 
-import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { useSyncExternalStore } from "react";
 import type { KeyboardEvent } from "react";
 import { Button, ReadOnlyContext } from "../components";
+import { durationOf } from "../contract/actions";
 import { Icon, type IconName } from "../icons";
-import { countOf } from "../i18n";
 
-// One remembered duration per action family, for this app session. It is not
-// in the URL and not in the database: a reload may start on the default.
+// One remembered length per action, for this app session. It is not in the URL
+// and not in the database: a restart begins on the default again.
 const remembered = new Map<string, number>();
 const listeners = new Set<() => void>();
 
@@ -27,14 +33,8 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** The remembered length for an action, or the fresh-session default. */
-export function rememberedHours(key: string, fallback: number): number {
-  return remembered.get(key) ?? fallback;
-}
-
-/** Remember the host's choice for the rest of the session. */
-export function rememberHours(key: string, hours: number): void {
-  remembered.set(key, hours);
+function remember(actionId: string, hours: number): void {
+  remembered.set(actionId, hours);
   for (const listener of listeners) {
     listener();
   }
@@ -49,27 +49,24 @@ export function resetRememberedHours(): void {
 }
 
 export type SplitButtonProps = {
-  /** The registered action id (D-079). It stamps the primary. */
+  /**
+   * The registered duration action (D-079, D-098). It stamps the primary and
+   * names the default, the menu, the range, and the session memory.
+   */
   actionId: string;
-  /** The session-memory key: one per action family, not per card. */
-  memoryKey: string;
-  /** The fresh-session default, in hours. */
-  defaultHours: number;
-  /** Every length the menu offers, in hours. It includes the default. */
-  alternatives: readonly number[];
   /** The label for a length: "Extend 6 hours". */
   label: (hours: number) => string;
   /** The one consequence sentence, with the length substituted. */
   consequence: (hours: number) => string;
+  /** The same consequence for the whole menu, with no length in it. */
+  menuConsequence: string;
   onChoose: (hours: number) => void;
   variant?: "primary" | "secondary" | "quiet" | "danger";
   icon?: IconName;
   disabled?: boolean;
-  /** The allowed range of the free field. Omit it to hide the field. */
-  custom?: { min: number; max: number };
   /** A reason that replaces the consequence, such as the extension limit. */
   help?: string;
-  /** The accessible name of the menu. */
+  /** The accessible name of the chevron and its menu. */
   menuLabel?: string;
   /** Opens the menu on mount. The design matrix uses it for the capture. */
   defaultOpen?: boolean;
@@ -77,48 +74,55 @@ export type SplitButtonProps = {
 
 export function SplitButton({
   actionId,
-  memoryKey,
-  defaultHours,
-  alternatives,
   label,
   consequence,
+  menuConsequence,
   onChoose,
   variant = "secondary",
   icon,
   disabled = false,
-  custom,
   help,
   menuLabel = "Other lengths",
   defaultOpen = false,
 }: SplitButtonProps) {
+  const { defaultHours, alternatives, range } = durationOf(actionId);
+  const [min, max] = range;
   const readOnly = useContext(ReadOnlyContext) !== null;
   const hours = useSyncExternalStore(
     subscribe,
-    useCallback(() => rememberedHours(memoryKey, defaultHours), [memoryKey, defaultHours]),
+    useCallback(() => remembered.get(actionId) ?? defaultHours, [actionId, defaultHours]),
   );
-  const [open, setOpen] = useState(defaultOpen);
-  const [customValue, setCustomValue] = useState(() => String(hours));
-  const [customError, setCustomError] = useState<string | null>(null);
+  const [open, setOpen] = useState(defaultOpen && !disabled);
+  const [custom, setCustom] = useState("");
   const rootRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const primaryId = useId();
   const menuId = useId();
+  const menuHelpId = useId();
   const customId = useId();
-  const customNumber = Number(customValue);
+  const customHelpId = useId();
+  const helpId = useId();
+  const customNumber = Number(custom);
   const customValid =
-    custom !== undefined &&
+    custom.trim() !== "" &&
     Number.isInteger(customNumber) &&
-    customNumber >= custom.min &&
-    customNumber <= custom.max;
+    customNumber >= min &&
+    customNumber <= max;
 
-  // The menu opens on its first item, so the keyboard user is already inside.
+  // The menu opens on the current length, so the keyboard user is already
+  // inside and one more Enter repeats the last choice.
   useEffect(() => {
-    if (open) {
-      menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    if (!open) {
+      return;
     }
+    const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+    const current = Array.from(items ?? []).find((item) => item.dataset.hours === String(hours));
+    (current ?? items?.[0])?.focus();
+    // The length is read once, when the menu opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // A click anywhere else closes it and keeps the focus where the host put it.
+  // A press anywhere else closes it and keeps the focus where the host put it.
   useEffect(() => {
     if (!open) {
       return;
@@ -138,17 +142,17 @@ export function SplitButton({
 
   function close() {
     setOpen(false);
-    setCustomError(null);
+    setCustom("");
   }
 
   function choose(next: number) {
-    rememberHours(memoryKey, next);
+    remember(actionId, next);
     close();
     focusPrimary();
     onChoose(next);
   }
 
-  function items(): HTMLElement[] {
+  function menuItems(): HTMLElement[] {
     return Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
   }
 
@@ -161,21 +165,23 @@ export function SplitButton({
       focusPrimary();
       return;
     }
-    if (!open && event.key === "ArrowDown") {
-      event.preventDefault();
-      setOpen(true);
-      return;
-    }
     if (!open) {
+      if (event.key === "ArrowDown" && !disabled && !readOnly) {
+        event.preventDefault();
+        setOpen(true);
+      }
       return;
     }
-    const list = items();
+    const list = menuItems();
     const index = list.indexOf(document.activeElement as HTMLElement);
+    if (index === -1) {
+      // The focus is in the free field: the arrows belong to the number.
+      return;
+    }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const step = event.key === "ArrowUp" ? -1 : 1;
-      const next = index === -1 ? 0 : (index + step + list.length) % list.length;
-      list[next]?.focus();
+      list[(index + step + list.length) % list.length]?.focus();
     } else if (event.key === "Home") {
       event.preventDefault();
       list[0]?.focus();
@@ -194,6 +200,7 @@ export function SplitButton({
           icon={icon}
           actionId={actionId}
           disabled={disabled}
+          describedBy={helpId}
           onClick={() => choose(hours)}
         >
           {label(hours)}
@@ -212,65 +219,77 @@ export function SplitButton({
         </button>
         {open ? (
           <div className="split-button__popup">
-            <div className="split-button__menu" role="menu" aria-label={menuLabel} id={menuId} ref={menuRef}>
+            <p className="split-button__lead" id={menuHelpId}>
+              {menuConsequence}
+            </p>
+            <div
+              className="split-button__menu"
+              role="menu"
+              aria-label={menuLabel}
+              aria-describedby={menuHelpId}
+              id={menuId}
+              ref={menuRef}
+            >
               {alternatives.map((choice) => (
                 <button
                   key={choice}
                   type="button"
                   role="menuitem"
+                  data-hours={choice}
                   className="split-button__item"
                   onClick={() => choose(choice)}
                 >
-                  <span className="split-button__item-label">{label(choice)}</span>
-                  <span className="split-button__item-help">{consequence(choice)}</span>
+                  <span>{label(choice)}</span>
+                  {choice === hours ? (
+                    <span className="split-button__current">
+                      {choice === defaultHours ? "Default" : "Last used"}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </div>
-            {custom && !disabled ? (
-              <div className="split-button__custom">
-                <label className="field-label" htmlFor={customId}>
-                  Another length, in hours
-                </label>
-                <div className="split-button__custom-row">
-                  <input
-                    id={customId}
-                    className="input"
-                    type="number"
-                    min={custom.min}
-                    max={custom.max}
-                    value={customValue}
-                    onChange={(event) => {
-                      setCustomValue(event.target.value);
-                      setCustomError(null);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="button button--secondary"
-                    disabled={!customValid}
-                    onClick={() => {
-                      if (!customValid) {
-                        setCustomError(`Enter a whole number from ${custom.min} to ${custom.max}.`);
-                        return;
-                      }
-                      choose(customNumber);
-                    }}
-                  >
-                    {customValid ? `Use ${countOf(customNumber, "hour")}` : "Use this length"}
-                  </button>
-                </div>
-                <span className="field-help">
-                  {customError ??
-                    (customValid
-                      ? consequence(customNumber)
-                      : `Use a whole number from ${custom.min} to ${custom.max} hours.`)}
-                </span>
+            <form
+              className="split-button__custom"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (customValid) {
+                  choose(customNumber);
+                }
+              }}
+            >
+              <label className="field-label" htmlFor={customId}>
+                Another length, in hours
+              </label>
+              <div className="split-button__custom-row">
+                <input
+                  id={customId}
+                  data-field="extend-custom-hours"
+                  className="input"
+                  type="number"
+                  inputMode="numeric"
+                  min={min}
+                  max={max}
+                  step={1}
+                  value={custom}
+                  aria-describedby={customHelpId}
+                  aria-invalid={custom.trim() !== "" && !customValid}
+                  onChange={(event) => setCustom(event.target.value)}
+                />
+                <button type="submit" className="button button--secondary" disabled={!customValid}>
+                  {customValid ? label(customNumber) : "Use this length"}
+                </button>
               </div>
-            ) : null}
+              <span className="field-help" id={customHelpId}>
+                A whole number from {min} to {max}.
+                {max > 24 && max % 24 === 0 ? ` ${max} hours is ${max / 24} days.` : ""}
+              </span>
+            </form>
           </div>
         ) : null}
       </div>
-      <span className="field-help">{help ?? consequence(hours)}</span>
+      <span className="field-help" id={helpId}>
+        {help ?? consequence(hours)}
+      </span>
     </div>
   );
 }

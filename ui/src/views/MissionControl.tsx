@@ -10,7 +10,6 @@ import type {
   PackInfo,
   PublishBlocker,
   RevealAlbumTrack,
-  SeedReview,
 } from "../types";
 import type { PublishResult } from "../PublishDialog";
 import { PublishDialog } from "../PublishDialog";
@@ -144,7 +143,7 @@ export function MissionControlView({
   onPauseEvent: () => Promise<void>;
   onResumeEvent: () => Promise<void>;
   /** MSW-124: keep one pack mark, or ask that person for a new seed. */
-  onDecideSeedReview: (trackCode: string, keep: boolean) => Promise<SeedReview[]>;
+  onDecideSeedReview: (trackCode: string, keep: boolean) => Promise<void>;
   /** MSW-240: post the join message through the outbox. */
   onPostJoinMessage: (content: string) => Promise<boolean>;
   /** MSW-254: the same dialog and checks as the Reveal tab. */
@@ -173,10 +172,6 @@ export function MissionControlView({
   );
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
   const [pauseBusy, setPauseBusy] = useState(false);
-  // The open pack marks after the host's last decision (MSW-124).
-  const [seedReviews, setSeedReviews] = useState<SeedReview[]>(
-    () => data.seedReviews ?? [],
-  );;
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
     if (carriedFillIn) {
       return carriedFillIn;
@@ -312,7 +307,9 @@ export function MissionControlView({
             : [],
         }
       : null;
-  const queue = buildQueue(data, bot, { nextStep, seedReviews });
+  // The pack marks come from the snapshot, so the card shrinks when the host's
+  // decision lands. One source, no local copy to fall out of date.
+  const queue = buildQueue(data, bot, { nextStep });
   const paused = event.stage === "Paused";
   const canPause = event.stage === "Active" || event.stage === "Join phase";
 
@@ -340,7 +337,7 @@ export function MissionControlView({
       onAction(label);
     },
     onSeedReview: (trackCode, keep) => {
-      void onDecideSeedReview(trackCode, keep).then(setSeedReviews);
+      void onDecideSeedReview(trackCode, keep);
     },
     onDecision: (item, action) => {
       if (item.decision) {

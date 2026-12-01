@@ -42,7 +42,6 @@ import type {
   Theme,
   ViewKey,
   Decision,
-  SeedReview,
   WriterStatus,
 } from "./types";
 import {
@@ -1477,22 +1476,17 @@ export default function App() {
   }
 
   /** MSW-124: keep a seed, or ask that person for a new one. */
-  async function handleDecideSeedReview(
-    trackCode: string,
-    keep: boolean,
-  ): Promise<SeedReview[]> {
+  async function handleDecideSeedReview(trackCode: string, keep: boolean) {
     try {
-      const remaining = await decideSeedReview(trackCode, keep);
+      await decideSeedReview(trackCode, keep);
       setToast(
         keep
           ? `Track ${trackCode} kept.`
           : `Asked for a new file for track ${trackCode}.`,
       );
       void refreshMission();
-      return remaining;
     } catch (error) {
       showError(`Could not decide the seed. ${errorDetail(error)}`);
-      return [];
     }
   }
 

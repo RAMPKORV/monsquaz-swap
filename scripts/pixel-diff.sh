@@ -8,6 +8,14 @@
 # there with the fixed demo data. Every screenshot must match exactly
 # (ImageMagick AE = 0 with a 1% colour fuzz for anti-aliasing; FUZZ overrides). A structural CSS change, such as the SCSS split in
 # MSW-144, must pass this check. Differences go to target/pixel-diff/diff.
+#
+# Both trees are captured with the harness from HEAD, because the harness is
+# the instrument, not the product. A branch that changes only the harness must
+# read as 0 changed screens (MSW-256).
+#
+# The harness is deterministic, so `scripts/pixel-diff.sh HEAD HEAD` reports 0
+# changed screens. scripts/pixel-diff-selftest.sh runs that control. Both refs
+# are committed states; uncommitted changes are not captured.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,6 +34,10 @@ capture() {
   local name="$1" ref="$2" tree="$work/$1"
   git worktree remove --force "$tree" 2>/dev/null || true
   git worktree add --quiet --detach "$tree" "$ref"
+  # One instrument for both trees. Otherwise a caret or a spinner that the
+  # older harness leaves in its own capture reads as a product change.
+  git show "$head_ref:docs/ui/capture.sh" >"$tree/docs/ui/capture.sh"
+  chmod +x "$tree/docs/ui/capture.sh"
   (
     cd "$tree"
     pnpm install --frozen-lockfile >/dev/null

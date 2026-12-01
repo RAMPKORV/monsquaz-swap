@@ -517,3 +517,10 @@ set changes each time:
 Control `pixel-base pixel-base` changed 3 screens; a second control changed 8;
 the branch run changed 8 of 635. A deterministic static capture for the caret
 and the portal spinner is follow-up work, not part of the split.
+
+MSW-256 then made the capture deterministic: `docs/ui/capture.sh` installs a
+capture stylesheet that stops the caret and every animation, including the
+portal spinner that `.app--static` does not reach, and it waits for two
+identical consecutive frames. Glyph anti-aliasing became stable with grayscale
+text. `scripts/pixel-diff.sh HEAD HEAD` now reports 0 changed screens, and
+`scripts/pixel-diff-selftest.sh` holds that control in `scripts/check.sh`.

@@ -40,12 +40,24 @@ const roster: PersonRow[] = [
     id: "late",
     displayName: "Late",
     late: true,
-    holding: { trackCode: "SP6SB8", roundNo: 3, state: "Claimed", dueAt: null, lateAddedByHost: false },
+    holding: {
+      trackCode: "SP6SB8",
+      roundNo: 3,
+      state: "Claimed",
+      dueAt: null,
+      lateAddedByHost: false,
+    },
   }),
   row({
     id: "editing",
     displayName: "Editing",
-    holding: { trackCode: "SUENNZ", roundNo: 3, state: "Claimed", dueAt: null, lateAddedByHost: false },
+    holding: {
+      trackCode: "SUENNZ",
+      roundNo: 3,
+      state: "Claimed",
+      dueAt: null,
+      lateAddedByHost: false,
+    },
   }),
   row({ id: "expired", displayName: "Expired", expiryStrikes: 2 }),
   row({ id: "left", displayName: "Left", status: "Left" }),
@@ -54,7 +66,13 @@ const roster: PersonRow[] = [
     displayName: "Fill",
     role: "Fill-in",
     seedTrack: null,
-    holding: { trackCode: "SV76T6", roundNo: 3, state: "Claimed", dueAt: null, lateAddedByHost: false },
+    holding: {
+      trackCode: "SV76T6",
+      roundNo: 3,
+      state: "Claimed",
+      dueAt: null,
+      lateAddedByHost: false,
+    },
   }),
 ];
 
@@ -122,22 +140,18 @@ describe("people status", () => {
       (status) => roster.filter((person) => matchesStatus(person, status)).length,
     );
     expect(counts).toEqual([1, 1, 2, 1, 1, 1, 0]);
-    expect(roster.filter((person) => matchesStatus(person, "all"))).toHaveLength(
-      roster.length,
-    );
+    expect(roster.filter((person) => matchesStatus(person, "all"))).toHaveLength(roster.length);
     expect(
-      roster.filter((person) => matchesStatus(person, "Offer expired")).map(
-        (person) => person.displayName,
-      ),
+      roster
+        .filter((person) => matchesStatus(person, "Offer expired"))
+        .map((person) => person.displayName),
     ).toEqual(["Expired"]);
   });
 
   it("writes the derived status and the role to the CSV", () => {
     const csv = peopleCsv(roster, "Europe/Stockholm");
     const lines = csv.split("\n");
-    expect(lines[0]).toBe(
-      '"Person","Role","Status","Claim cap","Timezone","Joined"',
-    );
+    expect(lines[0]).toBe('"Person","Role","Status","Claim cap","Timezone","Joined"');
     expect(lines).toContain(
       '"Fill","Fill-in","Editing","at most 20","Europe/Stockholm","16 Nov 2026"',
     );

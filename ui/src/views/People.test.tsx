@@ -139,9 +139,7 @@ describe("participant status model", () => {
         row({ id: "safe", displayName: "Cy" }),
       ]),
     );
-    const banner = screen
-      .getByText(/2 participants did not get the join DM/)
-      .closest("p")!;
+    const banner = screen.getByText(/2 participants did not get the join DM/).closest("p")!;
     expect(banner).toHaveTextContent("2 participants did not get the join DM");
     const filter = within(banner).getByRole("button", { name: "Show these people" });
     expect(filter).toHaveAttribute("aria-pressed", "false");
@@ -159,9 +157,7 @@ describe("addPersonRefusal", () => {
   it("names the phase that cannot take a new person", () => {
     expect(addPersonRefusal(null)).toBe("There is no event yet.");
     expect(addPersonRefusal(event({ mode: "Async" }))).toContain("late seed");
-    expect(addPersonRefusal(event({ stage: "Setup" }))).toBe(
-      "Open the join phase first.",
-    );
+    expect(addPersonRefusal(event({ stage: "Setup" }))).toBe("Open the join phase first.");
     expect(addPersonRefusal(event({ stage: "Join phase" }))).toBe(
       "Joining is open. People join by sending a seed.",
     );
@@ -173,9 +169,9 @@ describe("addPersonRefusal", () => {
   // TODO(scenario): map "A new person joins the rounds that have not opened" after approval.
   it("is open between rounds and closed after the last round", () => {
     expect(addPersonRefusal(event({ round: 3 }))).toBeNull();
-    expect(
-      addPersonRefusal(event({ round: 11, totalRounds: 11 })),
-    ).toBe("No round is left. The event ends after Round 11.");
+    expect(addPersonRefusal(event({ round: 11, totalRounds: 11 }))).toBe(
+      "No round is left. The event ends after Round 11.",
+    );
     expect(addPersonRefusal(event({ stage: "Schedule review", round: 0 }))).toBeNull();
   });
 });

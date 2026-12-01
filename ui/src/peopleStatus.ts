@@ -7,13 +7,7 @@ import type { PersonRow } from "./types";
  * the counts, the filter, and the CSV export all read this function.
  */
 export type ShownStatus =
-  | "Ready"
-  | "Paused"
-  | "Late"
-  | "Editing"
-  | "Offer expired"
-  | "Left"
-  | "Removed";
+  "Ready" | "Paused" | "Late" | "Editing" | "Offer expired" | "Left" | "Removed";
 
 /** Late, Editing, and Offer expired come before a plain Ready. */
 export function shownStatus(row: PersonRow): ShownStatus {
@@ -137,19 +131,8 @@ function csvCell(value: string): string {
 }
 
 /** The people CSV uses the same status the view shows. */
-export function peopleCsv(
-  rows: PersonRow[],
-  timezone?: string,
-  capLimit = 20,
-): string {
-  const header = [
-    "Person",
-    "Role",
-    "Status",
-    "Claim cap",
-    "Timezone",
-    "Joined",
-  ];
+export function peopleCsv(rows: PersonRow[], timezone?: string, capLimit = 20): string {
+  const header = ["Person", "Role", "Status", "Claim cap", "Timezone", "Joined"];
   const lines = rows.map((row) =>
     [
       row.displayName,

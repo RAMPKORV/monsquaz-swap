@@ -85,11 +85,7 @@ describe("Dialog focus returns to the page", () => {
 describe("Dialog Tab trap", () => {
   it("keeps a details summary in the rotation", () => {
     render(
-      <Dialog
-        title="More options"
-        onClose={vi.fn()}
-        footer={<button type="button">Done</button>}
-      >
+      <Dialog title="More options" onClose={vi.fn()} footer={<button type="button">Done</button>}>
         <details>
           <summary>Extra settings</summary>
           <button type="button">Inner control</button>

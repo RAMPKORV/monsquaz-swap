@@ -432,9 +432,10 @@ export default function App() {
   const bot = useMemo(
     () =>
       botState({
-        configured: mission
-          ? mission.bot.status !== "Not configured"
-          : (settings?.botConfigured ?? true),
+        configured:
+          mission && settings?.botConfigured !== false
+            ? mission.bot.status !== "Not configured"
+            : (settings?.botConfigured ?? true),
         restored: botStopped,
         writer: mission ? (mission.writer ?? botLock) : botLock,
         gateway: mission

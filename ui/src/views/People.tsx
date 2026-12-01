@@ -21,7 +21,14 @@ import {
   formatZonedField,
   zonedEpoch,
 } from "../format";
-import { STATUS_FILTERS, STATUS_LEGEND, matchesStatus, shownStatus, statusCounts, statusTone } from "../peopleStatus";
+import {
+  STATUS_FILTERS,
+  STATUS_LEGEND,
+  matchesStatus,
+  shownStatus,
+  statusCounts,
+  statusTone,
+} from "../peopleStatus";
 import { exportPeopleCsv, loadBotMembers } from "../data/client";
 import { linkAccounts, removeParticipant, unlinkAccounts } from "../data/client";
 import { pickFile } from "../pick";
@@ -859,10 +866,7 @@ export function PeopleView({
                   </td>
                   <td>
                     <span className="cell-label">Status</span>
-                    <StatusChip
-                      plain
-                      tone={statusTone(shownStatus(row))}
-                    >
+                    <StatusChip plain tone={statusTone(shownStatus(row))}>
                       {shownStatus(row)}
                     </StatusChip>
                     {row.expiryStrikes > 0 ? (

@@ -195,10 +195,7 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
     // The pause holds the clock, so no decision can become due inside the
     // window. A fixture deadline that landed there was never reached.
     mission.decisions = mission.decisions.filter(
-      (decision) =>
-        decision.dueAt == null ||
-        decision.dueAt < pausedAt ||
-        decision.dueAt > now,
+      (decision) => decision.dueAt == null || decision.dueAt < pausedAt || decision.dueAt > now,
     );
   }
   // Review-only state: seeds that differ from the starter pack (MSW-124).

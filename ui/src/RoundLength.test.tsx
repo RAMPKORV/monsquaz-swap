@@ -58,6 +58,8 @@ describe("round length after the lock (MSW-114)", () => {
     expect(reason).toBeVisible();
     const options = reason.querySelectorAll("option");
     expect(Array.from(options).map((option) => option.textContent)).toEqual([
+      // No reason is pre-selected: the host chooses one before the save.
+      "Choose a reason",
       "The round was too short",
       "A holiday",
       "The group needs time",

@@ -3,7 +3,6 @@ Feature: Async per-person queue
   Async mode uses one global queue.
   It does not use participant groups.
 
-  @pending
   Scenario: An offer does not deliver a file
     Given a ready participant with no current track
     And an eligible track in the pool
@@ -235,7 +234,6 @@ Feature: Async per-person queue
     Then the app records the expired pairs
     And the app does not pause a participant with two expiries
 
-  @pending
   Scenario: Exposure completeness is reported, not forced
     Given an async event with a 6-round cap and 20 participants
     When the event ends

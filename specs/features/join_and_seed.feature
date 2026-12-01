@@ -362,7 +362,6 @@ Feature: Joining and seeding
     And the host can reject the seed
     And the bot tells the person that the seed is rejected and that they need to do nothing more
 
-  @pending
   Scenario: A paused or cooling-down participant does not count for the late track
     Given an async event with a claim cap, a paused participant, and a participant in cooldown
     When the host reviews a late seed

@@ -41,7 +41,6 @@ Feature: Claim and submit delivery
     And the participant can leave the event
     And the host sees the skip
 
-  @pending
   Scenario: An expired offer does not mark the pair seen
     Given a participant who does not claim an offer
     When the offer expires

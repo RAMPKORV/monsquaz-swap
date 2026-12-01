@@ -181,7 +181,12 @@ pub fn runbook(db: &Db, event_id: &str, now: i64) -> Result<Runbook, EngineError
         revealed,
         participants: participants
             .iter()
-            .filter(|participant| participant.membership != Membership::Left)
+            .filter(|participant| {
+                !matches!(
+                    participant.membership,
+                    Membership::Left | Membership::Removed
+                )
+            })
             .count(),
         tracks: tracks.len(),
         rounds: exchange_rounds + 1,

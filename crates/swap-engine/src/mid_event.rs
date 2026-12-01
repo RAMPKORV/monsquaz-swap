@@ -109,7 +109,10 @@ fn state_for(
     last_at: Option<i64>,
     now: i64,
 ) -> NudgeState {
-    if membership == swap_core::Membership::Left {
+    if matches!(
+        membership,
+        swap_core::Membership::Left | swap_core::Membership::Removed
+    ) {
         return NudgeState::refused(NUDGE_LEFT, None);
     }
     let Some(assignment) = assignment else {

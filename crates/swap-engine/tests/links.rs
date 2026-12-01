@@ -267,6 +267,41 @@ fn removing_an_offered_holder_writes_no_seen_row_and_the_round_still_opens() {
     );
 }
 
+// TODO(scenario): A seed stays when the host removes the owner before the roster lock (MSW-116, proposal pending approval)
+#[test]
+fn a_seed_from_a_removed_pre_lock_seeder_keeps_circulating() {
+    let mut fixture = Fixture::seeded(5);
+    let removed = user(4);
+    let orphan = TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|track| track.owner_id == removed)
+        .unwrap()
+        .code;
+    remove_event(
+        &fixture.db,
+        EVENT,
+        &removed,
+        RemoveReason::Inactive,
+        T0 + 10,
+    )
+    .unwrap();
+
+    lock_roster(&fixture.db, EVENT, T1).unwrap();
+    fixture.plan = generate_schedule(&fixture.db, EVENT, T2)
+        .unwrap()
+        .assignments;
+    start_event_accepting_gaps(&fixture.db, EVENT, None, T3).unwrap();
+
+    assert!(
+        fixture.plan.iter().any(|row| row.track_code == orphan),
+        "the seed stays in the plan"
+    );
+    assert!(fixture.plan.iter().all(|row| row.participant_id != removed));
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    assert_eq!(round_zero.len(), 4);
+}
+
 // TODO(scenario): The host removes a seeder (MSW-116, proposal pending approval)
 #[test]
 fn removing_a_seeder_keeps_the_credit_in_the_reveal() {

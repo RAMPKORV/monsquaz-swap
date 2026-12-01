@@ -87,6 +87,8 @@ impl LeaveActor {
     }
 }
 
+/// One turn that a host or participant action took away from a person: a skip
+/// on leave, or a revocation on removal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedTurn {
     pub assignment_id: String,

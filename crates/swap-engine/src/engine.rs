@@ -2131,12 +2131,15 @@ fn generate_schedule_internal(
         .iter()
         .map(|participant| participant.user_id.as_str())
         .collect();
-    // D-051: the seed of a person who left before the roster lock keeps
-    // circulating. That track has no owner in the roster.
+    // D-051: the seed of a person who left or was removed before the roster
+    // lock keeps circulating. That track has no owner in the roster.
     let departed_ids: Vec<&str> = participants
         .iter()
         .filter(|participant| {
-            participant.membership == Membership::Left && participant.role == Role::Participant
+            matches!(
+                participant.membership,
+                Membership::Left | Membership::Removed
+            ) && participant.role == Role::Participant
         })
         .map(|participant| participant.user_id.as_str())
         .collect();
@@ -2501,11 +2504,16 @@ fn plan_roster(conn: &Connection, event_id: &str) -> Result<PlanRoster, EngineEr
             )
         })
         .collect::<std::collections::BTreeMap<_, _>>();
-    // D-051: a person who left keeps their planned rows as gaps, and their
-    // seed keeps circulating. The plan can still name them.
+    // D-051: a person who left or was removed keeps their planned rows as
+    // gaps, and their seed keeps circulating. The plan can still name them.
     let departed = participants
         .iter()
-        .filter(|participant| participant.membership == Membership::Left)
+        .filter(|participant| {
+            matches!(
+                participant.membership,
+                Membership::Left | Membership::Removed
+            )
+        })
         .map(|participant| participant.user_id.clone())
         .collect::<std::collections::BTreeSet<_>>();
     let owners = TrackRepo::list_for_event(conn, event_id)?

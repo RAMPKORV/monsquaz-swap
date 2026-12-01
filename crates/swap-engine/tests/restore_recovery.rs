@@ -1118,4 +1118,19 @@ async fn a_skip_that_resurrects_a_turn_is_behind() {
     // Nothing is replaced without the host.
     assert!(delta.choice.is_none());
     assert!(audit_actions(&db).contains(&"Skip found after restore".to_string()));
+
+    // The host keeps the backup: the skip applies now and the turn closes.
+    {
+        let db = db.lock().unwrap();
+        swap_engine::restore_recovery::choose_version(&db, &offers[3].2, "backup", T0 + 700)
+            .unwrap();
+        let open = AssignmentRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .into_iter()
+            .any(|assignment| {
+                assignment.track_code == offers[3].2
+                    && assignment.status == AssignmentStatus::Offered
+            });
+        assert!(!open, "the resurrected turn is closed");
+    }
 }

@@ -835,6 +835,37 @@ pub fn choose_version(
             })
             .to_string(),
         )?;
+    } else if choice == "backup" && side == "behind" {
+        // The rebuilt chain holds a turn that the DMs say is skipped. The
+        // host keeps the backup, so the skip applies now (MSW-272).
+        let open = AssignmentRepo::list_for_event(&transaction, &event_id)?
+            .into_iter()
+            .find(|assignment| {
+                assignment.track_code == track_code
+                    && assignment.status == AssignmentStatus::Offered
+            });
+        if let Some(assignment) = open {
+            skip_in(
+                &transaction,
+                &assignment,
+                "the host kept the backup version",
+                now,
+            )?;
+        }
+        AuditRepo::insert(
+            &transaction,
+            &event_id,
+            now,
+            "Host",
+            "Restore reconciliation: backup version kept",
+            Some(&format!("track {track_code}")),
+            &serde_json::json!({
+                "trackCode": track_code,
+                "direction": side,
+                "skipApplied": true,
+            })
+            .to_string(),
+        )?;
     } else {
         AuditRepo::insert(
             &transaction,

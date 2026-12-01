@@ -312,6 +312,14 @@ export const fields: readonly FieldSpec[] = [
     file: "PublishDialog.tsx",
   },
   {
+    id: "extend-custom-hours",
+    provenance: "KEEP",
+    control: "text",
+    source:
+      "The host types a length only when no length in the menu fits. The default and the menu need no typing (D-098).",
+    file: "components/SplitButton.tsx",
+  },
+  {
     id: "comment-kind",
     provenance: "PICK",
     control: "choice",
@@ -415,4 +423,5 @@ export const scannedFiles: readonly string[] = [
   "views/Reveal.tsx",
   "FillInLauncher.tsx",
   "PublishDialog.tsx",
+  "components/SplitButton.tsx",
 ];

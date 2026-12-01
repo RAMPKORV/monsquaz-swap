@@ -28,9 +28,11 @@
   align-items: center;
   justify-content: center;
   min-width: 36px;
+
+  // The chevron's edge lies on the primary's edge, so the seam is one hairline.
+  margin-left: calc(-1 * var(--border-hairline));
   padding: 0 var(--space-2);
   border: var(--border-hairline) solid var(--line-strong);
-  border-left: 0;
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: transparent;
   color: var(--text);
@@ -50,8 +52,7 @@
 
 // A filled primary needs a seam, or the two segments read as one wide button.
 .split-button__toggle--primary {
-  border-color: transparent;
-  border-left: var(--border-hairline) solid var(--action-ink);
+  border-color: transparent transparent transparent var(--action-ink);
   background: var(--action);
   color: var(--action-ink);
 
@@ -92,7 +93,7 @@
   padding: var(--space-2);
   color: var(--muted);
   font-size: var(--text-sm);
-  line-height: var(--leading-normal);
+  line-height: 1.45;
 }
 
 .split-button__menu {

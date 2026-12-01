@@ -284,7 +284,7 @@ export function MissionControlView({
       : null;
   // The pack marks come from the snapshot, so the card shrinks when the host's
   // decision lands. One source, no local copy to fall out of date.
-  const queue = buildQueue(data, bot, { nextStep });
+  const queue = buildQueue(data, bot, { nextStep, timezone });
   const paused = event.stage === "Paused";
   const canPause = event.stage === "Active" || event.stage === "Join phase";
 

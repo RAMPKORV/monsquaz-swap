@@ -23,6 +23,17 @@
       "focus": true
     },
     {
+      "id": "mission-split",
+      "query": "demo=1&static=1&view=mission&split=1",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-split-light",
+      "query": "demo=1&static=1&view=mission&split=1&theme=light",
+      "contrast": true
+    },
+    {
       "id": "mission-long-name",
       "query": "demo=1&static=1&view=mission&state=long",
       "contrast": true

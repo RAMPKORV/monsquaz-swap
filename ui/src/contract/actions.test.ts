@@ -129,6 +129,26 @@ describe("action registry (MSW-141)", () => {
     }
   });
 
+  // The free field of the split button takes what the engine takes. The engine
+  // refuses a length outside HOST_EXTENSION_HOURS, so a wider range here would
+  // offer a length that fails after the press.
+  it("keeps the duration range of the deadline card equal to the engine's", () => {
+    const engine = readFileSync(
+      join(ui, "..", "crates", "swap-engine", "src", "engine.rs"),
+      "utf8",
+    );
+    const range = /HOST_EXTENSION_HOURS: std::ops::RangeInclusive<i64> = (\d+)\.\.=(\d+);/.exec(
+      engine,
+    );
+    expect(range, "HOST_EXTENSION_HOURS is not in engine.rs").not.toBeNull();
+    const spec = actions.find((action) => action.id === "extend-turn-deadline");
+    expect(spec?.durationRange).toEqual([Number(range![1]), Number(range![2])]);
+    for (const hours of spec?.alternatives ?? []) {
+      expect(hours).toBeGreaterThanOrEqual(Number(range![1]));
+      expect(hours).toBeLessThanOrEqual(Number(range![2]));
+    }
+  });
+
   it("pins the primaries that wait for their flow", () => {
     for (const pending of pendingPrimaries) {
       const count = scanPrimaries(read(pending.file)).length;

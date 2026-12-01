@@ -83,8 +83,21 @@
   align-items: center;
 }
 
-.queue__choices .button {
+// Every choice fills the button column. The rule names the direct children,
+// so a button inside a popup keeps its own width.
+.queue__choices > li > .button,
+.queue__choices .split-button > .button {
   width: 100%;
+}
+
+// The split button is one choice of the grid (D-098): its two segments fill
+// the button column and its consequence takes the text column.
+.queue__choices .split-button-field {
+  display: contents;
+}
+
+.queue__choices .split-button {
+  display: flex;
 }
 
 /* A choice's consequence sits beside it and stays readable. */

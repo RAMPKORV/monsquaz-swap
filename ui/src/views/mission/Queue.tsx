@@ -50,6 +50,8 @@ export type QueueItem = {
   passTurns?: { trackCode: string; roundNo: number }[];
   /** The open marks of the one starter pack review card. */
   reviews?: SeedReview[];
+  /** Where the track goes when the host marks the turn missed. */
+  missedConsequence?: string;
 };
 
 /** The next step as the index lists it (MSW-162). */
@@ -69,6 +71,8 @@ export type IndexInput = {
   nextStep?: NextStepItem | null;
   /** The open starter pack marks after the host's last decision. */
   seedReviews?: SeedReview[];
+  /** The host's IANA timezone, for the instants that a card names. */
+  timezone?: string;
 };
 
 const priority: Record<QueueKind, number> = {
@@ -88,27 +92,44 @@ const priority: Record<QueueKind, number> = {
   Schedule: 10,
 };
 
-function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem {
+function fromDecision(
+  decision: Decision,
+  mode: "Classic" | "Async",
+  timezone?: string,
+): QueueItem {
   const kind = (decision.kind in priority ? decision.kind : "Schedule") as QueueKind;
   let consequence = decision.detail;
   if (kind === "Deadline") {
-    // One line: each button verb, then what it does.
-    const name = decision.holderName ?? "the person editing it";
-    consequence =
-      mode === "Classic"
-        ? `Extend: 6 more hours. Mark missed: the track moves on without ${name}. Dismiss: the deadline does not change.`
-        : `Extend: 6 more hours. Mark missed: the track goes back to the queue without ${name}. Dismiss: the deadline does not change.`;
+    // The facts behind the decision. Each button says its own consequence, so
+    // this line does not repeat the buttons.
+    const name = decision.holderName ?? "The person editing it";
+    const used = decision.extensionsUsed ?? 0;
+    // The instant reads as the page header reads it: one format for one time.
+    const deadline =
+      decision.dueAt != null ? formatInstant(decision.dueAt, timezone) : decision.deadline;
+    consequence = [
+      `${name} still has the track and can still send a file.`,
+      deadline ? `The deadline was ${deadline}.` : "",
+      used > 0 ? `You extended this turn ${countOf(used, "time")} of 2.` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
   } else if (kind === "Extension") {
     consequence = `${decision.detail} Approve moves the deadline${
       decision.newDeadline ? ` to ${decision.newDeadline}` : ""
     }. Refuse keeps it. The person editing gets a message either way.`;
   }
+  const editor = decision.holderName ?? "The person editing it";
   return {
     id: decision.id,
     kind,
     title: decision.title,
     summary: decision.title,
     consequence,
+    missedConsequence:
+      mode === "Classic"
+        ? `${editor} never gets this track again. It moves on without them.`
+        : `${editor} never gets this track again. It goes back to the queue.`,
     at: decision.dueAt ?? null,
     decision,
     trackCode: decision.trackCode,
@@ -273,7 +294,7 @@ export function buildQueue(
   }
   const decided = new Set<string>();
   for (const decision of mission.decisions) {
-    const item = fromDecision(decision, event.mode);
+    const item = fromDecision(decision, event.mode, input.timezone);
     if (item.trackCode) {
       decided.add(`${item.trackCode}|${item.roundNo ?? 0}`);
     }
@@ -497,7 +518,6 @@ function Actions({
   switch (item.kind) {
     case "Deadline": {
       const limit = (item.decision?.extensionsUsed ?? 0) >= 2;
-      const name = item.decision?.holderName ?? "the person editing it";
       return (
         <ul className="queue__choices" role="list">
           <li>
@@ -520,9 +540,7 @@ function Actions({
             <Button variant="danger" onClick={() => handlers.onMarkMissed(item)}>
               Mark missed
             </Button>
-            <span className="field-help">
-              {name} never gets this track again. It moves on without them.
-            </span>
+            <span className="field-help">{item.missedConsequence}</span>
           </li>
           <li>
             <Button
@@ -900,8 +918,20 @@ function Actions({
   }
 }
 
-function Meta({ item }: { item: QueueItem }) {
+/**
+ * The kind and the waiting time of one item. The expanded card names its kind
+ * in the eyebrow, so `timeOnly` leaves the kind out there.
+ */
+function Meta({ item, timeOnly = false }: { item: QueueItem; timeOnly?: boolean }) {
   const time = when(item);
+  if (timeOnly) {
+    return time ? (
+      <span className="queue__meta">
+        <Icon name="clock" size={14} />
+        <span>{time}</span>
+      </span>
+    ) : null;
+  }
   return (
     <span className="queue__meta">
       <Icon name={kindIcon[item.kind] ?? "alert"} size={14} />
@@ -1054,7 +1084,7 @@ export function Queue({
               {/* The eyebrow names the card's kind, so an expiry never reads
                   as the phase's next step. */}
               <Eyebrow as="span">{expanded.kind}</Eyebrow>
-              <Meta item={expanded} />
+              <Meta item={expanded} timeOnly />
             </div>
             <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
               {expanded.title}

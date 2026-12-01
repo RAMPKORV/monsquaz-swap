@@ -1964,8 +1964,8 @@ export default function App() {
         mode={mission?.event?.mode}
         pendingLateSeeds={mission?.lateSeeds.length ?? 0}
         decisions={mission?.decisions}
-        onDecision={(decision, action, hours) => {
-          void handleDecision(decision, action, hours);
+        onDecision={(decision, action) => {
+          void handleDecision(decision, action);
         }}
         onSetTitle={handleSetTrackTitle}
         onAddComment={async (trackCode, participantId, kind, body) => {

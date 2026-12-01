@@ -14,8 +14,7 @@
 // or Alt+Down opens the menu, the arrows move, and Escape closes the menu and
 // returns the focus to the primary.
 
-import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
-import { useSyncExternalStore } from "react";
+import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { KeyboardEvent } from "react";
 import { Button, ReadOnlyContext } from "../components";
 import { durationOf } from "../contract/actions";
@@ -88,10 +87,7 @@ export function SplitButton({
   const { defaultHours, alternatives, range } = durationOf(actionId);
   const [min, max] = range;
   const readOnly = useContext(ReadOnlyContext) !== null;
-  const hours = useSyncExternalStore(
-    subscribe,
-    useCallback(() => remembered.get(actionId) ?? defaultHours, [actionId, defaultHours]),
-  );
+  const hours = useSyncExternalStore(subscribe, () => remembered.get(actionId) ?? defaultHours);
   const [open, setOpen] = useState(defaultOpen && !disabled);
   const [custom, setCustom] = useState("");
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -118,9 +114,8 @@ export function SplitButton({
     const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
     const current = Array.from(items ?? []).find((item) => item.dataset.hours === String(hours));
     (current ?? items?.[0])?.focus();
-    // The length is read once, when the menu opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+    // A choice closes the menu, so the length cannot change while it is open.
+  }, [open, hours]);
 
   // A press anywhere else closes it and keeps the focus where the host put it.
   useEffect(() => {
@@ -187,7 +182,7 @@ export function SplitButton({
       list[0]?.focus();
     } else if (event.key === "End") {
       event.preventDefault();
-      list.at(-1)?.focus();
+      list[list.length - 1]?.focus();
     }
   }
 

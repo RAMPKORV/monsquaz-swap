@@ -87,7 +87,7 @@ if (staged && findings.length === 0 && scripts.length === 0 && workflows.length 
 
 process.exit(
   runBaseline({
-    name: "shellcheck",
+    name: "shell",
     baselineFile: path.join(root, "shell-baseline.json"),
     reason:
       "ShellCheck and actionlint findings when they were adopted (MSW-146, " +

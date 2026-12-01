@@ -54,15 +54,16 @@ skip() {
 }
 
 # --- UI: ESLint and Prettier ------------------------------------------------
-if [ -f ui/node_modules/eslint/package.json ] && [ -f ui/node_modules/prettier/package.json ]; then
+if [ -f ui/node_modules/eslint/package.json ]; then
   pass eslint node scripts/lint-eslint.mjs "${mode_args[@]}"
-  pass prettier node scripts/lint-prettier.mjs "${mode_args[@]}"
-elif command -v pnpm >/dev/null 2>&1; then
-  skip eslint "ui/node_modules is empty; run pnpm install"
-  skip prettier "ui/node_modules is empty; run pnpm install"
 else
-  skip eslint "pnpm is not on PATH"
-  skip prettier "pnpm is not on PATH"
+  skip eslint "ui/node_modules is empty; run pnpm install"
+fi
+
+if [ -f ui/node_modules/prettier/package.json ]; then
+  pass prettier node scripts/lint-prettier.mjs "${mode_args[@]}"
+else
+  skip prettier "ui/node_modules is empty; run pnpm install"
 fi
 
 # --- Python: Ruff -----------------------------------------------------------

@@ -1,7 +1,8 @@
 ---------------------------- MODULE SwapClaimNightly -----------------------
 EXTENDS Naturals, TLC
 CONSTANTS Participants, Tracks, NoOne, ClaimWindow, MaxTime
-VARIABLES phase, seen, banned, holder, due, now, late
+VARIABLES phase, seen, banned, holder, due, now, late, paused, pauseBegan,
+          expiredWhilePaused
 INSTANCE SwapClaim WITH Owner <-
     [t \in Tracks |->
         CASE t = "t1" -> "p1"

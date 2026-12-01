@@ -35,6 +35,10 @@ IndTypeOK ==
     /\ \A t \in Tracks, p \in Participants : due[t][p] >= 0
     /\ now \in Nat
     /\ late \in SUBSET (Tracks \X Participants)
+    /\ paused \in BOOLEAN
+    /\ pauseBegan \in Nat
+    /\ pauseBegan <= now
+    /\ expiredWhilePaused \in SUBSET (Tracks \X Participants)
 
 \* No strengthening lemma is needed: the TLC invariant set is inductive on
 \* its own. A lemma that the holder and the claimed phase agree is true but
@@ -51,12 +55,16 @@ IndInv ==
     /\ ActiveWasSeen
     /\ HolderHasTurn
     /\ LateWasDone
+    /\ NoExpiryWhilePaused
 
 \* Every state that satisfies IndInv. Gen gives an arbitrary function for
 \* `due`; Apalache cannot expand a nested function set with an infinite
 \* codomain. IndInv then constrains its shape.
 IndInit ==
     /\ due = Gen(4)
+    /\ paused = FALSE
+    /\ pauseBegan = 0
+    /\ expiredWhilePaused = {}
     /\ IndInv
 
 \* Vacuity guard: IndInit must have a state. The script requires a violation.

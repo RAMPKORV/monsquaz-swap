@@ -20,11 +20,11 @@
       "name": "SwapClaim",
       "spec": "specs/tla/SwapClaim.tla",
       "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg", "specs/tla/SwapClaimInductive.tla"],
-      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "PassDue", "SubmitByHost", "Tick"],
+      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "PassDue", "SubmitByHost", "Pause", "Resume", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_for_participant", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry"]
+          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_for_participant", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry", "pause_event", "resume_event"]
         },
         {
           "path": "crates/swap-core/src/ledger.rs",

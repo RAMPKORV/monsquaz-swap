@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 @media (forced-colors: active) {
   .eligible-person--selected {
     border: 2px solid Highlight;
@@ -11,10 +13,7 @@
 }
 
 .eligible-person__name {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
+  @include mx.stack(4px);
   font-size: var(--text-sm);
   font-weight: 600;
 }
@@ -74,9 +73,7 @@
 /* One disclosure look: a chevron that turns, no native marker. */
 .fill-in-override summary,
 .eligible-ineligible summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  @include mx.cluster(var(--space-2));
   cursor: pointer;
   color: var(--text);
   font-size: var(--text-sm);

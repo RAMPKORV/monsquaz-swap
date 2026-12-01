@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .reveal-lineage,
 .reveal-credits,
 .reveal-comments {
@@ -38,9 +40,8 @@
 
 .reveal-lineage__kind {
   margin-left: auto;
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+
+  @include mx.faint-mono-time;
 }
 
 .reveal-credits li {

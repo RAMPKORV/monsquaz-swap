@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .seed-round-row {
   display: flex;
   align-items: flex-end;
@@ -24,9 +26,7 @@
 }
 
 .advanced-settings > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   cursor: pointer;
   font-weight: 600;
   list-style: none;
@@ -68,10 +68,7 @@
 }
 
 .queue--quiet > div:not(.queue__empty-mark) {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-1);
+  @include mx.stack(var(--space-1));
 }
 
 .bot-guide ol {

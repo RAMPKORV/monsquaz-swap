@@ -1,11 +1,11 @@
+@use "../styles/mixins" as mx;
+
 .cell-label {
   display: none;
 }
 
 .cell-time {
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  @include mx.faint-mono-time;
   white-space: nowrap;
 }
 

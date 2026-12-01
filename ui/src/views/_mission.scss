@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .mission-grid,
 .planner-grid {
   display: grid;
@@ -10,10 +12,7 @@
 .mission-aside,
 .planner-main,
 .planner-aside {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 16px;
+  @include mx.stack(16px);
 }
 
 .meter {
@@ -131,9 +130,7 @@
 .activity__time,
 .mono-muted,
 .person-cell small {
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  @include mx.faint-mono-time;
   white-space: nowrap;
 }
 
@@ -238,9 +235,7 @@
 }
 
 .first-run__action {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  @include mx.cluster(12px);
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }

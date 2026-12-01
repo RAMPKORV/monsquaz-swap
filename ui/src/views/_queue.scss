@@ -1,10 +1,9 @@
 /* ------------------------------------------------------ mission queue */
 
+@use "../styles/mixins" as mx;
+
 .queue {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0;
+  @include mx.stack(0);
 }
 
 .queue--quiet {
@@ -53,9 +52,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+
+  @include mx.faint-mono-time;
   font-weight: 500;
 }
 
@@ -64,10 +62,7 @@
 }
 
 .queue__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  @include mx.row(8px);
   margin-top: 12px;
 }
 
@@ -186,9 +181,7 @@
 }
 
 .queue-row__time {
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  @include mx.faint-mono-time;
   white-space: nowrap;
 }
 
@@ -213,10 +206,7 @@
 }
 
 .next-call__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
+  @include mx.row(4px 12px);
 }
 
 /* "Also waiting" hangs under its Next call as one block. */

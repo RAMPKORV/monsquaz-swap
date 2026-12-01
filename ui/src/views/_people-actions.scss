@@ -1,5 +1,7 @@
 /* ---------------------------------------------------- people row actions */
 
+@use "../styles/mixins" as mx;
+
 .row-menu {
   position: relative;
   display: inline-flex;
@@ -45,9 +47,7 @@
 }
 
 .row-menu__panel button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   min-height: 32px;
   padding: 0 8px;
   border: 0;

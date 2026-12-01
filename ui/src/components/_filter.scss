@@ -1,9 +1,9 @@
 
 
+@use "../styles/mixins" as mx;
+
 .filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);

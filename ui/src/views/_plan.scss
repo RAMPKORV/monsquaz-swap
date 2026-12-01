@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .planner-grid--participant,
 .planner-grid--stacked {
   grid-template-columns: minmax(0, 1fr);
@@ -19,9 +21,7 @@
 }
 
 .plan-actionbar__heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   flex-wrap: wrap;
 }
 

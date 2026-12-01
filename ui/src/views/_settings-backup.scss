@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .person-expiry {
   display: block;
   margin-top: 4px;
@@ -26,9 +28,8 @@
 .channel-map__value--path {
   display: block;
   max-width: 38ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+
+  @include mx.truncate;
 }
 
 .folder-name-sentence {
@@ -68,10 +69,7 @@
 
 
 .backup-write-block {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  @include mx.row(8px);
   color: var(--warn);
 }
 
@@ -134,9 +132,7 @@
 
 
 .backup-history__end {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   justify-content: flex-end;
 }
 
@@ -163,9 +159,8 @@
 
 .problem-detail {
   margin-top: var(--space-2);
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+
+  @include mx.faint-mono-time;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }

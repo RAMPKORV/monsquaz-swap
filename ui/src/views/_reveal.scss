@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .reveal-header h1 {
   margin: 4px 0 8px;
   font-size: var(--text-3xl);
@@ -22,9 +24,7 @@
 .reveal-unsafe-note,
 .reveal-public-note,
 .reveal-names-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   margin: 0;
   padding: 8px 12px;
   border: 1px solid var(--line-strong);
@@ -76,9 +76,8 @@
 
 .reveal-album .card__meta {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+
+  @include mx.truncate;
 }
 
 .reveal-album__list {
@@ -92,9 +91,7 @@
 }
 
 .reveal-album__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
   width: 100%;
   padding: 8px;
   border: 0;
@@ -123,9 +120,8 @@
 .reveal-album__position {
   width: 24px;
   flex: none;
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+
+  @include mx.faint-mono-time;
 }
 
 .reveal-album__title {
@@ -137,26 +133,17 @@
 }
 
 .reveal-album__title strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include mx.truncate;
   font-size: var(--text-md);
 }
 
 .reveal-album__title span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  @include mx.truncate;
+  @include mx.faint-mono-time;
 }
 
 .reveal-detail {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 12px;
+  @include mx.stack(12px);
 }
 
 .reveal-detail > .card {
@@ -218,10 +205,8 @@
 
 .reveal-audio {
   position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
+
+  @include mx.stack(8px);
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -237,8 +222,7 @@
   position: absolute;
   top: 10px;
   right: 12px;
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+
+  @include mx.faint-mono-time;
 }
 

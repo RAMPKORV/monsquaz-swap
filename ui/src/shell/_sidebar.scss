@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .sidebar {
   display: flex;
   grid-area: nav;
@@ -44,10 +46,7 @@
 .reveal-audio__head,
 .reveal-lineage li > div,
 .reveal-tool > label {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-1);
+  @include mx.stack(var(--space-1));
 }
 
 .nav--footer {
@@ -62,9 +61,8 @@
 
 .nav-item {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+
+  @include mx.cluster(8px);
   width: 100%;
   min-height: 36px;
   padding: 0 8px;
@@ -85,9 +83,8 @@
 .nav-item__label {
   min-width: 0;
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+
+  @include mx.truncate;
 }
 
 .nav-item__label--short {

@@ -178,7 +178,9 @@ This document does not define a second set.
 ## Mixins and placeholders
 
 Use a mixin when the pattern takes a parameter or appears inside a media query.
-Use a placeholder only when the pattern has no parameter and no media query.
+A pattern with no parameter can also use a mixin when its block must stay in
+place in the cascade. Use a placeholder only when the block is genuinely shared
+and the cascade does not depend on its position.
 
 | Name | Kind | Purpose |
 |---|---|---|
@@ -186,9 +188,12 @@ Use a placeholder only when the pattern has no parameter and no media query.
 | `control($height)` | mixin | shared button and field box |
 | `stack($gap)` | mixin | vertical flex with a token gap |
 | `cluster($gap)` | mixin | horizontal flex with a token gap |
+| `row($gap)` | mixin | horizontal flex that wraps, with a token gap |
+| `truncate` | mixin | one-line ellipsis |
+| `faint-mono-time` | mixin | faint monospaced timestamp or machine value |
 | `media($name)` | mixin | one approved breakpoint |
 | `%visually-hidden` | placeholder | screen-reader-only text |
-| `%truncate` | placeholder | one-line ellipsis |
+| `%truncate` | placeholder | unused; see below |
 | `%reset-list` | placeholder | list reset |
 
 ```scss
@@ -208,15 +213,22 @@ Rules:
 
 - A mixin must not set a raw color. It takes a token or uses `currentColor`.
 - A mixin must not emit a selector. It emits declarations only.
+- A blockless `@include` emits declarations. It can sit anywhere those
+  declarations belong in the block. In `order/order` it is unspecified.
+- Write an empty line before a blockless include that follows a declaration.
+  Stylelint `at-rule-empty-line-before` owns this rule.
 - `@extend` is allowed only for a placeholder. Do not extend a concrete
   selector.
 - `@extend` cannot cross a media query. Use a mixin for a responsive pattern.
 - A placeholder name starts with `%`. A class name starts with `.`.
 - Do not create a mixin for one declaration. Use the declaration.
 
-The shared mixins and placeholders exist but no partial uses one yet. The
-split moved rules verbatim; applying a mixin would rewrite a block. The
-spacing batches adopt them one block at a time.
+`%truncate` and `%visually-hidden` have no user. `App.scss` uses the
+placeholders partial first, so the block of an extended placeholder lands at
+the top of the cascade. `@extend %truncate` would therefore move every truncate
+rule above the tokens. A parameterless mixin repeats the declarations in place
+and keeps the cascade. `truncate` and `faint-mono-time` are mixins for that
+reason.
 
 ## Variants with `@each`
 
@@ -396,8 +408,9 @@ The config is `ui/stylelint.config.mjs`. It implements this contract:
   and `has-`.
 - `no-duplicate-selectors` and
   `declaration-block-no-duplicate-properties`.
-- `order/order` and `order/properties-order`: custom properties first, then
-  declarations, then nested rules and at-rules.
+- `order/order` lists the custom properties, the declarations, the nested
+  rules, and the at-rules with a block. A blockless `@include` is unspecified,
+  because it emits declarations.
 - `scale-unlimited/declaration-strict-value` for color, background, fill,
   stroke, and shadow. It is advisory (`warning`) during the spacing batches.
   Padding, margin, gap, font size, and radius join it when the batches land.
@@ -466,10 +479,18 @@ uses them. That is the main reason the spacing migration matters.
 
 ```bash
 pnpm --dir ui build
+pnpm --dir ui test:scss
 scripts/design-check.sh
 pnpm --dir ui lint:scss
 node scripts/lint-scss.mjs --update   # after a reviewed debt fix
+SCSS_PARITY_UPDATE=1 pnpm --dir ui test:scss   # after an intended CSS change
 ```
+
+`test:scss` compiles `App.scss` and compares a canonical form of it with
+`scripts/tests/fixtures/scss-baseline.css`. The canonical form keeps the rule
+order and the declaration order of each block. A selector set inside one rule
+and a nested state selector do not count as a change. Regenerate the baseline
+only for an intended visual change, and review the fixture diff in that commit.
 
 `scripts/design-check.sh` is the rendered gate. Stylelint is the source gate.
 Both must pass before a stylesheet change is done.
@@ -517,3 +538,35 @@ set changes each time:
 Control `pixel-base pixel-base` changed 3 screens; a second control changed 8;
 the branch run changed 8 of 635. A deterministic static capture for the caret
 and the portal spinner is follow-up work, not part of the split.
+
+## Refactor evidence (MSW-255)
+
+Date 2026-12-01. Branch `refactor/scss`. The refactor nests the state, modifier,
+and element selectors of three families, and it adopts five shared mixins. The
+stylesheet on `dcb2dc81` is the parity baseline.
+
+| Check | Command | Result |
+|---|---|---|
+| CSS parity | `pnpm --dir ui test:scss` | pass for every commit: 952 canonical rules |
+| Stylelint | `pnpm --dir ui lint:scss` | 158 baselined, 0 new, 5 advisory, 0 stale |
+| UI tests | `pnpm --dir ui test` | 570 pass |
+| Source lines | `find ui/src -name '*.scss' \| xargs wc -l` | 6618 before, 6571 after |
+
+Duplicate rule bodies. The survey found 71 declaration blocks that two or more
+rules repeat, and 229 rules in total. None of the duplicates are adjacent in
+the cascade. A merge would move the second block, and the test would catch it.
+The duplicate families therefore stay, and the shared declarations move into a
+mixin at each site instead. That keeps every rule in place and keeps one source
+for the pattern.
+
+Cascade notes. These rules keep their original shape, because a nested form
+would move them against another block in the same region:
+
+- `.button--secondary:hover:not(:disabled)` joins `.theme-option:hover`.
+- `.banner--danger svg` joins `.infeasible-panel__icon`.
+- `.banner strong` joins `.activity__text strong`.
+- `.privacy-line svg` joins four other icons.
+- `.card > * + *` and `.card > :is(...)` sit between `.status-legend` and the
+  `.matrix-card` rule.
+- `.form-grid--pairs` sits at the specificity limit, and nesting the modifier
+  makes the Stylelint report quote a resolved selector.

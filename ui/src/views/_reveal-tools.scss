@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .reveal-tools {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5,17 +7,11 @@
 }
 
 .reveal-tool {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
+  @include mx.stack(8px);
 }
 
 .reveal-tool__fieldset {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 8px;
+  @include mx.stack(8px);
   margin: 0;
   padding: 0;
   border: 0;

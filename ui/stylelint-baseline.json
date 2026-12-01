@@ -56,12 +56,6 @@
       "count": 1
     },
     {
-      "file": "components/_choice.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
-      "count": 1
-    },
-    {
       "file": "components/_dialog-footer.scss",
       "rule": "order/properties-order",
       "text": "Expected \"border-radius\" to come before \"background\"",
@@ -220,12 +214,6 @@
     {
       "file": "components/_picker.scss",
       "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
-      "count": 1
-    },
-    {
-      "file": "components/_picker.scss",
-      "rule": "order/properties-order",
       "text": "Expected \"padding-top\" to come before \"border-top\"",
       "count": 1
     },
@@ -233,12 +221,6 @@
       "file": "components/_readiness.scss",
       "rule": "order/properties-order",
       "text": "Expected \"color\" to come before \"overflow-wrap\"",
-      "count": 1
-    },
-    {
-      "file": "components/_readiness.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
       "count": 1
     },
     {
@@ -311,12 +293,6 @@
       "file": "shell/_sidebar.scss",
       "rule": "order/properties-order",
       "text": "Expected \"flex-direction\" to come before \"min-height\"",
-      "count": 1
-    },
-    {
-      "file": "shell/_sidebar.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
       "count": 1
     },
     {
@@ -646,12 +622,6 @@
     {
       "file": "views/_mission.scss",
       "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
-      "count": 1
-    },
-    {
-      "file": "views/_mission.scss",
-      "rule": "order/properties-order",
       "text": "Expected \"height\" to come before \"overflow\"",
       "count": 1
     },
@@ -668,21 +638,9 @@
       "count": 1
     },
     {
-      "file": "views/_people.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
-      "count": 1
-    },
-    {
       "file": "views/_plan.scss",
       "rule": "order/properties-order",
       "text": "Expected \"flex-direction\" to come before \"max-width\"",
-      "count": 1
-    },
-    {
-      "file": "views/_plan.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"flex-wrap\" to come before \"gap\"",
       "count": 1
     },
     {
@@ -713,12 +671,6 @@
       "file": "views/_queue.scss",
       "rule": "order/properties-order",
       "text": "Expected \"align-items\" to come before \"gap\"",
-      "count": 1
-    },
-    {
-      "file": "views/_queue.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
       "count": 1
     },
     {
@@ -796,12 +748,6 @@
     {
       "file": "views/_reveal-tools.scss",
       "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
-      "count": 2
-    },
-    {
-      "file": "views/_reveal-tools.scss",
-      "rule": "order/properties-order",
       "text": "Expected \"flex\" to come before \"min-width\"",
       "count": 1
     },
@@ -810,18 +756,6 @@
       "rule": "order/properties-order",
       "text": "Expected \"align-items\" to come before \"gap\"",
       "count": 1
-    },
-    {
-      "file": "views/_reveal.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"color\" to come before \"white-space\"",
-      "count": 1
-    },
-    {
-      "file": "views/_reveal.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
-      "count": 2
     },
     {
       "file": "views/_reveal.scss",
@@ -851,12 +785,6 @@
       "file": "views/_reveal.scss",
       "rule": "order/properties-order",
       "text": "Expected \"flex\" to come before \"width\"",
-      "count": 1
-    },
-    {
-      "file": "views/_reveal.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"font-size\" to come before \"white-space\"",
       "count": 1
     },
     {
@@ -898,12 +826,6 @@
     {
       "file": "views/_settings-backup.scss",
       "rule": "order/properties-order",
-      "text": "Expected \"justify-content\" to come before \"gap\"",
-      "count": 1
-    },
-    {
-      "file": "views/_settings-backup.scss",
-      "rule": "order/properties-order",
       "text": "Expected \"text-align\" to come before \"font-variant-numeric\"",
       "count": 1
     },
@@ -911,12 +833,6 @@
       "file": "views/_settings-backup.scss",
       "rule": "order/properties-order",
       "text": "Expected \"white-space\" to come before \"vertical-align\"",
-      "count": 1
-    },
-    {
-      "file": "views/_setup-advanced.scss",
-      "rule": "order/properties-order",
-      "text": "Expected \"flex-direction\" to come before \"min-width\"",
       "count": 1
     },
     {

@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .link-button {
   display: inline-flex;
   min-height: 24px;
@@ -15,15 +17,13 @@
 }
 
 .save-state {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  @include mx.cluster(4px);
   color: var(--faint);
   font-size: var(--text-sm);
-}
 
-.save-state--warn {
-  color: var(--warn);
+  &--warn {
+    color: var(--warn);
+  }
 }
 
 .view > form {
@@ -33,10 +33,7 @@
 }
 
 .settings-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  @include mx.row(8px);
 }
 
 /* Cards side by side share a height. */
@@ -45,11 +42,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: stretch;
-}
 
-.settings-grid > .card:first-child,
-.settings-grid > .card:last-child {
-  grid-column: 1 / -1;
+  > .card:first-child,
+  > .card:last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 .form-grid {
@@ -58,6 +55,9 @@
   gap: var(--space-4);
 }
 
+// These two rules stay out of the block above: nesting the modifier makes the
+// Stylelint specificity report quote a resolved selector, and the `--pairs`
+// rule is already at the specificity limit (baselined debt).
 /* A lone last field takes the whole row instead of leaving a hole. */
 .form-grid--pairs > .field:last-child:nth-child(odd) {
   grid-column: 1 / -1;
@@ -91,39 +91,39 @@
   background: var(--field);
   color: var(--text);
   font-size: var(--text-md);
-}
 
-.input::placeholder {
-  color: var(--faint);
-}
+  &::placeholder {
+    color: var(--faint);
+  }
 
-.input[aria-invalid="true"] {
-  border-color: var(--danger);
-}
+  &[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
 
-.input:disabled {
-  border-color: var(--line);
-  background: var(--surface-2);
-  color: var(--faint);
-  cursor: not-allowed;
-}
+  &:disabled {
+    border-color: var(--line);
+    background: var(--surface-2);
+    color: var(--faint);
+    cursor: not-allowed;
 
-.input:disabled::placeholder {
-  color: var(--faint);
-}
+    &::placeholder {
+      color: var(--faint);
+    }
 
-.input:disabled:hover {
-  border-color: var(--field-line);
-}
+    &:hover {
+      border-color: var(--field-line);
+    }
+  }
 
-.input:hover {
-  border-color: var(--muted);
-}
+  &:hover {
+    border-color: var(--muted);
+  }
 
-.input:focus {
-  border-color: var(--action-text);
-  outline: 2px solid var(--focus);
-  outline-offset: 0;
+  &:focus {
+    border-color: var(--action-text);
+    outline: 2px solid var(--focus);
+    outline-offset: 0;
+  }
 }
 
 select.input {
@@ -132,9 +132,7 @@ select.input {
 
 .number-control,
 .reveal-comments li > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  @include mx.cluster(8px);
 }
 
 .number-control .input {
@@ -148,17 +146,16 @@ select.input {
   align-items: center;
   /* A row in the card, not a card inside the card. */
   padding: 0;
-}
 
-.connection-row__icon {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  color: var(--muted);
-}
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    color: var(--muted);
+  }
 
-.connection-row .field-help {
-  color: var(--faint);
+  .field-help {
+    color: var(--faint);
+  }
 }
-

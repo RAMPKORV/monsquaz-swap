@@ -392,9 +392,9 @@ export function MissionControlView({
         title={event.name}
         description={missionPhaseLine(event, zone, data.asyncOverview)}
         actions={
-          <div className="header-actions">
-            {canPause ? (
-              <>
+          <div className="header-actions header-actions--stacked">
+            <div className="header-actions__row">
+              {canPause ? (
                 <Button
                   id="pause-event"
                   variant="secondary"
@@ -412,19 +412,21 @@ export function MissionControlView({
                 >
                   Pause the event
                 </Button>
-                <span className="field-help" id="pause-event-help">
-                  No offers, reminders, or expiries run. Each deadline moves
-                  later by the length of the pause.
-                </span>
-              </>
+              ) : null}
+              <Button
+                variant="secondary"
+                icon="download"
+                onClick={() => setHandoverOpen(true)}
+              >
+                Handover sheet
+              </Button>
+            </div>
+            {canPause ? (
+              <span className="field-help" id="pause-event-help">
+                No offers, reminders, or expiries run. Each deadline moves later
+                by the length of the pause.
+              </span>
             ) : null}
-            <Button
-              variant="secondary"
-              icon="download"
-              onClick={() => setHandoverOpen(true)}
-            >
-              Handover sheet
-            </Button>
           </div>
         }
       />

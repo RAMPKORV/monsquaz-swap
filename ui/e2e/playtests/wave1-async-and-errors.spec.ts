@@ -95,7 +95,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await page.getByRole("button", { name: "Done" }).click();
 
   // --- Create the async event -----------------------------------------
-  await page.getByRole("button", { name: "1 Setup", exact: true }).click();
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill("Sunday Slow Swap");
   await page.getByText("Advanced", { exact: true }).click();
   await page.getByRole("radio", { name: /Queue/ }).click();
@@ -228,7 +228,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
 
   // The async card says a paused person can be resumed on Participants.
   // Follow that instruction the way a host would: open the row menu.
-  await page.getByRole("button", { name: "2 Participants", exact: true }).click();
+  await page.getByRole("button", { name: "Participants", exact: true }).click();
   await page.getByRole("button", { name: "Actions for theo" }).click();
   await shot(page, dir, 22, "participant-row-menu");
   await read(page, "participant row menu");
@@ -281,7 +281,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   note("theo feed after refused file", (await dms(bridge, "theo")).join("\n\n---\n\n"));
 
   // --- People screen and settings (backups) ----------------------------
-  await page.getByRole("button", { name: "2 Participants", exact: true }).click();
+  await page.getByRole("button", { name: "Participants", exact: true }).click();
   await shot(page, dir, 29, "participants");
   await read(page, "participants");
   await page.getByRole("button", { name: "Actions for selma" }).click();
@@ -301,7 +301,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   }
 
   // --- Reveal and the ZIP ----------------------------------------------
-  await page.getByRole("button", { name: "4 Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await page.waitForTimeout(500);
   await shot(page, dir, 33, "reveal-studio");
   await read(page, "reveal before publish");
@@ -340,7 +340,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await act(bridge, "theo", "submit");
   await waitAssignment(bridge, "theo", "Submitted");
   await page.reload();
-  await page.getByRole("button", { name: "4 Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await page.waitForTimeout(400);
   if (await page.getByRole("button", { name: "Publish reveal" }).isVisible()) {
     await page.getByRole("button", { name: "Publish reveal" }).click();

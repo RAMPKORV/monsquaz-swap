@@ -1,16 +1,17 @@
 //! Async expiry protection, re-offer, claim reminder, and the zoned release
 //! (MSW-084..MSW-087).
 
-use swap_core::{AssignmentStatus, Readiness};
+use swap_core::{AssignmentStatus, Readiness, TrackState};
 use swap_db::{
     AssignmentRepo, Db, DeliveryRepo, ExpiredPairRepo, ExpiryStateRepo, HostDecisionRepo, MetaRepo,
     PackRecord, PackRepo, ParticipantRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
     Effect, EngineError, EventSettings, ExpiryProtection, JoinRequest, PassthroughPreparer,
-    ReofferAfterExpiry, claim, create_event_with_secret, decide_expiry, dispatch_async_wave,
-    dispatch_pending, join_with_seed, lock_roster, next_async_release, open_decisions,
-    open_seed_round, set_participant_ready, skip, start_async_event, tick_deadlines,
+    ReofferAfterExpiry, accept_late_seed, async_coverage, claim, create_event_with_secret,
+    decide_expiry, dispatch_async_wave, dispatch_pending, join_with_seed, late_seed_feasibility,
+    lock_roster, next_async_release, open_decisions, open_seed_round, pending_late_seeds,
+    set_participant_ready, skip, start_async_event, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -768,15 +769,48 @@ fn a_changed_host_zone_moves_the_next_release() {
 }
 
 // scenario: An expiry returns the track without a seen mark
+// scenario: An expired offer does not mark the pair seen
 #[test]
 fn an_expired_pair_is_not_seen() {
-    let fixture = Fixture::new(2, async_settings());
+    let fixture = Fixture::new(3, async_settings());
     let first = fixture.offers(T3);
     fixture.expire_all(T3 + DAY + 1);
     let (person, _, track) = first[0].clone();
     assert!(!SeenRepo::has(fixture.db.conn(), EVENT, &track, &person).unwrap());
     let decision = HostDecisionRepo::list_open(fixture.db.conn(), EVENT).unwrap();
     assert!(decision.is_empty());
+    // The track returns to the pool unchanged and waits for a new holder.
+    let row = TrackRepo::get(fixture.db.conn(), EVENT, &track)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.state, TrackState::AwaitingHandoff);
+    assert!(
+        ExpiredPairRepo::get(fixture.db.conn(), EVENT, &track, &person)
+            .unwrap()
+            .is_some()
+    );
+    // The cooldown ends, and the queue offers the track to another person.
+    let after_cooldown = T3 + 2 * DAY + 2;
+    let next = fixture.offers(after_cooldown);
+    assert!(
+        next.iter()
+            .any(|(user_id, _, code)| user_id != &person && code == &track),
+        "another eligible participant gets the track: {next:?}"
+    );
+    // The default re-offer rule never returns the pair to that participant.
+    for day in 2..=4 {
+        let later = offers(
+            &dispatch_async_wave(&fixture.db, EVENT, T3 + day * DAY + 3)
+                .unwrap()
+                .effects,
+        );
+        assert!(
+            !later
+                .iter()
+                .any(|(user_id, _, code)| user_id == &person && code == &track),
+            "the expired pair stays out on day {day}: {later:?}"
+        );
+    }
 }
 
 // scenario: A host re-offer is refused under the never rule
@@ -843,6 +877,67 @@ fn a_dismiss_keeps_the_track_and_the_strikes_and_a_new_expiry_alerts_again() {
         again
             .iter()
             .all(|decision| !decisions.iter().any(|old| old.id == decision.id))
+    );
+}
+
+// scenario: An offer does not deliver a file
+#[tokio::test]
+async fn an_offer_delivers_the_claim_deadline_and_no_file() {
+    let settings = async_settings();
+    let claim_window = settings.claim_window_secs;
+    let fixture = Fixture::new(3, settings);
+    // A ready participant with no current track gets an offer for a pool track.
+    let wave = dispatch_async_wave(&fixture.db, EVENT, T3).unwrap();
+    assert_eq!(wave.offers, 3);
+    let (person, due_at) = wave
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Offer {
+                user_id, due_at, ..
+            } => Some((user_id.clone(), *due_at)),
+            _ => None,
+        })
+        .expect("the wave offers a track");
+    assert_eq!(
+        due_at,
+        T3 + claim_window,
+        "the offer carries the claim deadline"
+    );
+    assert!(
+        !wave
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::TrackFile { .. })),
+        "an offer sends no track file"
+    );
+
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, T3, 100)
+        .await
+        .unwrap();
+    let offer = discord
+        .sent_dms()
+        .into_iter()
+        .find(|dm| dm.user_id.0 == person && dm.message.content.contains("A track for you"))
+        .expect("the participant receives the offer");
+    assert!(
+        offer.message.content.contains(&format!("<t:{due_at}:f>")),
+        "the offer states the claim deadline: {}",
+        offer.message.content
+    );
+    assert!(
+        discord
+            .sent_files()
+            .iter()
+            .all(|file| file.user_id.0 != person),
+        "the participant receives no file"
+    );
+    assert!(
+        SeenRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_empty(),
+        "the seen ledger does not change"
     );
 }
 
@@ -973,6 +1068,137 @@ fn a_pause_during_a_wave_stops_the_offer() {
             .iter()
             .all(|assignment| assignment.participant_id != paused)
     );
+}
+
+// scenario: A paused or cooling-down participant does not count for the late track
+#[test]
+fn a_paused_or_cooling_participant_does_not_count_for_the_late_track() {
+    let settings = EventSettings {
+        async_claims_per_participant: Some(1),
+        async_late_seeds: Some(true),
+        ..async_settings()
+    };
+    let fixture = Fixture::new(2, settings);
+    let first = fixture.offers(T3);
+    assert_eq!(first.len(), 2);
+    // One participant pauses, and both offers expire, so both are cooling down.
+    let paused = first[0].0.clone();
+    set_participant_ready(&fixture.db, EVENT, &paused, false, T3 + 10).unwrap();
+    fixture.expire_all(T3 + DAY + 1);
+    assert_eq!(fixture.readiness(&paused), Readiness::Paused);
+    assert!(fixture.state(&paused).unwrap().cooldown_until.is_some());
+    assert!(
+        fixture.state(&first[1].0).unwrap().cooldown_until.is_some(),
+        "the other participant is in cooldown"
+    );
+
+    let late = user(7);
+    let held = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &late,
+            display_name: "Late Person",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(7),
+        },
+        T3 + DAY + 2,
+    )
+    .unwrap();
+    assert!(held.held, "the late seed waits for the host");
+    let seed = pending_late_seeds(&fixture.db, EVENT).unwrap().remove(0);
+    let check = late_seed_feasibility(&fixture.db, EVENT, &seed.id, T3 + DAY + 2).unwrap();
+    assert!(!check.allowed, "nobody can claim another track: {check:?}");
+    assert_eq!(check.reason_code, Some("capacity_full"));
+    assert_eq!(check.track_min_editors, Some(1));
+    assert!(matches!(
+        accept_late_seed(&fixture.db, EVENT, &seed.id, T3 + DAY + 3),
+        Err(EngineError::LateSeedInfeasible(_))
+    ));
+
+    // Only the people who can claim count. The paused participant resumes, so
+    // one editor remains and the late track fits.
+    set_participant_ready(&fixture.db, EVENT, &paused, true, T3 + DAY + 4).unwrap();
+    let allowed = late_seed_feasibility(&fixture.db, EVENT, &seed.id, T3 + DAY + 5).unwrap();
+    assert!(allowed.allowed, "one ready editor is enough: {allowed:?}");
+}
+
+// scenario: Exposure completeness is reported, not forced
+#[test]
+fn exposure_completeness_reports_the_unexposed_pairs_and_never_forces_them() {
+    let settings = EventSettings {
+        async_claims_per_participant: Some(6),
+        ..async_settings()
+    };
+    let fixture = Fixture::new(20, settings);
+    let wave = dispatch_async_wave(&fixture.db, EVENT, T3).unwrap();
+    assert_eq!(wave.offers, 20);
+    // One person takes a track. Every other offer expires.
+    let (claimer, assignment, _) = offers(&wave.effects)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment,
+        &claimer,
+        T3 + 60,
+    )
+    .unwrap();
+    fixture.expire_all(T3 + DAY + 1);
+
+    let coverage = async_coverage(&fixture.db, EVENT).unwrap();
+    assert_eq!(coverage.participants, 20);
+    assert_eq!(coverage.tracks, 20);
+    assert_eq!(coverage.possible_pairs, 20 * 19);
+    assert_eq!(coverage.exposed_pairs, 1, "the claim exposed one pair");
+    assert!(
+        !coverage.gaps.is_empty(),
+        "the unexposed pairs are reported, not filled"
+    );
+    assert!(
+        coverage.gaps.iter().all(|gap| !gap.reason.is_empty()),
+        "every unexposed pair carries a reason"
+    );
+    assert!(
+        coverage.gaps.iter().any(|gap| gap.reason == "expired"),
+        "an expired pair is an exposure gap: {:?}",
+        coverage
+            .gaps
+            .iter()
+            .map(|gap| gap.reason.clone())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        coverage.exposed_pairs + coverage.offered_pairs + coverage.gaps.len(),
+        coverage.possible_pairs,
+        "the report covers every pair"
+    );
+
+    // The default re-offer rule never returns an expired pair to a person who
+    // did not respond, so the report never grows by force.
+    let expired: Vec<(String, String)> = ExpiredPairRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .map(|pair| (pair.participant_id, pair.track_code))
+        .collect();
+    assert!(!expired.is_empty());
+    for day in 1..=3 {
+        let later = offers(
+            &dispatch_async_wave(&fixture.db, EVENT, T3 + day * DAY + 2)
+                .unwrap()
+                .effects,
+        );
+        for (person, _, track) in &later {
+            assert!(
+                !expired.contains(&(person.clone(), track.clone())),
+                "an unresponsive pair is never forced: {person} {track} on day {day}"
+            );
+        }
+    }
 }
 
 // MSW-147: the tick reports a failed release wave instead of dropping it, and

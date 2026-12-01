@@ -1318,13 +1318,13 @@ impl InboundService {
             Vec::new()
         };
         let cap = if !picks {
-            "The host sets how many tracks you edit.".to_string()
+            "The host sets how many tracks you claim. A claim is one track you take when it is offered.".to_string()
         } else {
             crate::delivery::change_limit_line(maximum)
         };
         let content = if pack_ask {
             format!(
-                "You're in. Your starter pack arrives in this chat. The swap starts when signups close. {cap}\nThe pack asks for your seed: {seed}."
+                "You're in. Your starter pack arrives in this chat. The swap starts when signups close. {cap}\nThe pack asks for your seed (the first track you make): {seed}."
             )
         } else {
             format!(

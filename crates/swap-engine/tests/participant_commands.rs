@@ -1371,7 +1371,7 @@ async fn an_async_join_asks_nothing_and_names_the_host() {
     assert!(join.buttons.is_empty(), "{}", join.content);
     assert!(
         join.content
-            .contains("The host sets how many tracks you edit."),
+            .contains("The host sets how many tracks you claim. A claim is one track you take when it is offered."),
         "{}",
         join.content
     );

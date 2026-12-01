@@ -16,6 +16,7 @@ import {
   PageHeader,
   Eyebrow,
   NoEventState,
+  ReadOnlyContext,
   StatusChip,
   statusIcon,
   type StatusTone,
@@ -80,6 +81,7 @@ import {
   exportRevealZip,
   exportHandover,
   loadHandover,
+  demoHandoverFile,
   repairGroups,
   startAsyncEvent,
   startEvent,
@@ -157,7 +159,28 @@ const utilityItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
 ];
 
 /** A confirmation is readable five times over; longer would only linger. */
+/**
+ * MSW-277: a preview build has no file dialog, so it hands the finished bytes
+ * to the browser's own download. Nothing here throws for the user.
+ */
+function downloadText(name: string, text: string, type: string) {
+  const link = document.createElement("a");
+  link.href = `data:${type};charset=utf-8,${encodeURIComponent(text)}`;
+  link.download = name;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
 const TOAST_DWELL_MS = 5000;
+
+/**
+ * MSW-277: a preview build must not claim a change that it did not make. A
+ * host action that the demo store applies reports its real result; every other
+ * host action in a preview says this one line and changes nothing.
+ */
+const PREVIEW_TRUTH = "Preview: this changes nothing here.";
 
 export type ToastTone = "success" | "info" | "warning" | "error";
 
@@ -266,6 +289,65 @@ export default function App() {
     null,
   );
   const [reloadBusy, setReloadBusy] = useState(false);
+  const readOnlyGate = useRef<HTMLFieldSetElement | null>(null);
+  // A disabled fieldset turns every form control off and keeps the event
+  // readable. The reason goes on each control too, so a screen-reader user
+  // meets it at the control and not only in the banner (MSW-271). The one
+  // pass also covers the controls that a view renders as plain HTML.
+  useEffect(() => {
+    const gate = readOnlyGate.current;
+    if (!gate || !readOnly) {
+      return;
+    }
+    const reason = "read-only-reason";
+    const controls =
+      "button, input, select, textarea, a[href], [role='button'], [role='switch'], summary";
+    const mark = (node: Element) => {
+      if (!node.matches(controls)) {
+        return;
+      }
+      const element = node as HTMLElement;
+      const current = element.getAttribute("aria-describedby") ?? "";
+      if (current.split(/\s+/).includes(reason)) {
+        return;
+      }
+      element.dataset.readOnlyDescribedby = current;
+      element.setAttribute(
+        "aria-describedby",
+        [current, reason].filter(Boolean).join(" "),
+      );
+    };
+    for (const node of gate.querySelectorAll(controls)) {
+      mark(node);
+    }
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element) {
+            mark(node);
+            for (const child of node.querySelectorAll(controls)) {
+              mark(child);
+            }
+          }
+        }
+      }
+    });
+    observer.observe(gate, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      for (const element of gate.querySelectorAll<HTMLElement>(
+        "[data-read-only-describedby]",
+      )) {
+        const previous = element.dataset.readOnlyDescribedby ?? "";
+        if (previous) {
+          element.setAttribute("aria-describedby", previous);
+        } else {
+          element.removeAttribute("aria-describedby");
+        }
+        delete element.dataset.readOnlyDescribedby;
+      }
+    };
+  }, [readOnly]);
   const lostLock =
     botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
   const freeLock =
@@ -908,19 +990,20 @@ export default function App() {
       }
       return;
     }
-    setToast(
-      demo
-        ? `Preview: “${label}” does not change Discord yet.`
-        : `“${label}” is not wired in this build.`,
-    );
+    setToast(demo ? PREVIEW_TRUTH : `“${label}” is not wired in this build.`);
   }
 
   function errorDetail(error: unknown) {
-    return typeof error === "string"
-      ? error
-      : error instanceof Error
-        ? error.message
-        : "The command failed.";
+    const detail =
+      typeof error === "string"
+        ? error
+        : error instanceof Error
+          ? error.message
+          : "The command failed.";
+    // A preview build has no Tauri command layer. Never show that exception.
+    return /reading 'invoke'|__TAURI|undefined is not an object/.test(detail)
+      ? "This build cannot run that command."
+      : detail;
   }
 
   /** The name a person sees, never the absolute path (MSW-254). */
@@ -951,7 +1034,7 @@ export default function App() {
 
   async function handleGeneratePlan() {
     if (demo) {
-      setToast("Preview: a draft schedule is generated from the seed ledger.");
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -972,7 +1055,7 @@ export default function App() {
 
   async function handleRepairGroups() {
     if (demo) {
-      setToast("Preview: groups would merge or re-split before the plan is locked.");
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1077,11 +1160,7 @@ export default function App() {
 
   async function handleSetPaused(userId: string, paused: boolean) {
     if (demo) {
-      setToast(
-        paused
-          ? "Preview: the participant is paused. Offers skip them."
-          : "Preview: the participant is ready for offers. Expiry strikes and the cooldown are cleared.",
-      );
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1102,7 +1181,7 @@ export default function App() {
 
   async function handleSetClaimCap(userId: string, claimCap: number) {
     if (demo) {
-      setToast(`Preview: the claim cap is now ${claimCap}. Generate the plan again.`);
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1122,11 +1201,7 @@ export default function App() {
 
   async function handleLeaveChange(userId: string, leave: boolean) {
     if (demo) {
-      setToast(
-        leave
-          ? "Preview: the participant left the event. Any held track returns unchanged."
-          : "Preview: the bot asks the participant to confirm the return.",
-      );
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1224,8 +1299,17 @@ export default function App() {
   }
 
   async function handleDecision(decision: Decision, action: string) {
-    if (demo) {
-      setToast(`Preview: the host action “${action}” is applied to this decision.`);
+    // MSW-277: the preview applies a moved or a kept deadline and nothing else.
+    // The debug line is gone; a preview that cannot apply an action says so.
+    if (
+      demo &&
+      !(
+        decision.kind === "Deadline" &&
+        decision.assignmentId &&
+        (action === "extend" || action === "ignore")
+      )
+    ) {
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1283,7 +1367,7 @@ export default function App() {
 
   async function handleSendOutageNote(decision: Decision) {
     if (demo) {
-      setToast("Preview: the bot would post the re-join note now.");
+      setToast(PREVIEW_TRUTH);
       return;
     }
     if (!decision.decisionId) {
@@ -1303,11 +1387,7 @@ export default function App() {
 
   async function handleStartEvent(acceptEmptyCells = false) {
     if (demo) {
-      setToast(
-        acceptEmptyCells
-          ? "Preview: the schedule is locked with empty cells."
-          : "Preview: the schedule is locked and the event starts.",
-      );
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1331,26 +1411,45 @@ export default function App() {
   }
 
   async function handleExportHandover(format: "csv" | "html") {
-    const path = await saveDialog({
-      defaultPath:
+    const extension = format === "csv" ? "csv" : "html";
+    try {
+      // MSW-277: a preview has no save dialog and no writer, so it writes the
+      // sheet the page already shows through the browser's own download.
+      if (demo) {
+        const sheet = await loadHandover();
+        downloadText(
+          `monsquaz-handover.${extension}`,
+          demoHandoverFile(sheet, format),
+          format === "csv" ? "text/csv" : "text/html",
+        );
+        setToast(
+          format === "csv"
+            ? "Handover CSV saved to your downloads."
+            : "Printable handover page saved to your downloads.",
+        );
+        return true;
+      }
+      const path = await saveDialog({
+        defaultPath: `monsquaz-handover.${extension}`,
+        filters:
+          format === "csv"
+            ? [{ name: "CSV", extensions: ["csv"] }]
+            : [{ name: "Printable page", extensions: ["html"] }],
+      });
+      if (!path) {
+        return false;
+      }
+      await exportHandover(path, format);
+      setToast(
         format === "csv"
-          ? "monsquaz-handover.csv"
-          : "monsquaz-handover.html",
-      filters:
-        format === "csv"
-          ? [{ name: "CSV", extensions: ["csv"] }]
-          : [{ name: "Printable page", extensions: ["html"] }],
-    });
-    if (!path) {
+          ? "Handover CSV saved."
+          : "Printable handover page saved.",
+      );
+      return true;
+    } catch (error) {
+      setToast(`Could not save the handover sheet. ${errorDetail(error)}`);
       return false;
     }
-    await exportHandover(path, format);
-    setToast(
-      format === "csv"
-        ? "Handover CSV saved."
-        : "Printable handover page saved.",
-    );
-    return true;
   }
 
   async function handleExportReveal() {
@@ -1533,7 +1632,9 @@ export default function App() {
       const result = await resumeEvent();
       setToast(
         result.changed
-          ? `Event resumed. Every open deadline moved by ${formatDuration(result.shiftSecs)}.`
+          ? result.shiftSecs > 0
+            ? `Event resumed. Every open deadline moved by ${formatDuration(result.shiftSecs)}.`
+            : "Event resumed. No deadline moved."
           : (result.reason ?? "The event is not paused."),
       );
       void refreshMission();
@@ -2073,6 +2174,11 @@ export default function App() {
             >
               <Icon name="alert" size={20} />
               <div>
+                <p id="read-only-reason" className="visually-hidden">
+                  {foreignLock
+                    ? "This event is read-only because another computer owns it. Take over to change it on this computer."
+                    : "This copy is older than the other computer's. Reload it, or take over to change the event here."}
+                </p>
                 <p>
                   <strong id="read-only-title">
                     {foreignLock
@@ -2129,9 +2235,21 @@ export default function App() {
               </div>
             </section>
           ) : null}
-          {/* While another computer owns the event every control is off: the
-              banner above says who owns it and what to do (MSW-271). */}
-          <div inert={readOnly ? true : undefined}>{content}</div>
+          {/* While another computer owns the event every form control is off,
+              and each one names the reason (MSW-271). A disabled fieldset does
+              it natively, keeps the event facts in the accessibility tree, and
+              leaves the reading order alone. */}
+          <ReadOnlyContext.Provider
+            value={readOnly ? "read-only-reason" : null}
+          >
+            <fieldset
+              ref={readOnlyGate}
+              disabled={readOnly}
+              aria-describedby={readOnly ? "read-only-reason" : undefined}
+            >
+              {content}
+            </fieldset>
+          </ReadOnlyContext.Provider>
         </main>
         {/* Both live regions stay in the grid, empty until a message comes, so
             a screen reader announces the first message too. The toast takes its

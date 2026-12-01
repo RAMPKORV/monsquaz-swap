@@ -404,7 +404,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
   await read("after round 5");
 
   // Reveal and publish; Tomas reads the reveal DM.
-  await page.getByRole("button", { name: "4 Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   await note("reveal-preview");
   await page.getByRole("button", { name: "Publish reveal" }).click();

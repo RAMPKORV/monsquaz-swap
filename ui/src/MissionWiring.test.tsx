@@ -61,6 +61,9 @@ describe("event pause and resume (MSW-113)", () => {
     );
     fireEvent.click(pause);
     expect(vi.mocked(pauseEvent)).toHaveBeenCalledTimes(1);
+    // Let the command land: the preview applies the pause, and a leftover
+    // promise must not reach the next test (MSW-277).
+    expect(await screen.findByText("Event paused. Deadlines are on hold.")).toBeInTheDocument();
   });
 
   it("shows the pause banner with its length and resumes the event", async () => {
@@ -72,6 +75,8 @@ describe("event pause and resume (MSW-113)", () => {
     expect(resume).toHaveAccessibleDescription(/moves each open deadline later by 2h 15m/);
     fireEvent.click(resume);
     expect(vi.mocked(resumeEvent)).toHaveBeenCalledTimes(1);
+    // The preview applies the resume; wait for it so it cannot leak.
+    expect(await screen.findByText(/^Event resumed\./)).toBeInTheDocument();
   });
 
   it("says Paused in the phase label", async () => {

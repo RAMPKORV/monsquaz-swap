@@ -265,28 +265,86 @@ pub struct WriterDto {
     state: String,
     heartbeat_at: Option<i64>,
     lost_lock_at: Option<i64>,
+    /// The short label of the computer that owns the event (MSW-271).
+    owner_name: Option<String>,
+    /// The copy that is ahead of this one, when the folder names it.
+    newer_copy: Option<NewerCopyDto>,
 }
 
-/// The wire shape of one writer state. The Backups card and the mission pill
-/// read it through this one function (MSW-207).
-pub(crate) fn writer_dto(state: WriterState, lost_lock_at: Option<i64>) -> WriterDto {
+/// The newer copy that the folder stamp names (MSW-271).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewerCopyDto {
+    owner_name: String,
+    last_seen: i64,
+    sequence: i64,
+    /// The newest backup that reaches the newer copy. When it is set, the
+    /// host can reload the owner's copy instead of waiting for a takeover.
+    backup_id: Option<String>,
+}
+
+/// The wire shape of one writer state. The Backups card, the mission pill, and
+/// the read-only banner read it through this one function (MSW-207, MSW-271).
+pub(crate) fn writer_dto(
+    state: WriterState,
+    lost_lock_at: Option<i64>,
+    newer_copy: Option<NewerCopyDto>,
+) -> WriterDto {
     match state {
         WriterState::Free => WriterDto {
             state: "free".to_string(),
             heartbeat_at: None,
             lost_lock_at: None,
+            owner_name: None,
+            newer_copy,
         },
         WriterState::Own => WriterDto {
             state: "own".to_string(),
             heartbeat_at: None,
             lost_lock_at: None,
+            owner_name: None,
+            newer_copy,
         },
         WriterState::Foreign(lock) => WriterDto {
             state: "foreign".to_string(),
             heartbeat_at: Some(lock.heartbeat_at),
             lost_lock_at,
+            owner_name: Some(lock.machine_label()),
+            newer_copy,
         },
     }
+}
+
+/// The newer copy from the folder stamp, with the backup that can reload it.
+pub(crate) fn newer_copy_dto(
+    conn: &swap_db::Connection,
+    root: Option<&Path>,
+) -> Option<NewerCopyDto> {
+    let root = root?;
+    let copy = writer::newer_copy(conn, root).ok()??;
+    Some(NewerCopyDto {
+        owner_name: copy.machine_label(),
+        last_seen: copy.at,
+        sequence: copy.audit_last_id,
+        backup_id: reload_source(root, copy.audit_last_id),
+    })
+}
+
+/// The newest backup that reaches `sequence`. A reload of that backup keeps
+/// the current database in `pre-restore`, so the host loses nothing.
+pub(crate) fn reload_source(root: &Path, sequence: i64) -> Option<String> {
+    let mut entries: Vec<_> = backup::list_backups(root)
+        .ok()?
+        .into_iter()
+        .filter(|entry| {
+            entry
+                .manifest
+                .as_ref()
+                .is_some_and(|manifest| manifest.ledger.audit_last_id >= sequence)
+        })
+        .collect();
+    entries.sort_by_key(|entry| entry.manifest.as_ref().map(|manifest| manifest.created_at));
+    entries.last().map(|entry| entry.id.clone())
 }
 
 /// The bot lock for a screen that is not the Backups card. The mission pill
@@ -296,7 +354,8 @@ pub(crate) fn writer_snapshot(app: &AppHandle, conn: &swap_db::Connection) -> Op
     let config = read_config(&data);
     let me = machine_id(&data).ok()?;
     let state = writer::check(conn, config.root().as_deref(), &me, crate::host::now_secs()).ok()?;
-    Some(writer_dto(state, None))
+    let newer_copy = newer_copy_dto(conn, config.root().as_deref());
+    Some(writer_dto(state, None, newer_copy))
 }
 
 #[derive(Debug, Serialize)]
@@ -640,6 +699,13 @@ fn start_message(error: writer::WriterError, data: &Path, folder: Option<&Path>)
     }
 }
 
+/// The bot-only refusal: another computer runs the bot on this event.
+fn foreign_message() -> String {
+    format!(
+        "{CODE_BOT_LOCK}: Another computer runs the bot. The app keeps the bot off on this computer. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait. Then choose Reconnect bot to start the bot."
+    )
+}
+
 /// Refuse to start the bot when another machine has a fresh heartbeat.
 /// Otherwise record this machine as the writer with a new epoch.
 pub(crate) fn claim_writer(data: &Path, now: i64) -> Result<WriterFence, String> {
@@ -911,25 +977,41 @@ pub(crate) async fn take_over_writer(
     Ok(epoch)
 }
 
-/// Refuse a write when another computer holds the lock. This runs again at
-/// the write itself, so a takeover after the Settings card loaded cannot write.
-fn ensure_writer_free(data: &Path, now: i64) -> Result<(), HostError> {
+/// The refusal code when another computer owns the event (MSW-271).
+pub(crate) const CODE_FOREIGN_WRITER: &str = "MSW-WRITE-001";
+
+/// Refuse a write when another computer owns the event, or when this copy is
+/// behind the owner's. This runs again at the write itself, so a takeover
+/// after the screen loaded cannot write. The refusal names the owner and,
+/// when this copy is older, the newer copy (MSW-271).
+pub(crate) fn admit_write(data: &Path, now: i64) -> Result<(), HostError> {
     let config = read_config(data);
     let me = machine_id(data).map_err(HostError::bot_lock)?;
     let db = Db::open(data.join(DB_FILE))
         .map_err(|error| HostError::write(redact(error, data, None)))?;
-    match writer::check(db.conn(), config.root().as_deref(), &me, now)
+    match swap_engine::writer_guard::admit(db.conn(), config.root().as_deref(), &me, now)
         .map_err(|error| map_writer_error(error, data, config.folder.as_deref()))?
     {
-        WriterState::Foreign(_) => Err(HostError::bot_lock(foreign_message())),
-        WriterState::Free | WriterState::Own => Ok(()),
+        swap_engine::writer_guard::WriteAccess::Allowed => Ok(()),
+        swap_engine::writer_guard::WriteAccess::Refused(refusal) => Err(foreign_writer(refusal)),
     }
 }
 
-fn foreign_message() -> String {
-    format!(
-        "{CODE_BOT_LOCK}: Another computer runs the bot. The app keeps the bot off on this computer. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait. Then choose Reconnect bot to start the bot."
-    )
+/// The typed refusal as the host error that crosses IPC: the owner, when it
+/// was last seen, and the newer copy.
+pub(crate) fn foreign_writer(refusal: swap_engine::writer_guard::ForeignWriter) -> HostError {
+    let message = swap_engine::writer_guard::refusal_text(&refusal);
+    let detail = serde_json::json!({
+        "kind": "foreignWriter",
+        "ownerName": refusal.owner_name,
+        "lastSeen": refusal.last_seen,
+        "newerCopy": refusal.newer_copy,
+    });
+    HostError {
+        code: CODE_FOREIGN_WRITER.to_string(),
+        message,
+        detail: Some(detail.to_string()),
+    }
 }
 
 /// What the periodic timer did.
@@ -982,6 +1064,14 @@ pub(crate) fn tick(
         // A foreign writer owns the backup folder. Do not write a daily
         // backup or run retention against its data.
         return Ok(outcome);
+    }
+    // Keep the folder stamp current while the bot writes: a copy on another
+    // computer sees that it is behind without waiting for a host command
+    // (MSW-271). Best effort: the lock is the authority.
+    if let Some(root) = config.root()
+        && let Ok(stamp) = writer::db_stamp(db.conn())
+    {
+        let _ = writer::write_folder_stamp(&root, &me, now, &stamp);
     }
     if let Some(root) = config.root() {
         let last = match backup::last_backup_at(&root, BackupKind::Daily) {
@@ -1098,12 +1188,13 @@ fn status(app: &AppHandle, runtime: &BackupRuntime) -> Result<BackupStatusDto, H
         .map_err(|error| HostError::write(redact(error, &data, None)))?;
     let state = writer::check(db.conn(), config.root().as_deref(), &me, now)
         .map_err(|error| map_writer_error(error, &data, config.folder.as_deref()))?;
+    let newer_copy = newer_copy_dto(db.conn(), config.root().as_deref());
     let writer = match state {
         WriterState::Free | WriterState::Own => {
             lost_lock_at = None;
-            writer_dto(state, None)
+            writer_dto(state, None, newer_copy)
         }
-        WriterState::Foreign(_) => writer_dto(state, lost_lock_at),
+        WriterState::Foreign(_) => writer_dto(state, lost_lock_at, newer_copy),
     };
     *runtime
         .lost_lock_at
@@ -1231,7 +1322,7 @@ pub async fn host_backup_now(
     let result = tauri::async_runtime::spawn_blocking(move || {
         let db = Db::open(worker.join(DB_FILE))
             .map_err(|error| HostError::write(redact(error, &worker, None)))?;
-        ensure_writer_free(&worker, now)?;
+        admit_write(&worker, now)?;
         match run_backup(&worker, &db, BackupKind::Manual, now)? {
             Some(_) => {
                 clear_failure(&failures);
@@ -1259,6 +1350,7 @@ pub async fn host_backup_purge(
         let data = data_dir(&app).map_err(HostError::write)?;
         let config = read_config(&data);
         let root = config.root().ok_or_else(HostError::no_folder)?;
+        admit_write(&data, crate::host::now_secs())?;
         let count = items(&root)
             .map_err(|error| map_folder_error(error, &data, config.folder.as_deref()))?
             .len();
@@ -1298,6 +1390,7 @@ pub async fn host_backup_delete_incomplete(
         let data = data_dir(&app).map_err(HostError::write)?;
         let config = read_config(&data);
         let root = config.root().ok_or_else(HostError::no_folder)?;
+        admit_write(&data, crate::host::now_secs())?;
         backup::delete_incomplete(&root, &id)
             .map_err(|error| map_delete_error(error, &data, config.folder.as_deref()))?;
         if let Ok(db) = Db::open(data.join(DB_FILE))
@@ -1497,7 +1590,75 @@ pub async fn host_restore(
     let data = data_dir(&app).map_err(HostError::write)?;
     let (root, folder) = restore_root(&data, &runtime)?;
     let now = crate::host::now_secs();
-    ensure_writer_free(&data, now)?;
+    admit_write(&data, now)?;
+    restore_now(
+        &app,
+        &runtime,
+        &data,
+        &root,
+        &folder,
+        &id,
+        &confirmation,
+        now,
+    )
+    .await
+}
+
+/// Reload the owner's copy when this computer is the older one (MSW-271).
+///
+/// The folder stamp names the copy that is ahead. The newest backup that
+/// reaches it is the safe source: the restore keeps this database in
+/// `pre-restore`, so the host loses nothing. The bot stays off; this computer
+/// is still read-only until it takes over.
+#[tauri::command]
+pub async fn host_reload_from_owner(
+    app: AppHandle,
+    runtime: State<'_, BackupRuntime>,
+) -> Result<RestoreDoneDto, HostError> {
+    let data = data_dir(&app).map_err(HostError::write)?;
+    let (root, folder) = restore_root(&data, &runtime)?;
+    let now = crate::host::now_secs();
+    let id = {
+        let db = Db::open(data.join(DB_FILE))
+            .map_err(|error| HostError::write(redact(error, &data, None)))?;
+        let copy = writer::newer_copy(db.conn(), &root)
+            .map_err(|error| map_writer_error(error, &data, Some(&folder)))?
+            .ok_or_else(|| HostError {
+                code: CODE_FOREIGN_WRITER.to_string(),
+                message: "This computer has the newest copy. There is nothing to reload."
+                    .to_string(),
+                detail: None,
+            })?;
+        reload_source(&root, copy.audit_last_id).ok_or_else(|| HostError {
+            code: CODE_FOREIGN_WRITER.to_string(),
+            message: "No backup reaches the other computer's copy. Wait for that computer to make one, or take over on this computer.".to_string(),
+            detail: None,
+        })?
+    };
+    restore_now(
+        &app,
+        &runtime,
+        &data,
+        &root,
+        &folder,
+        &id,
+        backup::RESTORE_CONFIRMATION,
+        now,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn restore_now(
+    app: &AppHandle,
+    runtime: &BackupRuntime,
+    data: &Path,
+    root: &Path,
+    folder: &Path,
+    id: &str,
+    confirmation: &str,
+    now: i64,
+) -> Result<RestoreDoneDto, HostError> {
     // The restore replaces the database file: stop the only long-lived
     // connection first. The token stays in the keychain, and the bot starts
     // again only after the host reconnects and the bot lock passes.
@@ -1506,6 +1667,13 @@ pub async fn host_restore(
         .stop()
         .await
         .map_err(|error| HostError::restore(error.to_string()))?;
+    let (root, folder, data, id) = (
+        root.to_path_buf(),
+        folder.to_path_buf(),
+        data.to_path_buf(),
+        id.to_string(),
+    );
+    let confirmation = confirmation.to_string();
     let report = tauri::async_runtime::spawn_blocking(move || {
         backup::restore_backup(
             &root,
@@ -1520,7 +1688,7 @@ pub async fn host_restore(
     })
     .await
     .map_err(|error| HostError::restore(error.to_string()))??;
-    let check_pending = Db::open(data_dir(&app).map_err(HostError::write)?.join(DB_FILE))
+    let check_pending = Db::open(data_dir(app).map_err(HostError::write)?.join(DB_FILE))
         .ok()
         .and_then(|db| restore_recovery::is_pending(db.conn()).ok())
         .unwrap_or(true);
@@ -1543,7 +1711,9 @@ pub async fn host_restore_send_to_others(app: AppHandle) -> Result<BackupStatusD
     crate::off_main_thread(move || {
         let runtime = app.state::<BackupRuntime>();
         let data = data_dir(&app).map_err(HostError::write)?;
-        send_to_others(&data, crate::host::now_secs())?;
+        let now = crate::host::now_secs();
+        admit_write(&data, now)?;
+        send_to_others(&data, now)?;
         status(&app, &runtime)
     })
     .await
@@ -1578,6 +1748,49 @@ mod tests {
         "planted-token-canary-0123456789",
     );
 
+    fn write_snapshot(root: &Path, id: &str, created_at: i64, audit_last_id: i64) {
+        let dir = root.join("snapshots").join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest = serde_json::json!({
+            "format_version": backup::FORMAT_VERSION,
+            "app_version": "0.2.0",
+            "kind": "daily",
+            "created_at": created_at,
+            "created_at_utc": "2026-12-01T00:00:00Z",
+            "schema_version": 1,
+            "events": [],
+            "db_sha256": "00",
+            "db_size": 0,
+            "blobs": [],
+            "ledger": {
+                "audit_last_id": audit_last_id,
+                "audit_last_hash": "abcd",
+                "seen_pairs": 0,
+                "deliveries": 0,
+                "outbox_last_hash": null
+            }
+        });
+        std::fs::write(
+            dir.join("manifest.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_reload_source_is_the_newest_backup_that_reaches_the_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = backup::backup_root(&dir.path().join("usb"));
+        assert_eq!(reload_source(&root, 5), None);
+        write_snapshot(&root, "20261101T000000Z-daily", T0, 4);
+        write_snapshot(&root, "20261102T000000Z-daily", T0 + 60, 6);
+        assert_eq!(
+            reload_source(&root, 5).as_deref(),
+            Some("20261102T000000Z-daily")
+        );
+        assert_eq!(reload_source(&root, 7), None);
+    }
+
     #[test]
     fn the_writer_dto_keeps_the_lock_state_and_heartbeat() {
         let lock = writer::WriterLock {
@@ -1585,14 +1798,16 @@ mod tests {
             heartbeat_at: T0,
             epoch: 3,
         };
-        let foreign = writer_dto(WriterState::Foreign(lock), Some(T0 - 60));
+        let foreign = writer_dto(WriterState::Foreign(lock), Some(T0 - 60), None);
         let json = serde_json::to_value(foreign).unwrap();
         assert_eq!(json["state"], "foreign");
         assert_eq!(json["heartbeatAt"], T0);
         assert_eq!(json["lostLockAt"], T0 - 60);
+        assert_eq!(json["ownerName"], "other-ma");
+        assert_eq!(json["newerCopy"], serde_json::Value::Null);
 
         for (state, expected) in [(WriterState::Free, "free"), (WriterState::Own, "own")] {
-            let json = serde_json::to_value(writer_dto(state, Some(T0))).unwrap();
+            let json = serde_json::to_value(writer_dto(state, Some(T0), None)).unwrap();
             assert_eq!(json["state"], expected);
             assert_eq!(json["lostLockAt"], serde_json::Value::Null);
         }
@@ -1721,7 +1936,7 @@ mod tests {
         let usb = dir.path().join("usb");
         select_folder(&data, &usb);
         claim_writer(&data, T0).unwrap();
-        assert!(ensure_writer_free(&data, T0 + 1).is_ok());
+        assert!(admit_write(&data, T0 + 1).is_ok());
 
         let other = tempfile::tempdir().unwrap();
         let other_db = Db::open(other.path().join("other.db")).unwrap();
@@ -1733,9 +1948,59 @@ mod tests {
             writer::TAKEOVER_CONFIRMATION,
         )
         .unwrap();
-        let error = ensure_writer_free(&data, T0 + 31).unwrap_err();
-        assert_eq!(error.code, CODE_BOT_LOCK);
-        assert!(error.message.contains("Check again"));
+        let error = admit_write(&data, T0 + 31).unwrap_err();
+        assert_eq!(error.code, CODE_FOREIGN_WRITER);
+        assert!(error.message.contains("Another computer owns this event"));
+        let detail: serde_json::Value =
+            serde_json::from_str(error.detail.as_deref().unwrap()).unwrap();
+        assert_eq!(detail["kind"], "foreignWriter");
+        assert_eq!(detail["ownerName"], "bbbbbbbb");
+    }
+
+    #[test]
+    fn a_behind_copy_is_refused_names_the_newer_copy_and_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_with_event(dir.path());
+        let usb = dir.path().join("usb");
+        select_folder(&data, &usb);
+        claim_writer(&data, T0).unwrap();
+        let root = backup::backup_root(&usb);
+        let other = tempfile::tempdir().unwrap();
+        let other_db = Db::open(other.path().join("other.db")).unwrap();
+        writer::take_over(
+            other_db.conn(),
+            Some(&root),
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            T0 + 20,
+            writer::TAKEOVER_CONFIRMATION,
+        )
+        .unwrap();
+        // The owner's copy reached audit entry 5; this copy has none.
+        writer::write_folder_stamp(
+            &root,
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            T0 + 25,
+            &writer::Stamp {
+                audit_last_id: 5,
+                audit_last_hash: Some("0f".repeat(32)),
+            },
+        )
+        .unwrap();
+        // The settings, round, plan, people, and restore commands all open
+        // through this one gate.
+        let error = admit_write(&data, T0 + 30).unwrap_err();
+        assert_eq!(error.code, CODE_FOREIGN_WRITER);
+        let detail: serde_json::Value =
+            serde_json::from_str(error.detail.as_deref().unwrap()).unwrap();
+        assert_eq!(detail["newerCopy"]["ownerName"], "bbbbbbbb");
+        assert_eq!(detail["newerCopy"]["sequence"], 5);
+        // Reads keep working on the older copy.
+        let db = Db::open(data.join(DB_FILE)).unwrap();
+        let events: i64 = db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(events, 1);
     }
 
     fn select_file_as_folder(data: &Path, folder: &Path) {

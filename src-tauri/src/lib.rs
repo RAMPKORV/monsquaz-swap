@@ -280,6 +280,7 @@ pub fn run() {
             backup_host::host_restore_source,
             backup_host::host_restore_preview,
             backup_host::host_restore,
+            backup_host::host_reload_from_owner,
             backup_host::host_open_recovery_folder
         ])
         .build(tauri::generate_context!())

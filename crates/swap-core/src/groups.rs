@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use thiserror::Error;
 
-use crate::ids::ParticipantId;
+use crate::ids::{ParticipantId, TrackCode};
 use crate::schedule::{ScheduledAssignment, TrackSpec, match_round};
 
 pub const MIN_GROUP_SIZE: u32 = 5;
@@ -409,6 +409,26 @@ pub enum GroupScheduleError {
     Level(#[from] GroupConflict),
 }
 
+/// The seen matrix of a group plan. The ledger sets a pair's person and track
+/// (MSW-267).
+fn seen_matrix(
+    participants: &[ParticipantId],
+    tracks: &[TrackSpec],
+    ledger: &[(ParticipantId, TrackCode)],
+) -> Vec<Vec<bool>> {
+    let mut seen = vec![vec![false; tracks.len()]; participants.len()];
+    for (person, track) in ledger {
+        let Some(person) = participants.iter().position(|other| other == person) else {
+            continue;
+        };
+        let Some(track) = tracks.iter().position(|other| &other.code == track) else {
+            continue;
+        };
+        seen[person][track] = true;
+    }
+    seen
+}
+
 /// Generate a group-rotating classic schedule.
 ///
 /// Participants are split into base groups in the given order. Each track
@@ -421,6 +441,32 @@ pub fn group_schedule(
     participants: &[ParticipantId],
     tracks: &[TrackSpec],
     group_sizes: &[u32],
+    rounds: u32,
+    cadence: u32,
+    seed: u64,
+    rotation: GroupRotation,
+) -> Result<GroupSchedule, GroupScheduleError> {
+    group_schedule_with_seen(
+        participants,
+        tracks,
+        group_sizes,
+        &[],
+        rounds,
+        cadence,
+        seed,
+        rotation,
+    )
+}
+
+/// Generate a group-rotating classic schedule that also honours the seen
+/// ledger (MSW-267). A seen pair is forbidden in every phase, exactly like an
+/// own track.
+#[allow(clippy::too_many_arguments)]
+pub fn group_schedule_with_seen(
+    participants: &[ParticipantId],
+    tracks: &[TrackSpec],
+    group_sizes: &[u32],
+    ledger: &[(ParticipantId, TrackCode)],
     rounds: u32,
     cadence: u32,
     seed: u64,
@@ -476,7 +522,7 @@ pub fn group_schedule(
         .enumerate()
         .map(|(index, track)| (track.code.0.clone(), index))
         .collect();
-    let mut seen = vec![vec![false; tracks.len()]; participants.len()];
+    let mut seen = seen_matrix(participants, tracks, ledger);
     let mut assignments = Vec::with_capacity(rounds as usize * participants.len());
     let mut phases = Vec::new();
     let phase_count = rounds.div_ceil(cadence);
@@ -643,6 +689,20 @@ pub fn nested_group_schedule(
     cadence: u32,
     seed: u64,
 ) -> Result<GroupSchedule, GroupScheduleError> {
+    nested_group_schedule_with_seen(participants, tracks, levels, &[], rounds, cadence, seed)
+}
+
+/// Generate a nested group schedule that also honours the seen ledger
+/// (MSW-267).
+pub fn nested_group_schedule_with_seen(
+    participants: &[ParticipantId],
+    tracks: &[TrackSpec],
+    levels: &[GroupLevel],
+    ledger: &[(ParticipantId, TrackCode)],
+    rounds: u32,
+    cadence: u32,
+    seed: u64,
+) -> Result<GroupSchedule, GroupScheduleError> {
     if levels.is_empty() {
         return Err(GroupScheduleError::Level(GroupConflict::MissingLevel {
             level: 1,
@@ -702,7 +762,7 @@ pub fn nested_group_schedule(
     let whole_groups = levels
         .iter()
         .all(|level| level.movement == LevelMovement::WholeGroups);
-    let mut seen = vec![vec![false; tracks.len()]; participants.len()];
+    let mut seen = seen_matrix(participants, tracks, ledger);
     let mut assignments = Vec::with_capacity(rounds as usize * participants.len());
     let mut phases = Vec::new();
     let phase_count = rounds.div_ceil(cadence);
@@ -1411,6 +1471,34 @@ mod tests {
 
     fn group_of(code: &str) -> usize {
         code[1..].parse::<usize>().unwrap() / 5
+    }
+
+    #[test]
+    fn a_group_plan_honours_the_seen_ledger() {
+        let (people, tracks) = roster(10);
+        let seen: Vec<(ParticipantId, TrackCode)> = (0..10)
+            .map(|index| (people[index].clone(), tracks[(index + 1) % 10].code.clone()))
+            .collect();
+        let schedule = group_schedule_with_seen(
+            &people,
+            &tracks,
+            &[5, 5],
+            &seen,
+            4,
+            2,
+            42,
+            GroupRotation::TrackPools,
+        )
+        .unwrap();
+        assert_rotation_valid(&schedule, &people, &tracks);
+        for assignment in &schedule.assignments {
+            assert!(
+                !seen.iter().any(|(person, track)| {
+                    person == &assignment.participant && track == &assignment.track
+                }),
+                "seen pair planned: {assignment:?}"
+            );
+        }
     }
 
     // scenario: Track pools rotate between groups

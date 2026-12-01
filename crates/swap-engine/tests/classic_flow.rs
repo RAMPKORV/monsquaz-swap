@@ -1094,6 +1094,139 @@ fn a_second_seed_replaces_the_first_before_the_deadline() {
 }
 
 #[test]
+fn a_plan_that_must_repeat_a_seen_pair_is_refused_with_the_conflict() {
+    let fixture = Fixture::new(3, 0);
+    let tracks = TrackRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let track_of = |index: usize| {
+        tracks
+            .iter()
+            .find(|track| track.owner_id == user(index))
+            .expect("the person seeded a track")
+            .code
+            .clone()
+    };
+    // User 0 and user 1 each worked the other's track, so R2 has two people
+    // for one track and no complete round.
+    for (index, other) in [(0, 1), (1, 0)] {
+        SeenRepo::record(
+            fixture.db.conn(),
+            EVENT,
+            &track_of(other),
+            &user(index),
+            "probe",
+            "claim",
+            T1,
+        )
+        .unwrap();
+    }
+    fixture.lock_roster_only();
+    let error = generate_schedule(&fixture.db, EVENT, T2).unwrap_err();
+    let EngineError::PlanBlocked(block) = error else {
+        panic!("expected the plan conflict, got {error:?}");
+    };
+    assert_eq!(block.round_no, 2);
+    let mut blocked_tracks = block.tracks.clone();
+    blocked_tracks.sort();
+    let mut expected = vec![track_of(0), track_of(1)];
+    expected.sort();
+    assert_eq!(blocked_tracks, expected);
+    assert_eq!(block.eligible, vec!["User 2".to_string()]);
+    let text = block.to_string();
+    assert!(text.contains("can go only to User 2"), "{text}");
+    assert!(text.contains("fill-in"), "{text}");
+    assert!(text.contains("fewer rounds"), "{text}");
+    // Nothing is stored: no plan, no assignments.
+    assert!(
+        PlanRepo::latest(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_seen_pair_with_an_alternative_changes_only_its_own_round() {
+    // A full event gives every person every other track, so it can never skip
+    // a seen pair. Three rounds leave an alternative for each person.
+    let settings = EventSettings {
+        rounds: Some(3),
+        ..EventSettings::default()
+    };
+    let clean = Fixture::with_settings(6, 0, settings.clone());
+    clean.lock_roster_only();
+    let before = generate_schedule(&clean.db, EVENT, T2).unwrap().assignments;
+
+    // The same event and seed, with one pair that the clean plan uses at R02.
+    let first = before
+        .iter()
+        .find(|assignment| assignment.round == 0)
+        .unwrap()
+        .clone();
+    let ledger = Fixture::with_settings(6, 0, settings);
+    SeenRepo::record(
+        ledger.db.conn(),
+        EVENT,
+        &first.track_code,
+        &first.participant_id,
+        "probe",
+        "claim",
+        T1,
+    )
+    .unwrap();
+    ledger.lock_roster_only();
+    let after = generate_schedule(&ledger.db, EVENT, T2)
+        .unwrap()
+        .assignments;
+
+    assert_eq!(after.len(), before.len());
+    assert!(
+        !after.iter().any(|assignment| {
+            assignment.track_code == first.track_code
+                && assignment.participant_id == first.participant_id
+        }),
+        "the seen pair is planned"
+    );
+    let changed: Vec<_> = before
+        .iter()
+        .zip(&after)
+        .filter(|(left, right)| left.participant_id != right.participant_id)
+        .collect();
+    assert_eq!(changed.len(), 2, "one swap in the first round");
+    assert!(changed.iter().all(|(left, _)| left.round == 0));
+    // Everyone else keeps the exact same work.
+    for (left, right) in before.iter().zip(&after) {
+        if left.round != 0 {
+            assert_eq!(left, right);
+        }
+    }
+}
+
+#[test]
+fn a_clean_event_plans_the_same_as_before_the_seen_ledger() {
+    let fixture = Fixture::new(6, 0);
+    fixture.lock_roster_only();
+    let outcome = generate_schedule(&fixture.db, EVENT, T2).unwrap();
+    let text = outcome
+        .assignments
+        .iter()
+        .map(|assignment| {
+            format!(
+                "{}:{}:{}",
+                assignment.round, assignment.track_code, assignment.participant_id
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("|");
+    assert_eq!(
+        text,
+        "0:S4E7YB:user-05|0:S7QJLL:user-02|0:SVFNTC:user-01|0:SVYYAB:user-03|0:SZH9NU:user-04|0:SZJT7Y:user-00|\
+         1:S4E7YB:user-03|1:S7QJLL:user-04|1:SVFNTC:user-00|1:SVYYAB:user-02|1:SZH9NU:user-05|1:SZJT7Y:user-01|\
+         2:S4E7YB:user-00|2:S7QJLL:user-01|2:SVFNTC:user-03|2:SVYYAB:user-05|2:SZH9NU:user-02|2:SZJT7Y:user-04|\
+         3:S4E7YB:user-02|3:S7QJLL:user-05|3:SVFNTC:user-04|3:SVYYAB:user-00|3:SZH9NU:user-01|3:SZJT7Y:user-03|\
+         4:S4E7YB:user-01|4:S7QJLL:user-00|4:SVFNTC:user-02|4:SVYYAB:user-04|4:SZH9NU:user-03|4:SZJT7Y:user-05"
+    );
+}
+
+#[test]
 fn too_many_rounds_are_refused() {
     let settings = EventSettings {
         rounds: Some(9),

@@ -3,14 +3,15 @@
 \* Round 1 is the seed round. Rounds 2..RoundCount are exchange rounds.
 \* Each exchange round is a complete matching: every track has one participant
 \* and every participant has one track. A pair never repeats and a participant
-\* never receives the track they seeded.
+\* never receives the track they seeded. A pair that the seen ledger holds is
+\* forbidden, exactly like an own track (MSW-267).
 \* When groups are enabled, a participant receives a track from the group that
 \* is one phase step forward. A fallback phase can use the global pool.
 \* The model does not describe SQLite, Discord, files, away ranges, fill-ins,
 \* or wall-clock time.
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS Participants, Tracks, Owner, NoOne,
+CONSTANTS Participants, Tracks, Owner, NoOne, Seen,
           GroupCount, GroupOf, RoundCount, Cadence, FallbackPhases
 
 ASSUME Participants # {}
@@ -36,6 +37,7 @@ ASSUME RoundCount <= Cardinality(Participants)
 ASSUME Cadence \in Nat
 ASSUME Cadence >= 1
 ASSUME FallbackPhases \subseteq Nat
+ASSUME Seen \subseteq Participants \X Tracks
 
 ExchangeRounds == 2 .. RoundCount
 
@@ -71,6 +73,7 @@ AssignRound(f) ==
     /\ f \in [Tracks -> Participants]
     /\ \A p \in Participants : Cardinality({t \in Tracks : f[t] = p}) = 1
     /\ \A t \in Tracks : f[t] /= Owner[t]
+    /\ \A t \in Tracks : <<f[t], t>> \notin Seen
     /\ \A r \in (2 .. (nextRound - 1)), t \in Tracks : plan[r][t] /= f[t]
     /\ ((\A t \in Tracks : TrackGroup(t) = TargetGroup(f[t], nextRound))
         \/ PhaseOf(nextRound) \in FallbackPhases)
@@ -107,6 +110,11 @@ NoOwnTrack ==
     \A r \in ExchangeRounds, t \in Tracks :
         plan[r][t] /= NoOne => plan[r][t] /= Owner[t]
 
+\* A person never works a pair that the seen ledger already holds.
+NoSeenRepeat ==
+    \A r \in ExchangeRounds, t \in Tracks :
+        plan[r][t] /= NoOne => <<plan[r][t], t>> \notin Seen
+
 \* Rotation: a participant receives a track from the group one phase step
 \* forward. A fallback phase can use the global pool.
 GroupContainment ==
@@ -128,6 +136,7 @@ Inv ==
     /\ CompleteRounds
     /\ NoRepeat
     /\ NoOwnTrack
+    /\ NoSeenRepeat
     /\ GroupContainment
     /\ SealedPlanComplete
 =============================================================================

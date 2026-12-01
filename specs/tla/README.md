@@ -16,14 +16,16 @@ The models describe the event rules, not the implementation. See
 - `SwapDeliveryNightly.tla`: 4 effects, 3 attempts, 2 crashes.
 - `SwapDeliveryMutation.tla` and `.cfg`: duplicate-key bounds for the mutation set.
 - `SwapSchedule.tla`: classic seed round R1, exchange rounds R2..RN, the plan,
-  group rotation, and the fallback-phase flag.
+  group rotation, the fallback-phase flag, and the seen ledger. `Seen` is a set
+  of person-track pairs that the plan may never assign (MSW-267).
 - `SwapSchedulePR.tla`: 4 participants × 4 tracks, 3 exchange rounds, one group.
 - `SwapScheduleGroupPR.tla`: 4 participants × 4 tracks, 2 groups of 2, 2
   exchange rounds. It keeps `GroupContainment` non-vacuous in the PR gate.
 - `SwapScheduleNightly.tla`: 6 participants × 6 tracks, 2 groups of 3, 4
   exchange rounds, one round per phase.
 - `SwapScheduleMutation.tla` and `.cfg`: the grouped 6 × 6 bound for the
-  schedule mutation set.
+  schedule mutation set. It carries one seen pair, `<<p1, t4>>`, so the
+  `NoSeenRepeat` mutation is reachable.
 - `SwapGroupLevel.tla`: the nested group level (MSW-071). Each phase places the
   ring, and a person takes a track only from that ring. It checks no own track,
   a complete matching, the nested ring rule, and no repeat across phases.
@@ -150,6 +152,7 @@ Schedule properties:
 | `CompleteRounds` | R1 covers every track with its owner. Every planned exchange round gives one track to each participant and one participant to each track. | PRD REQ-SCHED-002, REQ-SCHED-003 |
 | `NoRepeat` | No participant-track pair appears in two exchange rounds. | PRD REQ-SCHED-001 |
 | `NoOwnTrack` | No exchange round gives a participant the track they seeded. | PRD REQ-SCHED-001 |
+| `NoSeenRepeat` | No exchange round gives a participant a pair that the seen ledger holds. | PRD REQ-SCHED-001 |
 | `GroupContainment` | A participant receives a track from the group one phase step forward. A fallback phase can use the global pool. | PRD REQ-GROUP-002, REQ-GROUP-004 |
 | `SealedPlanComplete` | A locked plan has every exchange round. | PRD REQ-SCHED-004 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
@@ -230,8 +233,8 @@ unrelated failures. `scripts/formal/check.sh` runs every model and every
 mutation set.
 
 The schedule mutation set breaks `TypeOK`, `CompleteRounds` (the seed round and
-the exchange matching), `NoRepeat`, `NoOwnTrack`, `GroupContainment`, and
-`SealedPlanComplete`. The reveal mutation set breaks `TypeOK`,
+the exchange matching), `NoRepeat`, `NoOwnTrack`, `NoSeenRepeat`,
+`GroupContainment`, and `SealedPlanComplete`. The reveal mutation set breaks `TypeOK`,
 `NoRevealBeforeHostAction`, `NoRevealWithActiveAssignments`,
 `NoIdentityBeforeReveal` (a hidden-mode assignment leak, open-mode owner, title,
 and comment leaks, and a seed owner as an open assignment),
@@ -467,6 +470,7 @@ effects × 3 attempts × 2 crashes with 75,330 distinct states. Both also check
 the liveness property.
 
 The schedule PR model is 4 participants × 4 tracks × 3 exchange rounds with 82
+distinct states. The schedule mutation model, with its one seen pair, has 581
 distinct states. The grouped PR model is 4 participants × 4 tracks, 2 groups
 of 2, and 2 exchange rounds, with 10 distinct states. The schedule nightly model
 is 6 participants × 6 tracks, 2 groups of 3, and 4 exchange rounds, with 1,445

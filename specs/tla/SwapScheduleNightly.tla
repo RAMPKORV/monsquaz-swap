@@ -5,6 +5,7 @@ EXTENDS Naturals, TLC
 CONSTANTS Participants, Tracks, NoOne, GroupCount, RoundCount, Cadence, FallbackPhases
 VARIABLES plan, nextRound, sealed
 INSTANCE SwapSchedule WITH
+    Seen <- {},
     Owner <-
         [t \in Tracks |->
             CASE t = "t1" -> "p1"

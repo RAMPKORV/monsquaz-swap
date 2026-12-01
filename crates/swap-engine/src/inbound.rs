@@ -758,11 +758,7 @@ impl InboundService {
                 Ok(())
             }
             Err(error) => {
-                self.notify(
-                    user_id,
-                    "The seed was not stored. Please send the file again or ask the host.",
-                )
-                .await;
+                self.notify(user_id, SEED_NOT_STORED_RETRY).await;
                 Err(error.to_string())
             }
         }
@@ -3383,6 +3379,8 @@ fn terminal_join(error: &EngineError) -> bool {
         error,
         EngineError::AlreadySeeded
             | EngineError::ParticipantLeft
+            | EngineError::SeedRoundClosed
+            | EngineError::SeedRoundNotOpen
             | EngineError::WrongEventState { .. }
             | EngineError::WrongTrackFormat { .. }
             | EngineError::File(_)
@@ -3390,6 +3388,19 @@ fn terminal_join(error: &EngineError) -> bool {
             | EngineError::Settings(_)
     )
 }
+
+/// The retry line for a failure that can work when the person sends the file
+/// again. A terminal refusal never uses it (MSW-268).
+const SEED_NOT_STORED_RETRY: &str =
+    "The seed was not stored. Please send the file again or ask the host.";
+
+/// A closed seed round is terminal. Sending the file again can never work, so
+/// the sentence names the fact and the one change that can reopen the round.
+const SEED_ROUND_CLOSED: &str =
+    "The seed round has closed, so your seed was not stored. The host can reopen it.";
+
+const SEED_ROUND_NOT_OPEN: &str =
+    "The seed round is not open, so your seed was not stored. The host can open it.";
 
 /// The scrub cannot remove Ogg tags safely, so the app refuses Ogg (MSW-182).
 const OGG_REFUSED: &str = "Ogg files are not accepted. Send WAV, FLAC or MP3 instead.";
@@ -3591,7 +3602,10 @@ fn join_message(error: &EngineError, settings: &EventSettings) -> String {
     match error {
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
         EngineError::ParticipantLeft => "You left this swap.".to_string(),
-        EngineError::WrongEventState { .. } => crate::copy::SEED_NOT_ADDED.to_string(),
+        EngineError::SeedRoundClosed | EngineError::WrongEventState { .. } => {
+            SEED_ROUND_CLOSED.to_string()
+        }
+        EngineError::SeedRoundNotOpen => SEED_ROUND_NOT_OPEN.to_string(),
         _ => "The seed was rejected. Ask the host for help.".to_string(),
     }
 }
@@ -3937,6 +3951,48 @@ mod tests {
             assert!(!text.contains("not allowed"), "{text}");
             assert!(!text.contains("Check the format and size"), "{text}");
         }
+    }
+
+    // MSW-268: a terminal refusal never asks for the same file again. The
+    // guard holds every terminal reason, so the generic retry line cannot
+    // return.
+    #[test]
+    fn a_terminal_seed_refusal_never_asks_for_the_file_again() {
+        let settings = EventSettings::default();
+        let terminal = [
+            EngineError::SeedRoundClosed,
+            EngineError::SeedRoundNotOpen,
+            EngineError::WrongEventState {
+                action: "joining",
+                state: swap_core::EventState::ScheduleReview,
+                expected: "signup",
+            },
+            EngineError::AlreadySeeded,
+            EngineError::ParticipantLeft,
+            EngineError::File(swap_files::FileError::Empty),
+            EngineError::File(swap_files::FileError::UnsupportedExtension(
+                "ogg".to_string(),
+            )),
+            EngineError::Prepare(swap_files::PrepareError::AudioChanged),
+            EngineError::WrongTrackFormat {
+                required: "it".to_string(),
+                submitted: "xm".to_string(),
+            },
+        ];
+        for error in &terminal {
+            assert!(terminal_join(error), "{error:?} is terminal");
+            let text = join_message(error, &settings);
+            assert_ne!(text, SEED_NOT_STORED_RETRY, "{error:?}");
+            assert!(!text.contains("send the file again"), "{error:?}: {text}");
+        }
+        assert_eq!(
+            join_message(&EngineError::SeedRoundClosed, &settings),
+            "The seed round has closed, so your seed was not stored. The host can reopen it."
+        );
+        assert_eq!(
+            join_message(&EngineError::SeedRoundNotOpen, &settings),
+            "The seed round is not open, so your seed was not stored. The host can open it."
+        );
     }
 
     #[test]

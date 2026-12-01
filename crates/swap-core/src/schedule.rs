@@ -151,6 +151,34 @@ impl Schedule {
         seed: u64,
         strategy: ScheduleStrategy,
     ) -> Result<Self, ScheduleError> {
+        Self::generate_with_seen(
+            participants,
+            tracks,
+            free_tracks,
+            &[],
+            rounds,
+            seed,
+            strategy,
+        )
+    }
+
+    /// Generate a schedule that never repeats a seen pair (MSW-267).
+    ///
+    /// A seen pair is one that the person already worked in this event. It is
+    /// forbidden in every round, exactly like the person's own track. When the
+    /// unconstrained plan already avoids the seen pairs, it is returned
+    /// unchanged. When one seen pair has an alternative in its round, the
+    /// planner swaps the pair and leaves every other cell alone. A plan that
+    /// cannot avoid a repeat is refused with `Infeasible`.
+    pub fn generate_with_seen(
+        participants: &[ParticipantId],
+        tracks: &[TrackSpec],
+        free_tracks: &[TrackCode],
+        seen: &[(ParticipantId, TrackCode)],
+        rounds: u32,
+        seed: u64,
+        strategy: ScheduleStrategy,
+    ) -> Result<Self, ScheduleError> {
         for code in free_tracks {
             let Some(spec) = tracks.iter().find(|spec| &spec.code == code) else {
                 return Err(ScheduleError::MissingOwner(code.clone()));
@@ -223,47 +251,86 @@ impl Schedule {
             })
             .collect::<Result<_, _>>()?;
 
-        let (mut assignments, fallback) = match strategy {
-            ScheduleStrategy::Cyclic => {
-                match cyclic_schedule(&people, &specs, &owners, rounds, seed) {
-                    Some(assignments) => (assignments, false),
-                    None => (
-                        random_schedule(&people, &specs, &owners, rounds, seed)
-                            .map_err(|round| ScheduleError::Infeasible { round })?,
-                        true,
-                    ),
+        // MSW-267: a seen pair is forbidden from the first round, exactly like
+        // an own track. Only a pair of this plan can be assigned.
+        let track_index: HashMap<&TrackCode, usize> = specs
+            .iter()
+            .enumerate()
+            .map(|(index, spec)| (&spec.code, index))
+            .collect();
+        let mut seeded: Vec<HashSet<usize>> = vec![HashSet::new(); specs.len()];
+        let mut seen_pairs: HashSet<(ParticipantId, TrackCode)> = HashSet::new();
+        for (person, track) in seen {
+            let (Some(&person_index), Some(&track_index)) =
+                (person_index.get(person), track_index.get(track))
+            else {
+                continue;
+            };
+            seeded[track_index].insert(person_index);
+            seen_pairs.insert((person.clone(), track.clone()));
+        }
+        let owner_of: HashMap<&TrackCode, &ParticipantId> =
+            specs.iter().map(|spec| (&spec.code, &spec.owner)).collect();
+        let plan = |history: &[HashSet<usize>]| -> Result<_, ScheduleError> {
+            Ok(match strategy {
+                ScheduleStrategy::Cyclic => {
+                    match cyclic_schedule(&people, &specs, &owners, history, rounds, seed) {
+                        Some(assignments) => (assignments, false),
+                        None => (
+                            random_schedule(&people, &specs, &owners, history, rounds, seed)
+                                .map_err(|round| ScheduleError::Infeasible { round })?,
+                            true,
+                        ),
+                    }
                 }
-            }
-            ScheduleStrategy::RandomMatching => (
-                random_schedule(&people, &specs, &owners, rounds, seed)
-                    .map_err(|round| ScheduleError::Infeasible { round })?,
-                false,
-            ),
-            ScheduleStrategy::Balanced => {
-                let balanced = balanced_schedule(&people, &specs, &owners, rounds, seed);
-                let random = random_schedule(&people, &specs, &owners, rounds, seed);
-                match (balanced, random) {
-                    (Ok(balanced), Ok(random)) => {
-                        let balanced_report = balance_of(&balanced);
-                        let random_report = balance_of(&random);
-                        if (
-                            random_report.repeated_handoffs,
-                            random_report.max_pair_meetings,
-                        ) < (
-                            balanced_report.repeated_handoffs,
-                            balanced_report.max_pair_meetings,
-                        ) {
-                            (random, true)
-                        } else {
-                            (balanced, false)
+                ScheduleStrategy::RandomMatching => (
+                    random_schedule(&people, &specs, &owners, history, rounds, seed)
+                        .map_err(|round| ScheduleError::Infeasible { round })?,
+                    false,
+                ),
+                ScheduleStrategy::Balanced => {
+                    let balanced =
+                        balanced_schedule(&people, &specs, &owners, history, rounds, seed);
+                    let random = random_schedule(&people, &specs, &owners, history, rounds, seed);
+                    match (balanced, random) {
+                        (Ok(balanced), Ok(random)) => {
+                            let balanced_report = balance_of(&balanced);
+                            let random_report = balance_of(&random);
+                            if (
+                                random_report.repeated_handoffs,
+                                random_report.max_pair_meetings,
+                            ) < (
+                                balanced_report.repeated_handoffs,
+                                balanced_report.max_pair_meetings,
+                            ) {
+                                (random, true)
+                            } else {
+                                (balanced, false)
+                            }
+                        }
+                        (Ok(balanced), Err(_)) => (balanced, false),
+                        (Err(_), Ok(random)) => (random, true),
+                        (Err(round), Err(_)) => {
+                            return Err(ScheduleError::Infeasible { round });
                         }
                     }
-                    (Ok(balanced), Err(_)) => (balanced, false),
-                    (Err(_), Ok(random)) => (random, true),
-                    (Err(round), Err(_)) => {
-                        return Err(ScheduleError::Infeasible { round });
+                }
+            })
+        };
+        // A clean event keeps the exact plan it had before MSW-267. A seen pair
+        // that has an alternative changes only its own round.
+        let (mut assignments, fallback) = if seen_pairs.is_empty() {
+            plan(&[])?
+        } else {
+            match plan(&[]) {
+                Ok((mut assignments, fallback)) => {
+                    if repair_seen(&mut assignments, &owner_of, &seen_pairs) {
+                        (assignments, fallback)
+                    } else {
+                        plan(&seeded)?
                     }
                 }
+                Err(_) => plan(&seeded)?,
             }
         };
 
@@ -330,6 +397,7 @@ fn cyclic_schedule(
     people: &[ParticipantId],
     specs: &[TrackSpec],
     owners: &[usize],
+    initial: &[HashSet<usize>],
     rounds: u32,
     seed: u64,
 ) -> Option<Vec<ScheduledAssignment>> {
@@ -356,9 +424,18 @@ fn cyclic_schedule(
         for index in 0..count {
             let owner_index = order[index];
             let person_index = order[(index + offset) % count];
+            let track_index = track_for_owner[owner_index];
+            if initial
+                .get(track_index)
+                .is_some_and(|seen| seen.contains(&person_index))
+            {
+                // A seen pair makes this Latin square invalid. The caller
+                // falls back to a matching that honours the seen pairs.
+                return None;
+            }
             assignments.push(ScheduledAssignment {
                 round,
-                track: specs[track_for_owner[owner_index]].code.clone(),
+                track: specs[track_index].code.clone(),
                 participant: people[person_index].clone(),
             });
         }
@@ -370,13 +447,14 @@ fn random_schedule(
     people: &[ParticipantId],
     specs: &[TrackSpec],
     owners: &[usize],
+    initial: &[HashSet<usize>],
     rounds: u32,
     seed: u64,
 ) -> Result<Vec<ScheduledAssignment>, u32> {
     let mut last_round = 0;
     for attempt in 0..MAX_ATTEMPTS {
         let attempt_seed = seed.wrapping_add(u64::from(attempt).wrapping_mul(SPLITMIX_GOLDEN));
-        match attempt_random(people, specs, owners, rounds, attempt_seed) {
+        match attempt_random(people, specs, owners, initial, rounds, attempt_seed) {
             Ok(assignments) => return Ok(assignments),
             Err(round) => last_round = round,
         }
@@ -388,6 +466,7 @@ fn balanced_schedule(
     people: &[ParticipantId],
     specs: &[TrackSpec],
     owners: &[usize],
+    initial: &[HashSet<usize>],
     rounds: u32,
     seed: u64,
 ) -> Result<Vec<ScheduledAssignment>, u32> {
@@ -395,7 +474,7 @@ fn balanced_schedule(
     let mut last_round = 0;
     for attempt in 0..BALANCED_ATTEMPTS {
         let attempt_seed = seed.wrapping_add(u64::from(attempt).wrapping_mul(SPLITMIX_GOLDEN));
-        match attempt_balanced(people, specs, owners, rounds, attempt_seed) {
+        match attempt_balanced(people, specs, owners, initial, rounds, attempt_seed) {
             Ok(assignments) => {
                 let report = balance_of(&assignments);
                 let replace = best.as_ref().is_none_or(|(current, _)| {
@@ -410,6 +489,84 @@ fn balanced_schedule(
         }
     }
     best.map(|(_, assignments)| assignments).ok_or(last_round)
+}
+
+/// The per-track seen set that a planner attempt starts from. An empty slice
+/// means a clean event.
+fn initial_history(initial: &[HashSet<usize>], tracks: usize) -> Vec<HashSet<usize>> {
+    if initial.is_empty() {
+        vec![HashSet::new(); tracks]
+    } else {
+        initial.to_vec()
+    }
+}
+
+/// Remove a seen pair from a complete plan with the fewest changes (MSW-267).
+///
+/// Two assignments in the same round swap their participants when both new
+/// pairs are allowed and neither person holds the track in another round. The
+/// rest of the plan stays byte-identical. `false` means one swap was not
+/// enough; the caller plans again with the seen pairs forbidden.
+fn repair_seen(
+    assignments: &mut [ScheduledAssignment],
+    owners: &HashMap<&TrackCode, &ParticipantId>,
+    seen: &HashSet<(ParticipantId, TrackCode)>,
+) -> bool {
+    // Each swap removes one bad cell. A cycle that needs three cells fails here
+    // and the constrained planner runs instead.
+    for _ in 0..assignments.len() {
+        let Some(bad) = assignments.iter().position(|assignment| {
+            seen.contains(&(assignment.participant.clone(), assignment.track.clone()))
+        }) else {
+            return true;
+        };
+        let (person, track, round) = {
+            let assignment = &assignments[bad];
+            (
+                assignment.participant.clone(),
+                assignment.track.clone(),
+                assignment.round,
+            )
+        };
+        let mut swap = None;
+        for (index, other) in assignments.iter().enumerate() {
+            if index == bad || other.round != round {
+                continue;
+            }
+            if !allowed_pair(assignments, owners, seen, &other.participant, &track) {
+                continue;
+            }
+            if !allowed_pair(assignments, owners, seen, &person, &other.track) {
+                continue;
+            }
+            swap = Some((index, other.participant.clone()));
+            break;
+        }
+        let Some((index, partner)) = swap else {
+            return false;
+        };
+        assignments[bad].participant = partner;
+        assignments[index].participant = person;
+    }
+    assignments.iter().all(|assignment| {
+        !seen.contains(&(assignment.participant.clone(), assignment.track.clone()))
+    })
+}
+
+/// True when a person can hold a track: not their own, not seen, and not held
+/// by them in another round of the same plan.
+fn allowed_pair(
+    assignments: &[ScheduledAssignment],
+    owners: &HashMap<&TrackCode, &ParticipantId>,
+    seen: &HashSet<(ParticipantId, TrackCode)>,
+    person: &ParticipantId,
+    track: &TrackCode,
+) -> bool {
+    owners.get(track) != Some(&person)
+        && !seen.contains(&(person.clone(), track.clone()))
+        && !assignments
+            .iter()
+            .any(|other| &other.participant == person && &other.track == track)
 }
 
 fn balance_of(assignments: &[ScheduledAssignment]) -> BalanceReport {
@@ -427,10 +584,11 @@ fn attempt_random(
     people: &[ParticipantId],
     specs: &[TrackSpec],
     owners: &[usize],
+    initial: &[HashSet<usize>],
     rounds: u32,
     seed: u64,
 ) -> Result<Vec<ScheduledAssignment>, u32> {
-    let mut history: Vec<HashSet<usize>> = vec![HashSet::new(); specs.len()];
+    let mut history: Vec<HashSet<usize>> = initial_history(initial, specs.len());
     let mut rng = SplitMix64::new(seed);
     let mut assignments = Vec::with_capacity(rounds as usize * specs.len());
 
@@ -488,10 +646,11 @@ fn attempt_balanced(
     people: &[ParticipantId],
     specs: &[TrackSpec],
     owners: &[usize],
+    initial: &[HashSet<usize>],
     rounds: u32,
     seed: u64,
 ) -> Result<Vec<ScheduledAssignment>, u32> {
-    let mut history: Vec<HashSet<usize>> = vec![HashSet::new(); specs.len()];
+    let mut history: Vec<HashSet<usize>> = initial_history(initial, specs.len());
     let mut last_holder = owners.to_vec();
     let mut rests = vec![0u32; specs.len()];
     let mut met: HashMap<(usize, usize), u32> = HashMap::new();
@@ -1019,10 +1178,10 @@ mod tests {
                 .filter_map(|attempt| {
                     let attempt_seed =
                         seed.wrapping_add(u64::from(attempt).wrapping_mul(SPLITMIX_GOLDEN));
-                    attempt_balanced(&people, &tracks, &owners, 5, attempt_seed).ok()
+                    attempt_balanced(&people, &tracks, &owners, &[], 5, attempt_seed).ok()
                 })
                 .collect();
-            let chosen = balanced_schedule(&people, &tracks, &owners, 5, seed).unwrap();
+            let chosen = balanced_schedule(&people, &tracks, &owners, &[], 5, seed).unwrap();
             let chosen_report = balance_of(&chosen);
             let best = attempts
                 .iter()
@@ -1071,9 +1230,11 @@ mod tests {
             let owners: Vec<usize> = (0..count).collect();
             for seed in 0..200 {
                 let balanced =
-                    balanced_schedule(&people, &tracks, &owners, count as u32 - 1, seed).unwrap();
+                    balanced_schedule(&people, &tracks, &owners, &[], count as u32 - 1, seed)
+                        .unwrap();
                 let random =
-                    random_schedule(&people, &tracks, &owners, count as u32 - 1, seed).unwrap();
+                    random_schedule(&people, &tracks, &owners, &[], count as u32 - 1, seed)
+                        .unwrap();
                 let balanced_report = balance_of(&balanced);
                 let random_report = balance_of(&random);
                 if (
@@ -1712,5 +1873,115 @@ mod tests {
             .unwrap();
             assert_valid(&schedule, &people, &tracks);
         }
+    }
+
+    fn seen_pair(person: usize, track: usize) -> (ParticipantId, TrackCode) {
+        (
+            ParticipantId::new(format!("P{person:02}")),
+            TrackCode::new(format!("T{track:02}")),
+        )
+    }
+
+    fn assert_no_seen(schedule: &Schedule, seen: &[(ParticipantId, TrackCode)]) {
+        for assignment in &schedule.assignments {
+            assert!(
+                !seen.iter().any(|(person, track)| {
+                    person == &assignment.participant && track == &assignment.track
+                }),
+                "seen pair planned: {assignment:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_plan_that_must_repeat_a_seen_pair_is_refused() {
+        // P00 can take only T02, P01 can take only T02, so R2 has no matching
+        // once the seen pairs are forbidden.
+        let people = people(3);
+        let tracks = tracks(&people);
+        let seen = [seen_pair(0, 1), seen_pair(1, 0)];
+        for strategy in [
+            ScheduleStrategy::Balanced,
+            ScheduleStrategy::RandomMatching,
+            ScheduleStrategy::Cyclic,
+        ] {
+            assert_eq!(
+                Schedule::generate_with_seen(&people, &tracks, &[], &seen, 1, 3, strategy),
+                Err(ScheduleError::Infeasible { round: 0 }),
+                "{strategy:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_seen_pair_with_an_alternative_keeps_the_other_cells() {
+        let people = people(6);
+        let tracks = tracks(&people);
+        let clean = Schedule::generate(&people, &tracks, 3, 77).unwrap();
+        let first = clean
+            .assignments
+            .iter()
+            .find(|assignment| assignment.round == 0)
+            .unwrap()
+            .clone();
+        let seen = [(first.participant.clone(), first.track.clone())];
+        let planned = Schedule::generate_with_seen(
+            &people,
+            &tracks,
+            &[],
+            &seen,
+            3,
+            77,
+            ScheduleStrategy::Balanced,
+        )
+        .unwrap();
+        assert_no_seen(&planned, &seen);
+        assert_valid(&planned, &people, &tracks);
+        let changed: Vec<_> = clean
+            .assignments
+            .iter()
+            .zip(&planned.assignments)
+            .filter(|(left, right)| left.participant != right.participant)
+            .collect();
+        assert_eq!(changed.len(), 2, "one swap in one round");
+        assert!(changed.iter().all(|(left, _)| left.round == first.round));
+    }
+
+    #[test]
+    fn every_strategy_honours_the_seen_ledger() {
+        let people = people(8);
+        let tracks = tracks(&people);
+        let seen: Vec<_> = (0..8)
+            .map(|index| seen_pair(index, (index + 1) % 8))
+            .collect();
+        for strategy in [
+            ScheduleStrategy::Balanced,
+            ScheduleStrategy::RandomMatching,
+            ScheduleStrategy::Cyclic,
+        ] {
+            let planned =
+                Schedule::generate_with_seen(&people, &tracks, &[], &seen, 4, 11, strategy)
+                    .unwrap();
+            assert_no_seen(&planned, &seen);
+            assert_valid(&planned, &people, &tracks);
+        }
+    }
+
+    #[test]
+    fn a_clean_event_plans_as_before_the_seen_ledger() {
+        let people = people(6);
+        let tracks = tracks(&people);
+        let before = Schedule::generate(&people, &tracks, 5, 42).unwrap();
+        let after = Schedule::generate_with_seen(
+            &people,
+            &tracks,
+            &[],
+            &[],
+            5,
+            42,
+            ScheduleStrategy::Balanced,
+        )
+        .unwrap();
+        assert_eq!(before, after);
     }
 }

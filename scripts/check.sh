@@ -44,6 +44,23 @@ pnpm --dir ui lint:scss
 # src-tauri embeds ui/dist at compile time through generate_context!.
 pnpm --dir ui build
 
+echo "== determinism =="
+# MSW-256: two captures of one commit must be identical, or the pixel diff
+# cannot gate product CSS. A machine without a browser skips it.
+set +e
+scripts/pixel-diff-selftest.sh
+determinism=$?
+set -e
+case "$determinism" in
+  0) ;;
+  77) skipped+=("determinism — no browser or tool (see the reason above)") ;;
+  *)
+    echo "determinism: FAILED (two captures of one commit differ)" >&2
+    echo "Fix docs/ui/capture.sh before you change CSS; see MSW-256." >&2
+    exit 1
+    ;;
+esac
+
 echo "== design =="
 scripts/design-check.sh
 

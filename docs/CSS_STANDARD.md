@@ -570,3 +570,10 @@ would move them against another block in the same region:
   `.matrix-card` rule.
 - `.form-grid--pairs` sits at the specificity limit, and nesting the modifier
   makes the Stylelint report quote a resolved selector.
+
+MSW-256 then made the capture deterministic: `docs/ui/capture.sh` installs a
+capture stylesheet that stops the caret and every animation, including the
+portal spinner that `.app--static` does not reach, and it waits for two
+identical consecutive frames. Glyph anti-aliasing became stable with grayscale
+text. `scripts/pixel-diff.sh HEAD HEAD` now reports 0 changed screens, and
+`scripts/pixel-diff-selftest.sh` holds that control in `scripts/check.sh`.

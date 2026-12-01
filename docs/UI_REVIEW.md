@@ -68,6 +68,16 @@ The review waves do not replace the gate. The gate does not replace the review
 waves. A screenshot can show a beautiful layout with a clipped control; the
 gate can pass a layout with a weak hierarchy.
 
+`scripts/pixel-diff.sh BASE [HEAD]` compares two commits screen by screen. It
+uses the harness from HEAD for both trees, because the harness is the
+instrument, not the product. A screen passes when at most 8 pixels differ by
+more than the 1% colour fuzz, which is Chromium anti-aliasing noise on a glyph
+or a rounded corner; any real change moves far more. The harness is
+deterministic, so `scripts/pixel-diff.sh HEAD HEAD` reports 0 changed screens;
+`scripts/pixel-diff-selftest.sh` runs that control, and `scripts/check.sh` runs
+the self-test as a hard gate. It skips with a printed reason when no browser or
+tool is available (MSW-256).
+
 ## Review waves
 
 Each wave uses a fresh reviewer with no memory of building the UI. Give the

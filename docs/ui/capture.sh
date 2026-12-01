@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # Capture the host UI review matrix with deterministic demo data.
 # Requires: pnpm, chromium, curl. Run from anywhere in the repo.
+#
+# Two captures of one commit must produce byte-identical files, so
+# scripts/pixel-diff.sh can compare product CSS. The capture therefore:
+#   - injects a capture stylesheet that stops the text caret and every
+#     animation and transition, including portal nodes below <body>, which the
+#     `.app--static` utility cannot reach (MSW-256);
+#   - waits for the fonts, two animation frames, and then two consecutive
+#     screenshots that are byte-identical before it writes the file.
+# The product CSS stays untouched; only this run sees the injected rules.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -40,6 +49,198 @@ fi
 PROFILE="$(mktemp -d)"
 trap 'kill "$PREVIEW_PID" 2>/dev/null || true; rm -rf "$PROFILE"' EXIT
 
+WORK="$PWD/target/capture"
+JOBS="$WORK/jobs.tsv"
+mkdir -p "$WORK"
+: > "$JOBS"
+
+# The shot driver runs every state in one browser. Playwright reaches the
+# fonts, the frames, and the portal nodes; plain `chromium --screenshot` fires
+# on its own schedule and cannot inject the capture stylesheet.
+cat > "$WORK/shot.mjs" <<'NODE'
+// Driver for docs/ui/capture.sh. One browser for every shot.
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(process.env.UI_DIR + "/");
+const { chromium } = require("@playwright/test");
+
+// `caret-color` stops the blinking text caret, which differs between two runs
+// of the same commit. `animation` and `transition` stop the portal spinner and
+// every other moving part. Both are `!important` and unscoped, so they reach
+// dialogs portaled below <body>. The product CSS is unchanged.
+const CAPTURE_CSS = `
+*, *::before, *::after {
+  animation: none !important;
+  transition: none !important;
+  caret-color: transparent !important;
+}`;
+
+// Install the sheet before the first script runs. A dialog that starts a spin
+// or an entrance animation before the sheet arrives keeps a raster of a
+// fractional frame, and that raster differs between runs (MSW-256).
+const INSTALL_CSS = `(() => {
+  const css = ${JSON.stringify(CAPTURE_CSS)};
+  const apply = () => {
+    if (document.getElementById("capture-style")) return;
+    const style = document.createElement("style");
+    style.id = "capture-style";
+    style.textContent = css;
+    const parent = document.head || document.documentElement;
+    if (parent) parent.appendChild(style);
+  };
+  apply();
+  if (!document.getElementById("capture-style")) {
+    document.addEventListener("DOMContentLoaded", apply, { once: true });
+  }
+})();`;
+
+// A page that never settles is a harness bug, not a slow build.
+const SETTLE_ATTEMPTS = 20;
+const SETTLE_PAUSE_MS = 60;
+
+const [jobsPath, outDir] = process.argv.slice(2);
+
+const twoFrames = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+
+// Screenshot until two consecutive frames are identical, then keep that frame.
+// A fixed sleep would guess; this proves the page stopped moving.
+async function settle(page, name) {
+  let previous = null;
+  for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt += 1) {
+    const png = await page.screenshot({ animations: "disabled", caret: "hide" });
+    if (previous && previous.equals(png)) {
+      return png;
+    }
+    previous = png;
+    await page.waitForTimeout(SETTLE_PAUSE_MS);
+  }
+  throw new Error(`capture ${name} did not settle: consecutive frames differ`);
+}
+
+async function capture(browser, job) {
+  const context = await browser.newContext({
+    viewport: { width: job.width, height: job.height },
+    deviceScaleFactor: 1,
+    colorScheme: job.theme,
+  });
+  try {
+    const page = await context.newPage();
+    await context.addInitScript({ content: INSTALL_CSS });
+    await page.goto(job.url, { waitUntil: "networkidle" });
+    const installed = await page.evaluate(
+      () => !!document.getElementById("capture-style"),
+    );
+    if (!installed) {
+      throw new Error(`capture ${job.name} did not install the capture sheet`);
+    }
+    // A demo page paints a static skeleton before its sample data arrives, and
+    // two identical frames of that skeleton look settled. Wait for the
+    // view-level skeleton to clear; `state=loading` asks for it on purpose.
+    if (!job.url.includes("state=loading")) {
+      await page
+        .waitForFunction(
+          () => !document.querySelector('.view[aria-busy="true"]'),
+          undefined,
+          { timeout: 15000 },
+        )
+        .catch(() => {
+          throw new Error(`capture ${job.name} stayed on its loading skeleton`);
+        });
+    }
+    await page.evaluate(() => document.fonts.ready);
+    for (const [kind, first, second] of JSON.parse(job.actions || "[]")) {
+      if (kind === "click") {
+        await page.getByRole("button", { name: first }).click();
+      } else if (kind === "text") {
+        await page.getByText(first, { exact: true }).click();
+      } else if (kind === "fill") {
+        await page.getByLabel(first).fill(second);
+      }
+    }
+    if (job.scroll === "bottom") {
+      // The demo data can land after networkidle. Scroll only when the main
+      // region is taller than its viewport, or the scroll lands at 0 and the
+      // shot is a duplicate of the top.
+      await page
+        .waitForFunction(
+          () => {
+            const content = document.querySelector(".content");
+            return !!content && content.scrollHeight > content.clientHeight + 8;
+          },
+          undefined,
+          { timeout: 15000 },
+        )
+        .catch(() => {});
+      await page.evaluate(() => {
+        const content = document.querySelector(".content");
+        if (content) content.scrollTop = content.scrollHeight;
+      });
+    }
+    // Two frames: a popup or a menu places itself again after the layout settles.
+    await twoFrames(page);
+    const out = join(outDir, `${job.name}.png`);
+    await writeFile(out, await settle(page, job.name));
+    console.log(`wrote ${out}`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function main() {
+  const jobs = (await readFile(jobsPath, "utf8"))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [name, url, width, height, scroll, actions, theme] = line.split("\t");
+      return {
+        name,
+        url,
+        width: Number(width),
+        height: Number(height),
+        scroll,
+        actions,
+        theme,
+      };
+    });
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+    args: [
+      "--no-sandbox",
+      "--disable-gpu",
+      "--hide-scrollbars",
+      "--force-device-scale-factor=1",
+      // One level of anti-aliasing jitter remains on thin light text and on
+      // rounded corners: LCD text re-rasterizes slightly differently when the
+      // layer behind it changes. Grayscale glyphs with one glyph position are
+      // stable across runs (MSW-256).
+      "--disable-lcd-text",
+      "--disable-font-subpixel-positioning",
+    ],
+  });
+  try {
+    for (const job of jobs) {
+      await capture(browser, job);
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(`captured ${jobs.length} screenshots`);
+}
+
+main().catch((error) => {
+  console.error(error.message ?? error);
+  process.exit(1);
+});
+NODE
+
 # A state with a positioned popup open on load: Playwright waits for the
 # layout to settle, so the popup sits where a person sees it.
 pwshot() {
@@ -52,14 +253,7 @@ pwshot() {
   if [ -n "${ONLY:-}" ] && [[ "$name" != *"$ONLY"* ]]; then
     return
   fi
-  if [[ "$name" == *-light-* ]]; then
-    THEME=light
-  else
-    THEME=dark
-  fi
-  CHROMIUM_PATH="$(command -v "$CHROMIUM")" node ui/scripts/pw-shot.mjs \
-    "http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query" \
-    "$width" "$height" "$OUT/$name.png" "$scroll" "$actions"
+  job "$name" "$query" "$width" "$height" "$scroll" "$actions"
 }
 
 shot() {
@@ -70,58 +264,26 @@ shot() {
   if [ -n "${ONLY:-}" ] && [[ "$name" != *"$ONLY"* ]]; then
     return
   fi
-  rm -rf "$PROFILE"
-  mkdir -p "$PROFILE"
+  job "$name" "$query" "$width" "$height"
+}
+
+# Record one capture. The driver captures every record after the matrix is
+# complete: one browser, one pass.
+job() {
+  local name="$1"
+  local query="$2"
+  local width="$3"
+  local height="$4"
+  local scroll="${5:-}"
+  local actions="${6:-}"
+  local theme=dark
   if [[ "$name" == *-light-* ]]; then
-    THEME=light
-  else
-    THEME=dark
+    theme=light
   fi
-  local url="http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query"
-  "$CHROMIUM" \
-    --headless=new \
-    --no-sandbox \
-    --disable-gpu \
-    --disable-dev-shm-usage \
-    --hide-scrollbars \
-    --run-all-compositor-stages-before-draw \
-    --user-data-dir="$PROFILE" \
-    --window-size="$width,$height" \
-    --virtual-time-budget=4000 \
-    --screenshot="$OUT/$name.png" \
-    "$url" >/dev/null 2>&1
-  if [[ "$name" == plan-* && "$name" != *-error-* ]]; then
-    local dom
-    dom="$("$CHROMIUM" \
-      --headless=new \
-      --no-sandbox \
-      --disable-gpu \
-      --hide-scrollbars \
-      --run-all-compositor-stages-before-draw \
-      --user-data-dir="$PROFILE" \
-      --virtual-time-budget=4000 \
-      --dump-dom \
-      "$url" 2>/dev/null)"
-    if [[ "$dom" == *"The local service did not answer"* || "$dom" == *"Local service unavailable"* ]]; then
-      echo "capture $name rendered the global error panel" >&2
-      exit 1
-    fi
-    case "$name" in
-      plan-participant-view-*)
-        if [[ "$dom" != *"Participant view</h1>"* ]]; then
-          echo "capture $name did not render the participant view" >&2
-          exit 1
-        fi
-        ;;
-      plan-full-*|plan-graph-*|plan-populated-dark-zoom200)
-        if [[ "$dom" != *"Schedule planner</h1>"* ]]; then
-          echo "capture $name did not render the planner" >&2
-          exit 1
-        fi
-        ;;
-    esac
-  fi
-  echo "wrote $OUT/$name.png"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$name" \
+    "http://localhost:$PORT/?demo=1&static=1&theme=$theme&$query" \
+    "$width" "$height" "$scroll" "$actions" "$theme" >>"$JOBS"
 }
 
 shot mission-first-run-dark-1280 "view=mission&state=empty&readiness=blocked" 1280 800
@@ -793,6 +955,48 @@ shot help-join-dark-1280 "view=help&help=join" 1280 800
 shot help-rounds-dark-1280 "view=help&help=rounds" 1280 800
 shot help-reveal-dark-1280 "view=help&help=reveal" 1280 800
 shot help-recovery-dark-1280 "view=help&help=recovery" 1280 800
+
+# One browser captures the whole matrix. The driver fails when a state does not
+# settle, because a moving page cannot be a hard gate (MSW-256).
+UI_DIR="$PWD/ui" CHROMIUM_PATH="$(command -v "$CHROMIUM")" \
+  node "$WORK/shot.mjs" "$JOBS" "$OUT"
+
+# The planner captures must show the real page, not the global error panel.
+# The check reads the same URL that the driver captured.
+while IFS=$'\t' read -r name url width height scroll actions theme; do
+  if [[ "$name" != plan-* || "$name" == *-error-* ]]; then
+    continue
+  fi
+  dom="$("$CHROMIUM" \
+    --headless=new \
+    --no-sandbox \
+    --disable-gpu \
+    --hide-scrollbars \
+    --run-all-compositor-stages-before-draw \
+    --user-data-dir="$PROFILE" \
+    --window-size="$width,$height" \
+    --virtual-time-budget=4000 \
+    --dump-dom \
+    "$url" 2>/dev/null)"
+  if [[ "$dom" == *"The local service did not answer"* || "$dom" == *"Local service unavailable"* ]]; then
+    echo "capture $name rendered the global error panel" >&2
+    exit 1
+  fi
+  case "$name" in
+    plan-participant-view-*)
+      if [[ "$dom" != *"Participant view</h1>"* ]]; then
+        echo "capture $name did not render the participant view" >&2
+        exit 1
+      fi
+      ;;
+    plan-full-*|plan-graph-*|plan-populated-dark-zoom200)
+      if [[ "$dom" != *"Schedule planner</h1>"* ]]; then
+        echo "capture $name did not render the planner" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done <"$JOBS"
 
 
 assert_text() {

@@ -738,8 +738,14 @@ export function collectRhythmPairsInPage(rule) {
     const region = element.closest("header, main, aside, nav, footer, [role=dialog], [role=alertdialog]");
     for (let node = element; node; node = node.parentElement) {
       if (node === region) return node;
-      const position = getComputedStyle(node).position;
+      const style = getComputedStyle(node);
+      const position = style.position;
       if (position === "fixed" || position === "sticky" || node.matches("[role=dialog], [role=alertdialog]")) {
+        return node;
+      }
+      // A popup is its own layer: an absolute box that the page stacks above
+      // its content. Its text lies over the page and is never read with it.
+      if (position === "absolute" && style.zIndex !== "auto") {
         return node;
       }
     }

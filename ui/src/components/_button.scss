@@ -14,27 +14,29 @@
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-}
 
-.button svg {
-  flex: none;
-}
+  & svg {
+    flex: none;
+  }
 
-.button:disabled,
-.button[aria-disabled="true"] {
-  border-color: var(--line-strong);
-  background: var(--surface-3);
-  color: var(--muted);
-  cursor: not-allowed;
-  opacity: 1;
-}
+  &:disabled,
+  &[aria-disabled="true"] {
+    border-color: var(--line-strong);
+    background: var(--surface-3);
+    color: var(--muted);
+    cursor: not-allowed;
+    opacity: 1;
+  }
 
-/* A quiet button that does nothing fades; it must not look pressed. */
-.button--quiet:disabled,
-.button--quiet[aria-disabled="true"] {
-  border-color: transparent;
-  background: transparent;
-  color: var(--faint);
+  // A quiet button that does nothing fades; it must not look pressed. This
+  // rule sits above `.button--quiet` in the cascade, so it stays in the block
+  // instead of moving into the modifier below.
+  &--quiet:disabled,
+  &--quiet[aria-disabled="true"] {
+    border-color: transparent;
+    background: transparent;
+    color: var(--faint);
+  }
 }
 
 .button--primary:hover:not(:disabled) {
@@ -47,6 +49,8 @@
   color: var(--text);
 }
 
+// The hover rule is shared with `.theme-option`, a second block. Joining the
+// two selectors keeps the rule where the cascade has it.
 .button--secondary:hover:not(:disabled),
 .theme-option:hover {
   border-color: var(--field-line);
@@ -58,20 +62,20 @@
   padding: 0 8px;
   background: transparent;
   color: var(--text);
-}
 
-.button--quiet:hover:not(:disabled) {
-  background: var(--surface-2);
+  &:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 
 .button--danger {
   border-color: var(--danger);
   background: transparent;
   color: var(--danger);
-}
 
-.button--danger:hover:not(:disabled) {
-  background: var(--danger-soft);
+  &:hover:not(:disabled) {
+    background: var(--danger-soft);
+  }
 }
 
 .button--danger-fill {
@@ -79,4 +83,3 @@
   background: var(--danger-fill);
   color: var(--danger-ink);
 }
-

@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Known-good trailing-adornment fixture. The chevron and the text share the
+     8 px inset, so the control reads even. -->
+<html lang="en">
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 24px; font: 14px/1.5 sans-serif; }
+  select {
+    width: 240px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid #888;
+    appearance: none;
+    background: linear-gradient(#888, #888) no-repeat right 8px center / 8px 8px;
+  }
+</style>
+<select aria-label="Reason">
+  <option>Choose a reason</option>
+</select>
+</html>

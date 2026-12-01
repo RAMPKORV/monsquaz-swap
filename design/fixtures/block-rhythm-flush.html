@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Known-bad block-rhythm fixture. The design gate must flag it. The banner
+     ends flush against the page heading, as the read-only banner did before
+     MSW-286, and one card pair sits on an off-scale gap. -->
+<html lang="en">
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 0; font: 14px/1.5 sans-serif; }
+  .content { max-width: 640px; padding: 24px; }
+  .view { padding-bottom: 48px; }
+  h1 { margin: 0; font-size: 24px; }
+  .banner { padding: 8px 12px; border: 1px solid #888; }
+  .card { padding: 16px; border: 1px solid #888; }
+  .card + .card { margin-top: 10px; }
+</style>
+<main class="content">
+  <section class="banner banner--warn">Another computer owns this event.</section>
+  <div class="view">
+    <h1>Participants</h1>
+    <section class="card"><h2>People</h2></section>
+    <section class="card"><h2>Pending</h2></section>
+  </div>
+</main>
+</html>

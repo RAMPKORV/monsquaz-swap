@@ -2,21 +2,21 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 481 scenarios. Mapped: 392. Pending: 89. Exempt: 0.
+Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 15 | 9 | 6 | 0 |
-| `async_queue.feature` | 47 | 39 | 8 | 0 |
+| `async_queue.feature` | 47 | 41 | 6 | 0 |
 | `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 35 | 28 | 7 | 0 |
-| `delivery.feature` | 21 | 15 | 6 | 0 |
+| `delivery.feature` | 21 | 16 | 5 | 0 |
 | `files.feature` | 30 | 23 | 7 | 0 |
 | `fill_ins.feature` | 32 | 30 | 2 | 0 |
 | `groups.feature` | 15 | 11 | 4 | 0 |
 | `handover.feature` | 5 | 3 | 2 | 0 |
 | `host_ui.feature` | 33 | 30 | 3 | 0 |
-| `join_and_seed.feature` | 63 | 51 | 12 | 0 |
+| `join_and_seed.feature` | 63 | 52 | 11 | 0 |
 | `ops.feature` | 95 | 86 | 9 | 0 |
 | `participation.feature` | 14 | 13 | 1 | 0 |
 | `privacy.feature` | 8 | 3 | 5 | 0 |
@@ -38,9 +38,7 @@ Total: 481 scenarios. Mapped: 392. Pending: 89. Exempt: 0.
 
 ### `async_queue.feature`
 
-- An offer does not deliver a file (pending)
 - The host starts and stops the queue explicitly (pending)
-- Exposure completeness is reported, not forced (pending)
 - A small async event uses N-1 rounds (pending)
 - A large async event uses a capped length (pending)
 - An async claimed deadline miss counts as seen (pending)
@@ -60,7 +58,6 @@ Total: 481 scenarios. Mapped: 392. Pending: 89. Exempt: 0.
 ### `delivery.feature`
 
 - A blocked DM uses a private thread (pending)
-- An expired offer does not mark the pair seen (pending)
 - A file above the cap uses the fallback (pending)
 - A receipt names the next action (pending)
 - A blocked reveal DM uses a private thread (pending)
@@ -107,7 +104,6 @@ Total: 481 scenarios. Mapped: 392. Pending: 89. Exempt: 0.
 - The host opens Round 1 with the pack (pending)
 - A participant replaces a seed after the deadline (pending)
 - A rejoin with replan needs the event option (pending)
-- A paused or cooling-down participant does not count for the late track (pending)
 - The starter pack is required with a review (pending)
 - A seed above the limit is refused (pending)
 - A seed of the wrong kind gets one sentence (pending)

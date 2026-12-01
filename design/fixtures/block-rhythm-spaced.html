@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Known-good block-rhythm fixture. The banner keeps the standard step
+     before the page heading, and every card gap is on the rhythm scale. -->
+<html lang="en">
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 0; font: 14px/1.5 sans-serif; }
+  .content { max-width: 640px; padding: 24px; }
+  .view { padding-bottom: 48px; }
+  h1 { margin: 0; font-size: 24px; }
+  .banner { padding: 8px 12px; border: 1px solid #888; }
+  .card { margin-top: 16px; padding: 16px; border: 1px solid #888; }
+  .card--row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card--row > div:first-child { height: 80px; }
+</style>
+<main class="content">
+  <section class="banner banner--warn" style="margin-bottom: 16px">
+    Another computer owns this event.
+  </section>
+  <div class="view">
+    <h1>Participants</h1>
+    <section class="card"><h2>People</h2></section>
+    <section class="card card--row">
+      <div>Tall</div>
+      <div>Short</div>
+    </section>
+  </div>
+</main>
+</html>

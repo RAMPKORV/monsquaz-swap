@@ -339,6 +339,239 @@ export function overlayVerdicts(pairs, rule) {
   return hits;
 }
 
+// ----------------------------------------------------------- block-rhythm
+
+/**
+ * Collect the vertical gaps between stacked blocks. This runs in the browser
+ * through page.evaluate, so it must not use outer variables. The direct
+ * children of the main region, the view, and a card body are measured. The
+ * rendered gap already includes margin collapse: the larger margin wins.
+ * A banner-like block also records the gap to the first heading that follows
+ * it. Returns plain records; blockRhythmVerdicts() decides which ones fail.
+ */
+export function collectBlockRhythmInPage(rule) {
+  const visible = (element) => {
+    if (element.closest("[aria-hidden='true'], .visually-hidden")) return false;
+    const style = getComputedStyle(element);
+    if (
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      Number(style.opacity) === 0
+    ) {
+      return false;
+    }
+    return true;
+  };
+  const inFlow = (element) => {
+    if (!visible(element)) return false;
+    const style = getComputedStyle(element);
+    if (
+      style.display === "contents" ||
+      style.position === "absolute" ||
+      style.position === "fixed" ||
+      style.position === "sticky"
+    ) {
+      return false;
+    }
+    return element.getBoundingClientRect().height > 1;
+  };
+  const describe = (element) =>
+    element.tagName.toLowerCase() +
+    [...element.classList]
+      .filter((name) => !/--/.test(name))
+      .slice(0, 2)
+      .map((name) => `.${name}`)
+      .join("");
+  const records = [];
+  for (const selector of rule.containers) {
+    for (const box of document.querySelectorAll(selector)) {
+      const children = [...box.children].filter(inFlow);
+      for (let index = 1; index < children.length; index += 1) {
+        const a = children[index - 1];
+        const b = children[index];
+        const aRect = a.getBoundingClientRect();
+        const bRect = b.getBoundingClientRect();
+        // Two blocks in one row are not a vertical stack.
+        const overlap =
+          Math.min(aRect.right, bRect.right) - Math.max(aRect.left, bRect.left);
+        const narrow = Math.min(aRect.width, bRect.width);
+        if (overlap < Math.min(16, narrow * 0.25)) continue;
+        records.push({
+          kind: "gap",
+          container: describe(box),
+          a: describe(a),
+          b: describe(b),
+          gap: Math.round((bRect.top - aRect.bottom) * 10) / 10,
+        });
+      }
+    }
+  }
+  for (const banner of document.querySelectorAll(rule.banner.join(", "))) {
+    if (!inFlow(banner)) continue;
+    let next = banner.nextElementSibling;
+    while (next && !inFlow(next)) next = next.nextElementSibling;
+    if (!next) continue;
+    const heading = next.matches(rule.headings)
+      ? next
+      : next.querySelector(rule.headings);
+    if (!heading || !inFlow(heading)) continue;
+    const gap = heading.getBoundingClientRect().top - banner.getBoundingClientRect().bottom;
+    records.push({
+      kind: "banner",
+      container: describe(banner),
+      a: describe(banner),
+      b: describe(heading),
+      gap: Math.round(gap * 10) / 10,
+    });
+  }
+  return records;
+}
+
+/**
+ * Decide which stacked gaps break the block rhythm.
+ * - gap: the rendered space between two adjacent siblings must be a step of
+ *   the rhythm scale.
+ * - banner: a banner-like block followed by a heading must have at least the
+ *   standard step before it, so the two do not read as one block.
+ * Returns [{ kind, reason, record }].
+ */
+export function blockRhythmVerdicts(records, rule) {
+  const scale = rule.scale ?? [];
+  const tolerance = rule.tolerancePx ?? 0.5;
+  const standard = rule.standardStepPx ?? 16;
+  const failures = [];
+  for (const record of records) {
+    if (record.kind === "banner") {
+      if (record.gap < standard - tolerance) {
+        failures.push({
+          kind: "banner",
+          reason: `banner to heading gap ${record.gap} < ${standard}`,
+          record,
+        });
+      }
+      continue;
+    }
+    if (!scale.some((step) => Math.abs(record.gap - step) <= tolerance)) {
+      failures.push({
+        kind: "gap",
+        reason: `gap ${record.gap} is not a rhythm step`,
+        record,
+      });
+    }
+  }
+  return failures;
+}
+
+// ------------------------------------------------------- trailing-adornment
+
+/** Read the right inset from a computed background position. */
+export function rightInsetFromPosition(position) {
+  if (!position) return null;
+  const text = position.trim();
+  if (text === "right" || text === "100%") return 0;
+  const calc = text.match(/^calc\(\s*100%\s*-\s*(-?\d+(?:\.\d+)?)px\s*\)$/);
+  return calc ? Number(calc[1]) : null;
+}
+
+/**
+ * Collect the trailing adornment of each field. This runs in the browser
+ * through page.evaluate, so it must not use outer variables. A trailing
+ * adornment is a DOM element marked with the adornment selector, a background
+ * image that belongs to the control (a select chevron), or a native select
+ * chevron that no token can place.
+ * Returns plain records; adornmentVerdicts() decides which ones fail.
+ */
+export function collectAdornmentsInPage(rule) {
+  const visible = (element) => {
+    if (element.closest("[aria-hidden='true'], .visually-hidden")) return false;
+    const style = getComputedStyle(element);
+    return !(
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      Number(style.opacity) === 0
+    );
+  };
+  const describe = (element) =>
+    element.tagName.toLowerCase() +
+    [...element.classList]
+      .filter((name) => !/--/.test(name))
+      .slice(0, 2)
+      .map((name) => `.${name}`)
+      .join("");
+  const backgroundFields = rule.backgroundFields.join(", ");
+  const records = [];
+  for (const field of document.querySelectorAll(rule.fields.join(", "))) {
+    if (!visible(field)) continue;
+    const style = getComputedStyle(field);
+    const textInset = Number.parseFloat(style.paddingLeft) || 0;
+    let inset = null;
+    let kind = null;
+    const mark = field.querySelector(rule.adornment);
+    if (mark && visible(mark)) {
+      const border = Number.parseFloat(style.borderRightWidth) || 0;
+      inset =
+        field.getBoundingClientRect().right -
+        border -
+        mark.getBoundingClientRect().right;
+      kind = "element";
+    } else if (
+      field.matches(backgroundFields) &&
+      style.appearance === "none" &&
+      style.backgroundImage !== "none"
+    ) {
+      const position = style.backgroundPositionX.trim();
+      const calc = position.match(/^calc\(\s*100%\s*-\s*(-?\d+(?:\.\d+)?)px\s*\)$/);
+      if (calc) {
+        inset = Number(calc[1]);
+      } else if (position === "right" || position === "100%") {
+        inset = 0;
+      }
+      kind = "background";
+    } else if (field.matches(backgroundFields) && style.appearance !== "none") {
+      // The browser draws this chevron at an inset that no token controls.
+      kind = "native";
+    }
+    if (kind === null) continue;
+    if (kind !== "native" && inset === null) continue;
+    records.push({
+      field: describe(field),
+      kind,
+      textInset: Math.round(textInset * 10) / 10,
+      inset: inset === null ? null : Math.round(inset * 10) / 10,
+    });
+  }
+  return records;
+}
+
+/**
+ * Decide which trailing adornments are lopsided. The adornment's distance to
+ * the control's inner right edge must equal the left text inset, within
+ * tolerancePx. A native chevron has no token, so it fails: the control must
+ * use the shared inset instead. Returns [{ kind, reason, record }].
+ */
+export function adornmentVerdicts(records, rule) {
+  const tolerance = rule.tolerancePx ?? 1;
+  const failures = [];
+  for (const record of records) {
+    if (record.kind === "native") {
+      failures.push({
+        kind: "native",
+        reason: "native chevron; no shared inset token",
+        record,
+      });
+      continue;
+    }
+    if (Math.abs(record.textInset - record.inset) > tolerance) {
+      failures.push({
+        kind: record.kind,
+        reason: `trailing inset ${record.inset} != text inset ${record.textInset}`,
+        record,
+      });
+    }
+  }
+  return failures;
+}
+
 // ------------------------------------------------------------ unstyled-class
 
 /** Split a selector on top-level commas or combinators, outside parentheses. */

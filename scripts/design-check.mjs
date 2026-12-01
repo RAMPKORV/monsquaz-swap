@@ -23,6 +23,10 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import {
+  adornmentVerdicts,
+  blockRhythmVerdicts,
+  collectAdornmentsInPage,
+  collectBlockRhythmInPage,
   collectOverlayPairsInPage,
   collectRhythmPairsInPage,
   compositeColor,
@@ -447,6 +451,72 @@ if (rhythmRule) {
         "text-rhythm",
         `self-test|${file}`,
         `text-rhythm self-test: ${file} must ${expect}, but it has ${failures.length} findings`,
+      );
+    }
+  }
+  await context.close();
+}
+
+// ------------------------------------------------------------ block rhythm
+const blockRule = policy.rules["block-rhythm"];
+function emitBlockRhythm(pageId, viewport, records) {
+  for (const failure of blockRhythmVerdicts(records, blockRule)) {
+    const { record } = failure;
+    emit(
+      "block-rhythm",
+      `${pageId}|${viewport}|${record.container}|${record.a}->${record.b}|${failure.kind}`,
+      `${pageId} ${viewport} ${record.container} ${record.a} -> ${record.b}: ${failure.reason}`,
+    );
+  }
+}
+if (blockRule) {
+  // Self-test: the flush banner must fail and the spaced one must pass.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  for (const [expect, file] of Object.entries(blockRule.fixtures)) {
+    await page.setContent(await read(file));
+    const failures = blockRhythmVerdicts(
+      await page.evaluate(collectBlockRhythmInPage, blockRule),
+      blockRule,
+    );
+    if ((expect === "fail") !== failures.length > 0) {
+      emit(
+        "block-rhythm",
+        `self-test|${file}`,
+        `block-rhythm self-test: ${file} must ${expect}, but it has ${failures.length} findings`,
+      );
+    }
+  }
+  await context.close();
+}
+
+// ------------------------------------------------------ trailing adornment
+const adornmentRule = policy.rules["trailing-adornment"];
+function emitAdornment(pageId, viewport, records) {
+  for (const failure of adornmentVerdicts(records, adornmentRule)) {
+    const { record } = failure;
+    emit(
+      "trailing-adornment",
+      `${pageId}|${viewport}|${record.field}|${failure.kind}`,
+      `${pageId} ${viewport} ${record.field}: ${failure.reason}`,
+    );
+  }
+}
+if (adornmentRule) {
+  // Self-test: the 4 px right inset must fail and the even one must pass.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  for (const [expect, file] of Object.entries(adornmentRule.fixtures)) {
+    await page.setContent(await read(file));
+    const failures = adornmentVerdicts(
+      await page.evaluate(collectAdornmentsInPage, adornmentRule),
+      adornmentRule,
+    );
+    if ((expect === "fail") !== failures.length > 0) {
+      emit(
+        "trailing-adornment",
+        `self-test|${file}`,
+        `trailing-adornment self-test: ${file} must ${expect}, but it has ${failures.length} findings`,
       );
     }
   }
@@ -945,6 +1015,32 @@ async function auditPage(pageDef) {
               pageDef.id,
               `${viewport}: text rhythm`,
               () => page.evaluate(collectRhythmPairsInPage, rhythmRule),
+              stepTimeout,
+            ),
+          );
+        }
+        // Block rhythm on every captured page: the gap between stacked
+        // blocks, and the gap after a banner. Computed styles only.
+        if (blockRule) {
+          emitBlockRhythm(
+            pageDef.id,
+            viewport,
+            await runStep(
+              pageDef.id,
+              `${viewport}: block rhythm`,
+              () => page.evaluate(collectBlockRhythmInPage, blockRule),
+              stepTimeout,
+            ),
+          );
+        }
+        if (adornmentRule) {
+          emitAdornment(
+            pageDef.id,
+            viewport,
+            await runStep(
+              pageDef.id,
+              `${viewport}: trailing adornment`,
+              () => page.evaluate(collectAdornmentsInPage, adornmentRule),
               stepTimeout,
             ),
           );

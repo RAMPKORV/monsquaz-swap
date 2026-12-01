@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Known-bad trailing-adornment fixture. The select chevron sits 4 px from
+     the inner right edge, but the text starts 8 px from the left edge. The
+     design gate must flag it (MSW-288). -->
+<html lang="en">
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 24px; font: 14px/1.5 sans-serif; }
+  select {
+    width: 240px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid #888;
+    appearance: none;
+    background: linear-gradient(#888, #888) no-repeat right 4px center / 8px 8px;
+  }
+</style>
+<select aria-label="Reason">
+  <option>Choose a reason</option>
+</select>
+</html>

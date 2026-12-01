@@ -9199,10 +9199,12 @@ pub(crate) fn require_actor(
     Ok(())
 }
 
-/// Add the actor and role to an audit detail object. The host rows keep the
-/// same shape, so a reader never guesses the role from the action text.
+/// Add the actor and role to an audit detail object. A host row keeps its
+/// existing shape; only a co-host row adds the role and the user.
 pub(crate) fn with_actor(mut detail: serde_json::Value, actor: &crate::cohost::Actor) -> String {
-    if let (Some(object), Some(extra)) = (detail.as_object_mut(), actor.audit_fields().as_object())
+    if let crate::cohost::Actor::CoHost(_) = actor
+        && let (Some(object), Some(extra)) =
+            (detail.as_object_mut(), actor.audit_fields().as_object())
     {
         for (key, value) in extra.clone() {
             object.insert(key, value);

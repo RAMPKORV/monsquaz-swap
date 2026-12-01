@@ -285,13 +285,14 @@ pub fn accept_cohost_invite(
         return Err(CoHostError::InviteExpired);
     }
     CoHostRepo::set_status(&transaction, event_id, user_id, "active", now)?;
-    let mut detail = Actor::Host.audit_fields();
+    let actor = Actor::cohost(user_id);
+    let mut detail = actor.audit_fields();
     detail["expiresAt"] = json!(row.expires_at);
     AuditRepo::insert(
         &transaction,
         event_id,
         now,
-        &Actor::Host.label(),
+        &actor.label(),
         "Co-host accepted",
         Some(user_id),
         &detail.to_string(),

@@ -1,0 +1,50 @@
+# Python tool configuration for this repository (MSW-146).
+#
+# This file exists for Ruff. The project has no Python package to build; it
+# runs scripts with the system interpreter (CI uses 3.12).
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+# The default Ruff set plus the rules that catch real defects in the
+# requirement model and the scripts: imports, modern syntax, bugs, simplifi-
+# cation, performance, and dead code. Formatting rules stay out: this gate
+# does not reformat the tree.
+select = [
+  "E4",   # imports
+  "E7",   # statements
+  "E9",   # runtime errors
+  "F",    # Pyflakes
+  "W",    # warnings
+  "I",    # import order
+  "UP",   # pyupgrade
+  "B",    # bugbear
+  "SIM",  # simplify
+  "RUF",  # Ruff-specific
+  "PL",   # Pylint
+  "ISC",  # implicit string concat
+  "PIE",  # flake8-pie
+]
+
+ignore = [
+  # The requirement model is a long constraint program: big functions, magic
+  # bounds, and local imports for a lazily loaded solver are deliberate there.
+  "PLR0911",
+  "PLR0912",
+  "PLR0913",
+  "PLR0915",
+  "PLR0917",
+  "PLR2004",
+  "PLC0415",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The known-bad corpus is deliberately broken; it is the gate's test data.
+"specs/requirements/tests/known_bad.py" = ["ALL"]
+# Tests may use long, explicit fixtures.
+"**/tests/**" = ["PLR2004"]
+
+[tool.ruff.format]
+# Ruff's formatter is not part of the rollout: it would reformat the tree.
+quote-style = "double"

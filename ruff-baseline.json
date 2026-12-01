@@ -1,0 +1,71 @@
+{
+  "reason": "Findings in specs/requirements and scripts when Ruff was adopted (MSW-146, 2026-12-01). The rollout must not rework the tree. Remove an entry when the finding is fixed.",
+  "entries": [
+    {
+      "file": "scripts/kani-mutations.py",
+      "rule": "PLW1510",
+      "text": "`subprocess.run` without explicit `check` argument",
+      "count": 2
+    },
+    {
+      "file": "scripts/trace_check.py",
+      "rule": "B007",
+      "text": "Loop control variable `track` not used within loop body",
+      "count": 1
+    },
+    {
+      "file": "scripts/trace_check.py",
+      "rule": "B905",
+      "text": "`zip()` without an explicit `strict=` parameter",
+      "count": 1
+    },
+    {
+      "file": "scripts/trace_check.py",
+      "rule": "PLW2901",
+      "text": "`with` statement variable `directory` overwritten by assignment target",
+      "count": 1
+    },
+    {
+      "file": "scripts/trace_check.py",
+      "rule": "SIM102",
+      "text": "Use a single `if` statement instead of nested `if` statements",
+      "count": 1
+    },
+    {
+      "file": "specs/requirements/check.py",
+      "rule": "I001",
+      "text": "Import block is un-sorted or un-formatted",
+      "count": 1
+    },
+    {
+      "file": "specs/requirements/check.py",
+      "rule": "ISC004",
+      "text": "Unparenthesized implicit string concatenation in collection",
+      "count": 3
+    },
+    {
+      "file": "specs/requirements/check.py",
+      "rule": "RUF100",
+      "text": "Unused `noqa` directive (unused: `E402`)",
+      "count": 4
+    },
+    {
+      "file": "specs/requirements/checker.py",
+      "rule": "UP035",
+      "text": "Import from `collections.abc` instead: `Callable`",
+      "count": 1
+    },
+    {
+      "file": "specs/requirements/tests/test_consistency.py",
+      "rule": "I001",
+      "text": "Import block is un-sorted or un-formatted",
+      "count": 1
+    },
+    {
+      "file": "specs/requirements/tests/test_consistency.py",
+      "rule": "PIE810",
+      "text": "Call `startswith` once with a `tuple`",
+      "count": 1
+    }
+  ]
+}

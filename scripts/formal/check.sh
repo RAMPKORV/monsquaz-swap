@@ -390,6 +390,16 @@ run_schedule_mutation "the plan locks before the last round" "SealedPlanComplete
   '    /\ nextRound = RoundCount + 1' \
   '    /\ nextRound <= RoundCount'
 
+echo "TLA+ nested group level PR model"
+run_tlc specs/tla/SwapGroupLevelPR.cfg specs/tla/SwapGroupLevelPR.tla
+# MSW-071: a nested level that forgets an earlier phase repeats a track.
+run_named_mutation "a nested level repeats a track for one person" "NoRepeatAcrossLevels" \
+  specs/tla/SwapGroupLevel.tla \
+  specs/tla/SwapGroupLevelMutation.cfg \
+  specs/tla/SwapGroupLevelPR.tla \
+  '    /\ \A r \in (1 .. (nextPhase - 1)), t \in Tracks : plan[r][t] /= f[t]' \
+  '    /\ TRUE'
+
 for config in SwapRotationPR SwapRotationTrackPoolsPR SwapRotationMergeResplitPR; do
   echo "TLA+ rotation PR model ($config)"
   run_tlc "specs/tla/$config.cfg" specs/tla/SwapRotationPR.tla

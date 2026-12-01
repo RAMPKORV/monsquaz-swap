@@ -20,9 +20,11 @@ pub mod state;
 
 pub use async_queue::{AsyncCandidate, AsyncChoice, choose_async_offers};
 pub use groups::{
-    GroupPhase, GroupRotation, GroupSchedule, GroupScheduleError, GroupShape, GroupWarning,
-    MAX_GROUP_COUNT, MAX_GROUP_SIZE, MAX_PHASES, MIN_GROUP_SIZE, MIN_PHASES, default_cadence,
-    group_schedule, group_sizes, group_warnings, phase_count, suggest_groups,
+    GroupConflict, GroupLevel, GroupPhase, GroupRecommendation, GroupRotation, GroupSchedule,
+    GroupScheduleError, GroupShape, GroupWarning, LevelMovement, MAX_CHILD_COUNT, MAX_GROUP_COUNT,
+    MAX_GROUP_SIZE, MAX_LEVELS, MAX_PHASES, MIN_GROUP_SIZE, MIN_PHASES, default_cadence,
+    group_schedule, group_sizes, group_warnings, level_conflict, nested_group_schedule,
+    phase_count, recommend_groups, suggest_groups,
 };
 pub use hole::{HoleReason, round_hole_reason};
 pub use ids::{ParticipantId, TrackCode};

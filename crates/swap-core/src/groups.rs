@@ -17,6 +17,10 @@ pub const MAX_GROUP_SIZE: u32 = 12;
 pub const MAX_GROUP_COUNT: u32 = 4;
 pub const MIN_PHASES: u32 = 3;
 pub const MAX_PHASES: u32 = 5;
+/// The most nested levels one event can use (MSW-071).
+pub const MAX_LEVELS: usize = 3;
+/// The most children one level can split a parent into (MSW-071).
+pub const MAX_CHILD_COUNT: u32 = 10;
 
 /// What moves between groups when a phase ends (D-012, D-044). Rotate both
 /// is not a mode: D-012 rejects it.
@@ -181,6 +185,197 @@ pub fn group_warnings(sizes: &[u32], rounds: u32, cadence: &str) -> Vec<GroupWar
     warnings
 }
 
+/// What crosses a sibling boundary when a phase turns (MSW-071).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LevelMovement {
+    /// People cross on their own. A deeper cell can separate.
+    Participants,
+    /// A whole child group crosses together, so its members stay together.
+    #[default]
+    WholeGroups,
+}
+
+/// One level of a nested group shape (MSW-071).
+///
+/// Level 1 is the ring that holds the matching. A deeper level splits each
+/// ring into movement units, for example pairs inside a group of five. The
+/// host sets the child count and what moves at each level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupLevel {
+    pub count: u32,
+    #[serde(default)]
+    pub movement: LevelMovement,
+}
+
+impl GroupLevel {
+    pub const fn new(count: u32, movement: LevelMovement) -> Self {
+        Self { count, movement }
+    }
+}
+
+/// Why a nested level shape cannot hold the plan. The message names the level
+/// and the reason, so the host sees it before the plan is locked.
+#[derive(Debug, Clone, Error, PartialEq, Eq)]
+pub enum GroupConflict {
+    #[error("group level {level} is missing")]
+    MissingLevel { level: u32 },
+    #[error("the plan needs {levels} levels, but the maximum is {max}")]
+    TooManyLevels { levels: usize, max: usize },
+    #[error("group level {level} splits each parent into {count} groups; at least 2 are needed")]
+    TooFewChildren { level: u32, count: u32 },
+    #[error("group level {level} splits each parent into {count} groups; the maximum is {max}")]
+    TooManyChildren { level: u32, count: u32, max: u32 },
+    #[error("group level {level} asks for {children} groups but its parent has {people} people")]
+    MoreChildrenThanPeople {
+        level: u32,
+        children: u32,
+        people: usize,
+    },
+    #[error(
+        "group level {level} leaves a group of {size}; a group needs at least two people to swap"
+    )]
+    GroupOfOne { level: u32, size: u32 },
+    #[error(
+        "group level {level} cannot fill {rounds} rounds; only {available} other tracks exist, so at most {available} rounds avoid a repeat"
+    )]
+    NotEnoughTracks {
+        level: u32,
+        rounds: u32,
+        available: usize,
+    },
+}
+
+impl GroupConflict {
+    /// The 1-based level that the conflict names.
+    pub fn level(&self) -> u32 {
+        match self {
+            Self::MissingLevel { level }
+            | Self::TooFewChildren { level, .. }
+            | Self::TooManyChildren { level, .. }
+            | Self::MoreChildrenThanPeople { level, .. }
+            | Self::GroupOfOne { level, .. }
+            | Self::NotEnoughTracks { level, .. } => *level,
+            Self::TooManyLevels { .. } => 1,
+        }
+    }
+}
+
+/// Split `people` into `count` balanced children, largest first.
+fn balanced_sizes(people: usize, count: u32) -> Vec<u32> {
+    if people == 0 {
+        return Vec::new();
+    }
+    let count = (count.max(1) as usize).min(people);
+    let base = people / count;
+    let extra = people % count;
+    (0..count)
+        .map(|index| (base + usize::from(index < extra)) as u32)
+        .collect()
+}
+
+/// Return the first level at which the shape cannot hold the plan (MSW-071).
+///
+/// An empty list means a flat plan. The check reads the roster size and the
+/// round count only, so the host can preview it before the plan is locked.
+pub fn level_conflict(
+    levels: &[GroupLevel],
+    participants: usize,
+    rounds: u32,
+) -> Option<GroupConflict> {
+    if levels.is_empty() {
+        return None;
+    }
+    if levels.len() > MAX_LEVELS {
+        return Some(GroupConflict::TooManyLevels {
+            levels: levels.len(),
+            max: MAX_LEVELS,
+        });
+    }
+    let available = participants.saturating_sub(1);
+    if rounds as usize > available {
+        return Some(GroupConflict::NotEnoughTracks {
+            level: 1,
+            rounds,
+            available,
+        });
+    }
+    let mut parent_sizes = vec![participants];
+    for (index, level) in levels.iter().enumerate() {
+        let number = index as u32 + 1;
+        let minimum = if index == 0 { 1 } else { 2 };
+        if level.count < minimum {
+            return Some(GroupConflict::TooFewChildren {
+                level: number,
+                count: level.count,
+            });
+        }
+        if level.count > MAX_CHILD_COUNT {
+            return Some(GroupConflict::TooManyChildren {
+                level: number,
+                count: level.count,
+                max: MAX_CHILD_COUNT,
+            });
+        }
+        for &parent in &parent_sizes {
+            if level.count as usize > parent {
+                return Some(GroupConflict::MoreChildrenThanPeople {
+                    level: number,
+                    children: level.count,
+                    people: parent,
+                });
+            }
+        }
+        let mut next = Vec::new();
+        for &parent in &parent_sizes {
+            next.extend(
+                balanced_sizes(parent, level.count)
+                    .into_iter()
+                    .map(|size| size as usize),
+            );
+        }
+        if index == 0
+            && let Some(size) = next.iter().copied().find(|size| *size < 2)
+        {
+            return Some(GroupConflict::GroupOfOne {
+                level: 1,
+                size: size as u32,
+            });
+        }
+        parent_sizes = next;
+    }
+    None
+}
+
+/// A suggested nested shape and the level at which it cannot hold the plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupRecommendation {
+    pub levels: Vec<GroupLevel>,
+    pub conflict: Option<GroupConflict>,
+}
+
+impl GroupRecommendation {
+    pub fn feasible(&self) -> bool {
+        self.conflict.is_none()
+    }
+}
+
+/// Suggest a nested shape from the roster size and the round count (MSW-071).
+///
+/// Level 1 uses the lookup table in `suggest_groups`. A group of at least four
+/// people gets a pair level, so pairs stay together. The conflict names the
+/// level and the reason when the shape cannot hold the rounds.
+pub fn recommend_groups(participants: usize, rounds: u32) -> GroupRecommendation {
+    let shape = suggest_groups(participants);
+    let mut levels = vec![GroupLevel::new(shape.count, LevelMovement::WholeGroups)];
+    if shape.count > 1 && shape.size >= 4 {
+        let pairs = shape.size.div_ceil(2);
+        levels.push(GroupLevel::new(pairs, LevelMovement::WholeGroups));
+    }
+    let conflict = level_conflict(&levels, participants, rounds);
+    GroupRecommendation { levels, conflict }
+}
+
 /// One phase of a group schedule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupPhase {
@@ -210,6 +405,8 @@ pub enum GroupScheduleError {
     GroupShape,
     #[error("no matching exists in phase {phase}, round {round}")]
     Infeasible { phase: u32, round: u32 },
+    #[error(transparent)]
+    Level(#[from] GroupConflict),
 }
 
 /// Generate a group-rotating classic schedule.
@@ -425,6 +622,239 @@ pub fn group_schedule(
         cadence,
         group_sizes: group_sizes.to_vec(),
     })
+}
+
+/// Generate a nested group schedule (MSW-071).
+///
+/// Level 1 is the matching ring. Level 2 and deeper split each ring into
+/// movement units, for example pairs inside a group of five. When every level
+/// moves whole groups, each unit travels with its ring, so its members stay
+/// together for the phase. When a level moves people, each person crosses on
+/// their own and a deeper unit can separate.
+///
+/// The hard invariants hold across every level: a person never receives their
+/// own track, and a person never receives the same track twice. A phase that a
+/// ring cannot fill uses the global pool and sets its phase flag.
+pub fn nested_group_schedule(
+    participants: &[ParticipantId],
+    tracks: &[TrackSpec],
+    levels: &[GroupLevel],
+    rounds: u32,
+    cadence: u32,
+    seed: u64,
+) -> Result<GroupSchedule, GroupScheduleError> {
+    if levels.is_empty() {
+        return Err(GroupScheduleError::Level(GroupConflict::MissingLevel {
+            level: 1,
+        }));
+    }
+    if let Some(conflict) = level_conflict(levels, participants.len(), rounds) {
+        return Err(GroupScheduleError::Level(conflict));
+    }
+    if participants.is_empty() && tracks.is_empty() {
+        return Err(GroupScheduleError::GroupSizes);
+    }
+    if participants.len() != tracks.len() {
+        return Err(GroupScheduleError::GroupSizes);
+    }
+    let cadence = cadence.max(1).min(rounds.max(1));
+    let ring_sizes = balanced_sizes(participants.len(), levels[0].count);
+    let ring_count = ring_sizes.len();
+
+    let person_index: HashMap<ParticipantId, usize> = participants
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(index, person)| (person, index))
+        .collect();
+    let track_index: HashMap<String, usize> = tracks
+        .iter()
+        .enumerate()
+        .map(|(index, track)| (track.code.0.clone(), index))
+        .collect();
+    if person_index.len() != participants.len() || track_index.len() != tracks.len() {
+        return Err(GroupScheduleError::GroupSizes);
+    }
+
+    // The base ring of each person follows the input order.
+    let mut base_ring = vec![0usize; participants.len()];
+    let mut start = 0;
+    for (ring, size) in ring_sizes.iter().enumerate() {
+        for slot in &mut base_ring[start..start + *size as usize] {
+            *slot = ring;
+        }
+        start += *size as usize;
+    }
+
+    // A track stays in the base ring of its owner.
+    let mut ring_tracks: Vec<Vec<TrackSpec>> = vec![Vec::new(); ring_count];
+    for track in tracks {
+        let owner = person_index
+            .get(&track.owner)
+            .copied()
+            .ok_or(GroupScheduleError::GroupSizes)?;
+        ring_tracks[base_ring[owner]].push(track.clone());
+    }
+    for pool in &mut ring_tracks {
+        pool.sort_by(|left, right| left.code.0.cmp(&right.code.0));
+    }
+
+    let whole_groups = levels
+        .iter()
+        .all(|level| level.movement == LevelMovement::WholeGroups);
+    let mut seen = vec![vec![false; tracks.len()]; participants.len()];
+    let mut assignments = Vec::with_capacity(rounds as usize * participants.len());
+    let mut phases = Vec::new();
+    let phase_count = rounds.div_ceil(cadence);
+
+    for phase in 0..phase_count {
+        let start_round = phase * cadence;
+        let phase_rounds = cadence.min(rounds - start_round);
+        let mut phase_assignments = Vec::new();
+        let mut phase_seen = seen.clone();
+        let mut local_ok = true;
+
+        let ring_of = if whole_groups {
+            (0..participants.len())
+                .map(|index| (base_ring[index] + phase as usize) % ring_count)
+                .collect::<Vec<_>>()
+        } else {
+            redeal(participants, &ring_sizes, seed, phase)
+        };
+        let mut ring_people: Vec<Vec<ParticipantId>> = vec![Vec::new(); ring_count];
+        for (index, person) in participants.iter().enumerate() {
+            ring_people[ring_of[index]].push(person.clone());
+        }
+
+        for (ring, people) in ring_people.iter().enumerate() {
+            let pool = &ring_tracks[ring];
+            if people.len() != pool.len() {
+                local_ok = false;
+                break;
+            }
+            for round in 0..phase_rounds {
+                let mut forbidden = HashSet::new();
+                for (local_person, person) in people.iter().enumerate() {
+                    let global_person = person_index[person];
+                    for (local_track, track) in pool.iter().enumerate() {
+                        let global_track = track_index[&track.code.0];
+                        if track.owner == *person || phase_seen[global_person][global_track] {
+                            forbidden.insert((local_person, local_track));
+                        }
+                    }
+                }
+                let match_seed = seed
+                    ^ (phase as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    ^ ((ring as u64) << 32)
+                    ^ round as u64;
+                let Some(matched) = match_round(people.len(), pool.len(), &forbidden, match_seed)
+                else {
+                    local_ok = false;
+                    break;
+                };
+                for (local_track, local_person) in matched.iter().enumerate() {
+                    let person = &people[*local_person];
+                    let track = &pool[local_track];
+                    phase_assignments.push(ScheduledAssignment {
+                        round: start_round + round,
+                        track: track.code.clone(),
+                        participant: person.clone(),
+                    });
+                    phase_seen[person_index[person]][track_index[&track.code.0]] = true;
+                }
+            }
+            if !local_ok {
+                break;
+            }
+        }
+
+        if local_ok {
+            assignments.extend(phase_assignments);
+            seen = phase_seen;
+            phases.push(GroupPhase {
+                index: phase,
+                start_round,
+                rounds: phase_rounds,
+                global_pool: false,
+            });
+            continue;
+        }
+
+        // A ring could not fill its phase. Use the global pool, keep the seen
+        // ledger, and restore the nesting next phase.
+        phase_assignments.clear();
+        phase_seen = seen.clone();
+        for round in 0..phase_rounds {
+            let mut forbidden = HashSet::new();
+            for (person_index, person) in participants.iter().enumerate() {
+                for (track_index, track) in tracks.iter().enumerate() {
+                    if track.owner == *person || phase_seen[person_index][track_index] {
+                        forbidden.insert((person_index, track_index));
+                    }
+                }
+            }
+            let match_seed = seed
+                ^ 0xC0FF_EE00_1234_5678
+                ^ (phase as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                ^ round as u64;
+            let Some(matched) =
+                match_round(participants.len(), tracks.len(), &forbidden, match_seed)
+            else {
+                return Err(GroupScheduleError::Infeasible { phase, round });
+            };
+            for (track_index, person_index) in matched.iter().enumerate() {
+                phase_assignments.push(ScheduledAssignment {
+                    round: start_round + round,
+                    track: tracks[track_index].code.clone(),
+                    participant: participants[*person_index].clone(),
+                });
+                phase_seen[*person_index][track_index] = true;
+            }
+        }
+        assignments.extend(phase_assignments);
+        seen = phase_seen;
+        phases.push(GroupPhase {
+            index: phase,
+            start_round,
+            rounds: phase_rounds,
+            global_pool: true,
+        });
+    }
+
+    assignments.sort_by(|left, right| {
+        left.round
+            .cmp(&right.round)
+            .then_with(|| left.track.0.cmp(&right.track.0))
+            .then_with(|| left.participant.0.cmp(&right.participant.0))
+    });
+    Ok(GroupSchedule {
+        assignments,
+        phases,
+        cadence,
+        group_sizes: ring_sizes,
+    })
+}
+
+/// Deal each person into a ring for the phase. The deal is a deterministic
+/// shuffle of the roster for the seed and the phase, so the ring sizes stay
+/// balanced and a deeper cell can separate.
+fn redeal(participants: &[ParticipantId], ring_sizes: &[u32], seed: u64, phase: u32) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..participants.len()).collect();
+    order.sort_by_key(|&index| {
+        (
+            resplit_key(seed, phase, &participants[index].0),
+            participants[index].0.clone(),
+        )
+    });
+    let mut ring_of = vec![0usize; participants.len()];
+    let mut start = 0;
+    for (ring, size) in ring_sizes.iter().enumerate() {
+        for &index in &order[start..start + *size as usize] {
+            ring_of[index] = ring;
+        }
+        start += *size as usize;
+    }
+    ring_of
 }
 
 /// Split people and their own tracks into new groups for a merge and
@@ -1112,6 +1542,193 @@ mod tests {
             assert_eq!(GroupRotation::parse(value), None, "{value}");
         }
         assert_eq!(GroupRotation::default(), GroupRotation::Participants);
+    }
+
+    // MSW-071: hierarchical groups.
+    const NESTED: [GroupLevel; 2] = [
+        GroupLevel::new(4, LevelMovement::WholeGroups),
+        GroupLevel::new(3, LevelMovement::WholeGroups),
+    ];
+
+    #[test]
+    fn nested_groups_keep_the_hard_invariants_for_twenty_people() {
+        let (people, tracks) = roster(20);
+        let schedule = nested_group_schedule(&people, &tracks, &NESTED, 12, 2, 42).unwrap();
+        assert_eq!(schedule.group_sizes, vec![5, 5, 5, 5]);
+        assert_eq!(schedule.phases.len(), 6);
+        assert!(schedule.phases.iter().all(|phase| !phase.global_pool));
+        assert_eq!(schedule.assignments.len(), 240);
+        assert_rotation_valid(&schedule, &people, &tracks);
+        // A person meets a distinct track in every round, across all levels.
+        for assignment in &schedule.assignments {
+            assert_ne!(
+                assignment.track.0,
+                assignment.participant.0.replace('P', "T"),
+                "own track"
+            );
+        }
+    }
+
+    fn track_ring(code: &str) -> usize {
+        code[1..].parse::<usize>().unwrap() / 5
+    }
+
+    fn pair_rings(schedule: &GroupSchedule, round: u32) -> Vec<(String, String, usize, usize)> {
+        let ring_by_person: HashMap<String, usize> = schedule
+            .assignments
+            .iter()
+            .filter(|assignment| assignment.round == round)
+            .map(|assignment| {
+                (
+                    assignment.participant.0.clone(),
+                    track_ring(&assignment.track.0),
+                )
+            })
+            .collect();
+        let mut pairs = Vec::new();
+        for group in 0..4 {
+            for pair in 0..2 {
+                let left = format!("P{:02}", group * 5 + pair * 2);
+                let right = format!("P{:02}", group * 5 + pair * 2 + 1);
+                pairs.push((
+                    left.clone(),
+                    right.clone(),
+                    ring_by_person[&left],
+                    ring_by_person[&right],
+                ));
+            }
+        }
+        pairs
+    }
+
+    #[test]
+    fn a_whole_group_move_keeps_pairs_together() {
+        let (people, tracks) = roster(20);
+        let schedule = nested_group_schedule(&people, &tracks, &NESTED, 8, 2, 42).unwrap();
+        for round in 0..8 {
+            for (left, right, left_ring, right_ring) in pair_rings(&schedule, round) {
+                assert_eq!(
+                    left_ring, right_ring,
+                    "{left} and {right} separated in round {round}"
+                );
+            }
+        }
+        // A level that moves people lets a pair separate.
+        let mixed = [
+            GroupLevel::new(4, LevelMovement::Participants),
+            GroupLevel::new(3, LevelMovement::WholeGroups),
+        ];
+        let mut separated = 0;
+        for seed in 0..20 {
+            let schedule = nested_group_schedule(&people, &tracks, &mixed, 2, 1, seed).unwrap();
+            separated += pair_rings(&schedule, 1)
+                .into_iter()
+                .filter(|(_, _, left, right)| left != right)
+                .count();
+        }
+        assert!(
+            separated > 0,
+            "a people level must let a pair separate across the rings"
+        );
+    }
+
+    #[test]
+    fn an_infeasible_nested_shape_names_the_level_and_the_reason() {
+        let (people, tracks) = roster(20);
+        let single = [GroupLevel::new(9, LevelMovement::WholeGroups)];
+        let (nine, nine_tracks) = roster(9);
+        let error = nested_group_schedule(&nine, &nine_tracks, &single, 3, 1, 42).unwrap_err();
+        assert_eq!(
+            error,
+            GroupScheduleError::Level(GroupConflict::GroupOfOne { level: 1, size: 1 })
+        );
+        assert!(error.to_string().contains("group level 1"), "{error}");
+
+        let crowded_level = [GroupLevel::new(11, LevelMovement::WholeGroups)];
+        let error = nested_group_schedule(&people, &tracks, &crowded_level, 3, 1, 42).unwrap_err();
+        assert_eq!(
+            error,
+            GroupScheduleError::Level(GroupConflict::TooManyChildren {
+                level: 1,
+                count: 11,
+                max: MAX_CHILD_COUNT
+            })
+        );
+
+        let rings = [GroupLevel::new(4, LevelMovement::WholeGroups)];
+        let error = nested_group_schedule(&people, &tracks, &rings, 20, 1, 42).unwrap_err();
+        assert_eq!(
+            error,
+            GroupScheduleError::Level(GroupConflict::NotEnoughTracks {
+                level: 1,
+                rounds: 20,
+                available: 19
+            })
+        );
+        assert!(error.to_string().contains("at most 19"), "{error}");
+
+        let crowded = [
+            GroupLevel::new(4, LevelMovement::WholeGroups),
+            GroupLevel::new(9, LevelMovement::WholeGroups),
+        ];
+        let error = nested_group_schedule(&people, &tracks, &crowded, 3, 1, 42).unwrap_err();
+        assert_eq!(
+            error,
+            GroupScheduleError::Level(GroupConflict::MoreChildrenThanPeople {
+                level: 2,
+                children: 9,
+                people: 5
+            })
+        );
+        assert!(error.to_string().contains("group level 2"), "{error}");
+    }
+
+    #[test]
+    fn the_recommendation_matches_the_roster() {
+        let recommendation = recommend_groups(20, 8);
+        assert!(recommendation.feasible());
+        assert_eq!(recommendation.levels, NESTED.to_vec());
+
+        let single = recommend_groups(9, 4);
+        assert_eq!(
+            single.levels,
+            vec![GroupLevel::new(1, LevelMovement::WholeGroups)]
+        );
+        assert!(single.feasible());
+
+        let small = recommend_groups(6, 4);
+        assert_eq!(small.levels.len(), 1, "three people have no pair level");
+
+        let too_long = recommend_groups(20, 20);
+        assert_eq!(
+            too_long.conflict,
+            Some(GroupConflict::NotEnoughTracks {
+                level: 1,
+                rounds: 20,
+                available: 19
+            })
+        );
+        assert!(!too_long.feasible());
+
+        assert_eq!(
+            recommend_groups(40, 12).levels,
+            vec![
+                GroupLevel::new(4, LevelMovement::WholeGroups),
+                GroupLevel::new(5, LevelMovement::WholeGroups)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_nested_schedule_is_deterministic() {
+        let (people, tracks) = roster(20);
+        let first = nested_group_schedule(&people, &tracks, &NESTED, 8, 2, 42).unwrap();
+        let again = nested_group_schedule(&people, &tracks, &NESTED, 8, 2, 42).unwrap();
+        let other = nested_group_schedule(&people, &tracks, &NESTED, 8, 2, 43).unwrap();
+        assert_eq!(first, again);
+        assert_ne!(first, other, "the seed chooses the schedule");
+        // A flat plan makes no level claim.
+        assert_eq!(level_conflict(&[], 20, 8), None);
     }
 }
 

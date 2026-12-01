@@ -113,7 +113,7 @@ export function RevealView({
   const [titleDraft, setTitleDraft] = useState("");
   const [commentBody, setCommentBody] = useState("");
   const [commentKind, setCommentKind] = useState("comment");
-  const [commentAuthor, setCommentAuthor] = useState("");
+  const [commentAuthor, setCommentAuthor] = useState(HOST_COMMENT_AUTHOR);
   const [confirmPublishRequested, setConfirmPublish] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
@@ -327,8 +327,15 @@ export function RevealView({
           <StatusChip tone={data.published ? "ok" : "warn"} icon="eye-off">
             {data.published ? "Published" : "Not published"}
           </StatusChip>
+          {/* The state stays on screen in both modes: the chip says what the
+              room can read, and the toggle says what the next click does. */}
+          <StatusChip tone={streamSafe ? "ok" : "warn"} icon={streamSafe ? "eye-off" : "monitor"}>
+            {streamSafe ? "Names hidden" : "Names visible"}
+          </StatusChip>
           <span id="stream-safe-help" className="visually-hidden">
-            Hides participant names for screen sharing.
+            {streamSafe
+              ? "Participant names are hidden on this screen."
+              : "Participant names are visible on this screen."}
           </span>
           <Button
             variant="secondary"
@@ -380,8 +387,8 @@ export function RevealView({
         <p className="reveal-safe-note" role="status">
           <Icon name="shield" size={16} />
           {data.published
-            ? " Names are hidden on this screen only. Choose Show names to read the published credits here."
-            : " Names are hidden on this screen only. The published reveal keeps every name and credit. Comment text is shown as written. Publishing stays available."}
+            ? " Names are hidden on this screen only. Titles, track codes, and “Seed owner” stay visible. Choose Show names to read the credits here."
+            : " Names are hidden on this screen only. Titles, track codes, and “Seed owner” stay visible. The published reveal keeps every name and credit. Comment text is shown as written. Publishing stays available."}
         </p>
       ) : data.published ? null : (
         // A published reveal says so in the header; no second notice.
@@ -860,10 +867,12 @@ export function RevealView({
               >
                 Cancel
               </Button>
+              {/* Showing names is passive and reversible, so it warns
+                  instead of taking the danger tone that Publish and Redact
+                  keep. */}
               <Button
-                variant="danger"
+                variant="warn"
                 actionId="show-names"
-                className="dialog__danger-action"
                 readOnlyAllowed
                 onClick={() => {
                   onStreamSafeChange(false);

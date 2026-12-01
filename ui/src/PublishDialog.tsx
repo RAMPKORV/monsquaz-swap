@@ -119,23 +119,6 @@ export function PublishDialog({
         The bot publishes every title, name, credit, and comment in the reveal channel. This ends
         anonymity and cannot be undone.
       </p>
-      {(posts?.length ?? 0) > 0 ? (
-        <div className="reveal-publish__post">
-          <h3>What the bot posts</h3>
-          {maskPosts ? (
-            <p className="dialog__meta">
-              The post names every track, seed owner, and editor. It stays hidden while names are
-              hidden.
-            </p>
-          ) : (
-            posts!.map((post, index) => (
-              <pre key={index} tabIndex={0}>
-                {post}
-              </pre>
-            ))
-          )}
-        </div>
-      ) : null}
       {blockers.length > 0 ? (
         <div className="reveal-publish__untitled">
           <p>
@@ -156,8 +139,11 @@ export function PublishDialog({
             <strong>
               {countOf(untitled.length, "track")} {untitled.length === 1 ? "has" : "have"} no title.
             </strong>{" "}
-            {untitled.length === 1 ? "It publishes" : "Each publishes"} as “Untitled ·{" "}
-            {untitled.length === 1 ? untitled[0]!.trackCode : "CODE"}”.
+            {/* The engine posts the track code as the title, so the dialog
+                names the real post and never a placeholder. */}
+            {untitled.length === 1
+              ? `The bot uses the code as the title: the post reads “${untitled[0]!.trackCode} (${untitled[0]!.trackCode})”.`
+              : `The bot uses each code as the title, so each post reads its code twice, as in “${untitled[0]!.trackCode} (${untitled[0]!.trackCode})”.`}
           </p>
           <ul className="reveal-publish__fixes" role="list" ref={listRef}>
             {untitled.map((track) => (
@@ -192,9 +178,8 @@ export function PublishDialog({
                   </form>
                 ) : (
                   <>
-                    <span>
-                      Track {track.position} · {track.trackCode}
-                    </span>
+                    {/* The position names the row; the code adds nothing. */}
+                    <span>Track {track.position}</span>
                     <Button
                       variant="quiet"
                       onClick={() => {
@@ -211,10 +196,25 @@ export function PublishDialog({
           </ul>
         </div>
       ) : null}
+      {(posts?.length ?? 0) > 0 ? (
+        <div className="reveal-publish__post">
+          <h3>What the bot posts</h3>
+          {maskPosts ? (
+            <p className="dialog__meta">
+              The post names every track, seed owner, and editor. It stays hidden while names are
+              hidden.
+            </p>
+          ) : (
+            posts!.map((post, index) => (
+              <pre key={index} tabIndex={0}>
+                {post}
+              </pre>
+            ))
+          )}
+        </div>
+      ) : null}
       {pendingLateSeeds > 0 ? (
-        <p className="dialog__meta">
-          {lateSeedWait(pendingLateSeeds)} Resolve them in mission control before you publish.
-        </p>
+        <p className="dialog__meta">{lateSeedWait(pendingLateSeeds)}</p>
       ) : null}
       <p className="dialog__meta">The album has {countOf(album.length, "track")}.</p>
     </Dialog>

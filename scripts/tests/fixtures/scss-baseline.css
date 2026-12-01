@@ -841,6 +841,17 @@ kbd,
   background: var(--danger-soft);
 }
 
+/* A consequence worth a second look that is passive and reversible: showing
+   names warns, while publish and redact keep the danger tone. */
+.button--warn {
+  border-color: var(--warn);
+  background: transparent;
+  color: var(--warn);
+}
+.button--warn:hover:not(:disabled) {
+  background: var(--warn-soft);
+}
+
 /* ----------------------------------------------------------- status chip */
 .status-chip {
   display: inline-flex;
@@ -3978,13 +3989,19 @@ select.input {
   gap: var(--space-5);
 }
 
+/* The album keeps its own scroll. At 20 tracks the sticky card would grow past
+   the fold, so every row below it was unreachable. */
 .reveal-album {
   position: sticky;
   top: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: max(240px, 100vh - 32px);
   padding: var(--space-3);
 }
 
 .reveal-album .card__header {
+  flex: none;
   padding: 0 var(--space-1) var(--space-2);
 }
 
@@ -4001,10 +4018,13 @@ select.input {
 
 .reveal-album__list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-1);
+  min-height: 0;
   margin: 0;
   padding: 0 var(--space-1) 0 0;
+  overflow-y: auto;
   list-style: none;
   scrollbar-gutter: stable;
 }
@@ -5512,6 +5532,11 @@ select.input {
   }
   .reveal-album {
     position: static;
+    /* One column: the page scrolls, so the album keeps no bound of its own. */
+    max-height: none;
+  }
+  .reveal-album__list {
+    overflow-y: visible;
   }
 }
 @media (max-width: 720px) {

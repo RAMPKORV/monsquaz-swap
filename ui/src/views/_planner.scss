@@ -1,0 +1,141 @@
+.group-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.group-list li {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.group-list__meta {
+  color: var(--faint);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+.group-list__people {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.group-list__tracks {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.group-list__tracks summary {
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.group-list__tracks p {
+  margin-top: 4px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.matrix-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.group-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.group-filter .chip {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+}
+
+.group-filter .chip[aria-pressed="true"] {
+  border-color: var(--action-text);
+  background: var(--action-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.group-rotation-summary {
+  margin: 0 0 8px;
+}
+
+.warning-jump {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.warning-jump:hover {
+  text-decoration: underline;
+}
+
+.matrix tbody tr.matrix__row--match td,
+.matrix tbody tr.matrix__row--match th {
+  background: var(--action-soft);
+}
+
+.matrix tbody tr.matrix__row--match th {
+  box-shadow: inset 3px 0 0 var(--action-text);
+}
+
+.matrix__group-name {
+  white-space: nowrap;
+}
+
+.phase-list {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.phase-list ol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.phase-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.phase-list__pool {
+  color: var(--warn);
+}
+
+.phase-list__local {
+  color: var(--faint);
+}
+
+.plan-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.plan-actions .button {
+  width: 100%;
+}
+

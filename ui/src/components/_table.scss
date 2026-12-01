@@ -1,0 +1,73 @@
+.table-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.table-card--bounded {
+  max-height: max(240px, calc(100vh - 330px));
+  overflow: auto;
+}
+
+.table-card--bounded:focus-visible,
+.matrix-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* A bounded table shows that more rows wait below (MSW-220). */
+.table-scroll-cue {
+  margin: var(--space-1) 0 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.audit-table,
+.people-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+}
+
+.audit-table thead th,
+.people-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-2);
+}
+
+.audit-table th,
+.people-table th {
+  padding: 8px 12px;
+  border-bottom: 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.audit-table td,
+.people-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  vertical-align: middle;
+}
+
+.audit-table td {
+  vertical-align: top;
+}
+
+.audit-table tr:last-child td,
+.people-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.audit-table tbody tr:hover,
+.people-table tbody tr:hover {
+  background: var(--surface-2);
+}
+

@@ -1,0 +1,76 @@
+.toast {
+  /* The toast lives in its own grid row under the page. It never floats over
+     the content, so it cannot cover the footer or a primary action. */
+  position: static;
+  grid-area: toast;
+  justify-self: end;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+  margin: 0 16px 12px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-dialog);
+  color: var(--text);
+  font-size: var(--text-md);
+  /* The timer pauses while the pointer is over the toast, so the toast must
+     take pointer events. It is small and sits at the screen corner. */
+  pointer-events: auto;
+  /* The toast leaves at once. It has no exit animation, so a reduced-motion
+     user sees the same instant dismissal as everyone else. */
+}
+
+.toast > svg {
+  flex: none;
+  margin-top: 0;
+  color: var(--ok);
+}
+
+.toast--error {
+  border-color: var(--danger);
+}
+
+.toast--error > svg {
+  color: var(--danger);
+}
+
+/* The live regions hold the toast but take no box of their own. */
+.toast-region {
+  display: contents;
+}
+
+.toast__close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  margin: 0 0 0 auto;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.toast__close:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.skeleton {
+  display: inline-block;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--skeleton) 0%,
+    var(--skeleton-shine) 45%,
+    var(--skeleton) 100%
+  );
+  background-size: 220% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+

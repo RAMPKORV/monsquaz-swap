@@ -29,7 +29,7 @@ and a re-run of the gate.
 | `design/pages.json` | Page matrix, enforced viewports, and which pages get contrast and focus checks. |
 | `design/baseline.json` | Reviewed existing debt. The gate fails on new or worse findings. |
 | `design/refract.lock.json` | Pinned Refract commit. Refract is pre-release. |
-| `ui/src/App.css` `:root` and `[data-theme="light"]` | Design tokens. Raw colors are allowed only here. |
+| `ui/src/styles/_tokens.scss` `:root` and `[data-theme="light"]` | Design tokens. Raw colors are allowed only here. |
 
 ## Principles
 

@@ -1,0 +1,146 @@
+/* ----------------------------------------------------------------- cards */
+
+.card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+/* Card body rhythm: 12 px between groups, 16 px before an action row. */
+.card > * + * {
+  margin-top: var(--space-3);
+}
+
+.status-legend {
+  margin-top: 0;
+}
+
+.card > :is(.header-actions, .settings-header-actions, .join-actions, .queue__actions, .button) {
+  margin-top: var(--space-4);
+}
+
+/* Cards that own their layout: the matrix and graph pad their own header,
+   and the reveal track head is a row. */
+.matrix-card > *,
+.graph-card > *,
+.reveal-track-head > * {
+  margin-top: 0;
+}
+
+/* A note that belongs to the action row above it. */
+.card > :is(.header-actions, .settings-header-actions) + .field-help {
+  margin-top: var(--space-2);
+}
+
+.card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card__header h2 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.card__subtitle {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-wrap: pretty;
+}
+
+.card__meta {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+
+.banner > div {
+  max-width: 78ch;
+}
+
+.banner strong,
+.activity__text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.banner__meta {
+  display: block;
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.banner--danger {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--text);
+}
+
+.banner--danger svg,
+.infeasible-panel__icon {
+  flex: none;
+  color: var(--danger);
+}
+
+.banner--warn {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--text);
+}
+
+.banner--warn svg {
+  flex: none;
+  color: var(--warn);
+}
+
+.banner--info {
+  border-color: var(--line-strong);
+  background: var(--info-soft);
+  color: var(--text);
+}
+
+.banner--info svg {
+  flex: none;
+  color: var(--info);
+}
+
+.privacy-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--faint);
+  font-size: var(--text-sm);
+}
+
+.privacy-line svg,
+.note-card__icon,
+.theme-option > svg:first-of-type,
+.fact svg,
+.choice-card > svg:first-child {
+  flex: none;
+  color: var(--muted);
+}
+
+
+
+
+
+
+

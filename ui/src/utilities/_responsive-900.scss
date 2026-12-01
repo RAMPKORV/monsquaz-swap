@@ -1,0 +1,202 @@
+@media (max-width: 900px) {
+  .app {
+    grid-template-areas: "top"
+      "band"
+      "nav"
+      "main"
+      "toast";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 48px 3px auto minmax(0, 1fr) auto;
+  }
+
+  .topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .brand {
+    padding: 0 12px;
+  }
+
+  .brand__wordmark {
+    display: none;
+  }
+
+  .topbar__event {
+    padding: 0 12px;
+  }
+
+  .topbar__actions {
+    gap: 4px;
+    padding: 0 8px;
+  }
+
+  .sidebar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 8px;
+    overflow: hidden;
+    padding: 4px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* A single strip: the event steps scroll sideways, the utilities stay put.
+     Short labels keep every step whole; a fade says when more steps wait to
+     the right. */
+  .sidebar__scroll {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+  }
+
+  /* Keep the step labels whole; the strip scrolls instead of clipping them
+     (MSW-236). */
+  .sidebar__scroll--more {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      var(--text) calc(100% - 24px),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      var(--text) calc(100% - 24px),
+      transparent
+    );
+  }
+
+  .nav-item__label--wide {
+    display: none;
+  }
+
+  .nav-item__label--short {
+    display: inline;
+  }
+
+  .sidebar__scroll .nav {
+    width: max-content;
+    flex: none;
+  }
+
+  .sidebar__scroll .nav-item {
+    flex: none;
+  }
+
+  .nav,
+  .nav--footer {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .nav__eyebrow,
+  .nav-item__detail,
+  .nav-item__marker {
+    display: none;
+  }
+
+  .nav-item {
+    width: auto;
+    min-height: 32px;
+  }
+
+  .nav-item--active::before {
+    top: auto;
+    right: 8px;
+    bottom: 0;
+    left: 8px;
+    width: auto;
+    height: 2px;
+  }
+
+  .content {
+    padding: 16px 16px 0;
+  }
+
+  .page-header {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .page-header__actions {
+    justify-content: flex-start;
+  }
+
+  .next-action {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .next-action__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .timeline {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 8px;
+  }
+
+  .timeline::before {
+    display: none;
+  }
+
+  .infeasible-panel {
+    flex-wrap: wrap;
+  }
+
+  .infeasible-panel__actions {
+    width: 100%;
+    margin-left: 0;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .infeasible-panel__action-copy {
+    max-width: none;
+    align-items: flex-start;
+  }
+
+  .infeasible-panel__action-copy .field-help {
+    text-align: left;
+  }
+
+  .infeasible-panel > .button {
+    margin-left: 0;
+  }
+
+  .setup-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .setup-steps li {
+    padding: 0;
+    border-left: 0;
+  }
+
+  .form-grid,
+  .form-grid--schedule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .theme-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filter-bar {
+    flex-wrap: wrap;
+  }
+
+  .search {
+    flex-basis: 100%;
+  }
+
+  .select-wrap {
+    flex: 1;
+  }
+}
+

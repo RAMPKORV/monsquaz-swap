@@ -1,0 +1,164 @@
+.link-button {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.save-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--faint);
+  font-size: var(--text-sm);
+}
+
+.save-state--warn {
+  color: var(--warn);
+}
+
+.view > form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Cards side by side share a height. */
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.settings-grid > .card:first-child,
+.settings-grid > .card:last-child {
+  grid-column: 1 / -1;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+/* A lone last field takes the whole row instead of leaving a hole. */
+.form-grid--pairs > .field:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.form-grid--schedule {
+  grid-template-columns: minmax(0, 1.6fr) minmax(150px, 0.7fr);
+}
+
+.field-help {
+  display: block;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.field-label,
+.actor,
+.group-list__name {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.input::placeholder {
+  color: var(--faint);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.input:disabled {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.input:disabled::placeholder {
+  color: var(--faint);
+}
+
+.input:disabled:hover {
+  border-color: var(--field-line);
+}
+
+.input:hover {
+  border-color: var(--muted);
+}
+
+.input:focus {
+  border-color: var(--action-text);
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+select.input {
+  cursor: pointer;
+}
+
+.number-control,
+.reveal-comments li > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.number-control .input {
+  max-width: 100px;
+}
+
+.connection-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  /* A row in the card, not a card inside the card. */
+  padding: 0;
+}
+
+.connection-row__icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+
+.connection-row .field-help {
+  color: var(--faint);
+}
+

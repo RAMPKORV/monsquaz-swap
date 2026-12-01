@@ -1,27 +1,31 @@
 # CSS and SCSS standard
 
 This standard applies to every stylesheet under `ui/src/`. It encodes D-081
-and the design rules in D-029, D-046, D-047, and D-048. The migration and the
-Stylelint configuration land in MSW-144, after the design reform in MSW-099.
-`ai-rules/DESIGN.md` owns the gate policy. `docs/UI_REVIEW.md` owns the review
-waves. This document owns the source structure.
+and the design rules in D-029, D-046, D-047, and D-048. `ai-rules/DESIGN.md`
+owns the gate policy. `docs/UI_REVIEW.md` owns the review waves. This document
+owns the source structure.
 
-The standard is normative now. MSW-144 implements it. Do not add a second
-runtime token source in the meantime.
+The standard is normative. MSW-144 landed the split and the Stylelint gate on
+2026-11-30. `ui/src/App.css` is gone. Do not add a second runtime token source.
 
 ## Order of work
 
-MSW-099 rewrites the design scales and most of `App.css`. Do not start a large
-SCSS split before it merges. After MSW-099:
+MSW-099 rewrote the design scales and most of the stylesheet. After it merged:
 
-1. Split the stylesheet without a visual change.
-2. Add Stylelint and make the structural rules block.
+1. Split the stylesheet without a visual change. **Done in MSW-144.**
+2. Add Stylelint and make the structural rules block. **Done in MSW-144.**
 3. Migrate spacing to the space tokens in batches.
 4. Remove the unused tokens.
 5. Lock the token rules after the last batch.
 
 The split and the visual migration are separate changes. A split that changes
 a pixel is a design change, not a refactor.
+
+MSW-144 first split a copy of the stylesheet from an older `main`. That branch
+went stale when `App.css` kept growing, so a second pass re-cut the split from
+the stylesheet on `main` at `9a5773f8`. The partials are a contiguous slice of
+that file, in its order. Do not hand-merge a partial into a newer stylesheet:
+re-run the split.
 
 ## File layout
 
@@ -33,36 +37,79 @@ ui/src/
     _tokens.scss               :root and [data-theme="light"] only
     _breakpoints.scss          SCSS map; no CSS output
     _mixins.scss               focus, control, stack, media
-    _placeholders.scss         %visually-hidden, %truncate
-    base/
-      _reset.scss
-      _typography.scss
-    shell/
-      _app.scss
-      _sidebar.scss
-      _topbar.scss
-      _statusbar.scss
-    components/
-      _button.scss
-      _dialog.scss
-      _table.scss
-      _badge.scss
-    views/
-      _mission.scss
-      _setup.scss
-      _people.scss
-      _plan.scss
-      _reveal.scss
-      _audit.scss
-      _settings.scss
-    utilities/
-      _utilities.scss
+    _placeholders.scss         %visually-hidden, %truncate, %reset-list
+  base/
+    _fonts.scss
+    _reset.scss
+    _typography.scss
+  shell/
+    _app.scss
+    _topbar.scss
+    _sidebar.scss
+    _content.scss
+  components/
+    _page-header.scss
+    _button.scss
+    _status-chip.scss
+    _card.scss
+    _state-panel.scss
+    _form.scss
+    _toggle.scss
+    _choice-card.scss
+    _filter.scss
+    _table.scss
+    _graph.scss
+    _dialog.scss
+    _picker.scss
+    _dialog-footer.scss
+    _dialog-actions.scss
+    _toast.scss
+    _skeleton.scss
+    _palette.scss
+    _layout.scss
+    _choice.scss
+    _review.scss
+    _readiness.scss
+    _warning.scss
+    _zoned.scss
+    _handover.scss
+  views/
+    _mission.scss
+    _setup-wizard.scss
+    _bot-setup.scss
+    _bot-pairing.scss
+    _audit.scss
+    _people.scss
+    _plan.scss
+    _matrix.scss
+    _planner.scss
+    _reveal.scss
+    _reveal-credits.scss
+    _reveal-tools.scss
+    _join.scss
+    _setup-advanced.scss
+    _queue.scss
+    _rounds.scss
+    _people-actions.scss
+    _settings-backup.scss
+    _restore.scss
+  utilities/
+    _static.scss
+    _utilities.scss
+    _responsive-1320.scss
+    _responsive-1180.scss
+    _responsive-1100.scss
+    _responsive-900.scss
+    _responsive-820.scss
+    _responsive-720.scss
+    _responsive-640.scss
 ```
 
 Rules:
 
 - `App.scss` is the only entry point. It uses the partials in cascade order:
-  tokens, base, shell, components, views, utilities.
+  tokens, base, shell, components, views, utilities. That order is the original
+  order of `App.css`. Do not reorder it without a screenshot review.
 - The file name is the primary block. A shell or view partial can own the
   private blocks of that region. A block that another region uses moves to
   `components/` with its own file.
@@ -74,16 +121,23 @@ Rules:
 - A view partial must not use another view partial. Move a shared pattern to
   `components/`.
 - Keep a partial under 300 lines. Split by block before it grows.
-- `ui/src/App.css` is removed when the split lands. Do not keep both files.
+- A media query block stays whole. Splitting one across partials would reorder
+  its rules against the other media blocks.
+- `ui/src/App.css` is removed. Do not add a second entry stylesheet.
 
 ## Tokens
 
 Tokens are CSS custom properties. They are not SCSS variables.
 
-- One token source exists. After MSW-144 it is `styles/_tokens.scss`. Before
-  that it is `ui/src/App.css` `:root` and `[data-theme="light"]`.
+- One token source exists: `styles/_tokens.scss`. It holds the `:root` and
+  `[data-theme="light"]` blocks.
 - Do not define a token in a component partial. Do not add a second runtime
   token source.
+- The design gate compiles `App.scss` to `target/design/app.css` and reads the
+  token blocks from that file. The token-parity check and the raw-color check
+  work on the compiled CSS, so a token can live in no other place.
+- `scripts/tests/token-parity.test.mjs` and `scripts/design-rules.test.mjs`
+  read `ui/src/styles/_tokens.scss` directly. Keep the token blocks there.
 - SCSS `$` variables are allowed only for compile-time values: breakpoints and
   variant maps. A variant map can hold a token reference such as
   `var(--mint)`. A `$` variable must not hold a raw color, space, radius, or
@@ -159,6 +213,10 @@ Rules:
 - `@extend` cannot cross a media query. Use a mixin for a responsive pattern.
 - A placeholder name starts with `%`. A class name starts with `.`.
 - Do not create a mixin for one declaration. Use the declaration.
+
+The shared mixins and placeholders exist but no partial uses one yet. The
+split moved rules verbatim; applying a mixin would rewrite a block. The
+spacing batches adopt them one block at a time.
 
 ## Variants with `@each`
 
@@ -280,20 +338,22 @@ Rules:
 - A new status color has a dark and a light value. Run the contrast gate.
 - Status is never color only. Add an icon, a label, or both.
 - The light and dark color tokens must have the same names. The gate must fail
-  when one block has a color token that the other block does not.
+  when one block has a color token that the other block does not. A dated
+  exemption in `scripts/token-parity.mjs` records a theme-independent token.
 
 ## `!important`
 
 - `ai-rules/DESIGN.md` owns the rule: do not use `!important`. The current
   `design/policy.json` allows a motion exception for `animation`, `transition`,
-  and `scroll-behavior`. The owner rule wins until a decision aligns the policy
-  and the gate. MSW-144 resolves the mismatch.
+  and `scroll-behavior`. MSW-144 resolved the mismatch in favour of the gate:
+  Stylelint does not enable `declaration-no-important`, because it cannot
+  exempt those three properties and the gate already checks the policy.
 - Do not use `!important` for layout, color, spacing, display, visibility, or a
   component override.
 - The design gate owns the current exception. Do not add a disable for any
   other use.
-- The current stylesheet has six uses: four in the reduced-motion block and two
-  in `.app--static`. They are debt, not an approved exception.
+- The stylesheet has six uses: four in the reduced-motion block and two in
+  `.app--static`. They are debt, not an approved exception.
 
 ## Gate ownership
 
@@ -325,49 +385,60 @@ gate documents the `@each` limitation: it cannot see a generated variant.
 
 ## Stylelint
 
-MSW-144 adds the config. The contract is:
+The config is `ui/stylelint.config.mjs`. It implements this contract:
 
 - `customSyntax: "postcss-scss"` and the standard SCSS config.
 - `selector-max-id: 0`.
 - `selector-max-specificity: "0,3,3"`.
 - `selector-max-compound-selectors: 3`.
 - `max-nesting-depth: 2`.
-- `selector-class-pattern` for BEM plus `u-`, `is-`, and `has-`.
+- `selector-class-pattern` for kebab-case BEM, which also allows `u-`, `is-`,
+  and `has-`.
 - `no-duplicate-selectors` and
   `declaration-block-no-duplicate-properties`.
 - `order/order` and `order/properties-order`: custom properties first, then
   declarations, then nested rules and at-rules.
-- `stylelint-declaration-strict-value` for color, background, border color,
-  fill, stroke, shadow, padding, margin, gap, font size, and radius.
+- `scale-unlimited/declaration-strict-value` for color, background, fill,
+  stroke, and shadow. It is advisory (`warning`) during the spacing batches.
+  Padding, margin, gap, font size, and radius join it when the batches land.
 - Allow `0`, `auto`, `none`, `transparent`, `currentColor`, `inherit`,
   `initial`, and `unset` as literal values.
+- `color-no-hex` and the raw `rgb()`/`hsl()` functions are off only in
+  `styles/_tokens.scss`.
 - `reportNeedlessDisables`, `reportInvalidScopeDisables`, and
-  `reportDescriptionlessDisables` are on.
+  `reportDescriptionlessDisables` are on in `scripts/lint-scss.mjs`.
 - A `stylelint-disable` comment needs a description and an issue.
-- The structural rules block from the split. The strict token rule is advisory
-  only during the spacing batches. It blocks when the last batch lands.
 
-Do not add a `declaration-no-important` rule. The gate owns `!important`.
-Do not add a second selector-pattern rule with a different regex.
+`scripts/lint-scss.mjs` runs Stylelint and compares the findings with
+`ui/stylelint-baseline.json`. The baseline records the findings that existed
+before the split, keyed by file, rule, and message, with a dated reason. A new
+finding fails the gate. A stale entry is reported so the baseline shrinks. Run
+`node scripts/lint-scss.mjs --update` only when a change removes debt and the
+new baseline is reviewed. Do not enable a rule that fails on existing code
+without a baseline dated in the reason.
+
+Do not add a `declaration-no-important` rule. The gate owns `!important`, and
+Stylelint cannot exempt the animation, transition, and scroll-behavior motion
+window. Do not add a second selector-pattern rule with a different regex.
 
 ## Migration rule
 
 The split must not change the visual output.
 
-1. Add `sass-embedded`, `App.scss`, and the partials.
+1. Add `sass-embedded`, `App.scss`, and the partials. **Done in MSW-144.**
 2. Move each rule in its current order. Change no declaration, selector, or
-   media query.
+   media query. **Done in MSW-144.**
 3. Build the UI and run `scripts/design-check.sh`. The screenshot set and the
-   gate findings must not change.
-4. Add Stylelint. Fix formatting and structural findings. Keep the visual
-   output.
+   gate findings must not change. **Done in MSW-144.**
+4. Add Stylelint. Baseline the findings that predate the split; fix a finding
+   that the change introduced. Keep the visual output. **Done in MSW-144.**
 5. Migrate spacing in batches by view. Replace a raw value with
    `var(--space-*)`. Keep `0` as `0`. Use `calc()` for a sum of tokens.
 6. If a value is not on the locked scale, snap to the nearest token and capture
    the screenshot. A changed pixel needs a review, not a silent edit.
 7. Remove the 11 unused tokens. Do not carry them into `_tokens.scss`.
 8. Make the strict token rule blocking.
-9. Delete `App.css`.
+9. Delete `App.css`. **Done in MSW-144.**
 
 Do not combine the split with a redesign. Do not combine a spacing batch with a
 component change. A mixed diff hides a visual regression.
@@ -379,7 +450,7 @@ exceptions.
 
 | Metric | Today | Target |
 |---|---|---|
-| `ui/src/App.css` | 4,838 lines | partials under 300 lines |
+| stylesheet entry | `App.scss`, `@use` only | partials under 300 lines |
 | raw spacing values | 364 | 0 outside `0` |
 | uses of `var(--space-*)` | 0 | every non-zero spacing value |
 | unused tokens | 11 | 0 |
@@ -396,7 +467,8 @@ uses them. That is the main reason the spacing migration matters.
 ```bash
 pnpm --dir ui build
 scripts/design-check.sh
-pnpm --dir ui exec stylelint "src/**/*.scss"
+pnpm --dir ui lint:scss
+node scripts/lint-scss.mjs --update   # after a reviewed debt fix
 ```
 
 `scripts/design-check.sh` is the rendered gate. Stylelint is the source gate.
@@ -415,3 +487,33 @@ Both must pass before a stylesheet change is done.
 - [ ] The change uses no `!important`.
 - [ ] The design gate and Stylelint pass.
 - [ ] The split did not change a screenshot.
+
+## Split evidence (MSW-144)
+
+Date 2026-12-01. Base `dd1882ee` on `origin/main`. Branch `feat/scss-split2`.
+The split was cut from the stylesheet on `9a5773f8` and re-run on the current
+one; `ui/src/App.css` is byte-identical in both, so the source did not change.
+
+| Check | Command | Result |
+|---|---|---|
+| Asset manifest | `git ls-files ui/src` | 64 partials, entry `App.scss` (63 `@use`, no rule), largest `views/_mission.scss` (253 lines), `App.css` gone |
+| CSS parity | `pnpm test:scss` | pass: `App.scss` and `origin/main:ui/src/App.css` compile to the same 86,685 normalised characters |
+| Design gate | `scripts/design-check.sh` | pass: 160 pages, 0 locked findings, contrast coverage 17,371/17,371 text nodes |
+| Pixel diff | `scripts/pixel-diff.sh` | 8 of 635 screens differ, all in the three families below; no other screen differs |
+| Stylelint | `pnpm lint:scss` | 174 baselined, 0 new, 5 advisory, 0 stale |
+| Full gate | `scripts/check.sh` | pass (tracker skipped: no database in the worktree) |
+
+The capture harness is not deterministic for three states on this machine. A
+control run of one commit against itself differs on the same screens, and the
+set changes each time:
+
+- `shell-command-palette-first-run-*`: the blinking text caret in the search
+  field.
+- `settings-restore-busy-*`: the spinner inside the restore dialog, which
+  `.app--static` does not reach.
+- `plan-infeasible-dark-1024`: one pixel differs by 1/128 of a level. Two
+  captures of the same commit differ by the same amount.
+
+Control `pixel-base pixel-base` changed 3 screens; a second control changed 8;
+the branch run changed 8 of 635. A deterministic static capture for the caret
+and the portal spinner is follow-up work, not part of the split.

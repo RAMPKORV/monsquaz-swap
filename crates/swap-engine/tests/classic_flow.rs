@@ -2094,8 +2094,9 @@ async fn a_refused_seed_names_the_reason_and_alerts_the_host_once() {
         .map(|dm| dm.message.content.clone())
         .collect();
     assert!(
-        sent.iter().any(|text| text
-            .contains("That file is 25 MB. This event takes up to 20 MB. Send a smaller file.")),
+        sent.iter().any(|text| text.contains(
+            "That file is 25 MB. This event takes up to 20 MB. Send a smaller file, or ask the host to raise the limit."
+        )),
         "{sent:?}"
     );
     {

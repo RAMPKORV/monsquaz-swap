@@ -981,9 +981,9 @@ pub(crate) fn pack_caption(
     extensions: &[String],
 ) -> String {
     let send = if deadline_at > now {
-        format!("Send that one file here before <t:{deadline_at}:f>.")
+        format!("Send the file here before <t:{deadline_at}:f>, not the zip.")
     } else {
-        "Send that one file here. The seed deadline has passed. The host reviews late seeds."
+        "Send the file here, not the zip. The seed deadline has passed. The host reviews late seeds."
             .to_string()
     };
     pack_steps(pack_type, filename, extensions, &send)
@@ -1001,29 +1001,28 @@ pub(crate) fn fill_in_pack_caption(
         pack_type,
         filename,
         extensions,
-        "Send that one file here when your track arrives.",
+        "Send the file here, not the zip, when your track arrives.",
     )
 }
 
-/// The three pack steps, with the third step that the caller owns: a signup
-/// sends a seed, a person a host adds waits for a track (MSW-260).
-fn pack_steps(
-    pack_type: PackType,
-    filename: &str,
-    extensions: &[String],
-    step_three: &str,
-) -> String {
+/// The three pack steps. Every pack type reads the same order: get the
+/// material, make one or two minutes, export it once and send that file, never
+/// the zip. The caller owns the send sentence: a signup sends a seed, a person
+/// a host adds waits for a track (MSW-260).
+fn pack_steps(pack_type: PackType, filename: &str, extensions: &[String], send: &str) -> String {
     let formats = format_list(extensions);
+    let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.";
+    let length = "Make one or two minutes of music. An unfinished idea is fine.";
     match pack_type {
         PackType::ReferenceTrack => format!(
-            "Reference track {filename}. Make one track in its style and export it as {formats}. Do not use its audio. {step_three}"
+            "Reference track {filename}. {tracker}\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as {formats}. {send}"
         ),
         PackType::SamplesOnly => format!(
-            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {step_three}"
+            "Starter pack {filename}. {tracker}\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. {length}\n3. Export it as {formats}. {send}"
         ),
-        PackType::None => step_three.to_string(),
+        PackType::None => send.to_string(),
         PackType::TemplateSamples => format!(
-            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {step_three}"
+            "Starter pack {filename}. {tracker}\n1. Open the zip and load the template in OpenMPT.\n2. {length}\n3. Export it as {formats}. {send}"
         ),
     }
 }
@@ -11033,27 +11032,30 @@ mod pack_caption_tests {
             text.contains("Use a computer with a tracker (free: OpenMPT)."),
             "{text}"
         );
+        assert!(text.contains("Get OpenMPT at openmpt.org."), "{text}");
         assert!(
             text.contains("A tracker is a music app that edits these files."),
             "{text}"
         );
         assert!(
-            text.contains("1. Open the zip and load the template in your tracker."),
+            text.contains("1. Open the zip and load the template in OpenMPT."),
             "{text}"
         );
         assert!(
-            text.contains("2. Make one track and export it as .it."),
+            text.contains("2. Make one or two minutes of music. An unfinished idea is fine."),
             "{text}"
         );
         assert!(
-            text.contains("3. Send that one file here before <t:1764412800:f>."),
+            text.contains(
+                "3. Export it as .it. Send the file here before <t:1764412800:f>, not the zip."
+            ),
             "{text}"
         );
         assert_eq!(text.matches("<t:").count(), 1, "{text}");
     }
 
     #[test]
-    fn a_samples_pack_names_the_export_format_it_accepts() {
+    fn a_samples_pack_says_how_to_load_the_samples_and_send_the_file() {
         let text = pack_caption(
             PackType::SamplesOnly,
             "pack.zip",
@@ -11062,17 +11064,19 @@ mod pack_caption_tests {
             &extensions(&["it", "xm"]),
         );
         assert!(
-            text.contains("1. Open the zip and add the samples to a new track in your tracker."),
+            text.contains(
+                "1. Make a new song in OpenMPT, then load the samples into its instrument list."
+            ),
             "{text}"
         );
         assert!(
-            text.contains("2. Export that track as .it or .xm."),
+            text.contains("3. Export it as .it or .xm. Send the file here before <t:1764412800:f>, not the zip."),
             "{text}"
         );
     }
 
     #[test]
-    fn a_reference_pack_names_the_format_and_forbids_its_audio() {
+    fn a_reference_pack_gets_the_same_three_steps_and_forbids_its_audio() {
         let text = pack_caption(
             PackType::ReferenceTrack,
             "reference.mp3",
@@ -11081,14 +11085,22 @@ mod pack_caption_tests {
             &extensions(&["it"]),
         );
         assert!(
-            text.contains("Make one track in its style and export it as .it."),
+            text.contains("1. Listen to the reference track. Do not use its audio."),
             "{text}"
         );
-        assert!(text.contains("Do not use its audio."), "{text}");
         assert!(
-            text.ends_with("Send that one file here before <t:1764412800:f>."),
+            text.contains(
+                "2. Make one or two minutes of music in its style. An unfinished idea is fine."
+            ),
             "{text}"
         );
+        assert!(
+            text.contains(
+                "3. Export it as .it. Send the file here before <t:1764412800:f>, not the zip."
+            ),
+            "{text}"
+        );
+        assert_eq!(text.matches("\n").count(), 3, "{text}");
     }
 
     #[test]
@@ -11102,7 +11114,7 @@ mod pack_caption_tests {
         );
         assert!(!text.contains("<t:"), "{text}");
         assert!(
-            text.contains("3. Send that one file here. The seed deadline has passed. The host reviews late seeds."),
+            text.contains("3. Export it as .it. Send the file here, not the zip. The seed deadline has passed. The host reviews late seeds."),
             "{text}"
         );
     }

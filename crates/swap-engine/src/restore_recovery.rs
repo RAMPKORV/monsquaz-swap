@@ -34,7 +34,7 @@ const SINCE_MARGIN_SECS: i64 = 600;
 pub const PAUSE_TEXT: &str = "The bot is checking its messages. Try again in a few minutes.";
 
 /// The leave message, a DM so that the check can read it (D-090).
-pub const LEFT_TEXT: &str = "You left the swap. The bot won't message you again.";
+pub const LEFT_TEXT: &str = "You left the swap. The bot will not message you again.";
 
 /// The return message after a restore invitation, a DM so that the check
 /// can read it (D-090). The later of a leave and a return wins.

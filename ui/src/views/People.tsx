@@ -21,7 +21,7 @@ import {
   formatZonedField,
   zonedEpoch,
 } from "../format";
-import { STATUS_FILTERS, matchesStatus, shownStatus, statusCounts } from "../peopleStatus";
+import { STATUS_FILTERS, STATUS_LEGEND, matchesStatus, shownStatus, statusCounts, statusTone } from "../peopleStatus";
 import { exportPeopleCsv, loadBotMembers } from "../data/client";
 import { linkAccounts, removeParticipant, unlinkAccounts } from "../data/client";
 import { pickFile } from "../pick";
@@ -99,6 +99,8 @@ export function PeopleView({
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
+  /** The delivery-risk filter that the warning banner turns on. */
+  const [riskOnly, setRiskOnly] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(() => {
     if (new URLSearchParams(window.location.search).get("menu") !== "first") {
       return null;
@@ -389,16 +391,16 @@ export function PeopleView({
           .includes(needle);
       const matchesRole = role === "all" || row.role === role;
       const matchesShownStatus = matchesStatus(row, status);
-      return matchesQuery && matchesRole && matchesShownStatus;
+      const matchesRisk = !riskOnly || row.deliveryRisk;
+      return matchesQuery && matchesRole && matchesShownStatus && matchesRisk;
     });
-  }, [query, role, rows, status]);
+  }, [query, riskOnly, role, rows, status]);
 
   // Every number comes from the same derived status the row shows.
   const counts = statusCounts(rows);
   const totals = counts;
   const fillIns = counts.fillIns;
   const risk = rows.filter((row) => row.deliveryRisk).length;
-  const riskRow = rows.find((row) => row.deliveryRisk);
   const awayStartAt = zonedEpoch(awayStart, timezone);
   const awayEndAt = zonedEpoch(awayEnd, timezone);
   const awayValid =
@@ -642,9 +644,11 @@ export function PeopleView({
           .join(" · ")}
       </p>
       <p className="field-help status-legend" role="note" aria-label="Status legend">
-        <strong>Ready</strong>: no track held now. <strong>Editing</strong>: a track is due now.{" "}
-        <strong>Late</strong>: a track is past its due time. <strong>Active</strong>: everyone who
-        has not left or been removed.
+        {STATUS_FILTERS.map((value) => (
+          <span key={value}>
+            <strong>{value}</strong>: {STATUS_LEGEND[value]}{" "}
+          </span>
+        ))}
       </p>
       {counts.gone > 0 ? (
         <p className="field-help">
@@ -654,10 +658,28 @@ export function PeopleView({
       ) : null}
 
       {risk > 0 ? (
-        <p className="banner banner--warn">
+        <p className="banner banner--warn" role="status">
           <Icon name="alert" size={16} />
-          {riskRow?.displayName ?? "One participant"} did not get the join DM. Review the private
-          thread setting.
+          {risk} {risk === 1 ? "participant did not get" : "participants did not get"} the join DM.
+          Review the private thread setting.
+          <button
+            type="button"
+            data-read-only-allowed="true"
+            className="link-button"
+            aria-pressed={riskOnly}
+            onClick={() => {
+              if (riskOnly) {
+                setRiskOnly(false);
+                return;
+              }
+              setRiskOnly(true);
+              setQuery("");
+              setRole("all");
+              setStatus("all");
+            }}
+          >
+            {riskOnly ? "Show everyone" : "Show these people"}
+          </button>
           <button
             type="button"
             data-read-only-allowed="true"
@@ -758,6 +780,7 @@ export function PeopleView({
                   setQuery("");
                   setRole("all");
                   setStatus("all");
+                  setRiskOnly(false);
                 }}
               >
                 Clear filters
@@ -838,15 +861,7 @@ export function PeopleView({
                     <span className="cell-label">Status</span>
                     <StatusChip
                       plain
-                      tone={
-                        shownStatus(row) === "Ready"
-                          ? "ok"
-                          : shownStatus(row) === "Editing"
-                            ? "info"
-                            : row.status === "Left" || row.status === "Removed"
-                              ? "muted"
-                              : "warn"
-                      }
+                      tone={statusTone(shownStatus(row))}
                     >
                       {shownStatus(row)}
                     </StatusChip>
@@ -1588,11 +1603,14 @@ function RowActions({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
+  /** Only a keyboard close or a chosen item puts focus back on the trigger. */
+  const returnFocusRef = useRef(false);
 
   useLayoutEffect(() => {
     if (!open) {
       return;
     }
+    returnFocusRef.current = false;
     const trigger = triggerRef.current;
     const panel = panelRef.current;
     if (!trigger || !panel) {
@@ -1619,16 +1637,26 @@ function RowActions({
     void document.fonts?.ready.then(place);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
-    panel.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-    // Menu keys: arrows and Home/End move, Escape and Tab close and return
-    // focus to the trigger, and focus leaving the menu closes it.
+    panel.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus({
+      preventScroll: true,
+    });
+    // Menu keys: arrows and Home/End move over the enabled items, Escape and
+    // Tab close and return focus to the trigger, and focus leaving the menu
+    // closes it. A pointer close leaves focus where the pointer went.
+    function menuItems() {
+      return [...panel!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])')];
+    }
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape" || event.key === "Tab") {
         event.preventDefault();
+        returnFocusRef.current = true;
         onToggle();
         return;
       }
-      const options = [...panel!.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
+      const options = menuItems();
+      if (options.length === 0) {
+        return;
+      }
       const index = options.indexOf(document.activeElement as HTMLButtonElement);
       const next =
         event.key === "ArrowDown"
@@ -1659,7 +1687,7 @@ function RowActions({
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
-      if (trigger.isConnected) {
+      if (returnFocusRef.current && trigger.isConnected) {
         trigger.focus();
       }
     };
@@ -1778,6 +1806,7 @@ function RowActions({
                   title={item.hint ?? undefined}
                   aria-description={item.hint ?? undefined}
                   onClick={() => {
+                    returnFocusRef.current = true;
                     onToggle();
                     item.run();
                   }}

@@ -1107,7 +1107,7 @@ impl InboundService {
         if attachment.size > settings.max_file_bytes {
             self.notify(
                 user_id,
-                "That file is larger than this event allows. Send a smaller file.",
+                &crate::copy::seed_refused_too_large(attachment.size, settings.max_file_bytes),
             )
             .await;
             self.mark_processed(user_id, message_id, &attachment.id)?;
@@ -1168,7 +1168,8 @@ impl InboundService {
                 Ok(())
             }
             Err(error) if terminal_submit(&error) => {
-                self.notify(user_id, &submit_message(&error)).await;
+                self.notify(user_id, &submit_message(&error, &settings))
+                    .await;
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 self.update_cursor(user_id, channel_id, message_id)?;
                 Ok(())
@@ -1316,9 +1317,18 @@ impl InboundService {
             [only] => format!("one track you made (.{only}, up to {max_mib} MB)"),
             _ => format!("one tracker module (up to {max_mib} MB)"),
         };
-        // The pack DM owns the seed ask, so the join DM must not repeat it.
+        // The pack DM owns the one seed ask, so the join DM must not repeat it.
         // This keeps the pack and its ask ahead of any seed receipt.
         let pack_ask = self.enqueue_pack_after_join(&event.id, user_id, self.now())?;
+        // The swap starts when the open seed round closes, so the join DM can
+        // name that instant instead of "when signups close".
+        let start = {
+            let db = self.lock();
+            RoundRepo::get(db.conn(), &event.id, 1)
+                .map_err(|error| error.to_string())?
+                .filter(|round| round.status == RoundStatus::Open)
+                .and_then(|round| round.deadline_at)
+        };
         // One control, and no question (MSW-251). The person decides later,
         // from this DM or from /swap status.
         let buttons = if picks {
@@ -1331,15 +1341,7 @@ impl InboundService {
         } else {
             crate::delivery::change_limit_line(maximum)
         };
-        let content = if pack_ask {
-            format!(
-                "You're in. Your starter pack arrives in this chat. The swap starts when signups close. {cap}\nThe pack asks for your seed (the first track you make): {seed}."
-            )
-        } else {
-            format!(
-                "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {cap}"
-            )
-        };
+        let content = crate::copy::join_invite(&seed, &cap, start, pack_ask);
         let content = crate::copy::name_event(&event.name, &content);
         if let Ok(message_id) = self
             .discord
@@ -1883,8 +1885,17 @@ impl InboundService {
                 style: ButtonStyle::Secondary,
             });
         }
-        self.reply(interaction, "Ask the host for more time?", buttons)
-            .await;
+        // The first 6 hours of a claimed turn are approved at once, so the
+        // ask never sends the person to the host for it.
+        let left = self.extensions_left(&turn.id)?;
+        let approved_at_once = turn.status == swap_core::AssignmentStatus::Claimed
+            && left == crate::engine::MAX_EXTENSIONS;
+        self.reply(
+            interaction,
+            &crate::copy::extension_ask(&turn.track_code, left, approved_at_once),
+            buttons,
+        )
+        .await;
         Ok(())
     }
 
@@ -1913,12 +1924,17 @@ impl InboundService {
             Ok(outcome) => match outcome.status {
                 crate::engine::ExtensionStatus::Approved => {
                     let due = outcome.due_at.unwrap_or(due_at);
-                    format!("Track {}: 6 more hours. Due <t:{due}:f>.", turn.track_code)
+                    let left = self.extensions_left(&turn.id)?;
+                    format!(
+                        "Track {}: 6 more hours. Due <t:{due}:f>. {}",
+                        turn.track_code,
+                        crate::copy::extension_budget(left)
+                    )
                 }
                 crate::engine::ExtensionStatus::PendingHost => {
                     let due = outcome.due_at.unwrap_or(due_at);
                     format!(
-                        "Your request went to the host. Your deadline stays <t:{due}:f> until they answer."
+                        "Your request for 6 more hours went to the host. Your deadline stays <t:{due}:f> until they answer."
                     )
                 }
                 crate::engine::ExtensionStatus::Refused => crate::copy::no_more_extensions(
@@ -1990,8 +2006,9 @@ impl InboundService {
                 ),
                 Some((turn, due)) => (
                     format!(
-                        "Pick how much more time you need for track {}.",
-                        turn.track_code
+                        "Pick how much more time you need for track {}. {}",
+                        turn.track_code,
+                        crate::copy::extension_budget(self.extensions_left(&turn.id)?)
                     ),
                     extend_buttons(event_id, &turn.id, due),
                 ),
@@ -2032,7 +2049,11 @@ impl InboundService {
             Some(outcome) => match outcome.status {
                 crate::engine::ExtensionStatus::Approved => {
                     let due = outcome.due_at.unwrap_or(due_at);
-                    format!("Track {track_code}: {hours} more {unit}. Due <t:{due}:f>.")
+                    let left = self.extensions_left(assignment_id)?;
+                    format!(
+                        "Track {track_code}: {hours} more {unit}. Due <t:{due}:f>. {}",
+                        crate::copy::extension_budget(left)
+                    )
                 }
                 crate::engine::ExtensionStatus::PendingHost => {
                     let due = outcome.due_at.unwrap_or(due_at);
@@ -2096,8 +2117,9 @@ impl InboundService {
                 self.notify_with(
                     user_id,
                     &format!(
-                        "Pick how much more time you need for track {}.",
-                        turn.track_code
+                        "Pick how much more time you need for track {}. {}",
+                        turn.track_code,
+                        crate::copy::extension_budget(self.extensions_left(&turn.id)?)
                     ),
                     extend_buttons(event_id, &turn.id, due),
                 )
@@ -3616,6 +3638,10 @@ fn terminal_join(error: &EngineError) -> bool {
 const SEED_NOT_STORED_RETRY: &str =
     "The seed was not stored. Please send the file again or ask the host.";
 
+/// A misconfigured event refused the file, so the file is not the cause (F6).
+const SEED_SETTINGS_BLOCKED: &str =
+    "The event settings blocked that file, so your seed was not stored. The host can fix it.";
+
 /// A closed seed round is terminal. Sending the file again can never work, so
 /// the sentence names the fact and the one change that can reopen the round.
 const SEED_ROUND_CLOSED: &str =
@@ -3629,20 +3655,6 @@ const OGG_REFUSED: &str = "Ogg files are not accepted. Send WAV, FLAC or MP3 ins
 
 /// A zip is only for the starter pack, never a seed or an edit (MSW-182).
 const ZIP_REFUSED: &str = "Send the module file itself, not a zip.";
-
-/// The plain refusal for a file kind that the app never delivers.
-fn refused_kind(error: &EngineError) -> Option<&'static str> {
-    match error {
-        EngineError::Prepare(swap_files::PrepareError::Scrub(
-            swap_files::ScrubError::Unsupported(kind),
-        )) => match kind {
-            swap_files::FileKind::Ogg => Some(OGG_REFUSED),
-            swap_files::FileKind::Zip => Some(ZIP_REFUSED),
-            _ => None,
-        },
-        _ => None,
-    }
-}
 
 /// One refused seed: the reason for the person, the fix for the host, and a
 /// stable code for the dedupe key (MSW-200, MSW-258).
@@ -3741,7 +3753,7 @@ fn seed_refusal(error: &EngineError, settings: &EventSettings) -> Option<SeedRef
         )),
         EngineError::File(FileError::MissingExtension) => Some(refusal(
             "no_extension",
-            crate::copy::seed_refused_no_extension(),
+            crate::copy::seed_refused_no_extension(&settings.track_extensions()),
             "Ask them to send the track with its normal extension.",
         )),
         EngineError::File(FileError::UnsupportedExtension(extension)) => Some(refusal(
@@ -3775,7 +3787,12 @@ fn seed_refusal(error: &EngineError, settings: &EventSettings) -> Option<SeedRef
             let target = kind_extension(*detected);
             Some(refusal(
                 "mismatch",
-                crate::copy::seed_refused_mismatch(extension, kind_label(*detected), target),
+                crate::copy::seed_refused_mismatch(
+                    extension,
+                    kind_label(*detected),
+                    target,
+                    &settings.track_extensions(),
+                ),
                 &format!("Ask them to rename or re-export the file as .{target}."),
             ))
         }
@@ -3828,7 +3845,11 @@ fn join_message(error: &EngineError, settings: &EventSettings) -> String {
             SEED_ROUND_CLOSED.to_string()
         }
         EngineError::SeedRoundNotOpen => SEED_ROUND_NOT_OPEN.to_string(),
-        _ => "The seed was rejected. Ask the host for help.".to_string(),
+        // The event settings refused the file, so the file is not the cause.
+        EngineError::Settings(_) => SEED_SETTINGS_BLOCKED.to_string(),
+        // Every file reason is in `seed_refusal`. Anything else is a storage
+        // failure, and the host is the one actor who can look at it.
+        _ => SEED_SETTINGS_BLOCKED.to_string(),
     }
 }
 
@@ -3897,9 +3918,11 @@ fn terminal_claim(error: &EngineError) -> bool {
     )
 }
 
-fn submit_message(error: &EngineError) -> String {
-    if let Some(text) = refused_kind(error) {
-        return text.to_string();
+/// The edit path reads the same sentence as the seed path for every file
+/// reason (F2). A reason that is not about the file keeps its own sentence.
+fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
+    if let Some(refusal) = seed_refusal(error, settings) {
+        return refusal.message;
     }
     match error {
         EngineError::NoActiveAssignment => {
@@ -3908,10 +3931,6 @@ fn submit_message(error: &EngineError) -> String {
         EngineError::FormatChange { current, submitted } => {
             format!("Keep the same file format. This track uses .{current}, not .{submitted}.")
         }
-        EngineError::WrongTrackFormat {
-            required,
-            submitted,
-        } => crate::copy::seed_refused_extension(submitted, std::slice::from_ref(required)),
         EngineError::OfferExpired => "The offer expired. Wait for the next offer.".to_string(),
         EngineError::DeadlinePassed => {
             "The edit deadline passed before you sent this file. The file was not stored. Ask the host for more time."
@@ -3921,7 +3940,9 @@ fn submit_message(error: &EngineError) -> String {
             "That track cannot take a file now. Check your track card for what you hold."
                 .to_string()
         }
-        _ => "The file was rejected. Check the file and try again.".to_string(),
+        // Every file reason is in `seed_refusal`. The host is the one actor
+        // who can look at a storage failure.
+        _ => SEED_SETTINGS_BLOCKED.to_string(),
     }
 }
 
@@ -4012,7 +4033,10 @@ mod tests {
             swap_files::ScrubError::Unsupported(swap_files::FileKind::Ogg),
         ));
         assert_eq!(join_message(&error, &EventSettings::default()), OGG_REFUSED);
-        assert_eq!(submit_message(&error), OGG_REFUSED);
+        assert_eq!(
+            submit_message(&error, &EventSettings::default()),
+            OGG_REFUSED
+        );
         assert_eq!(
             OGG_REFUSED,
             "Ogg files are not accepted. Send WAV, FLAC or MP3 instead."
@@ -4029,7 +4053,7 @@ mod tests {
             "Send the module file itself, not a zip."
         );
         assert_eq!(
-            submit_message(&error),
+            submit_message(&error, &EventSettings::default()),
             "Send the module file itself, not a zip."
         );
     }
@@ -4050,7 +4074,7 @@ mod tests {
                     size: 9_961_472,
                     max: 8_388_608,
                 }),
-                "That file is 9.5 MB. This event takes up to 8 MB. Send a smaller file.",
+                "That file is 9.5 MB. This event takes up to 8 MB. Send a smaller file, or ask the host to raise the limit.",
             ),
             (
                 EngineError::File(FileError::MissingExtension),
@@ -4058,43 +4082,119 @@ mod tests {
             ),
             (
                 EngineError::File(FileError::UnknownType),
-                "The app does not know that file type. Export the track from your tracker again and send the new file.",
+                "The bot does not know that file type. Export the track from your tracker again and send the new file.",
             ),
             (
                 EngineError::File(FileError::TypeMismatch {
                     extension: "it".to_string(),
                     detected: FileKind::Xm,
                 }),
-                "The file content is an XM module, but the name ends in .it. Rename it to .xm, or export the track again.",
+                "The file content is an XM module, but the name ends in .it. Export the track again as .xm, or rename the file to .xm.",
             ),
             (
                 EngineError::File(FileError::InvalidName),
-                "The app cannot use that file name. Rename the file and send it again.",
+                "The bot cannot use that file name. Give the file a plain name, with no slash, and send it again.",
             ),
             (
                 EngineError::File(FileError::UnsafeArchive("symlink entry".to_string())),
-                "The app cannot open that archive safely. Send the track file itself, not a zip.",
+                "The bot could not open that zip. Send the track file itself, not a zip.",
             ),
             (
                 EngineError::Prepare(PrepareError::Scrub(ScrubError::Malformed)),
-                "The app cannot read that file. Export the track again from your tracker and send it.",
+                "The bot cannot read that file. Export the track again from your tracker and send it.",
             ),
             (
                 EngineError::Prepare(PrepareError::Scrub(ScrubError::OutOfBounds)),
-                "The app cannot read that file. Export the track again from your tracker and send it.",
+                "The bot cannot read that file. Export the track again from your tracker and send it.",
             ),
             (
                 EngineError::Prepare(PrepareError::AudioChanged),
-                "The app cannot remove the tags from that file. Export the track again and send it.",
+                "The bot cannot remove the tags from that file. Export the track again and send it.",
             ),
             (
                 EngineError::Prepare(PrepareError::Render(RenderError::Timeout)),
-                "The app cannot check the audio in that file. Export it again and send the new file.",
+                "The bot cannot check the audio in that file. Export it again and send the new file.",
             ),
         ];
         for (error, expected) in cases {
             assert_eq!(join_message(&error, &settings), expected, "{error:?}");
         }
+    }
+
+    // F2: the edit path reused one vague sentence for seven reasons. Both
+    // paths now read the same precise sentence for every file reason.
+    #[test]
+    fn a_refused_edit_names_the_reason_and_the_change() {
+        use swap_files::{FileError, FileKind, PrepareError, RenderError, ScrubError};
+        let settings = EventSettings::default();
+        let errors = [
+            EngineError::File(FileError::Empty),
+            EngineError::File(FileError::TooLarge {
+                size: 9_961_472,
+                max: 8_388_608,
+            }),
+            EngineError::File(FileError::MissingExtension),
+            EngineError::File(FileError::UnknownType),
+            EngineError::File(FileError::TypeMismatch {
+                extension: "it".to_string(),
+                detected: FileKind::Xm,
+            }),
+            EngineError::File(FileError::InvalidName),
+            EngineError::File(FileError::UnsafeArchive("symlink entry".to_string())),
+            EngineError::Prepare(PrepareError::Scrub(ScrubError::Malformed)),
+            EngineError::Prepare(PrepareError::AudioChanged),
+            EngineError::Prepare(PrepareError::Render(RenderError::Timeout)),
+        ];
+        for error in errors {
+            let text = submit_message(&error, &settings);
+            assert_eq!(text, join_message(&error, &settings), "{error:?}");
+            assert!(!text.contains("Check the file"), "{error:?}: {text}");
+            assert!(!text.contains("The file was rejected"), "{error:?}: {text}");
+        }
+        let oversize = submit_message(
+            &EngineError::File(FileError::TooLarge {
+                size: 9_961_472,
+                max: 8_388_608,
+            }),
+            &settings,
+        );
+        assert!(oversize.contains("9.5 MB"), "{oversize}");
+        assert!(oversize.contains("8 MB"), "{oversize}");
+        assert!(oversize.contains("raise the limit"), "{oversize}");
+    }
+
+    // F3: the rename advice must never name a format that the event refuses.
+    #[test]
+    fn a_renamed_wav_in_an_it_event_is_told_to_export_it_as_it() {
+        use swap_files::{FileError, FileKind};
+        let settings = EventSettings {
+            allowed_extensions: vec!["it".to_string()],
+            track_format: Some("it".to_string()),
+            ..EventSettings::default()
+        };
+        let error = EngineError::File(FileError::TypeMismatch {
+            extension: "it".to_string(),
+            detected: FileKind::Wav,
+        });
+        let text = submit_message(&error, &settings);
+        assert_eq!(
+            text,
+            "The file content is a WAV audio file, but this event takes .it. Export the track again as .it."
+        );
+        assert!(!text.contains(".wav"), "{text}");
+    }
+
+    // F6: a misconfigured event must not blame the file or the person.
+    #[test]
+    fn a_broken_event_setting_names_the_setting_and_not_the_file() {
+        let settings = EventSettings::default();
+        let error = EngineError::Settings(crate::settings::SettingsError::FileSize);
+        assert!(terminal_join(&error));
+        assert_eq!(
+            join_message(&error, &settings),
+            "The event settings blocked that file, so your seed was not stored. The host can fix it."
+        );
+        assert!(!join_message(&error, &settings).contains("rejected"));
     }
 
     // scenario: The track format blocks a forbidden type
@@ -4108,7 +4208,7 @@ mod tests {
         assert!(terminal_join(&error));
         assert!(terminal_submit(&error));
         assert_eq!(join_message(&error, &EventSettings::default()), expected);
-        assert_eq!(submit_message(&error), expected);
+        assert_eq!(submit_message(&error, &EventSettings::default()), expected);
     }
 
     #[test]

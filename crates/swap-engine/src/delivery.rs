@@ -577,7 +577,7 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
 /// The offer DM: one decision and one deadline. The track code and the cost
 /// of Skip stay behind the "What happens?" button, which answers in private.
 pub fn offer_content(due_at: i64) -> String {
-    format!("A track for you. Due <t:{due_at}:f>.")
+    format!("A track for you. Claim it by <t:{due_at}:f>.")
 }
 
 /// The derived maximum and the one place that changes it (D-077, MSW-251). The
@@ -2210,7 +2210,7 @@ mod tests {
     #[test]
     fn the_offer_is_one_line_with_no_code_and_no_rule() {
         let text = offer_content(1_764_412_800);
-        assert_eq!(text, "A track for you. Due <t:1764412800:f>.");
+        assert_eq!(text, "A track for you. Claim it by <t:1764412800:f>.");
         assert_eq!(text.lines().count(), 1, "{text}");
         assert!(!text.contains("S7F3A"), "{text}");
         assert!(!text.contains("track S7F3A"), "{text}");

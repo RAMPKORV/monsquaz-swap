@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App";
+import { Dialog } from "./components";
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
   isPermissionGranted: vi.fn().mockResolvedValue(true),
@@ -61,7 +62,8 @@ describe("Dialog focus returns to the page", () => {
       timeout: 4000,
     });
     const heading = screen.getByRole("heading", { level: 1, name: "Participants" });
-    expect(heading).toHaveFocus();
+    // Focus lands on the next frame after the unmount.
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(document.body).not.toHaveFocus();
   });
 
@@ -79,6 +81,28 @@ describe("Dialog focus returns to the page", () => {
   });
 });
 
+/** MSW-278: the dialog keeps every native focus target in the Tab trap. */
+describe("Dialog Tab trap", () => {
+  it("keeps a details summary in the rotation", () => {
+    render(
+      <Dialog
+        title="More options"
+        onClose={vi.fn()}
+        footer={<button type="button">Done</button>}
+      >
+        <details>
+          <summary>Extra settings</summary>
+          <button type="button">Inner control</button>
+        </details>
+      </Dialog>,
+    );
+    const summary = screen.getByText("Extra settings");
+    summary.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(summary).toHaveFocus();
+  });
+});
+
 /** MSW-278: the reason a first-run Create is disabled sits beside the button. */
 describe("Create names its reason beside the button", () => {
   it("keeps the readiness reason next to the disabled Create event button", async () => {
@@ -88,7 +112,7 @@ describe("Create names its reason beside the button", () => {
     fireEvent.change(screen.getByLabelText("Event name"), {
       target: { value: "First Swap" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Use the defaults" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
     const create = await screen.findByRole("button", { name: "Create event" });
     expect(create).toBeDisabled();
     const describedBy = create.getAttribute("aria-describedby");

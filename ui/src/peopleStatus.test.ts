@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { PersonRow } from "./types";
 import {
   STATUS_FILTERS,
+  STATUS_LEGEND,
   matchesStatus,
   peopleCsv,
   shownStatus,
   statusCounts,
+  statusTone,
 } from "./peopleStatus";
 
 function row(over: Partial<PersonRow>): PersonRow {
@@ -70,16 +72,40 @@ describe("people status", () => {
   });
 
   it("counts the derived statuses, never the stored one", () => {
+    // A fill-in turn is a real turn: it counts as Editing like any other turn.
     expect(statusCounts(roster)).toEqual({
-      active: 5,
+      active: 6,
       ready: 1,
       paused: 1,
       late: 1,
-      editing: 1,
+      editing: 2,
       expired: 1,
       gone: 1,
       fillIns: 1,
     });
+  });
+
+  it("gives every status one legend definition", () => {
+    expect(STATUS_FILTERS).toHaveLength(7);
+    for (const status of STATUS_FILTERS) {
+      expect(STATUS_LEGEND[status]).toBeTruthy();
+    }
+    expect(STATUS_LEGEND.Editing).toBe("holds a turn now.");
+    expect(STATUS_LEGEND.Ready).not.toBe(STATUS_LEGEND.Paused);
+    expect(STATUS_LEGEND.Ready).not.toBe(STATUS_LEGEND["Offer expired"]);
+    expect(Object.values(STATUS_LEGEND).join(" ")).not.toContain("due now");
+  });
+
+  it("gives every status one tone", () => {
+    expect(STATUS_FILTERS.map(statusTone)).toEqual([
+      "ok",
+      "warn",
+      "info",
+      "warn",
+      "warn",
+      "muted",
+      "muted",
+    ]);
   });
 
   it("offers every derived status as a filter and selects it", () => {

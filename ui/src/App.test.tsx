@@ -13,6 +13,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoMissionControl, demoSetup } from "./data/demo";
 import { nowSecs, zonedEpoch } from "./format";
 import {
+  loadMissionControl,
   loadRevealPackage,
   resetDemoPlan,
   resetDemoReveal,
@@ -25,6 +26,7 @@ vi.mock("./data/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("./data/client")>();
   return {
     ...original,
+    loadMissionControl: vi.fn(original.loadMissionControl),
     sendTestNotification: vi.fn(original.sendTestNotification),
   };
 });
@@ -405,14 +407,20 @@ describe("App", () => {
     expect(within(priya).getByText("Editing")).toBeInTheDocument();
     // The claim cap is derived: 11 editing rounds, not the setup maximum 20.
     expect(within(priya).getByText("at most 11")).toBeInTheDocument();
-    // One legend explains the chips and the active total.
+    // One legend explains every chip, one definition for each shown status.
     const legend = screen.getByLabelText("Status legend");
-    expect(legend).toHaveTextContent("Ready: no track held now.");
-    expect(legend).toHaveTextContent("Editing: a track is due now.");
-    expect(legend).toHaveTextContent("Late: a track is past its due time.");
+    expect(legend).toHaveTextContent("Ready: available for the next offer.");
+    expect(legend).toHaveTextContent("Editing: holds a turn now.");
+    expect(legend).toHaveTextContent("Late: holds a turn past its due time.");
     expect(legend).toHaveTextContent(
-      "Active: everyone who has not left or been removed.",
+      "Offer expired: their last offer expired without an answer.",
     );
+    expect(legend).toHaveTextContent("Paused: the host paused their offers.");
+    expect(legend).toHaveTextContent("Left: left the event and can be asked back.");
+    expect(legend).toHaveTextContent(
+      "Removed: the host removed them from the event.",
+    );
+    expect(legend).not.toHaveTextContent("due now");
     unmount();
     setUrl("?demo=1&view=people&state=expiry");
     render(<App />);
@@ -597,7 +605,9 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     // Eight rows show Offer expired and one is ready. The totals agree.
-    expect(screen.getAllByText("Offer expired").length).toBe(9);
+    expect(
+      screen.getAllByText("Offer expired", { selector: ".status-chip" }).length,
+    ).toBe(8);
     const totals = screen.getByLabelText("Participant totals");
     expect(totals.textContent).toMatch(/1 ready/);
     expect(totals.textContent).toMatch(/8 offers expired/);
@@ -753,11 +763,11 @@ describe("App", () => {
     expect(screen.queryByText("All ready")).not.toBeInTheDocument();
     const totals = screen.getByLabelText("Participant totals");
     // Late and Editing are not Ready. The total never counts them as ready.
-    expect(totals.textContent).toMatch(/^12 active/);
-    expect(totals.textContent).toMatch(/10 ready/);
+    expect(totals.textContent).toMatch(/^14 active/);
+    expect(totals.textContent).toMatch(/11 ready/);
     expect(totals.textContent).toMatch(/1 late/);
-    expect(totals.textContent).toMatch(/1 editing/);
-    // MSW-285: a fill-in has its own total and is never counted twice.
+    expect(totals.textContent).toMatch(/2 editing/);
+    // A fill-in has its own role total, and its held turn counts as Editing.
     expect(totals.textContent).toMatch(/2 fill-ins/);
     expect(totals.textContent).not.toMatch(/counted in the statuses above/);
     expect(
@@ -1809,6 +1819,52 @@ describe("App", () => {
     expect(pill).not.toHaveTextContent("Bot ok");
   });
 
+  it("flips the pill and the bot card when the poll reads a dead bot", async () => {
+    setUrl("?demo=1&view=mission");
+    // Hold the 30 s poll so the test can run it once, on demand.
+    const polls: Array<() => void> = [];
+    const spy = vi
+      .spyOn(window, "setInterval")
+      .mockImplementation(((handler: TimerHandler, timeout?: number) => {
+        if (timeout === 30_000) {
+          polls.push(handler as () => void);
+        }
+        return 0;
+      }) as typeof window.setInterval);
+    try {
+      render(<App />);
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Night Shift Vol. 2",
+      });
+      const pill = document.querySelector<HTMLElement>(
+        ".topbar .status-chip",
+      )!;
+      expect(pill).toHaveTextContent("Bot ok");
+      const dead = await demoMissionControl("default");
+      dead.bot = {
+        status: "Offline",
+        label: "Monsquaz Bot",
+        detail: "Discord did not answer.",
+        lastSeen: null,
+      };
+      vi.mocked(loadMissionControl).mockResolvedValueOnce(dead);
+      expect(polls.length).toBeGreaterThan(0);
+      await act(async () => {
+        for (const poll of polls) {
+          poll();
+        }
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(pill).toHaveTextContent("Bot offline"));
+      expect(
+        screen.getByRole("heading", { name: "The bot is offline" }),
+      ).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("shows the join instructions in the setup review", async () => {
     setUrl("?demo=1&view=setup&step=review");
     render(<App />);
@@ -2087,7 +2143,7 @@ describe("App", () => {
     const name = await screen.findByLabelText("Event name");
     expect(name).toHaveValue("");
     expect(name).not.toHaveAttribute("placeholder", "Night Shift Vol. 2");
-    const next = screen.getByRole("button", { name: "Use the defaults" });
+    const next = screen.getByRole("button", { name: "Review settings" });
     expect(next).toBeDisabled();
     expect(next).toHaveAccessibleDescription("Add an event name to continue.");
     expect(screen.getByText("Add an event name to continue.")).toBeVisible();
@@ -2419,7 +2475,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(
-      screen.getByText("The event is revealed. The settings no longer change."),
+      screen.getByText("The event is revealed."),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -2510,7 +2566,7 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Event name"), {
       target: { value: "Spring Swap" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Use the defaults" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
     expect(
       screen.getByText("Check what will happen, then create the event."),
     ).toBeInTheDocument();
@@ -2555,7 +2611,7 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Event name"), {
       target: { value: "First Swap" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Use the defaults" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Create event" }));
     expect(
       await screen.findByText(/Preview: First Swap is ready/i),

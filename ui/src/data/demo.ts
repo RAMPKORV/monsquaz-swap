@@ -159,6 +159,15 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
       lastSeen: mission.bot.lastSeen,
     };
   }
+  if (readiness === "blocked") {
+    // The setup step asks for a bot key. The snapshot must not claim one.
+    mission.bot = {
+      status: "Not configured",
+      label: "No bot connected",
+      detail: "Connect a bot key to send offers and collect files.",
+      lastSeen: null,
+    };
+  }
   if (scenario === "offline") {
     mission.bot = {
       status: "Offline",
@@ -179,9 +188,18 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
   if (query.get("paused") === "1" && mission.event) {
     mission.event.stage = "Paused";
     mission.event.phase = "paused";
-    const pausedAt = Math.floor(nowSecs()) - 2 * 3600 - 15 * 60;
+    const now = Math.floor(nowSecs());
+    const pausedAt = now - 2 * 3600 - 15 * 60;
     mission.event.pausedAt = pausedAt;
-    mission.event.pausedSecs = Math.floor(nowSecs()) - pausedAt;
+    mission.event.pausedSecs = now - pausedAt;
+    // The pause holds the clock, so no decision can become due inside the
+    // window. A fixture deadline that landed there was never reached.
+    mission.decisions = mission.decisions.filter(
+      (decision) =>
+        decision.dueAt == null ||
+        decision.dueAt < pausedAt ||
+        decision.dueAt > now,
+    );
   }
   // Review-only state: seeds that differ from the starter pack (MSW-124).
   if (query.get("packReview") === "1" && mission.event) {
@@ -396,6 +414,15 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
     // Review-only state for MSW-201: a person with no held turn.
     if (people.rows[0]) {
       people.rows[0] = { ...people.rows[0], holding: null, late: false };
+    }
+  }
+  if (new URLSearchParams(window.location.search).get("risk") === "1") {
+    // Review-only state: two people did not get the join DM, so the delivery
+    // banner shows a real count and the filter has more than one row.
+    for (const index of [0, 1]) {
+      if (people.rows[index]) {
+        people.rows[index] = { ...people.rows[index], deliveryRisk: true };
+      }
     }
   }
   for (const row of people.rows) {

@@ -345,6 +345,8 @@ shot mission-expiry-dark-640 "view=mission&state=expiry" 640 800
 shot mission-expiry-light-640 "view=mission&state=expiry" 640 800
 shot people-populated-dark-640 "view=people" 640 900
 shot people-dense-dark-640 "view=people&state=dense" 640 1200
+shot people-delivery-risk-dark-1280 "view=people&risk=1" 1280 800
+shot people-delivery-risk-light-1280 "view=people&risk=1&theme=light" 1280 800
 pwshot people-menu-dark-1280 "view=people&menu=first" 1280 800
 pwshot people-menu-dark-1024 "view=people&menu=first" 1024 700
 pwshot people-menu-dark-640 "view=people&menu=first" 640 900
@@ -1059,6 +1061,7 @@ assert_text() {
 
 assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
 assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
+assert_text people-delivery-risk "view=people&risk=1" "participants did not get the join DM"
 assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-async-basics "view=setup&state=async" "Claim reminder"

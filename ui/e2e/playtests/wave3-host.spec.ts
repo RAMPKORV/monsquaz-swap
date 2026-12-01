@@ -107,7 +107,7 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     await snap(page, "wizard-basics-empty");
     await page.locator("#event-name").fill("Sunday Chiptune #12");
     await snap(page, "wizard-basics-named");
-    await page.getByRole("button", { name: "Use the defaults" }).click();
+    await page.getByRole("button", { name: "Review settings" }).click();
     await snap(page, "wizard-review");
     await page.getByRole("button", { name: "Create event" }).click();
     await expect(

@@ -105,6 +105,34 @@ beforeEach(() => {
   window.history.pushState({}, "", "/");
 });
 
+// TODO(scenario): map "The host uses a participant menu from the keyboard" after approval.
+describe("row menu keyboard order", () => {
+  it("skips a disabled item and keeps Copy Discord ID in the rotation", async () => {
+    renderPeople();
+    const menu = await openMenu("Noor");
+    const enabled = within(menu)
+      .getAllByRole("menuitem")
+      .filter((item) => !item.hasAttribute("disabled"));
+    const file = within(menu).getByRole("menuitem", { name: /Add their file/ });
+    expect(file).toBeDisabled();
+    expect(document.activeElement).toBe(enabled[0]);
+    expect(document.activeElement).not.toBe(file);
+
+    fireEvent.keyDown(enabled[0]!, { key: "ArrowUp" });
+    expect(document.activeElement).toHaveTextContent("Copy Discord ID (for support)");
+  });
+
+  it("leaves focus on an outside control when the pointer closes the menu", async () => {
+    renderPeople();
+    const menu = await openMenu("Noor");
+    const search = screen.getByRole("textbox", { name: "Search participants" });
+    search.focus();
+    fireEvent.pointerDown(search);
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
+    expect(search).toHaveFocus();
+  });
+});
+
 // TODO(scenario): map "The host removes a participant" after approval.
 // MSW-116: the host removes a person without consent, and the dialog says what
 // happens to the open turn, the seed, the credits, and the reason.

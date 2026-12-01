@@ -463,7 +463,11 @@ mod tests {
             Membership::Removed.transition_to(Membership::Active),
             Ok(Membership::Active)
         );
-        assert!(Membership::Removed.transition_to(Membership::Seeded).is_err());
+        assert!(
+            Membership::Removed
+                .transition_to(Membership::Seeded)
+                .is_err()
+        );
     }
 
     #[test]

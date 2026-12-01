@@ -300,7 +300,7 @@ export const fields: readonly FieldSpec[] = [
     id: "comment-author",
     provenance: "PICK",
     control: "choice",
-    source: "The host picks the person that the comment is attributed to.",
+    source: "The host picks the person that the comment is attributed to. The field starts on Host (you).",
     file: "views/Reveal.tsx",
   },
   {

@@ -22,7 +22,7 @@ describe("the numbers agree across surfaces", () => {
       );
       const people = view<PeopleData>(fixture, "people");
       const counts = statusCounts(people.rows);
-      expect(mission.event.participants).toBe(counts.active + counts.fillIns);
+      expect(mission.event.participants).toBe(counts.active);
       expect(mission.event.fillIns).toBe(counts.fillIns);
     }
   });

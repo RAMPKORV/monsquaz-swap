@@ -215,7 +215,7 @@ Feature: Joining and seeding
   Scenario: A confirmed leave ends with one leave DM
     Given an active participant
     When the participant confirms the leave
-    Then the bot sends the DM "You left the swap. The bot won't message you again."
+    Then the bot sends the DM "You left the swap. The bot will not message you again."
     And the bot sends no other DM to the participant
 
   @leave

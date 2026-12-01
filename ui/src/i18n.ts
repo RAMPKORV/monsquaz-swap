@@ -46,6 +46,20 @@ export const messages = {
     previewHelp: "Create the event first. Then copy the instructions on mission control.",
   },
   /**
+   * The message the bot sends with the starter pack. The setup review
+   * previews it, so the host can check what each person receives.
+   */
+  pack: {
+    preview: "Preview the pack message",
+    previewDetail: "The bot sends this message with the starter pack.",
+    template:
+      "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.",
+    samples:
+      "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.",
+    reference:
+      "Reference track {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.",
+  },
+  /**
    * One definition per domain term that the UI shows (MSW-166). The `<Term>`
    * component and the help pages read this map, so the words cannot drift.
    * One sentence, at most 25 words, ASD-STE100.

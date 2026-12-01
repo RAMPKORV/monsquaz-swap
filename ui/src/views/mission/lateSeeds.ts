@@ -17,5 +17,5 @@ export function lateSeedWait(count: number): string | null {
   if (count <= 0) {
     return null;
   }
-  return `${countOf(count, "late seed")} ${plural(count, "waits", "wait")} for you. Accept or decline ${plural(count, "it", "each one")} first.`;
+  return `${countOf(count, "late seed")} ${plural(count, "waits", "wait")} for you. Accept or decline ${plural(count, "it", "each one")} in mission control; the reveal publishes without ${plural(count, "it", "them")}.`;
 }

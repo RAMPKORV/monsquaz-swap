@@ -1,5 +1,5 @@
 import { plural } from "./i18n";
-import { botState, type BotState } from "./botState";
+import { botState, gatewayFromBotHealth, type BotState } from "./botState";
 import { formatDuration, formatInstant, localZone } from "./format";
 import { reportProblem } from "./report";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -426,16 +426,22 @@ export default function App() {
             ? "unknown"
             : null;
   // One bot state for the pill, the Settings chip and bot row, and the
-  // Backups card (MSW-207, MSW-228). Every surface renders this value.
+  // Backups card (MSW-207, MSW-228). Every surface renders this value. The
+  // mission snapshot is polled, so it is the fact that flips the pill and the
+  // card when the bot dies; the settings copy is loaded once.
   const bot = useMemo(
     () =>
       botState({
-        configured: settings?.botConfigured ?? true,
+        configured: mission
+          ? mission.bot.status !== "Not configured"
+          : (settings?.botConfigured ?? true),
         restored: botStopped,
-        writer: botLock,
-        gateway: settings?.gateway,
+        writer: mission ? (mission.writer ?? botLock) : botLock,
+        gateway: mission
+          ? gatewayFromBotHealth(mission.bot)
+          : settings?.gateway,
       }),
-    [settings?.botConfigured, settings?.gateway, botLock, botStopped],
+    [settings?.botConfigured, settings?.gateway, mission, botLock, botStopped],
   );
   function handleBotStopped() {
     setBotStopped(true);

@@ -5,6 +5,12 @@
 
   .reveal-album {
     position: static;
+    /* One column: the page scrolls, so the album keeps no bound of its own. */
+    max-height: none;
+  }
+
+  .reveal-album__list {
+    overflow-y: visible;
   }
 
 }

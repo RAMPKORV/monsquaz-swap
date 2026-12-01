@@ -326,12 +326,15 @@ mod tests {
     #[test]
     fn a_participant_dm_without_the_event_name_fails() {
         assert_eq!(
-            participant_dm_defects("A track for you. Due <t:1764412800:f>.", "Test Swap"),
+            participant_dm_defects(
+                "A track for you. Claim it by <t:1764412800:f>.",
+                "Test Swap"
+            ),
             vec!["no event name"]
         );
         assert!(
             participant_dm_defects(
-                "Test Swap: A track for you. Due <t:1764412800:f>.",
+                "Test Swap: A track for you. Claim it by <t:1764412800:f>.",
                 "Test Swap"
             )
             .is_empty()
@@ -391,7 +394,7 @@ mod tests {
     fn the_offer_says_what_doing_nothing_costs() {
         // The offer is one line. The private explanation holds the outcome
         // of doing nothing, after the cost of a skip.
-        let offer = "A track for you. Due <t:1764412800:f>.";
+        let offer = "A track for you. Claim it by <t:1764412800:f>.";
         assert_eq!(copy_defects(offer), Vec::<&str>::new());
         let explanation = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing.";
         assert_eq!(participant_copy_defects(explanation), Vec::<&str>::new());
@@ -423,10 +426,10 @@ mod tests {
         for text in [
             seed_refused_too_large(9_961_472, 8_388_608),
             seed_refused_empty(),
-            seed_refused_no_extension(),
+            seed_refused_no_extension(&formats),
             seed_refused_extension("ogg", &formats),
             seed_refused_unknown(),
-            seed_refused_mismatch("it", "an XM module", "xm"),
+            seed_refused_mismatch("it", "an XM module", "xm", &formats),
             seed_refused_name(),
             seed_refused_archive(),
             seed_refused_unreadable(),

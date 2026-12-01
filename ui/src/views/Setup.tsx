@@ -5,7 +5,7 @@ import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 import { claimCapSentence } from "../components/claimCap";
 import { StatusPostToggle } from "../StatusPostToggle";
-import { countOf } from "../i18n";
+import { countOf, format, messages } from "../i18n";
 
 /** A clock hour, always in the 24-hour form that host copy uses. */
 const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
@@ -113,7 +113,7 @@ const shapeLabels: Partial<Record<keyof EventDraft, string>> = {
   quietHoursStart: "quiet hours start",
   quietHoursEnd: "quiet hours end",
   packType: "starter pack type",
-  packRequired: "starter pack review",
+  packRequired: "starter pack requirement",
   groupMode: "group suggestion",
   groupCount: "groups",
   groupSize: "people per group",
@@ -158,16 +158,18 @@ function matchingPreset(draft: EventDraft): SetupPreset | null {
 function shapeSummary(draft: EventDraft): string {
   const editing = draft.rounds;
   const cap = draft.asyncClaimsPerParticipant ?? editing;
+  // The per-person limit in plain words; "cap 3" is jargon (MSW-206).
+  const limit = cap !== null ? `each person edits at most ${countOf(cap, "track")}` : null;
   if (draft.mode === "Async") {
-    return cap ? `Queue · cap ${cap}` : "Queue · cap from the seeded tracks";
+    return limit ? `Queue · ${limit}` : "Queue · edits per person from the seeded tracks";
   }
   if (editing === null) {
-    return cap
-      ? `Rounds follow the seeded track count · cap ${cap}`
-      : "Rounds follow the seeded track count · cap from the participants";
+    return limit
+      ? `Rounds follow the seeded track count · ${limit}`
+      : "Rounds follow the seeded track count · edits per person from the participants";
   }
   return `${countOf(editing + 1, "round")} · ${countOf(editing, "editing round")}${
-    cap ? ` · cap ${cap}` : ""
+    limit ? ` · ${limit}` : ""
   }`;
 }
 
@@ -502,7 +504,7 @@ export function SetupView({
               ? "Set the shape before anyone seeds a track. These choices lock when you start the event."
               : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
             : locked && editable.size === 0
-              ? "The event is revealed. The settings no longer change."
+              ? "The event is revealed."
               : locked
                 ? "The plan is set, so most settings are locked. You can change the round length and the quiet hours."
                 : `Change the settings of ${data.event?.name}. These choices lock when you start the event.`
@@ -629,6 +631,7 @@ export function SetupView({
                   draft={draft}
                   timezone={timezone}
                   readiness={readiness}
+                  onEdit={setStep}
                   onAction={onAction}
                   onStatusPost={(statusPost) => update("statusPost", statusPost)}
                 />
@@ -726,7 +729,7 @@ export function SetupView({
                     disabled={!canContinue}
                     describedBy={blocker ? "wizard-blocker" : undefined}
                   >
-                    {editing ? "Continue" : "Use the defaults"}
+                    {editing ? "Continue" : "Review settings"}
                   </Button>
                 )}
               </div>
@@ -798,6 +801,8 @@ function LockedSetup({
   // MSW-114: the control shows the bound that the phase chain allows, and it
   // says why it is read-only when no round can change.
   const lengthEditable = editable.has("round_length");
+  // The reason belongs to the next length change, so the select starts empty.
+  const [reasonPicked, setReasonPicked] = useState(false);
   const lengthReason = data.roundLengthLockedReason;
   const showLength = lengthEditable || lengthReason !== null;
   const minHours = data.roundLengthMinHours;
@@ -873,14 +878,18 @@ function LockedSetup({
                     data-field="locked-round-reason"
                     aria-describedby="locked-round-reason-help"
                     className="input"
-                    value={draft.roundLengthReason ?? "group_needs_time"}
-                    onChange={(event) =>
+                    value={reasonPicked ? draft.roundLengthReason : ""}
+                    onChange={(event) => {
+                      setReasonPicked(true);
                       update(
                         "roundLengthReason",
                         event.target.value as EventDraft["roundLengthReason"],
-                      )
-                    }
+                      );
+                    }}
                   >
+                    <option value="" disabled>
+                      Choose a reason
+                    </option>
                     <option value="too_short">The round was too short</option>
                     <option value="holiday">A holiday</option>
                     <option value="group_needs_time">The group needs time</option>
@@ -940,8 +949,8 @@ function LockedSetup({
           <div>
             <h2 id="locked-settings-title">Locked settings</h2>
             <p className="card__subtitle">
-              <Icon name="lock" size={14} /> Locked {data.lockedWhen}. These values stay as they
-              are.
+              <Icon name="lock" size={14} /> Locked {data.lockedWhen}.
+              {editable.size > 0 ? " These values stay as they are." : null}
             </p>
           </div>
         </div>
@@ -953,6 +962,7 @@ function LockedSetup({
           onEdit={undefined}
           onAction={onAction}
           showReadiness={false}
+          hideRoundWindow={showLength}
           onStatusPost={(statusPost) => update("statusPost", statusPost)}
         />
       </section>
@@ -1772,14 +1782,14 @@ function FilesStep({
             <option>None</option>
           </select>
         </Field>
-        {draft.packType !== "None" ? (
+        {draft.packType === "Module template + samples" ||
+        draft.packType === "Samples only" ? (
           <div className="field">
-            <span className="field-label">Starter pack review</span>
             <Toggle
               checked={draft.packRequired}
               onChange={(next) => update("packRequired", next)}
-              label="Review unknown samples"
-              description="Flag new samples and instruments for the host. Never reject automatically."
+              label="A pack is required before Round 1 opens"
+              description="On, the seed round waits for your pack upload. Off, it opens without the pack."
             />
           </div>
         ) : null}
@@ -2185,6 +2195,7 @@ function CreateReviewStep({
   draft,
   timezone,
   readiness,
+  onEdit,
   onAction,
   onStatusPost,
 }: {
@@ -2192,6 +2203,7 @@ function CreateReviewStep({
   draft: EventDraft;
   timezone?: string;
   readiness: SetupReadiness | null;
+  onEdit: (step: number) => void;
   onAction: (label: string) => void;
   onStatusPost: (statusPost: boolean) => void;
 }) {
@@ -2202,6 +2214,11 @@ function CreateReviewStep({
   const claimCapError = claimCapFailure(draft);
   return (
     <div className="wizard-grid">
+      {/* The name is the one value the host typed on the first step, so the
+          review repeats it with one Edit back. */}
+      <ReviewSection title="Event name" step={0} onEdit={onEdit}>
+        <ReviewRow label="Name" value={draft.name.trim() || "No name yet"} />
+      </ReviewSection>
       <ReviewSection title="What will happen" step={0}>
         <ReviewRow
           label="Rounds"
@@ -2277,6 +2294,24 @@ function CreateReviewStep({
   );
 }
 
+/** The pack DM the bot sends, as the setup review previews it. */
+function packPreviewText(packType: EventDraft["packType"], formats: string[]): string | null {
+  const template =
+    packType === "Module template + samples"
+      ? messages.pack.template
+      : packType === "Samples only"
+        ? messages.pack.samples
+        : packType === "Reference track"
+          ? messages.pack.reference
+          : null;
+  return template === null
+    ? null
+    : format(template, {
+        filename: "pack.zip",
+        formats: formats.map((item) => `.${item}`).join(", "),
+      });
+}
+
 /** The warnings and the join preview that both review paths share. */
 function ReviewExtras({
   data,
@@ -2287,6 +2322,7 @@ function ReviewExtras({
   draft: EventDraft;
   timezone?: string;
 }) {
+  const packPreview = packPreviewText(draft.packType, data.formats);
   return (
     <>
       <div className="warnings">
@@ -2327,6 +2363,14 @@ function ReviewExtras({
           mode={draft.mode}
         />
       </details>
+
+      {packPreview ? (
+        <details className="advanced-settings review-preview">
+          <summary>{messages.pack.preview}</summary>
+          <p className="field-help">{messages.pack.previewDetail}</p>
+          <pre tabIndex={0}>{packPreview}</pre>
+        </details>
+      ) : null}
     </>
   );
 }
@@ -2340,6 +2384,7 @@ function ReviewStep({
   onAction,
   onStatusPost,
   showReadiness = true,
+  hideRoundWindow = false,
 }: {
   data: SetupData;
   draft: EventDraft;
@@ -2350,6 +2395,8 @@ function ReviewStep({
   onStatusPost: (statusPost: boolean) => void;
   /** The locked page already knows the bot and channels; keep the rows out. */
   showReadiness?: boolean;
+  /** The change card owns the window when the host can still change it. */
+  hideRoundWindow?: boolean;
 }) {
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
@@ -2400,17 +2447,19 @@ function ReviewStep({
             />
           </>
         ) : null}
-        <ReviewRow
-          label={draft.mode === "Async" ? "Claim window" : "Round window"}
-          value={
-            claimWindowError
-              ? claimWindowError
-              : draft.mode === "Async"
-                ? `${draft.claimWindowHours} hours`
-                : `${draft.roundWindowHours} hours from when the round opens`
-          }
-        />
-        {draft.mode === "Async" ? (
+        {hideRoundWindow && draft.mode !== "Async" ? null : (
+          <ReviewRow
+            label={draft.mode === "Async" ? "Claim window" : "Round window"}
+            value={
+              claimWindowError
+                ? claimWindowError
+                : draft.mode === "Async"
+                  ? `${draft.claimWindowHours} hours`
+                  : `${draft.roundWindowHours} hours from when the round opens`
+            }
+          />
+        )}
+        {draft.mode === "Async" && !hideRoundWindow ? (
           <ReviewRow
             label="Edit window"
             value={roundWindowError ?? `${draft.roundWindowHours} hours`}

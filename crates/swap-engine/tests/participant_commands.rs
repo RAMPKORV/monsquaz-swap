@@ -334,7 +334,7 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
 #[tokio::test]
 async fn a_claim_sends_a_track_card_with_every_control() {
     let fixture = started();
-    let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
+    let (user_id, assignment_id, track_code) = open(&fixture.db, 0)[0].clone();
     let (service, discord, db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Claim).await;
     let card = dm_starting(&discord, &user_id, "Your track: untitled. Due <t:");
@@ -347,7 +347,12 @@ async fn a_claim_sends_a_track_card_with_every_control() {
     let extend = button(&card.buttons, "Extend").custom_id.clone();
     press(&service, &user_id, &extend).await;
     let ask = last_reply(&discord);
-    assert_eq!(ask.content, "Ask the host for more time?");
+    assert_eq!(
+        ask.content,
+        format!(
+            "Add 6 hours to track {track_code}? The bot approves this at once. You have 2 extensions left for this track."
+        )
+    );
     assert_eq!(labels(&ask.buttons), ["Confirm", "Cancel"]);
     let confirm = button(&ask.buttons, "Confirm").custom_id.clone();
     press(&service, &user_id, &confirm).await;
@@ -1979,7 +1984,17 @@ async fn the_reminder_extend_button_asks_then_requests_more_time() {
     .unwrap();
     press(&service, &user_id, &extend.to_string()).await;
     let ask = last_reply(&discord);
-    assert_eq!(ask.content, "Ask the host for more time?");
+    assert!(
+        ask.content.starts_with("Add 6 hours to track "),
+        "{}",
+        ask.content
+    );
+    assert!(
+        ask.content
+            .ends_with("The bot approves this at once. You have 2 extensions left for this track."),
+        "{}",
+        ask.content
+    );
     assert_eq!(labels(&ask.buttons), ["Confirm", "Cancel"]);
     let confirm = button(&ask.buttons, "Confirm").custom_id.clone();
     press(&service, &user_id, &confirm).await;

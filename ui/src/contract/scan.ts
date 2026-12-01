@@ -86,15 +86,17 @@ export function scanFields(source: string): ScannedField[] {
 }
 
 /**
- * Every primary or dangerous button in one source file. A dynamic `variant`
- * counts: the button is a primary in at least one state.
+ * Every primary or consequential button in one source file. A dynamic
+ * `variant` counts: the button is a primary in at least one state. A `warn`
+ * button carries a consequence, so it must be registered or recorded as
+ * passive like the other two.
  */
 export function scanPrimaries(source: string): ScannedPrimary[] {
   const primaries: ScannedPrimary[] = [];
   for (const match of source.matchAll(/<Button\b/g)) {
     const start = match.index ?? 0;
     const text = tagText(source, start);
-    const primary = /variant="(?:primary|danger)"/.test(text) || /variant=\{/.test(text);
+    const primary = /variant="(?:primary|danger|warn)"/.test(text) || /variant=\{/.test(text);
     if (!primary) continue;
     const literal = /actionId="([^"]+)"/.exec(text)?.[1] ?? null;
     const dynamic = !literal && /actionId=\{/.test(text);

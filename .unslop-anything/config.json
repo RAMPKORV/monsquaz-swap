@@ -1,0 +1,12 @@
+{
+  "ignoreRules": ["placeholder-label", "tracked-caps-label"],
+  "ignorePaths": [],
+  "$comment": [
+    "placeholder-label: every input is rendered by ui/src/components.tsx Field,",
+    "which emits a real <label for> plus aria-describedby; the detector reads the",
+    "raw <input> and cannot see the wrapper.",
+    "tracked-caps-label: the tracked-caps eyebrow is the locked Eyebrow token in",
+    "ai-rules/DESIGN.md, used once per card. It is deliberate.",
+    "Add a rule here only with a reason, and revisit it when the reason stops being true."
+  ]
+}

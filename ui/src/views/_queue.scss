@@ -52,9 +52,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+
+  @include mx.faint-mono-time;
   font-weight: 500;
 }
 
@@ -182,9 +181,7 @@
 }
 
 .queue-row__time {
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  @include mx.faint-mono-time;
   white-space: nowrap;
 }
 

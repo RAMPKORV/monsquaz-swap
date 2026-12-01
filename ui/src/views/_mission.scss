@@ -130,9 +130,7 @@
 .activity__time,
 .mono-muted,
 .person-cell small {
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  @include mx.faint-mono-time;
   white-space: nowrap;
 }
 

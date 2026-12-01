@@ -160,9 +160,8 @@
 
 .problem-detail {
   margin-top: var(--space-2);
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+
+  @include mx.faint-mono-time;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }

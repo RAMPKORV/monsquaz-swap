@@ -65,23 +65,20 @@ pub fn admit(
             sequence: copy.audit_last_id,
         });
     let state = writer::check(conn, root, me, now)?;
-    let refusal = match state {
-        WriterState::Foreign(lock) => Some(ForeignWriter {
+    let refusal = match (state, newer) {
+        (WriterState::Foreign(lock), newer) => Some(ForeignWriter {
             owner_name: lock.machine_label(),
             last_seen: lock.heartbeat_at,
             newer_copy: newer,
         }),
         // The owner is not at work, but the folder holds a copy that is ahead
         // of this one: this copy must not add to the divergence.
-        _ if newer.is_some() => {
-            let newer = newer.expect("checked above");
-            Some(ForeignWriter {
-                owner_name: newer.owner_name.clone(),
-                last_seen: newer.last_seen,
-                newer_copy: Some(newer),
-            })
-        }
-        _ => None,
+        (_, Some(newer)) => Some(ForeignWriter {
+            owner_name: newer.owner_name.clone(),
+            last_seen: newer.last_seen,
+            newer_copy: Some(newer),
+        }),
+        (_, None) => None,
     };
     if let Some(refusal) = refusal {
         return Ok(WriteAccess::Refused(refusal));
@@ -97,7 +94,7 @@ pub fn admit(
 /// The refusal as one sentence for a caller that only shows text.
 pub fn refusal_text(refusal: &ForeignWriter) -> String {
     format!(
-        "Another computer owns this event. That computer is {}. This computer did not change anything. Take over on this computer, or change the event on the other computer.",
+        "Another computer owns this event (computer {}). This computer did not change anything. Take over on this computer, or change the event on the other computer.",
         refusal.owner_name
     )
 }

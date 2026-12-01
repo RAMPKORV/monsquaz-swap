@@ -1,0 +1,8 @@
+# Prettier options for the host UI (MSW-146).
+#
+# The tree was written by hand at a 100-column width with double quotes,
+# semicolons, two-space indentation, and trailing commas. These options match
+# that style, so a formatted file looks like the code around it. They do not
+# rewrite the tree: `ui/prettier-baseline.json` lists the files that are not
+# formatted yet. SCSS stays with Stylelint (docs/CSS_STANDARD.md).
+printWidth: 100

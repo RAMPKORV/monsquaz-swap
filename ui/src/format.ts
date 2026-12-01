@@ -118,7 +118,7 @@ export function roundWords(text: string): string {
   );
 }
 
-/** A length of time without direction: "42 min", "6h", or "3 d". */
+/** A length of time without direction: "42 min", "6h", "3h 30m", or "3 d". */
 export function formatDuration(seconds: number): string {
   const size = Math.abs(seconds);
   if (size < 60) {
@@ -128,7 +128,10 @@ export function formatDuration(seconds: number): string {
     return `${Math.round(size / 60)} min`;
   }
   if (size < 48 * 3600) {
-    return `${Math.round(size / 3600)}h`;
+    // MSW-285: a deadline decision must not read "in 4h" at 3h 30m.
+    const hours = Math.floor(size / 3600);
+    const minutes = Math.round((size % 3600) / 60);
+    return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
   }
   return `${Math.round(size / 86400)} d`;
 }

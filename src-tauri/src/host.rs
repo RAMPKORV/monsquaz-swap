@@ -135,6 +135,8 @@ pub struct AsyncOverviewDto {
     offered_pairs: usize,
     claimed_handoffs: usize,
     target_handoffs: usize,
+    /// Claims a person can still take. Both queue lines read it (MSW-285).
+    waiting_claims: usize,
     paused: usize,
     gap_count: usize,
     gap_reasons: Vec<GapReasonDto>,
@@ -198,6 +200,8 @@ pub struct EventSummaryDto {
     rounds: u32,
     /// The exchange cap from the event settings, when the host set one.
     exchange_cap: Option<u32>,
+    /// The most tracks one person can claim. The async cap wins when set.
+    claim_cap: usize,
     seed_round_open: bool,
     seed_deadline_at: Option<i64>,
     late_seed_count: usize,
@@ -224,6 +228,8 @@ pub struct EventSummaryDto {
     next_round: Option<u32>,
     /// When the event paused, for the banner's duration (MSW-113).
     paused_at: Option<i64>,
+    /// The length of the pause from the server clock (MSW-285).
+    paused_secs: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1309,35 +1315,28 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         .map_err(|error| error.to_string())?
         .map(|pack| pack.id);
     let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
-    let active = participants
-        .iter()
-        .filter(|participant| {
-            matches!(
-                participant.membership,
-                Membership::SignedUp | Membership::Seeded | Membership::Active
-            )
-        })
-        .count();
-    let fill_ins = participants
-        .iter()
-        .filter(|participant| {
-            participant.role == Role::FillIn
-                && matches!(
-                    participant.membership,
-                    Membership::Seeded | Membership::Active
-                )
-        })
-        .count();
-    let exchange_rounds = plan
-        .as_ref()
-        .map(|plan| plan.rounds)
-        .unwrap_or_else(|| live_exchange_rounds(tracks.len() as u32, settings.rounds));
-    let total_rounds = if exchange_rounds > 0 {
-        exchange_rounds + 1
-    } else if seed_round_open {
-        1
-    } else {
-        0
+    let active = swap_engine::counts::people(&participants);
+    let fill_ins = swap_engine::counts::fill_ins(&participants);
+    // MSW-285: one round rule. The plan fixes it; before a plan the seed
+    // count and the host cap decide.
+    let exchange_rounds = swap_engine::counts::exchange_rounds(
+        plan.as_ref().map(|plan| plan.rounds),
+        tracks.len(),
+        settings.rounds,
+    );
+    let total_rounds = swap_engine::counts::total_rounds(
+        plan.as_ref().map(|plan| plan.rounds),
+        seed_round.is_some(),
+        tracks.len(),
+        settings.rounds,
+    );
+    let claim_cap = match settings.mode {
+        Mode::Async => {
+            swap_engine::counts::claim_cap(settings.async_claims_per_participant, tracks.len())
+        }
+        // A classic person edits one track per editing round.
+        Mode::Classic if exchange_rounds > 0 => exchange_rounds.min(20) as usize,
+        Mode::Classic => 20,
     };
     let round = if seed_round_open {
         1
@@ -1423,6 +1422,7 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         total_rounds,
         rounds: total_rounds,
         exchange_cap: settings.rounds,
+        claim_cap,
         seed_round_open,
         seed_deadline_at,
         late_seed_count,
@@ -1467,6 +1467,13 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         next_round,
         paused_at: if event.state == EventState::Paused {
             paused_since(db, &event.id).map_err(|error| error.to_string())?
+        } else {
+            None
+        },
+        paused_secs: if event.state == EventState::Paused {
+            paused_since(db, &event.id)
+                .map_err(|error| error.to_string())?
+                .map(|paused_at| swap_engine::counts::pause_secs(now_secs(), paused_at))
         } else {
             None
         },
@@ -2290,10 +2297,13 @@ fn total_rounds(db: &Db, event: &EventRecord) -> Result<u32, String> {
     let tracks =
         TrackRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
-    let exchange = PlanRepo::latest(db.conn(), &event.id)
-        .map_err(|error| error.to_string())?
-        .map(|plan| plan.rounds)
-        .unwrap_or_else(|| live_exchange_rounds(tracks.len() as u32, settings.rounds));
+    let exchange = swap_engine::counts::exchange_rounds(
+        PlanRepo::latest(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .map(|plan| plan.rounds),
+        tracks.len(),
+        settings.rounds,
+    );
     Ok(exchange + 1)
 }
 
@@ -2576,7 +2586,7 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             version: 0,
             commitment: String::new(),
             exchange_rounds: event_rounds(db, &event)?,
-            total_rounds: event_rounds(db, &event)? + 1,
+            total_rounds: total_rounds(db, &event)?,
             gaps: 0,
             handoff_policy: event_settings
                 .handoff_policy
@@ -2734,7 +2744,12 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         version: plan.version,
         commitment: plan.commitment.clone(),
         exchange_rounds: plan.rounds,
-        total_rounds: plan.rounds + 1,
+        total_rounds: swap_engine::counts::total_rounds(
+            Some(plan.rounds),
+            true,
+            tracks.len(),
+            event_settings.rounds,
+        ),
         gaps: plan_gaps(plan.rounds, tracks.len(), assignments.len()),
         handoff_policy: settings
             .handoff_policy
@@ -2834,7 +2849,7 @@ fn planner_groups(
 
 /// Empty cells in the plan: every exchange round has one cell per track.
 fn plan_gaps(rounds: u32, tracks: usize, assignments: usize) -> u32 {
-    (rounds as usize * tracks).saturating_sub(assignments) as u32
+    swap_engine::counts::plan_gaps(rounds, tracks, assignments)
 }
 
 /// Active participants who own a seed. Fill-ins and leavers do not count.
@@ -3016,8 +3031,7 @@ fn event_rounds(db: &Db, event: &EventRecord) -> Result<u32, String> {
 /// N - 1 exchange rounds (no repeat, no own track). A host cap above that is
 /// not a plan; the UI warns about it from `exchange_cap`.
 fn live_exchange_rounds(seeds: u32, cap: Option<u32>) -> u32 {
-    let possible = seeds.saturating_sub(1);
-    cap.map_or(possible, |cap| cap.min(possible))
+    swap_engine::counts::exchange_rounds(None, seeds as usize, cap)
 }
 
 #[tauri::command]
@@ -5646,15 +5660,11 @@ fn mission_control_with_health(
             offered_pairs: coverage.offered_pairs,
             claimed_handoffs: coverage.claimed_handoffs,
             target_handoffs: coverage.target_handoffs,
-            paused: ParticipantRepo::list_for_event(db.conn(), &event.id)
-                .map_err(|error| error.to_string())?
-                .iter()
-                .filter(|participant| {
-                    participant.membership == Membership::Active
-                        && participant.role == Role::Participant
-                        && participant.readiness == swap_core::Readiness::Paused
-                })
-                .count(),
+            waiting_claims: coverage.waiting_claims,
+            paused: swap_engine::counts::paused(
+                &ParticipantRepo::list_for_event(db.conn(), &event.id)
+                    .map_err(|error| error.to_string())?,
+            ),
             gap_count: coverage.gaps.len(),
             gap_reasons: counts
                 .into_iter()
@@ -9595,5 +9605,101 @@ mod tests {
             .filter(|entry| entry.action == "Nudge sent")
             .collect();
         assert_eq!(audits.len(), 1);
+    }
+
+    /// MSW-285: the mission DTO, the roster rows, the status post, and the
+    /// handover sheet read one count for the same event.
+    #[test]
+    fn the_missions_numbers_agree_across_surfaces() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = swap_files::BlobStore::new(directory.path().join("blobs"));
+        let db = Db::open_in_memory().unwrap();
+        let settings = EventSettings {
+            mode: Mode::Async,
+            async_claims_per_participant: Some(2),
+            pack_type: Some("none".to_string()),
+            pack_required: Some(false),
+            ..EventSettings::default()
+        };
+        swap_engine::create_event_with_secret(
+            &db,
+            "evt-numbers",
+            "Numbers",
+            42,
+            &settings,
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        MetaRepo::set(db.conn(), "host.current_event", "evt-numbers").unwrap();
+        open_seed_round(&db, "evt-numbers", 100_000, None, 1_000).unwrap();
+        for index in 0..4u8 {
+            let mut bytes = b"IMPM".to_vec();
+            bytes.resize(64, index);
+            swap_engine::join_with_seed(
+                &db,
+                &store,
+                &swap_engine::PassthroughPreparer,
+                &swap_engine::JoinRequest {
+                    event_id: "evt-numbers",
+                    user_id: &format!("user-{index}"),
+                    display_name: &format!("Person {index}"),
+                    timezone: "Europe/Stockholm",
+                    max_handoffs: 20,
+                    filename: "seed.it",
+                    bytes: &bytes,
+                },
+                1_000,
+            )
+            .unwrap();
+        }
+        lock_roster(&db, "evt-numbers", 1_100).unwrap();
+        start_async_event(&db, "evt-numbers", 1_200).unwrap();
+        dispatch_async_wave(&db, "evt-numbers", 1_300).unwrap();
+
+        let event = current_event(&db).unwrap().unwrap();
+        let summary = summary(&db, &event).unwrap();
+        let people = people_data(&db).unwrap();
+        let coverage = async_coverage(&db, "evt-numbers").unwrap();
+        let text = swap_engine::status_post::status_post_text(&db, "evt-numbers", 1_300)
+            .unwrap()
+            .unwrap();
+        let sheet = handover_sheet(&db, "evt-numbers", 1_300).unwrap();
+
+        // Mission and People count the same people.
+        assert_eq!(summary.participants, coverage.participants);
+        assert_eq!(people.rows.len(), coverage.participants);
+        // The event states one claim cap, and the claim target multiplies it.
+        assert_eq!(summary.claim_cap, 2);
+        assert_eq!(
+            coverage.target_handoffs,
+            summary.claim_cap * coverage.participants
+        );
+        // Waiting is the claims still reachable, never the whole pair space.
+        assert_eq!(
+            coverage.waiting_claims,
+            coverage.target_handoffs - coverage.exposed_pairs - coverage.offered_pairs
+        );
+        // The status post Ready count is the roster rule: no track held.
+        let ready = people
+            .rows
+            .iter()
+            .filter(|row| {
+                row.status == "Ready"
+                    && !row.late
+                    && row.holding.is_none()
+                    && row.expiry_strikes == 0
+            })
+            .count();
+        let shown: usize = text
+            .split("Ready ")
+            .nth(1)
+            .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+            .and_then(|value| value.parse().ok())
+            .expect("the status post names Ready");
+        assert_eq!(shown, ready, "{text}");
+        // The round total is one number for the handover sheet and the DTO.
+        assert_eq!(sheet.header.rounds, summary.total_rounds);
+        assert_eq!(sheet.header.tracks, summary.tracks);
     }
 }

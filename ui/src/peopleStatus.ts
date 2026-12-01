@@ -68,8 +68,10 @@ export function statusCounts(rows: PersonRow[]): StatusCounts {
     fillIns: 0,
   };
   for (const row of rows) {
+    // A fill-in has its own status. It never inflates the active total (MSW-285).
     if (row.role === "Fill-in") {
       counts.fillIns += 1;
+      continue;
     }
     switch (shownStatus(row)) {
       case "Ready":

@@ -109,7 +109,8 @@ export function ExportsCard() {
         <div>
           <h2 id="exports-title">Album exports</h2>
           <p className="card__subtitle">
-            One file for the reveal, one page to run the event, and one folder for each person.
+            One file for the reveal, one page to run the event, and one folder for each person who
+            submitted a turn.
           </p>
         </div>
       </div>

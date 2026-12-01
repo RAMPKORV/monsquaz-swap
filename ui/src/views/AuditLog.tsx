@@ -13,12 +13,15 @@ import { roundWords } from "../format";
 
 export function AuditLogView({
   entries,
+  total = entries.length,
   hasEvent,
   timezone,
   onExport,
   onNavigate,
 }: {
   entries: AuditEntry[];
+  /** The true number of entries, which can be more than this page. */
+  total?: number;
   hasEvent: boolean;
   timezone: string;
   onExport: () => void;
@@ -146,7 +149,10 @@ export function AuditLogView({
               </select>
             </div>
             <p className="filter-count" role="status">
-              {filtered.length} of {ordered.length} entries
+              {filtered.length} of {total} entries
+              {total > entries.length
+                ? ` · loaded ${entries.length}`
+                : ""}
             </p>
           </section>
 

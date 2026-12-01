@@ -59,6 +59,7 @@ function mission(
       totalRounds: 3,
       rounds: 3,
       exchangeCap: null,
+      claimCap: 2,
       roundDeadlineAt: null,
       phase: "exchange-round",
       nextRound: null,

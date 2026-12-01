@@ -20,6 +20,10 @@ describe("claim cap copy", () => {
     expect(claimCapSentence({ cap: 1, people: 4, tracks: 8 })).toBe(
       "Each person edits at most 1 track. The event has 8 tracks, so each track gets about 1 editor.",
     );
+    // MSW-285: a track has only people - 1 possible editors, never 20.
+    expect(claimCapSentence({ cap: 20, people: 10, tracks: 10 })).toBe(
+      "Each person edits at most 20 tracks. The event has 10 tracks, so each track gets about 9 editors.",
+    );
   });
 
   it("does not invent an editors number before the roster is known", () => {
@@ -36,8 +40,10 @@ describe("claim cap copy", () => {
 
   it("rounds the editors per track to a whole number", () => {
     expect(editorsPerTrack(2, 5, 3)).toBe(3);
+    expect(editorsPerTrack(20, 10, 10)).toBe(9);
     expect(editorsPerTrack(0, 5, 3)).toBeNull();
     expect(editorsPerTrack(2, 0, 3)).toBeNull();
+    expect(editorsPerTrack(2, 1, 3)).toBeNull();
     expect(editorsPerTrack(2, 5, 0)).toBeNull();
   });
 });

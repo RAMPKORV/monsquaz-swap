@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { infeasibleFix, planChip, planLegend } from "./Planner";
+import { infeasibleFix, planChip, planLegend, plannerGapCount } from "./Planner";
+
+describe("plannerGapCount", () => {
+  it("counts the larger of the plan tally and the lock check", () => {
+    // MSW-285: the banner and the chip print one number.
+    expect(
+      plannerGapCount({
+        committed: false,
+        gaps: 3,
+        lockCheck: { holes: [1, 2, 3, 4, 5] },
+      }),
+    ).toBe(5);
+    expect(plannerGapCount({ committed: false, gaps: 3, lockCheck: { holes: [1] } })).toBe(3);
+    expect(plannerGapCount({ committed: true, gaps: 3, lockCheck: null })).toBe(3);
+    expect(plannerGapCount({ committed: false, gaps: 0, lockCheck: null })).toBe(0);
+  });
+});
 
 describe("planChip", () => {
   // scenario: A committed schedule shows its empty cells

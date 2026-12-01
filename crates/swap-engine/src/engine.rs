@@ -2522,9 +2522,7 @@ fn generate_schedule_internal(
                 true
             }
         });
-        gaps = (active.len() as u32)
-            .saturating_mul(rounds)
-            .saturating_sub(assignments.len() as u32);
+        gaps = crate::counts::plan_gaps(rounds, active.len(), assignments.len());
     }
     if !blocked.is_empty() {
         let before = assignments.len();
@@ -3660,6 +3658,8 @@ pub struct AsyncCoverage {
     pub offered_pairs: usize,
     pub claimed_handoffs: usize,
     pub target_handoffs: usize,
+    /// Claims a person can still take. Every queue line reads this number.
+    pub waiting_claims: usize,
     pub gaps: Vec<AsyncGap>,
 }
 
@@ -3741,10 +3741,8 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
     let tracks = TrackRepo::list_for_event(db.conn(), event_id)?;
     let seen = SeenRepo::list_for_event(db.conn(), event_id)?;
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
-    let target_claims = settings
-        .async_claims_per_participant
-        .map(|claims| claims as usize)
-        .unwrap_or_else(|| tracks.len().saturating_sub(1));
+    let target_claims =
+        crate::counts::claim_cap(settings.async_claims_per_participant, tracks.len());
     let seen_per_person = claims_by_person(&seen);
     let mut gaps = Vec::new();
     for track in &tracks {
@@ -3797,9 +3795,6 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
             });
         }
     }
-    let possible_pairs = tracks
-        .len()
-        .saturating_mul(participants.len().saturating_sub(1));
     let offered_pairs = assignments
         .iter()
         .filter(|assignment| assignment.status == AssignmentStatus::Offered)
@@ -3811,14 +3806,24 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
         })
         .collect::<HashSet<_>>()
         .len();
+    let claims = crate::counts::claims(&seen);
+    // Measured from the same pairs the gaps enumerate, so a leaver moves both
+    // the waiting line and the gap line (MSW-285).
+    let possible_pairs = gaps.len() + claims + offered_pairs;
     Ok(AsyncCoverage {
         tracks: tracks.len(),
         participants: participants.len(),
-        exposed_pairs: seen.len(),
+        exposed_pairs: claims,
         possible_pairs,
         offered_pairs,
-        claimed_handoffs: seen.len(),
+        claimed_handoffs: claims,
         target_handoffs: participants.len().saturating_mul(target_claims),
+        waiting_claims: crate::counts::waiting_claims(
+            &participants,
+            &seen,
+            target_claims,
+            offered_pairs,
+        ),
         gaps,
     })
 }

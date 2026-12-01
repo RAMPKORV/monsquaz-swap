@@ -1,7 +1,8 @@
 // The host sees untitled tracks before the publish, with the count and the
 // place to fix them. A published reveal shows the code for such a track.
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { RevealView } from "./views/Reveal";
 import type { RevealAlbumTrack, RevealPackage } from "./types";
 
@@ -107,5 +108,69 @@ describe("the album list names each track", () => {
     });
     expect(within(titled).getByText(/Ari · S7F3A · 1 edit/)).toBeInTheDocument();
     expect(within(album).queryByRole("button", { name: /Untitled track/ })).toBeNull();
+  });
+});
+
+describe("the publish dialog recomputes its untitled count", () => {
+  it("drops the warning and the album label after a name is saved", async () => {
+    function Live() {
+      const [data, setData] = useState(packageWith([track("S4K2M", null)]));
+      return (
+        <RevealView
+          data={data}
+          streamSafe={false}
+          onStreamSafeChange={() => {}}
+          onSetTitle={async (code, title) => {
+            setData((current) => ({
+              ...current,
+              album: current.album.map((item) =>
+                item.trackCode === code ? { ...item, title } : item,
+              ),
+            }));
+          }}
+          onAddComment={vi.fn().mockResolvedValue(undefined)}
+          onRedact={vi.fn().mockResolvedValue(undefined)}
+          onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
+          onAction={() => {}}
+          onExport={vi.fn().mockResolvedValue(undefined)}
+          onGoToMission={() => {}}
+        />
+      );
+    }
+    render(<Live />);
+    fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
+    const dialog = screen.getByRole("dialog", { name: "Publish the reveal?" });
+    // MSW-285: the label matches the album row.
+    expect(within(dialog).getByText(/Untitled · S4K2M/)).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Name this track" }),
+    );
+    fireEvent.change(within(dialog).getByLabelText("Title for track 1"), {
+      target: { value: "Low Tide" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save title" }));
+    await waitFor(() =>
+      expect(within(dialog).queryByText(/has no title/)).not.toBeInTheDocument(),
+    );
+    expect(within(dialog).queryByText(/Untitled · S4K2M/)).not.toBeInTheDocument();
+  });
+});
+
+describe("the blocker count", () => {
+  it("counts round-level blockers, not only the turn rows", () => {
+    // MSW-285: two turn blockers and one round blocker are three turns.
+    const data: RevealPackage = {
+      ...packageWith([track("S4K2M", "Low Tide")]),
+      publishBlockers: [
+        { message: "A turn waits.", trackCode: "S4K2M", roundNo: 2 },
+        { message: "Another turn waits.", trackCode: "S7F3A", roundNo: 3 },
+        { message: "Round 4 has no plan.", trackCode: null, roundNo: 4 },
+      ],
+    };
+    renderReveal(data);
+    const card = screen
+      .getByRole("heading", { name: "Turns to resolve" })
+      .closest("section")!;
+    expect(within(card).getByText("3 turns")).toBeInTheDocument();
   });
 });

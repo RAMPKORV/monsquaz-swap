@@ -420,13 +420,13 @@ describe("App", () => {
     expect(screen.getAllByText("Offer expired").length).toBeGreaterThan(0);
   });
 
-  it("keeps the full claim cap for a queue event", async () => {
+  it("uses the event claim cap for a queue event", async () => {
     setUrl("?demo=1&view=people&state=async");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
-    // A queue event has no per-round limit, so the stored cap stays.
+    // MSW-285: the queue event's own cap is 4, never the stored 20.
     const noor = screen.getByRole("row", { name: /Noor/ });
-    expect(within(noor).getByText("at most 20")).toBeInTheDocument();
+    expect(within(noor).getByText("at most 4")).toBeInTheDocument();
   });
 
   // TODO(scenario): map "The people table names the track, the round, and the due time" after approval.
@@ -617,9 +617,9 @@ describe("App", () => {
       "Removed",
     ]);
     fireEvent.change(filter, { target: { value: "Offer expired" } });
-    expect(screen.getByText("8 of 10")).toBeInTheDocument();
+    expect(screen.getByText(/of 10$/).textContent).toBe("8 of 10");
     fireEvent.change(filter, { target: { value: "Ready" } });
-    expect(screen.getByText("1 of 10")).toBeInTheDocument();
+    expect(screen.getByText(/of 10$/).textContent).toBe("1 of 10");
   });
 
   it("exports the roster and keeps the zone and join labels", async () => {
@@ -753,12 +753,13 @@ describe("App", () => {
     expect(screen.queryByText("All ready")).not.toBeInTheDocument();
     const totals = screen.getByLabelText("Participant totals");
     // Late and Editing are not Ready. The total never counts them as ready.
-    expect(totals.textContent).toMatch(/^\d+ active/);
-    expect(totals.textContent).toMatch(/11 ready/);
+    expect(totals.textContent).toMatch(/^12 active/);
+    expect(totals.textContent).toMatch(/10 ready/);
     expect(totals.textContent).toMatch(/1 late/);
-    expect(totals.textContent).toMatch(/2 editing/);
-    // Fill-ins are a role inside the active count; they are never added twice.
-    expect(totals.textContent).toMatch(/2 fill-ins, counted in the statuses above/);
+    expect(totals.textContent).toMatch(/1 editing/);
+    // MSW-285: a fill-in has its own total and is never counted twice.
+    expect(totals.textContent).toMatch(/2 fill-ins/);
+    expect(totals.textContent).not.toMatch(/counted in the statuses above/);
     expect(
       screen.getAllByText("Fill-in", { selector: ".person-name .role--fill" })
         .length,
@@ -3974,12 +3975,15 @@ describe("async queue", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/8 of 40/)).toBeInTheDocument();
     // Claims, offers out, and waiting come from one coverage count and add up
-    // (MSW-264: "exposed" was not a word any host knows).
+    // (MSW-264: "exposed" was not a word any host knows; MSW-285: waiting is
+    // the claims still reachable under the cap).
     expect(
-      screen.getByText("8 claims, 2 offers out, 80 waiting."),
+      screen.getByText("8 claims, 2 offers out, 30 waiting."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/80 pairs wait for an offer\. Not offered yet\./),
+      screen.getByText(
+        /30 claims wait for an offer\. 80 pairs are still open\. Not offered yet\./,
+      ),
     ).toBeInTheDocument();
     // The event fact names both waves, so no 18:00 sits beside a 20:00.
     expect(

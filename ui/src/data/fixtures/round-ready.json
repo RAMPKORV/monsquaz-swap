@@ -396,6 +396,7 @@
       },
       "decisions": [],
       "event": {
+        "claimCap": 11,
         "exchangeCap": null,
         "exchangeRounds": 11,
         "fillInClaimWindowHours": 6,
@@ -414,6 +415,7 @@
         "packType": "Module template + samples",
         "participants": 14,
         "pausedAt": null,
+        "pausedSecs": null,
         "phase": "between-rounds",
         "revealEstimateAt": 1797357600,
         "rotation": "Participants",
@@ -923,6 +925,7 @@
     },
     "people": {
       "event": {
+        "claimCap": 11,
         "exchangeCap": null,
         "exchangeRounds": 11,
         "fillInClaimWindowHours": 6,
@@ -941,6 +944,7 @@
         "packType": "Module template + samples",
         "participants": 14,
         "pausedAt": null,
+        "pausedSecs": null,
         "phase": "between-rounds",
         "revealEstimateAt": 1797357600,
         "rotation": "Participants",
@@ -1297,6 +1301,7 @@
       "commitment": "30a85ff923f45cfe7866b7e9adce53c4",
       "committed": true,
       "event": {
+        "claimCap": 11,
         "exchangeCap": null,
         "exchangeRounds": 11,
         "fillInClaimWindowHours": 6,
@@ -1315,6 +1320,7 @@
         "packType": "Module template + samples",
         "participants": 14,
         "pausedAt": null,
+        "pausedSecs": null,
         "phase": "between-rounds",
         "revealEstimateAt": 1797357600,
         "rotation": "Participants",
@@ -3563,6 +3569,7 @@
         "quiet_hours"
       ],
       "event": {
+        "claimCap": 11,
         "exchangeCap": null,
         "exchangeRounds": 11,
         "fillInClaimWindowHours": 6,
@@ -3581,6 +3588,7 @@
         "packType": "Module template + samples",
         "participants": 14,
         "pausedAt": null,
+        "pausedSecs": null,
         "phase": "between-rounds",
         "revealEstimateAt": 1797357600,
         "rotation": "Participants",

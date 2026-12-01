@@ -54,6 +54,7 @@ import {
   pairsLine,
   quietLine,
   roundName,
+  seedTracksLine,
   timelineLine,
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
@@ -407,11 +408,14 @@ export function MissionControlView({
           <Icon name="pause" size={20} />
           <div>
             <h2 id="pause-title">
-              Paused{event.pausedAt ? ` ${formatDuration(nowSecs() - event.pausedAt)}` : ""}
+              Paused
+              {event.pausedSecs != null
+                ? ` ${formatDuration(event.pausedSecs)}`
+                : ""}
             </h2>
             <p>
-              No offers, reminders, or expiries run. Each deadline moves later by the length of the
-              pause.
+              No offers, reminders, or expiries run. Each open deadline moves
+              later by the length of the pause.
             </p>
             <div className="banner__actions">
               <Button
@@ -432,11 +436,11 @@ export function MissionControlView({
                 Resume
               </Button>
               <span className="field-help" id="pause-resume-help">
-                {event.pausedAt
-                  ? `Resume moves each deadline later by ${formatDuration(
-                      nowSecs() - event.pausedAt,
+                {event.pausedSecs != null
+                  ? `Resume moves each open deadline later by ${formatDuration(
+                      event.pausedSecs,
                     )}.`
-                  : "Resume moves each deadline later by the length of the pause."}
+                  : "Resume moves each open deadline later by the length of the pause."}
               </span>
             </div>
           </div>
@@ -834,9 +838,7 @@ function AsyncCard({
       <dl className="review-grid review-grid--three">
         <div>
           <dt>Seed tracks</dt>
-          <dd>
-            {overview.tracks} of {overview.expectedSongs ?? overview.tracks}
-          </dd>
+          <dd>{seedTracksLine(overview)}</dd>
         </div>
         <div>
           <dt>Claims</dt>
@@ -1243,7 +1245,10 @@ function SeedRoundCard({
   const openBlocker = !ready
     ? `Upload the ${noun} to ${openLabel}. The app keeps the file on this computer and sends it to each participant by direct message.`
     : null;
-  const length = lengthSummary(event.seeded, event.exchangeCap, event.mode);
+  const length = lengthSummary(event.seeded, event.exchangeCap, event.mode, {
+    exchangeRounds: event.exchangeRounds,
+    totalRounds: event.totalRounds,
+  });
 
   return (
     <section className="card seed-round-card" aria-labelledby="seed-round-title">

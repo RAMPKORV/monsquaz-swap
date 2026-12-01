@@ -53,6 +53,14 @@ describe("format", () => {
     expect(formatWaiting(friday - 42 * 60, friday)).toBe("waiting 42 min");
   });
 
+  it("never rounds a deadline decision up to the next hour", () => {
+    // MSW-285: 3h 30m must not read "in 4h" beside the exact instant.
+    expect(formatRelative(friday + 3.5 * 3600, friday)).toBe("in 3h 30m");
+    expect(formatRelative(friday + 4 * 3600 + 29 * 60, friday)).toBe(
+      "in 4h 29m",
+    );
+  });
+
   it("reads the local zone", () => {
     expect(localZone()).toMatch(/\w/);
   });

@@ -137,6 +137,8 @@ export type AsyncOverview = {
   offeredPairs: number;
   claimedHandoffs: number;
   targetHandoffs: number;
+  /** Claims a person can still take. Both queue lines read it. */
+  waitingClaims: number;
   paused: number;
   gapCount: number;
   gapReasons: Array<{ reason: string; count: number }>;
@@ -168,6 +170,8 @@ export type EventSummary = {
   rounds: number;
   /** The host cap on exchange rounds, when set. */
   exchangeCap: number | null;
+  /** The most tracks one person can claim, from the event settings. */
+  claimCap: number;
   /** The close of the current round, when one is open. */
   roundDeadlineAt: number | null;
   phase:
@@ -200,6 +204,8 @@ export type EventSummary = {
   revealEstimateAt: number | null;
   /** When the event paused, for the banner's duration (MSW-113). */
   pausedAt?: number | null;
+  /** The pause length from the server clock (MSW-285). */
+  pausedSecs?: number | null;
 };
 
 export type PackInfo = {

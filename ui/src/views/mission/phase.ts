@@ -337,12 +337,16 @@ const gapReasonLabels: Record<string, string> = {
   "skipped before claim": "Skipped before claim",
 };
 
-/** Plain counts: claims taken, offers out, and pairs still waiting. */
+/** The seed track count with its target, or the fact that none is set. */
+export function seedTracksLine(overview: AsyncOverview): string {
+  return overview.expectedSongs == null
+    ? `${overview.tracks} · no target set`
+    : `${overview.tracks} of ${overview.expectedSongs}`;
+}
+
+/** Plain counts: claims taken, offers out, and claims still reachable. */
 export function pairsLine(overview: AsyncOverview): string {
-  const waiting = Math.max(
-    0,
-    overview.possiblePairs - overview.exposedPairs - overview.offeredPairs,
-  );
+  const waiting = overview.waitingClaims;
   return `${overview.exposedPairs} ${
     overview.exposedPairs === 1 ? "claim" : "claims"
   }, ${overview.offeredPairs} ${
@@ -350,18 +354,30 @@ export function pairsLine(overview: AsyncOverview): string {
   } out, ${waiting} waiting.`;
 }
 
-/** The async coverage gap line. One reason that covers every gap needs no count. */
+/**
+ * The async coverage line. Both queue lines read `waitingClaims`, so a leaver
+ * changes both or neither (MSW-285).
+ */
 export function gapLine(overview: AsyncOverview): string {
-  const head = `${overview.gapCount} pairs wait for an offer.`;
+  const waiting = overview.waitingClaims;
+  const head = `${waiting} ${
+    waiting === 1 ? "claim waits" : "claims wait"
+  } for an offer.`;
+  const open =
+    overview.gapCount > waiting
+      ? ` ${overview.gapCount} ${
+          overview.gapCount === 1 ? "pair is" : "pairs are"
+        } still open.`
+      : "";
   const label = (reason: string) => gapReasonLabels[reason] ?? reason;
   const [only, ...rest] = overview.gapReasons;
   if (!only) {
-    return head;
+    return `${head}${open}`;
   }
   if (rest.length === 0 && only.count === overview.gapCount) {
-    return `${head} ${label(only.reason)}.`;
+    return `${head}${open} ${label(only.reason)}.`;
   }
-  return `${head} ${overview.gapReasons
+  return `${head}${open} ${overview.gapReasons
     .map((gap) => `${label(gap.reason)}: ${gap.count}`)
     .join(" · ")}`;
 }

@@ -306,18 +306,16 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
 
     let planned_cells = planned.len();
     let gaps = match &plan {
-        Some(plan) => (plan.rounds as usize * tracks.len()).saturating_sub(planned_cells),
+        Some(plan) => crate::counts::plan_gaps(plan.rounds, tracks.len(), planned_cells) as usize,
         None => 0,
     };
     let fill_ins = rows.iter().filter(|row| row.fill_in).count();
-    let total_rounds = match &plan {
-        Some(plan) => plan.rounds + 1,
-        None => assignments
-            .iter()
-            .map(|assignment| assignment.round + 2)
-            .max()
-            .unwrap_or(1),
-    };
+    let total_rounds = crate::counts::total_rounds(
+        plan.as_ref().map(|plan| plan.rounds),
+        !rounds.is_empty(),
+        tracks.len(),
+        settings.rounds,
+    );
     let header = HandoverHeader {
         event_name: event.name.clone(),
         mode: match settings.mode {
@@ -688,7 +686,8 @@ mod tests {
         seed(&db, &store, 2, 1_100);
         let sheet = handover_sheet(&db, "evt-1", 9_000).unwrap();
         assert_eq!(sheet.header.schedule_version, 0);
-        assert_eq!(sheet.header.rounds, 1);
+        // One seed round plus the one exchange round that 2 seeds allow.
+        assert_eq!(sheet.header.rounds, 2);
         assert_eq!(sheet.header.rows, 2);
         assert!(sheet.rows.iter().all(|row| row.round == 1));
         assert!(

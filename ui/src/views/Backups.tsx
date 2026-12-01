@@ -3,10 +3,13 @@ import type {
   BackupItem,
   BackupStatus,
   HostProblem,
+  LossEntry,
+  LossReport,
   RestoreCheck,
   RestoreDone,
   RestorePreview,
   RestoreSource,
+  TrackDelta,
   WriterStatus,
 } from "../types";
 import { Button, Dialog, Field, Skeleton, StatusPill } from "../components";
@@ -24,6 +27,7 @@ import {
   openRecoveryFolder,
   previewRestore,
   purgeBackups,
+  chooseRestoreVersion,
   restoreBackup,
   revealBackupFolder,
   sendToOthers,
@@ -112,11 +116,85 @@ function fileCount(count: number): string {
   return `${count} ${count === 1 ? "file" : "files"}`;
 }
 
-/** The loss the preview measured, in the words it measured. */
-function lossText(count: number): string {
-  return count === 0
-    ? "The restore removes the changes after the backup."
-    : `The restore removes ${count} audit ${count === 1 ? "entry" : "entries"} after the backup.`;
+const lossKindLabel: Record<string, string> = {
+  extension: "Extensions",
+  skip: "Skips",
+  reassignment: "Turn plans",
+  title: "Track titles",
+  seed: "Seeds",
+  leave: "People who left",
+  quarantine: "Track versions",
+  turn: "Turns",
+  delivery: "Messages",
+  other: "Other changes",
+};
+
+/** The short list first; "Show all" opens the rest (MSW-272). */
+const LOSS_CAP = 5;
+
+/** One line per lost change: the track, the person, and the time. */
+function lossLine(entry: LossEntry, timezone: string): string {
+  const parts = [
+    entry.trackCode ? `Track ${entry.trackCode}` : null,
+    entry.participantName ?? entry.participantId,
+    formatStamp(entry.at, timezone),
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
+function groupLoss(entries: LossEntry[]): [string, LossEntry[]][] {
+  const groups = new Map<string, LossEntry[]>();
+  for (const entry of entries) {
+    const group = groups.get(entry.kind) ?? [];
+    group.push(entry);
+    groups.set(entry.kind, group);
+  }
+  return [...groups.entries()];
+}
+
+/** Every change that the restore removes, grouped by kind (MSW-272). */
+function LossList({
+  loss,
+  timezone,
+}: {
+  loss: LossReport;
+  timezone: string;
+}) {
+  const [all, setAll] = useState(false);
+  if (loss.entries.length === 0) {
+    return null;
+  }
+  const counts = new Map(
+    groupLoss(loss.entries).map(([kind, entries]) => [kind, entries.length]),
+  );
+  const visible = all ? loss.entries : loss.entries.slice(0, LOSS_CAP);
+  return (
+    <div id="restore-loss">
+      {groupLoss(visible).map(([kind, entries]) => (
+        <div key={kind} className="restore-loss__group">
+          <h4 className="restore-loss__kind">
+            {lossKindLabel[kind] ?? lossKindLabel.other} ({counts.get(kind)})
+          </h4>
+          <ul className="restore-loss__list">
+            {entries.map((entry, index) => (
+              <li key={`${entry.action}-${entry.at}-${entry.trackCode}-${index}`}>
+                {lossLine(entry, timezone)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {loss.entries.length > LOSS_CAP ? (
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => setAll(!all)}
+        >
+          {all ? "Show fewer changes" : `Show all ${loss.entries.length} changes`}
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 /** Keep both ends of a long folder name on one line. */
@@ -467,8 +545,19 @@ export function BackupCard({
     }
   }
 
-  async function handleRevealFolder() {
-    setProblem(null);
+  /** The host picks the version that stays current for one rebuilt track. */
+  async function handleChooseVersion(
+    trackCode: string,
+    choice: "rebuilt" | "backup",
+  ) {
+    setFocusTarget(`reconcile-${trackCode}`);
+    const next = await run(() => chooseRestoreVersion(trackCode, choice));
+    if (next) {
+      announce(`Track ${trackCode}: you kept the ${choice} version.`);
+    }
+  }
+
+  async function handleRevealFolder() {    setProblem(null);
     try {
       await revealBackupFolder();
     } catch (reason) {
@@ -643,6 +732,7 @@ export function BackupCard({
           onReplaceToken={() => onEnterToken("replace")}
           onCheckAgain={handleCheckAgain}
           onSendToOthers={() => setDialog("send-to-others")}
+          onChooseVersion={handleChooseVersion}
           onOpenDecisions={onOpenDecisions}
           onOpenPeople={onOpenPeople}
         />
@@ -1062,6 +1152,55 @@ function withoutDecisionSentence(text: string): string {
   return text.replace(/ \d+ turns? needs? a host decision\./, "");
 }
 
+/** One track whose rebuilt version differs; the host picks (MSW-272). */
+function ReconcileRow({
+  delta,
+  busy,
+  onChoose,
+}: {
+  delta: TrackDelta;
+  busy: boolean;
+  onChoose: (trackCode: string, choice: "rebuilt" | "backup") => void;
+}) {
+  const direction =
+    delta.direction === "ahead"
+      ? `ahead of the backup (version ${delta.rebuiltVersion}, the backup has ${delta.backupVersion})`
+      : "behind the backup";
+  if (delta.choice) {
+    return (
+      <p className="restore-check__row" id={`reconcile-${delta.trackCode}`}>
+        <span className="field-label">
+          Track {delta.trackCode}: you kept the {delta.choice} version.
+        </span>
+      </p>
+    );
+  }
+  return (
+    <div className="restore-check__row" id={`reconcile-${delta.trackCode}`}>
+      <span className="field-label">
+        Track {delta.trackCode}: the rebuilt copy is {direction}.{" "}
+        {delta.reason} Choose the version that stays current.
+      </span>
+      <div className="settings-header-actions">
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={() => onChoose(delta.trackCode, "rebuilt")}
+        >
+          Keep the rebuilt version
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => onChoose(delta.trackCode, "backup")}
+        >
+          Keep the backup version
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function RestoreCheckPanel({
   check,
   timezone,
@@ -1071,6 +1210,7 @@ function RestoreCheckPanel({
   onReplaceToken,
   onCheckAgain,
   onSendToOthers,
+  onChooseVersion,
   onOpenDecisions,
   onOpenPeople,
 }: {
@@ -1082,6 +1222,7 @@ function RestoreCheckPanel({
   onReplaceToken: () => void;
   onCheckAgain: () => void;
   onSendToOthers: () => void;
+  onChooseVersion: (trackCode: string, choice: "rebuilt" | "backup") => void;
   onOpenDecisions?: () => void;
   onOpenPeople?: () => void;
 }) {
@@ -1114,6 +1255,18 @@ function RestoreCheckPanel({
             >
               Review in Mission control
             </Button>
+          </div>
+        ) : null}
+        {check.reconciliation.length > 0 ? (
+          <div id="restore-reconcile">
+            {check.reconciliation.map((delta) => (
+              <ReconcileRow
+                key={`${delta.eventId}-${delta.trackCode}`}
+                delta={delta}
+                busy={busy}
+                onChoose={onChooseVersion}
+              />
+            ))}
           </div>
         ) : null}
       </div>
@@ -1561,12 +1714,19 @@ const stalenessText: Record<
     "This backup comes from a different history. Before the bot sends again, it reads its own DMs and finds each track that each person already had. Restore only if you must.",
 };
 
-/** An old backup names the loss that the preview measured. */
+/** An old backup names the loss that the preview measured (MSW-272). */
 function stalenessSentence(preview: RestorePreview): string {
   if (preview.staleness !== "older") {
     return stalenessText[preview.staleness];
   }
-  return `This backup is older than the event data on this computer. ${lossText(preview.newerEntries)} Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup. Restore only if you must.`;
+  const count = preview.loss.entries.length;
+  const named =
+    count === 0
+      ? "The restore removes the changes after the backup."
+      : count === 1
+        ? "The restore removes 1 change."
+        : `The restore removes ${count} changes.`;
+  return `This backup is older than the event data on this computer. ${named} Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup. Restore only if you must.`;
 }
 
 function RestoreWizard({
@@ -2407,6 +2567,9 @@ function RestoreWizard({
                     <p>
                       {stalenessSentence(preview)}
                     </p>
+                    {preview.staleness === "older" ? (
+                      <LossList loss={preview.loss} timezone={timezone} />
+                    ) : null}
                   </div>
                 </div>
               ) : (

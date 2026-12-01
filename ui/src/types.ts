@@ -951,11 +951,55 @@ export type RestoreCheck = {
     at: number;
   } | null;
   summaryText: string | null;
+  /** The tracks whose rebuilt latest version differs from the backup. */
+  reconciliation: TrackDelta[];
 };
 
 export type RestoreSource = {
   folderName: string | null;
   backups: BackupItem[];
+};
+
+/** One audit entry that a backup does not contain (MSW-272). */
+export type LossEntry = {
+  eventId: string;
+  kind:
+    | "extension"
+    | "skip"
+    | "reassignment"
+    | "title"
+    | "seed"
+    | "leave"
+    | "quarantine"
+    | "turn"
+    | "delivery"
+    | "other";
+  action: string;
+  at: number;
+  trackCode: string | null;
+  participantId: string | null;
+  participantName: string | null;
+  subject: string | null;
+};
+
+export type LossPerson = { userId: string; displayName: string };
+
+/** Every change that a restore removes. Its length is the stated count. */
+export type LossReport = {
+  entries: LossEntry[];
+  tracks: string[];
+  people: LossPerson[];
+};
+
+/** A track whose rebuilt latest version differs from the backup (MSW-272). */
+export type TrackDelta = {
+  eventId: string;
+  trackCode: string;
+  direction: "ahead" | "behind";
+  backupVersion: number;
+  rebuiltVersion: number;
+  reason: string;
+  choice: "rebuilt" | "backup" | null;
 };
 
 export type RestorePreview = {
@@ -966,7 +1010,7 @@ export type RestorePreview = {
   files: number;
   events: BackupEvent[];
   staleness: "none" | "same" | "older" | "newer" | "diverged";
-  newerEntries: number;
+  loss: LossReport;
 };
 
 export type RestoreDone = {

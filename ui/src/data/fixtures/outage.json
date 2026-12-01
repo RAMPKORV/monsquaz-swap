@@ -12,7 +12,7 @@
           "at": "27 Nov, 20:00",
           "atSeconds": 1795806000,
           "changes": [],
-          "code": "A-0019",
+          "code": "A-0022",
           "details": [
             {
               "label": "Offline From",
@@ -27,7 +27,7 @@
               "value": "SP6SB8"
             }
           ],
-          "id": "audit-19",
+          "id": "audit-22",
           "reason": "The bot held the deadlines after an outage.",
           "subject": "Outage"
         },
@@ -37,7 +37,7 @@
           "at": "27 Nov, 13:00",
           "atSeconds": 1795780800,
           "changes": [],
-          "code": "A-0018",
+          "code": "A-0021",
           "details": [
             {
               "label": "Due At",
@@ -52,9 +52,84 @@
               "value": "3"
             }
           ],
-          "id": "audit-18",
+          "id": "audit-21",
           "reason": "The host offered a fill-in turn.",
           "subject": "SCZ7MH"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "25 Nov, 20:00",
+          "atSeconds": 1795633200,
+          "changes": [],
+          "code": "A-0020",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SXPNS2"
+            }
+          ],
+          "id": "audit-20",
+          "reason": "The host named the track.",
+          "subject": "SXPNS2"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "25 Nov, 20:00",
+          "atSeconds": 1795633200,
+          "changes": [],
+          "code": "A-0019",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SV76T6"
+            }
+          ],
+          "id": "audit-19",
+          "reason": "The host named the track.",
+          "subject": "SV76T6"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "25 Nov, 20:00",
+          "atSeconds": 1795633200,
+          "changes": [],
+          "code": "A-0018",
+          "details": [
+            {
+              "label": "Actor",
+              "value": "host"
+            },
+            {
+              "label": "Fallback",
+              "value": "No"
+            },
+            {
+              "label": "Track",
+              "value": "SUDJCA"
+            }
+          ],
+          "id": "audit-18",
+          "reason": "The host named the track.",
+          "subject": "SUDJCA"
         },
         {
           "action": "Track title set",
@@ -74,12 +149,12 @@
             },
             {
               "label": "Track",
-              "value": "SXPNS2"
+              "value": "SP6SB8"
             }
           ],
           "id": "audit-17",
           "reason": "The host named the track.",
-          "subject": "SXPNS2"
+          "subject": "SP6SB8"
         },
         {
           "action": "Track title set",
@@ -99,12 +174,12 @@
             },
             {
               "label": "Track",
-              "value": "SV76T6"
+              "value": "SG9DBL"
             }
           ],
           "id": "audit-16",
           "reason": "The host named the track.",
-          "subject": "SV76T6"
+          "subject": "SG9DBL"
         },
         {
           "action": "Track title set",
@@ -124,12 +199,12 @@
             },
             {
               "label": "Track",
-              "value": "SUDJCA"
+              "value": "SCZ7MH"
             }
           ],
           "id": "audit-15",
           "reason": "The host named the track.",
-          "subject": "SUDJCA"
+          "subject": "SCZ7MH"
         },
         {
           "action": "Track title set",
@@ -149,12 +224,12 @@
             },
             {
               "label": "Track",
-              "value": "SP6SB8"
+              "value": "S3HP9J"
             }
           ],
           "id": "audit-14",
           "reason": "The host named the track.",
-          "subject": "SP6SB8"
+          "subject": "S3HP9J"
         },
         {
           "action": "Track title set",
@@ -174,87 +249,37 @@
             },
             {
               "label": "Track",
-              "value": "SG9DBL"
+              "value": "S37GD2"
             }
           ],
           "id": "audit-13",
           "reason": "The host named the track.",
-          "subject": "SG9DBL"
+          "subject": "S37GD2"
         },
         {
-          "action": "Track title set",
-          "actor": "Host",
-          "at": "25 Nov, 20:00",
-          "atSeconds": 1795633200,
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "25 Nov, 22:00",
+          "atSeconds": 1795640400,
           "changes": [],
           "code": "A-0012",
           "details": [
             {
-              "label": "Actor",
-              "value": "host"
+              "label": "Participant Id",
+              "value": "284019376583657203"
             },
             {
-              "label": "Fallback",
-              "value": "No"
+              "label": "Status",
+              "value": "SkippedBeforeClaim"
             },
             {
               "label": "Track",
-              "value": "SCZ7MH"
+              "value": "SV76T6"
             }
           ],
           "id": "audit-12",
-          "reason": "The host named the track.",
-          "subject": "SCZ7MH"
-        },
-        {
-          "action": "Track title set",
-          "actor": "Host",
-          "at": "25 Nov, 20:00",
-          "atSeconds": 1795633200,
-          "changes": [],
-          "code": "A-0011",
-          "details": [
-            {
-              "label": "Actor",
-              "value": "host"
-            },
-            {
-              "label": "Fallback",
-              "value": "No"
-            },
-            {
-              "label": "Track",
-              "value": "S3HP9J"
-            }
-          ],
-          "id": "audit-11",
-          "reason": "The host named the track.",
-          "subject": "S3HP9J"
-        },
-        {
-          "action": "Track title set",
-          "actor": "Host",
-          "at": "25 Nov, 20:00",
-          "atSeconds": 1795633200,
-          "changes": [],
-          "code": "A-0010",
-          "details": [
-            {
-              "label": "Actor",
-              "value": "host"
-            },
-            {
-              "label": "Fallback",
-              "value": "No"
-            },
-            {
-              "label": "Track",
-              "value": "S37GD2"
-            }
-          ],
-          "id": "audit-10",
-          "reason": "The host named the track.",
-          "subject": "S37GD2"
+          "reason": "The participant skipped the turn.",
+          "subject": "SV76T6"
         },
         {
           "action": "Extension approved",
@@ -262,7 +287,7 @@
           "at": "27 Nov, 08:00",
           "atSeconds": 1795762800,
           "changes": [],
-          "code": "A-0009",
+          "code": "A-0011",
           "details": [
             {
               "label": "Assignment",
@@ -273,9 +298,34 @@
               "value": "6"
             }
           ],
-          "id": "audit-9",
+          "id": "audit-11",
           "reason": "The bot approved the extension request.",
           "subject": "SUENNZ · Priya (R3)"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "25 Nov, 20:00",
+          "atSeconds": 1795633200,
+          "changes": [],
+          "code": "A-0010",
+          "details": [
+            {
+              "label": "Participant Id",
+              "value": "284019376591576334"
+            },
+            {
+              "label": "Status",
+              "value": "SkippedBeforeClaim"
+            },
+            {
+              "label": "Track",
+              "value": "SCZ7MH"
+            }
+          ],
+          "id": "audit-10",
+          "reason": "The participant skipped the turn.",
+          "subject": "SCZ7MH"
         },
         {
           "action": "Round opened",
@@ -283,7 +333,7 @@
           "at": "25 Nov, 18:00",
           "atSeconds": 1795626000,
           "changes": [],
-          "code": "A-0008",
+          "code": "A-0009",
           "details": [
             {
               "label": "Deadline",
@@ -302,9 +352,34 @@
               "value": "3"
             }
           ],
-          "id": "audit-8",
+          "id": "audit-9",
           "reason": "The host opened the round.",
           "subject": "R3"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "23 Nov, 21:30",
+          "atSeconds": 1795465800,
+          "changes": [],
+          "code": "A-0008",
+          "details": [
+            {
+              "label": "Participant Id",
+              "value": "284019376559899810"
+            },
+            {
+              "label": "Status",
+              "value": "SkippedBeforeClaim"
+            },
+            {
+              "label": "Track",
+              "value": "SHCB7Z"
+            }
+          ],
+          "id": "audit-8",
+          "reason": "The participant skipped the turn.",
+          "subject": "SHCB7Z"
         },
         {
           "action": "Round opened",
@@ -580,7 +655,7 @@
       ],
       "hasMore": false,
       "nextBeforeId": 1,
-      "total": 19
+      "total": 22
     },
     "mission": {
       "activity": [
@@ -588,42 +663,42 @@
           "action": "Deadlines held after an outage",
           "actor": "worker",
           "at": "27 Nov, 20:00",
-          "id": "activity-19",
+          "id": "activity-22",
           "subject": "Outage"
         },
         {
           "action": "Fill-in offered",
           "actor": "Host",
           "at": "27 Nov, 13:00",
-          "id": "activity-18",
+          "id": "activity-21",
           "subject": "SCZ7MH"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
-          "id": "activity-17",
+          "id": "activity-20",
           "subject": "SXPNS2"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
-          "id": "activity-16",
+          "id": "activity-19",
           "subject": "SV76T6"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
-          "id": "activity-15",
+          "id": "activity-18",
           "subject": "SUDJCA"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
-          "id": "activity-14",
+          "id": "activity-17",
           "subject": "SP6SB8"
         }
       ],

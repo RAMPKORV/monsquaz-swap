@@ -938,6 +938,7 @@ function demoRestoreCheck(scenario: BackupScenario, now: number): BackupStatus["
     unreadParticipants: 0,
     summary: null,
     summaryText: null,
+    reconciliation: [],
   };
   if (scenario === "restore-waiting") {
     return { ...base, state: "waiting" };
@@ -978,7 +979,27 @@ function demoRestoreCheck(scenario: BackupScenario, now: number): BackupStatus["
         at: now - 600,
       },
       summaryText:
-        "Restore check finished. 3 turns after the backup are back in the app. The app reads 1 sent file again from the DMs. 1 turn needs a host decision. The bot sends again now.",
+        "Restore check finished. 3 turns after the backup are back in the app. The app reads 1 sent file again from the DMs. 1 turn needs a host decision. 2 tracks have a version that differs from the backup. The host decides. The bot sends again now.",
+      reconciliation: [
+        {
+          eventId: "demo-event",
+          trackCode: "S7F3A",
+          direction: "ahead",
+          backupVersion: 3,
+          rebuiltVersion: 4,
+          reason: "A file that the bot read again is the latest version.",
+          choice: null,
+        },
+        {
+          eventId: "demo-event",
+          trackCode: "SZH9NU",
+          direction: "behind",
+          backupVersion: 2,
+          rebuiltVersion: 2,
+          reason: "A skip after the backup left this turn open.",
+          choice: null,
+        },
+      ],
     };
   }
   return null;

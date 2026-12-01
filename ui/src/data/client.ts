@@ -1756,7 +1756,57 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
             : state === "newer"
               ? "newer"
               : "older",
-      newerEntries: 4,
+      loss: {
+        entries: [
+          {
+            eventId: "demo-event",
+            kind: "extension",
+            action: "Extension approved",
+            at: Date.now() / 1000 - 3 * 3600,
+            trackCode: "S7F3A",
+            participantId: "demo-user-1",
+            participantName: "Alex",
+            subject: "Extension",
+          },
+          {
+            eventId: "demo-event",
+            kind: "skip",
+            action: "Participant skipped",
+            at: Date.now() / 1000 - 2 * 3600,
+            trackCode: "SZH9NU",
+            participantId: "demo-user-2",
+            participantName: "Bea",
+            subject: "SZH9NU",
+          },
+          {
+            eventId: "demo-event",
+            kind: "title",
+            action: "Track title set",
+            at: Date.now() / 1000 - 90 * 60,
+            trackCode: "S7QJLL",
+            participantId: "demo-user-3",
+            participantName: "Cai",
+            subject: "S7QJLL",
+          },
+          {
+            eventId: "demo-event",
+            kind: "reassignment",
+            action: "Schedule edited",
+            at: Date.now() / 1000 - 30 * 60,
+            trackCode: "S4WMPA",
+            participantId: "demo-user-4",
+            participantName: "Dana",
+            subject: "Schedule",
+          },
+        ],
+        tracks: ["S7F3A", "SZH9NU", "S7QJLL", "S4WMPA"],
+        people: [
+          { userId: "demo-user-1", displayName: "Alex" },
+          { userId: "demo-user-2", displayName: "Bea" },
+          { userId: "demo-user-3", displayName: "Cai" },
+          { userId: "demo-user-4", displayName: "Dana" },
+        ],
+      },
     };
   }
   return invoke<RestorePreview>("host_restore_preview", { id });
@@ -1799,6 +1849,28 @@ export async function restoreBackup(id: string, confirmation: string): Promise<R
     };
   }
   return invoke<RestoreDone>("host_restore", { id, confirmation });
+}
+
+/** Pick the version that stays current for one rebuilt track (MSW-272). */
+export async function chooseRestoreVersion(
+  trackCode: string,
+  choice: "rebuilt" | "backup",
+): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    await pause(200);
+    const status = demoBackupStatus("restore-finished");
+    if (status.restoreCheck) {
+      status.restoreCheck.reconciliation = status.restoreCheck.reconciliation.map(
+        (delta) =>
+          delta.trackCode === trackCode ? { ...delta, choice } : delta,
+      );
+    }
+    return status;
+  }
+  return invoke<BackupStatus>("host_restore_choose_version", {
+    trackCode,
+    choice,
+  });
 }
 
 /** "Send to the others" after a restore check that stopped (D-090). */

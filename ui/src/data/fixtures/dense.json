@@ -12,7 +12,7 @@
           "at": "2 Dec, 19:00",
           "atSeconds": 1796234400,
           "changes": [],
-          "code": "A-0011",
+          "code": "A-0013",
           "details": [
             {
               "label": "Deadline",
@@ -31,9 +31,34 @@
               "value": "6"
             }
           ],
-          "id": "audit-11",
+          "id": "audit-13",
           "reason": "The host opened the round.",
           "subject": "R6"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "30 Nov, 23:00",
+          "atSeconds": 1796076000,
+          "changes": [],
+          "code": "A-0012",
+          "details": [
+            {
+              "label": "Participant Id",
+              "value": "284019376639091120"
+            },
+            {
+              "label": "Status",
+              "value": "SkippedBeforeClaim"
+            },
+            {
+              "label": "Track",
+              "value": "SCZ7MH"
+            }
+          ],
+          "id": "audit-12",
+          "reason": "The participant skipped the turn.",
+          "subject": "SCZ7MH"
         },
         {
           "action": "Round opened",
@@ -41,7 +66,7 @@
           "at": "30 Nov, 19:00",
           "atSeconds": 1796061600,
           "changes": [],
-          "code": "A-0010",
+          "code": "A-0011",
           "details": [
             {
               "label": "Deadline",
@@ -60,7 +85,7 @@
               "value": "5"
             }
           ],
-          "id": "audit-10",
+          "id": "audit-11",
           "reason": "The host opened the round.",
           "subject": "R5"
         },
@@ -70,7 +95,7 @@
           "at": "28 Nov, 19:00",
           "atSeconds": 1795888800,
           "changes": [],
-          "code": "A-0009",
+          "code": "A-0010",
           "details": [
             {
               "label": "Deadline",
@@ -89,9 +114,34 @@
               "value": "4"
             }
           ],
-          "id": "audit-9",
+          "id": "audit-10",
           "reason": "The host opened the round.",
           "subject": "R4"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "26 Nov, 22:00",
+          "atSeconds": 1795726800,
+          "changes": [],
+          "code": "A-0009",
+          "details": [
+            {
+              "label": "Participant Id",
+              "value": "284019376647010251"
+            },
+            {
+              "label": "Status",
+              "value": "SkippedBeforeClaim"
+            },
+            {
+              "label": "Track",
+              "value": "SBXSS7"
+            }
+          ],
+          "id": "audit-9",
+          "reason": "The participant skipped the turn.",
+          "subject": "SBXSS7"
         },
         {
           "action": "Round opened",
@@ -400,7 +450,7 @@
       ],
       "hasMore": false,
       "nextBeforeId": 1,
-      "total": 11
+      "total": 13
     },
     "mission": {
       "activity": [
@@ -408,22 +458,36 @@
           "action": "Round opened",
           "actor": "Host",
           "at": "2 Dec, 19:00",
-          "id": "activity-11",
+          "id": "activity-13",
           "subject": "R6"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "30 Nov, 23:00",
+          "id": "activity-12",
+          "subject": "SCZ7MH"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "30 Nov, 19:00",
-          "id": "activity-10",
+          "id": "activity-11",
           "subject": "R5"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "28 Nov, 19:00",
-          "id": "activity-9",
+          "id": "activity-10",
           "subject": "R4"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "26 Nov, 22:00",
+          "id": "activity-9",
+          "subject": "SBXSS7"
         },
         {
           "action": "Round opened",
@@ -431,20 +495,6 @@
           "at": "26 Nov, 19:00",
           "id": "activity-8",
           "subject": "R3"
-        },
-        {
-          "action": "Round opened",
-          "actor": "Host",
-          "at": "24 Nov, 19:00",
-          "id": "activity-7",
-          "subject": "R2"
-        },
-        {
-          "action": "Event started",
-          "actor": "Host",
-          "at": "23 Nov, 20:00",
-          "id": "activity-6",
-          "subject": "Plan v1"
         }
       ],
       "asyncOverview": null,

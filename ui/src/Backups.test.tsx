@@ -11,6 +11,7 @@ import { botState, type BotState } from "./botState";
 import {
   backupNow,
   chooseBackupFolder,
+  chooseRestoreVersion,
   deleteIncompleteBackup,
   loadBackupStatus,
   loadRestoreSource,
@@ -50,6 +51,7 @@ vi.mock("./data/client", () => ({
   },
   backupNow: vi.fn(),
   chooseBackupFolder: vi.fn(),
+  chooseRestoreVersion: vi.fn(),
   chooseRestoreFolder: vi.fn(),
   deleteIncompleteBackup: vi.fn(),
   loadBackupStatus: vi.fn(),
@@ -120,7 +122,57 @@ const preview: RestorePreview = {
   files: 31,
   events: [{ name: "Night Shift Vol. 2", state: "active" }],
   staleness: "older",
-  newerEntries: 4,
+  loss: {
+    entries: [
+      {
+        eventId: "evt-1",
+        kind: "extension",
+        action: "Extension approved",
+        at: T0 - 3 * 3600,
+        trackCode: "S7F3A",
+        participantId: "user-0",
+        participantName: "User 0",
+        subject: "Extension",
+      },
+      {
+        eventId: "evt-1",
+        kind: "skip",
+        action: "Participant skipped",
+        at: T0 - 2 * 3600,
+        trackCode: "SZH9NU",
+        participantId: "user-1",
+        participantName: "User 1",
+        subject: "SZH9NU",
+      },
+      {
+        eventId: "evt-1",
+        kind: "title",
+        action: "Track title set",
+        at: T0 - 90 * 60,
+        trackCode: "S7QJLL",
+        participantId: "user-2",
+        participantName: "User 2",
+        subject: "S7QJLL",
+      },
+      {
+        eventId: "evt-1",
+        kind: "reassignment",
+        action: "Schedule edited",
+        at: T0 - 30 * 60,
+        trackCode: "S4WMPA",
+        participantId: "user-3",
+        participantName: "User 3",
+        subject: "Schedule",
+      },
+    ],
+    tracks: ["S7F3A", "SZH9NU", "S7QJLL", "S4WMPA"],
+    people: [
+      { userId: "user-0", displayName: "User 0" },
+      { userId: "user-1", displayName: "User 1" },
+      { userId: "user-2", displayName: "User 2" },
+      { userId: "user-3", displayName: "User 3" },
+    ],
+  },
 };
 
 function renderCard({
@@ -408,10 +460,16 @@ describe("BackupCard", () => {
       /Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup/i,
     );
     expect(warning).not.toHaveTextContent(/can receive a track/i);
-    // The stated loss is the measured loss.
-    expect(warning).toHaveTextContent(
-      /The restore removes 4 audit entries after the backup\./,
-    );
+    // The stated loss is the measured loss: the list has four lines.
+    expect(warning).toHaveTextContent(/The restore removes 4 changes\./);
+    const loss = document.getElementById("restore-loss");
+    expect(loss).not.toBeNull();
+    expect(within(loss as HTMLElement).getAllByRole("listitem")).toHaveLength(4);
+    for (const kind of ["Extensions (1)", "Skips (1)", "Track titles (1)", "Turn plans (1)"]) {
+      expect(within(loss as HTMLElement).getByText(kind)).toBeInTheDocument();
+    }
+    expect(within(loss as HTMLElement).getByText(/Track S7F3A/)).toBeInTheDocument();
+    expect(within(loss as HTMLElement).getByText(/User 0/)).toBeInTheDocument();
     expect(warning).not.toHaveTextContent(/claims and submissions/i);
     expect(warning).not.toHaveTextContent(/newer audit/i);
     // MSW-185: one plain confirm, no typed word.
@@ -535,8 +593,44 @@ describe("BackupCard", () => {
     ).toBeEnabled();
   });
 
+  it("caps a long loss list and shows all changes on request", async () => {
+    const entries = Array.from({ length: 8 }, (_, index) => ({
+      eventId: "evt-1",
+      kind: "skip" as const,
+      action: "Participant skipped",
+      at: T0 - index * 60,
+      trackCode: `S${index}AAAA`,
+      participantId: `user-${index}`,
+      participantName: `User ${index}`,
+      subject: `S${index}AAAA`,
+    }));
+    vi.mocked(previewRestore).mockResolvedValue({
+      ...preview,
+      loss: { entries, tracks: [], people: [] },
+    });
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    const loss = await waitFor(() => {
+      const found = document.getElementById("restore-loss");
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(within(loss).getAllByRole("listitem")).toHaveLength(5);
+    fireEvent.click(
+      within(loss).getByRole("button", { name: "Show all 8 changes" }),
+    );
+    expect(within(loss).getAllByRole("listitem")).toHaveLength(8);
+    expect(
+      within(loss).getByRole("button", { name: "Show fewer changes" }),
+    ).toBeInTheDocument();
+  });
+
   it("states the loss that the backup measured", async () => {
-    vi.mocked(previewRestore).mockResolvedValue({ ...preview, newerEntries: 0 });
+    vi.mocked(previewRestore).mockResolvedValue({
+      ...preview,
+      loss: { entries: [], tracks: [], people: [] },
+    });
     renderCard();
     const dialog = await openRestoreList();
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
@@ -549,8 +643,68 @@ describe("BackupCard", () => {
     expect(warning).toHaveTextContent(
       /The restore removes the changes after the backup\./,
     );
-    expect(warning).not.toHaveTextContent(/0 audit/);
+    expect(document.getElementById("restore-loss")).toBeNull();
+    expect(warning).not.toHaveTextContent(/0 changes/);
     expect(warning).not.toHaveTextContent(/claims and submissions/i);
+  });
+
+  it("marks a rebuilt track ahead or behind and the host keeps one version", async () => {
+    vi.mocked(chooseRestoreVersion).mockResolvedValue(status());
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "finished",
+          backupAt: T0 - 3_600,
+          blockedReason: null,
+          unreadParticipants: 0,
+          summary: {
+            turns: 1,
+            files: 0,
+            decisions: 0,
+            left: 0,
+            at: Math.floor(Date.now() / 1000) - 60,
+          },
+          summaryText:
+            "Restore check finished. 1 turn after the backup is back in the app. 2 tracks have a version that differs from the backup. The host decides. The bot sends again now.",
+          reconciliation: [
+            {
+              eventId: "evt-1",
+              trackCode: "S7F3A",
+              direction: "ahead",
+              backupVersion: 3,
+              rebuiltVersion: 4,
+              reason: "A file that the bot read again is the latest version.",
+              choice: null,
+            },
+            {
+              eventId: "evt-1",
+              trackCode: "SZH9NU",
+              direction: "behind",
+              backupVersion: 2,
+              rebuiltVersion: 2,
+              reason: "A skip after the backup left this turn open.",
+              choice: null,
+            },
+          ],
+        },
+      }),
+    );
+    renderCard();
+    const ahead = await screen.findByText(/Track S7F3A: the rebuilt copy is ahead/);
+    expect(ahead).toHaveTextContent(/version 4/);
+    expect(ahead).toHaveTextContent(/the backup has 3/);
+    expect(ahead).toHaveTextContent(/Choose the version that stays current/);
+    const behind = screen.getByText(/Track SZH9NU: the rebuilt copy is behind/);
+    expect(behind).toHaveTextContent(/A skip after the backup left this turn open/);
+    expect(behind).toHaveTextContent(/the version that stays current/i);
+
+    const row = document.getElementById("reconcile-SZH9NU") as HTMLElement;
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Keep the rebuilt version" }),
+    );
+    await waitFor(() =>
+      expect(chooseRestoreVersion).toHaveBeenCalledWith("SZH9NU", "rebuilt"),
+    );
   });
 
   it("keeps Shift+Tab inside the dialog from the title", async () => {
@@ -1006,6 +1160,7 @@ describe("BackupCard", () => {
           unreadParticipants: 1,
           summary: null,
           summaryText: null,
+          reconciliation: [],
         },
       }),
     );
@@ -1018,6 +1173,7 @@ describe("BackupCard", () => {
           unreadParticipants: 1,
           summary: null,
           summaryText: null,
+          reconciliation: [],
         },
       }),
     );
@@ -1059,6 +1215,7 @@ describe("BackupCard", () => {
           unreadParticipants: 2,
           summary: null,
           summaryText: null,
+          reconciliation: [],
         },
       }),
     );
@@ -1082,6 +1239,7 @@ describe("BackupCard", () => {
           unreadParticipants: 4,
           summary: null,
           summaryText: null,
+          reconciliation: [],
         },
       }),
     );
@@ -1115,6 +1273,7 @@ describe("BackupCard", () => {
           unreadParticipants: 0,
           summary: null,
           summaryText: null,
+          reconciliation: [],
         },
       }),
     );
@@ -1151,6 +1310,7 @@ describe("BackupCard", () => {
           unreadParticipants: 0,
           summary: null,
           summaryText: null,
+          reconciliation: [],
         },
       }),
     );
@@ -1189,6 +1349,7 @@ describe("BackupCard", () => {
           },
           summaryText:
             "Restore check finished. 3 turns after the backup are back in the app. 1 turn needs a host decision.",
+          reconciliation: [],
         },
       }),
     );
@@ -1214,6 +1375,7 @@ describe("BackupCard", () => {
           unreadParticipants: 0,
           summary: null,
           summaryText: null,
+          reconciliation: [],
         },
       }),
     );
@@ -1239,6 +1401,7 @@ describe("BackupCard", () => {
           },
           summaryText:
             "Restore check finished. 3 turns after the backup are back in the app.",
+          reconciliation: [],
         },
       }),
     );
@@ -1415,6 +1578,7 @@ describe("BackupCard", () => {
           unreadParticipants: 1,
           summary: null,
           summaryText: null,
+          reconciliation: [],
         },
       }),
     );

@@ -2070,11 +2070,13 @@ export default function App() {
             >
               <Icon name="alert" size={20} />
               <div>
-                <h2 id="read-only-title">
-                  {foreignLock
-                    ? "Another computer owns this event"
-                    : "This copy is older than the other computer's"}
-                </h2>
+                <p>
+                  <strong id="read-only-title">
+                    {foreignLock
+                      ? "Another computer owns this event"
+                      : "This copy is older than the other computer's"}
+                  </strong>
+                </p>
                 <p>
                   You can read everything here, but this computer cannot
                   change the settings, the rounds, the schedule, the people,
@@ -2115,6 +2117,7 @@ export default function App() {
                     </Button>
                   ) : null}
                   <Button
+                    id="read-only-takeover"
                     variant={foreignLock ? "primary" : "secondary"}
                     onClick={() => setTakeoverOpen(true)}
                   >
@@ -2174,7 +2177,7 @@ export default function App() {
             }
           }}
           closeDisabled={takeoverBusy}
-          returnFocusId="read-only-title"
+          returnFocusId="read-only-takeover"
           busy={takeoverBusy}
           footer={
             <>

@@ -1121,6 +1121,7 @@ async fn a_leaver_who_sends_a_file_gets_one_direct_answer() {
             channel_id: DiscordChannelId::new("dm-1"),
             message_id: MessageId::new("m-leaver"),
             author_name: None,
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-leaver".to_string(),
                 filename: "late.it".to_string(),

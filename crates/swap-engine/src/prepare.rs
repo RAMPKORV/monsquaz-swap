@@ -1,5 +1,6 @@
 use swap_files::{
-    FileKind, OpenMptRenderer, PrepareError, ScrubError, prepare_audio, prepare_module, sha256_hex,
+    FileKind, ModuleFacts, NameGuard, OpenMptRenderer, PrepareError, ScrubError, module_facts,
+    prepare_audio, prepare_module, sha256_hex,
 };
 
 /// Seconds rendered for the A/B audio comparison. A short window is enough to
@@ -13,14 +14,22 @@ pub struct PreparedBytes {
     pub delivery_sha256: String,
     pub audio_verified: bool,
     pub scrub_summary_json: String,
+    /// What the delivered file holds, measured once (D-102). `None` for an
+    /// audio file and for a preparer that does not measure. A fact that the
+    /// format or the sidecar cannot supply is `None` inside the facts.
+    pub facts: Option<ModuleFacts>,
 }
 
 pub trait DeliveryPreparer: Send + Sync {
+    /// `guard` holds the sender's own names. The scrub keeps the sample names
+    /// and the instrument names, and blanks one that holds the sender's name
+    /// (D-108).
     fn prepare(
         &self,
         bytes: &[u8],
         kind: FileKind,
         extension: &str,
+        guard: &NameGuard,
     ) -> Result<PreparedBytes, PrepareError>;
 }
 
@@ -34,6 +43,7 @@ impl DeliveryPreparer for PassthroughPreparer {
         bytes: &[u8],
         _kind: FileKind,
         _extension: &str,
+        _guard: &NameGuard,
     ) -> Result<PreparedBytes, PrepareError> {
         let sha256 = sha256_hex(bytes);
         Ok(PreparedBytes {
@@ -42,6 +52,7 @@ impl DeliveryPreparer for PassthroughPreparer {
             delivery_sha256: sha256,
             audio_verified: false,
             scrub_summary_json: "{}".to_string(),
+            facts: None,
         })
     }
 }
@@ -86,6 +97,7 @@ impl DeliveryPreparer for OpenMptPreparer {
         bytes: &[u8],
         kind: FileKind,
         extension: &str,
+        guard: &NameGuard,
     ) -> Result<PreparedBytes, PrepareError> {
         let prepared = match kind {
             // Audio tags hold author and title text (MSW-182). Ogg is refused.
@@ -96,10 +108,20 @@ impl DeliveryPreparer for OpenMptPreparer {
             // starter pack, never a seed or an edit (MSW-182).
             _ if !kind.is_module() => return Err(ScrubError::Unsupported(kind).into()),
             _ => match &self.renderer {
-                Some(renderer) => prepare_module(renderer, bytes, kind, extension, AB_SECONDS)?,
-                None => swap_files::prepare_module_unverified(bytes, kind)?,
+                Some(renderer) => {
+                    prepare_module(renderer, bytes, kind, extension, AB_SECONDS, guard)?
+                }
+                None => swap_files::prepare_module_unverified(bytes, kind, guard)?,
             },
         };
+        // D-102: measure the delivered bytes once, so the host-only summary
+        // compares what one person received with what the next person gets.
+        // Without the sidecar the size and the samples are still known.
+        let facts = module_facts(
+            self.renderer.as_ref().map(OpenMptRenderer::binary),
+            &prepared.bytes,
+            kind,
+        );
         let audio_checked = matches!(kind, FileKind::Wav | FileKind::Flac | FileKind::Mp3)
             && prepared.audio_matches;
         let scrub_summary_json = if matches!(kind, FileKind::Wav | FileKind::Flac | FileKind::Mp3) {
@@ -113,6 +135,7 @@ impl DeliveryPreparer for OpenMptPreparer {
             delivery_sha256: prepared.sha256,
             audio_verified: prepared.audio_matches,
             scrub_summary_json,
+            facts,
         })
     }
 }
@@ -137,7 +160,7 @@ mod tests {
     #[test]
     fn a_passthrough_keeps_the_bytes() {
         let prepared = PassthroughPreparer
-            .prepare(b"bytes", FileKind::Wav, "wav")
+            .prepare(b"bytes", FileKind::Wav, "wav", &NameGuard::none())
             .unwrap();
         assert_eq!(prepared.delivery, b"bytes");
         assert_eq!(prepared.original_sha256, prepared.delivery_sha256);
@@ -169,7 +192,7 @@ mod tests {
     fn an_audio_file_is_scrubbed_without_a_renderer() {
         let original = tagged_wav();
         let prepared = OpenMptPreparer::new(OpenMptRenderer::new("/nonexistent/openmpt123"))
-            .prepare(&original, FileKind::Wav, "wav")
+            .prepare(&original, FileKind::Wav, "wav", &NameGuard::none())
             .unwrap();
         assert!(prepared.audio_verified);
         assert_ne!(prepared.delivery, original);
@@ -191,7 +214,7 @@ mod tests {
     #[test]
     fn an_ogg_file_is_refused() {
         let error = OpenMptPreparer::default()
-            .prepare(b"OggS\0\x02", FileKind::Ogg, "ogg")
+            .prepare(b"OggS\0\x02", FileKind::Ogg, "ogg", &NameGuard::none())
             .unwrap_err();
         assert!(matches!(
             error,
@@ -202,7 +225,7 @@ mod tests {
     #[test]
     fn a_zip_is_refused() {
         let error = OpenMptPreparer::default()
-            .prepare(b"PK\x03\x04", FileKind::Zip, "zip")
+            .prepare(b"PK\x03\x04", FileKind::Zip, "zip", &NameGuard::none())
             .unwrap_err();
         assert!(matches!(
             error,
@@ -225,7 +248,9 @@ mod tests {
         bytes.resize(1084 + 1024, 0);
         let preparer = OpenMptPreparer::unverified();
         assert!(!preparer.is_verified());
-        let prepared = preparer.prepare(&bytes, FileKind::Mod, "mod").unwrap();
+        let prepared = preparer
+            .prepare(&bytes, FileKind::Mod, "mod", &NameGuard::none())
+            .unwrap();
         assert!(!prepared.audio_verified);
         assert_ne!(prepared.original_sha256, prepared.delivery_sha256);
         assert!(prepared.scrub_summary_json.contains("\"song_name\":true"));
@@ -255,7 +280,7 @@ mod tests {
         bytes.extend_from_slice(b"M.K.");
         bytes.resize(1084 + 1024, 0);
         let prepared = OpenMptPreparer::new(renderer)
-            .prepare(&bytes, FileKind::Mod, "mod")
+            .prepare(&bytes, FileKind::Mod, "mod", &NameGuard::none())
             .unwrap();
         assert!(prepared.audio_verified);
         assert_ne!(prepared.original_sha256, prepared.delivery_sha256);

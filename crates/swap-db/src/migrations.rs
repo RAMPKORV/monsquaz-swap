@@ -796,15 +796,15 @@ CREATE TABLE outage_undelivered (
 ) STRICT;
 "#,
     r#"
--- Migration 027: the measured facts of one delivered version (D-102,
--- MSW-292). The host-only change summary reads these rows; it is never stored
--- as a sentence. A format that only part reads leaves a column NULL. A
--- sidecar failure leaves no row, so the surface says "not summarised".
+-- Migration 027: the measured facts of one delivered file (D-102, MSW-292).
+-- The facts are a property of the delivered bytes, so the key is the content
+-- hash: a rewind and an accepted late seed reuse the row of their bytes. The
+-- host-only change summary reads these rows; it is never stored as a
+-- sentence. A fact that the format or the sidecar cannot supply stays NULL.
+-- A file with no row reads as "not summarised".
 CREATE TABLE version_facts (
-    file_id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
     event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-    track_code TEXT NOT NULL,
-    version INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
     duration_ms INTEGER,
     size INTEGER,
     patterns INTEGER,
@@ -812,11 +812,11 @@ CREATE TABLE version_facts (
     channels INTEGER,
     instruments INTEGER,
     samples INTEGER,
-    sample_names_json TEXT,
-    created_at INTEGER NOT NULL
+    samples_json TEXT,
+    instruments_json TEXT,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (event_id, sha256)
 ) STRICT;
-
-CREATE INDEX version_facts_track ON version_facts(event_id, track_code, version);
 "#,
 ];
 

@@ -28,9 +28,9 @@ use crate::delivery::{
     DeliveryReport, DeliveryWorker, OFFER_EXPLANATION, PendingDelivery, enqueue_pending,
 };
 use crate::engine::{
-    EngineError, JoinRequest, SubmissionSource, SubmitRequest, claim, event_pack, join_with_seed,
-    pack_caption, participant_schedule, seal_caption, set_participant_ready, signup, skip,
-    submit_attachment, verify_commitment,
+    EngineError, JoinRequest, SubmissionSource, SubmitRequest, claim, event_pack,
+    join_with_seed_from, pack_caption, participant_schedule, seal_caption, set_participant_ready,
+    signup, skip, submit_attachment, verify_commitment,
 };
 use crate::leave::{
     LEAVE_WARNING, LeaveActor, RestoreAnswer, answer_restore, leave_confirm_expired,
@@ -537,7 +537,12 @@ impl InboundService {
                             &cursor.user_id,
                             &cursor.channel_id,
                             &message.message_id.0,
-                            None,
+                            // A backfilled message carries no author name.
+                            // The scrub then guards the stored display name.
+                            Author {
+                                name: None,
+                                handle: None,
+                            },
                             attachment,
                         )
                         .await
@@ -619,9 +624,11 @@ impl InboundService {
         user_id: &str,
         channel_id: &str,
         message_id: &str,
-        author_name: Option<&str>,
+        author: Author<'_>,
         attachment: &DmAttachment,
     ) -> Result<(), String> {
+        let author_name = author.name;
+        let sender_names = author.names();
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).map_err(|error| error.to_string())?;
         let (participant, display_name) = {
@@ -688,7 +695,8 @@ impl InboundService {
         let record_name = display_name.clone();
         let outcome = tokio::task::spawn_blocking(move || {
             let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            let result = join_with_seed(
+            let sender_names: Vec<&str> = sender_names.iter().map(String::as_str).collect();
+            let result = join_with_seed_from(
                 &db,
                 &store,
                 preparer.as_ref(),
@@ -701,6 +709,7 @@ impl InboundService {
                     filename: &filename,
                     bytes: &bytes,
                 },
+                &sender_names,
                 now,
             );
             // MSW-124: compare the stored seed with the starter pack. A mark
@@ -910,17 +919,11 @@ impl InboundService {
         user_id: &DiscordUserId,
         channel_id: &DiscordChannelId,
         message_id: &str,
-        author_name: Option<&str>,
+        author: Author<'_>,
         attachment: &DmAttachment,
     ) -> Result<(), String> {
-        self.attachment(
-            &user_id.0,
-            &channel_id.0,
-            message_id,
-            author_name,
-            attachment,
-        )
-        .await
+        self.attachment(&user_id.0, &channel_id.0, message_id, author, attachment)
+            .await
     }
 
     async fn attachment(
@@ -928,7 +931,7 @@ impl InboundService {
         user_id: &str,
         channel_id: &str,
         message_id: &str,
-        author_name: Option<&str>,
+        author: Author<'_>,
         attachment: &DmAttachment,
     ) -> Result<(), String> {
         {
@@ -998,24 +1001,14 @@ impl InboundService {
                         None | Some(swap_core::Membership::SignedUp) => {
                             return self
                                 .join_seed(
-                                    &event,
-                                    user_id,
-                                    channel_id,
-                                    message_id,
-                                    author_name,
-                                    attachment,
+                                    &event, user_id, channel_id, message_id, author, attachment,
                                 )
                                 .await;
                         }
                         Some(swap_core::Membership::Seeded) => {
                             return self
                                 .join_seed(
-                                    &event,
-                                    user_id,
-                                    channel_id,
-                                    message_id,
-                                    author_name,
-                                    attachment,
+                                    &event, user_id, channel_id, message_id, author, attachment,
                                 )
                                 .await;
                         }
@@ -1042,14 +1035,7 @@ impl InboundService {
                 match self.late_seed_event(user_id)? {
                     Some((event, true)) => {
                         return self
-                            .join_seed(
-                                &event,
-                                user_id,
-                                channel_id,
-                                message_id,
-                                author_name,
-                                attachment,
-                            )
+                            .join_seed(&event, user_id, channel_id, message_id, author, attachment)
                             .await;
                     }
                     Some((_, false)) => {
@@ -1138,9 +1124,11 @@ impl InboundService {
         let filename = attachment.filename.clone();
         let source_message = message_id.to_string();
         let source_attachment = attachment.id.clone();
+        let sender_names = author.names();
         let now = self.now();
         let outcome = tokio::task::spawn_blocking(move || {
             let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let sender_names: Vec<&str> = sender_names.iter().map(String::as_str).collect();
             submit_attachment(
                 &db,
                 &store,
@@ -1154,6 +1142,7 @@ impl InboundService {
                 SubmissionSource {
                     message_id: &source_message,
                     attachment_id: &source_attachment,
+                    sender_names: &sender_names,
                 },
                 now,
             )
@@ -3138,13 +3127,17 @@ impl InboundService {
                 channel_id,
                 message_id,
                 author_name,
+                author_handle,
                 attachment,
             } => {
                 self.handle_attachment(
                     &user_id,
                     &channel_id,
                     &message_id.0,
-                    author_name.as_deref(),
+                    Author {
+                        name: author_name.as_deref(),
+                        handle: author_handle.as_deref(),
+                    },
                     &attachment,
                 )
                 .await
@@ -3709,6 +3702,25 @@ pub(crate) fn message_sent_at(message_id: &str) -> Option<i64> {
 /// The name a join stores. The Discord user ID is the identity key and never a
 /// name (MSW-151): without a Discord name, a stored real name stays, else the
 /// host sees a neutral placeholder.
+/// The names that one message gives for its author: the Discord display name
+/// (or the user name when the person has no display name) and the user name.
+#[derive(Debug, Clone, Copy)]
+struct Author<'a> {
+    name: Option<&'a str>,
+    handle: Option<&'a str>,
+}
+
+impl Author<'_> {
+    /// Every name of the author, for the scrub guard (D-108).
+    fn names(self) -> Vec<String> {
+        [self.name, self.handle]
+            .into_iter()
+            .flatten()
+            .map(str::to_string)
+            .collect()
+    }
+}
+
 fn display_name(
     db: &swap_db::Db,
     event_id: &str,

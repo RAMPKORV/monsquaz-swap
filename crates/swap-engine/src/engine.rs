@@ -17,10 +17,11 @@ use swap_db::{
     PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRecord, PlanRepo,
     ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo, SeenRepo, TrackCommentRecord,
     TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo, Transaction,
-    TransactionBehavior,
+    TransactionBehavior, VersionFactsRecord, VersionFactsRepo,
 };
 use swap_files::{
-    BlobStore, FileError, MODULE_EXTENSIONS, PolicyOverrides, StoredBlob, ValidatedFile, sha256_hex,
+    BlobStore, FileError, MODULE_EXTENSIONS, NameGuard, PolicyOverrides, StoredBlob, ValidatedFile,
+    sha256_hex,
 };
 use thiserror::Error;
 
@@ -398,6 +399,10 @@ pub struct SubmitRequest<'a> {
 pub struct SubmissionSource<'a> {
     pub message_id: &'a str,
     pub attachment_id: &'a str,
+    /// The names that the message gave for its author: the Discord display
+    /// name and the user name. The scrub guards them with the stored display
+    /// name (D-108).
+    pub sender_names: &'a [&'a str],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1304,6 +1309,19 @@ pub fn join_with_seed(
     request: &JoinRequest<'_>,
     now: i64,
 ) -> Result<JoinOutcome, EngineError> {
+    join_with_seed_from(db, store, preparer, request, &[], now)
+}
+
+/// The seed intake with the names that the message gave for its author. The
+/// scrub guards them with the display name of the request (D-108).
+pub fn join_with_seed_from(
+    db: &Db,
+    store: &BlobStore,
+    preparer: &dyn DeliveryPreparer,
+    request: &JoinRequest<'_>,
+    sender_names: &[&str],
+    now: i64,
+) -> Result<JoinOutcome, EngineError> {
     let event = load_event(db, request.event_id)?;
     let settings = parse_settings(&event)?;
     // An active async event with late seeds on holds a new seed for the host
@@ -1347,13 +1365,17 @@ pub fn join_with_seed(
         return Err(EngineError::AlreadySeeded);
     }
 
-    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension)?;
+    let guard = NameGuard::for_sender(
+        std::iter::once(request.display_name).chain(sender_names.iter().copied()),
+    );
+    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension, &guard)?;
     let original_blob = store.store(request.bytes)?;
     let delivery_blob = if prepared.delivery == request.bytes {
         original_blob.clone()
     } else {
         store.store(&prepared.delivery)?
     };
+    store_facts(db, request.event_id, &delivery_blob, &prepared, now)?;
 
     if let Some(track) = owned {
         let file = file_record(
@@ -5746,13 +5768,20 @@ fn submit_inner(
         });
     }
 
-    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension)?;
+    let guard = sender_guard(
+        db.conn(),
+        request.event_id,
+        request.user_id,
+        source.map_or(&[][..], |source| source.sender_names),
+    )?;
+    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension, &guard)?;
     let original_blob = store.store(request.bytes)?;
     let delivery_blob = if prepared.delivery == request.bytes {
         original_blob.clone()
     } else {
         store.store(&prepared.delivery)?
     };
+    store_facts(db, request.event_id, &delivery_blob, &prepared, now)?;
     let version = FileRepo::next_version(db.conn(), request.event_id, &assignment.track_code)?;
     let file = file_record(
         request.event_id,
@@ -10599,6 +10628,62 @@ struct StoredVersion<'a> {
     delivery: &'a StoredBlob,
     original: &'a StoredBlob,
     prepared: &'a PreparedBytes,
+}
+
+/// The guard of one sender: every name that the app knows for the person
+/// (D-108). The stored display name comes first; `more` holds the names that
+/// the message gave.
+fn sender_guard(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+    more: &[&str],
+) -> Result<NameGuard, EngineError> {
+    let stored =
+        ParticipantRepo::get(conn, event_id, user_id)?.map(|participant| participant.display_name);
+    Ok(NameGuard::for_sender(
+        stored.as_deref().into_iter().chain(more.iter().copied()),
+    ))
+}
+
+/// Store what the preparer measured of the delivered bytes (D-102). The row
+/// is a cache of a measurement, keyed by the content hash, so it needs no
+/// transaction with the file row: a file with no row reads "not summarised",
+/// and a row with no file is never read.
+fn store_facts(
+    db: &Db,
+    event_id: &str,
+    delivery: &StoredBlob,
+    prepared: &crate::prepare::PreparedBytes,
+    now: i64,
+) -> Result<(), EngineError> {
+    let Some(facts) = &prepared.facts else {
+        return Ok(());
+    };
+    VersionFactsRepo::insert(
+        db.conn(),
+        &VersionFactsRecord {
+            event_id: event_id.to_string(),
+            sha256: delivery.sha256.clone(),
+            duration_ms: facts.duration_ms,
+            size: facts.size,
+            patterns: facts.patterns,
+            orders: facts.orders,
+            channels: facts.channels,
+            instruments: facts.instruments,
+            samples: facts.samples,
+            samples_json: facts
+                .sample_list
+                .as_ref()
+                .and_then(|samples| serde_json::to_string(samples).ok()),
+            instruments_json: facts
+                .instrument_names
+                .as_ref()
+                .and_then(|names| serde_json::to_string(names).ok()),
+            created_at: now,
+        },
+    )?;
+    Ok(())
 }
 
 fn file_record(

@@ -14,7 +14,7 @@ use wait_timeout::ChildExt;
 
 use crate::audio::audio_payload;
 use crate::policy::{FileKind, is_safe_extension, sha256_hex};
-use crate::scrub::{ScrubError, ScrubSummary, scrub_metadata};
+use crate::scrub::{NameGuard, ScrubError, ScrubSummary, scrub_metadata};
 
 pub const PREVIEW_SECONDS: u32 = 15;
 const RENDER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -293,8 +293,9 @@ pub struct PreparedDelivery {
 pub fn prepare_module_unverified(
     original: &[u8],
     kind: FileKind,
+    guard: &NameGuard,
 ) -> Result<PreparedDelivery, PrepareError> {
-    let scrubbed = scrub_metadata(original, kind)?;
+    let scrubbed = scrub_metadata(original, kind, guard)?;
     if !scrubbed.summary.changed() {
         return Ok(PreparedDelivery {
             bytes: original.to_vec(),
@@ -321,8 +322,9 @@ pub fn prepare_module(
     kind: FileKind,
     extension: &str,
     max_seconds: u32,
+    guard: &NameGuard,
 ) -> Result<PreparedDelivery, PrepareError> {
-    let scrubbed = scrub_metadata(original, kind)?;
+    let scrubbed = scrub_metadata(original, kind, guard)?;
     if !scrubbed.summary.changed() {
         return Ok(PreparedDelivery {
             bytes: original.to_vec(),
@@ -351,7 +353,8 @@ pub fn prepare_module(
 /// audio payload is byte-identical. No renderer is needed: the scrub copies the
 /// payload, and this check proves it. Ogg is refused (MSW-182).
 pub fn prepare_audio(original: &[u8], kind: FileKind) -> Result<PreparedDelivery, PrepareError> {
-    let scrubbed = scrub_metadata(original, kind)?;
+    // An audio file has no sample name and no instrument name to guard.
+    let scrubbed = scrub_metadata(original, kind, &NameGuard::none())?;
     let mut audio_matches = audio_payload(original, kind)? == audio_payload(&scrubbed.bytes, kind)?;
     if kind == FileKind::Wav {
         // A second, independent RIFF walk.
@@ -534,7 +537,8 @@ mod tests {
         bytes.resize(20 + 31 * 30 + 2 + 128, 0);
         bytes.extend_from_slice(b"M.K.");
         bytes.resize(1084 + 1024, 0);
-        let prepared = prepare_module_unverified(&bytes, FileKind::Mod).unwrap();
+        let prepared =
+            prepare_module_unverified(&bytes, FileKind::Mod, &NameGuard::none()).unwrap();
         assert!(!prepared.audio_matches);
         assert!(prepared.summary.song_name);
         assert_ne!(prepared.sha256, prepared.original_sha256);
@@ -563,7 +567,15 @@ mod tests {
         let mut bytes = vec![0u8; 1084];
         bytes[..8].copy_from_slice(b"LeakyMOD");
         bytes[1080..1084].copy_from_slice(b"M.K.");
-        let prepared = prepare_module(&renderer, &bytes, FileKind::Mod, "mod", 2).unwrap();
+        let prepared = prepare_module(
+            &renderer,
+            &bytes,
+            FileKind::Mod,
+            "mod",
+            2,
+            &NameGuard::none(),
+        )
+        .unwrap();
         assert!(prepared.audio_matches);
         assert!(prepared.summary.song_name);
         assert_ne!(prepared.sha256, prepared.original_sha256);

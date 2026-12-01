@@ -15,7 +15,7 @@ pub mod scrub;
 pub mod store;
 
 pub use audio::audio_payload;
-pub use facts::{InfoFacts, ModuleFacts, module_facts, parse_info};
+pub use facts::{InfoFacts, ModuleFacts, SampleFact, module_facts, parse_info};
 pub use pack::{
     ModuleProfile, PackBaseline, PackReport, ReviewReason, SampleInfo, intake_report,
     module_profile, pack_baseline,
@@ -30,5 +30,5 @@ pub use render::{
     prepare_audio, prepare_module, prepare_module_unverified, render_preview, renderer_file_name,
     renderer_version, select_renderer, wav_audio_data,
 };
-pub use scrub::{ScrubError, ScrubSummary, Scrubbed, scrub_metadata};
+pub use scrub::{NameGuard, ScrubError, ScrubSummary, Scrubbed, scrub_metadata};
 pub use store::{BlobStore, StoreError, StoredBlob};

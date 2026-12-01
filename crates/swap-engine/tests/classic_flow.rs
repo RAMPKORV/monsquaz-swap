@@ -22,7 +22,7 @@ use swap_engine::{
     start_event, start_event_accepting_gaps, start_event_with_channel, submit, tick_deadlines,
     upload_pack, verify_commitment,
 };
-use swap_files::{BlobStore, FileError, FileKind, PrepareError, sha256_hex};
+use swap_files::{BlobStore, FileError, FileKind, NameGuard, PrepareError, sha256_hex};
 
 const EVENT: &str = "evt-1";
 const SECRET: &str = "0000000000000000000000000000002a";
@@ -216,6 +216,7 @@ impl DeliveryPreparer for ScrubbingPreparer {
         bytes: &[u8],
         _kind: FileKind,
         _extension: &str,
+        _guard: &NameGuard,
     ) -> Result<PreparedBytes, PrepareError> {
         let delivery = b"scrubbed module".to_vec();
         Ok(PreparedBytes {
@@ -224,6 +225,7 @@ impl DeliveryPreparer for ScrubbingPreparer {
             delivery,
             audio_verified: true,
             scrub_summary_json: "{\"song_name\":true}".to_string(),
+            facts: None,
         })
     }
 }
@@ -236,6 +238,7 @@ impl DeliveryPreparer for RejectingPreparer {
         _bytes: &[u8],
         _kind: FileKind,
         _extension: &str,
+        _guard: &NameGuard,
     ) -> Result<PreparedBytes, PrepareError> {
         Err(PrepareError::AudioChanged)
     }
@@ -1678,6 +1681,7 @@ async fn an_attachment_is_downloaded_stored_and_processed_once() {
         channel_id: DiscordChannelId::new("dm-1"),
         message_id: MessageId::new("m-1"),
         author_name: None,
+        author_handle: None,
         attachment: DmAttachment {
             id: "a-1".to_string(),
             filename: "edit.it".to_string(),
@@ -2020,6 +2024,7 @@ async fn a_signup_seed_attachment_creates_a_seeded_participant() {
             channel_id: DiscordChannelId::new("dm-1"),
             message_id: MessageId::new("m-seed"),
             author_name: Some("Ari".to_string()),
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-seed".to_string(),
                 filename: "seed.it".to_string(),
@@ -2091,6 +2096,7 @@ async fn a_refused_seed_names_the_reason_and_alerts_the_host_once() {
         channel_id: DiscordChannelId::new("dm-1"),
         message_id: MessageId::new(message),
         author_name: Some("Dana".to_string()),
+        author_handle: None,
         attachment: DmAttachment {
             id: attachment.to_string(),
             filename: "R15.it".to_string(),
@@ -2134,6 +2140,7 @@ async fn a_refused_seed_names_the_reason_and_alerts_the_host_once() {
             channel_id: DiscordChannelId::new("dm-1"),
             message_id: MessageId::new("m-3"),
             author_name: Some("Dana".to_string()),
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-good".to_string(),
                 filename: "seed.it".to_string(),
@@ -2202,6 +2209,7 @@ async fn a_seed_cancels_the_queued_seed_ask() {
             channel_id: DiscordChannelId::new("dm-1"),
             message_id: MessageId::new("m-seed"),
             author_name: Some("Sam".to_string()),
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-seed".to_string(),
                 filename: "seed.it".to_string(),
@@ -2276,6 +2284,7 @@ async fn newcomer_seed(fixture: Fixture) -> Newcomer {
             channel_id: DiscordChannelId::new("dm-late"),
             message_id: MessageId::new("m-late"),
             author_name: Some("Lou".to_string()),
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-late".to_string(),
                 filename: "late.it".to_string(),
@@ -2414,6 +2423,7 @@ async fn an_active_assignment_wins_over_a_new_signup_event() {
             channel_id: DiscordChannelId::new("dm-1"),
             message_id: MessageId::new("m-edit"),
             author_name: None,
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-edit".to_string(),
                 filename: "edit.it".to_string(),
@@ -4627,6 +4637,7 @@ async fn stopping_queues_releases_events_waiting_for_backfill() {
             channel_id: DiscordChannelId::new("dm"),
             message_id: MessageId::new("m-wait"),
             author_name: None,
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-wait".to_string(),
                 filename: "wait.it".to_string(),
@@ -4768,6 +4779,7 @@ async fn queued_attachments_keep_their_message_order() {
                 channel_id: DiscordChannelId::new("dm-1"),
                 message_id: MessageId::new(message_id),
                 author_name: None,
+                author_handle: None,
                 attachment: DmAttachment {
                     id: format!("a-{message_id}"),
                     filename: "edit.it".to_string(),
@@ -4829,6 +4841,7 @@ async fn stopped_queues_reject_new_events() {
             channel_id: DiscordChannelId::new("dm-1"),
             message_id: MessageId::new("m-1"),
             author_name: None,
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-1".to_string(),
                 filename: "late.it".to_string(),
@@ -4882,6 +4895,7 @@ async fn an_offer_holder_cannot_submit_before_a_claim() {
             channel_id: DiscordChannelId::new("dm-1"),
             message_id: MessageId::new("m-1"),
             author_name: None,
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-1".to_string(),
                 filename: "edit.it".to_string(),
@@ -4927,6 +4941,7 @@ fn an_attachment_source_is_marked_in_the_submit_transaction() {
     let source = swap_engine::SubmissionSource {
         message_id: "m-1",
         attachment_id: "a-1",
+        sender_names: &[],
     };
     swap_engine::submit_attachment(
         &fixture.db,

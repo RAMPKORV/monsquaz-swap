@@ -1,73 +1,69 @@
 //! The host-only change summary of one delivered version (D-102, MSW-292).
 //!
-//! At submit the engine measures each version once: `openmpt123 --info` gives
-//! the length and the shape, and `module_profile` gives the real sample set for
-//! IT, MPTM, XM, and MOD. The facts are stored in `version_facts`. This module
-//! reads them back and builds the delta against the version before it. The
-//! delta is never stored, so a correction to the rules applies to every old
-//! event.
+//! At intake the preparer measures the delivered bytes once: `openmpt123
+//! --info` gives the length and the shape, and `module_profile` gives the
+//! samples and the instrument names for IT, MPTM, XM, and MOD. The facts are
+//! stored by content hash in `version_facts`. This module reads them back and
+//! compares each version with the version that its editor received. The
+//! comparison is never stored, so a correction to the rules applies to every
+//! old event.
 //!
-//! The summary is host-only until the reveal. It carries counts, never a
-//! sample name, so the sleeve and the ZIP manifest can show it after the reveal
-//! without naming a sample that may carry the author or the title.
+//! The summary is host-only until the reveal (D-100). It also lists the names
+//! that are new in a version. A sample name and an instrument name survive the
+//! handoff (D-108), so this list is where the host sees a name that gives a
+//! person away before the next person does.
 
 use std::collections::HashMap;
 
 use serde::Serialize;
-use swap_db::{Db, FileRepo, TrackRepo, VersionFactsRecord, VersionFactsRepo};
-use swap_files::SampleInfo;
+use swap_db::{Db, FileRecord, FileRepo, TrackRepo, VersionFactsRecord, VersionFactsRepo};
+use swap_files::SampleFact;
 
 use crate::engine::EngineError;
 
 /// The summary of one version for a host surface.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeSummary {
     /// The length as `m:ss`, or `None` when the sidecar did not measure it.
     pub length: Option<String>,
-    /// The change against the previous version, one line. `None` when there is
-    /// no earlier version with facts, or no version at all.
+    /// What this version changed against the version that its editor
+    /// received, as one line. `None` for a seed, for a rewind, and when one of
+    /// the two versions has no facts.
     pub change: Option<String>,
+    /// The sample names and the instrument names that are new in this
+    /// version. Empty for a seed: the starter pack review covers a seed.
+    pub new_names: Vec<String>,
     /// False when this version has no stored facts. The surface says
     /// "not summarised" and shows no number.
     pub summarised: bool,
 }
 
 impl ChangeSummary {
-    /// The row of a version that the sidecar could not read.
-    pub fn missing() -> Self {
-        Self {
-            length: None,
-            change: Some(NOT_SUMMARISED.to_string()),
-            summarised: false,
-        }
-    }
-
-    /// One cell of the handover sheet.
+    /// One cell of the handover sheet: the change, or why there is none.
     pub fn change_cell(&self) -> String {
-        match (&self.change, self.summarised) {
-            (_, false) => NOT_SUMMARISED.to_string(),
-            (Some(change), _) => change.clone(),
-            (None, true) => String::new(),
+        if !self.summarised {
+            return NOT_SUMMARISED.to_string();
         }
+        self.change.clone().unwrap_or_default()
     }
 }
 
-/// The one sentence that a surface shows when the sidecar gave no facts.
+/// The words that a surface shows for a version with no facts.
 pub const NOT_SUMMARISED: &str = "not summarised";
 
-/// The facts of one version, as the delta reads them. The sample list is
-/// `None` when the format or the read gave no names.
+/// The facts of one version, as the comparison reads them. A list is `None`
+/// when the format or the read gave none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Facts {
     pub duration_ms: Option<u64>,
     pub size: Option<u64>,
     pub patterns: Option<u32>,
     pub orders: Option<u32>,
-    pub channels: Option<u32>,
     pub instruments: Option<u32>,
     pub samples: Option<u32>,
-    pub sample_list: Option<Vec<SampleInfo>>,
+    pub sample_list: Option<Vec<SampleFact>>,
+    pub instrument_names: Option<Vec<String>>,
 }
 
 impl Facts {
@@ -77,11 +73,15 @@ impl Facts {
             size: record.size,
             patterns: record.patterns,
             orders: record.orders,
-            channels: record.channels,
             instruments: record.instruments,
             samples: record.samples,
+            // A list that does not parse reads as "no list", never as "empty".
             sample_list: record
-                .sample_names_json
+                .samples_json
+                .as_deref()
+                .and_then(|json| serde_json::from_str(json).ok()),
+            instrument_names: record
+                .instruments_json
                 .as_deref()
                 .and_then(|json| serde_json::from_str(json).ok()),
         }
@@ -95,69 +95,91 @@ pub fn summaries_for_event(
     db: &Db,
     event_id: &str,
 ) -> Result<HashMap<String, ChangeSummary>, EngineError> {
-    let records: HashMap<String, Facts> = VersionFactsRepo::list_for_event(db.conn(), event_id)?
+    let facts: HashMap<String, Facts> = VersionFactsRepo::list_for_event(db.conn(), event_id)?
         .iter()
-        .map(|record| (record.file_id.clone(), Facts::from_record(record)))
+        .map(|record| (record.sha256.clone(), Facts::from_record(record)))
         .collect();
     let mut summaries = HashMap::new();
     for track in TrackRepo::list_for_event(db.conn(), event_id)? {
-        let mut previous: Option<Facts> = None;
-        for file in FileRepo::list_for_track(db.conn(), event_id, &track.code)? {
-            let current = records.get(&file.id).cloned();
-            let summary = match &current {
-                None => ChangeSummary::missing(),
-                Some(facts) => ChangeSummary {
-                    length: facts.duration_ms.map(format_length),
-                    change: previous.as_ref().map(|before| change_line(before, facts)),
-                    summarised: true,
-                },
-            };
-            summaries.insert(file.id, summary);
-            previous = current;
+        let files = FileRepo::list_for_track(db.conn(), event_id, &track.code)?;
+        // A quarantined version never reaches the next person, so it is never
+        // the version that an editor received.
+        let live = FileRepo::list_live_for_track(db.conn(), event_id, &track.code)?;
+        for file in &files {
+            let received = live
+                .iter()
+                .rfind(|earlier| earlier.version < file.version)
+                .and_then(|earlier| facts.get(&earlier.sha256));
+            summaries.insert(
+                file.id.clone(),
+                summarise(file, facts.get(&file.sha256), received),
+            );
         }
     }
     Ok(summaries)
 }
 
-/// The one line that compares two measured versions. It names counts, never a
-/// sample name, because a name can carry the author or the original title.
-pub fn change_line(previous: &Facts, current: &Facts) -> String {
+fn summarise(
+    file: &FileRecord,
+    current: Option<&Facts>,
+    received: Option<&Facts>,
+) -> ChangeSummary {
+    let Some(current) = current else {
+        return ChangeSummary::default();
+    };
+    // A rewind copies an earlier version. It is no person's edit, so it has
+    // no change line and no new name.
+    let compared = if file.source == "rewind" {
+        None
+    } else {
+        received
+    };
+    ChangeSummary {
+        length: current.duration_ms.map(format_length),
+        change: compared.map(|before| change_line(before, current)),
+        new_names: compared
+            .map(|before| new_names(before, current))
+            .unwrap_or_default(),
+        summarised: true,
+    }
+}
+
+/// The one line that compares the version a person received with the version
+/// that the person delivered. Every part names a fact that both versions
+/// measured; a fact that one side lacks is left out.
+pub fn change_line(before: &Facts, after: &Facts) -> String {
     let mut parts = Vec::new();
-    if let (Some(before), Some(after)) = (previous.duration_ms, current.duration_ms) {
-        if after > before {
-            parts.push(format!("{} longer", format_duration(after - before)));
-        } else if after < before {
-            parts.push(format!("{} shorter", format_duration(before - after)));
+    if let (Some(before), Some(after)) = (before.duration_ms, after.duration_ms) {
+        // Under one second is the noise of a tempo rounding, not an edit.
+        let delta = after.abs_diff(before) / 1_000;
+        if delta > 0 {
+            let direction = if after > before { "longer" } else { "shorter" };
+            parts.push(format!("{} {direction}", format_span(delta)));
         }
     }
-    if let (Some(before), Some(after)) = (previous.size, current.size) {
-        if after > before {
-            parts.push(format!("{} larger", format_size(after - before)));
-        } else if after < before {
-            parts.push(format!("{} smaller", format_size(before - after)));
+    match (&before.sample_list, &after.sample_list) {
+        (Some(old), Some(new)) => {
+            let diff = sample_diff(old, new);
+            parts.extend(count_phrase(diff.added, "sample", "added"));
+            parts.extend(count_phrase(diff.removed, "sample", "removed"));
+            parts.extend(count_phrase(diff.changed, "sample", "changed"));
+            parts.extend(count_phrase(diff.renamed.len() as u32, "sample", "renamed"));
         }
+        // No sample list on one side: the counts still compare.
+        _ => parts.extend(more_or_fewer(before.samples, after.samples, "sample")),
     }
-    if let (Some(before), Some(after)) = (previous.sample_list.as_ref(), current.sample_list.as_ref())
-    {
-        let (added, removed, renamed, changed) = sample_diff(before, after);
-        parts.extend(count_phrase(added, "sample", "added"));
-        parts.extend(count_phrase(removed, "sample", "removed"));
-        parts.extend(count_phrase(renamed, "sample", "renamed"));
-        parts.extend(count_phrase(changed, "sample", "changed"));
-    }
-    if let (Some(before), Some(after)) = (previous.patterns, current.patterns) {
-        if before != after {
-            parts.push(format!("{} (was {before})", count_of(after, "pattern")));
-        }
-    }
-    if let (Some(before), Some(after)) = (previous.orders, current.orders) {
-        if before != after {
-            parts.push(format!("{} (was {before})", count_of(after, "order")));
-        }
-    }
-    if let (Some(before), Some(after)) = (previous.instruments, current.instruments) {
-        if before != after {
-            parts.push(format!("{} (was {before})", count_of(after, "instrument")));
+    parts.extend(more_or_fewer(before.patterns, after.patterns, "pattern"));
+    parts.extend(more_or_fewer(before.orders, after.orders, "order"));
+    parts.extend(more_or_fewer(
+        before.instruments,
+        after.instruments,
+        "instrument",
+    ));
+    if let (Some(before), Some(after)) = (before.size, after.size) {
+        let delta = (after.abs_diff(before) + 512) / 1_024;
+        if delta > 0 {
+            let direction = if after > before { "larger" } else { "smaller" };
+            parts.push(format!("{delta} KB {direction}"));
         }
     }
     if parts.is_empty() {
@@ -166,14 +188,41 @@ pub fn change_line(previous: &Facts, current: &Facts) -> String {
     parts.join(" · ")
 }
 
+/// The names that the delivered version adds: a new sample, the new name of a
+/// renamed sample, and an instrument name that the received version did not
+/// have. Each name is listed once, in the order of the file.
+pub fn new_names(before: &Facts, after: &Facts) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut push = |name: &str| {
+        let name = name.trim();
+        if !name.is_empty() && !names.iter().any(|known| known == name) {
+            names.push(name.to_string());
+        }
+    };
+    if let (Some(old), Some(new)) = (&before.sample_list, &after.sample_list) {
+        let diff = sample_diff(old, new);
+        for name in diff.added_names.iter().chain(&diff.renamed) {
+            push(name);
+        }
+    }
+    if let (Some(old), Some(new)) = (&before.instrument_names, &after.instrument_names) {
+        let mut left: Vec<&str> = old.iter().map(String::as_str).collect();
+        for name in new {
+            match left.iter().position(|known| *known == name) {
+                Some(index) => {
+                    left.swap_remove(index);
+                }
+                None => push(name),
+            }
+        }
+    }
+    names
+}
+
 /// `m:ss` for a module under an hour, `h:mm:ss` above it.
 pub fn format_length(duration_ms: u64) -> String {
-    let total_seconds = duration_ms / 1_000;
-    let (hours, minutes, seconds) = (
-        total_seconds / 3_600,
-        (total_seconds % 3_600) / 60,
-        total_seconds % 60,
-    );
+    let total = duration_ms / 1_000;
+    let (hours, minutes, seconds) = (total / 3_600, (total % 3_600) / 60, total % 60);
     if hours > 0 {
         format!("{hours}:{minutes:02}:{seconds:02}")
     } else {
@@ -181,22 +230,13 @@ pub fn format_length(duration_ms: u64) -> String {
     }
 }
 
-fn format_duration(delta_ms: u64) -> String {
-    if delta_ms < 1_000 {
-        return format!("{delta_ms} ms");
+/// A span in whole seconds: `12 s`, `2 min`, `2 min 5 s`.
+fn format_span(seconds: u64) -> String {
+    match (seconds / 60, seconds % 60) {
+        (0, seconds) => format!("{seconds} s"),
+        (minutes, 0) => format!("{minutes} min"),
+        (minutes, seconds) => format!("{minutes} min {seconds} s"),
     }
-    let seconds = delta_ms / 1_000;
-    if seconds < 60 {
-        return format!("{seconds} s");
-    }
-    format!("{} m {} s", seconds / 60, seconds % 60)
-}
-
-fn format_size(bytes: u64) -> String {
-    if bytes < 1_024 {
-        return format!("{bytes} B");
-    }
-    format!("{} KB", (bytes + 512) / 1_024)
 }
 
 fn count_of(count: u32, noun: &str) -> String {
@@ -211,79 +251,100 @@ fn count_phrase(count: u32, noun: &str, verb: &str) -> Option<String> {
     (count > 0).then(|| format!("{} {verb}", count_of(count, noun)))
 }
 
-/// Count the samples that one version adds, removes, renames, or changes.
+/// `2 more patterns` or `1 fewer pattern`, when both sides measured the count
+/// and it changed.
+fn more_or_fewer(before: Option<u32>, after: Option<u32>, noun: &str) -> Option<String> {
+    let (before, after) = (before?, after?);
+    let delta = after.abs_diff(before);
+    if delta == 0 {
+        return None;
+    }
+    let plural = if delta == 1 { "" } else { "s" };
+    Some(if after > before {
+        format!("{delta} more {noun}{plural}")
+    } else {
+        format!("{delta} fewer {noun}{plural}")
+    })
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct SampleDiff {
+    added: u32,
+    removed: u32,
+    /// The same name with other audio.
+    changed: u32,
+    /// The new name of each sample that kept its audio and lost its name.
+    renamed: Vec<String>,
+    /// The name of each added sample. An added sample can have no name.
+    added_names: Vec<String>,
+}
+
+/// Compare the samples of two versions.
 ///
-/// A sample with the same name and the same bytes did not change. A sample
-/// with the same name and other bytes changed. A sample with the same bytes and
-/// another name was renamed. The rest are added or removed.
-fn sample_diff(previous: &[SampleInfo], current: &[SampleInfo]) -> (u32, u32, u32, u32) {
-    let mut old_used = vec![false; previous.len()];
-    let mut new_used = vec![false; current.len()];
-    for (new_index, sample) in current.iter().enumerate() {
-        let found = (0..previous.len()).find(|&index| {
-            !old_used[index]
-                && previous[index].name == sample.name
-                && previous[index].sha256 == sample.sha256
-        });
-        if let Some(index) = found {
-            old_used[index] = true;
-            new_used[new_index] = true;
+/// The same name with the same audio did not change. The same name with other
+/// audio changed. The same audio with another name was renamed. The rest were
+/// added or removed. An empty name never pairs two samples by name: two
+/// unnamed samples are not "the same sample".
+fn sample_diff(before: &[SampleFact], after: &[SampleFact]) -> SampleDiff {
+    let mut old_free: Vec<Option<&SampleFact>> = before.iter().map(Some).collect();
+    let mut new_free: Vec<Option<&SampleFact>> = after.iter().map(Some).collect();
+    // Take the first free old sample that the rule pairs with each new sample.
+    let mut pair = |rule: &dyn Fn(&SampleFact, &SampleFact) -> bool| -> Vec<(String, String)> {
+        let mut pairs = Vec::new();
+        for new_slot in &mut new_free {
+            let Some(new) = *new_slot else { continue };
+            let found = old_free
+                .iter()
+                .position(|old| old.is_some_and(|old| rule(old, new)));
+            if let Some(index) = found {
+                let old = old_free[index].take().expect("the slot was free");
+                pairs.push((old.name.clone(), new.name.clone()));
+                *new_slot = None;
+            }
         }
+        pairs
+    };
+    pair(&|old, new| old.name == new.name && old.sha256 == new.sha256);
+    let changed = pair(&|old, new| !new.name.trim().is_empty() && old.name == new.name).len();
+    let renamed = pair(&|old, new| old.sha256 == new.sha256)
+        .into_iter()
+        .map(|(_, new_name)| new_name)
+        .collect();
+    let added_names: Vec<String> = new_free
+        .iter()
+        .flatten()
+        .map(|new| new.name.clone())
+        .collect();
+    SampleDiff {
+        added: added_names.len() as u32,
+        removed: old_free.iter().flatten().count() as u32,
+        changed: changed as u32,
+        renamed,
+        added_names,
     }
-    let mut changed = 0;
-    for (new_index, sample) in current.iter().enumerate() {
-        if new_used[new_index] {
-            continue;
-        }
-        let found = (0..previous.len())
-            .find(|&index| !old_used[index] && previous[index].name == sample.name);
-        if let Some(index) = found {
-            old_used[index] = true;
-            new_used[new_index] = true;
-            changed += 1;
-        }
-    }
-    let mut renamed = 0;
-    for (new_index, sample) in current.iter().enumerate() {
-        if new_used[new_index] {
-            continue;
-        }
-        let found = (0..previous.len()).find(|&index| {
-            !old_used[index] && previous[index].sha256 == sample.sha256
-        });
-        if let Some(index) = found {
-            old_used[index] = true;
-            new_used[new_index] = true;
-            renamed += 1;
-        }
-    }
-    let added = new_used.iter().filter(|used| !**used).count() as u32;
-    let removed = old_used.iter().filter(|used| !**used).count() as u32;
-    (added, removed, renamed, changed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sample(name: &str, hash: &str) -> SampleInfo {
-        SampleInfo {
+    fn sample(name: &str, hash: &str) -> SampleFact {
+        SampleFact {
             name: name.to_string(),
-            length: 4,
             sha256: hash.to_string(),
         }
     }
 
-    fn facts(samples: Option<Vec<SampleInfo>>) -> Facts {
+    fn facts(samples: Option<Vec<SampleFact>>) -> Facts {
         Facts {
             duration_ms: Some(60_000),
             size: Some(10_240),
             patterns: Some(1),
             orders: Some(1),
-            channels: Some(4),
             instruments: Some(0),
             samples: samples.as_ref().map(|list| list.len() as u32),
             sample_list: samples,
+            instrument_names: Some(Vec::new()),
         }
     }
 
@@ -294,7 +355,7 @@ mod tests {
         assert_eq!(format_length(3_723_500), "1:02:03");
     }
 
-    // scenario: an edit shows what it changed against the version before it
+    // TODO(scenario): The host sees what one edit changed (D-102, proposal pending approval)
     #[test]
     fn an_edit_that_adds_a_sample_and_two_patterns_says_so() {
         let before = facts(Some(vec![sample("kick", "aaa")]));
@@ -305,34 +366,95 @@ mod tests {
         after.orders = Some(3);
         assert_eq!(
             change_line(&before, &after),
-            "12 s longer · 10 KB larger · 1 sample added · 3 patterns (was 1) · 3 orders (was 1)"
+            "12 s longer · 1 sample added · 2 more patterns · 2 more orders · 10 KB larger"
         );
+        assert_eq!(new_names(&before, &after), ["snare"]);
     }
 
     #[test]
-    fn a_renamed_sample_is_one_rename() {
+    fn a_renamed_sample_is_one_rename_and_one_new_name() {
         let before = facts(Some(vec![sample("kick", "aaa")]));
         let after = facts(Some(vec![sample("bass drum", "aaa")]));
         assert_eq!(change_line(&before, &after), "1 sample renamed");
+        assert_eq!(new_names(&before, &after), ["bass drum"]);
     }
 
     #[test]
-    fn a_sample_with_new_bytes_is_a_change() {
+    fn a_sample_with_new_audio_under_its_name_is_a_change() {
         let before = facts(Some(vec![sample("kick", "aaa")]));
         let after = facts(Some(vec![sample("kick", "bbb")]));
         assert_eq!(change_line(&before, &after), "1 sample changed");
+        assert!(new_names(&before, &after).is_empty());
     }
 
-    // scenario: a format without a sample read still reports its counts
+    #[test]
+    fn two_unnamed_samples_are_never_paired_by_their_empty_name() {
+        let before = facts(Some(vec![sample("", "aaa")]));
+        let after = facts(Some(vec![sample("", "bbb")]));
+        assert_eq!(
+            change_line(&before, &after),
+            "1 sample added · 1 sample removed"
+        );
+        assert!(new_names(&before, &after).is_empty());
+    }
+
+    #[test]
+    fn a_removed_sample_and_a_shorter_track_read_in_plain_words() {
+        let before = facts(Some(vec![sample("kick", "aaa"), sample("hat", "ccc")]));
+        let mut after = facts(Some(vec![sample("kick", "aaa")]));
+        after.duration_ms = Some(55_000);
+        after.patterns = Some(1);
+        after.instruments = Some(0);
+        let mut longer = before.clone();
+        longer.duration_ms = Some(185_000);
+        longer.patterns = Some(2);
+        longer.instruments = Some(1);
+        assert_eq!(
+            change_line(&longer, &after),
+            "2 min 10 s shorter · 1 sample removed · 1 fewer pattern · 1 fewer instrument"
+        );
+    }
+
+    // TODO(scenario): A format without a sample read still reports its counts (D-102, proposal pending approval)
     #[test]
     fn an_s3m_edit_reports_counts_and_no_sample_diff() {
-        let before = facts(None);
+        let mut before = facts(None);
+        before.samples = Some(4);
         let mut after = facts(None);
+        after.samples = Some(6);
         after.duration_ms = Some(30_000);
         after.patterns = Some(4);
         let line = change_line(&before, &after);
-        assert_eq!(line, "30 s shorter · 4 patterns (was 1)");
-        assert!(!line.contains("sample"), "{line}");
+        assert_eq!(line, "30 s shorter · 2 more samples · 3 more patterns");
+        assert!(new_names(&before, &after).is_empty());
+    }
+
+    #[test]
+    fn a_fact_that_one_side_lacks_is_left_out() {
+        let before = Facts {
+            size: Some(1_000),
+            ..Facts::default()
+        };
+        let mut after = facts(Some(vec![sample("kick", "aaa")]));
+        after.size = Some(1_100);
+        // No length, no pattern count, and no sample list before: none of them
+        // can be compared, and 100 bytes is under the 1 KB step.
+        assert_eq!(change_line(&before, &after), "no measurable change");
+    }
+
+    #[test]
+    fn a_new_instrument_name_is_listed_once() {
+        let mut before = facts(Some(Vec::new()));
+        before.instrument_names = Some(vec!["Trumpet".to_string(), "Bass".to_string()]);
+        let mut after = facts(Some(Vec::new()));
+        after.instrument_names = Some(vec![
+            "Trumpet".to_string(),
+            "Bass".to_string(),
+            "Vox lead".to_string(),
+            "Vox lead".to_string(),
+            "  ".to_string(),
+        ]);
+        assert_eq!(new_names(&before, &after), ["Vox lead"]);
     }
 
     #[test]
@@ -341,10 +463,10 @@ mod tests {
         assert_eq!(change_line(&before, &before), "no measurable change");
     }
 
-    // scenario: a sidecar failure shows no summary and no number
+    // TODO(scenario): A file that the bot could not measure shows no number (D-102, proposal pending approval)
     #[test]
     fn a_version_without_facts_is_not_summarised() {
-        let summary = ChangeSummary::missing();
+        let summary = ChangeSummary::default();
         assert!(!summary.summarised);
         assert!(summary.length.is_none());
         assert_eq!(summary.change_cell(), "not summarised");

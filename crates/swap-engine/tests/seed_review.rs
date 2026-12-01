@@ -63,7 +63,8 @@ fn it_module(instruments: &[&str], sample_name: &str, sample_data: &[u8]) -> Vec
     bytes[sample..sample + 4].copy_from_slice(b"IMPS");
     let mut padded = [0u8; 26];
     padded[..sample_name.len()].copy_from_slice(sample_name.as_bytes());
-    bytes[sample + 0x20..sample + 0x3A].copy_from_slice(&padded);
+    // An IT sample header: the name is at 0x14 and the length at 0x30.
+    bytes[sample + 0x14..sample + 0x2E].copy_from_slice(&padded);
     bytes[sample + 0x30..sample + 0x34].copy_from_slice(&(sample_data.len() as u32).to_le_bytes());
     bytes[sample + 0x48..sample + 0x4C].copy_from_slice(&(data_offset as u32).to_le_bytes());
     bytes.extend_from_slice(sample_data);

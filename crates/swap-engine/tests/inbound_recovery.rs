@@ -315,6 +315,7 @@ async fn a_no_event_message_is_processed_once() {
             channel_id: DiscordChannelId::new("dm-9"),
             message_id: MessageId::new("m-out"),
             author_name: None,
+            author_handle: None,
             attachment: DmAttachment {
                 id: "a-m-out".to_string(),
                 filename: "edit.it".to_string(),

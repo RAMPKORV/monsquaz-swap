@@ -4455,15 +4455,15 @@ fn row_to_expired_pair(row: &Row<'_>) -> rusqlite::Result<ExpiredPairRecord> {
     })
 }
 
-/// The measured facts of one delivered version (D-102, MSW-292). These rows
-/// are host-only. A column that the format or the sidecar cannot supply stays
+/// The measured facts of one delivered file (D-102, MSW-292). The key is the
+/// content hash, because the facts are a property of the bytes. These rows are
+/// host-only. A column that the format or the sidecar cannot supply stays
 /// NULL, so a surface never reads a guessed number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VersionFactsRecord {
-    pub file_id: String,
     pub event_id: String,
-    pub track_code: String,
-    pub version: u32,
+    /// The SHA-256 of the delivered bytes: `files.sha256`.
+    pub sha256: String,
     pub duration_ms: Option<u64>,
     pub size: Option<u64>,
     pub patterns: Option<u32>,
@@ -4471,38 +4471,31 @@ pub struct VersionFactsRecord {
     pub channels: Option<u32>,
     pub instruments: Option<u32>,
     pub samples: Option<u32>,
-    /// A JSON array of the sample set, or NULL when the format or the read
-    /// gave no sample names.
-    pub sample_names_json: Option<String>,
+    /// A JSON array of the samples (name and audio hash), or `None` when the
+    /// format or the read gave no sample list.
+    pub samples_json: Option<String>,
+    /// A JSON array of the instrument names, with the same `None` rule.
+    pub instruments_json: Option<String>,
     pub created_at: i64,
 }
 
 pub struct VersionFactsRepo;
 
-const VERSION_FACTS_COLUMNS: &str = "file_id, event_id, track_code, version, duration_ms, size,
-     patterns, orders, channels, instruments, samples, sample_names_json, created_at";
+const VERSION_FACTS_COLUMNS: &str = "event_id, sha256, duration_ms, size, patterns, orders,
+     channels, instruments, samples, samples_json, instruments_json, created_at";
 
 impl VersionFactsRepo {
+    /// Store the facts of one delivered file. The same bytes measure the same,
+    /// so a second insert keeps the first row.
     pub fn insert(conn: &Connection, facts: &VersionFactsRecord) -> Result<(), DbError> {
         conn.execute(
-            "INSERT INTO version_facts (file_id, event_id, track_code, version, duration_ms,
-                 size, patterns, orders, channels, instruments, samples,
-                 sample_names_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-             ON CONFLICT(file_id) DO UPDATE SET
-                 duration_ms = excluded.duration_ms,
-                 size = excluded.size,
-                 patterns = excluded.patterns,
-                 orders = excluded.orders,
-                 channels = excluded.channels,
-                 instruments = excluded.instruments,
-                 samples = excluded.samples,
-                 sample_names_json = excluded.sample_names_json",
+            "INSERT INTO version_facts (event_id, sha256, duration_ms, size, patterns, orders,
+                 channels, instruments, samples, samples_json, instruments_json, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT(event_id, sha256) DO NOTHING",
             params![
-                &facts.file_id,
                 &facts.event_id,
-                &facts.track_code,
-                facts.version as i64,
+                &facts.sha256,
                 facts.duration_ms.map(|value| value as i64),
                 facts.size.map(|value| value as i64),
                 facts.patterns.map(i64::from),
@@ -4510,96 +4503,54 @@ impl VersionFactsRepo {
                 facts.channels.map(i64::from),
                 facts.instruments.map(i64::from),
                 facts.samples.map(i64::from),
-                &facts.sample_names_json,
+                &facts.samples_json,
+                &facts.instruments_json,
                 facts.created_at,
             ],
         )?;
         Ok(())
     }
 
-    pub fn get(conn: &Connection, file_id: &str) -> Result<Option<VersionFactsRecord>, DbError> {
-        conn.query_row(
-            &format!("SELECT {VERSION_FACTS_COLUMNS} FROM version_facts WHERE file_id = ?1"),
-            params![file_id],
-            row_to_version_facts,
-        )
-        .optional()?
-        .map(VersionFactsRecord::try_from)
-        .transpose()
-    }
-
-    /// Every row of one event, in version order. The read behind every change
-    /// summary.
+    /// Every row of one event. The read behind every change summary.
     pub fn list_for_event(
         conn: &Connection,
         event_id: &str,
     ) -> Result<Vec<VersionFactsRecord>, DbError> {
         let mut statement = conn.prepare(&format!(
-            "SELECT {VERSION_FACTS_COLUMNS} FROM version_facts
-             WHERE event_id = ?1 ORDER BY track_code, version"
+            "SELECT {VERSION_FACTS_COLUMNS} FROM version_facts WHERE event_id = ?1 ORDER BY sha256"
         ))?;
         let rows = statement
             .query_map(params![event_id], row_to_version_facts)?
             .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(VersionFactsRecord::try_from)
-            .collect()
+        Ok(rows)
     }
 }
 
-struct RawVersionFacts {
-    file_id: String,
-    event_id: String,
-    track_code: String,
-    version: i64,
-    duration_ms: Option<i64>,
-    size: Option<i64>,
-    patterns: Option<i64>,
-    orders: Option<i64>,
-    channels: Option<i64>,
-    instruments: Option<i64>,
-    samples: Option<i64>,
-    sample_names_json: Option<String>,
-    created_at: i64,
-}
-
-impl TryFrom<RawVersionFacts> for VersionFactsRecord {
-    type Error = DbError;
-
-    fn try_from(raw: RawVersionFacts) -> Result<Self, DbError> {
-        let count = |value: Option<i64>| value.and_then(|value| u32::try_from(value).ok());
-        Ok(Self {
-            file_id: raw.file_id,
-            event_id: raw.event_id,
-            track_code: raw.track_code,
-            version: raw.version as u32,
-            duration_ms: raw.duration_ms.and_then(|value| u64::try_from(value).ok()),
-            size: raw.size.and_then(|value| u64::try_from(value).ok()),
-            patterns: count(raw.patterns),
-            orders: count(raw.orders),
-            channels: count(raw.channels),
-            instruments: count(raw.instruments),
-            samples: count(raw.samples),
-            sample_names_json: raw.sample_names_json,
-            created_at: raw.created_at,
-        })
-    }
-}
-
-fn row_to_version_facts(row: &Row<'_>) -> rusqlite::Result<RawVersionFacts> {
-    Ok(RawVersionFacts {
-        file_id: row.get(0)?,
-        event_id: row.get(1)?,
-        track_code: row.get(2)?,
-        version: row.get(3)?,
-        duration_ms: row.get(4)?,
-        size: row.get(5)?,
-        patterns: row.get(6)?,
-        orders: row.get(7)?,
-        channels: row.get(8)?,
-        instruments: row.get(9)?,
-        samples: row.get(10)?,
-        sample_names_json: row.get(11)?,
-        created_at: row.get(12)?,
+fn row_to_version_facts(row: &Row<'_>) -> rusqlite::Result<VersionFactsRecord> {
+    // A negative or an oversize number cannot come from this app. It reads as
+    // "not measured", never as a wrong number.
+    let large = |index: usize| -> rusqlite::Result<Option<u64>> {
+        Ok(row
+            .get::<_, Option<i64>>(index)?
+            .and_then(|value| u64::try_from(value).ok()))
+    };
+    let count = |index: usize| -> rusqlite::Result<Option<u32>> {
+        Ok(row
+            .get::<_, Option<i64>>(index)?
+            .and_then(|value| u32::try_from(value).ok()))
+    };
+    Ok(VersionFactsRecord {
+        event_id: row.get(0)?,
+        sha256: row.get(1)?,
+        duration_ms: large(2)?,
+        size: large(3)?,
+        patterns: count(4)?,
+        orders: count(5)?,
+        channels: count(6)?,
+        instruments: count(7)?,
+        samples: count(8)?,
+        samples_json: row.get(9)?,
+        instruments_json: row.get(10)?,
+        created_at: row.get(11)?,
     })
 }

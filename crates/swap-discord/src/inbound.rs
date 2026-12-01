@@ -111,6 +111,10 @@ pub enum InboundEvent {
         channel_id: DiscordChannelId,
         message_id: MessageId,
         author_name: Option<String>,
+        /// The Discord user name of the author. `author_name` is the display
+        /// name when the person has one, so the two can differ. The scrub
+        /// guards both (D-108).
+        author_handle: Option<String>,
         attachment: DmAttachment,
     },
     MemberJoin {
@@ -198,6 +202,7 @@ impl fmt::Debug for InboundEvent {
                 channel_id,
                 message_id,
                 author_name,
+                author_handle,
                 attachment,
             } => formatter
                 .debug_struct("DmAttachment")
@@ -205,6 +210,7 @@ impl fmt::Debug for InboundEvent {
                 .field("channel_id", channel_id)
                 .field("message_id", message_id)
                 .field("author_name", author_name)
+                .field("author_handle", author_handle)
                 .field("attachment", attachment)
                 .finish(),
             Self::MemberJoin { user_id, guild_id } => formatter

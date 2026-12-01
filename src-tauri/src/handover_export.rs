@@ -8,7 +8,10 @@
 use swap_engine::{HandoverRow, HandoverSheet, local_time, utc_iso};
 
 /// The exact column order. A tool that reads the sheet can rely on it.
-pub const CSV_HEADER: &str = "round,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count";
+/// The three last columns are the host-only change summary (D-102). They are
+/// at the end, so a tool that reads the earlier columns by position still
+/// works.
+pub const CSV_HEADER: &str = "round,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count,length,change,new_names";
 
 /// The CSV has a small event block, one blank line, and the table. Every
 /// value that needs a comma or a quote is quoted the RFC 4180 way.
@@ -44,6 +47,24 @@ fn csv_row(row: &HandoverRow) -> String {
         row.deadline_at.map(utc_iso).unwrap_or_default(),
         field(row.file_sha256.as_deref().unwrap_or("")),
         row.version_count.to_string(),
+        field(
+            row.summary
+                .as_ref()
+                .and_then(|summary| summary.length.as_deref())
+                .unwrap_or(""),
+        ),
+        field(
+            &row.summary
+                .as_ref()
+                .map(|summary| summary.change_cell())
+                .unwrap_or_default(),
+        ),
+        field(
+            &row.summary
+                .as_ref()
+                .map(|summary| summary.new_names.join("; "))
+                .unwrap_or_default(),
+        ),
     ]
     .join(",")
 }
@@ -71,7 +92,7 @@ pub fn handover_html(sheet: &HandoverSheet, timezone: &str) -> String {
             "<tr><td class=\"num\">{}</td><td class=\"mono\">{}</td><td>{}</td>\
              <td>{}</td><td>{}</td><td><span class=\"{status_class}\">{}</span>{}</td>\
              <td class=\"nowrap\">{}</td><td class=\"mono hash\">{}</td>\
-             <td class=\"num\">{}</td></tr>\n",
+             <td class=\"num\">{}</td>{}</tr>\n",
             row.round,
             escape(&row.track_code),
             escape(row.title.as_deref().unwrap_or("")),
@@ -88,6 +109,7 @@ pub fn handover_html(sheet: &HandoverSheet, timezone: &str) -> String {
                 .unwrap_or_default(),
             escape(row.file_sha256.as_deref().unwrap_or("")),
             row.version_count,
+            summary_cells(row),
         ));
     }
     format!(
@@ -127,6 +149,8 @@ tbody tr:nth-child(even) {{ background: #fafafa; }}
 .status--warn {{ border-color: #8c6a12; color: #664d0d; }}
 .tag {{ display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px dashed #777;
   border-radius: 4px; color: #444; font-size: 10px; }}
+.muted {{ color: #666; }}
+.names {{ display: block; margin-top: 2px; color: #555; font-size: 11px; }}
 footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
 @page {{ size: A4 landscape; margin: 10mm; }}
 @media print {{
@@ -153,7 +177,7 @@ footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
 <thead>
 <tr><th class=\"num\">Round</th><th>Track</th><th>Title</th><th>Person editing now</th>
 <th>Planned person</th><th>Status</th><th>Deadline</th><th>File SHA-256</th>
-<th class=\"num\">Version</th></tr>
+<th class=\"num\">Version</th><th>Length</th><th>What changed</th></tr>
 </thead>
 <tbody>
 {rows}</tbody>
@@ -179,6 +203,33 @@ footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
         },
         row_count = sheet.header.rows,
         rows = rows,
+    )
+}
+
+/// The length cell and the change cell of one row (D-102). A file that the
+/// bot could not measure says so and shows no number.
+fn summary_cells(row: &HandoverRow) -> String {
+    let Some(summary) = &row.summary else {
+        return "<td></td><td></td>".to_string();
+    };
+    if !summary.summarised {
+        return format!(
+            "<td></td><td class=\"muted\">{}</td>",
+            swap_engine::NOT_SUMMARISED
+        );
+    }
+    let names = if summary.new_names.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<span class=\"names\">New names: {}</span>",
+            escape(&summary.new_names.join(", "))
+        )
+    };
+    format!(
+        "<td class=\"num\">{}</td><td>{}{names}</td>",
+        escape(summary.length.as_deref().unwrap_or("")),
+        escape(summary.change.as_deref().unwrap_or("")),
     )
 }
 
@@ -225,6 +276,28 @@ mod tests {
                     version_count: 2,
                     imported_by_host: false,
                     import_override: None,
+                    summary: Some(swap_engine::ChangeSummary {
+                        length: Some("3:04".to_string()),
+                        change: Some("12 s longer · 1 sample added".to_string()),
+                        new_names: vec!["Riser".to_string(), "Vox, lead".to_string()],
+                        summarised: true,
+                    }),
+                },
+                HandoverRow {
+                    round: 3,
+                    track_code: "SAAAA".to_string(),
+                    title: Some("Icy, road".to_string()),
+                    holder: Some("Theo".to_string()),
+                    planned_holder: Some("Theo".to_string()),
+                    status: "submitted".to_string(),
+                    fill_in: false,
+                    deadline_at: Some(1_700_007_200),
+                    file_sha256: Some("b".repeat(64)),
+                    version_count: 3,
+                    imported_by_host: false,
+                    import_override: None,
+                    // The bot could not measure this file.
+                    summary: Some(swap_engine::ChangeSummary::default()),
                 },
                 HandoverRow {
                     round: 2,
@@ -239,6 +312,7 @@ mod tests {
                     version_count: 0,
                     imported_by_host: false,
                     import_override: None,
+                    summary: None,
                 },
             ],
         }
@@ -257,6 +331,26 @@ mod tests {
         assert!(csv.contains("\"Icy, road\""));
         assert!(csv.contains(",yes,"));
     }
+
+    // TODO(scenario): The handover sheet shows what each edit changed (D-102, proposal pending approval)
+    #[test]
+    fn the_csv_ends_with_the_length_the_change_and_the_new_names() {
+        assert!(CSV_HEADER.ends_with(",version_count,length,change,new_names"));
+        let csv = handover_csv(&sheet());
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        let row = |hash: &str| *lines.iter().find(|line| line.contains(hash)).unwrap();
+        // A measured file: its length, its change, and each new name.
+        assert!(
+            row(&"a".repeat(64))
+                .ends_with(",2,3:04,12 s longer · 1 sample added,\"Riser; Vox, lead\""),
+            "{}",
+            row(&"a".repeat(64))
+        );
+        // A file that the bot could not measure: the words, and no number.
+        assert!(row(&"b".repeat(64)).ends_with(",3,,not summarised,"));
+        // An empty spot has no file and no summary.
+        assert!(lines.last().unwrap().ends_with(",0,,,"));
+    }
     // scenario: The printable page has no script
 
     #[test]
@@ -271,5 +365,15 @@ mod tests {
         assert!(html.contains("Icy, road"));
         assert!(html.contains("gap"));
         assert!(html.contains(">fill-in</span>"));
+    }
+
+    #[test]
+    fn the_printable_page_shows_the_change_and_the_new_names() {
+        let html = handover_html(&sheet(), "Europe/Stockholm");
+        assert!(html.contains("<th>Length</th><th>What changed</th>"));
+        assert!(html.contains("<td class=\"num\">3:04</td>"));
+        assert!(html.contains("12 s longer · 1 sample added"));
+        assert!(html.contains("<span class=\"names\">New names: Riser, Vox, lead</span>"));
+        assert!(html.contains("<td class=\"muted\">not summarised</td>"));
     }
 }

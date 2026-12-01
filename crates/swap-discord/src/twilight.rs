@@ -445,6 +445,7 @@ impl TwilightSession {
                                 .global_name
                                 .clone()
                                 .or_else(|| Some(message.author.name.clone())),
+                            author_handle: Some(message.author.name.clone()),
                             attachment: DmAttachment {
                                 id: attachment.id.get().to_string(),
                                 filename: attachment.filename.clone(),

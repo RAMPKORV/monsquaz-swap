@@ -1,10 +1,17 @@
 //! The measured facts of one delivered module (D-102, MSW-292).
 //!
 //! One `openmpt123 --info` call gives the length and the shape of a module
-//! without a render. `module_profile` adds the real sample set for the formats
-//! that this crate reads. The facts are host-only: they feed the handover sheet,
-//! the host review, and the album sleeve after the reveal, never a participant
-//! message.
+//! without a render. `module_profile` adds the samples and the instrument
+//! names for the formats that this crate reads. The facts are host-only: they
+//! feed the handover sheet, the host review, and the album sleeve after the
+//! reveal, never a participant message.
+//!
+//! The facts are measured on the delivered bytes, after the scrub. A sample
+//! name and an instrument name survive the scrub (D-108), so the facts hold
+//! the names that the next person reads, and a name that held the sender's
+//! own name is already blank here. The host reads the new names in the change
+//! summary: that is the one place where a leak through a name shows before
+//! the reveal.
 //!
 //! The parser is deliberately tolerant. `--info` has no machine format, so a
 //! key that moves or disappears leaves a `None` field. A missing fact is never
@@ -18,11 +25,14 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use wait_timeout::ChildExt;
 
-use crate::pack::{SampleInfo, module_profile};
+use crate::pack::module_profile;
 use crate::policy::{FileKind, is_safe_extension};
 
 /// The longest that one `--info` call may take. The call only reads headers.
 const INFO_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// The most `--info` output that the parser reads.
+const INFO_LIMIT: u64 = 64 * 1024;
 
 /// What one module holds, as the app measured it. Every field is optional: a
 /// format or a sidecar can leave one unreadable.
@@ -36,49 +46,63 @@ pub struct ModuleFacts {
     pub channels: Option<u32>,
     pub instruments: Option<u32>,
     pub samples: Option<u32>,
-    /// The real sample set. `None` for a format that this crate cannot read,
-    /// and for a failed read. A `None` list means "no sample diff", never
-    /// "no samples".
+    /// The samples that hold audio, in slot order. `None` for a format that
+    /// this crate cannot read, and for a failed read. A `None` list means
+    /// "no sample diff", never "no samples".
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sample_list: Option<Vec<SampleInfo>>,
+    pub sample_list: Option<Vec<SampleFact>>,
+    /// The instrument names, in slot order, with the same `None` rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument_names: Option<Vec<String>>,
 }
 
-impl ModuleFacts {
-    /// True when the file gave at least one fact.
-    pub fn any(&self) -> bool {
-        self.duration_ms.is_some()
-            || self.patterns.is_some()
-            || self.orders.is_some()
-            || self.channels.is_some()
-            || self.instruments.is_some()
-            || self.samples.is_some()
-    }
+/// One sample of a delivered module: the name that the next person reads and
+/// the hash of its audio.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SampleFact {
+    pub name: String,
+    pub sha256: String,
 }
 
-/// Read the facts of one module. `binary` is the pinned sidecar. Any failure
-/// returns `None`, which the surfaces show as "not summarised".
-pub fn module_facts(binary: &Path, bytes: &[u8], kind: FileKind) -> Option<ModuleFacts> {
+/// Read the facts of one module. `binary` is the pinned sidecar; `None` means
+/// the app runs without it. The size is always known. The length and the shape
+/// need the sidecar, and the sample audio needs a format that this crate
+/// reads. A fact that cannot be measured stays `None`.
+pub fn module_facts(binary: Option<&Path>, bytes: &[u8], kind: FileKind) -> Option<ModuleFacts> {
     if !kind.is_module() || !is_safe_extension(extension_of(kind)) {
         return None;
     }
-    let info = info_text(binary, bytes, kind)?;
-    let parsed = parse_info(&info);
+    let parsed = binary
+        .and_then(|binary| info_text(binary, bytes, kind))
+        .map(|info| parse_info(&info))
+        .unwrap_or_default();
     let profile = module_profile(bytes, kind);
-    let samples = profile
-        .as_ref()
-        .map(|profile| profile.samples.len() as u32)
-        .or(parsed.samples);
-    let facts = ModuleFacts {
+    let sample_list = profile.as_ref().map(|profile| {
+        profile
+            .samples
+            .iter()
+            .map(|sample| SampleFact {
+                name: sample.name.clone(),
+                sha256: sample.sha256.clone(),
+            })
+            .collect::<Vec<_>>()
+    });
+    Some(ModuleFacts {
         duration_ms: parsed.duration_ms,
         size: Some(bytes.len() as u64),
         patterns: parsed.patterns,
         orders: parsed.orders,
         channels: parsed.channels,
         instruments: parsed.instruments,
-        samples,
-        sample_list: profile.map(|profile| profile.samples),
-    };
-    facts.any().then_some(facts)
+        // The profile counts the samples that hold audio. `--info` counts the
+        // slots, so it is only the fallback.
+        samples: sample_list
+            .as_ref()
+            .map(|samples| samples.len() as u32)
+            .or(parsed.samples),
+        sample_list,
+        instrument_names: profile.map(|profile| profile.instruments),
+    })
 }
 
 /// The keys that `openmpt123 --info` prints. A value that does not parse stays
@@ -159,11 +183,15 @@ fn info_text(binary: &Path, bytes: &[u8], kind: FileKind) -> Option<String> {
     let input_name = format!("input.{}", extension_of(kind));
     let input_path = directory.path().join(&input_name);
     fs::write(&input_path, bytes).ok()?;
+    // The child writes to a file, not to a pipe. A module with a long song
+    // message would fill a pipe and block the child until the timeout.
+    let output_path = directory.path().join("info.txt");
+    let output = fs::File::create(&output_path).ok()?;
     let mut child = Command::new(binary)
         .current_dir(directory.path())
         .args(["--info", "--banner", "0", &input_name])
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(Stdio::from(output))
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
@@ -176,12 +204,16 @@ fn info_text(binary: &Path, bytes: &[u8], kind: FileKind) -> Option<String> {
             return None;
         }
     }
-    // `--info` prints a few short lines, so the pipe cannot fill before the
-    // child exits. Read it after the wait; the child is already reaped.
-    let mut text = String::new();
+    // The keys are in the first lines. The read stops at INFO_LIMIT, so a long
+    // song message costs no memory.
     use std::io::Read as _;
-    child.stdout.take()?.read_to_string(&mut text).ok()?;
-    Some(text)
+    let mut text = Vec::new();
+    fs::File::open(&output_path)
+        .ok()?
+        .take(INFO_LIMIT)
+        .read_to_end(&mut text)
+        .ok()?;
+    Some(String::from_utf8_lossy(&text).into_owned())
 }
 
 fn extension_of(kind: FileKind) -> &'static str {
@@ -253,22 +285,32 @@ Samples....: 31
         assert_eq!(parse_info(""), InfoFacts::default());
     }
 
+    // scenario: a sidecar failure shows the facts that need no sidecar
     #[test]
-    fn a_missing_sidecar_gives_no_facts() {
-        let mut bytes = vec![0u8; 1084];
-        bytes[1080..1084].copy_from_slice(b"M.K.");
-        assert_eq!(
-            module_facts(Path::new("/nonexistent/openmpt123"), &bytes, FileKind::Mod),
-            None
-        );
+    fn a_missing_sidecar_keeps_the_facts_that_need_no_sidecar() {
+        let bytes = mod_bytes(&["kick", "snare"], 1);
+        for binary in [None, Some(Path::new("/nonexistent/openmpt123"))] {
+            let facts = module_facts(binary, &bytes, FileKind::Mod).expect("the size is known");
+            assert_eq!(facts.size, Some(bytes.len() as u64));
+            assert_eq!(facts.samples, Some(2));
+            let names: Vec<&str> = facts
+                .sample_list
+                .as_ref()
+                .expect("a MOD gives its samples")
+                .iter()
+                .map(|sample| sample.name.as_str())
+                .collect();
+            assert_eq!(names, ["kick", "snare"]);
+            // No sidecar, so no length and no shape: never a guessed number.
+            assert_eq!(facts.duration_ms, None);
+            assert_eq!(facts.patterns, None);
+            assert_eq!(facts.orders, None);
+        }
     }
 
     #[test]
     fn a_wav_has_no_module_facts() {
-        assert_eq!(
-            module_facts(Path::new("/nonexistent/openmpt123"), b"RIFF", FileKind::Wav),
-            None
-        );
+        assert_eq!(module_facts(None, b"RIFF", FileKind::Wav), None);
     }
 
     /// A MOD with the named samples, each 8 bytes long, and the given number
@@ -288,7 +330,10 @@ Samples....: 31
             bytes[20 + 31 * 30 + 2 + index] = index as u8;
         }
         bytes[1080..1084].copy_from_slice(b"M.K.");
-        bytes.resize(1084 + pattern_count * 64 * 4 * 4 + sample_names.len() * 8, 0);
+        bytes.resize(
+            1084 + pattern_count * 64 * 4 * 4 + sample_names.len() * 8,
+            0,
+        );
         bytes
     }
 
@@ -300,14 +345,15 @@ Samples....: 31
             None => return,
         };
         let bytes = mod_bytes(&["kick"], 1);
-        let facts = module_facts(&binary, &bytes, FileKind::Mod).expect("the sidecar reads it");
+        let facts =
+            module_facts(Some(&binary), &bytes, FileKind::Mod).expect("the sidecar reads it");
         assert!(facts.duration_ms.is_some(), "{facts:?}");
         assert_eq!(facts.patterns, Some(1), "{facts:?}");
         assert_eq!(facts.orders, Some(1), "{facts:?}");
         assert_eq!(facts.channels, Some(4), "{facts:?}");
         // The slot count is 31. The profile counts the one sample with audio.
         assert_eq!(facts.samples, Some(1), "{facts:?}");
-        let samples = facts.sample_list.expect("MOD sample names are readable");
+        let samples = facts.sample_list.expect("a MOD gives its samples");
         assert_eq!(samples[0].name, "kick");
     }
 }

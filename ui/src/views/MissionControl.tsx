@@ -1538,8 +1538,8 @@ function SeedRoundCard({
           }
         >
           <p>
-            Seed intake stops and the participants are fixed. {event.seeded} participants
-            seeded a track. New people cannot join after this. The host can reopen the seed round before the
+            Seed intake stops and the participants are fixed. {event.seeded} participants seeded a
+            track. New people cannot join after this. The host can reopen the seed round before the
             schedule starts.
           </p>
         </Dialog>

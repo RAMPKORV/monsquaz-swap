@@ -450,18 +450,20 @@ mod tests {
     }
 
     /// D-051: only a host restore with the person's consent returns a leaver.
+    /// MSW-284: a removal is reversible too, but never back to a seeded state —
+    /// the seed they made is history.
     #[test]
-    fn a_leaver_can_return_to_active_but_not_to_seeded() {
+    fn a_leaver_or_removed_person_returns_to_active_but_never_to_seeded() {
         assert_eq!(
             Membership::Left.transition_to(Membership::Active),
             Ok(Membership::Active)
         );
         assert!(Membership::Left.transition_to(Membership::Seeded).is_err());
-        assert!(
-            Membership::Removed
-                .transition_to(Membership::Active)
-                .is_err()
+        assert_eq!(
+            Membership::Removed.transition_to(Membership::Active),
+            Ok(Membership::Active)
         );
+        assert!(Membership::Removed.transition_to(Membership::Seeded).is_err());
     }
 
     #[test]

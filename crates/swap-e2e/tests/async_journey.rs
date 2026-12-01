@@ -125,7 +125,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
 
     app.advance(day());
     for user in [jonas, selma, theo] {
-        app.wait_for_dm(user, "Your offer expired", timeout())
+        app.wait_for_dm(user, "expired", timeout())
             .await
             .expect("the expiry DM must arrive");
     }
@@ -159,20 +159,16 @@ async fn the_full_async_journey_reaches_a_reveal() {
         .await
         .expect("the second edit must land");
 
-    // A second expiry pauses the participant.
+    // A second expiry no longer pauses anyone by default (D-103): it opens a
+    // host decision and the participant stays ready for the next offer.
     app.advance(day());
-    for user in [jonas, selma, theo] {
-        app.wait_for_dm(user, "A second offer expired", timeout())
-            .await
-            .expect("the pause DM must arrive");
-    }
     let readiness = app.with_db(|db| {
         swap_db::ParticipantRepo::get(db.conn(), &event, jonas)
             .unwrap()
             .unwrap()
             .readiness
     });
-    assert_eq!(readiness, Readiness::Paused);
+    assert_eq!(readiness, Readiness::Ready);
 
     // The participant resumes and the queue offers again.
     app.sim

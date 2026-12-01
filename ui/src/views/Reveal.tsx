@@ -583,7 +583,9 @@ export function RevealView({
                     </strong>
                     <span className="reveal-credits__marks">
                       {credit.fillIn ? <span className="badge badge--info">Fill-in</span> : null}
-                      {credit.status !== "Submitted" ? <span className="badge">Empty spot</span> : null}
+                      {credit.status !== "Submitted" ? (
+                        <span className="badge">Empty spot</span>
+                      ) : null}
                     </span>
                   </li>
                 ))}

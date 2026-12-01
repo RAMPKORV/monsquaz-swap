@@ -129,7 +129,7 @@ PhaseTask ==
 \* `says` is a literal part of the real text in `src`. A text with "Nothing
 \* needs you" announces no task; guidance-catalog.test.mjs checks that rule.
 HostViews ==
-    [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host.rs", says |-> "Close joining locks the roster and builds the schedule."],
+    [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host.rs", says |-> "Close joining locks the participants and builds the schedule."],
       wait_seeds |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. The seed round is open."],
       start      |-> [task |-> "start", actions |-> {"start_event"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is complete. Open "],
       open_round |-> [task |-> "open_round", actions |-> {"open_round", "pass"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."],

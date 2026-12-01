@@ -85,7 +85,8 @@ export const messages = {
     },
     batch: {
       label: "Batch",
-      definition: "One group of offers that the bot sends. An async event sends two batches on a release day.",
+      definition:
+        "One group of offers that the bot sends. An async event sends two batches on a release day.",
     },
   },
   planner: {

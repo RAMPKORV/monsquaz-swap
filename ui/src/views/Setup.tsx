@@ -1179,7 +1179,8 @@ function BasicsFields({
         <fieldset className="choice-field">
           <legend className="field-label">Fill-ins</legend>
           <p className="field-help">
-            A fill-in covers a track that no one can take. The bot checks eligibility again before each offer.
+            A fill-in covers a track that no one can take. The bot checks eligibility again before
+            each offer.
           </p>
           <div className="form-grid form-grid--pairs">
             <Field
@@ -1937,7 +1938,9 @@ function GroupsStep({
             max={20}
             disabled={draft.groupMode !== "Manual"}
             value={draft.groupMode === "Manual" ? draft.groupSize : ""}
-            placeholder={draft.groupMode === "Single group" ? "All people" : "From the participants"}
+            placeholder={
+              draft.groupMode === "Single group" ? "All people" : "From the participants"
+            }
             onChange={(event) => update("groupSize", Number(event.target.value) || 2)}
           />
           {groupSizeError ? (

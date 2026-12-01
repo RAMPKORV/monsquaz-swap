@@ -596,8 +596,8 @@ export function PeopleView({
         </p>
       ) : null}
       <p className="field-help">
-        Editing shows the track, {data.event?.mode === "Async" ? "the batch" : "the round"}, and
-        the due time.{" "}
+        Editing shows the track, {data.event?.mode === "Async" ? "the batch" : "the round"}, and the
+        due time.{" "}
         <button
           type="button"
           data-read-only-allowed="true"
@@ -1029,8 +1029,8 @@ export function PeopleView({
                   </>
                 ) : (
                   <li>
-                    {leaveFor.row.displayName} is not editing a track now. No round gets an empty spot from
-                    this change.
+                    {leaveFor.row.displayName} is not editing a track now. No round gets an empty
+                    spot from this change.
                   </li>
                 )}
                 <li>

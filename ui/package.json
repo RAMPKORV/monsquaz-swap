@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "lint:scss": "node ../scripts/lint-scss.mjs"
+    "lint:scss": "node ../scripts/lint-scss.mjs",
+    "test:scss": "node --test ../scripts/tests/scss-structure.test.mjs ../scripts/tests/scss-parity.test.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

@@ -28,8 +28,8 @@ use swap_engine::{
     reject_late_seed, remove_availability, remove_event, reopen_seed_round, repair_group_schedule,
     request_restore, resume_event, reveal_package, reveal_with_channel, reveal_zip,
     set_track_title, start_async_event, start_event_accepting_gaps, start_event_with_channel,
-    unresolved_turns, unresolved_turns_for_rounds, update_event_settings, upload_pack,
-    verify_commitment,
+    unlink_accounts, unresolved_turns, unresolved_turns_for_rounds, update_event_settings,
+    upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]

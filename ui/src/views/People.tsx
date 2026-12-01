@@ -570,6 +570,7 @@ export function PeopleView({
             <Button
               variant="secondary"
               icon="download"
+              readOnlyAllowed
               onClick={() => exportPeopleCsv(rows, timezone, capLimit)}
               disabled={rows.length === 0}
             >
@@ -599,6 +600,7 @@ export function PeopleView({
         due time.{" "}
         <button
           type="button"
+          data-read-only-allowed="true"
           className="link-button"
           aria-pressed={hideCodes}
           onClick={() => setHideCodes((value) => !value)}
@@ -656,7 +658,12 @@ export function PeopleView({
           <Icon name="alert" size={16} />
           {riskRow?.displayName ?? "One participant"} did not get the join DM. Review the private
           thread setting.
-          <button type="button" className="link-button" onClick={() => onAction("Open settings")}>
+          <button
+            type="button"
+            data-read-only-allowed="true"
+            className="link-button"
+            onClick={() => onAction("Open settings")}
+          >
             Open settings
           </button>
         </p>
@@ -679,6 +686,7 @@ export function PeopleView({
           </label>
           <input
             id="people-search"
+            data-read-only-allowed="true"
             className="input input--search"
             placeholder="Search a person, track, or timezone"
             value={query}
@@ -692,6 +700,7 @@ export function PeopleView({
             </label>
             <select
               id="people-role"
+              data-read-only-allowed="true"
               className="input"
               value={role}
               onChange={(event) => setRole(event.target.value)}
@@ -708,6 +717,7 @@ export function PeopleView({
           </label>
           <select
             id="people-status"
+            data-read-only-allowed="true"
             className="input"
             value={status}
             onChange={(event) => setStatus(event.target.value)}

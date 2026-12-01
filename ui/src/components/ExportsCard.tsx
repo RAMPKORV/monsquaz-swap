@@ -118,6 +118,7 @@ export function ExportsCard() {
           <Button
             variant="secondary"
             icon="download"
+            readOnlyAllowed
             onClick={() => void run("zip")}
             disabled={busy !== null || zipReason !== null}
             describedBy={zipReason ? "export-zip-reason" : undefined}
@@ -134,6 +135,7 @@ export function ExportsCard() {
           <Button
             variant="secondary"
             icon="download"
+            readOnlyAllowed
             onClick={() => void run("runbook")}
             disabled={busy !== null || runbookReason !== null}
             describedBy={runbookReason ? "export-runbook-reason" : undefined}
@@ -150,6 +152,7 @@ export function ExportsCard() {
           <Button
             variant="secondary"
             icon="download"
+            readOnlyAllowed
             onClick={() => void run("keepsakes")}
             disabled={busy !== null || keepsakesReason !== null}
             describedBy={keepsakesReason ? "export-keepsakes-reason" : undefined}

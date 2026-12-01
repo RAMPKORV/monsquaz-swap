@@ -79,6 +79,7 @@ export function AuditLogView({
           <Button
             variant="secondary"
             icon="download"
+            readOnlyAllowed
             onClick={onExport}
             disabled={exportDisabled}
             describedBy={exportDisabled ? "audit-export-help" : undefined}
@@ -121,6 +122,7 @@ export function AuditLogView({
               </label>
               <input
                 id="audit-search"
+                data-read-only-allowed="true"
                 className="input input--search"
                 placeholder="Search actor, track, reason, or code"
                 value={query}
@@ -133,6 +135,7 @@ export function AuditLogView({
               </label>
               <select
                 id="audit-action"
+                data-read-only-allowed="true"
                 className="input"
                 value={action}
                 onChange={(event) => setAction(event.target.value)}
@@ -158,6 +161,7 @@ export function AuditLogView({
               action={
                 <Button
                   variant="primary"
+                  readOnlyAllowed
                   onClick={() => {
                     setQuery("");
                     setAction("all");
@@ -280,7 +284,11 @@ export function AuditLogView({
           title={`${openEntry.action} · ${openEntry.code}`}
           onClose={() => setOpenEntry(null)}
           footer={
-            <Button variant="secondary" onClick={() => setOpenEntry(null)}>
+            <Button
+              variant="secondary"
+              readOnlyAllowed
+              onClick={() => setOpenEntry(null)}
+            >
               Close
             </Button>
           }

@@ -350,6 +350,7 @@ export function RevealView({
           <Button
             variant="secondary"
             icon={streamSafe ? "eye-off" : "monitor"}
+            readOnlyAllowed
             describedBy="stream-safe-help"
             onClick={() => {
               if (streamSafe) {
@@ -364,6 +365,7 @@ export function RevealView({
           <Button
             variant="secondary"
             icon="download"
+            readOnlyAllowed
             onClick={onExport}
           >
             Export ZIP
@@ -914,6 +916,7 @@ export function RevealView({
               <Button
                 id="stream-off-cancel"
                 variant="secondary"
+                readOnlyAllowed
                 onClick={() => setConfirmStreamOff(false)}
               >
                 Cancel
@@ -921,6 +924,7 @@ export function RevealView({
               <Button
                 variant="danger"
                 className="dialog__danger-action"
+                readOnlyAllowed
                 onClick={() => {
                   onStreamSafeChange(false);
                   setConfirmStreamOff(false);

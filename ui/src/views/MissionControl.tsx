@@ -415,6 +415,7 @@ export function MissionControlView({
               <Button
                 variant="secondary"
                 icon="download"
+                readOnlyAllowed
                 onClick={() => setHandoverOpen(true)}
               >
                 Handover sheet

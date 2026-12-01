@@ -731,18 +731,18 @@ run_link_mutation "an offer ignores the linked own track" "NoGroupOwn" \
 # could not restore the previous state, and the copy writes a row that no
 # receipt wrote.
 run_link_mutation "a link copies the seen ledger" "SeenOnlyByTouch" \
-  '    /\ UNCHANGED <<seen, touched, active, held, removed>>' \
+  '    /\ UNCHANGED <<seen, touched, active, held, removed, blocked>>' \
   '    /\ seen'"'"' = seen \cup {<<a, r>> : r \in {s \in Tracks : <<b, s>> \in seen}}
-    /\ UNCHANGED <<touched, active, held, removed>>'
+    /\ UNCHANGED <<touched, active, held, removed, blocked>>'
 # A link that moves the other account's turn into the first account. The open
 # round then has two holders for one track.
 run_link_mutation "a link duplicates a turn in the open round" "AtMostOneActivePerTrack" \
   '    /\ \A t \in Tracks : <<a, t>> \notin Turn /\ <<b, t>> \notin Turn
     /\ linked'"'"' = linked \cup {<<a, b>>, <<b, a>>}
-    /\ UNCHANGED <<seen, touched, active, held, removed>>' \
+    /\ UNCHANGED <<seen, touched, active, held, removed, blocked>>' \
   '    /\ linked'"'"' = linked \cup {<<a, b>>, <<b, a>>}
     /\ active'"'"' = active \cup {<<a, r>> : r \in {s \in Tracks : <<b, s>> \in active}}
-    /\ UNCHANGED <<seen, touched, held, removed>>'
+    /\ UNCHANGED <<seen, touched, held, removed, blocked>>'
 # A removal that keeps the held turn would leave a removed person holding a
 # track.
 run_link_mutation "a removal keeps the held turn" "NoTurnAfterRemove" \
@@ -752,11 +752,26 @@ run_link_mutation "a removal keeps the held turn" "NoTurnAfterRemove" \
 run_link_mutation "a removal writes a seen row" "SeenOnlyByTouch" \
   '    /\ active'"'"' = active \ {<<a, t>> : t \in Tracks}
     /\ held'"'"' = held \ {<<a, t>> : t \in Tracks}
-    /\ UNCHANGED <<linked, seen, touched>>' \
+    /\ UNCHANGED <<linked, seen, touched, blocked>>' \
   '    /\ seen'"'"' = seen \cup {<<a, r>> : r \in {s \in Tracks : <<a, s>> \in active}}
     /\ active'"'"' = active \ {<<a, t>> : t \in Tracks}
     /\ held'"'"' = held \ {<<a, t>> : t \in Tracks}
-    /\ UNCHANGED <<linked, touched>>'
+    /\ UNCHANGED <<linked, touched, blocked>>'
+# D-110: a ban that blocks only the account in hand. Its linked account is
+# blocked through the group but stays in the event.
+run_link_mutation "a ban blocks one account of the group" "BlockedIsOut" \
+  '    /\ removed'"'"' = removed \cup Group(a)' \
+  '    /\ removed'"'"' = removed \cup {a}'
+# A ban that keeps the held turns of the group leaves a blocked person
+# holding a track.
+run_link_mutation "a ban keeps the held turns" "NoBlockedTurn" \
+  '    /\ held'"'"' = held \ {<<q, t>> : q \in Group(a), t \in Tracks}' \
+  '    /\ held'"'"' = held'
+# A restore that ignores the block lets a blocked person back in.
+run_link_mutation "a restore ignores the block" "BlockedIsOut" \
+  '    /\ a \in removed
+    /\ ~IsBlocked(a)' \
+  '    /\ a \in removed'
 
 echo "TLA+ single-writer PR model"
 run_tlc specs/tla/SwapWriterPR.cfg specs/tla/SwapWriter.tla

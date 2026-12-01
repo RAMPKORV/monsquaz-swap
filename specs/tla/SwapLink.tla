@@ -18,6 +18,13 @@
 \* a held or offered turn is revoked, and no seen row is written. The round
 \* and the hole rules stay in SwapFillIn and SwapHole.
 \*
+\* D-110 / MSW-304: a block keeps a person out. `blocked` holds the accounts
+\* with a block row that covers this event; a block for every event and a
+\* block for this event read the same here. A block covers the whole group:
+\* `IsBlocked(a)` is true when any account of the person is blocked. A ban
+\* blocks and removes every account of the group at once. An unblock lifts one
+\* account's row; a restore needs the whole group unblocked.
+\*
 \* Code map (specs/tla/mapping.json):
 \*   Offer    -> engine::insert_offer, links::has_seen, links::owns_track,
 \*               engine::open_round, fill_in::Slot::tier
@@ -27,13 +34,16 @@
 \*   Link     -> links::link_accounts
 \*   Unlink   -> links::unlink_accounts
 \*   Remove   -> leave::remove_event
+\*   Ban      -> blocks::block (an account in the event: block and remove)
+\*   Unblock  -> blocks::unblock
+\*   Restore  -> leave::restore_removed
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Accounts, Tracks, Owner
 
-VARIABLES linked, seen, touched, active, held, removed
+VARIABLES linked, seen, touched, active, held, removed, blocked
 
-vars == <<linked, seen, touched, active, held, removed>>
+vars == <<linked, seen, touched, active, held, removed, blocked>>
 
 Pairs == Accounts \X Tracks
 
@@ -44,11 +54,15 @@ TypeOK ==
     /\ active \subseteq Pairs
     /\ held \subseteq Pairs
     /\ removed \subseteq Accounts
+    /\ blocked \subseteq Accounts
 
 \* The accounts of one person. At most one link per account, so one step of
 \* neighbours is the whole group.
 Neighbours(p) == {q \in Accounts : <<p,q>> \in linked}
 Group(p) == {p} \cup Neighbours(p)
+
+\* blocks::is_blocked: a block on any account of the person covers the person.
+IsBlocked(p) == Group(p) \cap blocked /= {}
 
 \* A turn that is offered or held.
 Turn == active \cup held
@@ -60,6 +74,7 @@ Init ==
     /\ active = {}
     /\ held = {}
     /\ removed = {}
+    /\ blocked = {}
 
 \* An offer. The person is in the event, nobody holds the track, the person
 \* holds nothing, and no account of the person has seen the track or seeded it.
@@ -69,8 +84,9 @@ Offer(a, t) ==
     /\ \A u \in Tracks : <<a, u>> \notin Turn
     /\ \A q \in Group(a) : <<q, t>> \notin seen
     /\ \A q \in Group(a) : Owner[t] /= q
+    /\ ~IsBlocked(a)
     /\ active' = active \cup {<<a, t>>}
-    /\ UNCHANGED <<linked, seen, touched, held, removed>>
+    /\ UNCHANGED <<linked, seen, touched, held, removed, blocked>>
 
 \* A claim is a receipt: the seen row is written here, not at the offer.
 Claim(a, t) ==
@@ -79,19 +95,19 @@ Claim(a, t) ==
     /\ held' = held \cup {<<a, t>>}
     /\ seen' = seen \cup {<<a, t>>}
     /\ touched' = touched \cup {<<a, t>>}
-    /\ UNCHANGED <<linked, removed>>
+    /\ UNCHANGED <<linked, removed, blocked>>
 
 \* A skip before the claim is not a receipt.
 Skip(a, t) ==
     /\ <<a, t>> \in active
     /\ active' = active \ {<<a, t>>}
-    /\ UNCHANGED <<linked, seen, touched, held, removed>>
+    /\ UNCHANGED <<linked, seen, touched, held, removed, blocked>>
 
 \* The host passes a held turn unchanged. The claim already wrote the row.
 Pass(a, t) ==
     /\ <<a, t>> \in held
     /\ held' = held \ {<<a, t>>}
-    /\ UNCHANGED <<linked, seen, touched, active, removed>>
+    /\ UNCHANGED <<linked, seen, touched, active, removed, blocked>>
 
 \* The person's two accounts hold different turns in the open round. The link
 \* moves nothing, so no track gets a second holder.
@@ -102,18 +118,20 @@ Pass(a, t) ==
 \* the offers that follow. This model does not build that case.
 Link(a, b) ==
     /\ a /= b
+    /\ a \notin removed
+    /\ b \notin removed
     /\ Neighbours(a) = {}
     /\ Neighbours(b) = {}
     /\ \A t \in Tracks : <<a, t>> \notin Turn /\ <<b, t>> \notin Turn
     /\ linked' = linked \cup {<<a, b>>, <<b, a>>}
-    /\ UNCHANGED <<seen, touched, active, held, removed>>
+    /\ UNCHANGED <<seen, touched, active, held, removed, blocked>>
 
 \* The unlink closes the pair. Nothing else changes, so the two accounts read
 \* their own sets again.
 Unlink(a, b) ==
     /\ <<a, b>> \in linked
     /\ linked' = linked \ {<<a, b>>, <<b, a>>}
-    /\ UNCHANGED <<seen, touched, active, held, removed>>
+    /\ UNCHANGED <<seen, touched, active, held, removed, blocked>>
 
 \* The host removes a person. The held or offered turn is revoked and the
 \* track returns to the pool. No seen row is written.
@@ -122,7 +140,31 @@ Remove(a) ==
     /\ removed' = removed \cup {a}
     /\ active' = active \ {<<a, t>> : t \in Tracks}
     /\ held' = held \ {<<a, t>> : t \in Tracks}
+    /\ UNCHANGED <<linked, seen, touched, blocked>>
+
+\* D-110: the host bans a person. Every account of the group is blocked and
+\* removed in one step, and every turn of the group is revoked. No seen row is
+\* written. A block in advance of an account in the event is the same step.
+Ban(a) ==
+    /\ blocked' = blocked \cup Group(a)
+    /\ removed' = removed \cup Group(a)
+    /\ active' = active \ {<<q, t>> : q \in Group(a), t \in Tracks}
+    /\ held' = held \ {<<q, t>> : q \in Group(a), t \in Tracks}
     /\ UNCHANGED <<linked, seen, touched>>
+
+\* The host lifts the block row of one account. The person stays removed.
+Unblock(a) ==
+    /\ a \in blocked
+    /\ blocked' = blocked \ {a}
+    /\ UNCHANGED <<linked, seen, touched, active, held, removed>>
+
+\* The host restores a removed person. A block on any account of the person
+\* refuses it, so the host lifts the block first.
+Restore(a) ==
+    /\ a \in removed
+    /\ ~IsBlocked(a)
+    /\ removed' = removed \ {a}
+    /\ UNCHANGED <<linked, seen, touched, active, held, blocked>>
 
 \* The union rule: no account of a person has seen the track of a live turn,
 \* except the account that holds it and wrote its own receipt.
@@ -159,6 +201,16 @@ SeenOnlyByTouch == seen = touched
 NoTurnAfterRemove ==
     \A a \in Accounts : a \in removed => \A t \in Tracks : <<a, t>> \notin Turn
 
+\* D-110: a blocked person never holds an offer or a turn.
+NoBlockedTurn ==
+    \A a \in Accounts, t \in Tracks : <<a, t>> \in Turn => ~IsBlocked(a)
+
+\* D-110: a blocked person is out of the event. The offer guard repeats the
+\* check, so a hand-made block row on an active account still gets no offer;
+\* blocks.rs proves that case with a test.
+BlockedIsOut ==
+    \A a \in Accounts : IsBlocked(a) => a \in removed
+
 Next ==
     \/ \E a \in Accounts, t \in Tracks : Offer(a, t)
     \/ \E a \in Accounts, t \in Tracks : Claim(a, t)
@@ -167,6 +219,9 @@ Next ==
     \/ \E a, b \in Accounts : Link(a, b)
     \/ \E a, b \in Accounts : Unlink(a, b)
     \/ \E a \in Accounts : Remove(a)
+    \/ \E a \in Accounts : Ban(a)
+    \/ \E a \in Accounts : Unblock(a)
+    \/ \E a \in Accounts : Restore(a)
 
 Spec == Init /\ [][Next]_vars
 

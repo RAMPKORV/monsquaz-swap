@@ -274,7 +274,7 @@
       "name": "SwapLink",
       "spec": "specs/tla/SwapLink.tla",
       "configs": ["specs/tla/SwapLinkPR.cfg", "specs/tla/SwapLinkMutation.cfg"],
-      "actions": ["Offer", "Claim", "Skip", "Pass", "Link", "Unlink", "Remove"],
+      "actions": ["Offer", "Claim", "Skip", "Pass", "Link", "Unlink", "Remove", "Ban", "Unblock", "Restore"],
       "covers": [
         {
           "path": "crates/swap-engine/src/links.rs",
@@ -282,7 +282,7 @@
         },
         {
           "path": "crates/swap-engine/src/leave.rs",
-          "functions": ["remove_event"]
+          "functions": ["remove_event", "remove_in", "restore_removed"]
         },
         {
           "path": "crates/swap-db/src/links.rs",
@@ -295,6 +295,18 @@
         {
           "path": "crates/swap-engine/tests/links.rs",
           "functions": ["the link and remove tests"]
+        },
+        {
+          "path": "crates/swap-engine/src/blocks.rs",
+          "functions": ["block", "unblock", "is_blocked", "is_blocked_everywhere"]
+        },
+        {
+          "path": "crates/swap-db/src/blocks.rs",
+          "functions": ["BlockRepo::insert", "BlockRepo::remove", "BlockRepo::covers", "BlockRepo::covers_every_event", "HiddenCreditRepo::hide"]
+        },
+        {
+          "path": "crates/swap-engine/tests/blocks.rs",
+          "functions": ["the ban, block, unblock, and guard tests (D-110)"]
         }
       ]
     },

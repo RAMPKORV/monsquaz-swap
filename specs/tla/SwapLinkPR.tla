@@ -14,7 +14,7 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS Accounts, Tracks
 
-VARIABLES linked, seen, touched, active, held, removed
+VARIABLES linked, seen, touched, active, held, removed, blocked
 
 Owner ==
     [ t \in Tracks |->

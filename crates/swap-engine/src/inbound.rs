@@ -441,7 +441,11 @@ impl InboundService {
             Ok(None) => {}
             Err(error) => eprintln!("outage recovery failed: {error}"),
         }
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(60), self.backfill()).await;
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(BACKFILL_TIMEOUT_SECS),
+            self.backfill(),
+        )
+        .await;
         if let Err(error) = self.tick_deadlines() {
             eprintln!("deadline tick failed: {error}");
         }
@@ -3485,6 +3489,8 @@ const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
 /// The host clock and the Discord clock can differ. Allow a short window so a
 /// real submission right after a claim is not treated as old.
 const CLOCK_SKEW_SECS: i64 = 600;
+/// How long the channel backfill may run before the tick moves on.
+const BACKFILL_TIMEOUT_SECS: u64 = 60;
 
 /// Discord message ids carry a millisecond timestamp. A backfill can return an
 /// attachment from before the current claim. Accept it only when the id is

@@ -8129,6 +8129,8 @@ pub fn open_decisions(db: &Db, event_id: &str) -> Result<Vec<HostDecisionRecord>
 
 /// The length of the automatic cooldown after an expired offer (D-041).
 pub const EXPIRY_COOLDOWN_SECS: i64 = 24 * 60 * 60;
+/// The second expiry of a pair pauses the event when the host chose strikes.
+pub const EXPIRY_STRIKES_BEFORE_PAUSE: u32 = 2;
 
 fn record_expired_pair(
     conn: &Connection,
@@ -8183,7 +8185,7 @@ pub(crate) fn apply_expiry_policy(
     let mut host_review = false;
     match settings.expiry_protection {
         ExpiryProtection::StrikeCooldown => {
-            if state.strikes >= 2 {
+            if state.strikes >= EXPIRY_STRIKES_BEFORE_PAUSE {
                 pause = true;
                 state.paused_at = Some(now);
             } else {

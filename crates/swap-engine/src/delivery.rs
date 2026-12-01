@@ -30,6 +30,9 @@ const BACKOFF_CAP_SECS: i64 = 900;
 /// while the app runs, so a long shutdown alone cannot fail a row.
 const RETRY_WINDOW_SECS: i64 = 86_400;
 const MIN_FAILED_ATTEMPTS: i64 = 12;
+/// A status post is tried twice, because an edit can fail while the post
+/// itself is still deliverable.
+const STATUS_POST_ATTEMPTS: i64 = 2;
 const PAYLOAD_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1163,7 +1166,7 @@ impl DeliveryWorker {
             }
             Err(error) if matches!(delivery, PendingDelivery::StatusPost { .. }) => {
                 let db = db_guard(self);
-                if row.attempts + 1 >= 2 {
+                if row.attempts + 1 >= STATUS_POST_ATTEMPTS {
                     if let PendingDelivery::StatusPost { event_id, .. } = delivery {
                         let content =
                             crate::status_post::issue_notice("failed", &error.to_string());
@@ -1437,7 +1440,7 @@ pub async fn dispatch_pending(
                     DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
                     report.sent += 1;
                 }
-                Err(error) if row.attempts + 1 >= 2 => {
+                Err(error) if row.attempts + 1 >= STATUS_POST_ATTEMPTS => {
                     let notice = crate::status_post::issue_notice("failed", &error.to_string());
                     if let Err(record) = crate::status_post::record_issue(
                         db.conn(),

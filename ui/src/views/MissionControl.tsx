@@ -409,13 +409,11 @@ export function MissionControlView({
           <div>
             <h2 id="pause-title">
               Paused
-              {event.pausedSecs != null
-                ? ` ${formatDuration(event.pausedSecs)}`
-                : ""}
+              {event.pausedSecs != null ? ` ${formatDuration(event.pausedSecs)}` : ""}
             </h2>
             <p>
-              No offers, reminders, or expiries run. Each open deadline moves
-              later by the length of the pause.
+              No offers, reminders, or expiries run. Each open deadline moves later by the length of
+              the pause.
             </p>
             <div className="banner__actions">
               <Button
@@ -437,9 +435,7 @@ export function MissionControlView({
               </Button>
               <span className="field-help" id="pause-resume-help">
                 {event.pausedSecs != null
-                  ? `Resume moves each open deadline later by ${formatDuration(
-                      event.pausedSecs,
-                    )}.`
+                  ? `Resume moves each open deadline later by ${formatDuration(event.pausedSecs)}.`
                   : "Resume moves each open deadline later by the length of the pause."}
               </span>
             </div>

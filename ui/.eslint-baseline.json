@@ -178,7 +178,7 @@
     {
       "file": "ui/src/views/MissionControl.tsx",
       "rule": "react-hooks/set-state-in-effect",
-      "text": "Error: Calling setState synchronously within an effect can trigger cascading renders\n\nEffects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:\n* Update external systems with the latest state from React.\n* Subscribe for updates from some external system, calling setState in a callback function when external state changes.\n\nCalling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).\n\nui/src/views/MissionControl.tsx:1142:7\n  1140 |   useEffect(() => {\n  1141 |     if (closeRequest > 0) {\n> 1142 |       setConfirmClose(true);\n       |       ^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect\n  1143 |     }\n  1144 |   }, [closeRequest]);\n  1145 |",
+      "text": "Error: Calling setState synchronously within an effect can trigger cascading renders\n\nEffects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:\n* Update external systems with the latest state from React.\n* Subscribe for updates from some external system, calling setState in a callback function when external state changes.\n\nCalling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).\n\nui/src/views/MissionControl.tsx:1138:7\n  1136 |   useEffect(() => {\n  1137 |     if (closeRequest > 0) {\n> 1138 |       setConfirmClose(true);\n       |       ^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect\n  1139 |     }\n  1140 |   }, [closeRequest]);\n  1141 |",
       "count": 1
     },
     {
@@ -219,8 +219,8 @@
     },
     {
       "file": "ui/src/views/Reveal.tsx",
-      "rule": "fatal",
-      "text": "Parsing error: Merge conflict marker encountered.",
+      "rule": "react-hooks/set-state-in-effect",
+      "text": "Error: Calling setState synchronously within an effect can trigger cascading renders\n\nEffects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:\n* Update external systems with the latest state from React.\n* Subscribe for updates from some external system, calling setState in a callback function when external state changes.\n\nCalling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).\n\nui/src/views/Reveal.tsx:174:5\n  172 |\n  173 |   useEffect(() => {\n> 174 |     setTitleDraft(selected?.title ?? \"\");\n      |     ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect\n  175 |   }, [selected?.trackCode, selected?.title]);\n  176 |\n  177 |   useEffect(() => {",
       "count": 1
     }
   ]

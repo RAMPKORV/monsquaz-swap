@@ -156,10 +156,8 @@ export function PublishDialog({
             <strong>
               {countOf(untitled.length, "track")} {untitled.length === 1 ? "has" : "have"} no title.
             </strong>{" "}
-            {untitled.length === 1
-              ? "It publishes"
-              : "Each publishes"}{" "}
-            as “Untitled · {untitled.length === 1 ? untitled[0]!.trackCode : "CODE"}”.
+            {untitled.length === 1 ? "It publishes" : "Each publishes"} as “Untitled ·{" "}
+            {untitled.length === 1 ? untitled[0]!.trackCode : "CODE"}”.
           </p>
           <ul className="reveal-publish__fixes" role="list" ref={listRef}>
             {untitled.map((track) => (

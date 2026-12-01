@@ -395,13 +395,8 @@ export function RevealView({
 
       <div className="reveal-layout">
         <p className="visually-hidden" role="status">
-<<<<<<< HEAD
-          Showing {selected?.title ?? "Untitled track"}, position {selected?.position ?? 1} of{" "}
-          {data.album.length}.
-=======
           Showing {selected ? trackLabel(selected) : "Untitled track"}, position{" "}
           {selected?.position ?? 1} of {data.album.length}.
->>>>>>> origin/fix/number-truth
         </p>
         <nav className="card reveal-album" aria-label="Album order">
           <div className="card__header">
@@ -412,7 +407,6 @@ export function RevealView({
             {data.album.map((track) => {
               const blocked = blockedCodes.has(track.trackCode);
               return (
-<<<<<<< HEAD
                 <li key={track.trackCode}>
                   <button
                     type="button"
@@ -420,43 +414,16 @@ export function RevealView({
                       track.trackCode === selected?.trackCode ? " reveal-album__item--current" : ""
                     }`}
                     aria-current={track.trackCode === selected?.trackCode ? "true" : undefined}
-                    title={track.title ?? "Untitled track"}
+                    title={trackLabel(track)}
                     onClick={() => setSelectedCode(track.trackCode)}
                   >
                     <span className="reveal-album__position">
                       {String(track.position).padStart(2, "0")}
-=======
-              <li key={track.trackCode}>
-                <button
-                  type="button"
-                  className={`reveal-album__item${
-                    track.trackCode === selected?.trackCode
-                      ? " reveal-album__item--current"
-                      : ""
-                  }`}
-                  aria-current={
-                    track.trackCode === selected?.trackCode ? "true" : undefined
-                  }
-                  title={trackLabel(track)}
-                  onClick={() => setSelectedCode(track.trackCode)}
-                >
-                  <span className="reveal-album__position">
-                    {String(track.position).padStart(2, "0")}
-                  </span>
-                  <span className="reveal-album__title">
-                    {/* An untitled track keeps its code, so two seeds never
-                        read the same in the album list (MSW-262). */}
-                    <strong>{trackLabel(track)}</strong>
-                    <span>
-                      {streamSafe ? "Seed owner" : track.seedOwnerName} ·{" "}
-                      {track.title ? `${track.trackCode} · ` : ""}
-                      {countOf(track.stats.edits, "edit")}
->>>>>>> origin/fix/number-truth
                     </span>
                     <span className="reveal-album__title">
                       {/* An untitled track keeps its code, so two seeds never
                         read the same in the album list (MSW-262). */}
-                      <strong>{track.title ?? `Untitled · ${track.trackCode}`}</strong>
+                      <strong>{trackLabel(track)}</strong>
                       <span>
                         {streamSafe ? "Seed owner" : track.seedOwnerName} ·{" "}
                         {track.title ? `${track.trackCode} · ` : ""}
@@ -489,13 +456,7 @@ export function RevealView({
                 <p className="eyebrow">
                   Track {selected.position} of {data.album.length}
                 </p>
-<<<<<<< HEAD
-                <h2 id="reveal-track-title">{selected.title ?? "Untitled track"}</h2>
-=======
-                <h2 id="reveal-track-title">
-                  {trackLabel(selected)}
-                </h2>
->>>>>>> origin/fix/number-truth
+                <h2 id="reveal-track-title">{trackLabel(selected)}</h2>
                 <p className="reveal-track-code">
                   {selected.trackCode} · seeded by{" "}
                   {roleFor(selected.seedOwnerId, selected.seedOwnerName)}
@@ -784,9 +745,7 @@ export function RevealView({
             <h2 id="publish-blockers-title" tabIndex={-1}>
               Turns to resolve
             </h2>
-            <span className="card__meta">
-              {countOf(publishBlocked.length, "turn")}
-            </span>
+            <span className="card__meta">{countOf(publishBlocked.length, "turn")}</span>
           </div>
           <ul className="publish-blockers" role="list">
             {publishBlocked

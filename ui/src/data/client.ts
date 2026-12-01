@@ -1860,9 +1860,8 @@ export async function chooseRestoreVersion(
     await pause(200);
     const status = demoBackupStatus("restore-finished");
     if (status.restoreCheck) {
-      status.restoreCheck.reconciliation = status.restoreCheck.reconciliation.map(
-        (delta) =>
-          delta.trackCode === trackCode ? { ...delta, choice } : delta,
+      status.restoreCheck.reconciliation = status.restoreCheck.reconciliation.map((delta) =>
+        delta.trackCode === trackCode ? { ...delta, choice } : delta,
       );
     }
     return status;

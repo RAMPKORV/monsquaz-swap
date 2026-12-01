@@ -368,10 +368,10 @@ describe("buildQueue", () => {
         "Tove never gets this track again. It moves on without them.",
       ),
     ).toBeInTheDocument();
-    // Dismiss keeps waiting: the deadline does not change.
+    // Decide later keeps waiting: the deadline does not change.
     expect(
       screen.getByText(
-        "Dismiss this card. The deadline does not change.",
+        "The card goes back to the list. The deadline does not change.",
       ),
     ).toBeInTheDocument();
   });
@@ -435,9 +435,9 @@ describe("buildQueue", () => {
     ).toHaveLength(2);
   });
 
-  // TODO(scenario): map "A decision card offers Dismiss and states each
-  // consequence" after the owner approves the Gherkin.
-  it("offers Dismiss and closes the card without a decision", () => {
+  // TODO(scenario): map "A decision card offers Decide later and states each
+  // consequence" after the owner approves the Gherkin (D-109).
+  it("offers Decide later and closes the card without a decision", () => {
     const items = build(
       mission([
         decision({
@@ -455,7 +455,7 @@ describe("buildQueue", () => {
     expect(
       screen.getByText("Tove never gets this track again. It moves on without them."),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(screen.getByRole("button", { name: "Decide later" }));
     expect(onDecision).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("heading", { name: "Tove's deadline passed" }),

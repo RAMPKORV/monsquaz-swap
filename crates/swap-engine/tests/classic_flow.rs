@@ -7393,7 +7393,14 @@ fn the_host_extension_refuses_a_length_outside_one_hour_to_seven_days() {
         let (fixture, assignment_id, due) = overdue_turn();
         assert!(
             matches!(
-                decide_deadline(&fixture.db, &assignment_id, "extend", hours, "Host", due + 60),
+                decide_deadline(
+                    &fixture.db,
+                    &assignment_id,
+                    "extend",
+                    hours,
+                    "Host",
+                    due + 60
+                ),
                 Err(EngineError::InvalidExtensionHours)
             ),
             "{hours} hours must be refused"

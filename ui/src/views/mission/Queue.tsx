@@ -477,20 +477,19 @@ function when(item: QueueItem): string | null {
   return item.at ? formatWaiting(item.at) : null;
 }
 
-/** One close action per card. The consequence says what stays. */
-function CloseChoice({
-  onClose,
-  consequence,
-}: {
-  onClose: () => void;
-  consequence: string;
-}) {
+/**
+ * The one way out of a card that decides nothing (D-109). The card goes back
+ * to the list and the decision stays open, so the button says "Decide later".
+ * "Dismiss" is the word for an alert that closes, such as an expired offer.
+ * `stays` says what does not change.
+ */
+function CloseChoice({ onClose, stays }: { onClose: () => void; stays: string }) {
   return (
     <li>
       <Button variant="quiet" onClick={onClose}>
-        Dismiss
+        Decide later
       </Button>
-      <span className="field-help">{consequence}</span>
+      <span className="field-help">The card goes back to the list. {stays}</span>
     </li>
   );
 }
@@ -577,7 +576,7 @@ function Actions({
           </li>
           <CloseChoice
             onClose={onCancel}
-            consequence="Dismiss this card. The deadline does not change."
+            stays="The deadline does not change."
           />
         </ul>
       );
@@ -698,7 +697,7 @@ function Actions({
           </li>
           <CloseChoice
             onClose={onCancel}
-            consequence="Dismiss this card. The decision stays in the queue."
+            stays="The request stays open."
           />
         </ul>
       );
@@ -723,7 +722,7 @@ function Actions({
             </li>
             <CloseChoice
               onClose={onCancel}
-              consequence="Dismiss this card. The track waits for another decision."
+              stays="The track waits for your decision."
             />
           </ul>
         );
@@ -745,7 +744,7 @@ function Actions({
           </li>
           <CloseChoice
             onClose={onCancel}
-            consequence="Dismiss this card. The track waits for another decision."
+            stays="The track waits for your decision."
           />
         </ul>
       );
@@ -780,7 +779,7 @@ function Actions({
           </li>
           <CloseChoice
             onClose={onCancel}
-            consequence="Dismiss this card. The seed waits for your decision."
+            stays="The seed waits for your decision."
           />
         </ul>
       );

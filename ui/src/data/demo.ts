@@ -364,6 +364,16 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
       people.rows[0] = { ...people.rows[0], holding: null, late: false };
     }
   }
+  for (const row of people.rows) {
+    const lastAt = nudgedThisSession.get(row.id);
+    if (lastAt !== undefined && row.nudge) {
+      row.nudge = {
+        allowed: false,
+        reason: "You nudged this turn recently. One nudge for each turn.",
+        lastAt,
+      };
+    }
+  }
   if (new URLSearchParams(window.location.search).get("nudged") === "1") {
     // Review-only state for MSW-246: every open turn was nudged just now.
     people.rows = people.rows.map((row) =>
@@ -403,6 +413,13 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
   return people;
 }
 
+/**
+ * MSW-246: nudges sent in this session. The demo store is the equivalent of the
+ * server's rate window, so a reload shows the same state the server would; a
+ * row-local flag would drift as soon as anything refetched.
+ */
+const nudgedThisSession = new Map<string, number>();
+
 /** MSW-246: preview one nudge. The row keeps the result for the session. */
 export async function demoNudge(userId: string): Promise<NudgeResult> {
   const scenario = (new URLSearchParams(window.location.search).get("state") ??
@@ -416,7 +433,9 @@ export async function demoNudge(userId: string): Promise<NudgeResult> {
       lastAt: row?.nudge?.lastAt ?? null,
     };
   }
-  return { sent: true, reason: null, lastAt: nowSecs() };
+  const lastAt = nowSecs();
+  nudgedThisSession.set(userId, lastAt);
+  return { sent: true, reason: null, lastAt };
 }
 
 /** MSW-246: the count on the bulk nudge button. */

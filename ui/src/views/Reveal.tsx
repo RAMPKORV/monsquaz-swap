@@ -345,16 +345,7 @@ export function RevealView({
           >
             {streamSafe ? "Show names" : "Hide names"}
           </Button>
-<<<<<<< HEAD
-          <Button variant="secondary" icon="download" onClick={onExport}>
-=======
-          <Button
-            variant="secondary"
-            icon="download"
-            readOnlyAllowed
-            onClick={onExport}
-          >
->>>>>>> origin/fix/foreign-readonly
+          <Button variant="secondary" icon="download" readOnlyAllowed onClick={onExport}>
             Export ZIP
           </Button>
           {!data.published ? (

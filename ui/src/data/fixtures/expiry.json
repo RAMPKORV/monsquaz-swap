@@ -1275,7 +1275,8 @@
         "people": 10,
         "possiblePairs": 90,
         "targetHandoffs": 40,
-        "tracks": 10
+        "tracks": 10,
+        "waitingClaims": 40
       },
       "audio": {
         "available": true,
@@ -1542,6 +1543,7 @@
         }
       ],
       "event": {
+        "claimCap": 4,
         "exchangeCap": null,
         "exchangeRounds": 9,
         "fillInClaimWindowHours": 6,
@@ -1560,6 +1562,7 @@
         "packType": "Module template + samples",
         "participants": 10,
         "pausedAt": null,
+        "pausedSecs": null,
         "phase": "between-rounds",
         "revealEstimateAt": 1797019200,
         "rotation": "Participants",
@@ -1664,6 +1667,7 @@
     },
     "people": {
       "event": {
+        "claimCap": 4,
         "exchangeCap": null,
         "exchangeRounds": 9,
         "fillInClaimWindowHours": 6,
@@ -1682,6 +1686,7 @@
         "packType": "Module template + samples",
         "participants": 10,
         "pausedAt": null,
+        "pausedSecs": null,
         "phase": "between-rounds",
         "revealEstimateAt": 1797019200,
         "rotation": "Participants",
@@ -1942,6 +1947,7 @@
       "commitment": "",
       "committed": false,
       "event": {
+        "claimCap": 4,
         "exchangeCap": null,
         "exchangeRounds": 9,
         "fillInClaimWindowHours": 6,
@@ -1960,6 +1966,7 @@
         "packType": "Module template + samples",
         "participants": 10,
         "pausedAt": null,
+        "pausedSecs": null,
         "phase": "between-rounds",
         "revealEstimateAt": 1797019200,
         "rotation": "Participants",
@@ -2356,6 +2363,7 @@
         "quiet_hours"
       ],
       "event": {
+        "claimCap": 4,
         "exchangeCap": null,
         "exchangeRounds": 9,
         "fillInClaimWindowHours": 6,
@@ -2374,6 +2382,7 @@
         "packType": "Module template + samples",
         "participants": 10,
         "pausedAt": null,
+        "pausedSecs": null,
         "phase": "between-rounds",
         "revealEstimateAt": 1797019200,
         "rotation": "Participants",

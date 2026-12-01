@@ -117,7 +117,7 @@ Check:
 
 ### UX contract checks
 
-The UX contract in D-079 is a blocking check, not advice. It is not implemented yet: the action registry, copy catalog, and step-bound tests do not exist in the repository. Treat a claim that the lint fails as unverified until they do.
+The UX contract in D-079 is a blocking check, not advice. The host copy catalog exists in `ui/src/copy.ts` (MSW-176): each host state in the guidance model names its message and its one primary action, or an explicit waiting state. `ui/src/copy-agreement.test.ts` checks every state against `specs/tla/SwapGuidance.tla` and every primary against the exported commands in `ui/src/data/client.ts`. The action registry and the step-bound tests do not exist yet. Treat a claim that the lint fails as unverified until they do.
 
 - Every field declares provenance: `user`, `derived`, `default`, `carried`, or
   `picked`. Only `user` and `picked` fields render an input.

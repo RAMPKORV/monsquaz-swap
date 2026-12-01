@@ -97,15 +97,84 @@ export const messages = {
     comment: "comment",
     commentsPlural: "comments",
   },
+  /**
+   * Host next-step copy (MSW-176, D-079). `copy.ts` owns the state-to-action
+   * mapping and names these keys. A state with a primary action has one
+   * `label` and one `change`; a state without one has only its message.
+   */
+  copy: {
+    lock: {
+      message: "Close joining locks the roster and builds the schedule.",
+      label: "Close joining",
+      change: "locks the roster and builds the schedule",
+    },
+    waitSeeds: {
+      message: "Nothing needs you. The seed round is open.",
+    },
+    start: {
+      message: "The roster is locked. Start the event when the schedule is ready.",
+      label: "Start the event",
+      change: "starts the event and opens the first round",
+    },
+    openRound: {
+      message: "{round} is ready. Open it when you are.",
+      label: "Open Round {round}",
+      change: "opens the round for {people} people",
+    },
+    openEmpty: {
+      message: "{tracks} will stay empty.",
+      label: "Open Round {round}",
+      change: "opens the round; {tracks} stay empty",
+    },
+    revealMap: {
+      message: "Map the reveal channel before you reveal the event.",
+      label: "Map the reveal channel",
+      change: "saves the reveal channel so the reveal can post",
+    },
+    reveal: {
+      message: "Every round is complete. Reveal the event when you are.",
+      label: "Reveal event",
+      change: "publishes the titles, the credits, and the album",
+    },
+    working: {
+      message: "Nothing needs you.",
+    },
+  },
 } as const;
 
 export type MessageValues = Record<string, string | number>;
+
+/** The dot paths to every string in `messages` (D-079: catalog by key). */
+type MessagePaths<T> = {
+  [K in keyof T & string]: T[K] extends string
+    ? K
+    : `${K}.${MessagePaths<T[K]>}`;
+}[keyof T & string];
+export type MessageKey = MessagePaths<typeof messages>;
 
 export function format(template: string, values: MessageValues): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => {
     const value = values[key];
     return value === undefined ? match : String(value);
   });
+}
+
+/** The words at a catalog key. A wrong key fails here, not on the screen. */
+export function messageText(
+  key: MessageKey,
+  values: MessageValues = {},
+): string {
+  let node: unknown = messages;
+  for (const part of key.split(".")) {
+    node =
+      typeof node === "object" && node !== null
+        ? (node as Record<string, unknown>)[part]
+        : undefined;
+  }
+  if (typeof node !== "string") {
+    throw new Error(`Message key ${key} is not a string.`);
+  }
+  return format(node, values);
 }
 
 export function plural(

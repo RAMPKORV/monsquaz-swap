@@ -712,6 +712,15 @@ pub struct DeliveryWorker {
     fallback_channel: Option<String>,
 }
 
+/// What one send step did.
+enum SendStep {
+    /// The row is already recorded, for example a stale alert. The loop goes
+    /// to the next row.
+    Done,
+    /// The send produced this result, and the caller records it.
+    Send(Result<Option<MessageId>, DiscordError>),
+}
+
 impl DeliveryWorker {
     pub fn new(db: Arc<Mutex<Db>>, store: BlobStore) -> Self {
         Self {
@@ -898,292 +907,338 @@ impl DeliveryWorker {
             if !db_guard(self).still_writer() {
                 break;
             }
-
-            let delivery = match PendingDelivery::decode(&row.payload) {
-                Ok(delivery) => delivery,
-                Err(error) => {
-                    if self.fail(db_guard(self).conn(), &row, now, &error.to_string())? {
-                        report.failed += 1;
-                    }
-                    continue;
-                }
+            let Some(delivery) = self.decode_row(&row, now, &mut report)? else {
+                continue;
             };
-            let result = match &delivery {
-                PendingDelivery::HostAlert { key, content } => {
-                    let open = if key.starts_with(NOTICE_PREFIX) {
-                        Some(())
-                    } else {
-                        let db = db_guard(self);
-                        HostDecisionRepo::open_for_key(db.conn(), &row.event_id, key)?.map(|_| ())
-                    };
-                    if open.is_none() {
-                        let db = db_guard(self);
-                        AuditRepo::insert(
-                            db.conn(),
-                            &row.event_id,
-                            now,
-                            "worker",
-                            "host_alert.stale",
-                            None,
-                            &format!(
-                                "{{\"key\":{}}}",
-                                serde_json::to_string(key).unwrap_or_default()
-                            ),
-                        )?;
-                        DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
-                        report.sent += 1;
-                        continue;
-                    }
+            let result = match self
+                .send_row(discord, &row, &delivery, now, &mut report)
+                .await?
+            {
+                SendStep::Done => continue,
+                SendStep::Send(result) => result,
+            };
+            self.record_row(discord, &row, &delivery, result, now, &mut report)
+                .await?;
+        }
+        Ok(report)
+    }
+
+    /// Decode one row's payload. A corrupt payload fails the row and returns
+    /// `None`, so the caller skips it.
+    fn decode_row(
+        &self,
+        row: &DeliveryRecord,
+        now: i64,
+        report: &mut DeliveryReport,
+    ) -> Result<Option<PendingDelivery>, DeliveryError> {
+        match PendingDelivery::decode(&row.payload) {
+            Ok(delivery) => Ok(Some(delivery)),
+            Err(error) => {
+                if self.fail(db_guard(self).conn(), row, now, &error.to_string())? {
+                    report.failed += 1;
+                }
+                Ok(None)
+            }
+        }
+    }
+
+    /// Send one delivery. `Done` means that the row is already recorded.
+    async fn send_row(
+        &self,
+        discord: &dyn DiscordPort,
+        row: &DeliveryRecord,
+        delivery: &PendingDelivery,
+        now: i64,
+        report: &mut DeliveryReport,
+    ) -> Result<SendStep, DeliveryError> {
+        match delivery {
+            PendingDelivery::HostAlert { key, content } => {
+                let open = if key.starts_with(NOTICE_PREFIX) {
+                    Some(())
+                } else {
+                    let db = db_guard(self);
+                    HostDecisionRepo::open_for_key(db.conn(), &row.event_id, key)?.map(|_| ())
+                };
+                if open.is_none() {
+                    let db = db_guard(self);
+                    AuditRepo::insert(
+                        db.conn(),
+                        &row.event_id,
+                        now,
+                        "worker",
+                        "host_alert.stale",
+                        None,
+                        &format!(
+                            "{{\"key\":{}}}",
+                            serde_json::to_string(key).unwrap_or_default()
+                        ),
+                    )?;
+                    DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
+                    report.sent += 1;
+                    return Ok(SendStep::Done);
+                }
+                Ok(SendStep::Send(
                     self.send_host_alert(discord, content, Some(delivery_nonce(&row.id)))
                         .await
-                        .map(|()| None)
-                }
-                PendingDelivery::StatusPost {
-                    event_id,
-                    channel_id,
+                        .map(|()| None),
+                ))
+            }
+            PendingDelivery::StatusPost {
+                event_id,
+                channel_id,
+                content,
+            } => {
+                let existing = {
+                    let db = db_guard(self);
+                    crate::status_post::message_id(db.conn(), event_id)?
+                };
+                let channel = DiscordChannelId::new(channel_id.clone());
+                let sent = send_status_post(
+                    discord,
+                    &channel,
+                    existing.clone().map(MessageId::new),
                     content,
-                } => {
-                    let existing = {
-                        let db = db_guard(self);
-                        crate::status_post::message_id(db.conn(), event_id)?
-                    };
-                    let channel = DiscordChannelId::new(channel_id.clone());
-                    let sent = send_status_post(
-                        discord,
-                        &channel,
-                        existing.clone().map(MessageId::new),
-                        content,
-                        &delivery_nonce(&row.id),
-                    )
-                    .await;
-                    match sent {
-                        Ok((message_id, recreated)) => {
-                            {
-                                let db = db_guard(self);
-                                if let Err(error) = crate::status_post::record_posted(
-                                    db.conn(),
-                                    event_id,
-                                    &message_id.0,
-                                    content,
-                                    recreated,
-                                    now,
-                                ) {
-                                    eprintln!("status post record failed: {error}");
-                                }
-                            }
-                            if let Err(error) =
-                                discord.pin_channel_message(&channel, &message_id).await
-                            {
-                                let db = db_guard(self);
-                                let content =
-                                    crate::status_post::issue_notice("pin", &error.to_string());
-                                if let Err(record) = crate::status_post::record_issue(
-                                    db.conn(),
-                                    event_id,
-                                    "pin",
-                                    "Status post pin failed",
-                                    &content,
-                                    now,
-                                ) {
-                                    eprintln!("status post pin record failed: {record}");
-                                }
-                            }
-                            Ok(Some(message_id))
-                        }
-                        Err(error) => Err(error),
-                    }
-                }
-                PendingDelivery::CoHostCard {
-                    user_id,
-                    event_id,
-                    decision_id,
-                } => {
-                    let prepared = {
-                        let db = db_guard(self);
-                        cohost_card_message(db.conn(), event_id, decision_id, user_id, now)
-                    };
-                    match prepared {
-                        Ok(Some((content, buttons))) => discord
-                            .send_dm(
-                                &DiscordUserId::new(user_id.clone()),
-                                OutboundMessage {
-                                    selects: Vec::new(),
-                                    nonce: Some(delivery_nonce(&row.id)),
-                                    content,
-                                    buttons,
-                                },
-                            )
-                            .await
-                            .map(Some),
-                        Ok(None) => Ok(None),
-                        Err(error) => Err(DiscordError::Other(error.to_string())),
-                    }
-                }
-                _ => {
-                    let stopped = {
-                        let db = db_guard(self);
-                        if blocked_for_leaver(db.conn(), &row.event_id, &delivery)? {
-                            cancel_for_leaver(db.conn(), &row, now)?;
-                            report.cancelled += 1;
-                            true
-                        } else if reminder_for_closed_offer(db.conn(), &delivery)? {
-                            DeliveryRepo::cancel(
+                    &delivery_nonce(&row.id),
+                )
+                .await;
+                Ok(SendStep::Send(match sent {
+                    Ok((message_id, recreated)) => {
+                        {
+                            let db = db_guard(self);
+                            if let Err(error) = crate::status_post::record_posted(
                                 db.conn(),
-                                &row.id,
+                                event_id,
+                                &message_id.0,
+                                content,
+                                recreated,
                                 now,
-                                "the offer is no longer open",
-                            )?;
-                            report.cancelled += 1;
-                            true
-                        } else {
-                            false
+                            ) {
+                                eprintln!("status post record failed: {error}");
+                            }
                         }
-                    };
-                    if stopped {
-                        continue;
+                        if let Err(error) = discord.pin_channel_message(&channel, &message_id).await
+                        {
+                            let db = db_guard(self);
+                            let content =
+                                crate::status_post::issue_notice("pin", &error.to_string());
+                            if let Err(record) = crate::status_post::record_issue(
+                                db.conn(),
+                                event_id,
+                                "pin",
+                                "Status post pin failed",
+                                &content,
+                                now,
+                            ) {
+                                eprintln!("status post pin record failed: {record}");
+                            }
+                        }
+                        Ok(Some(message_id))
                     }
-                    let name = event_name(db_guard(self).conn(), &row.event_id);
+                    Err(error) => Err(error),
+                }))
+            }
+            PendingDelivery::CoHostCard {
+                user_id,
+                event_id,
+                decision_id,
+            } => {
+                let prepared = {
+                    let db = db_guard(self);
+                    cohost_card_message(db.conn(), event_id, decision_id, user_id, now)
+                };
+                Ok(SendStep::Send(match prepared {
+                    Ok(Some((content, buttons))) => discord
+                        .send_dm(
+                            &DiscordUserId::new(user_id.clone()),
+                            OutboundMessage {
+                                selects: Vec::new(),
+                                nonce: Some(delivery_nonce(&row.id)),
+                                content,
+                                buttons,
+                            },
+                        )
+                        .await
+                        .map(Some),
+                    Ok(None) => Ok(None),
+                    Err(error) => Err(DiscordError::Other(error.to_string())),
+                }))
+            }
+            _ => {
+                let stopped = {
+                    let db = db_guard(self);
+                    if blocked_for_leaver(db.conn(), &row.event_id, delivery)? {
+                        cancel_for_leaver(db.conn(), row, now)?;
+                        report.cancelled += 1;
+                        true
+                    } else if reminder_for_closed_offer(db.conn(), delivery)? {
+                        DeliveryRepo::cancel(
+                            db.conn(),
+                            &row.id,
+                            now,
+                            "the offer is no longer open",
+                        )?;
+                        report.cancelled += 1;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if stopped {
+                    return Ok(SendStep::Done);
+                }
+                let name = event_name(db_guard(self).conn(), &row.event_id);
+                Ok(SendStep::Send(
                     deliver(
                         &self.store,
                         discord,
                         &row.event_id,
                         &name,
-                        &delivery,
+                        delivery,
                         &delivery_nonce(&row.id),
                     )
-                    .await
+                    .await,
+                ))
+            }
+        }
+    }
+
+    /// Record the outcome of one send: sent, failed, or retried.
+    async fn record_row(
+        &self,
+        discord: &dyn DiscordPort,
+        row: &DeliveryRecord,
+        delivery: &PendingDelivery,
+        result: Result<Option<MessageId>, DiscordError>,
+        now: i64,
+        report: &mut DeliveryReport,
+    ) -> Result<(), DeliveryError> {
+        match result {
+            Ok(message_id) => {
+                let db = db_guard(self);
+                if let PendingDelivery::HostAlert { content, .. } = delivery
+                    && self.alert_channel.is_none()
+                {
+                    // No alert channel: the alert still lands in the app,
+                    // on mission control and in the audit log (MSW-270).
+                    AuditRepo::insert(
+                        db.conn(),
+                        &row.event_id,
+                        now,
+                        "worker",
+                        "Host alert without a channel",
+                        Some(content),
+                        "{\"reason\":\"no host alert channel\"}",
+                    )?;
                 }
-            };
-            match result {
-                Ok(message_id) => {
-                    let db = db_guard(self);
-                    if let PendingDelivery::HostAlert { content, .. } = &delivery
-                        && self.alert_channel.is_none()
-                    {
-                        // No alert channel: the alert still lands in the app,
-                        // on mission control and in the audit log (MSW-270).
-                        AuditRepo::insert(
+                // Record the card's message id before the row is marked
+                // sent. A crash between the two retries the row, and a
+                // later refresh edits the recorded message.
+                if let (
+                    PendingDelivery::TrackCard {
+                        user_id, event_id, ..
+                    },
+                    Some(message_id),
+                ) = (delivery, &message_id)
+                {
+                    MetaRepo::set(
+                        db.conn(),
+                        &track_card_meta_key(event_id, user_id),
+                        &message_id.0,
+                    )?;
+                }
+                if let Some(user_id) = user_of(delivery)
+                    && let Some(message_id) = message_id
+                {
+                    DmCursorRepo::set_sent(
+                        db.conn(),
+                        user_id,
+                        "dm",
+                        &message_id.0,
+                        matches!(delivery, PendingDelivery::Offer { .. }),
+                        now,
+                    )?;
+                }
+                DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
+                report.sent += 1;
+            }
+            Err(error) if matches!(delivery, PendingDelivery::StatusPost { .. }) => {
+                let db = db_guard(self);
+                if row.attempts + 1 >= 2 {
+                    if let PendingDelivery::StatusPost { event_id, .. } = delivery {
+                        let content =
+                            crate::status_post::issue_notice("failed", &error.to_string());
+                        if let Err(record) = crate::status_post::record_issue(
                             db.conn(),
+                            event_id,
+                            "failed",
+                            "Status post failed",
+                            &content,
+                            now,
+                        ) {
+                            eprintln!("status post failure record failed: {record}");
+                        }
+                    }
+                    DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
+                    report.failed += 1;
+                } else {
+                    DeliveryRepo::mark_retry(
+                        db.conn(),
+                        &row.id,
+                        now,
+                        &error.to_string(),
+                        now + BACKOFF_BASE_SECS,
+                    )?;
+                    report.retried += 1;
+                }
+            }
+            Err(error) if permanent(&error) => {
+                let fallback = self.fallback(discord, row, delivery, &error).await;
+                let db = db_guard(self);
+                match fallback {
+                    Ok(true) => {
+                        let transaction =
+                            Transaction::new_unchecked(db.conn(), TransactionBehavior::Immediate)
+                                .map_err(DbError::from)?;
+                        DeliveryRepo::mark_sent(&transaction, &row.id, now)?;
+                        AuditRepo::insert(
+                            &transaction,
                             &row.event_id,
                             now,
                             "worker",
-                            "Host alert without a channel",
-                            Some(content),
-                            "{\"reason\":\"no host alert channel\"}",
+                            "delivery.fallback",
+                            None,
+                            &format!("{{\"kind\":\"{}\"}}", row.kind),
                         )?;
+                        transaction.commit().map_err(DbError::from)?;
+                        report.sent += 1;
                     }
-                    // Record the card's message id before the row is marked
-                    // sent. A crash between the two retries the row, and a
-                    // later refresh edits the recorded message.
-                    if let (
-                        PendingDelivery::TrackCard {
-                            user_id, event_id, ..
-                        },
-                        Some(message_id),
-                    ) = (&delivery, &message_id)
-                    {
-                        MetaRepo::set(
-                            db.conn(),
-                            &track_card_meta_key(event_id, user_id),
-                            &message_id.0,
-                        )?;
-                    }
-                    if let Some(user_id) = user_of(&delivery)
-                        && let Some(message_id) = message_id
-                    {
-                        DmCursorRepo::set_sent(
-                            db.conn(),
-                            user_id,
-                            "dm",
-                            &message_id.0,
-                            matches!(&delivery, PendingDelivery::Offer { .. }),
-                            now,
-                        )?;
-                    }
-                    DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
-                    report.sent += 1;
-                }
-                Err(error) if matches!(&delivery, PendingDelivery::StatusPost { .. }) => {
-                    let db = db_guard(self);
-                    if row.attempts + 1 >= 2 {
-                        if let PendingDelivery::StatusPost { event_id, .. } = &delivery {
-                            let content =
-                                crate::status_post::issue_notice("failed", &error.to_string());
-                            if let Err(record) = crate::status_post::record_issue(
-                                db.conn(),
-                                event_id,
-                                "failed",
-                                "Status post failed",
-                                &content,
-                                now,
-                            ) {
-                                eprintln!("status post failure record failed: {record}");
-                            }
+                    Ok(false) => {
+                        let message =
+                            format!("{error} The private-thread fallback is not available.");
+                        if self.fail(db.conn(), row, now, &message)? {
+                            report.failed += 1;
                         }
-                        DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
-                        report.failed += 1;
-                    } else {
-                        DeliveryRepo::mark_retry(
-                            db.conn(),
-                            &row.id,
-                            now,
-                            &error.to_string(),
-                            now + BACKOFF_BASE_SECS,
-                        )?;
-                        report.retried += 1;
                     }
-                }
-                Err(error) if permanent(&error) => {
-                    let fallback = self.fallback(discord, &row, &delivery, &error).await;
-                    let db = db_guard(self);
-                    match fallback {
-                        Ok(true) => {
-                            let transaction = Transaction::new_unchecked(
-                                db.conn(),
-                                TransactionBehavior::Immediate,
-                            )
-                            .map_err(DbError::from)?;
-                            DeliveryRepo::mark_sent(&transaction, &row.id, now)?;
-                            AuditRepo::insert(
-                                &transaction,
-                                &row.event_id,
-                                now,
-                                "worker",
-                                "delivery.fallback",
-                                None,
-                                &format!("{{\"kind\":\"{}\"}}", row.kind),
-                            )?;
-                            transaction.commit().map_err(DbError::from)?;
-                            report.sent += 1;
-                        }
-                        Ok(false) => {
-                            let message =
-                                format!("{error} The private-thread fallback is not available.");
-                            if self.fail(db.conn(), &row, now, &message)? {
+                    Err(fallback_error) => {
+                        let message = format!(
+                            "{error} The private-thread fallback failed: {fallback_error}."
+                        );
+                        if permanent(&fallback_error) {
+                            if self.fail(db.conn(), row, now, &message)? {
                                 report.failed += 1;
                             }
-                        }
-                        Err(fallback_error) => {
-                            let message = format!(
-                                "{error} The private-thread fallback failed: {fallback_error}."
-                            );
-                            if permanent(&fallback_error) {
-                                if self.fail(db.conn(), &row, now, &message)? {
-                                    report.failed += 1;
-                                }
-                            } else {
-                                self.retry_or_fail(db.conn(), &row, now, &message, &mut report)?;
-                            }
+                        } else {
+                            self.retry_or_fail(db.conn(), row, now, &message, report)?;
                         }
                     }
                 }
-                Err(error) => {
-                    let db = db_guard(self);
-                    self.retry_or_fail(db.conn(), &row, now, &error.to_string(), &mut report)?;
-                }
+            }
+            Err(error) => {
+                let db = db_guard(self);
+                self.retry_or_fail(db.conn(), row, now, &error.to_string(), report)?;
             }
         }
-        Ok(report)
+        Ok(())
     }
 
     /// A transient error waits with backoff. After the retry window the row

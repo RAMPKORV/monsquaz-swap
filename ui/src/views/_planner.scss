@@ -141,3 +141,19 @@
   width: 100%;
 }
 
+
+/* The legend waits behind a disclosure, so the matrix starts near the top of
+   the page (visual review, cycle 5). */
+.matrix-legend-disclosure {
+  margin-top: var(--space-2);
+
+  summary {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .matrix-legend {
+    margin-top: var(--space-2);
+  }
+}

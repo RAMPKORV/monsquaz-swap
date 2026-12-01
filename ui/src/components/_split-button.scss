@@ -43,9 +43,11 @@
     background: var(--surface-2);
   }
 
+  // The same quiet drawing as a disabled button.
   &:disabled {
-    background: var(--surface-3);
-    color: var(--muted);
+    border-color: var(--line);
+    background: transparent;
+    color: var(--faint);
     cursor: not-allowed;
   }
 }
@@ -62,7 +64,9 @@
   }
 
   &:disabled {
-    border-color: var(--line-strong);
+    border-color: var(--line);
+    background: transparent;
+    color: var(--faint);
   }
 }
 
@@ -86,14 +90,6 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-popover);
-}
-
-.split-button__lead {
-  margin: 0;
-  padding: var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.45;
 }
 
 .split-button__menu {

@@ -191,7 +191,6 @@ export function CommandPalette({
               filtered[active] ? `palette-option-${filtered[active].id}` : undefined
             }
           />
-          <kbd>Esc</kbd>
         </div>
         <ul
           className="palette__list"
@@ -222,6 +221,19 @@ export function CommandPalette({
             </li>
           ))}
         </ul>
+        {/* The keys that work here, once, at the foot (visual review: the
+            palette named only Esc). */}
+        <p className="palette__keys" aria-hidden="true">
+          <span>
+            <kbd>↑</kbd> <kbd>↓</kbd> move
+          </span>
+          <span>
+            <kbd>Enter</kbd> run
+          </span>
+          <span>
+            <kbd>Esc</kbd> close
+          </span>
+        </p>
         {/* One status region stays in the palette; it speaks only when no
             command matches. */}
         <p

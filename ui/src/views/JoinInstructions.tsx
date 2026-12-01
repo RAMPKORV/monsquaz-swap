@@ -129,7 +129,7 @@ export function JoinInstructions({
     <section className="card join-card" aria-labelledby="join-title">
       <div className="card__header">
         <Heading id="join-title">{messages.join.title}</Heading>
-        <span className="card__meta">{state}</span>
+        {state ? <span className="card__meta">{state}</span> : null}
       </div>
       <p>{detail}</p>
       {showOpenBanner ? (

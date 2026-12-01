@@ -1286,7 +1286,7 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("puts the locked plan warnings above the matrix in plain words", async () => {
+  it("keeps the matrix first and the locked plan warnings in plain words", async () => {
     setUrl("?demo=1&view=plan");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
@@ -1294,8 +1294,10 @@ describe("App", () => {
       name: "Planner warnings",
     });
     const matrix = screen.getByRole("heading", { name: "Assignment matrix" });
+    // The matrix is the object of the page; the warnings follow it, and the
+    // header chip names them (visual review, cycle 5).
     expect(
-      warnings.compareDocumentPosition(matrix) & Node.DOCUMENT_POSITION_FOLLOWING,
+      matrix.compareDocumentPosition(warnings) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     // The header carries the count next to Locked.
     expect(screen.getByText("2 warnings")).toBeInTheDocument();
@@ -1387,8 +1389,12 @@ describe("App", () => {
     expect(card.textContent).not.toMatch(
       /Joining is open|Make one track|before the seed deadline|Copy join instructions/,
     );
-    // The chip reads the same state as the live close control.
-    expect(card.textContent).toContain("Seed deadline passed");
+    // One status, one place: the seed round card's chip carries the state,
+    // and the join card beside it does not repeat it (visual review, cycle 5).
+    expect(document.querySelector(".seed-round-card")?.textContent).toContain(
+      "Deadline passed",
+    );
+    expect(card.textContent).not.toContain("Seed deadline passed");
     expect(card.textContent).not.toContain("Joining is closed");
     expect(card.textContent).toContain("Seed intake is closed");
     // Nobody can join, so the card prints no command.
@@ -1414,7 +1420,8 @@ describe("App", () => {
       const text = document.body.textContent ?? "";
       const open = state === "join-empty" || state === "join-offline";
       if (open) {
-        expect(text, state).toContain("Joining is open");
+        // An open join shows the command; the seed card's chip says Open.
+        expect(text, state).toContain("Run this in the server");
       } else {
         expect(text, state).not.toContain("Joining is open");
         expect(text, state).not.toContain("Make one track");
@@ -1433,7 +1440,8 @@ describe("App", () => {
     let card = (await screen.findByRole("heading", { name: "Invite participants" })).closest(
       "section",
     )!;
-    expect(card.textContent).toContain("Joining is open");
+    expect(card.textContent).toContain("Run this in the server");
+    expect(document.querySelector(".seed-round-card")?.textContent).toContain("Open");
     expect(screen.getByText(/0 of 12 participants/)).toBeInTheDocument();
     unmount();
 

@@ -482,7 +482,9 @@ export function MissionControlView({
           exchangeRounds={event.exchangeRounds}
           handoffPolicy={event.handoffPolicy}
           mode={event.mode}
-          meta={join.meta}
+          // The seed round card beside it carries the state as a chip: one
+          // status, one place, one drawing (visual review, cycle 5).
+          meta=""
           detail={join.open ? undefined : messages.join.closedDetail}
           seedStep={join.seedStep}
           note={join.note}

@@ -753,14 +753,6 @@ export function PlannerView({
         </section>
       ) : null}
 
-      {!noPlan && visibleWarnings.length > 0 ? (
-        <PlanWarnings
-          warnings={visibleWarnings}
-          canEdit={canEdit}
-          onRepairGroups={onRepairGroups}
-        />
-      ) : null}
-
       {!noPlan ? (
         <div
           className={`planner-grid${
@@ -793,14 +785,21 @@ export function PlannerView({
                   <p className="card__subtitle">
                     {viewAsParticipant
                       ? "Only the sample participant's assignments are visible."
-                      : "Every track gets one turn in each round. The legend explains each mark."}
+                      : "Every track gets one turn in each round."}
                   </p>
                   {!viewAsParticipant ? (
-                    <ul className="matrix-legend" aria-label="Matrix marks">
-                      {planLegend(canFillIn).map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
+                    // The matrix is the first object on the page, so the
+                    // legend waits behind a disclosure (visual review,
+                    // cycle 5). Every mark is plain in the cells too.
+                    <details className="matrix-legend-disclosure">
+                      <summary>What the marks mean</summary>
+                      <ul className="matrix-legend" aria-label="Matrix marks">
+                        {planLegend(canFillIn).map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                        {phaseSummary ? <li>{phaseSummary}</li> : null}
+                      </ul>
+                    </details>
                   ) : null}
                   {canEdit ? (
                     <p className="field-help matrix-edit-help">
@@ -835,9 +834,6 @@ export function PlannerView({
                           </button>
                         ))}
                       </div>
-                      {phaseSummary ? (
-                        <p className="field-help group-rotation-summary">{phaseSummary}</p>
-                      ) : null}
                     </>
                   ) : null}
                   {canEdit ? (
@@ -1186,6 +1182,16 @@ export function PlannerView({
             </aside>
           ) : null}
         </div>
+      ) : null}
+
+      {/* Warnings sit under the matrix: the header chip ("2 warnings") names
+          them, and the host scrolls to them after reading a cell. */}
+      {!noPlan && visibleWarnings.length > 0 ? (
+        <PlanWarnings
+          warnings={visibleWarnings}
+          canEdit={canEdit}
+          onRepairGroups={onRepairGroups}
+        />
       ) : null}
 
       {editCell ? (

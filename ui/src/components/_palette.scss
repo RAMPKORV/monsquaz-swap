@@ -73,17 +73,28 @@
   color: var(--action-text);
 }
 
-/* The active option needs more than a 1.1:1 background shift: a focus-colored
-   ring (>= 3:1 against the panel), and the system highlight in forced colors. */
+/* The active option needs more than a 1.1:1 background shift. A focus-colored
+   bar at its start (>= 3:1 against the panel) marks it without a second ring
+   beside the focused search field; forced colors use the system highlight. */
 .palette__item--active {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  box-shadow: inset 3px 0 0 var(--focus);
 }
 
 @media (forced-colors: active) {
   .palette__item--active {
     outline: 2px solid Highlight;
   }
+}
+
+.palette__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--border-hairline) solid var(--line);
+  color: var(--faint);
+  font-size: var(--text-xs);
 }
 
 .palette__empty {

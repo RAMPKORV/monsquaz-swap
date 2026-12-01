@@ -59,6 +59,12 @@
 // Stylelint specificity report quote a resolved selector, and the `--pairs`
 // rule is already at the specificity limit (baselined debt).
 /* A lone last field takes the whole row instead of leaving a hole. */
+/* A note under a field pair spans the row, so it never takes a cell and
+   pushes the next pair out of line (visual review: Setup locked). */
+.form-grid > .field-help {
+  grid-column: 1 / -1;
+}
+
 .form-grid--pairs > .field:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }

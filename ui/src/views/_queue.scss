@@ -74,6 +74,8 @@
   padding: 0;
   flex-basis: 100%;
   list-style: none;
+  /* The open menu measures the row it covers. */
+  container-type: inline-size;
 }
 
 .queue__choices > li {
@@ -98,6 +100,13 @@
 
 .queue__choices .split-button {
   display: flex;
+}
+
+.queue__choices .split-button__popup {
+  /* The open menu covers the whole row of choices, so no half sentence of the
+     rows under it shows past its edge (visual review, cycle 5). */
+  width: 100cqw;
+  max-width: none;
 }
 
 /* A choice's consequence sits beside it and stays readable. */

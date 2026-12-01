@@ -131,7 +131,9 @@
   --danger-fill: #c2410c;
   --danger-soft: rgba(194, 65, 12, 0.08);
   --warn: #8a5a00;
-  --warn-soft: rgba(138, 90, 0, 0.08);
+  /* A clean amber tint. The brown of --warn at 8% read as a dirty grey box
+     on the light page (visual review, cycle 5). */
+  --warn-soft: rgba(242, 181, 68, 0.2);
   --info: #2f5fd0;
   --info-soft: rgba(47, 95, 208, 0.08);
   --skeleton: #e3e8e2;

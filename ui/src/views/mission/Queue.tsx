@@ -643,8 +643,11 @@ function Actions({
             </li>
           ) : null}
           <li>
+            {/* A pause until resume is reversible on Participants, so it is
+                not a danger action. It is worth a second look, so it wears
+                the warn tone, as Show names does (_button.scss). */}
             <Button
-              variant="danger"
+              variant="warn"
               onClick={() => handlers.onDecision(item, "pause")}
             >
               Pause {name}

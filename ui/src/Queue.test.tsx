@@ -453,9 +453,10 @@ describe("one primary per decision card", () => {
     expect(primaries(card).map((button) => button.textContent)).toEqual([
       "Offer again",
     ]);
+    // The warning is the reversible pause: the warn tone, not danger.
     expect(
       within(card).getByRole("button", { name: "Pause Kwame" }),
-    ).toHaveClass("button--danger");
+    ).toHaveClass("button--warn");
     // One do-nothing, at the bottom. "Cancel" never sits beside "Close".
     const last = choices(card)[choices(card).length - 1]!;
     expect(last).toHaveTextContent("Dismiss");

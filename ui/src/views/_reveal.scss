@@ -1,9 +1,13 @@
 @use "../styles/mixins" as mx;
 
+// The reveal title is a page title like every other one (the visual review
+// found a lighter, larger face here only).
 .reveal-header h1 {
-  margin: var(--space-1) 0 var(--space-2);
-  font-size: var(--text-3xl);
-  line-height: 1.1;
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  font-stretch: 112%;
 }
 
 .lede {

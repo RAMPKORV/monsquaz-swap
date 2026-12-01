@@ -214,7 +214,9 @@ export function SplitButton({
         </button>
         {open ? (
           <div className="split-button__popup">
-            <p className="split-button__lead" id={menuHelpId}>
+            {/* The consequence is beside the button already, so the menu
+                names it only for a screen reader. */}
+            <p className="visually-hidden" id={menuHelpId}>
               {menuConsequence}
             </p>
             <div

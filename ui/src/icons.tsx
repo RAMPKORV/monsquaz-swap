@@ -27,6 +27,7 @@ export type IconName =
   | "lock"
   | "file"
   | "copy"
+  | "eye"
   | "eye-off"
   | "sparkles"
   | "mail"
@@ -168,6 +169,12 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <rect x="8" y="8" width="12" height="12" rx="2" />
       <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6Z" />
+      <circle cx="12" cy="12" r="2.5" />
     </>
   ),
   "eye-off": (

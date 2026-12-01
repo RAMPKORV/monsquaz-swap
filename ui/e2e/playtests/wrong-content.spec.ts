@@ -45,7 +45,7 @@ test("a wrong file content is refused and the track is not submitted", async ({
     page.getByRole("heading", { name: "Wrong file content", exact: true }),
   ).toBeVisible();
   // The host sees no submitted track for the refused file.
-  await page.getByRole("button", { name: "2 Participants", exact: true }).click();
+  await page.getByRole("button", { name: "Participants", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Participants" }),
   ).toBeVisible();

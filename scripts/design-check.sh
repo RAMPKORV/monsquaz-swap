@@ -41,10 +41,14 @@ LOG="$PWD/target/design-preview-$PORT.log"
 
 (
   cd ui
+  # --bypass-lock: Vite refuses a second dev server for the same project, and a
+  # preview left by another worktree would otherwise make this gate fail with a
+  # lock error that has nothing to do with the design.
   VITE_DEMO=1 exec ./node_modules/.bin/vite \
     --host 127.0.0.1 \
     --port "$PORT" \
-    --strictPort
+    --strictPort \
+    --bypass-lock
 ) >"$LOG" 2>&1 &
 SERVER_PID=$!
 trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT

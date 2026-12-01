@@ -178,7 +178,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
 
   // 3. Create the event as a newcomer would: read every step, change only the
   //    things she can explain to herself.
-  await page.getByRole("button", { name: "1 Setup", exact: true }).click();
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
   await note("wizard-step-1-basics");
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 1e6));
   await note("wizard-step-1-bottom");
@@ -223,7 +223,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 1e6));
   await note("seed-round-bottom");
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 0));
-  await page.getByRole("button", { name: "2 Participants", exact: true }).click();
+  await page.getByRole("button", { name: "Participants", exact: true }).click();
   await page.waitForTimeout(400);
   await note("participants-view");
   await page.getByRole("button", { name: "Mission control" }).click();
@@ -409,7 +409,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   }
 
   // 7. Reveal: title, comment, publish, export.
-  await page.getByRole("button", { name: "4 Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   await note("reveal-preview-as-opened");
 

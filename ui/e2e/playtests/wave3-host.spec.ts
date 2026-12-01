@@ -102,7 +102,7 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     await page.getByRole("button", { name: "Done" }).click();
 
     // Create the classic event. Five people will seed, so five tracks.
-    await page.getByRole("button", { name: "1 Setup", exact: true }).click();
+    await page.getByRole("button", { name: "Setup", exact: true }).click();
     await expect(page.locator("#event-name")).toBeVisible();
     await snap(page, "wizard-basics-empty");
     await page.locator("#event-name").fill("Sunday Chiptune #12");
@@ -347,7 +347,7 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
       .getByRole("dialog")
       .getByRole("button", { name: "Cancel" })
       .click();
-    await page.getByRole("button", { name: "4 Reveal", exact: true }).click();
+    await page.getByRole("button", { name: "Reveal", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Reveal show" }),
     ).toBeVisible({ timeout: 30_000 });
@@ -412,7 +412,7 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     await snap(page, "reveal-zip-exported");
 
     // The handover sheet.
-    await page.getByRole("button", { name: "3 Schedule", exact: true }).click();
+    await page.getByRole("button", { name: "Schedule", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Schedule planner" }),
     ).toBeVisible();

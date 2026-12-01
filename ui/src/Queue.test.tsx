@@ -150,11 +150,10 @@ describe("expiry next step", () => {
         button.textContent?.trim(),
       ),
     ).toEqual(["Offer again"]);
-    // One dismiss action: Dismiss already closes the card. No second Cancel.
+    // One dismiss action: Dismiss already closes the alert. No second Cancel,
+    // and no "Decide later": that word is for a card that stays open (D-109).
     expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
-    expect(
-      within(card).queryByText("Dismiss this card. The decision stays in the queue."),
-    ).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Decide later" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
     expect(h.onDecision).toHaveBeenCalledTimes(1);
     expect(h.onDecision).toHaveBeenCalledWith(
@@ -338,14 +337,17 @@ describe("one close action", () => {
     };
   }
 
-  it("merges Keep waiting and Cancel into one Dismiss on a deadline", () => {
+  // TODO(scenario): A card that stays open says Decide later (D-109, proposal pending approval)
+  it("merges Keep waiting and Cancel into one Decide later on a deadline", () => {
     render(<Queue items={[deadline()]} handlers={handlers()} empty={null} />);
     const card = screen.getByRole("region", { name: "Tove's deadline passed" });
     expect(within(card).queryByRole("button", { name: "Keep waiting" })).toBeNull();
     expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
-    const close = within(card).getByRole("button", { name: "Dismiss" });
+    // Dismiss is the word for an alert that closes. This card stays open.
+    expect(within(card).queryByRole("button", { name: "Dismiss" })).toBeNull();
+    const close = within(card).getByRole("button", { name: "Decide later" });
     expect(within(card).getByText(
-      "Dismiss this card. The deadline does not change.",
+      "The card goes back to the list. The deadline does not change.",
     )).toBeInTheDocument();
     fireEvent.click(close);
     expect(screen.queryByRole("heading", { name: "Tove's deadline passed" })).not.toBeInTheDocument();

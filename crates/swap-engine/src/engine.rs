@@ -232,7 +232,7 @@ pub enum EngineError {
     AttachmentAlreadyProcessed,
     #[error("That file is already the current version.")]
     DuplicateFile,
-    #[error("an extension must be between 1 and 12 hours")]
+    #[error("an extension must be between 1 and 168 hours")]
     InvalidExtensionHours,
     #[error("host decision not found: {0}")]
     DecisionNotFound(String),
@@ -7609,6 +7609,12 @@ pub fn redact_track_comment(db: &Db, comment_id: &str, now: i64) -> Result<(), E
 /// The number of extensions one turn can receive.
 pub const MAX_EXTENSIONS: i64 = 2;
 
+/// The lengths a host can extend one turn by: whole hours, from 1 hour to
+/// 7 days (D-098). The deadline card offers 1, 3, 6, 12, and 24 hours and a
+/// field for another length. A participant's own request stays at the fixed
+/// lengths in `request_extension`.
+pub const HOST_EXTENSION_HOURS: std::ops::RangeInclusive<i64> = 1..=168;
+
 pub fn request_extension(
     db: &Db,
     event_id: &str,
@@ -8049,7 +8055,7 @@ pub fn decide_deadline_as(
     let decision = HostDecisionRepo::open_for_assignment(&transaction, assignment_id, "overdue")?;
     match action {
         "extend" => {
-            if !matches!(hours, 1 | 6 | 12) {
+            if !HOST_EXTENSION_HOURS.contains(&hours) {
                 return Err(EngineError::InvalidExtensionHours);
             }
             DeadlineRepo::ensure(&transaction, assignment_id)?;
@@ -8136,7 +8142,7 @@ pub fn decide_deadline_as(
                         )
                     } else {
                         format!(
-                            "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
+                            "The host gave you {hours} more {unit} for track {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
                             assignment.track_code
                         )
                     },

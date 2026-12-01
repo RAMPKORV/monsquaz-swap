@@ -1,0 +1,147 @@
+/* ----------------------------------------------------------- split button */
+
+// One control in two segments (D-098): the default length, and a chevron that
+// opens the other lengths. The popup borrows the row menu's surface, so the
+// two menus of the app read as one family.
+
+.split-button-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.split-button {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+
+  // The two segments share one edge: no gap, and no rounding where they meet.
+  > .button {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+}
+
+.split-button__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+
+  // The chevron's edge lies on the primary's edge, so the seam is one hairline.
+  margin-left: calc(-1 * var(--border-hairline));
+  padding: 0 var(--space-2);
+  border: var(--border-hairline) solid var(--line-strong);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+
+  &:hover:not(:disabled),
+  &[aria-expanded="true"] {
+    background: var(--surface-2);
+  }
+
+  &:disabled {
+    background: var(--surface-3);
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+}
+
+// A filled primary needs a seam, or the two segments read as one wide button.
+.split-button__toggle--primary {
+  border-color: transparent transparent transparent var(--action-ink);
+  background: var(--action);
+  color: var(--action-ink);
+
+  &:hover:not(:disabled),
+  &[aria-expanded="true"] {
+    background: var(--action-hover);
+  }
+
+  &:disabled {
+    border-color: var(--line-strong);
+  }
+}
+
+.split-button__toggle--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.split-button__popup {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: var(--z-dropdown);
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(320px, calc(100vw - var(--space-6)));
+  padding: var(--space-1);
+  border: var(--border-hairline) solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.split-button__lead {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.split-button__menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.split-button__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--surface-2);
+  }
+}
+
+.split-button__current {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.split-button__custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  border-top: var(--border-hairline) solid var(--line);
+}
+
+.split-button__custom-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  .input {
+    width: 9ch;
+  }
+}

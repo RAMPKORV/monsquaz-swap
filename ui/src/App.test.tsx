@@ -2432,7 +2432,7 @@ describe("App", () => {
       document.querySelector(".page-header__description")?.textContent ?? "";
     expect(description()).toMatch(/Round 3 deadline passed/);
     fireEvent.click(await screen.findByRole("button", { name: /Extend 6 hours/ }));
-    expect(await screen.findByText("Deadline extended by six hours.")).toBeInTheDocument();
+    expect(await screen.findByText("Deadline extended by 6 hours.")).toBeInTheDocument();
     // The header reads the same store, so the old time is gone.
     await waitFor(() => expect(description()).toMatch(/Round 3 closes/));
     // The decision the toast answered is no longer on the screen.
@@ -3171,7 +3171,7 @@ describe("App", () => {
     const menu = within(list!).getByLabelText("More actions for SP6SB8");
     fireEvent.change(menu, { target: { value: "extend" } });
     expect(
-      await screen.findByText(/Deadline extended by six hours|this changes nothing here/i),
+      await screen.findByText(/Deadline extended by 6 hours|this changes nothing here/i),
     ).toBeInTheDocument();
   });
 

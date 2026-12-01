@@ -261,19 +261,33 @@ describe("buildQueue", () => {
     expect(queue.map((item) => item.kind)).toEqual(["Expiry", "Extension"]);
   });
 
-  it("uses the button verb for a missed deadline and does not repeat expiry options", () => {
+  it("states the facts of a missed deadline and leaves the choices to the buttons", () => {
     const queue = build(
       mission([
-        decision({ id: "d", kind: "Deadline", holderName: "Ada" }),
+        decision({
+          id: "d",
+          kind: "Deadline",
+          holderName: "Ada",
+          deadline: "Fri 27 Nov · 18:00",
+          extensionsUsed: 1,
+        }),
+        decision({ id: "plain", kind: "Deadline", holderName: "Bo" }),
         decision({ id: "e", kind: "Expiry", detail: "Pause or re-offer." }),
       ]),
     );
     const deadline = queue.find((item) => item.id === "d");
     const expiry = queue.find((item) => item.id === "e");
     expect(deadline?.consequence).toBe(
-      "Extend: 6 more hours. Mark missed: the track moves on without Ada. Dismiss: the deadline does not change.",
+      "Ada still has the track and can still send a file. The deadline was Fri 27 Nov · 18:00. You extended this turn 1 time of 2.",
     );
-    expect(deadline?.consequence).not.toMatch(/counts the pair as seen/);
+    // The buttons say what they do. The line above them does not say it again.
+    expect(deadline?.consequence).not.toMatch(/Extend:|Mark missed:|Dismiss:/);
+    expect(deadline?.missedConsequence).toBe(
+      "Ada never gets this track again. It moves on without them.",
+    );
+    expect(queue.find((item) => item.id === "plain")?.consequence).toBe(
+      "Bo still has the track and can still send a file.",
+    );
     expect(expiry?.consequence).toBe("Pause or re-offer.");
   });
 
@@ -291,6 +305,8 @@ describe("buildQueue", () => {
     expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe(
       "Deadline",
     );
+    // The eyebrow names the kind once: the line beside it does not repeat it.
+    expect(document.querySelector(".next-call__head")?.textContent).toBe("Deadline");
     unmount();
     const expiry = build(
       mission([decision({ id: "expiry", kind: "Expiry" })]),
@@ -352,10 +368,10 @@ describe("buildQueue", () => {
         "Tove never gets this track again. It moves on without them.",
       ),
     ).toBeInTheDocument();
-    // Dismiss keeps waiting: the deadline does not change.
+    // Decide later keeps waiting: the deadline does not change.
     expect(
       screen.getByText(
-        "Dismiss this card. The deadline does not change.",
+        "The card goes back to the list. The deadline does not change.",
       ),
     ).toBeInTheDocument();
   });
@@ -419,9 +435,9 @@ describe("buildQueue", () => {
     ).toHaveLength(2);
   });
 
-  // TODO(scenario): map "A decision card offers Dismiss and states each
-  // consequence" after the owner approves the Gherkin.
-  it("offers Dismiss and closes the card without a decision", () => {
+  // TODO(scenario): map "A decision card offers Decide later and states each
+  // consequence" after the owner approves the Gherkin (D-109).
+  it("offers Decide later and closes the card without a decision", () => {
     const items = build(
       mission([
         decision({
@@ -439,7 +455,7 @@ describe("buildQueue", () => {
     expect(
       screen.getByText("Tove never gets this track again. It moves on without them."),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(screen.getByRole("button", { name: "Decide later" }));
     expect(onDecision).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("heading", { name: "Tove's deadline passed" }),

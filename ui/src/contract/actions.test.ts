@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { messageText } from "../i18n";
 import {
   actions,
+  componentViews,
   dynamicPrimaries,
   guidanceActions,
   isPassive,
@@ -63,10 +64,12 @@ describe("action registry (MSW-141)", () => {
   it("renders every registered action in its own view", () => {
     const literals = new Set(primaries.map((primary) => primary.action).filter(Boolean));
     // An expression names its ids as string literals. Those count as rendered.
-    for (const file of scannedViews) {
+    for (const file of [...scannedViews, ...componentViews]) {
       for (const match of read(file).matchAll(/actionId=\{([^}]*)\}/g)) {
         for (const literal of match[1]!.matchAll(/"([^"]+)"/g)) literals.add(literal[1]!);
       }
+      // A view's component names the id as a plain attribute.
+      for (const match of read(file).matchAll(/actionId="([^"]+)"/g)) literals.add(match[1]!);
     }
     const guidance = new Set(Object.values(guidanceActions));
     for (const action of actions) {
@@ -107,6 +110,43 @@ describe("action registry (MSW-141)", () => {
   it("names every action once", () => {
     const ids = actions.map((action) => action.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  // D-098: a defaulted duration without a menu of alternatives cannot ship.
+  it("gives every duration default a menu of alternatives", () => {
+    for (const action of actions) {
+      if (action.durationDefault === undefined) {
+        continue;
+      }
+      expect(
+        action.alternatives?.length ?? 0,
+        `"${action.id}" defaults ${action.durationDefault} hours with no alternatives (D-098)`,
+      ).toBeGreaterThan(0);
+      expect(
+        action.alternatives,
+        `"${action.id}" does not offer its own default ${action.durationDefault} hours`,
+      ).toContain(action.durationDefault);
+    }
+  });
+
+  // The free field of the split button takes what the engine takes. The engine
+  // refuses a length outside HOST_EXTENSION_HOURS, so a wider range here would
+  // offer a length that fails after the press.
+  it("keeps the duration range of the deadline card equal to the engine's", () => {
+    const engine = readFileSync(
+      join(ui, "..", "crates", "swap-engine", "src", "engine.rs"),
+      "utf8",
+    );
+    const range = /HOST_EXTENSION_HOURS: std::ops::RangeInclusive<i64> = (\d+)\.\.=(\d+);/.exec(
+      engine,
+    );
+    expect(range, "HOST_EXTENSION_HOURS is not in engine.rs").not.toBeNull();
+    const spec = actions.find((action) => action.id === "extend-turn-deadline");
+    expect(spec?.durationRange).toEqual([Number(range![1]), Number(range![2])]);
+    for (const hours of spec?.alternatives ?? []) {
+      expect(hours).toBeGreaterThanOrEqual(Number(range![1]));
+      expect(hours).toBeLessThanOrEqual(Number(range![2]));
+    }
   });
 
   it("pins the primaries that wait for their flow", () => {

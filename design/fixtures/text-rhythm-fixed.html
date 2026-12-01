@@ -22,4 +22,15 @@
   <div class="stack"><label class="field-label" for="a">Event name</label><input id="a"><p class="field-help">Participants see this name.</p></div>
   <div class="stack"><label class="field-label" for="b">Timezone</label><input id="b"><p class="field-help">Dates show in this zone.</p></div>
 </section>
+<!-- A popup is its own paint layer (an absolute box with a z-index). Its field
+     lies over a heading of the page behind it. The two are never read
+     together, so the gate must not measure a gap between them. -->
+<section class="card" style="position: relative; margin-top: 12px">
+  <button type="button">Extend 6 hours</button>
+  <div style="position: absolute; top: 44px; left: 16px; z-index: 20; width: 240px; padding: 8px; border: 1px solid #888; background: #fff">
+    <div class="stack"><label class="field-label" for="c">Another length, in hours</label><input id="c"><p class="field-help">A whole number from 1 to 168.</p></div>
+  </div>
+  <h2 style="margin: 73px 0 0; font-size: 16px; line-height: 24px">Rounds</h2>
+  <p class="field-help" style="margin-top: 4px">Each cell is one track.</p>
+</section>
 </html>

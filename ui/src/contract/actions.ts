@@ -25,6 +25,30 @@ export type ActionSpec = {
   consequenceKey: MessageKey;
   /** True when the action cannot be undone. It then asks once. */
   irreversible: boolean;
+  /**
+   * Set when the action moves a deadline by a length of time, in hours
+   * (D-098). The split button starts on this length.
+   */
+  durationDefault?: number;
+  /**
+   * The lengths the split button offers, in hours. It always contains
+   * `durationDefault`. An entry with a duration default and no alternatives
+   * fails `actions.test.ts`.
+   */
+  alternatives?: readonly number[];
+  /**
+   * The shortest and the longest length that the command takes, in hours. The
+   * free field of the split button uses it. `actions.test.ts` checks it against
+   * the range in the engine.
+   */
+  durationRange?: readonly [min: number, max: number];
+};
+
+/** The lengths of a registered duration action (D-098). */
+export type DurationSpec = {
+  defaultHours: number;
+  alternatives: readonly number[];
+  range: readonly [min: number, max: number];
 };
 
 export const actions: readonly ActionSpec[] = [
@@ -121,6 +145,17 @@ export const actions: readonly ActionSpec[] = [
     offeredIn: "turn blocked",
     consequenceKey: "actions.markTurnMissed",
     irreversible: true,
+  },
+  {
+    id: "extend-turn-deadline",
+    command: "decideDeadline",
+    view: "mission",
+    offeredIn: "turn blocked",
+    consequenceKey: "actions.extendTurnDeadline",
+    irreversible: false,
+    durationDefault: 6,
+    alternatives: [1, 3, 6, 12, 24],
+    durationRange: [1, 168],
   },
 
   // The fill-in launcher.
@@ -263,6 +298,34 @@ export const scannedViews: readonly string[] = [
   "FillInLauncher.tsx",
   "PublishDialog.tsx",
 ];
+
+/**
+ * The default, the menu, and the range of a duration action. The split button
+ * reads them here, so a card cannot offer a length that the registry does not
+ * name (D-098).
+ */
+export function durationOf(id: string): DurationSpec {
+  const spec = actions.find((action) => action.id === id);
+  if (
+    spec?.durationDefault === undefined ||
+    spec.alternatives === undefined ||
+    spec.durationRange === undefined
+  ) {
+    throw new Error(`"${id}" is not a registered duration action.`);
+  }
+  return {
+    defaultHours: spec.durationDefault,
+    alternatives: spec.alternatives,
+    range: spec.durationRange,
+  };
+}
+
+/**
+ * The components that those views render and that name a registered action
+ * themselves (MSW-289: the deadline card is in mission/Queue.tsx). Their
+ * literals count as rendered; their primaries are not the scan's subject.
+ */
+export const componentViews: readonly string[] = ["views/mission/Queue.tsx"];
 
 /**
  * Primaries that run no host command: they open a view, close a dialog, move

@@ -1,0 +1,497 @@
+{
+  "reason": "Files that predate the Prettier gate (MSW-146, 2026-12-01). The rollout must not reformat the tree. Format a file and remove its entry when you next change it.",
+  "entries": [
+    {
+      "file": "ui/e2e/async.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/classic.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/fresh.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtest.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/blocked-dms.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/gateway-offline.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/harness.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/oversize.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/participant-components.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/r3-join.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/restore-backup.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/wave1-async-and-errors.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/wave1-host-classic.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/wave3-host.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/wave3-participant.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/writer-takeover.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/playtests/wrong-content.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/stranded.spec.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/e2e/support.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/App.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/App.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/AsyncCopy.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/AuditLog.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/Backups.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/BotSetup.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/botState.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/botState.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/CommandPalette.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/components.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/components/help/Help.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/components/help/HelpRoute.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/components/help/HelpView.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/copy.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/data/client.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/data/demo.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/data/demo.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/FillInLauncher.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/FillInLauncher.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/format.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/format.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/HandoverSheet.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/HandoverSheet.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/HostAddFile.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/HostFailures.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/i18n.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/i18n.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/IncrementalReload.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/JoinInstructions.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/MissionReveal.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/oneTruth.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/PackUpload.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/peopleStatus.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/peopleStatus.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/PublishDialog.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/Queue.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/RevealUntitled.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/RoundLength.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/SetupPresets.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/SetupReadiness.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/Startup.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/Toast.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/types.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/AuditLog.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/Backups.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/BotSetup.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/JoinInstructions.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/mission/lateSeeds.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/mission/length.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/mission/length.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/mission/phase.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/mission/phase.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/mission/Queue.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/mission/Queue.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/MissionControl.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/People.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/People.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/Planner.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/Reveal.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/Settings.test.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/Settings.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/views/Setup.tsx",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    },
+    {
+      "file": "ui/src/zoned.test.ts",
+      "rule": "format",
+      "text": "not formatted with Prettier",
+      "count": 1
+    }
+  ]
+}

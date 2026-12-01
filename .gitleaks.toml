@@ -1,0 +1,18 @@
+# gitleaks configuration (MSW-146).
+#
+# The default rules stay on. The allowlist covers build output and installed
+# dependencies only: the generator owns those files, and a compiled dependency
+# can contain a string that looks like a key. Source, docs, fixtures, and the
+# tracker database are still scanned.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Build output and installed dependencies, not source (MSW-146)"
+paths = [
+  '''^target/''',
+  '''^node_modules/''',
+  '''^ui/dist/''',
+  '''^ui/node_modules/''',
+]

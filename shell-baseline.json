@@ -1,0 +1,59 @@
+{
+  "reason": "ShellCheck and actionlint findings when they were adopted (MSW-146, 2026-12-01). The rollout must not rework the scripts. Remove an entry when the finding is fixed.",
+  "entries": [
+    {
+      "file": ".github/workflows/assurance.yml",
+      "rule": "SC2129",
+      "text": "shellcheck reported issue in this script: SC2129:style:23:1: Consider using { cmd1; cmd2; } >> file instead of individual redirects",
+      "count": 1
+    },
+    {
+      "file": ".github/workflows/release.yml",
+      "rule": "SC2035",
+      "text": "shellcheck reported issue in this script: SC2035:info:2:11: Use ./*glob* or -- *glob* so names with dashes won't become options",
+      "count": 1
+    },
+    {
+      "file": ".github/workflows/release.yml",
+      "rule": "SC2035",
+      "text": "shellcheck reported issue in this script: SC2035:info:2:17: Use ./*glob* or -- *glob* so names with dashes won't become options",
+      "count": 1
+    },
+    {
+      "file": ".github/workflows/release.yml",
+      "rule": "SC2035",
+      "text": "shellcheck reported issue in this script: SC2035:info:2:23: Use ./*glob* or -- *glob* so names with dashes won't become options",
+      "count": 1
+    },
+    {
+      "file": ".github/workflows/release.yml",
+      "rule": "SC2129",
+      "text": "shellcheck reported issue in this script: SC2129:style:24:1: Consider using { cmd1; cmd2; } >> file instead of individual redirects",
+      "count": 1
+    },
+    {
+      "file": ".github/workflows/release.yml",
+      "rule": "SC2211",
+      "text": "shellcheck reported issue in this script: SC2211:warning:7:1: This is a glob used as a command name. Was it supposed to be in ${..}, array, or is it missing quoting?",
+      "count": 1
+    },
+    {
+      "file": "scripts/app-smoke.sh",
+      "rule": "SC2016",
+      "text": "Expressions don't expand in single quotes, use double quotes for that.",
+      "count": 1
+    },
+    {
+      "file": "scripts/pixel-diff.sh",
+      "rule": "SC2012",
+      "text": "Use find instead of ls to better handle non-alphanumeric filenames.",
+      "count": 1
+    },
+    {
+      "file": "scripts/worktree-clean.sh",
+      "rule": "SC2321",
+      "text": "Array indices are already arithmetic contexts. Prefer removing the $(( and )).",
+      "count": 2
+    }
+  ]
+}

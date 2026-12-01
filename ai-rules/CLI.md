@@ -8,6 +8,7 @@ Run commands from the repository root. Use pnpm 12.23.0.
 pnpm install
 cargo fetch
 gh auth status
+git config core.hooksPath .githooks   # staged lint hook (MSW-146)
 ```
 
 If `gh` is not on `PATH`, use the shared binary at
@@ -26,6 +27,7 @@ pnpm --dir ui test:watch
 ```bash
 scripts/lint.sh --check
 scripts/check.sh
+scripts/lint.sh
 scripts/design-check.sh
 node --test scripts/tests/
 node scripts/ste-lint.mjs

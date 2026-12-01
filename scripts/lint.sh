@@ -1,23 +1,35 @@
 #!/usr/bin/env bash
-# One local entry point for the Rust, UI, and shell lint gates (D-082, MSW-145).
+# Non-Rust lint gate (MSW-146).
 #
-#   scripts/lint.sh            run every tool below
-#   scripts/lint.sh --check    the same, for a hook or a CI step
+# Runs every linter that is installed. A missing tool prints a
+# "skipped (tool missing)" line: a laptop without ShellCheck can still run the
+# gate, and CI installs all of them. The gate exits non-zero only on a finding
+# that the tool's baseline does not cover, or on a tool error.
 #
-# MSW-146 extends this script with the rest of the tool matrix in
-# docs/LINTING.md (`--fix`, `--json`, `--staged`, and the Node and Python
-# tools). Only `--check` exists here.
+#   scripts/lint.sh            check the whole tree
+#   scripts/lint.sh --check    the same (the documented spelling)
+#   scripts/lint.sh --ci       the same; the Rust, UI, and design tools live
+#                              in their own jobs
+#   scripts/lint.sh --staged   check the staged files (pre-commit)
+#   scripts/lint.sh --update   rewrite every baseline from the current tree
 #
-# Exit 0 means clean, 1 means a finding, 2 means a tool is missing or an
-# argument is wrong. A missing tool prints SKIPPED and is not a pass.
+# Tools: ESLint and Prettier (ui/), Ruff (pyproject.toml), ShellCheck and
+# actionlint, gitleaks. The Rust linters stay in scripts/check.sh.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
+mode=""
+mode_args=()
 for arg in "$@"; do
   case "$arg" in
-    --check) ;;
+    --staged | --update)
+      mode="$arg"
+      mode_args=("$arg")
+      ;;
+    --check | --ci) mode="" ;;
     *)
-      echo "lint: unknown argument '$arg' (only --check exists; MSW-146 adds the rest)" >&2
+      echo "lint: unknown argument: $arg" >&2
+      echo "usage: scripts/lint.sh [--staged|--update]" >&2
       exit 2
       ;;
   esac
@@ -26,64 +38,72 @@ done
 status=0
 skipped=()
 
-report() {
-  # report <tool> <command...>
-  local name="$1"
+pass() {
+  local name=$1
   shift
   echo "== $name =="
   if ! "$@"; then
-    echo "$name: FAILED" >&2
     status=1
   fi
 }
 
 skip() {
-  echo "$1: SKIPPED ($2)"
-  skipped+=("$1 — $2")
+  local name=$1 reason=$2
+  echo "$name: skipped (tool missing: $reason)"
+  skipped+=("$name")
 }
 
-if ! command -v cargo >/dev/null 2>&1; then
-  echo "cargo is required" >&2
-  exit 2
+# --- UI: ESLint and Prettier ------------------------------------------------
+if [ -f ui/node_modules/eslint/package.json ]; then
+  pass eslint node scripts/lint-eslint.mjs "${mode_args[@]}"
+else
+  skip eslint "ui/node_modules is empty; run pnpm install"
 fi
 
-report "cargo fmt" cargo fmt --all -- --check
-report "cargo clippy" cargo clippy --workspace --all-targets -- -D warnings
-
-# The host embeds ui/dist, so the UI build is a prerequisite of the Rust gate
-# on a clean checkout. Typecheck and style are the UI lint.
-if command -v pnpm >/dev/null 2>&1; then
-  report "ui typecheck" pnpm --dir ui typecheck
-  report "ui stylelint" pnpm --dir ui lint:scss
+if [ -f ui/node_modules/prettier/package.json ]; then
+  pass prettier node scripts/lint-prettier.mjs "${mode_args[@]}"
 else
-  skip "ui" "pnpm is not installed"
+  skip prettier "ui/node_modules is empty; run pnpm install"
 fi
 
-if command -v shellcheck >/dev/null 2>&1; then
-  mapfile -t shells < <(git ls-files '*.sh'; git ls-files 'bin/*')
-  report "shellcheck" shellcheck --severity=warning "${shells[@]}"
+# --- Python: Ruff -----------------------------------------------------------
+if command -v ruff >/dev/null 2>&1; then
+  pass ruff node scripts/lint-ruff.mjs "${mode_args[@]}"
 else
-  skip "shellcheck" "not installed; MSW-146 makes it blocking"
+  skip ruff "install ruff (uv tool install ruff)"
 fi
 
-if command -v actionlint >/dev/null 2>&1; then
-  report "actionlint" actionlint
+# --- Shell: ShellCheck and actionlint --------------------------------------
+if command -v shellcheck >/dev/null 2>&1 && command -v actionlint >/dev/null 2>&1; then
+  pass shell node scripts/lint-shell.mjs "${mode_args[@]}"
 else
-  skip "actionlint" "not installed; MSW-146 makes it blocking"
+  [ -z "$(command -v shellcheck)" ] && skip shellcheck "install shellcheck"
+  [ -z "$(command -v actionlint)" ] && skip actionlint "install actionlint"
+fi
+
+# --- Secrets: gitleaks ------------------------------------------------------
+if command -v gitleaks >/dev/null 2>&1; then
+  echo "== gitleaks =="
+  # gitleaks exits 1 on leaked secrets. There is no baseline on purpose: a
+  # secret in the tree is a defect, not debt.
+  if [ "$mode" = "--staged" ]; then
+    gitleaks git --staged --no-banner --redact --exit-code 1 || {
+      echo "gitleaks: FAILED (a secret was found; remove it and rotate it)" >&2
+      status=1
+    }
+  else
+    gitleaks dir . --no-banner --redact --exit-code 1 || {
+      echo "gitleaks: FAILED (a secret was found; remove it and rotate it)" >&2
+      status=1
+    }
+  fi
+else
+  skip gitleaks "install gitleaks"
 fi
 
 if [ "$status" -eq 0 ]; then
-  if [ "${#skipped[@]}" -eq 0 ]; then
-    echo "== lint OK (skipped: none) =="
-  else
-    joined="$(printf '%s; ' "${skipped[@]}")"
-    echo "== lint OK (skipped: ${joined%; }) =="
-  fi
+  echo "== lint OK (skipped: ${skipped[*]:-none}) =="
 else
-  joined=""
-  if [ "${#skipped[@]}" -gt 0 ]; then
-    joined=" (skipped: $(printf '%s; ' "${skipped[@]}"))"
-  fi
-  echo "== lint FAILED${joined} ==" >&2
+  echo "== lint FAILED ==" >&2
 fi
 exit "$status"

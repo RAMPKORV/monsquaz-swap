@@ -13,6 +13,8 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "lint:scss": "pnpm --dir ui lint:scss",
+    "ui:lint": "pnpm --dir ui lint",
+    "ui:format:check": "pnpm --dir ui format:check",
     "test:scss": "node --test scripts/tests/scss-structure.test.mjs scripts/tests/scss-parity.test.mjs"
   },
   "devDependencies": {

@@ -18,15 +18,15 @@ pub use db::{Db, DbError, TransitionHook};
 pub use links::{AltLinkRecord, LinkRepo};
 pub use repos::{
     AssignmentDeadlineRecord, AssignmentRecord, AssignmentRepo, AuditRecord, AuditRepo,
-    AvailabilityRecord, AvailabilityRepo, CoHostRecord, CoHostRepo, DeadlineRepo, DeliveryRecord,
-    DeliveryRepo, DmCursorRecord, DmCursorRepo, EventRecord, EventRepo, EventRoundRecord,
-    ExpiredPairRecord, ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo,
-    FillInChainRecord, FillInChainRepo, HostDecisionRecord, HostDecisionRepo, IdentityCounts,
-    LateSeedRecord, LateSeedRepo, MetaRepo, OutageHoldRecord, OutageHoldRepo, PackRecord, PackRepo,
-    ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanCommitmentMeta, PlanRecord,
-    PlanRepo, PrivacyRepo, ProcessedAttachmentRepo, QuarantineRecord, QuarantineRepo,
-    RestoreRecord, RestoreRepo, RoundRepo, SeedOwnerRepo, SeedRefusalRecord, SeedRefusalRepo,
-    SeenPairRecord, SeenRepo, TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo,
-    TrackTitleRecord, TrackTitleRepo,
+    AvailabilityRecord, AvailabilityRepo, CoHostCardRecord, CoHostCardRepo, CoHostRecord,
+    CoHostRepo, DeadlineRepo, DeliveryRecord, DeliveryRepo, DmCursorRecord, DmCursorRepo,
+    EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord, ExpiredPairRepo,
+    ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo, FillInChainRecord, FillInChainRepo,
+    HostDecisionRecord, HostDecisionRepo, IdentityCounts, LateSeedRecord, LateSeedRepo, MetaRepo,
+    OutageHoldRecord, OutageHoldRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo,
+    PlanAssignmentRecord, PlanCommitmentMeta, PlanRecord, PlanRepo, PrivacyRepo,
+    ProcessedAttachmentRepo, QuarantineRecord, QuarantineRepo, RestoreRecord, RestoreRepo,
+    RoundRepo, SeedOwnerRepo, SeedRefusalRecord, SeedRefusalRepo, SeenPairRecord, SeenRepo,
+    TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo,
 };
 pub use rusqlite::{Connection, Transaction, TransactionBehavior};

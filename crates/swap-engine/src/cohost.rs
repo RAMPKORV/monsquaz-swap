@@ -12,8 +12,9 @@ use thiserror::Error;
 use crate::delivery::{DeliveryError, enqueue_effect};
 use crate::effects::Effect;
 use crate::engine::{
-    DeadlineDecisionOutcome, EngineError, OpenRoundOutcome, accept_late_seed_as,
-    decide_deadline_as, move_round_deadline_as, open_round_as, reject_late_seed_as,
+    DeadlineDecisionOutcome, EngineError, ExpiryDecisionOutcome, ExtensionOutcome,
+    OpenRoundOutcome, accept_late_seed_as, decide_deadline_as, decide_expiry_as,
+    decide_extension_as, move_round_deadline_as, open_round_as, reject_late_seed_as,
 };
 use crate::fill_in_chain::pass_fill_in_unchanged_as;
 use crate::mid_event::{NudgeOutcome, add_person_as, nudge_as};
@@ -106,6 +107,16 @@ pub enum CoHostDecision<'a> {
         accept: bool,
         reason: &'a str,
     },
+    /// Approve or refuse one extension request by its decision id (MSW-266).
+    DecideExtension {
+        decision_id: &'a str,
+        approve: bool,
+    },
+    /// Ignore, cooldown, or pause one expired offer (MSW-266).
+    DecideExpiry {
+        decision_id: &'a str,
+        action: &'a str,
+    },
     /// Refused: only the host reveals.
     Reveal,
     /// Refused: only the host deletes.
@@ -147,6 +158,8 @@ pub enum CoHostError {
     AlreadyCoHost,
     #[error("this person is not a co-host for this event")]
     NotCoHost,
+    #[error("this decision card does not exist")]
+    CardNotFound,
     #[error(transparent)]
     Db(#[from] DbError),
     #[error(transparent)]
@@ -161,6 +174,8 @@ pub enum CoHostError {
 pub enum DecisionOutcome {
     Round(OpenRoundOutcome),
     Deadline(DeadlineDecisionOutcome),
+    Extension(ExtensionOutcome),
+    Expiry(ExpiryDecisionOutcome),
     Nudge(NudgeOutcome),
     Done,
 }
@@ -467,6 +482,27 @@ pub fn execute_decision(
             }
             Ok(DecisionOutcome::Done)
         }
+        CoHostDecision::DecideExtension {
+            decision_id,
+            approve,
+        } => Ok(DecisionOutcome::Extension(decide_extension_as(
+            db,
+            decision_id,
+            approve,
+            "the co-host decided the extension request",
+            now,
+            actor,
+        )?)),
+        CoHostDecision::DecideExpiry {
+            decision_id,
+            action,
+        } => Ok(DecisionOutcome::Expiry(decide_expiry_as(
+            db,
+            decision_id,
+            action,
+            now,
+            actor,
+        )?)),
         CoHostDecision::Reveal
         | CoHostDecision::DeleteEvent
         | CoHostDecision::RestoreBackup
@@ -494,6 +530,8 @@ fn decision_name(decision: &CoHostDecision<'_>) -> &'static str {
         CoHostDecision::Nudge { .. } => "nudge",
         CoHostDecision::AddPerson { .. } => "add_person",
         CoHostDecision::ResolveLateSeed { .. } => "resolve_late_seed",
+        CoHostDecision::DecideExtension { .. } => "decide_extension",
+        CoHostDecision::DecideExpiry { .. } => "decide_expiry",
         CoHostDecision::Reveal => "reveal",
         CoHostDecision::DeleteEvent => "delete_event",
         CoHostDecision::RestoreBackup => "restore_backup",

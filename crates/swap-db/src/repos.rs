@@ -3087,6 +3087,30 @@ impl CoHostRepo {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
+
+    /// The open event that this person runs as a co-host (MSW-266). A co-host
+    /// has no participant row, so the participant lookup cannot find it.
+    pub fn active_event_for(
+        conn: &Connection,
+        user_id: &str,
+        now: i64,
+    ) -> Result<Option<EventRecord>, DbError> {
+        let raw = conn
+            .query_row(
+                "SELECT e.id, e.name, e.state, e.seed, e.settings_json, e.created_at,
+                        e.updated_at
+                 FROM events e
+                 JOIN co_hosts c ON c.event_id = e.id
+                 WHERE c.user_id = ?1 AND c.status = 'active'
+                   AND (c.expires_at > ?2 OR c.accepted_at IS NOT NULL)
+                   AND e.state IN ('active', 'paused')
+                 ORDER BY e.updated_at DESC LIMIT 1",
+                params![user_id, now],
+                row_to_raw_event,
+            )
+            .optional()?;
+        raw.map(TryInto::try_into).transpose()
+    }
 }
 
 fn row_to_cohost(row: &Row<'_>) -> rusqlite::Result<CoHostRecord> {
@@ -3098,6 +3122,134 @@ fn row_to_cohost(row: &Row<'_>) -> rusqlite::Result<CoHostRecord> {
         expires_at: row.get(4)?,
         accepted_at: row.get(5)?,
         revoked_at: row.get(6)?,
+    })
+}
+
+/// One decision card for one co-host (MSW-266). The primary key is the
+/// decision and the person, so a decision opens one card per co-host and no
+/// more. `card_id` is the short token that the buttons carry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoHostCardRecord {
+    pub event_id: String,
+    pub decision_id: String,
+    pub user_id: String,
+    pub card_id: String,
+    pub kind: String,
+    pub status: String,
+    pub payload_json: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+pub struct CoHostCardRepo;
+
+impl CoHostCardRepo {
+    /// Insert one card. A repeat of the same decision and person changes
+    /// nothing and returns false.
+    pub fn insert_if_absent(conn: &Connection, row: &CoHostCardRecord) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "INSERT INTO cohost_cards
+                (event_id, decision_id, user_id, card_id, kind, status,
+                 payload_json, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT DO NOTHING",
+            params![
+                &row.event_id,
+                &row.decision_id,
+                &row.user_id,
+                &row.card_id,
+                &row.kind,
+                &row.status,
+                &row.payload_json,
+                row.created_at,
+                row.updated_at,
+            ],
+        )? > 0)
+    }
+
+    pub fn get(
+        conn: &Connection,
+        event_id: &str,
+        decision_id: &str,
+        user_id: &str,
+    ) -> Result<Option<CoHostCardRecord>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT event_id, decision_id, user_id, card_id, kind, status,
+                        payload_json, created_at, updated_at
+                 FROM cohost_cards
+                 WHERE event_id = ?1 AND decision_id = ?2 AND user_id = ?3",
+                params![event_id, decision_id, user_id],
+                row_to_cohost_card,
+            )
+            .optional()?)
+    }
+
+    /// Resolve a pressed card by its short id. The event id comes from the
+    /// custom id, so a card from another event never resolves.
+    pub fn get_by_card(
+        conn: &Connection,
+        event_id: &str,
+        card_id: &str,
+    ) -> Result<Option<CoHostCardRecord>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT event_id, decision_id, user_id, card_id, kind, status,
+                        payload_json, created_at, updated_at
+                 FROM cohost_cards
+                 WHERE event_id = ?1 AND card_id = ?2",
+                params![event_id, card_id],
+                row_to_cohost_card,
+            )
+            .optional()?)
+    }
+
+    pub fn set_status(
+        conn: &Connection,
+        event_id: &str,
+        decision_id: &str,
+        user_id: &str,
+        status: &str,
+        now: i64,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE cohost_cards SET status = ?4, updated_at = ?5
+             WHERE event_id = ?1 AND decision_id = ?2 AND user_id = ?3",
+            params![event_id, decision_id, user_id, status, now],
+        )? > 0)
+    }
+
+    /// The open cards of one co-host, oldest first.
+    pub fn list_open_for(
+        conn: &Connection,
+        event_id: &str,
+        user_id: &str,
+    ) -> Result<Vec<CoHostCardRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT event_id, decision_id, user_id, card_id, kind, status,
+                    payload_json, created_at, updated_at
+             FROM cohost_cards
+             WHERE event_id = ?1 AND user_id = ?2 AND status = 'open'
+             ORDER BY created_at, card_id",
+        )?;
+        let rows = statement
+            .query_map(params![event_id, user_id], row_to_cohost_card)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+}
+
+fn row_to_cohost_card(row: &Row<'_>) -> rusqlite::Result<CoHostCardRecord> {
+    Ok(CoHostCardRecord {
+        event_id: row.get(0)?,
+        decision_id: row.get(1)?,
+        user_id: row.get(2)?,
+        card_id: row.get(3)?,
+        kind: row.get(4)?,
+        status: row.get(5)?,
+        payload_json: row.get(6)?,
+        created_at: row.get(7)?,
+        updated_at: row.get(8)?,
     })
 }
 

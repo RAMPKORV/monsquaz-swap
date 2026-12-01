@@ -43,6 +43,9 @@ pub enum Action {
     CoHostAccept,
     /// Decline one co-host invite (MSW-117).
     CoHostDecline,
+    /// Run one option of a co-host decision card (MSW-266). The token is
+    /// `<card id>-<option>`.
+    CoHostDecide,
 }
 
 impl Action {
@@ -77,6 +80,7 @@ impl Action {
             Self::Verify => "verify",
             Self::CoHostAccept => "cohost_ok",
             Self::CoHostDecline => "cohost_no",
+            Self::CoHostDecide => "cohost_go",
         }
     }
 
@@ -111,6 +115,7 @@ impl Action {
             "verify" => Self::Verify,
             "cohost_ok" => Self::CoHostAccept,
             "cohost_no" => Self::CoHostDecline,
+            "cohost_go" => Self::CoHostDecide,
             _ => return None,
         })
     }
@@ -332,7 +337,7 @@ mod tests {
         fn every_action_round_trips(
             event in "[A-Za-z0-9_-]{1,32}",
             token in proptest::option::of("[A-Za-z0-9_-]{1,32}"),
-            action_index in 0usize..27,
+            action_index in 0usize..30,
         ) {
             let actions = [
                 Action::Join,
@@ -362,6 +367,9 @@ mod tests {
                 Action::Region,
                 Action::Zone,
                 Action::Verify,
+                Action::CoHostAccept,
+                Action::CoHostDecline,
+                Action::CoHostDecide,
             ];
             let id = CustomId::new(event, actions[action_index], token).unwrap();
             let parsed = CustomId::parse(&id.to_string()).unwrap();

@@ -455,6 +455,10 @@
         {
           "path": "ui/src/views/mission/phase.ts",
           "functions": ["missionPhaseLine", "quietLine"]
+        },
+        {
+          "path": "crates/swap-engine/src/cohost_card.rs",
+          "functions": ["CardDecision::text", "CardDecision::options", "summary"]
         }
       ]
     },
@@ -514,11 +518,11 @@
         },
         {
           "path": "crates/swap-engine/src/inbound.rs",
-          "functions": ["cohost_answer"]
+          "functions": ["cohost_answer", "cohost_card_press", "handle_needs"]
         },
         {
           "path": "crates/swap-engine/src/delivery.rs",
-          "functions": ["PendingDelivery::CoHostInvite"]
+          "functions": ["PendingDelivery::CoHostInvite", "PendingDelivery::CoHostCard"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",
@@ -527,6 +531,14 @@
         {
           "path": "crates/swap-engine/tests/cohost.rs",
           "functions": ["co-host tests"]
+        },
+        {
+          "path": "crates/swap-engine/src/cohost_card.rs",
+          "functions": ["CardDecision", "open_cards", "press", "summary", "card_id_of", "buttons"]
+        },
+        {
+          "path": "crates/swap-engine/tests/cohost_cards.rs",
+          "functions": ["co-host card tests"]
         }
       ]
     }

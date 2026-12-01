@@ -14,6 +14,8 @@ pub enum SlashCommand {
     StepIn,
     Verify,
     Title,
+    /// The co-host asks for the decisions that wait (MSW-266).
+    Needs,
 }
 
 pub fn parse_swap_subcommand(value: &str) -> Option<SlashCommand> {
@@ -30,6 +32,7 @@ pub fn parse_swap_subcommand(value: &str) -> Option<SlashCommand> {
         "stepin" => SlashCommand::StepIn,
         "verify" => SlashCommand::Verify,
         "title" => SlashCommand::Title,
+        "needs" => SlashCommand::Needs,
         _ => return None,
     })
 }

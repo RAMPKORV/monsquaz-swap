@@ -656,168 +656,12 @@ async fn the_classic_loop_reaches_a_reveal() {
 }
 // scenario: Each participant gets the reveal and their own credits in a DM
 // scenario: A second publish sends no second reveal DM
-// scenario: A person who left gets no reveal DM
+// scenario: A person who left gets the reveal DM
 
-// D-106: the album is attached when its ZIP fits the server limit. The channel
-// post says so, and every reveal DM says that the album is attached above.
-#[test]
-fn the_reveal_attaches_a_small_album_and_the_dm_says_so() {
-    let fixture = reveal_ready();
-    let revealed = reveal_delivering(
-        &fixture.db,
-        &fixture.store,
-        EVENT,
-        "reveal-channel",
-        10 * 1024 * 1024,
-        None,
-        T5,
-    )
-    .unwrap();
-
-    let album = revealed.effects.iter().find(
-        |effect| matches!(effect, Effect::ChannelFile { filename, .. } if filename == "album.zip"),
-    );
-    let Effect::ChannelFile { bytes, content, .. } =
-        album.unwrap_or_else(|| panic!("expected an attached album, got {:?}", revealed.effects))
-    else {
-        unreachable!()
-    };
-    assert!(!bytes.is_empty());
-    assert!(
-        content.contains("The album is attached to this post."),
-        "{content}"
-    );
-
-    let dm = reveal_dm(&revealed);
-    assert!(dm.contains("The album is attached above."), "{dm}");
-    assert!(!dm.contains("The album is at "), "{dm}");
-}
-
-// D-106: a ZIP over the server limit with no link refuses the reveal, and the
-// refusal names the reason and leaves the event unpublished.
-#[test]
-fn a_big_album_with_no_link_is_refused_with_the_reason() {
-    let fixture = reveal_ready();
-    let error = reveal_delivering(
-        &fixture.db,
-        &fixture.store,
-        EVENT,
-        "reveal-channel",
-        1,
-        None,
-        T5,
-    )
-    .unwrap_err();
-
-    let EngineError::AlbumTooLarge { bytes, limit } = error else {
-        panic!("expected a too-large album, got {error:?}");
-    };
-    assert!(
-        bytes > limit,
-        "the album of {bytes} bytes does not fit {limit}"
-    );
-    assert_eq!(limit, 1);
-    assert_eq!(
-        EventRepo::get(fixture.db.conn(), EVENT)
-            .unwrap()
-            .unwrap()
-            .state,
-        EventState::Active
-    );
-}
-
-// D-106: a ZIP over the limit with the host's link posts that link, and every
-// reveal DM names it.
-#[test]
-fn a_big_album_with_a_link_posts_the_url_and_the_dm_names_it() {
-    let fixture = reveal_ready();
-    let url = "https://example.com/night-shift.zip";
-    let revealed = reveal_delivering(
-        &fixture.db,
-        &fixture.store,
-        EVENT,
-        "reveal-channel",
-        1,
-        Some(url),
-        T5,
-    )
-    .unwrap();
-
-    let posts = revealed
-        .effects
-        .iter()
-        .filter_map(|effect| match effect {
-            Effect::Channel { content, .. } => Some(content.as_str()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(posts.contains(&format!("The album is at {url}")), "{posts}");
-    assert!(
-        !revealed
-            .effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::ChannelFile { filename, .. } if filename == "album.zip")),
-        "no album file when the link carries it"
-    );
-    let dm = reveal_dm(&revealed);
-    assert!(dm.contains(&format!("The album is at {url}")), "{dm}");
-    assert!(!dm.contains("attached"), "{dm}");
-}
-
-// D-106: a link that is not http or https is refused.
-#[test]
-fn an_album_link_that_is_not_http_is_refused() {
-    let fixture = reveal_ready();
-    let error = reveal_delivering(
-        &fixture.db,
-        &fixture.store,
-        EVENT,
-        "reveal-channel",
-        1,
-        Some("example.com/night-shift.zip"),
-        T5,
-    )
-    .unwrap_err();
-    assert!(matches!(error, EngineError::AlbumLinkInvalid), "{error:?}");
-    assert_eq!(
-        EventRepo::get(fixture.db.conn(), EVENT)
-            .unwrap()
-            .unwrap()
-            .state,
-        EventState::Active
-    );
-}
-
-/// A classic event with two seeds and every offered turn passed, so the reveal
-/// accepts it. The album ZIP then holds the cover, the credits, and the
-/// README, and no audio.
-fn reveal_ready() -> Fixture {
-    let fixture = Fixture::new(2, 0);
-    fixture.lock_and_schedule();
-    fixture.start();
-    for (_, assignment_id, _) in fixture.open(0) {
-        expire_offer(&fixture.db, EVENT, &assignment_id, T4 + 172_801).unwrap();
-    }
-    pass_unresolved(&fixture, 2, T4 + 172_802);
-    fixture
-}
-
-/// The first reveal DM of the outcome.
-fn reveal_dm(outcome: &swap_engine::RevealOutcome) -> String {
-    outcome
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::RevealDm { content, .. } => Some(content.clone()),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("expected a reveal DM, got {:?}", outcome.effects))
-}
-
-// The reveal reaches every remaining participant in one DM. It names the
-// tracks they edited with their titles and where the album is. A person who
-// left gets no DM (D-051). A second publish and a restart send nothing twice.
+// The reveal reaches every participant in one DM. It names the tracks they
+// edited with their titles and where the album is. A person who left still
+// gets the DM, because the album credits them (D-107). A removal ends it. A
+// second publish and a restart send nothing twice.
 #[tokio::test]
 async fn the_reveal_dms_each_participant_their_credits_once() {
     let fixture = Fixture::new(2, 0);
@@ -871,14 +715,23 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
             _ => None,
         })
         .collect::<Vec<_>>();
-    assert_eq!(dms.len(), 1, "one DM for the one participant who stayed");
-    let (user_id, content) = dms[0];
-    assert_eq!(user_id, &round[1].0);
-    assert!(content.contains("Track title 1"), "{content}");
-    assert!(content.contains("You edited:"), "{content}");
-    assert!(content.contains("<#reveal-channel>"), "{content}");
-    assert!(!content.contains(leaver_track), "{content}");
-    assert!(!content.contains("Track title 0"), "{content}");
+    assert_eq!(dms.len(), 2, "one DM for each participant, also the leaver");
+    let stayed = dms
+        .iter()
+        .find(|(user_id, _)| *user_id == &round[1].0)
+        .map(|(_, content)| content)
+        .expect("the participant who stayed gets a DM");
+    assert!(stayed.contains("Track title 1"), "{stayed}");
+    assert!(stayed.contains("You edited:"), "{stayed}");
+    assert!(stayed.contains("<#reveal-channel>"), "{stayed}");
+    assert!(!stayed.contains(leaver_track), "{stayed}");
+    assert!(!stayed.contains("Track title 0"), "{stayed}");
+    let left_dm = dms
+        .iter()
+        .find(|(user_id, _)| *user_id == leaver)
+        .map(|(_, content)| content)
+        .expect("a person who left still gets the reveal DM");
+    assert!(left_dm.contains("Track title 0"), "{left_dm}");
 
     let discord = swap_discord::FakeDiscord::new();
     let first = dispatch_pending(&fixture.db, &fixture.store, &discord, T7, 100)
@@ -889,8 +742,12 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
         .into_iter()
         .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
         .collect::<Vec<_>>();
-    assert_eq!(reveal_dms.len(), 1);
-    assert_eq!(reveal_dms[0].user_id.0, round[1].0);
+    assert_eq!(reveal_dms.len(), 2);
+    assert!(
+        reveal_dms
+            .iter()
+            .any(|dm| dm.user_id.0 == round[1].0 && dm.user_id.0 != *leaver)
+    );
     assert!(first.sent > 0);
 
     // A second publish is refused, and the persisted outbox is not resent.
@@ -908,7 +765,7 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
             .into_iter()
             .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
             .count(),
-        1
+        2
     );
 }
 

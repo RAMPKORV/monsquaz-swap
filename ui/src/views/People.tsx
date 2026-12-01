@@ -1556,7 +1556,7 @@ export function addPersonRefusal(event: PeopleData["event"]): string | null {
     return "There is no event yet.";
   }
   if (event.mode === "Async") {
-    return "Queue events add a person with a late seed. Ask the person to send one.";
+    return "Queue events add a person with a late seed. The person must send one, and the event must accept late seeds.";
   }
   if (event.stage === "Setup") {
     return "Open the join phase first.";

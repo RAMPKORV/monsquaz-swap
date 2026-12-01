@@ -26,8 +26,9 @@ pub const LEAVE_CONFIRM_SECS: i64 = 15 * 60;
 pub const RESTORE_REQUEST_SECS: i64 = 7 * 24 * 60 * 60;
 
 /// The warning that every leave path shows before the confirm. It names no
-/// other participant and no track owner.
-pub const LEAVE_WARNING: &str = "Leave the swap? A track you hold moves on unchanged. Your seed and credits stay. The bot stops messaging you. Only the host can ask you back. Press Confirm within 15 minutes.";
+/// other participant and no track owner. D-107: the warning leads with the
+/// two costs (unsent work and the turn), then the credit, then the one DM.
+pub const LEAVE_WARNING: &str = "Leave the swap? Work you have not sent is lost. A track you hold goes on to the next person. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that. Press Confirm within 15 minutes.";
 
 /// The one message that a removed person gets (D-058). It is plain, it names
 /// no other person, and it carries no blame. The reason stays in the host
@@ -455,6 +456,68 @@ pub fn restore_removed(
     Ok(())
 }
 
+/// A person who left asks the host to restore them (D-107). One press raises
+/// one open host decision, one audit line, and one host alert. A second press
+/// while the decision is open changes nothing and returns `false`.
+pub fn ask_restore(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<bool, EngineError> {
+    let transaction = begin(db)?;
+    let event = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if matches!(event.state, EventState::Reveal | EventState::Archived) {
+        return Err(EngineError::WrongEventState {
+            action: "ask for a restore",
+            state: event.state,
+            expected: "draft, signup, schedule review, active, or paused",
+        });
+    }
+    let participant = ParticipantRepo::get(&transaction, event_id, user_id)?
+        .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
+    if participant.membership != Membership::Left {
+        return Err(EngineError::ParticipantLeft);
+    }
+    let id = format!("restore:{user_id}");
+    if HostDecisionRepo::get(&transaction, &id)?.is_some_and(|decision| decision.status == "open") {
+        return Ok(false);
+    }
+    HostDecisionRepo::insert(
+        &transaction,
+        &swap_db::HostDecisionRecord {
+            id: id.clone(),
+            event_id: event_id.to_string(),
+            assignment_id: None,
+            kind: "restore".to_string(),
+            status: "open".to_string(),
+            requested_hours: None,
+            created_at: now,
+            decided_at: None,
+            reason: Some("the participant asked to return".to_string()),
+        },
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Participant",
+        "Restore asked",
+        Some(&participant.display_name),
+        &serde_json::json!({ "participantId": user_id, "decisionId": id }).to_string(),
+    )?;
+    enqueue_effect(
+        &transaction,
+        event_id,
+        &Effect::HostAlert {
+            key: format!("{NOTICE_PREFIX}restore-ask:{user_id}:{now}"),
+            content: format!(
+                "{} asked to return to the event. Ask them back from the participants list.",
+                participant.display_name
+            ),
+        },
+        now,
+    )?;
+    commit(transaction)?;
+    Ok(true)
+}
+
 /// The host asks a person who left to come back. The bot sends one DM with
 /// Confirm and Decline buttons. The person stays out until a confirm.
 pub fn request_restore(
@@ -648,10 +711,11 @@ mod tests {
     #[test]
     fn the_warning_states_every_consequence() {
         for phrase in [
-            "A track you hold moves on unchanged.",
-            "Your seed and credits stay.",
-            "The bot stops messaging you.",
-            "Only the host can ask you back.",
+            "Work you have not sent is lost.",
+            "A track you hold goes on to the next person.",
+            "Your seed and past credits stay.",
+            "You get the reveal message at the end.",
+            "The bot sends you nothing else before that.",
             "Press Confirm within 15 minutes.",
         ] {
             assert!(LEAVE_WARNING.contains(phrase), "missing: {phrase}");

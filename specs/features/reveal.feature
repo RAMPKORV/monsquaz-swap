@@ -164,7 +164,7 @@ Feature: Reveal and album
     And the DM names each track that the participant edited
     And the DM gives the title of each track that the participant edited
     And the DM names the reveal channel as the place of the album
-    And the DM names no other participant
+    And the DM names the seed owner of each track that the participant edited
 
   Scenario: A second publish sends no second reveal DM
     Given a participant who received the reveal DM
@@ -173,10 +173,11 @@ Feature: Reveal and album
     And the bot does not send a second reveal DM
     And a restart of the app does not send a second reveal DM
 
-  Scenario: A person who left gets no reveal DM
+  Scenario: A person who left gets the reveal DM
     Given a participant who left the event before the reveal
     When the host presses Reveal
-    Then the bot sends no reveal DM to that person
+    Then the bot sends the reveal DM to that person
+    And the DM names the tracks that the person edited
     And the bot sends the reveal DM to each participant who stayed
 
   Scenario: The publish dialog names each untitled track

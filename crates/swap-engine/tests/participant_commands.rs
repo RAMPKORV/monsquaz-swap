@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use swap_db::{AssignmentRepo, Db, DeadlineRepo, PackRecord, PackRepo, TrackRepo};
+use swap_db::{AssignmentRepo, Db, DeadlineRepo, PackRecord, PackRepo, SeenRepo, TrackRepo};
 use swap_discord::{
     DiscordUserId, FakeAttachmentFetcher, FakeDiscord, InboundEvent, InteractionRef, SlashCommand,
 };
@@ -226,10 +226,11 @@ async fn help_and_step_in_use_participant_words() {
     assert!(help.contains("Send the file here in this DM."), "{help}");
     assert!(help.contains("its card stays in this chat"), "{help}");
     assert!(
-        help.contains("Extend, Pause, Leave, Title, and Step in"),
+        help.contains("Extend, Pause, Leave, Skip, Title, and Step in"),
         "{help}"
     );
-    assert!(!help.contains("/swap"), "{help}");
+    assert!(help.contains("/swap status"), "{help}");
+    assert!(help.contains("/swap resume"), "{help}");
     command(&service, &user_id, SlashCommand::StepIn).await;
     let step_in = last_dm(&discord, &user_id);
     assert!(step_in.contains("step in"), "{step_in}");
@@ -305,7 +306,7 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
             .iter()
             .map(|button| button.label.as_str())
             .collect::<Vec<_>>(),
-        ["Extend", "Pause", "Leave", "Title", "Step in"]
+        ["Extend", "Pause", "Skip", "Leave", "Title", "Step in"]
     );
     drop(restarted);
 
@@ -340,7 +341,7 @@ async fn a_claim_sends_a_track_card_with_every_control() {
     let card = dm_starting(&discord, &user_id, "Your track: untitled. Due <t:");
     assert_eq!(
         labels(&card.buttons),
-        ["Extend", "Pause", "Leave", "Title", "Step in"]
+        ["Extend", "Pause", "Skip", "Leave", "Title", "Step in"]
     );
     // Extend asks first, then sends the request the command sends.
     let due_before = due_of(&db, &assignment_id);
@@ -376,6 +377,49 @@ async fn a_claim_sends_a_track_card_with_every_control() {
         1,
         "the card is edited in place"
     );
+}
+
+// scenario: A skip from the card asks before it burns the turn
+#[tokio::test]
+async fn a_skip_on_the_card_asks_first_and_keeps_the_turn_on_cancel() {
+    let fixture = started();
+    let (user_id, assignment_id, track) = open(&fixture.db, 0)[0].clone();
+    let (service, discord, db, _directory) = service(fixture);
+    command(&service, &user_id, SlashCommand::Claim).await;
+    let card = dm_starting(&discord, &user_id, "Your track: untitled. Due <t:");
+    let skip = button(&card.buttons, "Skip").custom_id.clone();
+    press(&service, &user_id, &skip).await;
+    let ask = last_reply(&discord);
+    assert!(ask.content.contains("turn is burned"), "{}", ask.content);
+    assert!(
+        ask.content.contains("Work you have not sent is lost."),
+        "{}",
+        ask.content
+    );
+    assert_eq!(labels(&ask.buttons), ["Skip the track", "Keep it"]);
+    let keep = button(&ask.buttons, "Keep it").custom_id.clone();
+    press(&service, &user_id, &keep).await;
+    assert_eq!(
+        AssignmentRepo::get(db.lock().unwrap().conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        swap_core::AssignmentStatus::Claimed,
+        "Keep it changes nothing"
+    );
+    // The confirm burns the turn and the track goes on.
+    press(&service, &user_id, &skip).await;
+    let ask = last_reply(&discord);
+    let confirm = button(&ask.buttons, "Skip the track").custom_id.clone();
+    press(&service, &user_id, &confirm).await;
+    assert_eq!(
+        AssignmentRepo::get(db.lock().unwrap().conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        swap_core::AssignmentStatus::SkippedAfterClaim
+    );
+    assert!(SeenRepo::has(db.lock().unwrap().conn(), EVENT, &track, &user_id).unwrap());
 }
 
 // scenario: The previous submitter names the final track when the final holder does not

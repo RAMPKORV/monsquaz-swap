@@ -9,6 +9,12 @@ pub enum Action {
     Claim,
     Submit,
     Skip,
+    /// Ask before a skip from the track card (D-107). The token is the turn.
+    SkipAsk,
+    /// Confirm the skip that the card asked about.
+    SkipConfirm,
+    /// Keep the turn, after the card asked about a skip.
+    SkipCancel,
     /// Explain the offer in private. The offer DM carries no rule.
     OfferHelp,
     Pause,
@@ -28,6 +34,8 @@ pub enum Action {
     ConfirmLeave,
     ConfirmRestore,
     DeclineRestore,
+    /// A person who left asks the host to restore them (D-107).
+    AskRestore,
     Status,
     Schedule,
     Help,
@@ -58,6 +66,9 @@ impl Action {
             Self::Claim => "claim",
             Self::Submit => "submit",
             Self::Skip => "skip",
+            Self::SkipAsk => "skip_ask",
+            Self::SkipConfirm => "skip_ok",
+            Self::SkipCancel => "skip_no",
             Self::OfferHelp => "offer_help",
             Self::Pause => "pause",
             Self::Resume => "resume",
@@ -74,6 +85,7 @@ impl Action {
             Self::ConfirmLeave => "leave_ok",
             Self::ConfirmRestore => "restore_ok",
             Self::DeclineRestore => "restore_no",
+            Self::AskRestore => "restore_me",
             Self::Status => "status",
             Self::Schedule => "schedule",
             Self::Help => "help",
@@ -94,6 +106,9 @@ impl Action {
             "claim" => Self::Claim,
             "submit" => Self::Submit,
             "skip" => Self::Skip,
+            "skip_ask" => Self::SkipAsk,
+            "skip_ok" => Self::SkipConfirm,
+            "skip_no" => Self::SkipCancel,
             "offer_help" => Self::OfferHelp,
             "pause" => Self::Pause,
             "resume" => Self::Resume,
@@ -110,6 +125,7 @@ impl Action {
             "leave_ok" => Self::ConfirmLeave,
             "restore_ok" => Self::ConfirmRestore,
             "restore_no" => Self::DeclineRestore,
+            "restore_me" => Self::AskRestore,
             "status" => Self::Status,
             "schedule" => Self::Schedule,
             "help" => Self::Help,
@@ -342,13 +358,16 @@ mod tests {
         fn every_action_round_trips(
             event in "[A-Za-z0-9_-]{1,32}",
             token in proptest::option::of("[A-Za-z0-9_-]{1,32}"),
-            action_index in 0usize..31,
+            action_index in 0usize..35,
         ) {
             let actions = [
                 Action::Join,
                 Action::Claim,
                 Action::Submit,
                 Action::Skip,
+                Action::SkipAsk,
+                Action::SkipConfirm,
+                Action::SkipCancel,
                 Action::OfferHelp,
                 Action::Pause,
                 Action::Resume,
@@ -365,6 +384,7 @@ mod tests {
                 Action::ConfirmLeave,
                 Action::ConfirmRestore,
                 Action::DeclineRestore,
+                Action::AskRestore,
                 Action::Status,
                 Action::Schedule,
                 Action::Help,

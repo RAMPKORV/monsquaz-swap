@@ -518,7 +518,12 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     expect(screen.getByRole("button", { name: "Add a person" })).toBeDisabled();
     expect(
-      screen.getByText("Queue events add a person with a late seed. Ask the person to send one."),
+      screen.getByRole("button", { name: "Add a person" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(
+        "Queue events add a person with a late seed. The person must send one, and the event must accept late seeds.",
+      ),
     ).toBeInTheDocument();
   });
 

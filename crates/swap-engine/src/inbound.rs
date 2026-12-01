@@ -1064,7 +1064,7 @@ impl InboundService {
                     }
                     None => {}
                 }
-                self.notify(user_id, "There is no active swap event for you.")
+                self.notify(user_id, crate::copy::seed_refused_no_event())
                     .await;
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 self.update_cursor(user_id, channel_id, message_id)?;
@@ -1198,7 +1198,7 @@ impl InboundService {
             EventRepo::signup_event(db.conn()).map_err(|error| error.to_string())?
         };
         let Some(event) = event else {
-            self.notify(user_id, "There is no signup event open now.")
+            self.notify(user_id, crate::copy::join_refused_closed())
                 .await;
             return Ok(());
         };
@@ -1341,7 +1341,19 @@ impl InboundService {
         } else {
             crate::delivery::change_limit_line(maximum)
         };
-        let content = crate::copy::join_invite(&seed, &cap, start, pack_ask);
+        let content = if pack_ask {
+            format!(
+                "You're in. Your starter pack arrives in this chat. The swap starts when the host closes joining. {cap}\nThe pack asks for your seed (the first track you make): {seed}.\n{}\n{}",
+                crate::copy::join_rules(),
+                crate::copy::second_account_rule()
+            )
+        } else {
+            format!(
+                "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {cap}\n{}\n{}",
+                crate::copy::join_rules(),
+                crate::copy::second_account_rule()
+            )
+        };
         let content = crate::copy::name_event(&event.name, &content);
         if let Ok(message_id) = self
             .discord
@@ -1449,6 +1461,61 @@ impl InboundService {
                 Ok(())
             }
         }
+    }
+
+    /// True when the turn that a card button names is still this person's open
+    /// turn: the event matches, the person holds it, and it can be skipped.
+    fn turn_is_open(
+        &self,
+        event_id: &str,
+        user_id: &str,
+        assignment_id: &str,
+    ) -> Result<bool, String> {
+        let db = self.lock();
+        let turn =
+            AssignmentRepo::get(db.conn(), assignment_id).map_err(|error| error.to_string())?;
+        Ok(turn.is_some_and(|turn| {
+            turn.event_id == event_id
+                && turn.participant_id == user_id
+                && matches!(
+                    turn.status,
+                    swap_core::AssignmentStatus::Offered
+                        | swap_core::AssignmentStatus::Claimed
+                        | swap_core::AssignmentStatus::Overdue
+                )
+        }))
+    }
+
+    /// A person who left asks the host to restore them (D-107). One press
+    /// raises one host decision and one audit line. A second press changes
+    /// nothing.
+    async fn ask_restore(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+    ) -> Result<(), String> {
+        let now = self.now();
+        let result = {
+            let db = self.lock();
+            crate::leave::ask_restore(&db, event_id, user_id, now)
+        };
+        let content = match result {
+            Ok(true) => crate::copy::restore_asked(),
+            Ok(false) => {
+                "You already asked the host. You get a message here when the host decides."
+            }
+            Err(EngineError::ParticipantLeft) => "You are back in this swap. Nothing changed.",
+            Err(EngineError::ParticipantNotFound(_)) => {
+                "You are not in this swap event. Nothing changed."
+            }
+            Err(error) => {
+                eprintln!("restore ask failed: {error}");
+                "The ask failed. Nothing changed. Try again or ask the host."
+            }
+        };
+        self.reply(interaction, content, Vec::new()).await;
+        Ok(())
     }
 
     /// True when the offer that a button names is still open to this person:
@@ -2314,7 +2381,13 @@ impl InboundService {
             selects: Vec::new(),
             nonce: None,
             content: crate::copy::name_event(&event.name, &status_text(&view)),
-            buttons: status_buttons(&event.id, user_id, event.state, &settings),
+            buttons: status_buttons(
+                &event.id,
+                user_id,
+                event.state,
+                &settings,
+                view.readiness == swap_core::Readiness::Paused,
+            ),
         };
         let key = format!("participant.status.{user_id}");
         let previous = {
@@ -3042,7 +3115,7 @@ fn restored_participants(conn: &swap_db::Connection) -> Result<Vec<String>, swap
 /// The private answer to a command or button. The real answer is a DM.
 const ACK_TEXT: &str = "Got it. The bot answers in your direct messages.";
 
-const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Title, and Step in.";
+const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns, a strike, or a cooldown. /swap resume starts your offers again after a pause.";
 
 const STEP_IN_TEXT: &str = "Sometimes a track needs a new editor. The host can ask you to step in. If the host asks, an offer arrives here. Press Claim to take it or Skip to pass.";
 
@@ -3165,6 +3238,70 @@ impl InboundService {
                     }
                     self.reply(&interaction, ACK_TEXT, Vec::new()).await;
                     self.handle_skip(custom_id.event_id(), &user_id.0).await
+                }
+                Action::SkipAsk => {
+                    let Some(assignment_id) = custom_id.token() else {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    };
+                    if !self.turn_is_open(custom_id.event_id(), &user_id.0, assignment_id)? {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    }
+                    let track_code = {
+                        let db = self.lock();
+                        AssignmentRepo::get(db.conn(), assignment_id)
+                            .map_err(|error| error.to_string())?
+                            .map(|turn| turn.track_code)
+                            .unwrap_or_default()
+                    };
+                    let confirm = CustomId::new(
+                        custom_id.event_id(),
+                        Action::SkipConfirm,
+                        Some(assignment_id.to_string()),
+                    )
+                    .map_err(|error| error.to_string())?;
+                    let keep = CustomId::new(custom_id.event_id(), Action::SkipCancel, None)
+                        .map_err(|error| error.to_string())?;
+                    self.reply(
+                        &interaction,
+                        &crate::copy::skip_confirm(&track_code),
+                        vec![
+                            Button {
+                                custom_id: confirm.to_string(),
+                                label: "Skip the track".to_string(),
+                                style: ButtonStyle::Danger,
+                            },
+                            Button {
+                                custom_id: keep.to_string(),
+                                label: "Keep it".to_string(),
+                                style: ButtonStyle::Secondary,
+                            },
+                        ],
+                    )
+                    .await;
+                    Ok(())
+                }
+                Action::SkipConfirm => {
+                    let Some(assignment_id) = custom_id.token() else {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    };
+                    if !self.turn_is_open(custom_id.event_id(), &user_id.0, assignment_id)? {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    }
+                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
+                    self.handle_skip(custom_id.event_id(), &user_id.0).await
+                }
+                Action::SkipCancel => {
+                    self.reply(&interaction, "Nothing changed.", Vec::new())
+                        .await;
+                    Ok(())
+                }
+                Action::AskRestore => {
+                    self.ask_restore(&interaction, &user_id.0, custom_id.event_id())
+                        .await
                 }
                 Action::ExtendAsk => {
                     self.extend_ask(
@@ -3931,7 +4068,11 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
         EngineError::FormatChange { current, submitted } => {
             format!("Keep the same file format. This track uses .{current}, not .{submitted}.")
         }
-        EngineError::OfferExpired => "The offer expired. Wait for the next offer.".to_string(),
+        EngineError::WrongTrackFormat {
+            required,
+            submitted,
+        } => crate::copy::seed_refused_extension(submitted, std::slice::from_ref(required)),
+        EngineError::OfferExpired => "This offer ended. Check /swap status.".to_string(),
         EngineError::DeadlinePassed => {
             "The edit deadline passed before you sent this file. The file was not stored. Ask the host for more time."
                 .to_string()
@@ -3949,6 +4090,15 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
 fn status_text(view: &crate::ParticipantScheduleView) -> String {
     let plural = if view.edited == 1 { "" } else { "s" };
     let mut content = format!("You have edited {} track{plural}.", view.edited);
+    // MSW-299: the screen that answers "what now" says the readiness and the
+    // wait, in the order that the person needs them.
+    if view.readiness == swap_core::Readiness::Paused {
+        content.push_str(" Your offers are paused. Press Resume, or type /swap resume.");
+    } else if let Some(until) = view.cooldown_until {
+        content.push_str(&format!(
+            " A missed offer is a strike. Your next offer can come <t:{until}:R>."
+        ));
+    }
     if let Some(offer) = &view.current_offer {
         content.push_str(&format!(" Open offer: track {}", offer.track_code));
         match offer.due_at {
@@ -4315,6 +4465,38 @@ mod tests {
             join_message(&EngineError::SeedRoundNotOpen, &settings),
             "The seed round is not open, so your seed was not stored. The host can open it."
         );
+    }
+
+    // scenario: A struck participant reads the state and the way back
+    #[test]
+    fn the_status_names_a_cooldown_a_pause_and_the_resume_command() {
+        let mut view = crate::ParticipantScheduleView {
+            open: false,
+            own: Vec::new(),
+            full: None,
+            seen: 0,
+            edited: 0,
+            days_remaining: 3,
+            current_offer: None,
+            readiness: swap_core::Readiness::Ready,
+            cooldown_until: Some(1_764_412_800),
+            strikes: 1,
+        };
+        let text = status_text(&view);
+        assert!(text.contains("A missed offer is a strike."), "{text}");
+        assert!(text.contains("can come <t:1764412800:R>"), "{text}");
+        view.readiness = swap_core::Readiness::Paused;
+        view.cooldown_until = None;
+        let text = status_text(&view);
+        assert!(text.contains("Your offers are paused."), "{text}");
+        assert!(text.contains("/swap resume"), "{text}");
+    }
+
+    // scenario: The help names the status and the resume commands
+    #[test]
+    fn the_help_names_the_two_commands_that_answer_a_miss() {
+        assert!(HELP_TEXT.contains("/swap status"), "{HELP_TEXT}");
+        assert!(HELP_TEXT.contains("/swap resume"), "{HELP_TEXT}");
     }
 
     #[test]

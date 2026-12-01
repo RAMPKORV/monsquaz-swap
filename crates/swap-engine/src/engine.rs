@@ -1645,6 +1645,17 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
             participant.membership = Membership::Active;
             participant.role = Role::FillIn;
             fill_ins += 1;
+            // MSW-302: a signup with no seed becomes a fill-in here. It gets
+            // one DM, so the role is not silent and the pack's seed ask ends.
+            enqueue_effect(
+                &transaction,
+                event_id,
+                &Effect::Dm {
+                    user_id: participant.user_id.clone(),
+                    content: crate::copy::fill_in_notice().to_string(),
+                },
+                now,
+            )?;
         }
         participant.updated_at = now;
         ParticipantRepo::upsert(&transaction, &participant)?;
@@ -1980,13 +1991,21 @@ pub fn accept_late_seed_as(
                 feasibility.track_min_editors,
             ) {
                 (true, Some(claims), Some(editors)) => format!(
-                    "{} {}. You're in. You can claim {}. Your track needs {}.",
+                    "{} {}. You're in. You can claim {}. Your track needs {}.\n{}\n{}",
                     lead,
                     seed.track_code,
                     plural(claims, "track"),
                     plural(editors, "editor"),
+                    crate::copy::join_rules(),
+                    crate::copy::second_account_rule(),
                 ),
-                _ => format!("{} {}. You're in.", lead, seed.track_code),
+                _ => format!(
+                    "{} {}. You're in.\n{}\n{}",
+                    lead,
+                    seed.track_code,
+                    crate::copy::join_rules(),
+                    crate::copy::second_account_rule(),
+                ),
             },
         },
         now,
@@ -3572,7 +3591,7 @@ fn start_event_inner(
         .map(|channel_id| Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "{} has started. Your first tracks arrive in your DMs. Proof code: {} (check it after the reveal).",
+                "{} has started. Tracks to edit arrive in your DMs. Proof code: {} (check it after the reveal).",
                 event.name, plan.commitment
             ),
         });
@@ -6638,11 +6657,9 @@ fn reveal_with_album(
                 });
             }
             for participant in &participants {
-                // A person who left or was removed gets no reveal DM (D-051).
-                if matches!(
-                    participant.membership,
-                    Membership::Left | Membership::Removed
-                ) {
+                // D-107: a person who left still gets the reveal DM, because
+                // they are credited in the album. Only a removal ends it.
+                if participant.membership == Membership::Removed {
                     continue;
                 }
                 let dm = swap_core::RevealDmText::at_reveal(
@@ -8598,7 +8615,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: "A second offer expired. The queue paused your offers until the host resumes you.".to_string(),
+                content: crate::copy::offer_expired_paused().to_string(),
             },
             now,
         )?;
@@ -8635,7 +8652,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: format!("Your offer expired. The next offer can come <t:{until}:R>."),
+                content: crate::copy::offer_expired_cooldown(until),
             },
             now,
         )?;
@@ -8689,7 +8706,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: expired_offer_text(&assignment.track_code),
+                content: crate::copy::offer_expired_host_decides(&assignment.track_code),
             },
             now,
         )?;
@@ -9940,7 +9957,7 @@ impl EventTick<'_> {
             &Effect::HostAlert {
                 key: assignment.id.clone(),
                 content: format!(
-                    "The edit deadline passed for track {}. The pair counts as seen and the track waits for its next editor.",
+                    "The edit deadline passed for track {}. The pair counts as seen and the track waits for the person who edits it next.",
                     assignment.track_code
                 ),
             },
@@ -10254,6 +10271,11 @@ pub struct ParticipantScheduleView {
     pub edited: usize,
     pub days_remaining: i64,
     pub current_offer: Option<ParticipantTurn>,
+    /// MSW-299: the answer to "what now". A paused or cooling person reads the
+    /// state and the way back from `/swap status`.
+    pub readiness: Readiness,
+    pub cooldown_until: Option<i64>,
+    pub strikes: u32,
 }
 
 /// The participant schedule surface. With the default visibility it returns
@@ -10270,9 +10292,8 @@ pub fn participant_schedule(
     now: i64,
 ) -> Result<swap_core::anonymity::Participant<ParticipantScheduleView>, EngineError> {
     let event = load_event(db, event_id)?;
-    if ParticipantRepo::get(db.conn(), event_id, user_id)?.is_none() {
-        return Err(EngineError::ParticipantNotFound(user_id.to_string()));
-    }
+    let member = ParticipantRepo::get(db.conn(), event_id, user_id)?
+        .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
     let settings = parse_settings(&event)?;
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
     let own = assignments
@@ -10336,6 +10357,7 @@ pub fn participant_schedule(
     let days_remaining = EventRepo::reveal_at(db.conn(), event_id)?
         .map(|at| (at - now).max(0) / 86_400)
         .unwrap_or(0);
+    let expiry = ExpiryStateRepo::get(db.conn(), event_id, user_id)?;
     Ok(swap_core::anonymity::Participant::of(
         ParticipantScheduleView {
             open,
@@ -10345,6 +10367,13 @@ pub fn participant_schedule(
             edited,
             days_remaining,
             current_offer,
+            readiness: member.readiness,
+            // A cooldown that has passed is not a wait any more.
+            cooldown_until: expiry
+                .as_ref()
+                .and_then(|state| state.cooldown_until)
+                .filter(|until| *until > now),
+            strikes: expiry.map(|state| state.strikes).unwrap_or(0),
         },
     ))
 }

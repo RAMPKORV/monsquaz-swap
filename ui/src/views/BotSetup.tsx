@@ -920,6 +920,11 @@ export function BotSetupDialog({
             <li>Open the Discord Developer Portal.</li>
             <li>Select New Application and give it a name.</li>
             <li>Open the Bot tab, select Reset Token, then Copy. Paste the key here.</li>
+            <li>
+              On the same Bot tab, turn on <strong>Message Content Intent</strong>.
+              Without it the bot receives empty messages and cannot read the
+              replies people send it.
+            </li>
           </ol>
         </details>
       </div>

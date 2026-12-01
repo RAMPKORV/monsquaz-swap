@@ -7,12 +7,15 @@ direct message.
 ## Steps
 
 1. The host creates a bot in the Discord Developer Portal.
-2. The host pastes the bot token in **Settings** and selects **Validate token**.
-3. The app calls `GET /users/@me` and shows the bot name and id.
-4. The host selects **Open invite** and adds the bot to the server.
-5. The host selects the server and the announcement and reveal channels.
-6. The host selects **Save connection**.
-7. The host sends a test direct message to the bot owner.
+2. The host turns on **Message Content Intent** on the Bot tab. Without it the
+   bot connects and receives no message text, so every direct message is empty.
+   Turn on **Server Members Intent** too when the host wants the member picker.
+3. The host pastes the bot token in **Settings** and selects **Validate token**.
+4. The app calls `GET /users/@me` and shows the bot name and id.
+5. The host selects **Open invite** and adds the bot to the server.
+6. The host selects the server and the announcement and reveal channels.
+7. The host selects **Save connection**.
+8. The host sends a test direct message to the bot owner.
 
 The app refuses a guild or channel that the bot cannot see. The announcement
 channel and the reveal channel can be the same channel. A separate channel

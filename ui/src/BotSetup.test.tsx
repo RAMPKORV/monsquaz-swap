@@ -235,7 +235,10 @@ describe("BotSetupDialog channel mapping", () => {
     const guide = within(dialog).getByText("How to create a bot key").closest("details");
     expect(guide).not.toBeNull();
     expect((guide as HTMLDetailsElement).open).toBe(true);
-    expect(guide!.querySelectorAll("li")).toHaveLength(3);
+    // Four steps: create, name, copy the key, and turn on Message Content
+    // Intent, without which the bot receives no message text (MSW-257).
+    expect(guide!.querySelectorAll("li")).toHaveLength(4);
+    expect(guide!.textContent).toContain("Message Content Intent");
     expect(
       within(dialog).getByText("Discord calls this a token. Like a key to your group. Only you see it."),
     ).toBeInTheDocument();

@@ -13,10 +13,7 @@
 }
 
 .eligible-person__name {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
+  @include mx.stack(4px);
   font-size: var(--text-sm);
   font-weight: 600;
 }

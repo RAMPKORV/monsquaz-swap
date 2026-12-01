@@ -104,10 +104,7 @@
 
 .person-cell > span:last-child,
 .wizard-step span:last-child {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0;
+  @include mx.stack(0);
 }
 
 .role--seed {

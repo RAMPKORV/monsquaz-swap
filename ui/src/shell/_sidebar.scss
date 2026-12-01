@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .sidebar {
   display: flex;
   grid-area: nav;
@@ -44,10 +46,7 @@
 .reveal-audio__head,
 .reveal-lineage li > div,
 .reveal-tool > label {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-1);
+  @include mx.stack(var(--space-1));
 }
 
 .nav--footer {

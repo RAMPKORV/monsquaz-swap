@@ -68,10 +68,7 @@
 }
 
 .queue--quiet > div:not(.queue__empty-mark) {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-1);
+  @include mx.stack(var(--space-1));
 }
 
 .bot-guide ol {

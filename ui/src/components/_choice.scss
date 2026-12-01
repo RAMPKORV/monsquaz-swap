@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .choice-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -66,10 +68,7 @@
 }
 
 .review-grid > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
+  @include mx.stack(4px);
   padding: 8px;
   border-top: 1px solid var(--line);
 }

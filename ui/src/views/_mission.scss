@@ -12,10 +12,7 @@
 .mission-aside,
 .planner-main,
 .planner-aside {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 16px;
+  @include mx.stack(16px);
 }
 
 .meter {

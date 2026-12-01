@@ -3,10 +3,7 @@
 @use "../styles/mixins" as mx;
 
 .queue {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0;
+  @include mx.stack(0);
 }
 
 .queue--quiet {

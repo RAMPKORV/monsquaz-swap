@@ -95,6 +95,11 @@
           "functions": ["dispatch"]
         },
         {
+          "path": "crates/swap-engine/src/quarantine.rs",
+          "functions": ["quarantine", "unquarantine", "quarantine_preview"],
+          "note": "MSW-127: the host takes a delivered version out of the chain and cancels the pending copies. The model has no host-correction action, so that cancel and the file basis are outside the modelled outbox states."
+        },
+        {
           "path": "crates/swap-engine/src/engine.rs",
           "functions": ["enqueue_effect"]
         },

@@ -832,12 +832,21 @@ pub fn keepsakes(
     let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
     let tracks = TrackRepo::list_for_event(db.conn(), event_id)?;
+    // MSW-127: a quarantined version is out of the keepsakes. `live` holds the
+    // versions that stay; `hidden` holds the ones the host took out, so the
+    // page can leave a turn out without failing the batch.
     let mut files: HashMap<String, Vec<FileRecord>> = HashMap::new();
+    let mut hidden: HashMap<String, Vec<FileRecord>> = HashMap::new();
     for track in &tracks {
-        files.insert(
+        let all = FileRepo::list_for_track(db.conn(), event_id, &track.code)?;
+        let live = FileRepo::list_live_for_track(db.conn(), event_id, &track.code)?;
+        hidden.insert(
             track.code.clone(),
-            FileRepo::list_for_track(db.conn(), event_id, &track.code)?,
+            all.into_iter()
+                .filter(|file| !live.iter().any(|kept| kept.version == file.version))
+                .collect(),
         );
+        files.insert(track.code.clone(), live);
     }
     // Titles and names only leave the database after the reveal. Before it,
     // the package must stand alone without help from the reveal package.
@@ -904,6 +913,18 @@ pub fn keepsakes(
                         .max_by_key(|file| (file.version, file.created_at))
                 })
                 .cloned();
+            // MSW-127: a version that the host quarantined leaves no turn
+            // behind. An empty track is a hole, not a missing file.
+            let hidden_rows = hidden.get(&assignment.track_code);
+            let track_empty = versions.is_some_and(Vec::is_empty)
+                && hidden_rows.is_some_and(|rows| !rows.is_empty());
+            let own_hidden = hidden_rows.is_some_and(|rows| {
+                rows.iter()
+                    .any(|file| file.holder_id == participant.user_id)
+            });
+            if track_empty || (own_hidden && own.is_none()) {
+                continue;
+            }
             if final_file.is_none() && !missing_final.contains(&assignment.track_code) {
                 missing_final.push(assignment.track_code.clone());
             }

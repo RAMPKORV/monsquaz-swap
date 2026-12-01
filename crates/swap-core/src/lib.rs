@@ -9,6 +9,7 @@
 //! The state machines here are intentionally small. The app layer composes
 //! them; the UI and the bot do not invent their own states.
 
+pub mod anonymity;
 pub mod async_queue;
 pub mod groups;
 pub mod hole;
@@ -18,6 +19,7 @@ pub mod reveal;
 pub mod schedule;
 pub mod state;
 
+pub use anonymity::{ClaimPayload, HeldTurn, HostOnly, RevealDmText, Revealed};
 pub use async_queue::{AsyncCandidate, AsyncChoice, choose_async_offers};
 pub use groups::{
     GroupConflict, GroupLevel, GroupPhase, GroupRecommendation, GroupRotation, GroupSchedule,

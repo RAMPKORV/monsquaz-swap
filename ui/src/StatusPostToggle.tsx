@@ -25,7 +25,7 @@ export function StatusPostToggle({
       checked={checked}
       onChange={onChange}
       label="Keep a status post in the announcement channel"
-      description="On by default. The bot keeps one message with the event name, the phase, the counts, and the next deadline. It edits that message and never names a person or a track."
+      description="On by default. The bot edits one message with the event name, the phase, the counts, and the next deadline. It never names a person or a track."
     />
   );
 }

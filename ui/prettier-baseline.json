@@ -200,19 +200,7 @@
       "count": 1
     },
     {
-      "file": "ui/src/data/client.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/data/demo.test.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/data/demo.ts",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1
@@ -368,12 +356,6 @@
       "count": 1
     },
     {
-      "file": "ui/src/types.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/views/AuditLog.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
@@ -452,12 +434,6 @@
       "count": 1
     },
     {
-      "file": "ui/src/views/People.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/views/Planner.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
@@ -477,12 +453,6 @@
     },
     {
       "file": "ui/src/views/Settings.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/views/Setup.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1

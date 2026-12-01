@@ -24,6 +24,8 @@ import type {
   TestDmResult,
   EventDraft,
   EventSummary,
+  ExportReadiness,
+  KeepsakeFolder,
   FillInReview,
   GuildOption,
   HandoverSheet,
@@ -67,6 +69,9 @@ import {
   demoHandover,
   demoMissionControl,
   demoPeople,
+  demoRemoveParticipant,
+  demoLinkAccounts,
+  demoUnlinkAccounts,
   demoPlan,
   demoRevealPackage,
   demoSaveSetup,
@@ -87,21 +92,14 @@ export class HostError extends Error {
   }
 }
 
-export function describeHostError(
-  error: unknown,
-  fallbackCode = "MSW-UI-001",
-): HostProblem {
+export function describeHostError(error: unknown, fallbackCode = "MSW-UI-001"): HostProblem {
   if (error && typeof error === "object") {
     const candidate = error as Partial<HostProblem>;
-    if (
-      typeof candidate.code === "string" &&
-      typeof candidate.message === "string"
-    ) {
+    if (typeof candidate.code === "string" && typeof candidate.message === "string") {
       return {
         code: candidate.code,
         message: candidate.message,
-        detail:
-          typeof candidate.detail === "string" ? candidate.detail : null,
+        detail: typeof candidate.detail === "string" ? candidate.detail : null,
       };
     }
   }
@@ -216,15 +214,10 @@ function forceLoading<T>(): Promise<T> {
 }
 
 function forceError(): never {
-  throw new HostError(
-    "The app could not load your event data. Your data is safe.",
-    "MSW-UI-001",
-  );
+  throw new HostError("The app could not load your event data. Your data is safe.", "MSW-UI-001");
 }
 
-export async function loadMissionControl(
-  scenario: Scenario,
-): Promise<MissionControl> {
+export async function loadMissionControl(scenario: Scenario): Promise<MissionControl> {
   if (scenario === "loading") {
     return forceLoading<MissionControl>();
   }
@@ -275,15 +268,8 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
   if (isDemoMode()) {
     await pause(320);
     const value = token.trim();
-    if (
-      value.length < 20 ||
-      value.split(".").length !== 3 ||
-      !/^[A-Za-z0-9._-]+$/.test(value)
-    ) {
-      throw new HostError(
-        "The key does not have the expected shape.",
-        "MSW-BOT-001",
-      );
+    if (value.length < 20 || value.split(".").length !== 3 || !/^[A-Za-z0-9._-]+$/.test(value)) {
+      throw new HostError("The key does not have the expected shape.", "MSW-BOT-001");
     }
     return demoBotPreviewFor(initialScenario());
   }
@@ -305,10 +291,7 @@ export async function loadBotGuilds(token: string): Promise<GuildOption[]> {
   return invoke<GuildOption[]>("host_bot_guilds", { token });
 }
 
-export async function loadBotChannels(
-  token: string,
-  guildId: string,
-): Promise<ChannelOption[]> {
+export async function loadBotChannels(token: string, guildId: string): Promise<ChannelOption[]> {
   if (isDemoMode()) {
     await pause(240);
     return demoBotChannels();
@@ -316,13 +299,10 @@ export async function loadBotChannels(
   return invoke<ChannelOption[]>("host_bot_channels", { token, guildId });
 }
 
-export async function saveBotSetup(
-  input: BotSetupInput,
-): Promise<HostSettings> {
+export async function saveBotSetup(input: BotSetupInput): Promise<HostSettings> {
   if (isDemoMode()) {
     await pause(420);
-    const keychainDown =
-      new URLSearchParams(window.location.search).get("botKeychain") === "down";
+    const keychainDown = new URLSearchParams(window.location.search).get("botKeychain") === "down";
     if (keychainDown && !input.allowSessionOnly) {
       throw new HostError(
         "The OS keychain is not available. Install a Secret Service provider, or choose the session-only option.",
@@ -330,9 +310,7 @@ export async function saveBotSetup(
       );
     }
     const guild = demoGuilds.find((entry) => entry.id === input.guildId);
-    const announcement = demoChannels.find(
-      (entry) => entry.id === input.announcementChannelId,
-    );
+    const announcement = demoChannels.find((entry) => entry.id === input.announcementChannelId);
     const reveal = demoChannels.find((entry) => entry.id === input.revealChannelId);
     const host = demoChannels.find((entry) => entry.id === input.hostChannelId);
     return {
@@ -411,16 +389,11 @@ export async function loadAuditLog(
       nextBeforeId: null,
     };
   }
-  return invoke<AuditPage>(
-    "host_audit_log",
-    beforeId == null ? {} : { beforeId },
-  );
+  return invoke<AuditPage>("host_audit_log", beforeId == null ? {} : { beforeId });
 }
 
 /** Every entry, for the CSV export. The view itself loads pages. */
-export async function loadAllAuditLog(
-  scenario: Scenario,
-): Promise<AuditEntry[]> {
+export async function loadAllAuditLog(scenario: Scenario): Promise<AuditEntry[]> {
   if (isDemoMode()) {
     return demoAuditLog(scenario);
   }
@@ -439,9 +412,7 @@ export async function loadAllAuditLog(
   }
 }
 
-export async function saveSettings(
-  settings: HostSettings,
-): Promise<HostSettings> {
+export async function saveSettings(settings: HostSettings): Promise<HostSettings> {
   if (isDemoMode()) {
     await pause(420);
     return settings;
@@ -459,9 +430,7 @@ export async function sendTestNotification(): Promise<string> {
     granted = (await requestPermission()) === "granted";
   }
   if (!granted) {
-    throw new Error(
-      "Notifications are blocked. Allow them in the operating system settings.",
-    );
+    throw new Error("Notifications are blocked. Allow them in the operating system settings.");
   }
   sendNotification({
     title: "Monsquaz Swap",
@@ -498,11 +467,7 @@ export function exportAuditCsv(entries: AuditEntry[]): void {
 }
 
 /** The roster snapshot uses the status that the view shows (MSW-220). */
-export function exportPeopleCsv(
-  rows: PersonRow[],
-  timezone?: string,
-  capLimit = 20,
-): void {
+export function exportPeopleCsv(rows: PersonRow[], timezone?: string, capLimit = 20): void {
   downloadCsv("monsquaz-participants.csv", peopleCsv(rows, timezone, capLimit));
 }
 
@@ -551,10 +516,7 @@ export async function nudgeNeeding(): Promise<number> {
 }
 
 /** MSW-246: the plan re-check before the host adds a person. */
-export async function checkAddPerson(
-  userId: string,
-  displayName: string,
-): Promise<AddPersonCheck> {
+export async function checkAddPerson(userId: string, displayName: string): Promise<AddPersonCheck> {
   if (isDemoMode()) {
     await pause(220);
     return demoCheckAddPerson(userId, displayName);
@@ -566,10 +528,7 @@ export async function checkAddPerson(
 }
 
 /** MSW-246: add a person for the rounds that have not opened. */
-export async function addPerson(
-  userId: string,
-  displayName: string,
-): Promise<PeopleData> {
+export async function addPerson(userId: string, displayName: string): Promise<PeopleData> {
   if (isDemoMode()) {
     await pause(260);
     return demoAddPerson(userId, displayName);
@@ -585,7 +544,8 @@ export async function startAsyncEvent(): Promise<EventSummary> {
   return invoke<EventSummary>("host_start_async_event");
 }
 
-export async function dispatchAsyncWave(): Promise<{ offers: number }> {  if (isDemoMode()) {
+export async function dispatchAsyncWave(): Promise<{ offers: number }> {
+  if (isDemoMode()) {
     await pause(320);
     return { offers: 4 };
   }
@@ -619,10 +579,7 @@ export async function addFileForParticipant(
   });
 }
 
-export async function setParticipantPaused(
-  userId: string,
-  paused: boolean,
-): Promise<PeopleData> {
+export async function setParticipantPaused(userId: string, paused: boolean): Promise<PeopleData> {
   if (isDemoMode()) {
     await pause(220);
     return demoPeople("default");
@@ -631,10 +588,7 @@ export async function setParticipantPaused(
 }
 
 /** The host raises one claim cap after a strict plan is refused (MSW-237). */
-export async function setClaimCap(
-  userId: string,
-  claimCap: number,
-): Promise<PeopleData> {
+export async function setClaimCap(userId: string, claimCap: number): Promise<PeopleData> {
   if (isDemoMode()) {
     await pause(220);
     return demoPeople("default");
@@ -658,6 +612,33 @@ export async function restoreParticipant(userId: string): Promise<PeopleData> {
     return demoPeople("default");
   }
   return invoke<PeopleData>("host_restore_participant", { userId });
+}
+
+/** D-058, MSW-116: the host removes a person. The reason is host-only. */
+export async function removeParticipant(userId: string, reason: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoRemoveParticipant(userId);
+  }
+  return invoke<PeopleData>("host_remove_participant", { userId, reason });
+}
+
+/** D-058, MSW-116: link a second account of the same person. */
+export async function linkAccounts(participantId: string, linkedId: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoLinkAccounts(participantId, linkedId);
+  }
+  return invoke<PeopleData>("host_link_accounts", { participantId, linkedId });
+}
+
+/** D-058, MSW-116: unlink the second account. The seen ledger is untouched. */
+export async function unlinkAccounts(userId: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoUnlinkAccounts(userId);
+  }
+  return invoke<PeopleData>("host_unlink_accounts", { userId });
 }
 
 export async function addAvailability(
@@ -700,10 +681,7 @@ export async function loadHandover(): Promise<HandoverSheet> {
 }
 
 /** Write the sheet through the path that the save dialog returned. */
-export async function exportHandover(
-  path: string,
-  format: "csv" | "html",
-): Promise<void> {
+export async function exportHandover(path: string, format: "csv" | "html"): Promise<void> {
   if (isDemoMode()) {
     await pause(200);
     return;
@@ -758,30 +736,21 @@ function demoSwapValid(
   }
   const current = plan.matrix
     .flatMap((item) => item.cells)
-    .find(
-      (cell) =>
-        cell.round === round && cell.participantId === participantId,
-    );
+    .find((cell) => cell.round === round && cell.participantId === participantId);
   if (!current) {
     return false;
   }
   if (track.ownerId === participantId) {
     return false;
   }
-  const currentTrack = plan.matrix.find(
-    (item) => item.trackCode === current.trackCode,
-  );
+  const currentTrack = plan.matrix.find((item) => item.trackCode === current.trackCode);
   if (!currentTrack || currentTrack.ownerId === target.participantId) {
     return false;
   }
   const candidateSawTarget = plan.matrix.some(
     (item) =>
       item.trackCode === trackCode &&
-      item.cells.some(
-        (cell) =>
-          cell.round !== round &&
-          cell.participantId === participantId,
-      ),
+      item.cells.some((cell) => cell.round !== round && cell.participantId === participantId),
   );
   if (candidateSawTarget) {
     return false;
@@ -790,9 +759,7 @@ function demoSwapValid(
     (item) =>
       item.trackCode === current.trackCode &&
       item.cells.some(
-        (cell) =>
-          cell.round !== round &&
-          cell.participantId === target.participantId,
+        (cell) => cell.round !== round && cell.participantId === target.participantId,
       ),
   );
   return !displacedSawCurrent;
@@ -807,9 +774,7 @@ export async function loadPlanEditCandidates(
     if (!demoPlanState) {
       demoPlanState = await demoPlan("default");
     }
-    if (
-      new URLSearchParams(window.location.search).get("nocandidates") === "1"
-    ) {
+    if (new URLSearchParams(window.location.search).get("nocandidates") === "1") {
       return [];
     }
     const plan = demoPlanState;
@@ -839,15 +804,10 @@ export async function loadPlanEditCandidates(
         currentTrack:
           plan.matrix
             .flatMap((item) => item.cells)
-            .find(
-              (cell) =>
-                cell.round === round &&
-                cell.participantId === participantId,
-            )?.trackCode ?? "",
+            .find((cell) => cell.round === round && cell.participantId === participantId)
+            ?.trackCode ?? "",
       }))
-      .sort((left, right) =>
-        left.participantName.localeCompare(right.participantName),
-      );
+      .sort((left, right) => left.participantName.localeCompare(right.participantName));
   }
   return invoke<PlanEditCandidate[]>("host_plan_edit_candidates", {
     round,
@@ -870,20 +830,13 @@ export async function editPlanAssignment(
       throw new Error("The plan changed. Close this dialog and try again.");
     }
     if (!demoSwapValid(demoPlanState, round, trackCode, participantId)) {
-      throw new Error(
-        "That person cannot take this track without breaking a rule.",
-      );
+      throw new Error("That person cannot take this track without breaking a rule.");
     }
-    const track = demoPlanState.matrix.find(
-      (item) => item.trackCode === trackCode,
-    );
+    const track = demoPlanState.matrix.find((item) => item.trackCode === trackCode);
     const target = track?.cells.find((cell) => cell.round === round);
     const current = demoPlanState.matrix
       .flatMap((item) => item.cells)
-      .find(
-        (cell) =>
-          cell.round === round && cell.participantId === participantId,
-      );
+      .find((cell) => cell.round === round && cell.participantId === participantId);
     if (!target || !current) {
       throw new Error("That assignment cannot be changed.");
     }
@@ -997,10 +950,7 @@ export async function sendOutageNote(decisionId: string): Promise<boolean> {
 }
 
 /** Decide one expired offer (MSW-084, MSW-085). */
-export async function decideExpiry(
-  decisionId: string,
-  action: string,
-): Promise<void> {
+export async function decideExpiry(decisionId: string, action: string): Promise<void> {
   if (isDemoMode()) {
     await pause(300);
     return;
@@ -1018,9 +968,7 @@ export function resetDemoReveal(): void {
   demoSavedTitles.clear();
 }
 
-export async function loadRevealPackage(
-  scenario: Scenario,
-): Promise<RevealPackage> {
+export async function loadRevealPackage(scenario: Scenario): Promise<RevealPackage> {
   if (scenario === "loading") {
     return forceLoading<RevealPackage>();
   }
@@ -1035,10 +983,7 @@ export async function loadRevealPackage(
         demoRevealState = await demoRevealPackage(scenario);
       }
     }
-    if (
-      new URLSearchParams(window.location.search).get("published") === "1" &&
-      demoRevealState
-    ) {
+    if (new URLSearchParams(window.location.search).get("published") === "1" && demoRevealState) {
       demoRevealState.published = true;
       demoRevealState.eventState = "Reveal";
     }
@@ -1049,19 +994,13 @@ export async function loadRevealPackage(
     // track, so blank the first four in the demo only. Apply it on every load
     // so a reload keeps them blank, and restore any title named in this
     // session (MSW-254).
-    if (
-      new URLSearchParams(window.location.search).get("titles") === "missing"
-    ) {
+    if (new URLSearchParams(window.location.search).get("titles") === "missing") {
       demoRevealState.album = demoRevealState.album.map((track, index) =>
-        index < 4 && !demoSavedTitles.has(track.trackCode)
-          ? { ...track, title: null }
-          : track,
+        index < 4 && !demoSavedTitles.has(track.trackCode) ? { ...track, title: null } : track,
       );
     }
     for (const [trackCode, title] of demoSavedTitles) {
-      const track = demoRevealState.album.find(
-        (item) => item.trackCode === trackCode,
-      );
+      const track = demoRevealState.album.find((item) => item.trackCode === trackCode);
       if (track) {
         track.title = title;
       }
@@ -1084,10 +1023,7 @@ async function demoRevealUpdate(
   return structuredClone(demoRevealState);
 }
 
-export async function setTrackTitle(
-  trackCode: string,
-  title: string,
-): Promise<RevealPackage> {
+export async function setTrackTitle(trackCode: string, title: string): Promise<RevealPackage> {
   if (isDemoMode()) {
     await pause(200);
     demoSavedTitles.set(trackCode, title.trim());
@@ -1117,16 +1053,10 @@ export async function addTrackComment(
       const known =
         track.seedOwnerId === participantId
           ? track.seedOwnerName
-          : (track.credits.find(
-              (credit) => credit.participantId === participantId,
-            )?.displayName ??
-            track.comments.find(
-              (comment) => comment.participantId === participantId,
-            )?.authorName);
+          : (track.credits.find((credit) => credit.participantId === participantId)?.displayName ??
+            track.comments.find((comment) => comment.participantId === participantId)?.authorName);
       const authorName =
-        participantId === HOST_COMMENT_AUTHOR
-          ? "Host"
-          : known ?? track.seedOwnerName;
+        participantId === HOST_COMMENT_AUTHOR ? "Host" : (known ?? track.seedOwnerName);
       track.comments.push({
         id: `comment-${trackCode}-${track.comments.length + 1}`,
         participantId,
@@ -1145,16 +1075,12 @@ export async function addTrackComment(
   });
 }
 
-export async function redactTrackComment(
-  commentId: string,
-): Promise<RevealPackage> {
+export async function redactTrackComment(commentId: string): Promise<RevealPackage> {
   if (isDemoMode()) {
     await pause(160);
     return demoRevealUpdate((packageData) => {
       for (const track of packageData.album) {
-        track.comments = track.comments.filter(
-          (comment) => comment.id !== commentId,
-        );
+        track.comments = track.comments.filter((comment) => comment.id !== commentId);
       }
     });
   }
@@ -1168,6 +1094,51 @@ export function previewUrl(fileId: string): string {
   return convertFileSrc(fileId, "swap-preview");
 }
 
+/** MSW-125/126: what each album download can do now, and why not. */
+export async function loadExportReadiness(): Promise<ExportReadiness> {
+  if (isDemoMode()) {
+    await pause(120);
+    const blocked = new URLSearchParams(window.location.search).get("exports") === "blocked";
+    return {
+      revealZip: null,
+      runbook: blocked ? "The schedule is not generated yet." : null,
+      keepsakes: blocked ? "The final audio is missing for SCZ7MH." : null,
+    };
+  }
+  return invoke<ExportReadiness>("host_export_readiness");
+}
+
+/** MSW-125: the runbook ZIP, written to the path the host chose. */
+export async function exportRunbook(path: string): Promise<void> {
+  if (isDemoMode()) {
+    await pause(240);
+    return;
+  }
+  return invoke<void>("host_export_runbook", { path });
+}
+
+/** MSW-126: the keepsake ZIP, with the host-only folder map. */
+export async function exportKeepsakes(path: string): Promise<KeepsakeFolder[]> {
+  if (isDemoMode()) {
+    await pause(240);
+    return [
+      {
+        folder: "track-01",
+        userId: "1184276030002",
+        displayName: "Noor",
+        tracks: ["SCZ7MH"],
+      },
+      {
+        folder: "track-02",
+        userId: "1184276030003",
+        displayName: "Priya",
+        tracks: ["SUENNZ"],
+      },
+    ];
+  }
+  return invoke<KeepsakeFolder[]>("host_export_keepsakes", { path });
+}
+
 export async function exportRevealZip(path: string): Promise<string> {
   if (isDemoMode()) {
     await pause(260);
@@ -1176,10 +1147,7 @@ export async function exportRevealZip(path: string): Promise<string> {
   return invoke<string>("host_export_reveal_zip", { path });
 }
 
-export async function loadFillInReview(
-  trackCode: string,
-  roundNo: number,
-): Promise<FillInReview> {
+export async function loadFillInReview(trackCode: string, roundNo: number): Promise<FillInReview> {
   if (isDemoMode()) {
     await pause(200);
     if (new URLSearchParams(window.location.search).get("fillinError") === "1") {
@@ -1286,10 +1254,7 @@ export async function assignFillIn(
 }
 
 /** Accept that the stranded track has no fill-in in this round. */
-export async function passFillIn(
-  trackCode: string,
-  roundNo: number,
-): Promise<void> {
+export async function passFillIn(trackCode: string, roundNo: number): Promise<void> {
   if (isDemoMode()) {
     await pause(180);
     if (new URLSearchParams(window.location.search).get("fillinFail") === "1") {
@@ -1352,9 +1317,7 @@ export async function revealEvent(): Promise<RevealData> {
   return invoke<RevealData>("host_reveal");
 }
 
-export async function startEvent(
-  acceptEmptyCells = false,
-): Promise<PlanData> {
+export async function startEvent(acceptEmptyCells = false): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(360);
     return demoPlan("default");
@@ -1648,9 +1611,7 @@ export async function loadBackupStatus(): Promise<BackupStatus> {
 export async function chooseBackupFolder(): Promise<BackupStatus> {
   if (isDemoMode()) {
     await pause(200);
-    return demoBackupStatus(
-      demoBackupScenario() === "long" ? "long" : "default",
-    );
+    return demoBackupStatus(demoBackupScenario() === "long" ? "long" : "default");
   }
   return invoke<BackupStatus>("host_backup_choose_folder");
 }
@@ -1658,9 +1619,7 @@ export async function chooseBackupFolder(): Promise<BackupStatus> {
 export async function backupNow(): Promise<BackupStatus> {
   if (isDemoMode()) {
     await pause(300);
-    return demoBackupStatus(
-      demoBackupScenario() === "long" ? "long" : "default",
-    );
+    return demoBackupStatus(demoBackupScenario() === "long" ? "long" : "default");
   }
   return invoke<BackupStatus>("host_backup_now");
 }
@@ -1677,13 +1636,11 @@ export async function deleteIncompleteBackup(id: string): Promise<BackupStatus> 
   return invoke<BackupStatus>("host_backup_delete_incomplete", { id });
 }
 
-export async function purgeBackups(confirmation: string): Promise<BackupStatus> {  if (isDemoMode()) {
+export async function purgeBackups(confirmation: string): Promise<BackupStatus> {
+  if (isDemoMode()) {
     await pause(200);
     if (confirmation.trim() !== "DELETE") {
-      throw new HostError(
-        "Type DELETE in capital letters to continue.",
-        "MSW-BACKUP-004",
-      );
+      throw new HostError("Type DELETE in capital letters to continue.", "MSW-BACKUP-004");
     }
     return { ...demoBackupStatus(), backups: [], lastFailure: null };
   }
@@ -1694,10 +1651,7 @@ export async function takeOverWriter(confirmation: string): Promise<BackupStatus
   if (isDemoMode()) {
     await pause(200);
     if (confirmation.trim() !== "TAKE OVER") {
-      throw new HostError(
-        "Type TAKE OVER in capital letters to continue.",
-        "MSW-BACKUP-004",
-      );
+      throw new HostError("Type TAKE OVER in capital letters to continue.", "MSW-BACKUP-004");
     }
     return {
       ...demoBackupStatus(),
@@ -1766,9 +1720,7 @@ export async function chooseRestoreFolder(): Promise<RestoreSource> {
 export async function previewRestore(id: string): Promise<RestorePreview> {
   if (isDemoMode()) {
     // The design gate captures the final state, not the spinner.
-    await pause(
-      new URLSearchParams(window.location.search).has("static") ? 0 : 260,
-    );
+    await pause(new URLSearchParams(window.location.search).has("static") ? 0 : 260);
     const state = new URLSearchParams(window.location.search).get("restore");
     if (state === "damaged") {
       throw new HostError(
@@ -1784,19 +1736,13 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
         "The local service did not answer.",
       );
     }
-    const backup = demoBackupStatus().backups.find(
-      (item: BackupItem) => item.id === id,
-    );
-    const staleness = new URLSearchParams(window.location.search).get(
-      "staleness",
-    );
+    const backup = demoBackupStatus().backups.find((item: BackupItem) => item.id === id);
+    const staleness = new URLSearchParams(window.location.search).get("staleness");
     return {
       id,
       kind: backup?.kind ?? "daily",
       createdAt: backup?.createdAt ?? 0,
-      appVersion:
-        new URLSearchParams(window.location.search).get("appVersion") ??
-        "0.1.1",
+      appVersion: new URLSearchParams(window.location.search).get("appVersion") ?? "0.1.1",
       files: 31,
       events: backup?.events ?? [],
       staleness:
@@ -1813,19 +1759,11 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
   return invoke<RestorePreview>("host_restore_preview", { id });
 }
 
-export async function restoreBackup(
-  id: string,
-  confirmation: string,
-): Promise<RestoreDone> {
+export async function restoreBackup(id: string, confirmation: string): Promise<RestoreDone> {
   if (isDemoMode()) {
-    await pause(
-      new URLSearchParams(window.location.search).has("static") ? 0 : 400,
-    );
+    await pause(new URLSearchParams(window.location.search).has("static") ? 0 : 400);
     if (confirmation.trim() !== "RESTORE") {
-      throw new HostError(
-        "Type RESTORE in capital letters to continue.",
-        "MSW-BACKUP-004",
-      );
+      throw new HostError("Type RESTORE in capital letters to continue.", "MSW-BACKUP-004");
     }
     const state = new URLSearchParams(window.location.search).get("restore");
     if (state === "busy") {
@@ -1848,9 +1786,7 @@ export async function restoreBackup(
       );
     }
     const preview = await previewRestore(id);
-    const staleness = new URLSearchParams(window.location.search).get(
-      "staleness",
-    );
+    const staleness = new URLSearchParams(window.location.search).get("staleness");
     return {
       events: preview.events,
       keptPrevious: state !== "none" && staleness !== "none",

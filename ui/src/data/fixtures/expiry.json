@@ -1707,6 +1707,7 @@
           "id": "284019376512385024",
           "joinedAt": 1794859200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1730,6 +1731,7 @@
           "id": "284019376520304155",
           "joinedAt": 1794873600,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1753,6 +1755,7 @@
           "id": "284019376528223286",
           "joinedAt": 1794888000,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1776,6 +1779,7 @@
           "id": "284019376536142417",
           "joinedAt": 1794902400,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1799,6 +1803,7 @@
           "id": "284019376544061548",
           "joinedAt": 1794916800,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1822,6 +1827,7 @@
           "id": "284019376551980679",
           "joinedAt": 1794931200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1845,6 +1851,7 @@
           "id": "284019376559899810",
           "joinedAt": 1794945600,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1868,6 +1875,7 @@
           "id": "284019376567818941",
           "joinedAt": 1794960000,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1891,6 +1899,7 @@
           "id": "284019376575738072",
           "joinedAt": 1794974400,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -1914,6 +1923,7 @@
           "id": "284019376583657203",
           "joinedAt": 1794988800,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,

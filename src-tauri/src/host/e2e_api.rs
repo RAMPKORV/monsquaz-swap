@@ -11,11 +11,12 @@ use serde_json::{Value, json};
 
 use swap_db::{AssignmentRepo, Db};
 use swap_engine::{
-    EngineError, accept_late_seed, add_availability, add_track_comment, assign_fill_in,
-    edit_plan_assignment, extend_seed_deadline, fill_in_review, move_round_deadline, open_round,
-    open_seed_round, pass_fill_in_unchanged, pause_event, pending_late_seeds, plan_edit_candidates,
-    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round, resume_event,
-    reveal_with_channel, reveal_zip, set_track_title, upload_pack, verify_commitment,
+    EngineError, RemoveReason, accept_late_seed, add_availability, add_track_comment,
+    assign_fill_in, edit_plan_assignment, extend_seed_deadline, fill_in_review, keepsakes,
+    link_accounts, move_round_deadline, open_round, open_seed_round, pass_fill_in_unchanged,
+    pause_event, pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
+    remove_availability, remove_event, reopen_seed_round, resume_event, reveal_with_channel,
+    reveal_zip, runbook_zip, set_track_title, unlink_accounts, upload_pack, verify_commitment,
 };
 
 use super::*;
@@ -258,6 +259,29 @@ impl E2eHost {
             "host_restore_participant" => {
                 let user_id = string(args, "userId")?;
                 to_value(restore_participant(db, &user_id)?)
+            }
+            "host_remove_participant" => {
+                let user_id = string(args, "userId")?;
+                let reason = RemoveReason::from_code(&string(args, "reason")?)
+                    .ok_or_else(|| "Choose a reason for the removal.".to_string())?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                remove_event(db, &event.id, &user_id, reason, now_secs())
+                    .map_err(|error| error.to_string())?;
+                to_value(people_data(db)?)
+            }
+            "host_link_accounts" => {
+                let participant_id = string(args, "participantId")?;
+                let linked_id = string(args, "linkedId")?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                link_accounts(db, &event.id, &participant_id, &linked_id, now_secs())
+                    .map_err(link_error)?;
+                to_value(people_data(db)?)
+            }
+            "host_unlink_accounts" => {
+                let user_id = string(args, "userId")?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                unlink_accounts(db, &event.id, &user_id, now_secs()).map_err(link_error)?;
+                to_value(people_data(db)?)
             }
             "host_add_availability" => {
                 let participant_id = string(args, "participantId")?;
@@ -674,6 +698,35 @@ impl E2eHost {
                 let bytes = reveal_zip(db, &store, &event.id).map_err(|error| error.to_string())?;
                 fs::write(&path, bytes).map_err(|error| error.to_string())?;
                 Ok(Value::String(path))
+            }
+            "host_export_readiness" => to_value(export_readiness(db)?),
+            "host_export_runbook" => {
+                let path = string(args, "path")?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let bytes =
+                    runbook_zip(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+                fs::write(&path, bytes).map_err(|error| error.to_string())?;
+                Ok(Value::Null)
+            }
+            "host_export_keepsakes" => {
+                let path = string(args, "path")?;
+                let store = swap_files::BlobStore::new(self.data_dir.join("files"));
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let batch = keepsakes(db, &store, &event.id, now_secs())
+                    .map_err(|error| error.to_string())?;
+                fs::write(&path, batch.zip).map_err(|error| error.to_string())?;
+                to_value(
+                    batch
+                        .folders
+                        .into_iter()
+                        .map(|folder| KeepsakeFolderDto {
+                            folder: folder.folder,
+                            user_id: folder.user_id,
+                            display_name: folder.display_name,
+                            tracks: folder.tracks,
+                        })
+                        .collect::<Vec<_>>(),
+                )
             }
             "host_audit_log" => {
                 let limit = args

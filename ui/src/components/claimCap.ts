@@ -1,0 +1,60 @@
+/**
+ * MSW-206: the one place that says what a claim cap does.
+ *
+ * The claim cap counts planned turns. A fill-in turn does not consume it, so a
+ * used-of-cap fraction in the roster contradicts the bot's "you took all N
+ * tracks you can get" DM. The column states the cap, and never a used count.
+ *
+ * Basics, the review row, and the People column read these functions. A copy
+ * test ties the three places to them.
+ */
+
+/** The cap, and the roster facts that turn it into plain numbers. */
+export type ClaimCapFacts = {
+  cap: number | null;
+  /** Everyone in the roster, or null before the roster exists. */
+  people: number | null;
+  /** Seeded tracks, or null before the roster exists. */
+  tracks: number | null;
+};
+
+/** How many people edit each track, rounded to the nearest whole number. */
+export function editorsPerTrack(cap: number, people: number, tracks: number): number | null {
+  if (
+    !Number.isInteger(cap) ||
+    !Number.isInteger(people) ||
+    !Number.isInteger(tracks) ||
+    cap < 1 ||
+    people < 1 ||
+    tracks < 1
+  ) {
+    return null;
+  }
+  return Math.max(1, Math.round((cap * people) / tracks));
+}
+
+/** The sentence a host can repeat. One sentence per fact, no jargon. */
+export function claimCapSentence({ cap, people, tracks }: ClaimCapFacts): string {
+  if (cap === null) {
+    return "Each person edits at most the number you set.";
+  }
+  const capPart = `Each person edits at most ${cap} ${cap === 1 ? "track" : "tracks"}.`;
+  if (people === null || tracks === null) {
+    return capPart;
+  }
+  const editors = editorsPerTrack(cap, people, tracks);
+  if (editors === null) {
+    return capPart;
+  }
+  return `${capPart} The event has ${tracks} ${
+    tracks === 1 ? "track" : "tracks"
+  }, so each track gets about ${editors} ${editors === 1 ? "editor" : "editors"}.`;
+}
+
+/** The People column. It names the limit, not a used count. */
+export const CLAIM_CAP_COLUMN = "Claim cap";
+
+/** The People cell. */
+export function claimCapColumnValue(cap: number): string {
+  return `at most ${cap}`;
+}

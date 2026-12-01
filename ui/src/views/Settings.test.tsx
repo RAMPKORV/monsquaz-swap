@@ -4,7 +4,12 @@ import { SettingsView } from "./Settings";
 import { botState } from "../botState";
 import type { BackupStatus, HostSettings } from "../types";
 import { demoSettings } from "../data/demo";
-import { backupNow, isDemoMode, loadBackupStatus } from "../data/client";
+import {
+  backupNow,
+  isDemoMode,
+  loadBackupStatus,
+  loadExportReadiness,
+} from "../data/client";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("../data/client", () => ({
@@ -27,6 +32,10 @@ vi.mock("../data/client", () => ({
   chooseRestoreFolder: vi.fn(),
   deleteIncompleteBackup: vi.fn(),
   loadBackupStatus: vi.fn(),
+  loadExportReadiness: vi.fn(),
+  exportRevealZip: vi.fn(),
+  exportRunbook: vi.fn(),
+  exportKeepsakes: vi.fn(),
   loadRestoreSource: vi.fn(),
   openRecoveryFolder: vi.fn(),
   previewRestore: vi.fn(),
@@ -59,6 +68,11 @@ let settings: HostSettings;
 beforeEach(async () => {
   vi.mocked(isDemoMode).mockReturnValue(false);
   vi.mocked(loadBackupStatus).mockResolvedValue(backups);
+  vi.mocked(loadExportReadiness).mockResolvedValue({
+    revealZip: null,
+    runbook: null,
+    keepsakes: null,
+  });
   vi.mocked(backupNow).mockResolvedValue(backups);
   vi.mocked(invoke).mockReset();
   settings = await demoSettings("default");

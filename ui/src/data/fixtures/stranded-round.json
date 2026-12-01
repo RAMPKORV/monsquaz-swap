@@ -591,6 +591,7 @@
           "id": "284019376512385024",
           "joinedAt": 1794859200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -614,6 +615,7 @@
           "id": "284019376520304155",
           "joinedAt": 1794877200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,
@@ -637,6 +639,7 @@
           "id": "284019376528223286",
           "joinedAt": 1794895200,
           "late": false,
+          "linkedName": null,
           "maxHandoffs": 20,
           "nudge": {
             "allowed": false,

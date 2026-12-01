@@ -1,12 +1,5 @@
 export type ViewKey =
-  | "mission"
-  | "audit"
-  | "settings"
-  | "setup"
-  | "people"
-  | "plan"
-  | "reveal"
-  | "help";
+  "mission" | "audit" | "settings" | "setup" | "people" | "plan" | "reveal" | "help";
 export type Theme = "dark" | "light";
 export type Scenario =
   | "default"
@@ -500,28 +493,18 @@ export type EventDraft = {
   fillInWindowHours: number;
   fillInClaimWindowHours: number;
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";
+  /** MSW-196: keep one living status post in the announcement channel. */
+  statusPost: boolean;
   /** Why the host changes the round length (MSW-114). */
   roundLengthReason: RoundLengthReason;
 };
 
 /** The short list of reasons for a round length change (MSW-114). */
-export type RoundLengthReason =
-  | "too_short"
-  | "holiday"
-  | "group_needs_time"
-  | "other";
+export type RoundLengthReason = "too_short" | "holiday" | "group_needs_time" | "other";
 
-export type ExpiryProtection =
-  | "strike_cooldown"
-  | "cooldown_only"
-  | "host_review"
-  | "none";
+export type ExpiryProtection = "strike_cooldown" | "cooldown_only" | "host_review" | "none";
 
-export type ReofferAfterExpiry =
-  | "never"
-  | "after_cooldown"
-  | "last_resort"
-  | "host_decides";
+export type ReofferAfterExpiry = "never" | "after_cooldown" | "last_resort" | "host_decides";
 
 export type SetupData = {
   firstRun: boolean;
@@ -547,7 +530,6 @@ export type SetupData = {
   /** Why the round length control is read-only, when it is (MSW-114). */
   roundLengthLockedReason: string | null;
   formats: string[];
-
 };
 
 /** What the host has connected, for the setup readiness check. */
@@ -595,6 +577,8 @@ export type PersonRow = {
   } | null;
   /** MSW-246: whether the host can nudge this person now, and why not. */
   nudge: NudgeState;
+  /** MSW-116: the other account of this person, when a link is open. */
+  linkedName?: string | null;
 };
 
 /** MSW-246: one nudge for each turn. */
@@ -882,6 +866,21 @@ export type RevealStats = {
   contributors: number;
 };
 
+/** MSW-125/126: the blocker of each album export, or null when it can run. */
+export type ExportReadiness = {
+  revealZip: string | null;
+  runbook: string | null;
+  keepsakes: string | null;
+};
+
+/** One person's folder in the keepsake ZIP. The map stays with the host. */
+export type KeepsakeFolder = {
+  folder: string;
+  userId: string;
+  displayName: string;
+  tracks: string[];
+};
+
 export type BackupEvent = {
   name: string;
   state: string;
@@ -928,13 +927,7 @@ export type RestoreCheck = {
   /** `others`: the host chose "Send to the others" and some people wait. */
   state: "waiting" | "blocked" | "others" | "finished";
   backupAt: number | null;
-  blockedReason:
-    | "offline"
-    | "no_access"
-    | "unreadable"
-    | "partial"
-    | "other_bot"
-    | null;
+  blockedReason: "offline" | "no_access" | "unreadable" | "partial" | "other_bot" | null;
   unreadParticipants: number;
   summary: {
     turns: number;

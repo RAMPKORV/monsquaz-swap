@@ -2138,6 +2138,22 @@ select.input {
   text-align: right;
 }
 
+.people-table .handoff-count {
+  white-space: nowrap;
+}
+
+.people-table .col-joined time {
+  white-space: nowrap;
+}
+
+.person-linked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
 .people-table .col-action {
   width: 104px;
   text-align: right;
@@ -6036,6 +6052,24 @@ select.input {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.export-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.export-row__item {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.export-row__item .field-help {
+  margin: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

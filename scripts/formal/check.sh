@@ -376,6 +376,9 @@ run_schedule_mutation "the seed round loses a track owner" "CompleteRounds" \
 run_schedule_mutation "an exchange round is not a matching" "CompleteRounds" \
   '    /\ \A p \in Participants : Cardinality({t \in Tracks : f[t] = p}) = 1' \
   '    /\ TRUE'
+run_schedule_mutation "a round repeats a seen pair" "NoSeenRepeat" \
+  '    /\ \A t \in Tracks : <<f[t], t>> \notin Seen' \
+  '    /\ TRUE'
 run_schedule_mutation "a pair repeats in a later round" "NoRepeat" \
   '    /\ \A r \in (2 .. (nextRound - 1)), t \in Tracks : plan[r][t] /= f[t]' \
   '    /\ TRUE'

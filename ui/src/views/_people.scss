@@ -81,6 +81,22 @@
   text-align: right;
 }
 
+.people-table .handoff-count {
+  white-space: nowrap;
+}
+
+.people-table .col-joined time {
+  white-space: nowrap;
+}
+
+.person-linked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
 .people-table .col-action {
   width: 104px;
   text-align: right;

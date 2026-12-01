@@ -278,13 +278,15 @@ Rules:
   formats is four functions.
 - Prefer an exhaustive `match`. Do not use a catch-all arm to hide a new
   variant.
-- `tick_deadlines` in `crates/swap-engine/src/engine.rs` is 262 lines, above the
-  200-line body limit. Clippy's cognitive-complexity metric is below the limit
-  of 25. The code-health survey's Sonar-style metric reports 205, so the
-  function remains a hot spot in that scan. `DeliveryWorker::drain` in
-  `crates/swap-engine/src/delivery.rs` is 205 lines. Clippy reports 37 and the
-  survey reports 169; it fails the Clippy limit. The deferred structural work
-  splits them.
+- `tick_deadlines` in `crates/swap-engine/src/engine.rs` is 20 lines and one
+  `tick_event` call per active event; PR #100 split it. The code-health survey
+  reports 205 for an older tree, so the figure in that scan is stale.
+  `DeliveryWorker::drain` in `crates/swap-engine/src/delivery.rs` is 28 lines
+  and calls `decode_row`, `send_row`, and `record_row`. `scripts/complexity.mjs`
+  reports cyclomatic complexity for any function: `drain` is 5, `send_row` 15,
+  and `record_row` 20.
+- Use `scripts/complexity.mjs` to measure a function before and after an
+  extraction. It is one consistent heuristic, not Clippy's cognitive metric.
 - Do not add another match arm to a function that is already over the limit.
   Extract the new behaviour first.
 - `crates/swap-engine/src/engine.rs` is 6,438 lines and
@@ -469,7 +471,7 @@ These refactors are decided. Do not hide them with an allow or a larger file.
 | host split | `host.rs` 4,181 lines | modules by view and DTO: setup, people, plan, round, reveal, audit, settings |
 | settings enums | eight `Option<String>` fields; seven are modes and one is a wall-clock time | typed enums for the seven modes and a validated local time for `async_release_time` |
 | clock | engine `Clock` and Discord `Clock` | one `Clock` port for `now` and sleep |
-| delivery | `drain` 205 lines; Clippy complexity 37; survey 169 | one delivery path with small steps |
+| delivery | `drain` is split into `decode_row`, `send_row`, and `record_row`; `send_row` 158 lines, `record_row` 137 lines | one delivery path with small steps |
 
 `repos.rs` is 3,479 lines and `crates/swap-engine/src/inbound.rs` is 1,728
 lines. They are monitored hot spots. A change that adds a new section to them

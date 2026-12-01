@@ -7375,3 +7375,450 @@ fn a_rewind_re_delivers_the_basis_without_forcing_the_holder() {
         "a rewind inserts no assignment"
     );
 }
+
+// ---------------------------------------------------------------------------
+// MSW-118: host import with explicit overrides.
+// Proposed scenarios are in the scratchpad; no test is mapped until approval.
+// ---------------------------------------------------------------------------
+
+// An over-cap host import is refused, then imported with a named override.
+#[test]
+fn an_over_cap_host_import_names_the_rule_and_marks_the_version() {
+    use swap_engine::handover::handover_sheet;
+    use swap_engine::{
+        HostImportOverride, ImportReason, ImportRule, host_import_refusal, import_for_participant,
+        reveal_package,
+    };
+
+    let settings = EventSettings {
+        max_file_bytes: 128,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+
+    let mut big = seed_bytes(200);
+    big.resize(200, 7);
+    let request = SubmitRequest {
+        event_id: EVENT,
+        user_id: &user_id,
+        filename: "edit.it",
+        bytes: &big,
+    };
+
+    let refusal = host_import_refusal(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &user_id,
+        "edit.it",
+        &big,
+    )
+    .unwrap()
+    .expect("the size cap refuses the file");
+    assert_eq!(refusal.rule, ImportRule::SizeCap);
+    assert_eq!(refusal.rule.label(), "the size cap");
+    assert!(refusal.detail.contains("128"), "{}", refusal.detail);
+    assert!(refusal.question().contains("the size cap"));
+    assert!(refusal.question().contains("128"));
+
+    let refused = import_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &request,
+        None,
+        T6,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(refused, EngineError::HostImportRefused { rule, .. } if rule == "size cap"),
+        "{refused}"
+    );
+    assert!(refused.to_string().contains("size cap"), "{refused}");
+
+    let over = HostImportOverride {
+        rule: ImportRule::SizeCap,
+        reason: ImportReason::FileIsCorrect,
+    };
+    let outcome = import_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &request,
+        Some(&over),
+        T6,
+    )
+    .unwrap();
+    assert_eq!(outcome.version, 2);
+
+    let files = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code).unwrap();
+    let imported = files.last().unwrap();
+    assert_eq!(imported.source, "host_import");
+    assert_eq!(
+        imported.holder_id, user_id,
+        "the participant keeps the file"
+    );
+    assert_eq!(imported.size, 200);
+
+    let audit = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let entry = audit
+        .iter()
+        .find(|entry| entry.action == "File imported by host with override")
+        .expect("the audit records the override");
+    assert_eq!(entry.actor, "Host");
+    let subject = entry.subject.clone().unwrap_or_default();
+    assert!(subject.contains(&track_code), "{subject}");
+    assert!(entry.detail_json.contains("\"rule\":\"size cap\""));
+    assert!(entry.detail_json.contains("\"reason\":\"file is correct\""));
+    assert!(entry.detail_json.contains("\"size\":200"));
+    assert!(entry.detail_json.contains("\"extension\":\"it\""));
+
+    let sheet = handover_sheet(&fixture.db, EVENT, T7).unwrap();
+    let row = sheet
+        .rows
+        .iter()
+        .find(|row| row.round == 2 && row.track_code == track_code)
+        .expect("the round 1 cell is in the sheet");
+    assert!(row.imported_by_host);
+    let shown = row
+        .import_override
+        .as_ref()
+        .expect("the sheet shows the rule");
+    assert_eq!(shown.rule, "size cap");
+    assert_eq!(shown.reason, "file is correct");
+
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == track_code)
+        .expect("the track is in the album");
+    let version = track
+        .versions
+        .iter()
+        .find(|version| version.version == 2)
+        .expect("the imported version is in the chain");
+    assert!(version.imported_by_host);
+    let credit = track
+        .credits
+        .iter()
+        .find(|credit| credit.status == AssignmentStatus::Submitted)
+        .expect("the turn is credited");
+    assert_eq!(credit.participant_id, user_id);
+    assert_ne!(credit.display_name, "Host");
+}
+
+// A corrupt file is not a policy choice: the host cannot override it.
+#[test]
+fn a_corrupt_host_import_cannot_be_overridden() {
+    use swap_engine::{HostImportOverride, ImportReason, ImportRule, import_for_participant};
+
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+
+    let bad = b"this is not a module";
+    let seen_before = SeenRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .len();
+    let request = SubmitRequest {
+        event_id: EVENT,
+        user_id: &user_id,
+        filename: "edit.it",
+        bytes: bad,
+    };
+    let over = HostImportOverride {
+        rule: ImportRule::Format,
+        reason: ImportReason::ParticipantCannotFix,
+    };
+    let refused = import_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &request,
+        Some(&over),
+        T6,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(refused, EngineError::HostImportUnreadable(_)),
+        "{refused}"
+    );
+    assert_eq!(
+        refused.to_string(),
+        "the file cannot be read and must be sent again: the file type is not recognized"
+    );
+    assert_eq!(
+        FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code)
+            .unwrap()
+            .len(),
+        1,
+        "no version was stored"
+    );
+    assert!(
+        SeenRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len()
+            == seen_before,
+        "a refused import does not mark the turn"
+    );
+}
+
+// An override is one import, not a default. The next file runs policy again.
+#[test]
+fn a_second_over_cap_file_without_an_override_is_refused_again() {
+    use swap_engine::{HostImportOverride, ImportReason, ImportRule, import_for_participant};
+
+    let settings = EventSettings {
+        max_file_bytes: 128,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+
+    let mut first = seed_bytes(201);
+    first.resize(200, 1);
+    let over = HostImportOverride {
+        rule: ImportRule::SizeCap,
+        reason: ImportReason::ParticipantCannotFix,
+    };
+    import_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &first,
+        },
+        Some(&over),
+        T6,
+    )
+    .unwrap();
+
+    let mut second = seed_bytes(202);
+    second.resize(200, 2);
+    let refused = import_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &second,
+        },
+        None,
+        T7,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(refused, EngineError::HostImportRefused { rule, .. } if rule == "size cap"),
+        "{refused}"
+    );
+    assert_eq!(
+        FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code)
+            .unwrap()
+            .len(),
+        2,
+        "the refused file added no version"
+    );
+}
+
+// Another module type than the event's format is a format override.
+#[test]
+fn a_format_host_import_requires_the_format_override() {
+    use swap_engine::{HostImportOverride, ImportReason, ImportRule, import_for_participant};
+
+    let settings = EventSettings {
+        track_format: Some("it".to_string()),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+
+    let bytes = xm_bytes();
+    let request = SubmitRequest {
+        event_id: EVENT,
+        user_id: &user_id,
+        filename: "edit.xm",
+        bytes: &bytes,
+    };
+
+    let wrong = HostImportOverride {
+        rule: ImportRule::SizeCap,
+        reason: ImportReason::Other,
+    };
+    let refused = import_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &request,
+        Some(&wrong),
+        T6,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(refused, EngineError::HostImportRuleMismatch { named, actual } if named == "size cap" && actual == "event format"),
+        "{refused}"
+    );
+
+    let over = HostImportOverride {
+        rule: ImportRule::Format,
+        reason: ImportReason::FileIsCorrect,
+    };
+    let outcome = import_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &request,
+        Some(&over),
+        T6,
+    )
+    .unwrap();
+    assert_eq!(outcome.version, 2);
+    let files = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code).unwrap();
+    assert_eq!(files.last().unwrap().extension, "xm");
+    assert_eq!(files.last().unwrap().source, "host_import");
+}
+
+// A starter pack flag is a policy refusal that the host can override.
+#[test]
+fn a_pack_flagged_host_import_needs_the_pack_override() {
+    use swap_engine::{
+        HostImportOverride, ImportReason, ImportRule, host_import_refusal, import_for_participant,
+    };
+
+    fn it_with_instrument(name: Option<&str>) -> Vec<u8> {
+        let mut bytes = vec![0u8; 0xC0];
+        bytes[..4].copy_from_slice(b"IMPM");
+        let instruments = u16::from(name.is_some());
+        bytes[0x22..0x24].copy_from_slice(&instruments.to_le_bytes());
+        if let Some(name) = name {
+            // The instrument table starts at 0xC0 and points at 0xC4.
+            bytes.extend_from_slice(&0xC4u32.to_le_bytes());
+            let mut header = vec![0u8; 0x20 + 26];
+            header[0x20..0x20 + name.len()].copy_from_slice(name.as_bytes());
+            bytes.extend_from_slice(&header);
+        }
+        bytes
+    }
+
+    let fixture = Fixture::new(3, 0);
+    // The fixture pack is not a module. Replace it with a readable template.
+    let baseline = fixture.store.store(&it_with_instrument(None)).unwrap();
+    PackRepo::delete_for_event(fixture.db.conn(), EVENT).unwrap();
+    PackRepo::insert(
+        fixture.db.conn(),
+        &PackRecord {
+            id: "pack-template".to_string(),
+            event_id: EVENT.to_string(),
+            filename: "pack.it".to_string(),
+            sha256: baseline.sha256.clone(),
+            size: baseline.size,
+            storage_path: baseline.relative_path.clone(),
+            created_at: T0,
+            locked_at: None,
+        },
+    )
+    .unwrap();
+
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+
+    let flagged = it_with_instrument(Some("Lead"));
+    let refusal = host_import_refusal(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &user_id,
+        "edit.it",
+        &flagged,
+    )
+    .unwrap()
+    .expect("the pack check flags the new instrument");
+    assert_eq!(refusal.rule, ImportRule::PackCheck);
+    assert!(refusal.detail.contains("Lead"), "{}", refusal.detail);
+
+    let over = HostImportOverride {
+        rule: ImportRule::PackCheck,
+        reason: ImportReason::FileIsCorrect,
+    };
+    let outcome = import_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &flagged,
+        },
+        Some(&over),
+        T6,
+    )
+    .unwrap();
+    assert_eq!(outcome.version, 2);
+    let files = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code).unwrap();
+    assert_eq!(files.last().unwrap().source, "host_import");
+}

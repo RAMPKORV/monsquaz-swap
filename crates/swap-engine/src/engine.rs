@@ -17,12 +17,15 @@ use swap_db::{
     TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo,
     Transaction, TransactionBehavior,
 };
-use swap_files::{BlobStore, FileError, MODULE_EXTENSIONS, StoredBlob, ValidatedFile};
+use swap_files::{
+    BlobStore, FileError, MODULE_EXTENSIONS, PolicyOverrides, StoredBlob, ValidatedFile,
+};
 use thiserror::Error;
 
 use crate::delivery::{DeliveryError, PendingDelivery, enqueue_effect, enqueue_pending};
 use crate::effects::{Effect, PromptAction};
 use crate::fill_in::is_fill_in_turn;
+use crate::host_import::{HostImportOverride, ImportRule};
 use crate::ids::{
     CommitmentInputs, RandomError, assignment_id, plan_canonical_text, plan_canonical_text_v2,
     plan_commitment, plan_commitment_v2, random_hex_128, track_code, track_code_from_secret,
@@ -196,6 +199,17 @@ pub enum EngineError {
     NoActiveAssignment,
     #[error("the file format changed from .{current} to .{submitted}")]
     FormatChange { current: String, submitted: String },
+    #[error("the host import is refused by {rule}: {detail}")]
+    HostImportRefused { rule: &'static str, detail: String },
+    #[error("the file cannot be read and must be sent again: {0}")]
+    HostImportUnreadable(String),
+    #[error("the file passes the policy; add it without an override")]
+    HostImportNotNeeded,
+    #[error("the override names {named} but the file breaks {actual}")]
+    HostImportRuleMismatch {
+        named: &'static str,
+        actual: &'static str,
+    },
     #[error("the event uses .{required} files, not .{submitted}")]
     WrongTrackFormat { required: String, submitted: String },
     #[error("the reveal is blocked by {count} active assignments")]
@@ -542,6 +556,9 @@ pub struct RevealVersion {
     /// True for a version that a rewind replaced. The reveal keeps it as
     /// credited extra material (a B-side).
     pub extra_material: bool,
+    /// True when the host imported this version with an explicit override
+    /// (MSW-118). The credit still belongs to the participant.
+    pub imported_by_host: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4963,15 +4980,7 @@ pub fn submit(
     request: &SubmitRequest<'_>,
     now: i64,
 ) -> Result<SubmitOutcome, EngineError> {
-    submit_inner(
-        db,
-        store,
-        preparer,
-        request,
-        Submitter::Participant,
-        None,
-        now,
-    )
+    submit_inner(db, store, preparer, request, Intake::Participant, None, now)
 }
 
 /// The host adds a file for a participant who cannot send it through Discord
@@ -4984,7 +4993,30 @@ pub fn submit_for_participant(
     request: &SubmitRequest<'_>,
     now: i64,
 ) -> Result<SubmitOutcome, EngineError> {
-    submit_inner(db, store, preparer, request, Submitter::Host, None, now)
+    submit_inner(db, store, preparer, request, Intake::Host, None, now)
+}
+
+/// The host imports a file that the policy refuses, with an explicit override
+/// (MSW-118). Without an override the file passes policy or is refused with the
+/// named rule. The override is not remembered: the next file runs policy again.
+/// A corrupt file is refused even with an override.
+pub fn import_for_participant(
+    db: &Db,
+    store: &BlobStore,
+    preparer: &dyn DeliveryPreparer,
+    request: &SubmitRequest<'_>,
+    over: Option<&HostImportOverride>,
+    now: i64,
+) -> Result<SubmitOutcome, EngineError> {
+    submit_inner(
+        db,
+        store,
+        preparer,
+        request,
+        Intake::HostImport(over),
+        None,
+        now,
+    )
 }
 
 pub fn submit_attachment(
@@ -5000,7 +5032,7 @@ pub fn submit_attachment(
         store,
         preparer,
         request,
-        Submitter::Participant,
+        Intake::Participant,
         Some(source),
         now,
     )
@@ -5013,15 +5045,42 @@ enum Submitter {
     Host,
 }
 
+/// The intake path. A host import runs the policy and can carry one explicit
+/// override (MSW-118); a plain host add runs the same policy without one.
+#[derive(Debug, Clone, Copy)]
+enum Intake<'a> {
+    Participant,
+    Host,
+    HostImport(Option<&'a HostImportOverride>),
+}
+
+impl<'a> Intake<'a> {
+    fn submitter(&self) -> Submitter {
+        match self {
+            Self::Participant => Submitter::Participant,
+            Self::Host | Self::HostImport(_) => Submitter::Host,
+        }
+    }
+
+    fn import(&self) -> Option<Option<&'a HostImportOverride>> {
+        match self {
+            Self::HostImport(over) => Some(*over),
+            Self::Participant | Self::Host => None,
+        }
+    }
+}
+
 fn submit_inner(
     db: &Db,
     store: &BlobStore,
     preparer: &dyn DeliveryPreparer,
     request: &SubmitRequest<'_>,
-    submitter: Submitter,
+    intake: Intake<'_>,
     source: Option<SubmissionSource<'_>>,
     now: i64,
 ) -> Result<SubmitOutcome, EngineError> {
+    let submitter = intake.submitter();
+    let import = intake.import();
     let event = load_event(db, request.event_id)?;
     require_open_event(&event, "submission")?;
     let settings = parse_settings(&event)?;
@@ -5072,11 +5131,53 @@ fn submit_inner(
             return Err(EngineError::DuplicateFile);
         }
     }
-    require_track_format(&settings, request.filename)?;
-    let validated = settings
-        .file_policy()
-        .validate(request.filename, request.bytes)?;
-    if validated.extension != current.extension {
+    // The host import path runs the policy first and verifies the override
+    // against the rule that the file actually breaks (MSW-118). A normal path
+    // keeps the plain intake.
+    let mut overrides = PolicyOverrides::default();
+    let mut applied: Option<HostImportOverride> = None;
+    if let Some(over) = import {
+        let refusal = crate::host_import::evaluate(
+            db,
+            store,
+            &settings,
+            request.event_id,
+            request.filename,
+            request.bytes,
+            &current.extension,
+        )?;
+        match (over, refusal) {
+            (None, Some(refusal)) => {
+                return Err(EngineError::HostImportRefused {
+                    rule: refusal.rule.as_str(),
+                    detail: refusal.detail,
+                });
+            }
+            (Some(_), None) => return Err(EngineError::HostImportNotNeeded),
+            (Some(over), Some(refusal)) if over.rule != refusal.rule => {
+                return Err(EngineError::HostImportRuleMismatch {
+                    named: over.rule.as_str(),
+                    actual: refusal.rule.as_str(),
+                });
+            }
+            (Some(over), Some(_)) => {
+                applied = Some(*over);
+                match over.rule {
+                    ImportRule::SizeCap => overrides.size_cap = true,
+                    ImportRule::Format => overrides.format = true,
+                    ImportRule::PackCheck => {}
+                }
+            }
+            (None, None) => {}
+        }
+    } else {
+        require_track_format(&settings, request.filename)?;
+    }
+    let validated =
+        settings
+            .file_policy()
+            .validate_with(request.filename, request.bytes, overrides)?;
+    if validated.extension != current.extension && !overrides.format {
         return Err(EngineError::FormatChange {
             current: current.extension,
             submitted: validated.extension,
@@ -5106,9 +5207,12 @@ fn submit_inner(
     );
     let late = assignment.due_at.is_some_and(|due_at| sent_at > due_at);
     let mut file = file;
-    file.source = match submitter {
-        Submitter::Participant => "participant".to_string(),
-        Submitter::Host => "host".to_string(),
+    file.source = match (submitter, applied) {
+        (Submitter::Participant, _) => "participant".to_string(),
+        // The chain marks an overridden import, so the reveal and the
+        // keepsakes can say that the host imported it (MSW-118).
+        (Submitter::Host, Some(_)) => "host_import".to_string(),
+        (Submitter::Host, None) => "host".to_string(),
     };
     // The host add does not use "late": the host acts after the deadline on
     // purpose, and the copy says the person can still send a newer file.
@@ -5167,20 +5271,47 @@ fn submit_inner(
         let name = ParticipantRepo::get(&transaction, request.event_id, request.user_id)?
             .map(|person| person.display_name)
             .unwrap_or_else(|| "a participant".to_string());
-        AuditRepo::insert(
-            &transaction,
-            request.event_id,
-            now,
-            "Host",
-            "File added by host",
-            Some(&format!("{} · track {}", name, assignment.track_code)),
-            &serde_json::json!({
-                "userId": request.user_id,
-                "trackCode": assignment.track_code,
-                "late": late_by_host,
-            })
-            .to_string(),
-        )?;
+        let subject = format!("{} · track {}", name, assignment.track_code);
+        match applied {
+            // MSW-118: the audit records who, what, which rule, the size and
+            // type, and why. The reason is the host's typed choice.
+            Some(over) => {
+                AuditRepo::insert(
+                    &transaction,
+                    request.event_id,
+                    now,
+                    "Host",
+                    "File imported by host with override",
+                    Some(&subject),
+                    &serde_json::json!({
+                        "userId": request.user_id,
+                        "trackCode": assignment.track_code,
+                        "rule": over.rule.as_str(),
+                        "reason": over.reason.as_str(),
+                        "size": validated.size,
+                        "extension": validated.extension,
+                        "late": late_by_host,
+                    })
+                    .to_string(),
+                )?;
+            }
+            None => {
+                AuditRepo::insert(
+                    &transaction,
+                    request.event_id,
+                    now,
+                    "Host",
+                    "File added by host",
+                    Some(&subject),
+                    &serde_json::json!({
+                        "userId": request.user_id,
+                        "trackCode": assignment.track_code,
+                        "late": late_by_host,
+                    })
+                    .to_string(),
+                )?;
+            }
+        }
     }
     move_track(
         &transaction,
@@ -6141,6 +6272,7 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
                     playable: is_playable(&file.extension),
                     final_version: file.version == final_version,
                     extra_material: file.extra_material,
+                    imported_by_host: file.source == "host_import",
                 }
             })
             .collect();

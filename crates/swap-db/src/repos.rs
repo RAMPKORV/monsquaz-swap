@@ -1249,8 +1249,8 @@ pub struct FileRecord {
     pub audio_verified: bool,
     pub scrub_summary_json: String,
     pub created_at: i64,
-    /// Who added this version: "participant", "host" (MSW-201), or "rewind"
-    /// (MSW-111).
+    /// Who added this version: "participant", "host" (MSW-201),
+    /// "host_import" (MSW-118), or "rewind" (MSW-111).
     pub source: String,
     /// The earlier version this rewind copied. None for a normal upload.
     pub basis_version: Option<u32>,

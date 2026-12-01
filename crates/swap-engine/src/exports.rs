@@ -1099,6 +1099,18 @@ fn keepsake_markdown(
             turn.final_file.extension
         ));
     }
+    // MSW-118: the keepsake says when the host imported the person's file.
+    let imported: Vec<&str> = turns
+        .iter()
+        .filter(|turn| turn.own.source == "host_import")
+        .map(|turn| turn.assignment.track_code.as_str())
+        .collect();
+    if !imported.is_empty() {
+        text.push_str(&format!(
+            "\nThe host imported your file for {}. The credit is yours.\n",
+            imported.join(", ")
+        ));
+    }
     text.push_str("\n## Final tracks\n\n");
     text.push_str(&final_lines.join("\n"));
     text.push_str("\n\n## Credits\n\n");

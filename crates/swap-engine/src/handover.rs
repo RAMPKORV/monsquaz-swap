@@ -5,12 +5,12 @@
 //! each cell now. A plan gap and a fill-in turn each have their own row, so
 //! the sheet matches what happened after an offline rebuild.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::Serialize;
 use swap_core::{AssignmentStatus, Role};
 use swap_db::{
-    AssignmentRecord, AssignmentRepo, Db, FileRecord, FileRepo, ParticipantRepo,
+    AssignmentRecord, AssignmentRepo, AuditRepo, Db, FileRecord, FileRepo, ParticipantRepo,
     PlanAssignmentRecord, PlanRepo, RoundRepo, TrackRepo, TrackTitleRepo,
 };
 
@@ -65,6 +65,19 @@ pub struct HandoverRow {
     pub file_sha256: Option<String>,
     /// The file version at this cell. The seed file is version 1.
     pub version_count: u32,
+    /// True when the host imported the version at this cell with an explicit
+    /// override (MSW-118).
+    pub imported_by_host: bool,
+    /// The overridden rule and the host's reason, when the host imported it.
+    pub import_override: Option<HandoverImport>,
+}
+
+/// The audit facts of one overridden host import, for the handover sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoverImport {
+    pub rule: String,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -149,7 +162,9 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
             deadline_at: round_deadline(1),
             file_sha256: file.map(|file| file.sha256.clone()),
             version_count: file.map(|file| file.version).unwrap_or(0),
-        });
+            imported_by_host: false,
+            import_override: None,
+        })
     }
 
     let track_codes: Vec<&str> = tracks.iter().map(|track| track.code.as_str()).collect();
@@ -195,6 +210,8 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
                                     deadline_at: round_deadline(round_no),
                                     file_sha256: None,
                                     version_count: 0,
+                                    imported_by_host: false,
+                                    import_override: None,
                                 }
                             }
                         }
@@ -241,6 +258,50 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
                 ));
             }
         }
+    }
+
+    // MSW-118: the sheet shows the rule and the reason behind an overridden
+    // host import. The audit log is the source; no extra table is needed.
+    let mut imported_names: HashSet<(String, String)> = HashSet::new();
+    for (track, versions) in &files {
+        let mut latest: HashMap<&str, &FileRecord> = HashMap::new();
+        for file in versions {
+            latest.insert(file.holder_id.as_str(), file);
+        }
+        for (holder, file) in latest {
+            if file.source == "host_import" {
+                imported_names.insert((track.clone(), name_for(holder)));
+            }
+        }
+    }
+    let mut override_for: HashMap<(String, String), HandoverImport> = HashMap::new();
+    for entry in AuditRepo::list_for_event(db.conn(), event_id)? {
+        if entry.action != "File imported by host with override" {
+            continue;
+        }
+        let Ok(detail) = serde_json::from_str::<serde_json::Value>(&entry.detail_json) else {
+            continue;
+        };
+        let track = detail.get("trackCode").and_then(|value| value.as_str());
+        let user = detail.get("userId").and_then(|value| value.as_str());
+        let rule = detail.get("rule").and_then(|value| value.as_str());
+        let reason = detail.get("reason").and_then(|value| value.as_str());
+        if let (Some(track), Some(user), Some(rule), Some(reason)) = (track, user, rule, reason) {
+            override_for
+                .entry((track.to_string(), name_for(user)))
+                .or_insert_with(|| HandoverImport {
+                    rule: rule.to_string(),
+                    reason: reason.to_string(),
+                });
+        }
+    }
+    for row in &mut rows {
+        let Some(holder) = &row.holder else {
+            continue;
+        };
+        let key = (row.track_code.clone(), holder.clone());
+        row.imported_by_host = imported_names.contains(&key);
+        row.import_override = override_for.get(&key).cloned();
     }
 
     let planned_cells = planned.len();
@@ -321,6 +382,8 @@ fn holder_row(
         deadline_at,
         file_sha256: file.map(|file| file.sha256.clone()),
         version_count: file.map(|file| file.version).unwrap_or(0),
+        imported_by_host: false,
+        import_override: None,
     }
 }
 
@@ -341,6 +404,8 @@ fn gap_row(
         deadline_at: round_deadline,
         file_sha256: None,
         version_count: 0,
+        imported_by_host: false,
+        import_override: None,
     }
 }
 

@@ -257,7 +257,7 @@
           "subject": "S3HP9J · Priya (R2)"
         },
         {
-          "action": "Async release wave",
+          "action": "Async release batch",
           "actor": "Bot",
           "at": "25 Nov, 21:00",
           "atSeconds": 1795636800,
@@ -269,16 +269,16 @@
               "value": "0"
             },
             {
-              "label": "Wave",
+              "label": "Batch",
               "value": "2"
             }
           ],
           "id": "audit-27",
-          "reason": "The bot dispatched an async release wave.",
-          "subject": "Wave 2"
+          "reason": "The bot sent an async release batch.",
+          "subject": "Batch 2"
         },
         {
-          "action": "Async wave dispatched",
+          "action": "Async batch sent",
           "actor": "Host",
           "at": "24 Nov, 19:00",
           "atSeconds": 1795543200,
@@ -295,7 +295,7 @@
             }
           ],
           "id": "audit-26",
-          "reason": "The host dispatched a wave of async offers.",
+          "reason": "The host sent a batch of async offers.",
           "subject": "R00"
         },
         {
@@ -736,7 +736,7 @@
           "subject": "Event"
         },
         {
-          "action": "Seed intake closed and roster locked",
+          "action": "Seed intake closed and participants fixed",
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "atSeconds": 1795456800,
@@ -1599,7 +1599,7 @@
         },
         {
           "label": "Release",
-          "value": "18:00 and 20:00 Europe/Stockholm, two waves"
+          "value": "18:00 and 20:00 Europe/Stockholm, two batches"
         },
         {
           "label": "Timezone",
@@ -1621,10 +1621,10 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Send offers now",
-        "detail": "The queue is open. People claim when they are ready. Send the offers for the next wave.",
+        "detail": "The queue is open. People claim when they are ready. Send the offers for the next batch.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
-        "title": "Send the next wave",
+        "title": "Send the next batch",
         "tone": "attention"
       },
       "passedTurns": [],
@@ -1640,7 +1640,7 @@
         {
           "caption": "10 active",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "done"
         },
         {
@@ -1652,7 +1652,7 @@
         {
           "caption": "Claim-first",
           "id": "rounds",
-          "label": "Waves",
+          "label": "Batches",
           "state": "current"
         },
         {
@@ -2020,6 +2020,7 @@
             {
               "createdAt": 1794988800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "f2bea6eda357a225c3a20f63873b3d04",
               "finalVersion": true,
               "holderId": "284019376583657203",
@@ -2049,6 +2050,7 @@
             {
               "createdAt": 1794931200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5f5451900ebcac12c8dde417c204eeb2",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -2078,6 +2080,7 @@
             {
               "createdAt": 1794902400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "cbe9fc327a21b5fff2f9d939730f0350",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -2107,6 +2110,7 @@
             {
               "createdAt": 1794945600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "387fa6d4e586bfecc2543924059b0bda",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -2136,6 +2140,7 @@
             {
               "createdAt": 1794916800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a515517750ebc9d965b30af9eb964594",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -2165,6 +2170,7 @@
             {
               "createdAt": 1794859200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "11aafc19bc50d3c692fae622f1fc923a",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -2194,6 +2200,7 @@
             {
               "createdAt": 1794960000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "7e40a6bc27b5ddb31f5ded93ded53898",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -2223,6 +2230,7 @@
             {
               "createdAt": 1794873600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "ead6515e931ae7a038e2452f4169bc62",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -2252,6 +2260,7 @@
             {
               "createdAt": 1794974400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "8e1151da482f52bd599a2257906a7c54",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -2281,6 +2290,7 @@
             {
               "createdAt": 1794888000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "faa6fc7cb3945caa51850f50f864f982",
               "finalVersion": true,
               "holderId": "284019376528223286",
@@ -2401,7 +2411,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the roster lock",
+      "lockedWhen": "after the participants are fixed",
       "minExchangeRounds": 0,
       "notice": null,
       "roundLengthFromRound": 2,

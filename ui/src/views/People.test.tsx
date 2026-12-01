@@ -31,7 +31,7 @@ describe("addPersonRefusal", () => {
       "Joining is open. People join by sending a seed.",
     );
     expect(addPersonRefusal(event({ stage: "Reveal" }))).toBe(
-      "The event is revealed. The roster is final.",
+      "The event is revealed. The participants are fixed.",
     );
   });
 

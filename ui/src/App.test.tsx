@@ -87,7 +87,7 @@ const rowMenuCases = [
     scenario: "?demo=1",
     item: "Mark as left…",
     // The dialog states the consequence before it asks for the confirmation.
-    effect: /No one is editing|goes back to the queue unchanged|holds no track now/i,
+    effect: /No one is editing|goes back to the queue unchanged|is not editing a track now/i,
   },
   {
     scenario: "?demo=1&state=leave",
@@ -353,7 +353,7 @@ describe("App", () => {
     expect(document.body.textContent).not.toMatch(/\bK rounds\b|Every K\b/);
     // The option names a number the engine uses, or says it waits for the roster.
     expect(within(cadence).getAllByRole("option")[0]!.textContent).toMatch(
-      /^Every \d+ rounds?$|^Every few rounds, set when the roster locks$/,
+      /^Every \d+ rounds?$|^Every few rounds, set when the participants are fixed$/,
     );
   });
 
@@ -505,7 +505,7 @@ describe("App", () => {
     );
     expect(within(dialog).queryByRole("alert")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add Mira" }));
-    await screen.findByText("Mira is in the roster for the rounds ahead.");
+    await screen.findByText("Mira is in for the rounds ahead.");
   });
 
   // TODO(scenario): map "Every disabled mid-event control names its reason" after approval.
@@ -529,7 +529,7 @@ describe("App", () => {
     await within(dialog).findByText("Mira starts at Round 2.");
     expect(within(dialog).queryByRole("alert")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add Mira" }));
-    await screen.findByText("Mira is in the roster for the rounds ahead.");
+    await screen.findByText("Mira is in for the rounds ahead.");
     await waitFor(() =>
       expect(
         screen.queryByRole("dialog", { name: "Add a person" }),
@@ -644,11 +644,11 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Priya" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
     expect(
-      screen.getByText("Before: Priya holds track SUENNZ in Round 3."),
+      screen.getByText("Before: Priya is editing track SUENNZ in Round 3."),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "After: track SUENNZ has no holder in Round 3. You choose who takes the track.",
+        "After: track SUENNZ has no one editing it in Round 3. You choose who takes the track.",
       ),
     ).toBeInTheDocument();
     // The row and the dialog name the same number.
@@ -658,7 +658,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
     expect(
       screen.getByText(
-        "Mark Priya as left now? Track SUENNZ then has no holder in Round 3. The chooser opens for that track.",
+        "Mark Priya as left now? Track SUENNZ then has no one editing it in Round 3. The chooser opens for that track.",
       ),
     ).toBeInTheDocument();
     fireEvent.click(
@@ -680,7 +680,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
     expect(
       screen.getByText(
-        "Noor holds no track now. No round gets a gap from this change.",
+        "Noor is not editing a track now. No round gets an empty spot from this change.",
       ),
     ).toBeInTheDocument();
     expect(
@@ -1387,7 +1387,7 @@ describe("App", () => {
       fireEvent.keyDown(current, { key: "ArrowRight" });
       current = document.activeElement as HTMLElement;
     }
-    expect(current).toHaveAccessibleName(/Edit R06 track .*gap/);
+    expect(current).toHaveAccessibleName(/Edit R06 track .*empty spot/);
     // The focused cell becomes the one tab stop.
     expect(current.tabIndex).toBe(0);
     expect(buttons[0]!.tabIndex).toBe(-1);
@@ -1405,9 +1405,9 @@ describe("App", () => {
     expect(document.activeElement).toHaveAccessibleName(/Edit R03 track/);
     fireEvent.click(firstCell);
     const dialog = await screen.findByRole("dialog", {
-      name: "Change the Round 2 holder",
+      name: "Change who edits in Round 2",
     });
-    const select = await within(dialog).findByLabelText("New holder");
+    const select = await within(dialog).findByLabelText("New person");
     expect((select as HTMLSelectElement).value).toBe("");
     const save = within(dialog).getByRole("button", { name: "Save change" });
     expect(save).toBeDisabled();
@@ -1425,7 +1425,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Plan v2")).toBeInTheDocument();
     expect(
-      screen.queryByRole("dialog", { name: "Change the Round 2 holder" }),
+      screen.queryByRole("dialog", { name: "Change who edits in Round 2" }),
     ).not.toBeInTheDocument();
   });
 
@@ -1433,7 +1433,7 @@ describe("App", () => {
     setUrl("?demo=1&view=plan&state=flexible&dialog=edit&nocandidates=1");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
-      name: "Change the Round 2 holder",
+      name: "Change who edits in Round 2",
     });
     expect(
       await within(dialog).findByText(
@@ -1452,7 +1452,7 @@ describe("App", () => {
     await waitFor(() => expect(save).toHaveClass("button--secondary"));
     expect(
       within(dialog).getByText(
-        /Close this dialog to keep the current holder/,
+        /Close this dialog to keep the person who edits it/,
       ),
     ).toBeInTheDocument();
   });
@@ -1485,7 +1485,7 @@ describe("App", () => {
     const legend = screen.getByRole("list", { name: "Matrix marks" });
     expect(legend).toHaveTextContent("R01 shows who seeded the track");
     expect(legend).not.toHaveTextContent(/Each cell shows who edits/);
-    expect(legend).toHaveTextContent("Gap means that no person holds");
+    expect(legend).toHaveTextContent("An empty spot means that no person edits");
     expect(legend).toHaveTextContent(/shuffle mark/);
     // The R01 cell really is the seeder, as the legend says.
     const seeded = screen.getAllByTitle(/^Seeded by /)[0];
@@ -1695,7 +1695,7 @@ describe("App", () => {
       name: "Close joining?",
     });
     expect(
-      within(dialog).getByText(/New participants cannot join after this/),
+      within(dialog).getByText(/New people cannot join after this/),
     ).toBeInTheDocument();
   });
   // scenario: The irreversible late-seed choice is not the default
@@ -1707,7 +1707,7 @@ describe("App", () => {
       await screen.findByRole("heading", { name: "Invite participants" });
       const text = document.body.textContent ?? "";
       expect(text, state).not.toMatch(
-        /Lock roster|Lock the roster|Close seed round and lock roster|Close seed intake and lock roster/,
+        /Lock the roster|Close seed round and lock the roster|Close seed intake and lock the roster/,
       );
       expect(text, state).not.toMatch(/close the round when you are ready/i);
       unmount();
@@ -2321,7 +2321,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(
-      screen.getByText(/Settings locked after the roster lock/),
+      screen.getByText(/Settings locked after the participants are fixed/),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "What you can still change" }),
@@ -2585,7 +2585,7 @@ describe("App", () => {
     expect(
       screen.getByText("6 hours after the offer"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/two waves/)).toBeInTheDocument();
+    expect(screen.getByText(/two batches/)).toBeInTheDocument();
     expect(screen.getByText("Expected tracks")).toBeInTheDocument();
   });
 
@@ -2661,7 +2661,7 @@ describe("App", () => {
     });
     expect(screen.getByLabelText("People per group")).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("From the locked roster")).toBeInTheDocument();
+    expect(await screen.findByText("From the participants")).toBeInTheDocument();
   });
 
   it("filters the participant roster", async () => {
@@ -2828,7 +2828,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
-    expect(screen.getByText(/Noor holds no track now/)).toBeInTheDocument();
+    expect(screen.getByText(/Noor is not editing a track now/)).toBeInTheDocument();
     expect(screen.getByText(/You can ask them to return; they must accept/i)).toBeInTheDocument();
     const first = screen.getByRole("button", { name: "Mark as left" });
     expect(first).toHaveClass("dialog__danger-action");
@@ -2847,7 +2847,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
     expect(
       screen.getByText(
-        "After: track SUENNZ has no holder in Round 3. You choose who takes the track.",
+        "After: track SUENNZ has no one editing it in Round 3. You choose who takes the track.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/back to the queue/i)).toBeNull();
@@ -2858,7 +2858,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
     expect(
-      screen.getByText("Before: Noor holds track SP6SB8 in Round 2."),
+      screen.getByText("Before: Noor is editing track SP6SB8 in Round 2."),
     ).toBeInTheDocument();
     expect(
       screen.getByText("After: track SP6SB8 goes back to the queue unchanged."),
@@ -2873,7 +2873,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText(/Noor holds no track now/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Noor is not editing a track now/)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/this changes nothing here/i),
     ).not.toBeInTheDocument();
@@ -2976,7 +2976,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
-    expect(screen.getByText("Draft · 15 empty cells")).toBeInTheDocument();
+    expect(screen.getByText("Draft · 15 empty spots")).toBeInTheDocument();
     const lock = screen.getByRole("button", { name: "Lock schedule" });
     expect(lock).toBeDisabled();
     expect(
@@ -2984,16 +2984,16 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/and 11 more/)).toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: "Lock with empty cells…" }),
+      screen.getByRole("button", { name: "Lock with empty spots…" }),
     );
     const dialog = screen.getByRole("dialog", {
-      name: "Lock with empty cells?",
+      name: "Lock with empty spots?",
     });
     expect(
-      within(dialog).getByText(/15 planned cells stay empty/),
+      within(dialog).getByText(/15 planned spots stay empty/),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("button", { name: "Lock with 15 empty cells" }),
+      within(dialog).getByRole("button", { name: "Lock with 15 empty spots" }),
     ).toBeInTheDocument();
     expect(within(dialog).getAllByText(/^Round 5, track /).length).toBeGreaterThan(
       0,
@@ -3941,7 +3941,7 @@ describe("classic seed round", () => {
       name: "Close joining?",
     });
     expect(
-      within(dialog).getByText(/Seed intake stops and the roster locks/),
+      within(dialog).getByText(/Seed intake stops and the participants are fixed/),
     ).toBeInTheDocument();
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Close joining" }),
@@ -3960,9 +3960,9 @@ describe("flexible participation", () => {
       await screen.findByText("15 assignments are empty."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/A lower claim cap or a stranded turn/),
+      screen.getByText(/A lower claim cap or a turn no one can take/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Fill the gaps with a/)).toBeInTheDocument();
+    expect(screen.getByText(/Fill the empty spots with a/)).toBeInTheDocument();
   });
 });
 
@@ -3987,11 +3987,11 @@ describe("async queue", () => {
     ).toBeInTheDocument();
     // The event fact names both waves, so no 18:00 sits beside a 20:00.
     expect(
-      screen.getByText("18:00 and 20:00 Europe/Stockholm, two waves"),
+      screen.getByText("18:00 and 20:00 Europe/Stockholm, two batches"),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send offers now" }));
     expect(
-      await screen.findByText("Wave dispatched. 4 offers queued."),
+      await screen.findByText("Batch sent. 4 offers queued."),
     ).toBeInTheDocument();
   });
   // scenario: A late seed explains the extra claim
@@ -4120,7 +4120,7 @@ describe("async queue", () => {
       await within(dialog).findByText("No one can take this track now."),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/Already holds a track this round/),
+      within(dialog).getByText(/Already editing a track this round/),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Pass unchanged" }),
@@ -4371,7 +4371,7 @@ describe("async queue", () => {
     render(<App />);
     expect(
       await screen.findByRole("button", {
-        name: /Gap: assign a fill-in for R03 track/,
+        name: /Empty spot: assign a fill-in for R03 track/,
       }),
     ).toBeInTheDocument();
   });
@@ -4379,10 +4379,10 @@ describe("async queue", () => {
   it("opens a manual edit from a draft gap cell", async () => {
     setUrl("?demo=1&state=flexible&view=plan");
     render(<App />);
-    const gaps = await screen.findAllByLabelText(/gap with no holder/);
+    const gaps = await screen.findAllByLabelText(/empty spot with no person/);
     fireEvent.click(gaps[0]!);
     expect(
-      await screen.findByRole("dialog", { name: /Change the Round \d+ holder/ }),
+      await screen.findByRole("dialog", { name: /Change who edits in Round \d+/ }),
     ).toBeInTheDocument();
   });
 

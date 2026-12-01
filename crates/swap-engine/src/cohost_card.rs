@@ -82,7 +82,7 @@ impl CardDecision {
             Self::Extension {
                 track_code, hours, ..
             } => format!(
-                "The holder of track {track_code} asked for {hours} more {}.",
+                "The person editing track {track_code} asked for {hours} more {}.",
                 if *hours == 1 { "hour" } else { "hours" }
             ),
             Self::Expiry { track_code, .. } => {
@@ -136,11 +136,11 @@ impl CardDecision {
             Self::MissedTurn { .. } => vec![
                 (
                     "6 more hours",
-                    "The deadline moves 6 hours later. The holder can still send a file.",
+                    "The deadline moves 6 hours later. The person editing it can still send a file.",
                 ),
                 (
                     "12 more hours",
-                    "The deadline moves 12 hours later. The holder can still send a file.",
+                    "The deadline moves 12 hours later. The person editing it can still send a file.",
                 ),
                 (
                     "Mark missed",
@@ -154,7 +154,7 @@ impl CardDecision {
                 ),
                 (
                     "Refuse",
-                    "The deadline stays as it is. The holder is told that the answer is no.",
+                    "The deadline stays as it is. The person editing it is told that the answer is no.",
                 ),
             ],
             Self::Expiry { .. } => vec![
@@ -566,7 +566,7 @@ pub fn summary(
         }
     }
     if cut {
-        content.push_str("\n\nA card holds the buttons that do not fit here. Open the card.");
+        content.push_str("\n\nA card has the buttons that do not fit here. Open the card.");
     }
     Ok(Some(Summary { content, buttons }))
 }

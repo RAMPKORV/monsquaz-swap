@@ -2372,7 +2372,7 @@ fn add_person_check(
         EventState::Reveal | EventState::Archived => {
             return Ok(refuse(
                 0,
-                "The event is revealed. The roster is final.".to_string(),
+                "The event is revealed. The participants are fixed.".to_string(),
             ));
         }
         EventState::ScheduleReview | EventState::Active | EventState::Paused => {}
@@ -2527,7 +2527,7 @@ fn add_person(
             Some(&check.name),
             &serde_json::json!({
                 "participantId": user_id,
-                "reason": "the host added a person to the roster",
+                "reason": "the host added a person to the event",
             })
             .to_string(),
         )
@@ -3714,7 +3714,7 @@ fn pack_upload_error(error: EngineError, event: &EventRecord) -> String {
             "{CODE_PACK_NO_MODULE}: The {label} zip has no module template, and a {label} needs one, so add one module file to the zip."
         ),
         EngineError::PackTwoFormats { first, second } => format!(
-            "{CODE_PACK_TWO_FORMATS}: The {label} zip has a .{first} module and a .{second} module, and one pack holds one format, so keep one format."
+            "{CODE_PACK_TWO_FORMATS}: The {label} zip has a .{first} module and a .{second} module, and one pack takes one format, so keep one format."
         ),
         EngineError::PackZipUnreadable => format!(
             "{CODE_PACK_UNREADABLE}: The zip cannot be opened, so choose the file again or make a new zip."
@@ -3762,7 +3762,7 @@ fn seed_open_error(error: EngineError) -> String {
 fn seed_close_error(error: EngineError) -> String {
     match error {
         EngineError::SeedMinimum { seeds, minimum } => format!(
-            "{CODE_SEED_CLOSE}: The roster needs at least {minimum} seeds and has {seeds}, so wait for more seeds."
+            "{CODE_SEED_CLOSE}: At least {minimum} seeds are needed and there are {seeds}, so wait for more seeds."
         ),
         EngineError::NoSeededTracks => format!(
             "{CODE_SEED_CLOSE}: The event has no seeded tracks, so wait for seeds before you close the seed round."
@@ -3774,7 +3774,9 @@ fn seed_close_error(error: EngineError) -> String {
             "{CODE_SEED_CLOSE}: {count} late seeds wait for a decision, so accept or decline each one."
         ),
         EngineError::WrongEventState { .. } => {
-            format!("{CODE_SEED_CLOSE}: The seed round is not open, so there is no roster to lock.")
+            format!(
+                "{CODE_SEED_CLOSE}: The seed round is not open, so you cannot fix the participants yet."
+            )
         }
         other => other.to_string(),
     }
@@ -4357,7 +4359,7 @@ fn blocker_message(
 ) -> String {
     let cycle = match mode {
         Mode::Classic => format!("Round {round}"),
-        Mode::Async => format!("Wave {}", round.saturating_sub(1)),
+        Mode::Async => format!("Batch {}", round.saturating_sub(1)),
     };
     let subject = match title {
         Some(title) => format!("{title} ({track_code})"),
@@ -4406,7 +4408,7 @@ fn publish_blockers(
                 .iter()
                 .find(|person| person.user_id == turn.participant_id)
                 .map(|person| person.display_name.clone())
-                .unwrap_or_else(|| "the holder".to_string());
+                .unwrap_or_else(|| "the person editing it".to_string());
             let title = titles.get(&turn.track_code).map(String::as_str);
             blockers.push(PublishBlockerDto {
                 message: blocker_message(
@@ -4825,7 +4827,7 @@ fn friendly_plan_error(db: &Db, event_id: &str, error: EngineError) -> String {
         EngineError::PlanInvalid(_) => {
             "The plan is incomplete. Replace the draft before you edit it.".to_string()
         }
-        EngineError::PlanNoChange => "That person already holds this track.".to_string(),
+        EngineError::PlanNoChange => "That person is already editing this track.".to_string(),
         EngineError::PlanCellNotFound { .. } => {
             "That assignment is no longer in the plan. Reload the planner.".to_string()
         }
@@ -4998,7 +5000,7 @@ fn mission_control_with_health(
         },
         TimelineStepDto {
             id: "roster".to_string(),
-            label: "Roster".to_string(),
+            label: "Participants".to_string(),
             caption: if roster_locked {
                 format!("{} active", event_summary.participants)
             } else {
@@ -5018,7 +5020,7 @@ fn mission_control_with_health(
         TimelineStepDto {
             id: "rounds".to_string(),
             label: if async_mode {
-                "Waves".to_string()
+                "Batches".to_string()
             } else {
                 "Rounds".to_string()
             },
@@ -5117,8 +5119,8 @@ fn mission_control_with_health(
         if settings_json.mode == Mode::Async {
             Some(NextActionDto {
                 eyebrow: "Next action".to_string(),
-                title: "Send the next wave".to_string(),
-                detail: "The queue is open. People claim when they are ready. Send the offers for the next wave."
+                title: "Send the next batch".to_string(),
+                detail: "The queue is open. People claim when they are ready. Send the offers for the next batch."
                     .to_string(),
                 action_label: "Send offers now".to_string(),
                 secondary_label: None,
@@ -5161,21 +5163,21 @@ fn mission_control_with_health(
             title: "Close joining".to_string(),
             detail: if settings_json.mode == Mode::Async {
                 if missing == 0 {
-                    "All seeds are in. Close joining to lock the roster, then start the queue."
+                    "All seeds are in. Close joining to lock the participants, then start the queue."
                         .to_string()
                 } else {
                     format!(
-                        "{} and {}. Close joining locks the roster, then you start the queue.",
+                        "{} and {}. Close joining locks the participants, then you start the queue.",
                         seeds_in(event_summary.tracks),
                         people_need_seed(missing)
                     )
                 }
             } else if missing == 0 {
-                "All seeds are in. Close joining locks the roster and builds the schedule."
+                "All seeds are in. Close joining locks the participants and builds the schedule."
                     .to_string()
             } else {
                 format!(
-                    "{} seeds are in and {} people still need a seed. Close joining locks the roster; those people can then take an empty track.",
+                    "{} seeds are in and {} people still need a seed. Close joining locks the participants; those people can then take an empty track.",
                     event_summary.tracks, missing
                 )
             },
@@ -5206,7 +5208,7 @@ fn mission_control_with_health(
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
             title: "Start the queue".to_string(),
-            detail: "The roster is locked. Starting the queue freezes the claim and edit windows and opens the first release wave.".to_string(),
+            detail: "The participants are fixed. Starting the queue freezes the claim and edit windows and opens the first batch.".to_string(),
             action_label: "Start queue".to_string(),
             secondary_label: None,
             tone: "attention".to_string(),
@@ -5215,7 +5217,7 @@ fn mission_control_with_health(
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
             title: "Build the schedule".to_string(),
-            detail: "The roster is in. Generate the draft schedule and check the matrix before anyone edits.".to_string(),
+            detail: "The participants are in. Generate the draft schedule and check the matrix before anyone edits.".to_string(),
             action_label: "Open schedule planner".to_string(),
             secondary_label: None,
             tone: "info".to_string(),
@@ -5239,8 +5241,8 @@ fn mission_control_with_health(
                 "{} people still need a seed",
                 missing_seeds
             ),
-            detail: "A person without a seed can take an empty track after the roster locks. You can wait or invite another seed.".to_string(),
-            due: "Before roster lock".to_string(),
+            detail: "A person without a seed can take an empty track after the participants are fixed. You can wait or invite another seed.".to_string(),
+            due: "Before the participants are fixed".to_string(),
             action_label: "Review".to_string(),
             assignment_id: None,
             decision_id: None,
@@ -5281,7 +5283,7 @@ fn mission_control_with_health(
                     "File {}: {} {}",
                     refusal.filename, refusal.reason, refusal.fix
                 ),
-                due: "Before roster lock".to_string(),
+                due: "Before the participants are fixed".to_string(),
                 action_label: "Review participants".to_string(),
                 assignment_id: None,
                 decision_id: None,
@@ -5343,7 +5345,7 @@ fn mission_control_with_health(
                         decision.requested_hours.unwrap_or(6)
                     ),
                     format!(
-                        "Track {track_code} keeps its holder until the host decides. The deadline does not move yet."
+                        "Track {track_code} keeps the person editing it until the host decides. The deadline does not move yet."
                     ),
                 )
             } else if decision.kind == "fill_in" {
@@ -5370,7 +5372,7 @@ fn mission_control_with_health(
                     format!("Track {track_code} needs someone to take it"),
                     if next.is_empty() {
                         if settings_json.mode == Mode::Async {
-                            "No person can take the track now. If you send the next wave, the track passes unchanged.".to_string()
+                            "No person can take the track now. If you send the next batch, the track passes unchanged.".to_string()
                         } else {
                             "No person can take the track now. If you open the next round, the track passes unchanged.".to_string()
                         }
@@ -5422,7 +5424,7 @@ fn mission_control_with_health(
                     "Outage",
                     format!("The bot was offline for {length}"),
                     format!(
-                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline. {messages}"
+                        "{held} Extend {length} gives the time back, and the bot tells each person editing the new deadline. {messages}"
                     ),
                 )
             } else if decision.kind == "expiry" {
@@ -5447,9 +5449,9 @@ fn mission_control_with_health(
                             .unwrap_or("A participant")
                     ),
                     if settings_json.mode == Mode::Async {
-                        "The track stays with its holder until you choose. Mark missed: it goes back to the queue."
+                        "The track stays with the person editing it until you choose. Mark missed: it goes back to the queue."
                     } else {
-                        "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to someone who will take it."
+                        "The track stays with the person editing it until you choose. Mark missed: it moves on unchanged or to someone who will take it."
                     }
                     .to_string(),
                 )
@@ -5624,7 +5626,7 @@ fn mission_control_with_health(
                 value: settings_json
                     .async_claims_per_participant
                     .map(|claims| claims.to_string())
-                    .unwrap_or_else(|| "From roster".to_string()),
+                    .unwrap_or_else(|| "From the participants".to_string()),
             },
         );
         let (first_wave, second_wave) = async_release_wall_times(&settings_json);
@@ -5633,7 +5635,7 @@ fn mission_control_with_health(
             EventFactDto {
                 label: "Release".to_string(),
                 value: format!(
-                    "{} and {} {}, two waves",
+                    "{} and {} {}, two batches",
                     first_wave,
                     second_wave,
                     settings_json.host_timezone.as_deref().unwrap_or("UTC")
@@ -6305,10 +6307,11 @@ fn audit_label(key: &str) -> String {
         "userId" => "Participant",
         "deadlineAt" => "Deadline",
         "round" => "Round",
+        "wave" => "Batch",
         "action" => "Decision",
         "moved" => "Turns moved",
         "announced" => "Posted in the channel",
-        "acceptedHoles" => "Empty cells that the host confirmed",
+        "acceptedHoles" => "Empty spots that the host confirmed",
         "kind" => "Kind",
         "key" => "Alert key",
         _ => "",
@@ -6790,7 +6793,7 @@ mod tests {
         );
         assert_eq!(
             blocker_message(&Mode::Async, 2, "SUENNZ", None, "Ana", true),
-            "Wave 1, track SUENNZ: the offer expired."
+            "Batch 1, track SUENNZ: the offer expired."
         );
         assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
         assert_eq!(unopened_label(12, 12), "Round 12 has not opened yet.");
@@ -7644,7 +7647,10 @@ mod tests {
 
         let setup = setup_data(&db, "Europe/Stockholm").unwrap();
         assert!(setup.locked);
-        assert_eq!(setup.locked_when.as_deref(), Some("after the roster lock"));
+        assert_eq!(
+            setup.locked_when.as_deref(),
+            Some("after the participants are fixed")
+        );
         assert_eq!(setup.editable, vec!["round_length", "quiet_hours"]);
 
         let error = update_host_event(
@@ -7657,7 +7663,10 @@ mod tests {
             "Europe/Stockholm",
         )
         .unwrap_err();
-        assert_eq!(error, "The rounds cannot change after the roster lock.");
+        assert_eq!(
+            error,
+            "The rounds cannot change after the participants are fixed."
+        );
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -7927,7 +7936,7 @@ mod tests {
         assert_eq!(release.next_wave, 1);
         assert_eq!(
             release.next_at, 1_768_500_000,
-            "the first wave is 18:00 UTC on 15 January 2026"
+            "the first batch is 18:00 UTC on 15 January 2026"
         );
     }
 
@@ -8251,7 +8260,7 @@ mod tests {
         let created = create_host_event(
             &db,
             EventDraftDto {
-                name: "Async Wave".to_string(),
+                name: "Async Batch".to_string(),
                 mode: "Async".to_string(),
                 rounds: Some(3),
                 ..default_draft()
@@ -8274,7 +8283,7 @@ mod tests {
         assert!(
             entries
                 .iter()
-                .any(|entry| entry.action == "Async wave dispatched")
+                .any(|entry| entry.action == "Async batch sent")
         );
         assert!(entries.iter().any(|entry| entry.action == "Event started"
             && entry.detail_json.contains("async")));
@@ -9074,7 +9083,10 @@ mod tests {
         assert_eq!(entries.len(), 4);
         assert_eq!(entries[0].action, "Schedule generated");
         assert_eq!(entries[0].subject, "Plan v1");
-        assert_eq!(entries[1].action, "Seed round closed and roster locked");
+        assert_eq!(
+            entries[1].action,
+            "Seed round closed and participants fixed"
+        );
         assert_eq!(entries[2].action, "Seed round opened");
 
         let again = generate_host_plan(&db).unwrap();

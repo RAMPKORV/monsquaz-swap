@@ -206,7 +206,7 @@ fn a_locked_field_refuses_and_names_when_it_locked() {
     .unwrap_err();
     assert_eq!(
         error.to_string(),
-        "The rounds cannot change after the roster lock."
+        "The rounds cannot change after the participants are fixed."
     );
     assert_eq!(fixture.settings().rounds, None);
     assert!(

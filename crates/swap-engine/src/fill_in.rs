@@ -497,7 +497,7 @@ pub fn assign_fill_in(
         .any(|assignment| assignment.track_code == track_code)
     {
         return Err(EngineError::FillInNotEligible(
-            "the track has an active holder".to_string(),
+            "the track already has a person editing it".to_string(),
         ));
     }
     ensure_stranded(&transaction, event_id, track_code, round_no - 2)?;
@@ -593,7 +593,7 @@ pub(crate) fn ensure_stranded(
         | Some(AssignmentStatus::Revoked)
         | Some(AssignmentStatus::Superseded) => Ok(()),
         Some(_) => Err(EngineError::FillInNotEligible(
-            "the planned turn is not stranded".to_string(),
+            "the planned turn already has a person".to_string(),
         )),
         None => Ok(()),
     }

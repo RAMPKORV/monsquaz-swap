@@ -2464,7 +2464,7 @@ function RestoreWizard({
                 ? "If the folder is on another computer, copy it to this computer first. The app lists only backups it can check."
                 : source?.folderName
                   ? "This folder has no complete backup. Choose another folder. If the backup is on another computer, copy the folder to this computer first. The app lists only backups it can check."
-                  : "No restore folder is selected. On a new computer, choose the folder that holds the backups. This does not set the backup folder. After the restore, choose a backup folder to turn on automatic backups."}
+                  : "No restore folder is selected. On a new computer, choose the folder with the backups. This does not set the backup folder. After the restore, choose a backup folder to turn on automatic backups."}
             </p>
           ) : (
             <>

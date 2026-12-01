@@ -57,7 +57,7 @@ export function TargetSummary({ target, timezone }: { target: FillInTarget; time
         </dd>
       </div>
       <div>
-        <dt>Holder</dt>
+        <dt>Person editing</dt>
         <dd>{holder}</dd>
       </div>
       <div>
@@ -132,7 +132,7 @@ function CandidateSummary({ candidate }: { candidate: FillInCandidate }) {
 const reasonCopy: Record<string, string> = {
   "the person is not active": "Not active in this event",
   "the person is not ready": "Paused or not ready",
-  "the person already holds a track": "Already holds a track this round",
+  "the person already holds a track": "Already editing a track this round",
   "the person owns the track": "Owns this track",
   "the person has seen the track": "Has already worked on this track",
   "the person's offer for this track expired": "Their offer for this track expired",

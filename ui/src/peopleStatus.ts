@@ -29,7 +29,7 @@ export function shownStatus(row: PersonRow): ShownStatus {
   return row.expiryStrikes > 0 ? "Offer expired" : "Ready";
 }
 
-/** The status filter options, in the order the roster reads. */
+/** The status filter options, in the order the people view reads. */
 export const STATUS_FILTERS: readonly ShownStatus[] = [
   "Ready",
   "Late",
@@ -105,7 +105,7 @@ function csvCell(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
 
-/** The roster CSV uses the same status the view shows. */
+/** The people CSV uses the same status the view shows. */
 export function peopleCsv(
   rows: PersonRow[],
   timezone?: string,

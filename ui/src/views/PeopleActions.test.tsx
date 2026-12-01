@@ -116,7 +116,7 @@ describe("remove from the event", () => {
 
     const dialog = screen.getByRole("dialog", { name: /Remove Noor from the event/ });
     expect(dialog).toHaveTextContent("open turn is revoked");
-    expect(dialog).toHaveTextContent("waits for its next holder");
+    expect(dialog).toHaveTextContent("waits for its next person");
     expect(dialog).toHaveTextContent("seed and their past credits stay");
     expect(dialog).toHaveTextContent("sends one message");
 

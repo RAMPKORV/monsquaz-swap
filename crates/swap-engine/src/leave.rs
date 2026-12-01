@@ -228,7 +228,7 @@ pub fn leave_event(
         event_id,
         &Effect::HostAlert {
             key: format!("{NOTICE_PREFIX}leave:{user_id}:{now}"),
-            content: "A participant left the event. A held track waits for its next holder unchanged. Open the host app for the details.".to_string(),
+            content: "A participant left the event. A held track waits for its next person unchanged. Open the host app for the details.".to_string(),
         },
         now,
     )?;
@@ -388,7 +388,7 @@ pub fn remove_event(
         event_id,
         &Effect::HostAlert {
             key: format!("{NOTICE_PREFIX}removed:{user_id}:{now}"),
-            content: "You removed a participant. A held track waits for its next holder unchanged. Open the host app to fill the slot.".to_string(),
+            content: "You removed a participant. A held track waits for its next person unchanged. Open the host app to fill the slot.".to_string(),
         },
         now,
     )?;
@@ -588,7 +588,7 @@ pub fn answer_restore(
                     Some(&participant.display_name),
                     &serde_json::json!({
                         "participantId": user_id,
-                        "reason": "a participant returned to the roster",
+                        "reason": "a participant returned to the event",
                     })
                     .to_string(),
                 )?;
@@ -597,7 +597,7 @@ pub fn answer_restore(
                     event_id,
                     &Effect::HostAlert {
                         key: format!("{NOTICE_PREFIX}restore-plan:{event_id}:{user_id}:{now}"),
-                        content: "A participant returned and the draft schedule no longer covers the roster. Generate the schedule again before you start the event.".to_string(),
+                        content: "A participant returned and the draft schedule no longer covers the participants. Generate the schedule again before you start the event.".to_string(),
                     },
                     now,
                 )?;

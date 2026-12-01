@@ -972,20 +972,21 @@ export default function App() {
     if (label === "Start queue") {
       try {
         await startAsyncEvent();
-        setToast("The queue is open. Dispatch the first wave when ready.");
+        setToast("The queue is open. Send the first batch when ready.");
         void refreshMission();
       } catch (error) {
         showError(`Could not start the queue. ${errorDetail(error)}`);
       }
       return;
     }
-    if (label === "Dispatch async wave" || label === "Send offers now") {
+    if (label === "Send the next batch" || label === "Send offers now") {
+      // The action id stays `dispatchAsyncWave`; only the toast text says batch.
       try {
         const result = await dispatchAsyncWave();
-        setToast(`Wave dispatched. ${result.offers} offers queued.`);
+        setToast(`Batch sent. ${result.offers} offers queued.`);
         void refreshMission();
       } catch (error) {
-        showError(`Could not dispatch the wave. ${errorDetail(error)}`);
+        showError(`Could not send the batch. ${errorDetail(error)}`);
       }
       return;
     }
@@ -993,7 +994,7 @@ export default function App() {
       try {
         const result = await lockRoster();
         setToast(
-          `Roster locked. ${result.active} active, ${result.fillIns} without a seed.`,
+          `The participants are fixed. ${result.active} active, ${result.fillIns} without a seed.`,
         );
         void refreshMission();
       } catch (error) {
@@ -1076,7 +1077,7 @@ export default function App() {
           ? error
           : error instanceof Error
             ? error.message
-            : "Check the roster and seeds.";
+            : "Check the participants and seeds.";
       showError(`Could not generate the schedule. ${detail}`);
     }
   }
@@ -1178,7 +1179,7 @@ export default function App() {
   async function handleAddPerson(userId: string, name: string) {
     try {
       setPeople(await addPerson(userId, name));
-      setToast(`${name} is in the roster for the rounds ahead.`);
+      setToast(`${name} is in for the rounds ahead.`);
       void refreshMission();
     } catch (error) {
       showError(`Could not add ${name}. ${errorDetail(error)}`);
@@ -1344,7 +1345,7 @@ export default function App() {
       if (decision.kind === "Outage" && decision.decisionId) {
         const moved = await extendAfterOutage(decision.decisionId);
         setToast(
-          `${moved} ${plural(moved, "deadline", "deadlines")} moved by the outage length. Each holder gets one message.`,
+          `${moved} ${plural(moved, "deadline", "deadlines")} moved by the outage length. Each person editing gets one message.`,
         );
       } else if (decision.kind === "Expiry" && decision.decisionId) {
         await decideExpiry(decision.decisionId, action);
@@ -1429,7 +1430,7 @@ export default function App() {
           ? error
           : error instanceof Error
             ? error.message
-            : "Check the roster and schedule.";
+            : "Check the participants and schedule.";
       showError(`Could not start the event. ${detail}`);
     }
   }
@@ -1693,7 +1694,7 @@ export default function App() {
   ) {
     try {
       await moveRoundDeadline(roundNo, deadlineAt, reason);
-      setToast(`Round ${roundNo} deadline moved. Holders were notified.`);
+      setToast(`Round ${roundNo} deadline moved. Everyone editing was notified.`);
       void refreshMission();
     } catch (error) {
       showError(`Could not move the deadline. ${errorDetail(error)}`);

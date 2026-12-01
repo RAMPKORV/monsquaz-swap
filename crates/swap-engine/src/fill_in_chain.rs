@@ -230,7 +230,7 @@ pub fn start_fill_in_list(
         .any(|assignment| assignment.track_code == track_code)
     {
         return Err(EngineError::FillInNotEligible(
-            "the track has an active holder".to_string(),
+            "the track already has a person editing it".to_string(),
         ));
     }
     let index = round_no - 2;
@@ -493,7 +493,7 @@ fn open_decision(
         event_id,
         &Effect::HostAlert {
             key: decision_id.clone(),
-            content: "A track with no holder needs your decision.".to_string(),
+            content: "A track with no one editing it needs your decision.".to_string(),
         },
         now,
     )?;

@@ -14,6 +14,6 @@ Found 10 shortcut comment(s).
 | `scripts/app-smoke.mjs:217` | no window automation on Windows, add when WebView2 exposes a window list or tauri-driver can dismiss native dialogs | — |
 | `scripts/app-smoke.mjs:244` | errors before this hook are not collected, add an init script when tauri-driver supports one | — |
 | `src-tauri/src/backup_host.rs:677` | the lock stays until the process exits, upgrade when one process must hand the bot to another process on the same computer. | — |
-| `src-tauri/src/host.rs:1046` | the setup UI has no skip visibility control, add one when setup gains reveal options | — |
+| `src-tauri/src/host.rs:1048` | the setup UI has no skip visibility control, add one when setup gains reveal options | — |
 | `src-tauri/src/logging.rs:41` | an environment flag instead of a Settings toggle, upgrade when | — |
 | `ui/src/data/demoStore.ts:90` | the preview resumes into the open exchange round, upgrade when | — |

@@ -1428,7 +1428,7 @@ describe("BackupCard", () => {
     const dialog = await openRestore();
     expect(within(dialog).getByText(/No restore folder is selected/i)).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/choose the folder that holds the backups/i),
+      within(dialog).getByText(/choose the folder with the backups/i),
     ).toBeInTheDocument();
     const choose = within(dialog).getByRole("button", { name: "Choose folder" });
     expect(choose).toBeEnabled();

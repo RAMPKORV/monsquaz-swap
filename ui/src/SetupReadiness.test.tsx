@@ -331,7 +331,7 @@ describe("Setup consistency", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(
-      screen.getByText("One per seeded track, set when the roster locks"),
+      screen.getByText("One per seeded track, set when the participants are fixed"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Automatic:/)).toBeNull();
   });
@@ -361,7 +361,7 @@ describe("Setup consistency", () => {
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
     expect(
-      screen.getByText("18:00 Europe/Stockholm, two waves"),
+      screen.getByText("18:00 Europe/Stockholm, two batches"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/AM|PM/)).not.toBeInTheDocument();
   });

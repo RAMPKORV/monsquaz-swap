@@ -893,7 +893,7 @@ run_cohost_mutation() {
   run_named_mutation "$1" "$2" \
     specs/tla/SwapCoHost.tla \
     specs/tla/SwapCoHostPR.cfg \
-    specs/tla/SwapCoHost.tla \
+    specs/tla/SwapCoHostMutation.tla \
     "$3" "$4"
 }
 

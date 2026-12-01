@@ -468,7 +468,7 @@
     {
       "name": "SwapCoHost",
       "spec": "specs/tla/SwapCoHost.tla",
-      "configs": ["specs/tla/SwapCoHostPR.cfg"],
+      "configs": ["specs/tla/SwapCoHostPR.cfg", "specs/tla/SwapCoHostMutation.tla"],
       "actions": ["Invite", "Accept", "ExpireInvite", "Decline", "Revoke", "OpenRound", "Decide", "Reveal", "Delete", "Tick"],
       "covers": [
         {

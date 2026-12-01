@@ -3633,27 +3633,54 @@ pub async fn host_resume_event(app: AppHandle) -> Result<PauseEventDto, String> 
 
 /// Add a file for a participant who cannot send it through Discord (MSW-201).
 /// The file goes through the participant intake, and a late add marks the turn.
+/// A policy refusal can be overridden once with an explicit rule and reason
+/// (MSW-118); the next file runs policy again.
 #[tauri::command]
 pub async fn host_submit_for_participant(
     app: AppHandle,
     event_id: String,
     participant_id: String,
     path: String,
+    override_rule: Option<String>,
+    override_reason: Option<String>,
 ) -> Result<ParticipantTurnDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let store = open_store(&app)?;
         let preparer = swap_engine::OpenMptPreparer::discover()
             .map_err(|error| format!("openmpt123 is not available: {error}"))?;
-        add_file_for_participant(
-            &db,
-            &store,
-            &preparer,
-            &event_id,
-            &participant_id,
-            &path,
-            now_secs(),
-        )
+        let over = match (override_rule.as_deref(), override_reason.as_deref()) {
+            (None, None) => None,
+            (Some(rule), Some(reason)) => {
+                let rule = swap_engine::ImportRule::parse(rule)
+                    .ok_or_else(|| "Pick the rule that the file breaks.".to_string())?;
+                let reason = swap_engine::ImportReason::parse(reason)
+                    .ok_or_else(|| "Pick a reason from the list.".to_string())?;
+                Some(swap_engine::HostImportOverride { rule, reason })
+            }
+            _ => return Err("Pick both the rule and the reason, or neither.".to_string()),
+        };
+        match over {
+            Some(over) => add_file_inner(
+                &db,
+                &store,
+                &preparer,
+                &event_id,
+                &participant_id,
+                &path,
+                Some(over),
+                now_secs(),
+            ),
+            None => add_file_for_participant(
+                &db,
+                &store,
+                &preparer,
+                &event_id,
+                &participant_id,
+                &path,
+                now_secs(),
+            ),
+        }
     })
     .await
 }
@@ -3668,25 +3695,46 @@ pub(crate) fn add_file_for_participant(
     path: &str,
     now: i64,
 ) -> Result<ParticipantTurnDto, String> {
+    add_file_inner(
+        db,
+        store,
+        preparer,
+        event_id,
+        participant_id,
+        path,
+        None,
+        now,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_file_inner(
+    db: &Db,
+    store: &swap_files::BlobStore,
+    preparer: &dyn swap_engine::DeliveryPreparer,
+    event_id: &str,
+    participant_id: &str,
+    path: &str,
+    over: Option<swap_engine::HostImportOverride>,
+    now: i64,
+) -> Result<ParticipantTurnDto, String> {
     let bytes = fs::read(path)
         .map_err(|_| "That file cannot be read. Choose the file again.".to_string())?;
     let filename = Path::new(path)
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| "That file name cannot be used. Choose the file again.".to_string())?;
-    let outcome = swap_engine::submit_for_participant(
-        db,
-        store,
-        preparer,
-        &swap_engine::SubmitRequest {
-            event_id,
-            user_id: participant_id,
-            filename,
-            bytes: &bytes,
-        },
-        now,
-    )
-    .map_err(add_file_reason)?;
+    let request = swap_engine::SubmitRequest {
+        event_id,
+        user_id: participant_id,
+        filename,
+        bytes: &bytes,
+    };
+    // Every host add runs the import policy, so a refusal always names the
+    // rule that the host can override (MSW-118).
+    let outcome =
+        swap_engine::import_for_participant(db, store, preparer, &request, over.as_ref(), now)
+            .map_err(add_file_reason)?;
     let assignment = AssignmentRepo::latest_for_participant(db.conn(), event_id, participant_id)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "That person has no turn to add a file to.".to_string())?;
@@ -3720,6 +3768,18 @@ fn add_file_reason(error: EngineError) -> String {
         }
         EngineError::File(swap_files::FileError::UnsupportedExtension(extension)) => {
             format!("The .{extension} file type is not allowed. Choose a track file.")
+        }
+        EngineError::HostImportRefused { rule, detail } => {
+            format!("This file breaks {rule}. {detail}")
+        }
+        EngineError::HostImportUnreadable(_) => {
+            "That file cannot be read. The participant must send it again.".to_string()
+        }
+        EngineError::HostImportNotNeeded => {
+            "That file passes the policy. Add it without an override.".to_string()
+        }
+        EngineError::HostImportRuleMismatch { named, actual } => {
+            format!("The override names {named}, but the file breaks {actual}.")
         }
         other => other.to_string(),
     }

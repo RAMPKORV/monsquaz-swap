@@ -243,6 +243,8 @@ mod tests {
                     deadline_at: Some(1_700_003_600),
                     file_sha256: Some("a".repeat(64)),
                     version_count: 2,
+                    imported_by_host: false,
+                    import_override: None,
                 },
                 HandoverRow {
                     round: 2,
@@ -255,6 +257,8 @@ mod tests {
                     deadline_at: None,
                     file_sha256: None,
                     version_count: 0,
+                    imported_by_host: false,
+                    import_override: None,
                 },
             ],
         }

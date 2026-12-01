@@ -99,6 +99,17 @@ pub struct ValidatedFile {
     pub size: u64,
 }
 
+/// The policy rules that a host may override for one import (MSW-118).
+/// An unreadable or corrupt file is never a policy choice, so no field
+/// covers it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PolicyOverrides {
+    /// Accept a file over the size cap.
+    pub size_cap: bool,
+    /// Accept another module type than the event's format.
+    pub format: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct FilePolicy {
     allowed_extensions: BTreeSet<String>,
@@ -156,21 +167,35 @@ impl FilePolicy {
     /// Validate the outer container. The caller never uses the original name
     /// for storage; only the extension and the bytes matter.
     pub fn validate(&self, name: &str, bytes: &[u8]) -> Result<ValidatedFile, FileError> {
+        self.validate_with(name, bytes, PolicyOverrides::default())
+    }
+
+    /// Validate with an explicit host override (MSW-118). The size cap and the
+    /// event format can be waived; an empty, unknown, mismatched, or unsafe
+    /// file still fails.
+    pub fn validate_with(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        overrides: PolicyOverrides,
+    ) -> Result<ValidatedFile, FileError> {
         let extension = extension_of(name)?;
-        if !self.is_extension_allowed(&extension) {
-            return Err(FileError::UnsupportedExtension(extension));
-        }
         let size = bytes.len() as u64;
         if size == 0 {
             return Err(FileError::Empty);
         }
-        if size > self.max_size {
+        let kind = detect_kind(bytes, &extension);
+        let allowed =
+            self.is_extension_allowed(&extension) || (overrides.format && kind.is_module());
+        if !allowed {
+            return Err(FileError::UnsupportedExtension(extension));
+        }
+        if size > self.max_size && !overrides.size_cap {
             return Err(FileError::TooLarge {
                 size,
                 max: self.max_size,
             });
         }
-        let kind = detect_kind(bytes, &extension);
         if kind == FileKind::Unknown {
             return Err(FileError::UnknownType);
         }

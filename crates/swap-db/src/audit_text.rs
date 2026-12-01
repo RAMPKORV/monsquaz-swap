@@ -54,6 +54,10 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
             "The host resumed the event. Every open deadline moved by the pause.",
         ),
         "Event revealed" => ("Event", "The host revealed the album to everyone."),
+        "File imported by host with override" => (
+            "Host import",
+            "The host imported a file that the policy refused, and recorded why.",
+        ),
         "Event started" => (
             "Event",
             "The host locked the schedule and started the event.",

@@ -2,25 +2,25 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 481 scenarios. Mapped: 374. Pending: 107. Exempt: 0.
+Total: 481 scenarios. Mapped: 392. Pending: 89. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
-| `anonymity.feature` | 15 | 6 | 9 | 0 |
+| `anonymity.feature` | 15 | 9 | 6 | 0 |
 | `async_queue.feature` | 47 | 39 | 8 | 0 |
 | `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 35 | 27 | 8 | 0 |
-| `delivery.feature` | 21 | 12 | 9 | 0 |
+| `deadlines_and_extensions.feature` | 35 | 28 | 7 | 0 |
+| `delivery.feature` | 21 | 15 | 6 | 0 |
 | `files.feature` | 30 | 23 | 7 | 0 |
 | `fill_ins.feature` | 32 | 30 | 2 | 0 |
 | `groups.feature` | 15 | 11 | 4 | 0 |
 | `handover.feature` | 5 | 3 | 2 | 0 |
 | `host_ui.feature` | 33 | 30 | 3 | 0 |
-| `join_and_seed.feature` | 63 | 48 | 15 | 0 |
-| `ops.feature` | 95 | 84 | 11 | 0 |
-| `participation.feature` | 14 | 11 | 3 | 0 |
+| `join_and_seed.feature` | 63 | 51 | 12 | 0 |
+| `ops.feature` | 95 | 86 | 9 | 0 |
+| `participation.feature` | 14 | 13 | 1 | 0 |
 | `privacy.feature` | 8 | 3 | 5 | 0 |
-| `reveal.feature` | 27 | 15 | 12 | 0 |
+| `reveal.feature` | 27 | 19 | 8 | 0 |
 | `scheduling.feature` | 23 | 18 | 5 | 0 |
 | `security.feature` | 10 | 6 | 4 | 0 |
 | `ux_guidance.feature` | 1 | 1 | 0 | 0 |
@@ -29,12 +29,9 @@ Total: 481 scenarios. Mapped: 374. Pending: 107. Exempt: 0.
 
 ### `anonymity.feature`
 
-- A participant view hides the owner (pending)
 - The host store keeps a readable name (pending)
 - Public progress does not expose a person (pending)
 - The host planner shows the R1 seed band (pending)
-- Comments are host and reveal only (pending)
-- Skips stay private (pending)
 - Stream-safe mode hides the mapping (pending)
 - The host participation disclosure is visible (pending)
 - A small event is not blocked or warned (pending)
@@ -56,20 +53,16 @@ Total: 481 scenarios. Mapped: 374. Pending: 107. Exempt: 0.
 - A moved deadline does not reopen submitted work (pending)
 - A second extension needs the host (pending)
 - A third extension is refused (pending)
-- A classic claimed deadline miss counts as seen (pending)
 - The deadline decision card offers clear actions (pending)
 - The extension decision card offers clear actions (pending)
 - The host extends a deadline that passed days ago (pending)
 
 ### `delivery.feature`
 
-- A claimed offer delivers one file (pending)
 - A blocked DM uses a private thread (pending)
-- A participant skips after claiming (pending)
 - An expired offer does not mark the pair seen (pending)
 - A file above the cap uses the fallback (pending)
 - A receipt names the next action (pending)
-- The host opens the next round (pending)
 - A blocked reveal DM uses a private thread (pending)
 - A repeated receipt is one message (pending)
 
@@ -108,13 +101,10 @@ Total: 481 scenarios. Mapped: 374. Pending: 107. Exempt: 0.
 
 ### `join_and_seed.feature`
 
-- A guild member joins by submitting a seed (pending)
 - A signup without a seed is provisional (pending)
 - The DM handshake gates joining (pending)
 - Blocked DMs use a private thread (pending)
-- Signup collects scheduling inputs (pending)
 - The host opens Round 1 with the pack (pending)
-- The host locks the roster (pending)
 - A participant replaces a seed after the deadline (pending)
 - A rejoin with replan needs the event option (pending)
 - A paused or cooling-down participant does not count for the late track (pending)
@@ -130,8 +120,6 @@ Total: 481 scenarios. Mapped: 374. Pending: 107. Exempt: 0.
 - The app names a pasted client secret (pending)
 - Closing the window keeps the bot online (pending)
 - A second instance is refused (pending)
-- The host restarts during an active event (pending)
-- A failed command does not change state (pending)
 - An audit entry without a reason shows no Reason label (pending)
 - The audit log records an override (pending)
 - A bot outage is visible (pending)
@@ -140,9 +128,7 @@ Total: 481 scenarios. Mapped: 374. Pending: 107. Exempt: 0.
 
 ### `participation.feature`
 
-- The host records an away range (pending)
 - Open schedule discloses the visible assignments (pending)
-- A claim cap below the plan is not silent (pending)
 
 ### `privacy.feature`
 
@@ -154,13 +140,9 @@ Total: 481 scenarios. Mapped: 374. Pending: 107. Exempt: 0.
 
 ### `reveal.feature`
 
-- The host triggers the reveal (pending)
-- A reveal without the host action is refused (pending)
-- Credits show the full history (pending)
 - Skips show as anonymous gaps by default (pending)
 - The presenter shows the lineage and the audio (pending)
 - The presenter uses opaque audio URLs (pending)
-- The host records a comment before the reveal (pending)
 - The app exports the album package (pending)
 - A large export uses the host choice (pending)
 - The schedule is disclosed at the reveal (pending)

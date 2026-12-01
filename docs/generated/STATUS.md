@@ -5,13 +5,13 @@
 **PRD:** draft v1  
 **Blocked issues:** 15 · **Ready leaves:** 2  
 **Open PRD questions:** 0 (0 high) · **Open reviews:** 0 · **Human queue:** 0  
-**Stale scores:** 37
+**Stale scores:** 39
 
 ## Issues by status
 
 | Status | Count |
 |---|---|
-| Triage | 32 |
+| Triage | 34 |
 | Research | 0 |
 | Specification | 0 |
 | Ready for implementation | 4 |
@@ -19,7 +19,7 @@
 | Reviewing | 0 |
 | Testing | 0 |
 | Merging | 0 |
-| Done | 227 |
+| Done | 228 |
 | Cancelled | 1 |
 | Duplicate | 1 |
 

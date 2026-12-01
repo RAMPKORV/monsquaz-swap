@@ -57,6 +57,12 @@ describe("a copy that another computer owns", () => {
     expect(
       screen.getByRole("status", { name: /Another computer owns this event/ }),
     ).toBeInTheDocument();
+    // A control that a view renders as plain HTML names the reason too.
+    const rowAction = screen.getByRole("button", { name: "Actions for Noor" });
+    expect(rowAction).toBeDisabled();
+    await waitFor(() =>
+      expect(rowAction).toHaveAccessibleDescription(/read-only because another computer owns it/),
+    );
   });
 
   it("names the read-only reason on a disabled control", async () => {

@@ -100,16 +100,14 @@ export function PublishDialog({
       busy={busy}
       footer={
         <>
-          <Button
-            id="publish-cancel"
-            variant="secondary"
-            onClick={onClose}
-          >
+          <Button id="publish-cancel" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button
             id="publish-confirm"
             variant="danger"
+            actionId="publish-reveal"
+            flowStep="publish"
             className="dialog__danger-action"
             disabled={busy || blockers.length > 0}
             onClick={() => void publish()}
@@ -119,17 +117,17 @@ export function PublishDialog({
         </>
       }
     >
-      <p>
-        The bot publishes every title, name, credit, and comment in the
-        reveal channel. This ends anonymity and cannot be undone.
+      <p data-flow-step="check-publish">
+        The bot publishes every title, name, credit, and comment in the reveal channel. This ends
+        anonymity and cannot be undone.
       </p>
       {(posts?.length ?? 0) > 0 ? (
         <div className="reveal-publish__post">
           <h3>What the bot posts</h3>
           {maskPosts ? (
             <p className="dialog__meta">
-              The post names every track, seed owner, and editor. It stays
-              hidden while names are hidden.
+              The post names every track, seed owner, and editor. It stays hidden while names are
+              hidden.
             </p>
           ) : (
             posts!.map((post, index) => (
@@ -158,17 +156,11 @@ export function PublishDialog({
         <div className="reveal-publish__untitled">
           <p>
             <strong>
-              {countOf(untitled.length, "track")}{" "}
-              {untitled.length === 1 ? "has" : "have"} no title.
+              {countOf(untitled.length, "track")} {untitled.length === 1 ? "has" : "have"} no title.
             </strong>{" "}
-            {untitled.length === 1 ? "It publishes" : "Each publishes"} as
-            “Untitled track”.
+            {untitled.length === 1 ? "It publishes" : "Each publishes"} as “Untitled track”.
           </p>
-          <ul
-            className="reveal-publish__fixes"
-            role="list"
-            ref={listRef}
-          >
+          <ul className="reveal-publish__fixes" role="list" ref={listRef}>
             {untitled.map((track) => (
               <li key={track.trackCode}>
                 {editing === track.trackCode ? (
@@ -179,14 +171,12 @@ export function PublishDialog({
                       void saveTitle(track.trackCode);
                     }}
                   >
-                    <label
-                      className="visually-hidden"
-                      htmlFor={titleFieldId(track.trackCode)}
-                    >
+                    <label className="visually-hidden" htmlFor={titleFieldId(track.trackCode)}>
                       Title for track {track.position}
                     </label>
                     <input
                       id={titleFieldId(track.trackCode)}
+                      data-field="publish-title"
                       className="input"
                       value={draft}
                       maxLength={80}
@@ -224,13 +214,10 @@ export function PublishDialog({
       ) : null}
       {pendingLateSeeds > 0 ? (
         <p className="dialog__meta">
-          {lateSeedWait(pendingLateSeeds)} Resolve them in mission control
-          before you publish.
+          {lateSeedWait(pendingLateSeeds)} Resolve them in mission control before you publish.
         </p>
       ) : null}
-      <p className="dialog__meta">
-        The album has {countOf(album.length, "track")}.
-      </p>
+      <p className="dialog__meta">The album has {countOf(album.length, "track")}.</p>
     </Dialog>
   );
 }
@@ -241,8 +228,5 @@ function titleFieldId(trackCode: string): string {
 
 /** The row states the turn; the menu states the choices. */
 export function shortBlocker(message: string): string {
-  return message.replace(
-    / Mark the turn missed, extend the deadline, or keep waiting\.$/,
-    "",
-  );
+  return message.replace(/ Mark the turn missed, extend the deadline, or keep waiting\.$/, "");
 }

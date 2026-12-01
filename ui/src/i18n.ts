@@ -6,20 +6,17 @@
 
 export const messages = {
   /** The one host privacy line. Every screen uses it. */
-  privacy:
-    "Anonymous to participants until the reveal. You can see who made what.",
+  privacy: "Anonymous to participants until the reveal. You can see who made what.",
   join: {
     title: "Invite participants",
-    detail:
-      "Send these instructions in the server while joining is open.",
+    detail: "Send these instructions in the server while joining is open.",
     intro: "Join the swap:",
     commandLabel: "Run /swap join in the server.",
     /** On screen the code box shows the command, so the words do not repeat it. */
     commandLead: "Run this in the server:",
     retryShort: "Run it again if the bot does not answer within a minute.",
     command: "/swap join",
-    retry:
-      "If the bot does not answer within a minute, you can run /swap join again.",
+    retry: "If the bot does not answer within a minute, you can run /swap join again.",
     options:
       "The bot then sends your starter pack and says how many tracks you can edit. The /swap join command needs no numbers.",
     asyncOptions:
@@ -35,13 +32,11 @@ export const messages = {
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",
     copyFallback: "Select this text and copy it:",
-    closed:
-      "The roster is locked. Nobody can join now.",
+    closed: "The roster is locked. Nobody can join now.",
     closedDetail: "Nobody can join now. These are the formats this event used.",
     open: "Joining is open",
     preview: "Draft preview",
-    previewHelp:
-      "Create the event first. Then copy the instructions on mission control.",
+    previewHelp: "Create the event first. Then copy the instructions on mission control.",
   },
   /**
    * One definition per domain term that the UI shows (MSW-166). The `<Term>`
@@ -51,18 +46,15 @@ export const messages = {
   terms: {
     pack: {
       label: "Starter pack",
-      definition:
-        "The set of tracks the host shares so each person can make a seed.",
+      definition: "The set of tracks the host shares so each person can make a seed.",
     },
     seed: {
       label: "Seed",
-      definition:
-        "The first track a person makes. It starts one chain of edits.",
+      definition: "The first track a person makes. It starts one chain of edits.",
     },
     round: {
       label: "Round",
-      definition:
-        "One turn of edits for every person. Each track then moves to the next person.",
+      definition: "One turn of edits for every person. Each track then moves to the next person.",
     },
     claimCap: {
       label: "Claim cap",
@@ -70,8 +62,7 @@ export const messages = {
     },
     reveal: {
       label: "Reveal",
-      definition:
-        "The host action that publishes the titles, the credits, and the album.",
+      definition: "The host action that publishes the titles, the credits, and the album.",
     },
     hole: {
       label: "Empty cell",
@@ -83,8 +74,7 @@ export const messages = {
     },
     queue: {
       label: "Queue",
-      definition:
-        "The async list of tracks that wait for a person to claim them.",
+      definition: "The async list of tracks that wait for a person to claim them.",
     },
   },
   planner: {
@@ -140,15 +130,31 @@ export const messages = {
       message: "Nothing needs you.",
     },
   },
+  /**
+   * What a registered action changes (MSW-141). The action registry in
+   * ui/src/contract/actions.ts reads these keys, so a primary names its
+   * consequence in one place.
+   */
+  actions: {
+    createEvent: "creates the event and opens its setup",
+    saveEventSettings: "saves these settings for the current event",
+    startAnotherEvent: "creates a new event from these values",
+    openSeedRound: "opens the seed round for the roster",
+    extendSeedDeadline: "moves the seed deadline",
+    moveRoundDeadline: "moves the deadline for every holder",
+    markTurnMissed: "ends this turn and records a missed turn",
+    offerFillIn: "offers the track to one person",
+    startFillInList: "offers the track down your list",
+    passFillIn: "keeps the track unchanged and closes its turn",
+    redactComment: "removes the comment from the reveal and the album",
+  },
 } as const;
 
 export type MessageValues = Record<string, string | number>;
 
 /** The dot paths to every string in `messages` (D-079: catalog by key). */
 type MessagePaths<T> = {
-  [K in keyof T & string]: T[K] extends string
-    ? K
-    : `${K}.${MessagePaths<T[K]>}`;
+  [K in keyof T & string]: T[K] extends string ? K : `${K}.${MessagePaths<T[K]>}`;
 }[keyof T & string];
 export type MessageKey = MessagePaths<typeof messages>;
 
@@ -160,10 +166,7 @@ export function format(template: string, values: MessageValues): string {
 }
 
 /** The words at a catalog key. A wrong key fails here, not on the screen. */
-export function messageText(
-  key: MessageKey,
-  values: MessageValues = {},
-): string {
+export function messageText(key: MessageKey, values: MessageValues = {}): string {
   let node: unknown = messages;
   for (const part of key.split(".")) {
     node =
@@ -177,12 +180,7 @@ export function messageText(
   return format(node, values);
 }
 
-export function plural(
-  count: number,
-  one: string,
-  other: string,
-  locale = "en",
-): string {
+export function plural(count: number, one: string, other: string, locale = "en"): string {
   return new Intl.PluralRules(locale).select(count) === "one" ? one : other;
 }
 
@@ -209,9 +207,7 @@ export function joinInstructions(
   const asyncMode = mode === "Async";
   return [
     messages.join.intro,
-    `1. ${messages.join.commandLabel}${
-      botOnline ? "" : ` ${messages.join.retry}`
-    }`,
+    `1. ${messages.join.commandLabel}${botOnline ? "" : ` ${messages.join.retry}`}`,
     `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy)}`,
     `3. ${messages.join.seedLabel}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
@@ -227,7 +223,6 @@ export function joinOptions(
   _exchangeRounds = 0,
   _handoffPolicy: "Strict" | "Flexible" = "Strict",
 ): string {
-  const options =
-    mode === "Async" ? messages.join.asyncOptions : messages.join.options;
+  const options = mode === "Async" ? messages.join.asyncOptions : messages.join.options;
   return format(options, { timezone: exampleTimezone });
 }

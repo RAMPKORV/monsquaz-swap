@@ -15,6 +15,7 @@ const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
 
 function HourOfDayField({
   id,
+  field,
   label,
   helpId,
   help,
@@ -22,6 +23,7 @@ function HourOfDayField({
   onChange,
 }: {
   id: string;
+  field: string;
   label: string;
   helpId: string;
   help: string;
@@ -32,6 +34,7 @@ function HourOfDayField({
     <Field label={label} htmlFor={id} helpId={helpId} help={help}>
       <select
         id={id}
+        data-field={field}
         className="input"
         aria-describedby={helpId}
         value={value}
@@ -65,7 +68,7 @@ function stepEntries(editing: boolean) {
 }
 
 /** The create path keeps the name first and puts the rest in Advanced. */
-function createSteps() {
+export function createSteps() {
   return [
     { id: "start", label: "Name the event", detail: "Name and size" },
     { id: "review", label: "Review", detail: "Check and create" },
@@ -700,6 +703,7 @@ export function SetupView({
                 {isLast ? (
                   <Button
                     variant="primary"
+                    actionId={editing ? "save-event-settings" : "create-event"}
                     icon="check"
                     onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
                     disabled={
@@ -716,6 +720,7 @@ export function SetupView({
                 ) : (
                   <Button
                     variant="primary"
+                    actionId="continue-setup"
                     icon="arrow-right"
                     onClick={() => setStep(step + 1)}
                     disabled={!canContinue}
@@ -742,6 +747,7 @@ export function SetupView({
               </Button>
               <Button
                 variant="primary"
+                actionId="start-another-event"
                 onClick={() => {
                   setStartAnotherOpen(false);
                   startAnotherEvent();
@@ -830,6 +836,7 @@ function LockedSetup({
                 <div className="number-control">
                   <input
                     id="locked-round-window"
+                    data-field="locked-round-window"
                     aria-describedby={
                       lengthFailure
                         ? "locked-round-help locked-round-window-error"
@@ -863,6 +870,7 @@ function LockedSetup({
                 >
                   <select
                     id="locked-round-reason"
+                    data-field="locked-round-reason"
                     aria-describedby="locked-round-reason-help"
                     className="input"
                     value={draft.roundLengthReason ?? "group_needs_time"}
@@ -889,6 +897,7 @@ function LockedSetup({
                 <>
                   <HourOfDayField
                     id="locked-quiet-start"
+                    field="locked-quiet-start"
                     label="Quiet hours start"
                     helpId="locked-quiet-start-help"
                     help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
@@ -897,6 +906,7 @@ function LockedSetup({
                   />
                   <HourOfDayField
                     id="locked-quiet-end"
+                    field="locked-quiet-end"
                     label="Quiet hours end"
                     helpId="locked-quiet-end-help"
                     help="The first local hour when a reminder can arrive."
@@ -912,6 +922,7 @@ function LockedSetup({
             <div className="wizard-actions">
               <Button
                 variant="primary"
+                actionId="save-event-settings"
                 icon="check"
                 onClick={onSave}
                 disabled={!canSave}
@@ -965,6 +976,7 @@ function NameField({
     >
       <input
         id="event-name"
+        data-field="event-name"
         aria-describedby="event-name-help"
         className="input"
         value={draft.name}
@@ -1092,6 +1104,7 @@ function BasicsFields({
           >
             <input
               id="rounds"
+              data-field="rounds"
               aria-describedby={roundsMessage ? "rounds-help rounds-error" : "rounds-help"}
               aria-invalid={roundsMessage ? true : undefined}
               className="input"
@@ -1124,6 +1137,7 @@ function BasicsFields({
           >
             <select
               id="handoff-policy"
+              data-field="handoff-policy"
               aria-describedby="handoff-policy-help"
               className="input"
               value={draft.handoffPolicy}
@@ -1148,6 +1162,7 @@ function BasicsFields({
         >
           <select
             id="visibility"
+            data-field="visibility"
             aria-describedby="visibility-help"
             className="input"
             value={draft.scheduleVisibility}
@@ -1181,6 +1196,7 @@ function BasicsFields({
             >
               <select
                 id="fill-in-flow"
+                data-field="fill-in-flow"
                 aria-describedby="fill-in-flow-help"
                 className="input"
                 value={draft.fillInFlow}
@@ -1207,6 +1223,7 @@ function BasicsFields({
                 <div className="number-control">
                   <input
                     id="fill-in-claim-window"
+                    data-field="fill-in-claim-window"
                     aria-describedby={
                       fillInClaimWindowError
                         ? "fill-in-claim-window-help fill-in-claim-window-error"
@@ -1239,6 +1256,7 @@ function BasicsFields({
                 <div className="number-control">
                   <input
                     id="fill-in-window"
+                    data-field="fill-in-window"
                     aria-describedby={
                       fillInWindowError
                         ? "fill-in-window-help fill-in-window-error"
@@ -1285,6 +1303,7 @@ function BasicsFields({
               <div className="number-control">
                 <input
                   id="claim-window"
+                  data-field="claim-window"
                   aria-describedby={
                     claimWindowError ? "claim-help claim-window-error" : "claim-help"
                   }
@@ -1318,6 +1337,7 @@ function BasicsFields({
             <div className="number-control">
               <input
                 id="round-window"
+                data-field="round-window"
                 aria-describedby={roundWindowError ? "round-help round-window-error" : "round-help"}
                 aria-invalid={roundWindowError ? true : undefined}
                 className="input"
@@ -1337,6 +1357,7 @@ function BasicsFields({
           </Field>
           <HourOfDayField
             id="quiet-start"
+            field="quiet-start"
             label="Quiet hours start"
             helpId="quiet-start-help"
             help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
@@ -1345,6 +1366,7 @@ function BasicsFields({
           />
           <HourOfDayField
             id="quiet-end"
+            field="quiet-end"
             label="Quiet hours end"
             helpId="quiet-end-help"
             help="The first local hour when a reminder can arrive."
@@ -1363,6 +1385,7 @@ function BasicsFields({
           >
             <input
               id="async-songs"
+              data-field="async-songs"
               className="input"
               type="number"
               min={1}
@@ -1399,6 +1422,7 @@ function BasicsFields({
           >
             <input
               id="async-claims"
+              data-field="async-claims"
               className="input"
               type="number"
               min={1}
@@ -1433,6 +1457,7 @@ function BasicsFields({
                 locales and then two formats sit on one screen. */}
             <input
               id="async-release"
+              data-field="async-release"
               className="input"
               type="text"
               inputMode="numeric"
@@ -1468,6 +1493,7 @@ function BasicsFields({
           >
             <select
               id="async-expiry-protection"
+              data-field="async-expiry-protection"
               className="input"
               aria-describedby="async-expiry-protection-help"
               value={draft.expiryProtection}
@@ -1499,6 +1525,7 @@ function BasicsFields({
           >
             <select
               id="async-reoffer"
+              data-field="async-reoffer"
               className="input"
               aria-describedby="async-reoffer-help"
               value={draft.reofferAfterExpiry}
@@ -1520,6 +1547,7 @@ function BasicsFields({
           >
             <select
               id="async-claim-reminder"
+              data-field="async-claim-reminder"
               className="input"
               aria-describedby={
                 reminderFailure
@@ -1553,6 +1581,7 @@ function BasicsFields({
               <div className="number-control">
                 <input
                   id="async-claim-reminder-custom"
+                  data-field="async-claim-reminder-custom"
                   aria-label="Custom claim reminder hours"
                   aria-describedby={reminderFailure ? "async-claim-reminder-error" : undefined}
                   aria-invalid={reminderFailure ? true : undefined}
@@ -1730,6 +1759,7 @@ function FilesStep({
         >
           <select
             id="pack-type"
+            data-field="pack-type"
             aria-describedby="pack-help"
             className="input"
             value={draft.packType}
@@ -1818,6 +1848,7 @@ function GroupsStep({
         >
           <select
             id="group-mode"
+            data-field="group-mode"
             aria-describedby="group-mode-help"
             className="input"
             value={draft.groupMode}
@@ -1836,6 +1867,7 @@ function GroupsStep({
         >
           <select
             id="rotation"
+            data-field="rotation"
             aria-describedby="rotation-help"
             className="input"
             value={draft.rotation}
@@ -1860,6 +1892,7 @@ function GroupsStep({
         >
           <input
             id="group-count"
+            data-field="group-count"
             aria-describedby={
               groupCountError ? "group-count-help group-count-error" : "group-count-help"
             }
@@ -1893,6 +1926,7 @@ function GroupsStep({
         >
           <input
             id="group-size"
+            data-field="group-size"
             aria-describedby={
               groupSizeError ? "group-size-help group-size-error" : "group-size-help"
             }
@@ -1924,6 +1958,7 @@ function GroupsStep({
         >
           <select
             id="cadence"
+            data-field="cadence"
             aria-describedby="cadence-help"
             className="input"
             value={draft.swapCadence}

@@ -151,26 +151,28 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
     .click();
   await expect(page.locator(".toast")).toContainText(/Seed (round|intake) closed\./);
   await shot(page, dir, 13, "roster-locked");
+  // --- Batch 1: the start sends it (MSW-279) ---------------------------
   await page.getByRole("button", { name: "Start queue" }).click();
+  await expect(page.locator(".toast")).toContainText("The first batch went out");
   await waitEvent(bridge, "Active");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible();
+  // Every ready person holds an offer, so no call asks for a batch that
+  // would send nothing.
+  await expect(page.getByRole("button", { name: "Send offers now" })).toHaveCount(0);
   await shot(page, dir, 14, "async-queue-active");
   await read(page, "async queue active");
+  await transcript(bridge, PEOPLE, join(dir, "feed-after-wave-1.txt"));
 
-  // --- Theo pauses before the first wave -------------------------------
+  // --- Theo passes on his offer and pauses ----------------------------
+  await waitAssignment(bridge, "theo", "Offered");
+  await act(bridge, "theo", "skip");
   await act(bridge, "theo", "pause");
   await page.reload();
   await shot(page, dir, 15, "theo-paused");
   await read(page, "after theo paused");
-
-  // --- Wave 1 ----------------------------------------------------------
-  await page.getByRole("button", { name: "Send offers now" }).click();
-  await expect(page.locator(".toast")).toContainText("Wave dispatched");
-  await page.reload();
   await shot(page, dir, 16, "wave-1-dispatched");
   await read(page, "wave 1");
-  await transcript(bridge, PEOPLE, join(dir, "feed-after-wave-1.txt"));
 
   // mira and jonas work. selma sits on her offer.
   for (const user of ["mira", "jonas"]) {
@@ -208,7 +210,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   // --- Wave 2 ----------------------------------------------------------
   await page.reload();
   await page.getByRole("button", { name: "Send offers now" }).click();
-  await expect(page.locator(".toast")).toContainText("Wave dispatched");
+  await expect(page.locator(".toast")).toContainText("Batch sent:");
   await page.reload();
   await shot(page, dir, 20, "wave-2-dispatched");
   await read(page, "wave 2");
@@ -268,7 +270,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
 
   // --- Refused file: wrong extension -----------------------------------
   await page.getByRole("button", { name: "Send offers now" }).click();
-  await expect(page.locator(".toast")).toContainText("Wave dispatched");
+  await expect(page.locator(".toast")).toContainText("Batch sent:");
   await page.reload();
   await shot(page, dir, 27, "offers-before-bad-file");
   await act(bridge, "theo", "claim");

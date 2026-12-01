@@ -547,12 +547,13 @@ export async function addPerson(userId: string, displayName: string): Promise<Pe
   return invoke<PeopleData>("host_add_person", { userId, displayName });
 }
 
-export async function startAsyncEvent(): Promise<EventSummary> {
+/** Start the queue. The start sends the first batch (MSW-279). */
+export async function startAsyncEvent(): Promise<EventSummary & { offers: number }> {
   if (isDemoMode()) {
     await pause(300);
-    return demoEventSummary({ stage: "Active" });
+    return { ...demoEventSummary({ stage: "Active" }), offers: 8 };
   }
-  return invoke<EventSummary>("host_start_async_event");
+  return invoke<EventSummary & { offers: number }>("host_start_async_event");
 }
 
 export async function dispatchAsyncWave(): Promise<{ offers: number }> {

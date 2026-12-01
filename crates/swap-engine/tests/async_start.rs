@@ -253,3 +253,66 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
     assert_eq!(next.status, AssignmentStatus::Offered);
     assert!(wave.offers >= 1);
 }
+
+// The host's next call for an async queue must name a batch that would send
+// something. Right after the start, every ready person holds an offer, so a
+// batch sent then makes no offer. The preview runs the real batch and rolls it
+// back, so its count is the batch's count and it changes nothing.
+// TODO(scenario): The queue asks the host to send a batch only when it would send an offer (MSW-279, proposal pending approval)
+#[test]
+fn the_wave_preview_counts_the_batch_and_changes_nothing() {
+    use swap_db::DeliveryRepo;
+    use swap_engine::async_wave_preview;
+
+    let fixture = Fixture::locked(3, async_settings());
+    // Before the start, no batch can go out.
+    assert!(async_wave_preview(&fixture.db, EVENT, T2).is_err());
+    start_async_event(&fixture.db, EVENT, T2).unwrap();
+    // The start sent the first batch: a batch now would send nothing.
+    assert_eq!(async_wave_preview(&fixture.db, EVENT, T3).unwrap(), 0);
+
+    // Two people submit. Each track they free is one that the other has not
+    // seen, so an offer can go out. The preview counts it and leaves the
+    // queue as it was.
+    for (index, turn) in fixture.active().into_iter().take(2).enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &turn.id,
+            &turn.participant_id,
+            T3,
+        )
+        .unwrap();
+        swap_engine::submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &swap_engine::SubmitRequest {
+                event_id: EVENT,
+                user_id: &turn.participant_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(90 + index as u8),
+            },
+            T3 + 10,
+        )
+        .unwrap();
+    }
+    let active_before = fixture.active().len();
+    let outbox_before = DeliveryRepo::count_pending(fixture.db.conn()).unwrap();
+    let preview = async_wave_preview(&fixture.db, EVENT, T3 + 20).unwrap();
+    assert!(preview >= 1, "a person who submitted is ready: {preview}");
+    assert_eq!(fixture.active().len(), active_before, "no offer was made");
+    assert_eq!(
+        DeliveryRepo::count_pending(fixture.db.conn()).unwrap(),
+        outbox_before,
+        "no message was queued"
+    );
+    // The real batch sends what the preview counted.
+    let sent = dispatch_async_wave(&fixture.db, EVENT, T3 + 20).unwrap();
+    assert_eq!(sent.offers, preview);
+
+    // A stopped queue sends no batch, so the preview counts none.
+    stop_async_event(&fixture.db, EVENT, T3 + 30).unwrap();
+    assert_eq!(async_wave_preview(&fixture.db, EVENT, T3 + 40).unwrap(), 0);
+}

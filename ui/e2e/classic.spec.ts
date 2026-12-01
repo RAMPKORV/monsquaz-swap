@@ -216,7 +216,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await expect(page.locator(".toast")).toContainText("Handover CSV saved");
   const csv = readFileSync(bridge.handoverCsvPath, "utf8");
   const columns =
-    "round,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count";
+    "round,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count,length,change,new_names";
   expect(csv.split("\r\n")).toContain(columns);
   expect(csv).toContain(skippedTrack);
   expect(csv).toMatch(/,[0-9a-f]{64},/);

@@ -64,17 +64,17 @@ test("the host runs an async queue from intake to the reveal", async ({
     .click();
   await expect(page.locator(".toast")).toContainText("Seed intake closed");
   await page.getByRole("button", { name: "Start queue" }).click();
+  await expect(page.locator(".toast")).toContainText("The first batch went out");
   await waitEvent(bridge, "Active");
   await expect(
     page.getByRole("heading", { name: "Queue", exact: true }),
   ).toBeVisible();
 
-  // After the queue starts, the next call is Send offers now. Nothing else is
-  // a primary action, and nothing says the host has no work.
-  await expect(
-    page.getByRole("button", { name: "Send offers now" }),
-  ).toHaveClass(/button--primary/);
-  await expect(page.getByText(/Nothing needs you/)).toHaveCount(0);
+  // MSW-279: the start sends the first batch, so every ready person holds an
+  // offer. No call asks for a batch that would send nothing, and the page
+  // says when the next batch goes out by itself.
+  await expect(page.getByRole("button", { name: "Send offers now" })).toHaveCount(0);
+  await expect(page.getByText(/Nothing needs you\. Batch \d+ releases/)).toBeVisible();
 
   // The async language at every review width and theme (MSW-204).
   const widths: Array<[number, number]> = [
@@ -108,7 +108,7 @@ test("the host runs an async queue from intake to the reveal", async ({
       await expect(
         page.getByRole("heading", { level: 1, name: "Queue" }),
       ).toBeVisible();
-      await expect(page.getByText("The queue runs in waves")).toBeVisible();
+      await expect(page.getByText("The queue runs in batches")).toBeVisible();
       await page.screenshot({
         path: `../target/e2e/screens/async-queue-page-${theme}-${width}.png`,
         fullPage: true,
@@ -121,9 +121,7 @@ test("the host runs an async queue from intake to the reveal", async ({
     page.getByRole("heading", { name: "Queue", exact: true }),
   ).toBeVisible();
 
-  // Send one wave and let every person claim and submit.
-  await page.getByRole("button", { name: "Send offers now" }).click();
-  await expect(page.locator(".toast")).toContainText("Wave dispatched");
+  // Every person claims the offer of the first batch and submits.
   for (const user of PEOPLE) {
     await control(bridge, "claim", user);
     await waitAssignment(bridge, user, "Claimed");

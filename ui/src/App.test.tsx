@@ -3475,7 +3475,7 @@ describe("async queue", () => {
     // The event fact names both waves, so no 18:00 sits beside a 20:00.
     expect(screen.getByText("18:00 and 20:00 Europe/Stockholm, two batches")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send offers now" }));
-    expect(await screen.findByText("Batch sent. 4 offers queued.")).toBeInTheDocument();
+    expect(await screen.findByText("Batch sent: 4 offers.")).toBeInTheDocument();
   });
   // scenario: A late seed explains the extra claim
 

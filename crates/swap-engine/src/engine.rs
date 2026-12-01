@@ -4272,6 +4272,29 @@ pub fn dispatch_async_wave(
     Ok(outcome)
 }
 
+/// How many offers a batch sent now would make. The preview runs the real
+/// batch in a transaction and rolls it back, so the count is the count of the
+/// batch, never a guess (D-079), and nothing changes. A stopped queue sends no
+/// batch, so its preview is 0. The host's next call reads it: a call to send a
+/// batch that sends nothing is a dead end.
+pub fn async_wave_preview(db: &Db, event_id: &str, now: i64) -> Result<usize, EngineError> {
+    let event = load_event(db, event_id)?;
+    require_state(&event, EventState::Active, "async batch preview", "active")?;
+    if parse_settings(&event)?.mode != Mode::Async {
+        return Err(EngineError::NotAsyncMode);
+    }
+    // Deferred: the mission poll reads this, and a read must not wait for the
+    // write lock before it writes the rows that it rolls back.
+    let transaction = Transaction::new_unchecked(db.conn(), TransactionBehavior::Deferred)
+        .map_err(DbError::from)?;
+    if async_queue_stopped(&transaction, event_id)? {
+        return Ok(0);
+    }
+    let offers = dispatch_async_wave_in(&transaction, event_id, now, "preview")?.offers;
+    transaction.rollback().map_err(DbError::from)?;
+    Ok(offers)
+}
+
 /// The readiness pass of an async wave: who can receive an offer now, and
 /// why each other person waits.
 struct ReadinessPass<'a> {

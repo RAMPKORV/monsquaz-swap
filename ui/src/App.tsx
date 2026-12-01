@@ -979,8 +979,14 @@ export default function App() {
     }
     if (label === "Start queue") {
       try {
-        await startAsyncEvent();
-        setToast("The queue is open. Send the first batch when ready.");
+        const started = await startAsyncEvent();
+        // MSW-279: the start sends the first batch, so the toast says what
+        // went out instead of asking for a batch that already left.
+        setToast(
+          started.offers > 0
+            ? `The queue is open. The first batch went out: ${countOf(started.offers, "offer")}.`
+            : "The queue is open. No one can get a track yet. Each batch goes out by itself.",
+        );
         void refreshMission();
       } catch (error) {
         showError(`Could not start the queue. ${errorDetail(error)}`);
@@ -991,7 +997,11 @@ export default function App() {
       // The action id stays `dispatchAsyncWave`; only the toast text says batch.
       try {
         const result = await dispatchAsyncWave();
-        setToast(`Batch sent. ${result.offers} offers queued.`);
+        setToast(
+          result.offers > 0
+            ? `Batch sent: ${countOf(result.offers, "offer")}.`
+            : "No offer went out. No one can get a track now.",
+        );
         void refreshMission();
       } catch (error) {
         showError(`Could not send the batch. ${errorDetail(error)}`);

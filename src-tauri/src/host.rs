@@ -3470,15 +3470,41 @@ fn plan_error_copy(error: &EngineError) -> String {
 }
 
 #[tauri::command]
-pub async fn host_start_async_event(app: AppHandle) -> Result<EventSummaryDto, String> {
+pub async fn host_start_async_event(app: AppHandle) -> Result<AsyncStartDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
-        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        start_async_event(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
-        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        summary(&db, &event)
+        let started = start_host_async(&db)?;
+        // The first batch queued its offers: the bot sends them now, not at
+        // its next tick.
+        if started.offers > 0 {
+            #[cfg(feature = "live")]
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
+        Ok(started)
     })
     .await
+}
+
+/// Start the queue. The one path for the app and for the e2e bridge, so the
+/// two cannot disagree about what the start returns.
+pub(crate) fn start_host_async(db: &Db) -> Result<AsyncStartDto, String> {
+    let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    let wave = start_async_event(db, &event.id, now_secs()).map_err(action_error)?;
+    let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    Ok(AsyncStartDto {
+        event: summary(db, &event)?,
+        offers: wave.offers,
+    })
+}
+
+/// The started queue and its first batch (MSW-279): the start sends that
+/// batch, so the host learns how many offers went out.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AsyncStartDto {
+    #[serde(flatten)]
+    event: EventSummaryDto,
+    offers: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -5157,14 +5183,28 @@ fn mission_control_with_health(
                 .all(|turn| turn_is_stranded(db, &event.id, turn));
         let unresolved_here = !turns.is_empty() && !only_stranded;
         if settings_json.mode == Mode::Async {
-            Some(NextActionDto {
-                eyebrow: "Next action".to_string(),
+            // The queue sends each batch by itself at the release time. The
+            // host can send one sooner, but only a batch that makes an offer
+            // is a call: right after the start every ready person holds an
+            // offer, and a button that sends nothing is a dead end (MSW-279).
+            let now = now_secs();
+            let offers = swap_engine::async_wave_preview(db, &event.id, now).unwrap_or(0);
+            // The release time is on the queue card in the host's format, so
+            // this line does not repeat it in a second format.
+            (offers > 0).then(|| NextActionDto {
+                eyebrow: "Next batch".to_string(),
                 title: "Send the next batch".to_string(),
-                detail: "The queue is open. People claim when they are ready. Send the offers for the next batch."
-                    .to_string(),
+                detail: format!(
+                    "A batch sent now makes {}. The queue also sends each batch by itself at its release time.",
+                    if offers == 1 {
+                        "1 offer".to_string()
+                    } else {
+                        format!("{offers} offers")
+                    },
+                ),
                 action_label: "Send offers now".to_string(),
                 secondary_label: None,
-                tone: "attention".to_string(),
+                tone: "info".to_string(),
             })
         } else if !active_assignments.is_empty() {
             None
@@ -8493,17 +8533,86 @@ mod tests {
             },
         )
         .unwrap();
+        let store = swap_files::BlobStore::new(directory.join("blobs"));
         for index in 0..4 {
             let id = format!("u-{index:02}");
+            let code = format!("T{index:02}");
             seed_person(&db, &created.id, &id, &format!("Person {index:02}"));
-            seed_track(&db, &created.id, &format!("T{index:02}"), &id);
+            seed_track(&db, &created.id, &code, &id);
+            // The seed file, so a claim can hand the track on.
+            let blob = store
+                .store(format!("IMPM-seed-{index}").as_bytes())
+                .unwrap();
+            swap_db::FileRepo::insert(
+                db.conn(),
+                &swap_db::FileRecord {
+                    id: format!("{}:{code}:1", created.id),
+                    event_id: created.id.clone(),
+                    track_code: code.clone(),
+                    version: 1,
+                    holder_id: id.clone(),
+                    sha256: blob.sha256.clone(),
+                    size: blob.size,
+                    extension: "it".to_string(),
+                    storage_path: blob.relative_path.clone(),
+                    original_sha256: Some(blob.sha256.clone()),
+                    original_storage_path: Some(blob.relative_path.clone()),
+                    audio_verified: false,
+                    scrub_summary_json: "{}".to_string(),
+                    created_at: 100,
+                    source: "participant".to_string(),
+                    basis_version: None,
+                    extra_material: false,
+                },
+            )
+            .unwrap();
         }
         lock_host_roster(&db).unwrap();
         start_host_event_with_channel(&db, None, false).unwrap();
 
+        // The start sent the first batch, so every ready person holds an
+        // offer. A call to send a batch that would send nothing is a dead end:
+        // the queue makes no such call (MSW-279).
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        assert!(
+            mission.next_action.is_none(),
+            "{:?}",
+            mission.next_action.map(|action| action.title)
+        );
+
+        // Three of four people finish their turns. Each of them has two
+        // tracks that are not their own and not seen; at most one of those is
+        // still held, so a batch now makes an offer whatever the first batch
+        // was. The call says so, and says that each batch goes by itself.
+        let event_id = created.id.clone();
+        let now = now_secs();
+        let active = swap_db::AssignmentRepo::list_active(db.conn(), &event_id).unwrap();
+        for (index, turn) in active.iter().take(3).enumerate() {
+            swap_engine::claim(&db, &store, &event_id, &turn.id, &turn.participant_id, now)
+                .unwrap();
+            swap_engine::submit(
+                &db,
+                &store,
+                &swap_engine::PassthroughPreparer,
+                &swap_engine::SubmitRequest {
+                    event_id: &event_id,
+                    user_id: &turn.participant_id,
+                    filename: "edit.it",
+                    bytes: format!("IMPM-edit-{index}").as_bytes(),
+                },
+                now,
+            )
+            .unwrap();
+        }
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
         let action = mission.next_action.expect("the queue has a next call");
         assert_eq!(action.action_label, "Send offers now");
+        assert!(
+            action.detail.starts_with("A batch sent now makes "),
+            "{}",
+            action.detail
+        );
+        assert!(action.detail.contains("by itself"), "{}", action.detail);
         assert!(!action.title.to_lowercase().contains("round"));
         assert!(!action.detail.to_lowercase().contains("round"));
 

@@ -378,7 +378,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
 
   await act(bridge, THEO, "submit");
   const late = await waitFor("the late receipt", async () =>
-    (await richDms()).find((dm) => dm.content.includes("it was late")),
+    (await richDms()).find((dm) => dm.content.includes("It arrived late")),
   );
   await read("late file accepted");
   console.log(`LATE ${late.content}`);

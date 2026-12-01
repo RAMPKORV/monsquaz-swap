@@ -405,9 +405,9 @@ impl E2eHost {
             "host_async_dispatch" => {
                 (|| -> Result<Value, String> { to_value(dispatch_host_async_wave(db)?) })()
             }
-            "host_start_async_event" => (|| -> Result<Value, String> {
-                to_value(start_host_event_with_channel(db, None, false)?)
-            })(),
+            "host_start_async_event" => {
+                (|| -> Result<Value, String> { to_value(start_host_async(db)?) })()
+            }
             _ => return None,
         })
     }

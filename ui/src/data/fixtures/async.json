@@ -1099,11 +1099,11 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Send offers now",
-        "detail": "The queue is open. People claim when they are ready. Send the offers for the next batch.",
-        "eyebrow": "Next action",
+        "detail": "A batch sent now makes 5 offers. The queue also sends each batch by itself at its release time.",
+        "eyebrow": "Next batch",
         "secondaryLabel": null,
         "title": "Send the next batch",
-        "tone": "attention"
+        "tone": "info"
       },
       "passedTurns": [],
       "rounds": [],

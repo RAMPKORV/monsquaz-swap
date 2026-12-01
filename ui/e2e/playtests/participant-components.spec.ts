@@ -225,9 +225,11 @@ test("join, limit, offer, skip, extension and status use native components", asy
   );
   record("track card", trackCard.content);
   expect(trackCard.content).toMatch(/Your track: .+\. Due <t:\d+:f>$/);
+  // D-107: Skip sits on the track card behind a confirm.
   expect(trackCard.buttons.map((candidate) => candidate.label)).toEqual([
     "Extend",
     "Pause",
+    "Skip",
     "Leave",
     "Title",
     "Step in",

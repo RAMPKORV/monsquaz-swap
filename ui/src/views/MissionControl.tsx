@@ -512,7 +512,7 @@ export function MissionControlView({
 
       <div className="mission-grid">
         <div className="mission-main">
-          {data.asyncOverview ? <AsyncCard data={data} zone={zone} onAction={onAction} /> : null}
+          {data.asyncOverview ? <AsyncCard data={data} zone={zone} /> : null}
 
           {data.rounds.length > 0 ? (
             <section className="card rounds-card" aria-labelledby="rounds-title">
@@ -812,15 +812,7 @@ function quietAction(event: EventSummary): { label: string; detail: string | nul
   }
 }
 
-function AsyncCard({
-  data,
-  zone,
-  onAction,
-}: {
-  data: MissionControl;
-  zone?: string;
-  onAction: (label: string) => void;
-}) {
+function AsyncCard({ data, zone }: { data: MissionControl; zone?: string }) {
   const overview = data.asyncOverview;
   const event = data.event;
   if (!overview || !event) {
@@ -853,20 +845,12 @@ function AsyncCard({
           <dd>{pairsLine(overview)}</dd>
         </div>
       </dl>
-      <div className="seed-round-row">
-        <p className="field-help">
-          Next batch {overview.nextWave} · {formatInstant(overview.nextReleaseAt, zone)}
-        </p>
-        {event.stage === "Active" && data.nextAction?.actionLabel !== "Send offers now" ? (
-          <Button
-            variant="secondary"
-            icon="refresh"
-            onClick={() => onAction("Send the next batch")}
-          >
-            Send offers now
-          </Button>
-        ) : null}
-      </div>
+      {/* Each batch goes out by itself. The next call offers "Send offers
+          now" only when a batch would make an offer (MSW-279). */}
+      <p className="field-help">
+        Next batch {overview.nextWave} goes out by itself{" "}
+        {formatInstant(overview.nextReleaseAt, zone)}.
+      </p>
       {overview.paused > 0 ? (
         <p className="field-help">
           {overview.paused} paused. They get no offers until they use /swap resume, or you resume

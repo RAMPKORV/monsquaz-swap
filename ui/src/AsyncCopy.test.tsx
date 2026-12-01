@@ -93,8 +93,13 @@ describe("async copy", () => {
     setUrl("?demo=1&state=async&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    // The fixture has people who finished a turn, so a batch now makes
+    // offers: that is the one call, and it says that the queue also sends
+    // each batch by itself (MSW-279).
     const primary = screen.getByRole("button", { name: "Send offers now" });
     expect(primary).toHaveClass("button--primary");
+    expect(screen.getByText(/A batch sent now makes \d+ offers?\./)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Send offers now" })).toHaveLength(1);
     expect(screen.queryByText(/Nothing needs you/)).not.toBeInTheDocument();
     expectNoRound("mission", "Send offers now");
   });

@@ -145,11 +145,11 @@
       "covers": [
         {
           "path": "crates/swap-core/src/schedule.rs",
-          "functions": ["Schedule::generate", "Schedule::generate_with", "cyclic_schedule", "random_schedule", "balanced_schedule", "match_round"]
+          "functions": ["Schedule::generate", "Schedule::generate_with", "Schedule::generate_with_seen", "repair_seen", "cyclic_schedule", "random_schedule", "balanced_schedule", "match_round"]
         },
         {
           "path": "crates/swap-core/src/groups.rs",
-          "functions": ["group_schedule"]
+          "functions": ["group_schedule", "group_schedule_with_seen"]
         },
         {
           "path": "crates/swap-core/src/state.rs",

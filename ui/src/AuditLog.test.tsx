@@ -90,6 +90,25 @@ describe("AuditLogView", () => {
     );
   });
 
+  // scenario: The empty audit log states its fact once
+  it("prints no subtitle when the centred empty state carries the fact", () => {
+    render(
+      <AuditLogView
+        entries={[]}
+        hasEvent={false}
+        timezone="Europe/Stockholm"
+        onExport={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("No event yet")).toBeInTheDocument();
+    // One visible statement: the header must not repeat it.
+    expect(screen.getByText("Audit log").parentElement).toBeTruthy();
+    expect(
+      document.querySelector(".page-header__description")?.textContent,
+    ).toBe("");
+  });
+
   it("shows the subject and the reason as text", () => {
     renderView();
     expect(screen.getByText("SP6SB8 · Hana (Round 3)")).toBeInTheDocument();

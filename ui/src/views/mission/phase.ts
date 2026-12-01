@@ -273,9 +273,17 @@ const gapReasonLabels: Record<string, string> = {
   "skipped before claim": "Skipped before claim",
 };
 
-/** The exposed and offered pairs, beside the possible count. */
+/** Plain counts: claims taken, offers out, and pairs still waiting. */
 export function pairsLine(overview: AsyncOverview): string {
-  return `${overview.exposedPairs} exposed · ${overview.offeredPairs} offered of ${overview.possiblePairs} possible.`;
+  const waiting = Math.max(
+    0,
+    overview.possiblePairs - overview.exposedPairs - overview.offeredPairs,
+  );
+  return `${overview.exposedPairs} ${
+    overview.exposedPairs === 1 ? "claim" : "claims"
+  }, ${overview.offeredPairs} ${
+    overview.offeredPairs === 1 ? "offer" : "offers"
+  } out, ${waiting} waiting.`;
 }
 
 /** The async coverage gap line. One reason that covers every gap needs no count. */

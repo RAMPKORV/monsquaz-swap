@@ -5,6 +5,7 @@ import {
   formatInstant,
   formatRelative,
   formatStamp,
+  formatWaiting,
   formatWeekdayDay,
   localZone,
   parseZonedInput,
@@ -44,6 +45,12 @@ describe("format", () => {
     expect(formatRelative(friday - 42 * 60, friday)).toBe("42 min ago");
     expect(formatRelative(friday + 3 * 86400, friday)).toBe("in 3 d");
     expect(formatRelative(friday + 10, friday)).toBe("now");
+  });
+
+  it("carries the direction of a queue time", () => {
+    expect(formatWaiting(friday + 4 * 3600, friday)).toBe("due in 4h");
+    expect(formatWaiting(friday - 2 * 3600, friday)).toBe("waiting 2h");
+    expect(formatWaiting(friday - 42 * 60, friday)).toBe("waiting 42 min");
   });
 
   it("reads the local zone", () => {

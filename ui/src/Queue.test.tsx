@@ -102,6 +102,31 @@ describe("queue rows", () => {
       screen.getByRole("region", { name: "Noor did not claim track T2" }),
     ).toBeInTheDocument();
   });
+
+  // scenario: The badge leaves a row the host has opened
+  it("keeps the badge for unseen rows only", () => {
+    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
+    render(<Queue items={items} handlers={handlers()} empty={null} />);
+    // Open the second row, then move back to the first, so the second returns
+    // to the list with its badge gone.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open: Noor did not claim track T2" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open: Kwame did not claim track T1" }),
+    );
+    const list = screen.getByRole("region", { name: "Also waiting" });
+    expect(
+      within(list).queryByRole("button", {
+        name: "Needs a call: Noor did not claim track T2",
+      }),
+    ).toBeNull();
+    expect(
+      within(list).getByRole("button", {
+        name: /Noor did not claim track T2/,
+      }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("expiry next step", () => {

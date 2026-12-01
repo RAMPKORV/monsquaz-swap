@@ -13,6 +13,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoMissionControl, demoSetup } from "./data/demo";
 import { nowSecs, zonedEpoch } from "./format";
 import {
+  loadMissionControl,
   loadRevealPackage,
   resetDemoPlan,
   resetDemoReveal,
@@ -25,6 +26,7 @@ vi.mock("./data/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("./data/client")>();
   return {
     ...original,
+    loadMissionControl: vi.fn(original.loadMissionControl),
     sendTestNotification: vi.fn(original.sendTestNotification),
   };
 });
@@ -1807,6 +1809,52 @@ describe("App", () => {
     expect(pill).toHaveAttribute("data-bot-state", "reconnecting");
     expect(pill).toHaveTextContent("Bot reconnecting");
     expect(pill).not.toHaveTextContent("Bot ok");
+  });
+
+  it("flips the pill and the bot card when the poll reads a dead bot", async () => {
+    setUrl("?demo=1&view=mission");
+    // Hold the 30 s poll so the test can run it once, on demand.
+    const polls: Array<() => void> = [];
+    const spy = vi
+      .spyOn(window, "setInterval")
+      .mockImplementation(((handler: TimerHandler, timeout?: number) => {
+        if (timeout === 30_000) {
+          polls.push(handler as () => void);
+        }
+        return 0;
+      }) as typeof window.setInterval);
+    try {
+      render(<App />);
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Night Shift Vol. 2",
+      });
+      const pill = document.querySelector<HTMLElement>(
+        ".topbar .status-chip",
+      )!;
+      expect(pill).toHaveTextContent("Bot ok");
+      const dead = await demoMissionControl("default");
+      dead.bot = {
+        status: "Offline",
+        label: "Monsquaz Bot",
+        detail: "Discord did not answer.",
+        lastSeen: null,
+      };
+      vi.mocked(loadMissionControl).mockResolvedValueOnce(dead);
+      expect(polls.length).toBeGreaterThan(0);
+      await act(async () => {
+        for (const poll of polls) {
+          poll();
+        }
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(pill).toHaveTextContent("Bot offline"));
+      expect(
+        screen.getByRole("heading", { name: "The bot is offline" }),
+      ).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("shows the join instructions in the setup review", async () => {

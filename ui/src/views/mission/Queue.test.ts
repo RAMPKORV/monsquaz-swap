@@ -277,6 +277,54 @@ describe("buildQueue", () => {
     expect(expiry?.consequence).toBe("Pause or re-offer.");
   });
 
+  it("names the kind of the expanded card, and Next step only for the phase step", () => {
+    const deadline = build(
+      mission([decision({ id: "deadline", kind: "Deadline" })]),
+    );
+    const { unmount } = render(
+      createElement(Queue, {
+        items: deadline,
+        handlers: {} as QueueHandlers,
+        empty: null,
+      }),
+    );
+    expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe(
+      "Deadline",
+    );
+    unmount();
+    const expiry = build(
+      mission([decision({ id: "expiry", kind: "Expiry" })]),
+    );
+    const second = render(
+      createElement(Queue, {
+        items: expiry,
+        handlers: {} as QueueHandlers,
+        empty: null,
+      }),
+    );
+    expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe(
+      "Expiry",
+    );
+    second.unmount();
+    const next = buildQueue(mission([]), botOk, {
+      nextStep: {
+        title: "Open Round 4",
+        detail: null,
+        actionLabel: "Open Round 4",
+      },
+    });
+    render(
+      createElement(Queue, {
+        items: next,
+        handlers: {} as QueueHandlers,
+        empty: null,
+      }),
+    );
+    expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe(
+      "Next step",
+    );
+  });
+
   // scenario: The deadline decision card offers clear actions
   it("offers extend, mark missed, and keep waiting on a deadline card", () => {
     const items = build(
@@ -331,7 +379,10 @@ describe("buildQueue", () => {
     render(createElement(Queue, { items, handlers, empty: null }));
     fireEvent.click(screen.getByRole("button", { name: "Approve 6 hours" }));
     expect(onDecision).toHaveBeenCalledWith(items[0], "approve");
-    fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
+    const refuse = screen.getByRole("button", { name: "Refuse" });
+    // Refuse keeps the deadline, so it is not a destructive action.
+    expect(refuse).toHaveClass("button--secondary");
+    fireEvent.click(refuse);
     expect(onDecision).toHaveBeenCalledWith(items[0], "refuse");
     expect(
       screen.getByText(/The deadline moves to Fri 27 Nov · 18:00/),

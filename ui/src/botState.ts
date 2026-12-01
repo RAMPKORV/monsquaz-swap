@@ -1,5 +1,5 @@
 import type { StatusTone } from "./components";
-import type { GatewayStatus, WriterStatus } from "./types";
+import type { BotHealth, GatewayStatus, WriterStatus } from "./types";
 
 /**
  * One answer to "what is the bot doing" for every host surface (MSW-207,
@@ -39,6 +39,36 @@ export type BotState = {
 /** Discord refused the key: a new key is the only fix, never a retry. */
 function rejectedKey(gateway?: GatewayStatus): boolean {
   return /rejected the bot (key|token)/i.test(gateway?.lastError ?? "");
+}
+
+/**
+ * The polled mission snapshot carries the bot health the host last read. The
+ * settings copy is loaded once, so this is the fact that must drive the pill
+ * and the Bot card (MSW-236).
+ */
+export function gatewayFromBotHealth(health: BotHealth): GatewayStatus {
+  if (health.status === "Online") {
+    return {
+      state: "online",
+      attempt: 0,
+      lastError: null,
+      connectedAt: null,
+      handlerErrors: 0,
+    };
+  }
+  const attempt = Number.parseInt(/attempt (\d+)/i.exec(health.detail)?.[1] ?? "", 10);
+  return {
+    state:
+      health.status === "Connecting"
+        ? "starting"
+        : health.status === "Reconnecting"
+          ? "reconnecting"
+          : "failed",
+    attempt: Number.isFinite(attempt) ? attempt : 0,
+    lastError: health.status === "Not configured" ? null : health.detail,
+    connectedAt: null,
+    handlerErrors: 0,
+  };
 }
 
 export function botState({

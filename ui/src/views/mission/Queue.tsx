@@ -660,7 +660,7 @@ function Actions({
           </li>
           <li>
             <Button
-              variant="danger"
+              variant="secondary"
               onClick={() => handlers.onDecision(item, "refuse")}
             >
               Refuse
@@ -1042,7 +1042,9 @@ export function Queue({
         >
           <div className="next-call__copy">
             <div className="next-call__head">
-              <Eyebrow as="span">Next step</Eyebrow>
+              {/* The eyebrow names the card's kind, so an expiry never reads
+                  as the phase's next step. */}
+              <Eyebrow as="span">{expanded.kind}</Eyebrow>
               <Meta item={expanded} />
             </div>
             <h2 className="queue__title" id="next-call-title" tabIndex={-1}>

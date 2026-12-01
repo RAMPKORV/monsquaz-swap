@@ -490,12 +490,30 @@ Both must pass before a stylesheet change is done.
 
 ## Split evidence (MSW-144)
 
-Date 2026-11-30. Base `9a5773f8` on `origin/main`, branch `feat/scss-split2`.
+Date 2026-12-01. Base `dd1882ee` on `origin/main`. Branch `feat/scss-split2`.
+The split was cut from the stylesheet on `9a5773f8` and re-run on the current
+one; `ui/src/App.css` is byte-identical in both, so the source did not change.
 
 | Check | Command | Result |
 |---|---|---|
-| Asset manifest | `git ls-files ui/src` | 64 partials, entry `App.scss` (`@use` only), largest `views/_mission.scss` (253 lines), `App.css` gone |
-| CSS parity | `pnpm test:scss` | pass: `App.scss` and `origin/main:ui/src/App.css` compile to the same 86,685 normalized characters |
-| Layout | `scripts/design-check.sh` | see the latest run in the PR |
-| Pixel diff | `scripts/pixel-diff.sh origin/main HEAD` | compared with the control run `origin/main origin/main`; only the control screens differ |
+| Asset manifest | `git ls-files ui/src` | 64 partials, entry `App.scss` (63 `@use`, no rule), largest `views/_mission.scss` (253 lines), `App.css` gone |
+| CSS parity | `pnpm test:scss` | pass: `App.scss` and `origin/main:ui/src/App.css` compile to the same 86,685 normalised characters |
+| Design gate | `scripts/design-check.sh` | pass: 160 pages, 0 locked findings, contrast coverage 17,371/17,371 text nodes |
+| Pixel diff | `scripts/pixel-diff.sh` | 8 of 635 screens differ, all in the three families below; no other screen differs |
 | Stylelint | `pnpm lint:scss` | 174 baselined, 0 new, 5 advisory, 0 stale |
+| Full gate | `scripts/check.sh` | pass (tracker skipped: no database in the worktree) |
+
+The capture harness is not deterministic for three states on this machine. A
+control run of one commit against itself differs on the same screens, and the
+set changes each time:
+
+- `shell-command-palette-first-run-*`: the blinking text caret in the search
+  field.
+- `settings-restore-busy-*`: the spinner inside the restore dialog, which
+  `.app--static` does not reach.
+- `plan-infeasible-dark-1024`: one pixel differs by 1/128 of a level. Two
+  captures of the same commit differ by the same amount.
+
+Control `pixel-base pixel-base` changed 3 screens; a second control changed 8;
+the branch run changed 8 of 635. A deterministic static capture for the caret
+and the portal spinner is follow-up work, not part of the split.

@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{Duration as ChronoDuration, NaiveDate, Offset, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
+use serde::Serialize;
 use swap_core::{
     AssignmentStatus, AsyncCandidate, EventState, HoleReason, Membership, ParticipantId, Readiness,
     Role, RoundKind, RoundStatus, Schedule, StateError, TrackCode, TrackSpec, TrackState,
@@ -446,11 +447,11 @@ pub struct OpenRoundOutcome {
     pub effects: Vec<Effect>,
 }
 
+/// The result of a claim. The participant payload is typed: it can hold only
+/// the claimant's own opaque track data (MSW-105).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaimOutcome {
-    pub assignment_id: String,
-    pub track_code: String,
-    pub filename: String,
+    pub payload: swap_core::anonymity::Participant<swap_core::ClaimPayload>,
     pub effects: Vec<Effect>,
 }
 
@@ -5343,9 +5344,11 @@ pub fn claim(
     }];
 
     Ok(ClaimOutcome {
-        assignment_id: assignment.id,
-        track_code: assignment.track_code,
-        filename,
+        payload: swap_core::anonymity::Participant::of(swap_core::ClaimPayload {
+            assignment_id: assignment.id,
+            track_code: assignment.track_code,
+            filename,
+        }),
         effects,
     })
 }
@@ -6280,6 +6283,14 @@ pub fn reveal_with_channel(
             .unwrap_or(usize::MAX)
     });
     let skip_visibility = parse_settings(&event)?.skip_visibility;
+    // The reveal transition mints the capability that turns host-only
+    // identity into participant text (MSW-105).
+    let next = current.state.transition_to(EventState::Reveal)?;
+    let revealed = swap_core::Revealed::of(next).ok_or_else(|| EngineError::WrongEventState {
+        action: "reveal",
+        state: current.state,
+        expected: "active or paused",
+    })?;
     let effects = reveal_channel_id
         .filter(|channel_id| !channel_id.trim().is_empty())
         .map(|channel_id| {
@@ -6306,21 +6317,24 @@ pub fn reveal_with_channel(
                 ) {
                     continue;
                 }
-                effects.push(Effect::RevealDm {
-                    user_id: participant.user_id.clone(),
-                    event_id: event_id.to_string(),
-                    content: reveal_dm_content(
+                let dm = swap_core::RevealDmText::at_reveal(
+                    swap_core::HostOnly::new(reveal_dm_content(
                         &event.name,
                         channel_id,
                         &tracks,
                         &participant.user_id,
-                    ),
+                    )),
+                    &revealed,
+                );
+                effects.push(Effect::RevealDm {
+                    user_id: participant.user_id.clone(),
+                    event_id: event_id.to_string(),
+                    content: dm.content.clone(),
                 });
             }
             effects
         })
         .unwrap_or_default();
-    let next = current.state.transition_to(EventState::Reveal)?;
     for decision in HostDecisionRepo::list_open(&transaction, event_id)? {
         // The reveal ends every phase: a card from an older round is stale.
         let track_code = decision
@@ -9353,7 +9367,7 @@ pub(crate) fn quiet_hours(now: i64, timezone: Tz, start: u8, end: u8) -> bool {
         })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ParticipantTurn {
     pub round_no: u32,
     pub track_code: String,
@@ -9361,7 +9375,7 @@ pub struct ParticipantTurn {
     pub due_at: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 /// One cell of the open schedule: who edits which track code in which round.
 /// It never carries a seed owner, a title, or a comment (invariant 3, D-045).
 pub struct ParticipantCell {
@@ -9370,7 +9384,7 @@ pub struct ParticipantCell {
     pub participant_name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ParticipantScheduleView {
     pub open: bool,
     pub own: Vec<ParticipantTurn>,
@@ -9384,12 +9398,16 @@ pub struct ParticipantScheduleView {
 /// The participant schedule surface. With the default visibility it returns
 /// only the caller's turns. With the open schedule it also returns who edits
 /// which track code in each round, and nothing more before the reveal.
+///
+/// The return type is the anonymity boundary (MSW-105): a participant value
+/// can hold only participant-safe data, and the view is minted through
+/// [`swap_core::anonymity::Participant`].
 pub fn participant_schedule(
     db: &Db,
     event_id: &str,
     user_id: &str,
     now: i64,
-) -> Result<ParticipantScheduleView, EngineError> {
+) -> Result<swap_core::anonymity::Participant<ParticipantScheduleView>, EngineError> {
     let event = load_event(db, event_id)?;
     if ParticipantRepo::get(db.conn(), event_id, user_id)?.is_none() {
         return Err(EngineError::ParticipantNotFound(user_id.to_string()));
@@ -9457,15 +9475,17 @@ pub fn participant_schedule(
     let days_remaining = EventRepo::reveal_at(db.conn(), event_id)?
         .map(|at| (at - now).max(0) / 86_400)
         .unwrap_or(0);
-    Ok(ParticipantScheduleView {
-        open,
-        own,
-        full,
-        seen,
-        edited,
-        days_remaining,
-        current_offer,
-    })
+    Ok(swap_core::anonymity::Participant::of(
+        ParticipantScheduleView {
+            open,
+            own,
+            full,
+            seen,
+            edited,
+            days_remaining,
+            current_offer,
+        },
+    ))
 }
 
 pub fn event_status(db: &Db, event_id: &str) -> Result<EventStatus, EngineError> {

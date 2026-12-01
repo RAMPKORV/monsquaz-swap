@@ -32,8 +32,20 @@ test("App.css is gone and App.scss is an entry point of @use lines", () => {
   assert.ok(body.split("\n").every((line) => line.startsWith("@use ")));
 });
 
-test("every partial is reachable from App.scss exactly once", () => {
-  const seen = new Set();
+test("every partial is reachable from App.scss, and a shared partial emits no CSS", () => {
+  // A module of mixins, functions, and placeholders emits nothing, so several
+  // partials can use it (docs/CSS_STANDARD.md). A partial that emits CSS is
+  // loaded once, or its rules would appear twice in the cascade.
+  const pure = (file) => {
+    const text = readFileSync(file, "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/[^\n]*/g, "");
+    const emits = /^(?:@mixin|@function|@if|@else|@each|@for|@use|@forward|%)/;
+    return text.split("\n").every(
+      (line) => !line.includes("{") || /^\s/.test(line) || emits.test(line.trim()),
+    );
+  };
+  const seen = new Map();
   const walk = (file) => {
     for (const request of uses(file)) {
       // Built-in modules (sass:map) ship with the compiler.
@@ -44,9 +56,16 @@ test("every partial is reachable from App.scss exactly once", () => {
       const resolved = target.endsWith(".scss")
         ? path.join(path.dirname(target), `${name}.scss`)
         : path.join(path.dirname(target), `_${name}.scss`);
-      assert.equal(seen.has(resolved), false, `${resolved} is used twice`);
-      seen.add(resolved);
-      walk(resolved);
+      const count = (seen.get(resolved) ?? 0) + 1;
+      seen.set(resolved, count);
+      if (count === 1) {
+        walk(resolved);
+      } else {
+        assert.ok(
+          pure(resolved),
+          `${path.relative(root, resolved)} is used ${count} times and emits CSS`,
+        );
+      }
     }
   };
   walk(entry);

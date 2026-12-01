@@ -4120,6 +4120,86 @@ pub fn dispatch_async_wave(
     Ok(outcome)
 }
 
+/// The readiness pass of an async wave: who can receive an offer now, and
+/// why each other person waits.
+struct ReadinessPass<'a> {
+    conn: &'a Connection,
+    event_id: &'a str,
+    now: i64,
+    participants: &'a [ParticipantRecord],
+    states: &'a HashMap<&'a str, &'a ExpiryStateRecord>,
+    claims: &'a HashMap<&'a str, usize>,
+    settings: &'a EventSettings,
+    locked_at: i64,
+}
+
+impl<'a> ReadinessPass<'a> {
+    fn run(&self) -> Result<(Vec<&'a ParticipantRecord>, Vec<AsyncSkip>), EngineError> {
+        let mut ready: Vec<&ParticipantRecord> = Vec::new();
+        let mut skips: Vec<AsyncSkip> = Vec::new();
+        for participant in self.participants {
+            if participant.membership != Membership::Active
+                || participant.role != Role::Participant
+                || participant.readiness != Readiness::Ready
+            {
+                continue;
+            }
+            if let Some(until) = self
+                .states
+                .get(participant.user_id.as_str())
+                .and_then(|state| state.cooldown_until)
+                && until > self.now
+            {
+                skips.push(AsyncSkip {
+                    participant_id: participant.user_id.clone(),
+                    reason: format!(
+                        "the expiry cooldown runs until {until}; the queue waits {}",
+                        human_duration(until - self.now)
+                    ),
+                });
+                continue;
+            }
+            // REQ-ASYNC-004: the claim cap is a hard limit (MSW-153). A person
+            // who joined with a late seed has one more claim (MSW-091).
+            if let Some(cap) = self
+                .settings
+                .async_claims_per_participant
+                .map(|cap| cap + u32::from(participant.created_at > self.locked_at))
+                && self
+                    .claims
+                    .get(participant.user_id.as_str())
+                    .copied()
+                    .unwrap_or(0)
+                    >= cap as usize
+            {
+                skips.push(AsyncSkip {
+                    participant_id: participant.user_id.clone(),
+                    reason: format!("the claim cap of {cap} is reached"),
+                });
+                // Tell the participant once, not at every wave.
+                let told = format!("claim-cap-dm:{}:{}", self.event_id, participant.user_id);
+                if MetaRepo::get(self.conn, &told)?.is_none() {
+                    MetaRepo::set(self.conn, &told, "1")?;
+                    enqueue_effect(
+                        self.conn,
+                        self.event_id,
+                        &Effect::Dm {
+                            user_id: participant.user_id.clone(),
+                            content: format!(
+                                "You have no claims left in this event: you took all {cap} tracks you can get. No more tracks come to you. You do not need to do anything until the reveal."
+                            ),
+                        },
+                        self.now,
+                    )?;
+                }
+                continue;
+            }
+            ready.push(participant);
+        }
+        Ok((ready, skips))
+    }
+}
+
 /// One async wave inside the caller's write transaction. Every input is read
 /// here, after BEGIN IMMEDIATE, so a pause, a leave, or an expiry that
 /// another writer commits first is visible to the wave (MSW-156).
@@ -4152,64 +4232,17 @@ fn dispatch_async_wave_in(
         .collect();
     let seen_pairs = SeenRepo::list_for_event(conn, event_id)?;
     let claims = claims_by_person(&seen_pairs);
-    let mut ready: Vec<&ParticipantRecord> = Vec::new();
-    let mut skips: Vec<AsyncSkip> = Vec::new();
-    for participant in &participants {
-        if participant.membership != Membership::Active
-            || participant.role != Role::Participant
-            || participant.readiness != Readiness::Ready
-        {
-            continue;
-        }
-        if let Some(until) = state_by_person
-            .get(participant.user_id.as_str())
-            .and_then(|state| state.cooldown_until)
-            && until > now
-        {
-            skips.push(AsyncSkip {
-                participant_id: participant.user_id.clone(),
-                reason: format!(
-                    "the expiry cooldown runs until {until}; the queue waits {}",
-                    human_duration(until - now)
-                ),
-            });
-            continue;
-        }
-        // REQ-ASYNC-004: the claim cap is a hard limit (MSW-153). A person
-        // who joined with a late seed has one more claim (MSW-091).
-        if let Some(cap) = settings
-            .async_claims_per_participant
-            .map(|cap| cap + u32::from(participant.created_at > locked_at))
-            && claims
-                .get(participant.user_id.as_str())
-                .copied()
-                .unwrap_or(0)
-                >= cap as usize
-        {
-            skips.push(AsyncSkip {
-                participant_id: participant.user_id.clone(),
-                reason: format!("the claim cap of {cap} is reached"),
-            });
-            // Tell the participant once, not at every wave.
-            let told = format!("claim-cap-dm:{event_id}:{}", participant.user_id);
-            if MetaRepo::get(conn, &told)?.is_none() {
-                MetaRepo::set(conn, &told, "1")?;
-                enqueue_effect(
-                    conn,
-                    event_id,
-                    &Effect::Dm {
-                        user_id: participant.user_id.clone(),
-                        content: format!(
-                            "You have no claims left in this event: you took all {cap} tracks you can get. No more tracks come to you. You do not need to do anything until the reveal."
-                        ),
-                    },
-                    now,
-                )?;
-            }
-            continue;
-        }
-        ready.push(participant);
+    let (ready, mut skips) = ReadinessPass {
+        conn,
+        event_id,
+        now,
+        participants: &participants,
+        states: &state_by_person,
+        claims: &claims,
+        settings: &settings,
+        locked_at,
     }
+    .run()?;
     if ready.is_empty() {
         return Ok(AsyncWaveOutcome {
             offers: 0,

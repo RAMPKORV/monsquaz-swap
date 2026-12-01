@@ -26,7 +26,10 @@ export default defineConfig(() => ({
   test: {
     environment: "jsdom",
     setupFiles: "./src/setupTests.ts",
-    testTimeout: 10_000,
+    // App-level tests mount the whole app and drive several screens; on a
+    // loaded machine (parallel files plus a Rust build) 10 s is not enough and
+    // produced timeouts that were not hangs. 20 s stays bounded.
+    testTimeout: 20_000,
     css: true,
     exclude: ["e2e/**", "node_modules/**", "dist/**"],
   },

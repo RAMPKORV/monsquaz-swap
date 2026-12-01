@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Staged pre-commit hook (MSW-146).
+#
+# One small shell script, no new dependency. It runs the fast linters on the
+# staged files only and applies the same baselines as the full gate, so an
+# old finding in a touched file does not block the commit but a new one does.
+#
+# Install it once per clone:
+#   git config core.hooksPath .githooks
+#
+# Skip it for one commit with `git commit --no-verify` and put the reason in
+# the pull request. CI runs the full gate.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+exec scripts/lint.sh --staged

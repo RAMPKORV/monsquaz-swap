@@ -95,6 +95,21 @@ Rules:
 - Do not add a long-lived baseline. A baseline hides new findings in old noise.
 - A temporary advisory phase is allowed when the fix is large and has an issue.
   The phase ends at a named milestone. It is not a baseline.
+
+The first landing has one counted exception. The tree already contains the
+findings, and the change must not reformat or rework it (MSW-146). Each tool
+records its current findings, with a count, in a baseline file:
+
+| Tool | Baseline | Findings at adoption |
+|---|---|---|
+| ESLint | `ui/.eslint-baseline.json` | 41 |
+| Prettier | `ui/prettier-baseline.json` | 82 files |
+| Ruff | `ruff-baseline.json` | 17 |
+| ShellCheck and actionlint | `shell-baseline.json` | 10 |
+
+A finding that the baseline does not cover fails the gate. A fixed finding
+shows as stale. Remove the entries as the findings are fixed, then delete the
+baseline file. Removing all four baselines is the remaining MSW-146 work.
 - Do not lower a threshold, disable a rule, or exclude a directory to pass.
 - When a formatter and a linter disagree on layout, the formatter owns the
   layout. Disable the linter rule with a reason. Do not fight the formatter.
@@ -146,10 +161,10 @@ Pre-commit:
 - Use a small `.githooks/pre-commit` hook that calls
   `scripts/lint.sh --staged`. Do not add the Python `pre-commit` framework.
 - Install it once with `git config core.hooksPath .githooks`.
-- The hook runs Prettier, ESLint, Stylelint, Ruff, ShellCheck, markdownlint,
-  typos, and gitleaks on the staged files.
-- The hook does not run Clippy, cargo-deny, knip, mypy, actionlint, CodeQL, or
-  the test suite. They are too slow or project-wide.
+- The hook runs Prettier, ESLint, Ruff, ShellCheck, actionlint, and gitleaks on
+  the staged files. Stylelint, markdownlint, and typos join when they land.
+- The hook does not run Clippy, cargo-deny, knip, mypy, CodeQL, or the test
+  suite. They are too slow or project-wide.
 - The hook checks by default. `scripts/lint.sh --fix --staged` is an explicit
   opt-in.
 - A bypass with `--no-verify` needs a reason in the pull request. CI still runs
@@ -306,11 +321,14 @@ baseline is not done.
 
 ```bash
 scripts/lint.sh --check
-scripts/lint.sh --check --ci --json
-scripts/lint.sh --fix
-scripts/lint.sh --json
+scripts/lint.sh --check --ci
 scripts/lint.sh --staged
+scripts/lint.sh --update
 ```
+
+MSW-146 lands in batches. This batch supports `--check`, `--ci`, `--staged`,
+and `--update`. `--fix` and `--json` follow. Until then, fix by hand and read
+the text summary.
 
 Until MSW-146 lands, use the individual commands from `docs/RUST_STANDARD.md`
 and the design gate from `ai-rules/DESIGN.md`. This document is the contract for

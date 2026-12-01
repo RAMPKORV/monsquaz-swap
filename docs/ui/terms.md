@@ -12,7 +12,12 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 | Which computer runs the bot (Settings row) | Bot runs on | bot lock |
 | Read where the bot runs again | Check again | Check bot lock |
 | The phase where people join and seed | Join | signup phase |
-| The end of the Join phase | the roster locks | signups close |
+| The end of the Join phase | the participants are fixed | ~roster locks, signups close |
+| The group of participants (was roster) | participants | ~roster, ~the people |
+| A turn with no person | empty spot | ~empty cell |
+| A track that no person can take | no one can take it | ~stranded |
+| One async handoff cycle | batch | ~wave |
+| The person who has the track now | the person editing it | ~holder, ~holds |
 | A person who joined | person, participant | Signups without |
 | Hours to claim an offer | claim window | claim period, claim deadline |
 | Hours to edit after a claim | edit window | edit period, submit window, edit deadline |
@@ -27,6 +32,8 @@ a domain word or a DTO value:
 
 - Field label for the rounds after the seed round: "Editing rounds", not
   "Exchange rounds (R2..RN)". "Exchange round" stays the domain term.
+- "Hole" and "gap" stay the names of the DTO value and the cell status, so only
+  the phrase "empty cell" is gated. User-facing copy says "empty spot".
 - Planner status chip: "Locked", not "Committed". `Committed` stays the DTO value.
 - Settings row for the computer that runs the bot: "Bot runs on", not "Bot lock".
 - Bot state in the top-bar pill only. The round shows in Mission control.
@@ -42,8 +49,8 @@ a domain word or a DTO value:
   rule is `token-word` in `scripts/copy-lint.mjs`).
 
 Only unambiguous synonyms are gated. Words whose meaning depends on the sentence
-(for example "wave" for the handoff cycle against "release" for the daily
-dispatch) stay a review judgement, because a regex cannot tell them apart.
+(for example "release" for the daily dispatch against "batch" for one handoff
+cycle) stay a review judgement, because a regex cannot tell them apart.
 
 Copy consistency rules:
 
@@ -58,9 +65,12 @@ Copy consistency rules:
 
 Rules:
 
+- A term with a leading `~` fails only in copy: a quoted string or JSX text.
+  Code identifiers, DTO names, and the glossary history keep the word (D-099).
+
 - The mode name appears only when the consequence differs. Async has seed intake
   and waves; classic has a seed round and rounds.
-- Async host copy says queue, wave, and release. It never says round. Classic
+- Async host copy says queue, batch, and release. It never says round. Classic
   host copy keeps round numbers (R01..RN). MSW-204.
 - Fix a banned term in the copy catalog, not at the call site.
 - An exception needs a reason and an expiry in `docs/ui/terms-allow.json`.

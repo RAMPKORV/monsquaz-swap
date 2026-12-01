@@ -841,6 +841,17 @@ kbd,
   background: var(--danger-soft);
 }
 
+/* A consequence worth a second look that is passive and reversible: showing
+   names warns, while publish and redact keep the danger tone. */
+.button--warn {
+  border-color: var(--warn);
+  background: transparent;
+  color: var(--warn);
+}
+.button--warn:hover:not(:disabled) {
+  background: var(--warn-soft);
+}
+
 /* ----------------------------------------------------------- status chip */
 .status-chip {
   display: inline-flex;
@@ -921,7 +932,15 @@ button.status-chip:hover {
 }
 
 .status-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: var(--space-1) var(--space-4);
   margin-top: 0;
+}
+
+.status-legend span {
+  display: block;
+  margin-bottom: var(--space-1);
 }
 
 .card > :is(.header-actions, .settings-header-actions, .join-actions, .queue__actions, .button) {
@@ -3978,13 +3997,19 @@ select.input {
   gap: var(--space-5);
 }
 
+/* The album keeps its own scroll. At 20 tracks the sticky card would grow past
+   the fold, so every row below it was unreachable. */
 .reveal-album {
   position: sticky;
   top: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: max(240px, 100vh - 32px);
   padding: var(--space-3);
 }
 
 .reveal-album .card__header {
+  flex: none;
   padding: 0 var(--space-1) var(--space-2);
 }
 
@@ -4001,10 +4026,13 @@ select.input {
 
 .reveal-album__list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-1);
+  min-height: 0;
   margin: 0;
   padding: 0 var(--space-1) 0 0;
+  overflow-y: auto;
   list-style: none;
   scrollbar-gutter: stable;
 }
@@ -5512,6 +5540,11 @@ select.input {
   }
   .reveal-album {
     position: static;
+    /* One column: the page scrolls, so the album keeps no bound of its own. */
+    max-height: none;
+  }
+  .reveal-album__list {
+    overflow-y: visible;
   }
 }
 @media (max-width: 720px) {
@@ -6092,9 +6125,13 @@ select.input {
 /* Programmatic focus targets (headings, notes, main) keep focus for AT
    without a visible ring. A roving grid cell with tabindex -1 keeps its
    ring: it is a control. */
-:is(h1, h2, h3, p, main, section, [role=status], [role=alert])[tabindex="-1"]:focus,
-:is(h1, h2, h3, p, main, section, [role=status], [role=alert])[tabindex="-1"]:focus-visible {
+:is(h1, h2, h3, p, main, section, [role=status], [role=alert])[tabindex="-1"]:focus {
   outline: none;
+}
+
+:is(h1, h2, h3, p, main, section, [role=status], [role=alert])[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .infeasible-panel__reasons {

@@ -382,7 +382,7 @@ pub fn add_person_as(
         EventState::ScheduleReview | EventState::Active | EventState::Paused
     ) {
         return Err(EngineError::PersonCannotJoin(
-            "The roster is closed in this event state.".to_string(),
+            "The participants are fixed in this event state.".to_string(),
         ));
     }
     let name = display_name.trim().to_string();
@@ -463,7 +463,7 @@ pub fn add_person_as(
             &crate::engine::with_actor(
                 serde_json::json!({
                     "participantId": user_id,
-                    "reason": "a host added a person to the roster",
+                    "reason": "a host added a person to the event",
                 }),
                 actor,
             ),
@@ -657,7 +657,13 @@ mod tests {
             text.contains("You will edit up to 4 tracks. Change that any time with /swap status."),
             "{text}"
         );
-        assert!(text.contains("no seed of your own"), "{text}");
+        assert!(text.contains("You are a fill-in."), "{text}");
+        assert!(text.contains("Do not send a seed"), "{text}");
+        assert!(
+            text.contains("your name stays secret until the reveal"),
+            "{text}"
+        );
+        assert!(text.contains("the host links it"), "{text}");
         assert!(text.contains("Round 2 is open"), "{text}");
         let packs = pending_text(&db, "pack");
         assert_eq!(packs.len(), 1, "{packs:?}");
@@ -758,7 +764,7 @@ mod tests {
             "The swap has already started: Round 2 is open.",
             true,
         );
-        for banned in ["time button", "fill-in", "handoff", "assignment", "roster"] {
+        for banned in ["time button", "handoff", "assignment", "roster"] {
             assert!(!text.to_lowercase().contains(banned), "{banned}: {text}");
         }
     }

@@ -815,6 +815,10 @@ export type RevealPackage = {
   album: RevealAlbumTrack[];
   /** The exact channel messages that the reveal sends, in order. */
   posts?: string[];
+  /** The size of the reveal ZIP, when the app can build it (D-106). */
+  albumBytes?: number | null;
+  /** The server upload limit that the transport adapter reports (D-106). */
+  uploadLimit?: number;
 };
 
 export type RevealAlbumTrack = {

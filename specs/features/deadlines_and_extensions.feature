@@ -103,6 +103,30 @@ Feature: Deadlines, reminders, and extensions
     Then the app refuses the request
     And the app offers Skip or a host decision
 
+  Scenario: A missed offer names the strike and its cost
+    Given an async event with the strike and cooldown preset
+    And a participant whose offer expires once
+    Then the bot sends one DM that names the strike
+    And the DM says that the next offer can come 24 hours from now
+    And the DM says that the buttons in the old offer do nothing
+    When a second offer expires
+    Then the bot says that the offers are paused
+    And the bot names the Resume button and the resume command
+
+  Scenario: A struck participant reads the state and the way back
+    Given a participant in a cooldown
+    When the participant uses the status command
+    Then the answer says that a missed offer is a strike
+    And the answer gives the time when the next offer can come
+    When the participant is paused
+    Then the answer says that the offers are paused
+    And the answer names the resume command
+
+  Scenario: The help names the status and the resume commands
+    Given a participant who uses the help command
+    Then the help names the status command
+    And the help names the resume command
+
   Scenario: A classic claimed deadline miss counts as seen
     Given a participant in a classic event who claimed a track and did not submit
     When the deadline passes and the host marks the turn missed

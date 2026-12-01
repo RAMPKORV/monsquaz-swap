@@ -128,8 +128,8 @@ function JoinPage() {
       </p>
       <p>
         A valid <Term term="seed">seed</Term> makes a person a participant. A person who
-        joins without one becomes a <Term term="fillIn">fill-in</Term> when the roster
-        locks.
+        joins without one becomes a <Term term="fillIn">fill-in</Term> when the participants
+        are fixed.
       </p>
       <p>
         A person can leave at any time. The person keeps past credits, and the
@@ -160,12 +160,16 @@ function RoundsPage() {
         from it and edits it. The same <Term term="claimCap" /> applies.
       </p>
       <p>
+        The bot sends offers in a <Term term="batch">batch</Term>. An async event sends
+        two batches on a release day.
+      </p>
+      <p>
         Every offer has a deadline, and every <Term term="round">round</Term> has a
         deadline. The host sees a missed deadline and decides what happens
         next. The app never moves a track by itself.
       </p>
       <p>
-        A turn with no person is an <Term term="hole" />. The host appoints a{" "}
+        An <Term term="hole">empty spot</Term> is a turn with no person. The host appoints a{" "}
         <Term term="fillIn">fill-in</Term> to take it.
       </p>
     </>

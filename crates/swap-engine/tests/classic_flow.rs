@@ -656,11 +656,12 @@ async fn the_classic_loop_reaches_a_reveal() {
 }
 // scenario: Each participant gets the reveal and their own credits in a DM
 // scenario: A second publish sends no second reveal DM
-// scenario: A person who left gets no reveal DM
+// scenario: A person who left gets the reveal DM
 
-// The reveal reaches every remaining participant in one DM. It names the
-// tracks they edited with their titles and where the album is. A person who
-// left gets no DM (D-051). A second publish and a restart send nothing twice.
+// The reveal reaches every participant in one DM. It names the tracks they
+// edited with their titles and where the album is. A person who left still
+// gets the DM, because the album credits them (D-107). A removal ends it. A
+// second publish and a restart send nothing twice.
 #[tokio::test]
 async fn the_reveal_dms_each_participant_their_credits_once() {
     let fixture = Fixture::new(2, 0);
@@ -714,14 +715,23 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
             _ => None,
         })
         .collect::<Vec<_>>();
-    assert_eq!(dms.len(), 1, "one DM for the one participant who stayed");
-    let (user_id, content) = dms[0];
-    assert_eq!(user_id, &round[1].0);
-    assert!(content.contains("Track title 1"), "{content}");
-    assert!(content.contains("You edited:"), "{content}");
-    assert!(content.contains("<#reveal-channel>"), "{content}");
-    assert!(!content.contains(leaver_track), "{content}");
-    assert!(!content.contains("Track title 0"), "{content}");
+    assert_eq!(dms.len(), 2, "one DM for each participant, also the leaver");
+    let stayed = dms
+        .iter()
+        .find(|(user_id, _)| *user_id == &round[1].0)
+        .map(|(_, content)| content)
+        .expect("the participant who stayed gets a DM");
+    assert!(stayed.contains("Track title 1"), "{stayed}");
+    assert!(stayed.contains("You edited:"), "{stayed}");
+    assert!(stayed.contains("<#reveal-channel>"), "{stayed}");
+    assert!(!stayed.contains(leaver_track), "{stayed}");
+    assert!(!stayed.contains("Track title 0"), "{stayed}");
+    let left_dm = dms
+        .iter()
+        .find(|(user_id, _)| *user_id == leaver)
+        .map(|(_, content)| content)
+        .expect("a person who left still gets the reveal DM");
+    assert!(left_dm.contains("Track title 0"), "{left_dm}");
 
     let discord = swap_discord::FakeDiscord::new();
     let first = dispatch_pending(&fixture.db, &fixture.store, &discord, T7, 100)
@@ -732,8 +742,12 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
         .into_iter()
         .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
         .collect::<Vec<_>>();
-    assert_eq!(reveal_dms.len(), 1);
-    assert_eq!(reveal_dms[0].user_id.0, round[1].0);
+    assert_eq!(reveal_dms.len(), 2);
+    assert!(
+        reveal_dms
+            .iter()
+            .any(|dm| dm.user_id.0 == round[1].0 && dm.user_id.0 != *leaver)
+    );
     assert!(first.sent > 0);
 
     // A second publish is refused, and the persisted outbox is not resent.
@@ -751,7 +765,7 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
             .into_iter()
             .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
             .count(),
-        1
+        2
     );
 }
 
@@ -2094,8 +2108,9 @@ async fn a_refused_seed_names_the_reason_and_alerts_the_host_once() {
         .map(|dm| dm.message.content.clone())
         .collect();
     assert!(
-        sent.iter().any(|text| text
-            .contains("That file is 25 MB. This event takes up to 20 MB. Send a smaller file.")),
+        sent.iter().any(|text| text.contains(
+            "That file is 25 MB. This event takes up to 20 MB. Send a smaller file, or ask the host to raise the limit."
+        )),
         "{sent:?}"
     );
     {

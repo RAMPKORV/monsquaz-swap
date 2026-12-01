@@ -32,7 +32,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.getByRole("radio", { name: /Queue/ }).click();
   await page.locator("#async-songs").fill("4");
   await page.locator("#async-claims").fill("2");
-  await page.getByRole("button", { name: "Use the defaults" }).click();
+  await page.getByRole("button", { name: "Review settings" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
   await expect(
     page.getByRole("heading", { name: "Browser Async", exact: true }),

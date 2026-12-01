@@ -7,13 +7,7 @@ import type { PersonRow } from "./types";
  * the counts, the filter, and the CSV export all read this function.
  */
 export type ShownStatus =
-  | "Ready"
-  | "Paused"
-  | "Late"
-  | "Editing"
-  | "Offer expired"
-  | "Left"
-  | "Removed";
+  "Ready" | "Paused" | "Late" | "Editing" | "Offer expired" | "Left" | "Removed";
 
 /** Late, Editing, and Offer expired come before a plain Ready. */
 export function shownStatus(row: PersonRow): ShownStatus {
@@ -29,7 +23,7 @@ export function shownStatus(row: PersonRow): ShownStatus {
   return row.expiryStrikes > 0 ? "Offer expired" : "Ready";
 }
 
-/** The status filter options, in the order the roster reads. */
+/** The status filter options, in the order the people view reads. */
 export const STATUS_FILTERS: readonly ShownStatus[] = [
   "Ready",
   "Late",
@@ -45,7 +39,7 @@ export function matchesStatus(row: PersonRow, filter: string): boolean {
 }
 
 export type StatusCounts = {
-  /** People who are not left or removed. */
+  /** People who are not left or removed. A fill-in counts as active. */
   active: number;
   ready: number;
   paused: number;
@@ -53,8 +47,39 @@ export type StatusCounts = {
   editing: number;
   expired: number;
   gone: number;
+  /** People whose role is Fill-in. Their held turn also counts as editing. */
   fillIns: number;
 };
+
+/**
+ * The legend for the status the view shows. Each definition must say what makes
+ * that status different from the other six.
+ */
+export const STATUS_LEGEND: Record<ShownStatus, string> = {
+  Ready: "available for the next offer.",
+  Paused: "the host paused their offers.",
+  Late: "holds a turn past its due time.",
+  Editing: "holds a turn now.",
+  "Offer expired": "their last offer expired without an answer.",
+  Left: "left the event and can be asked back.",
+  Removed: "the host removed them from the event.",
+};
+
+/** The chip tone for each shown status. One place, so the table never drifts. */
+export type PeopleTone = "ok" | "info" | "warn" | "muted";
+
+export function statusTone(status: ShownStatus): PeopleTone {
+  if (status === "Ready") {
+    return "ok";
+  }
+  if (status === "Editing") {
+    return "info";
+  }
+  if (status === "Left" || status === "Removed") {
+    return "muted";
+  }
+  return "warn";
+}
 
 export function statusCounts(rows: PersonRow[]): StatusCounts {
   const counts: StatusCounts = {
@@ -68,10 +93,10 @@ export function statusCounts(rows: PersonRow[]): StatusCounts {
     fillIns: 0,
   };
   for (const row of rows) {
-    // A fill-in has its own status. It never inflates the active total (MSW-285).
+    // A fill-in holds real turns, so its shown status counts like any other.
+    // The role total stays separate, and it never changes the status.
     if (row.role === "Fill-in") {
       counts.fillIns += 1;
-      continue;
     }
     switch (shownStatus(row)) {
       case "Ready":
@@ -105,20 +130,9 @@ function csvCell(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
 
-/** The roster CSV uses the same status the view shows. */
-export function peopleCsv(
-  rows: PersonRow[],
-  timezone?: string,
-  capLimit = 20,
-): string {
-  const header = [
-    "Person",
-    "Role",
-    "Status",
-    "Claim cap",
-    "Timezone",
-    "Joined",
-  ];
+/** The people CSV uses the same status the view shows. */
+export function peopleCsv(rows: PersonRow[], timezone?: string, capLimit = 20): string {
+  const header = ["Person", "Role", "Status", "Claim cap", "Timezone", "Joined"];
   const lines = rows.map((row) =>
     [
       row.displayName,

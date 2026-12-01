@@ -132,6 +132,11 @@ pub struct ThreadHistory {
     pub history: OwnHistory,
 }
 
+/// The largest file that a Discord server without boosts accepts in one
+/// message, in bytes: 10 MiB. A boosted server accepts more, so the limit is a
+/// property of the adapter and never a number that the caller guesses (D-106).
+pub const UPLOAD_LIMIT_BYTES: u64 = 10 * 1024 * 1024;
+
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum AttachmentError {
     #[error("the attachment URL is not a Discord CDN URL")]
@@ -235,6 +240,12 @@ pub trait DiscordPort: Send + Sync {
         user_id: &DiscordUserId,
         file: OutboundFile,
     ) -> Result<MessageId, DiscordError>;
+
+    /// The largest file that this server accepts in one message (D-106). The
+    /// reveal attaches the album only when its ZIP fits this limit.
+    fn upload_limit(&self) -> u64 {
+        UPLOAD_LIMIT_BYTES
+    }
 
     async fn edit_dm(
         &self,
@@ -470,6 +481,8 @@ struct FakeState {
     nonces: HashMap<String, MessageId>,
     /// Pinned messages, in the order that the bot pinned them.
     pins: Vec<(DiscordChannelId, MessageId)>,
+    /// The upload limit that this fake server reports (D-106).
+    upload_limit: Option<u64>,
 }
 
 #[derive(Debug, Default)]
@@ -569,6 +582,11 @@ impl FakeDiscord {
     /// response is lost after Discord stored the message.
     pub fn lose_next_response(&self) {
         self.lock().lose_next_response = true;
+    }
+
+    /// Report a server upload limit other than the standard one (D-106).
+    pub fn set_upload_limit(&self, limit: u64) {
+        self.lock().upload_limit = Some(limit);
     }
 
     pub fn sent_dms(&self) -> Vec<SentDm> {
@@ -709,6 +727,10 @@ impl DiscordPort for FakeDiscord {
                 file,
             })
         })
+    }
+
+    fn upload_limit(&self) -> u64 {
+        self.lock().upload_limit.unwrap_or(UPLOAD_LIMIT_BYTES)
     }
 
     async fn edit_dm(
@@ -1084,6 +1106,14 @@ mod tests {
             .unwrap();
         assert_eq!(discord.sent_dms().len(), 1);
         assert_eq!(discord.sent_files().len(), 1);
+    }
+
+    #[test]
+    fn the_upload_limit_is_the_adapter_default_and_can_change() {
+        let discord = FakeDiscord::new();
+        assert_eq!(discord.upload_limit(), UPLOAD_LIMIT_BYTES);
+        discord.set_upload_limit(25 * 1024 * 1024);
+        assert_eq!(discord.upload_limit(), 25 * 1024 * 1024);
     }
 
     #[tokio::test]

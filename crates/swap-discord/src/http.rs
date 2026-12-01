@@ -45,6 +45,8 @@ use crate::{DiscordChannelId, DiscordUserId, MessageId};
 /// Discord REST adapter for participant delivery and DM recovery.
 pub struct HttpDiscordPort {
     http: Client,
+    /// The upload limit that this server reports (D-106).
+    upload_limit: u64,
 }
 
 impl HttpDiscordPort {
@@ -52,7 +54,15 @@ impl HttpDiscordPort {
         validate_bot_token_shape(token).map_err(|error| DiscordError::Other(error.to_string()))?;
         Ok(Self {
             http: Client::new(token.trim().to_string()),
+            upload_limit: crate::UPLOAD_LIMIT_BYTES,
         })
+    }
+
+    /// Report a server upload limit other than the standard 10 MiB, as on a
+    /// boosted server (D-106).
+    pub fn with_upload_limit(mut self, limit: u64) -> Self {
+        self.upload_limit = limit;
+        self
     }
 
     /// Build a port that sends requests through a local Discord API mock.
@@ -66,7 +76,10 @@ impl HttpDiscordPort {
             .proxy(host.into(), true)
             .ratelimiter(None)
             .build();
-        Ok(Self { http })
+        Ok(Self {
+            http,
+            upload_limit: crate::UPLOAD_LIMIT_BYTES,
+        })
     }
 
     async fn open_dm(&self, user_id: &DiscordUserId) -> Result<Id<ChannelMarker>, DiscordError> {
@@ -251,6 +264,10 @@ impl DiscordPort for HttpDiscordPort {
     ) -> Result<MessageId, DiscordError> {
         let channel = self.open_dm(user_id).await?;
         self.send_attachment(channel, file).await
+    }
+
+    fn upload_limit(&self) -> u64 {
+        self.upload_limit
     }
 
     async fn edit_dm(

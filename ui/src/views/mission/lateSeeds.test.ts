@@ -22,7 +22,7 @@ describe("late seed copy", () => {
       "Accept or decline 1 late seed before you close the round.",
     );
     expect(lateSeedWait(1)).toBe(
-      "1 late seed waits for you. Accept or decline it first.",
+      "1 late seed waits for you. Accept or decline it in mission control; the reveal publishes without it.",
     );
   });
 
@@ -31,7 +31,7 @@ describe("late seed copy", () => {
       "Accept or decline 2 late seeds before you close the round.",
     );
     expect(lateSeedWait(2)).toBe(
-      "2 late seeds wait for you. Accept or decline each one first.",
+      "2 late seeds wait for you. Accept or decline each one in mission control; the reveal publishes without them.",
     );
   });
 });

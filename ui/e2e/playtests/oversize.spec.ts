@@ -34,7 +34,7 @@ test("a file above the cap is refused and the track stays with the person", asyn
   await waitDm(
     bridge,
     "mira",
-    /That file is larger than this event allows\. Send a smaller file\./,
+    /That file is a little more than 20 MB\. This event takes up to 20 MB\. Send a smaller file, or ask the host to raise the limit\./,
   );
 
   // The refusal is not a submission: the next step is to send a smaller file.

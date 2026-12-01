@@ -517,7 +517,7 @@ pub(crate) fn enqueue_pending(
 ) -> Result<bool, DeliveryError> {
     if blocked_for_leaver(conn, event_id, delivery)? {
         // D-051: the bot sends no DM to a person who left. Only the restore
-        // DM can reach a leaver.
+        // DM and the reveal DM (D-107) can reach a leaver.
         return Ok(false);
     }
     let payload = delivery.encode()?;
@@ -534,7 +534,7 @@ pub(crate) fn enqueue_pending(
 }
 
 /// True when the delivery goes to a person who left or was removed and is not
-/// the restore DM or the one removal DM.
+/// the restore DM, the one removal DM, or the reveal DM (D-107).
 fn blocked_for_leaver(
     conn: &Connection,
     event_id: &str,
@@ -545,6 +545,7 @@ fn blocked_for_leaver(
         PendingDelivery::Restore { .. }
             | PendingDelivery::Left { .. }
             | PendingDelivery::Removed { .. }
+            | PendingDelivery::RevealDm { .. }
     ) {
         return Ok(false);
     }
@@ -577,7 +578,7 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
 /// The offer DM: one decision and one deadline. The track code and the cost
 /// of Skip stay behind the "What happens?" button, which answers in private.
 pub fn offer_content(due_at: i64) -> String {
-    format!("A track for you. Due <t:{due_at}:f>.")
+    format!("A track for you. Claim it by <t:{due_at}:f>.")
 }
 
 /// The derived maximum and the one place that changes it (D-077, MSW-251). The
@@ -599,8 +600,11 @@ pub fn fill_in_welcome(event_name: &str, maximum: u32, phase: &str, pack: bool) 
     crate::copy::name_event(
         event_name,
         &format!(
-            "You're in. {phase} You have no seed of your own, so you do not send one. You edit a track that someone else made, and names stay secret until the reveal. {}{pack_line}",
-            change_limit_line(maximum)
+            "You're in. {phase}{pack_line} {}\n{}\n{}\n{}",
+            crate::copy::fill_in_notice(),
+            change_limit_line(maximum),
+            crate::copy::join_rules(),
+            crate::copy::second_account_rule()
         ),
     )
 }
@@ -636,23 +640,27 @@ pub struct HostCard {
     pub buttons: Vec<Button>,
 }
 
-/// The card line: the turn that passed its deadline, its round, and the holder.
-pub fn host_turn_line(track_code: &str, holder: &str, round_no: u32) -> String {
-    format!("Track {track_code} passed its deadline in round {round_no}. {holder} holds the turn.")
+/// The card line: the turn that passed its deadline, its round, and the person
+/// editing it.
+pub fn host_turn_line(track_code: &str, person: &str, round_no: u32) -> String {
+    format!(
+        "Track {track_code} passed its deadline in round {round_no}. {person} can still send a file."
+    )
 }
 
 /// The four host actions for one overdue turn. Reassign names the person and
 /// the round, because those are the two values that the host must know.
-pub fn host_turn_options(holder: &str, track_code: &str, round_no: u32) -> Vec<(String, String)> {
+pub fn host_turn_options(person: &str, track_code: &str, round_no: u32) -> Vec<(String, String)> {
     vec![
         (
             "6 more hours".to_string(),
-            format!("The deadline moves 6 hours later. {holder} can still send a file."),
+            "The deadline moves 6 hours later. The person editing it can still send a file."
+                .to_string(),
         ),
         (
             "Mark missed".to_string(),
             format!(
-                "The turn ends. {holder} never gets track {track_code} again, and the track goes on with no edit."
+                "The turn ends. {person} never gets track {track_code} again, and the track goes on with no edit."
             ),
         ),
         (
@@ -662,25 +670,26 @@ pub fn host_turn_options(holder: &str, track_code: &str, round_no: u32) -> Vec<(
         (
             "Reassign".to_string(),
             format!(
-                "{holder}'s turn ends and track {track_code} waits for a new editor in round {round_no}. Pick the person in the host app."
+                "The turn of {person} ends and track {track_code} waits for a new editor in round {round_no}. Pick the person in the host app."
             ),
         ),
     ]
 }
 
-/// The card of one overdue turn, read at send time so it names the holder.
+/// The card of one overdue turn, read at send time so it names the person
+/// editing it.
 pub fn host_turn_card(
     conn: &Connection,
     assignment: &swap_db::AssignmentRecord,
 ) -> Result<HostCard, DeliveryError> {
-    let holder = ParticipantRepo::get(conn, &assignment.event_id, &assignment.participant_id)?
+    let person = ParticipantRepo::get(conn, &assignment.event_id, &assignment.participant_id)?
         .map(|participant| participant.display_name)
-        .unwrap_or_else(|| "The holder".to_string());
+        .unwrap_or_else(|| "A participant".to_string());
     let round_no = assignment.round + 2;
-    let options = host_turn_options(&holder, &assignment.track_code, round_no);
+    let options = host_turn_options(&person, &assignment.track_code, round_no);
     let content = crate::cohost_card::card_text(
         "Host decision.",
-        &host_turn_line(&assignment.track_code, &holder, round_no),
+        &host_turn_line(&assignment.track_code, &person, round_no),
         &options,
     );
     let buttons = crate::cohost_card::numbered_buttons(
@@ -817,6 +826,20 @@ pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> 
     }
     buttons.extend(leave_button(event_id));
     buttons
+}
+
+/// The one button on the leave receipt (D-107). It asks the host to restore
+/// the person who pressed it, and it audits the ask.
+fn restore_ask_button(event_id: &str) -> Vec<Button> {
+    CustomId::new(event_id, Action::AskRestore, None)
+        .map(|custom_id| {
+            vec![Button {
+                custom_id: custom_id.to_string(),
+                label: "Ask the host to restore me".to_string(),
+                style: ButtonStyle::Secondary,
+            }]
+        })
+        .unwrap_or_default()
 }
 
 fn restore_buttons(event_id: &str) -> Vec<Button> {
@@ -958,7 +981,10 @@ impl DeliveryWorker {
             PendingDelivery::Prompt { content, .. }
             | PendingDelivery::ClaimReminder { content, .. }
             | PendingDelivery::RevealDm { content, .. } => named(content),
-            PendingDelivery::Left { .. } => named(crate::restore_recovery::LEFT_TEXT),
+            PendingDelivery::Left { event_id, .. } => {
+                buttons = restore_ask_button(event_id);
+                named(crate::restore_recovery::LEFT_TEXT)
+            }
             PendingDelivery::Removed { .. } => named(crate::leave::REMOVED_TEXT),
             PendingDelivery::CoHostInvite {
                 event_id,
@@ -1916,14 +1942,14 @@ async fn deliver(
             )
             .await
             .map(Some),
-        PendingDelivery::Left { user_id, .. } => discord
+        PendingDelivery::Left { user_id, event_id } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: named(crate::restore_recovery::LEFT_TEXT),
-                    buttons: Vec::new(),
+                    buttons: restore_ask_button(event_id),
                 },
             )
             .await
@@ -2210,7 +2236,7 @@ mod tests {
     #[test]
     fn the_offer_is_one_line_with_no_code_and_no_rule() {
         let text = offer_content(1_764_412_800);
-        assert_eq!(text, "A track for you. Due <t:1764412800:f>.");
+        assert_eq!(text, "A track for you. Claim it by <t:1764412800:f>.");
         assert_eq!(text.lines().count(), 1, "{text}");
         assert!(!text.contains("S7F3A"), "{text}");
         assert!(!text.contains("track S7F3A"), "{text}");

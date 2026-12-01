@@ -271,7 +271,7 @@
         {
           "caption": "Not locked",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "next"
         },
         {

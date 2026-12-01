@@ -51,7 +51,7 @@ describe("planChip", () => {
         committed: true,
         holeCount: 2,
       }),
-    ).toEqual({ label: "Locked · 2 empty cells", tone: "warn" });
+    ).toEqual({ label: "Locked · 2 empty spots", tone: "warn" });
   });
 
   it("stays green when a locked plan has no empty cell", () => {
@@ -76,7 +76,7 @@ describe("planLegend", () => {
 
   it("defines Gap and the shuffle mark", () => {
     const lines = planLegend(true).join(" ");
-    expect(lines).toContain("Gap means that no person holds");
+    expect(lines).toContain("An empty spot means that no person edits");
     expect(lines).toContain("shuffle mark");
   });
 

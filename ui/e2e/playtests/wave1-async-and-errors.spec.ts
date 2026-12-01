@@ -113,7 +113,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await read(page, "setup async fields filled");
 
   await shot(page, dir, 6, "setup-advanced");
-  await page.getByRole("button", { name: "Use the defaults" }).click();
+  await page.getByRole("button", { name: "Review settings" }).click();
   await shot(page, dir, 8, "setup-review");
   await read(page, "setup review");
   await page.getByRole("button", { name: "Create event" }).click();

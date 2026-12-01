@@ -424,7 +424,7 @@
           "subject": "Plan v1"
         },
         {
-          "action": "Seed round closed and roster locked",
+          "action": "Seed round closed and participants fixed",
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "atSeconds": 1795456800,
@@ -441,7 +441,7 @@
             }
           ],
           "id": "audit-4",
-          "reason": "The host closed the seed round and locked the roster.",
+          "reason": "The host closed the seed round and fixed the participants.",
           "subject": "Seed round"
         },
         {
@@ -1195,7 +1195,7 @@
         {
           "caption": "14 active",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "done"
         },
         {
@@ -3030,6 +3030,7 @@
             {
               "createdAt": 1795021200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5c0daa016c56fd36e86cb9aaed9c3fbe",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -3042,6 +3043,7 @@
             {
               "createdAt": 1795550400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "c8a354a3d7bc07233513c398f8a85094",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -3054,6 +3056,7 @@
             {
               "createdAt": 1795737600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "3538ff4643211110a9b47082eaeef372",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -3098,6 +3101,7 @@
             {
               "createdAt": 1794949200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "3d2154d5535dcb95de4d0705d6460b44",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -3110,6 +3114,7 @@
             {
               "createdAt": 1795553100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a9b6ff77bec2d582a418a4babcffad86",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -3154,6 +3159,7 @@
             {
               "createdAt": 1794913200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "164caa1a2a27df6fbbce57fcb6ded0ec",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -3166,6 +3172,7 @@
             {
               "createdAt": 1795547700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "82e254bc958ce95cb4a19e2737f647e2",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -3178,6 +3185,7 @@
             {
               "createdAt": 1795735800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "8acaaa4ba5c9a3e16fcc88d143136eac",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -3222,6 +3230,7 @@
             {
               "createdAt": 1795057200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "f76054ee112eadce02e475fe9aa9e72e",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -3234,6 +3243,7 @@
             {
               "createdAt": 1795558500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "1e4514df3ac21f3261cc9ffeea9da700",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -3246,6 +3256,7 @@
             {
               "createdAt": 1795743000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "b1af6a3ccf5d1545ae2f8373623b0304",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -3290,6 +3301,7 @@
             {
               "createdAt": 1795039200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "f7706a24118c330ca3f283950f3f23d4",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -3302,6 +3314,7 @@
             {
               "createdAt": 1795528800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "8adabf81a627291f9b3a5e873ccaa510",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -3314,6 +3327,7 @@
             {
               "createdAt": 1795723200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "d09bbf68e85646e6545c92f341d78f40",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -3358,6 +3372,7 @@
             {
               "createdAt": 1794967200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "640614c67cf13cf9f84133f03356f1cc",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -3370,6 +3385,7 @@
             {
               "createdAt": 1795534200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a9c714adbf205ac039ca20ec8b2b506c",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -3382,6 +3398,7 @@
             {
               "createdAt": 1795726800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "3d316a0b53bb50d3f38c5bfda6f3fd40",
               "finalVersion": true,
               "holderId": "284019376528223286",
@@ -3426,6 +3443,7 @@
             {
               "createdAt": 1794931200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "b997bfcbdf99cfcaa847b05b65bdb950",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -3438,6 +3456,7 @@
             {
               "createdAt": 1795545000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4d0215297434c5ddb5a505f293f0e344",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -3450,6 +3469,7 @@
             {
               "createdAt": 1795734000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4d7ff6f3718e4409ae5cc88f07e0bff4",
               "finalVersion": true,
               "holderId": "284019376599495465",
@@ -3494,6 +3514,7 @@
             {
               "createdAt": 1794859200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "ba15a195dcf34df600aa137c7102a2d8",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -3506,6 +3527,7 @@
             {
               "createdAt": 1795536900,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "26ab4c38485857e38786c1579ebc4504",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -3550,6 +3572,7 @@
             {
               "createdAt": 1794985200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "9340f6dab3bd61d0b72027911f555768",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -3562,6 +3585,7 @@
             {
               "createdAt": 1795539600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "9b294c69c3fa1c555c3c49cb25c82184",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -3574,6 +3598,7 @@
             {
               "createdAt": 1795730400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "07bef70c2f5f2642ab0c14cb9ec0d7a0",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -3618,6 +3643,7 @@
             {
               "createdAt": 1794877200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "7454a1ae9ac4302f297d8d398fb0e654",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -3630,6 +3656,7 @@
             {
               "createdAt": 1795555800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e0ea4c5106293a1ca0aa168b77e75970",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -3642,6 +3669,7 @@
             {
               "createdAt": 1795741200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e8d2a1e01665f4a19974d360fa97c6d4",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -3686,6 +3714,7 @@
             {
               "createdAt": 1795003200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "55684c8281cafe8ee211354db7f4d8d8",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -3698,6 +3727,7 @@
             {
               "createdAt": 1795732200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "c7902a3d5adf5f609fbca0f70023a308",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -3742,6 +3772,7 @@
             {
               "createdAt": 1794895200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5afa7f9aef7a557343874f3695c85f38",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -3754,6 +3785,7 @@
             {
               "createdAt": 1795531500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "ee64d4f884154b8695ddf7a91a1a8504",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -3766,6 +3798,7 @@
             {
               "createdAt": 1795725000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "81cf2a5618b04199e4e39714e55810b4",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -3781,7 +3814,7 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
       "posts": [
-        "Night Shift Vol. 2 — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep · edited by Noor, Priya\n**Sawtooth Sunrise** (SV76T6)\nStarted by Sofía · edited by Priya · 1 skipped turn\n**Chip Lullaby** (SUDJCA)\nStarted by Lena K · edited by Hana, Jonas\n**SZCHAD** (SZCHAD)\nStarted by Hana · edited by Kwame, Ilya\n**Midnight Draft** (S37GD2)\nStarted by Tomáš · edited by Zeynep, Noor\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya · edited by Mateus, Aiko\n**Vector Rain** (SP6SB8)\nStarted by Kwame · edited by Jonas, Hana\n**Low Tide Loader** (SCZ7MH)\nStarted by Noor · edited by Sofía · 1 skipped turn\n**Static Bloom** (SG9DBL)\nStarted by Priya · edited by Tomáš, Sofía\n**Tracker Ghosts** (SXPNS2)\nStarted by Mateus · edited by Aiko, Lena K\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by Mateus · 1 skipped turn\n**Glass Elevator** (S3HP9J)\nStarted by Aiko · edited by Lena K, Kwame"
+        "Night Shift Vol. 2 — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep · edited by R2 Noor · R3 Priya\n**Sawtooth Sunrise** (SV76T6)\nStarted by Sofía · edited by R2 Priya · 1 skipped turn\n**Chip Lullaby** (SUDJCA)\nStarted by Lena K · edited by R2 Hana · R3 Jonas\n**SZCHAD** (SZCHAD)\nStarted by Hana · edited by R2 Kwame · R3 Ilya\n**Midnight Draft** (S37GD2)\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya · edited by R2 Mateus · R3 Aiko\n**Vector Rain** (SP6SB8)\nStarted by Kwame · edited by R2 Jonas · R3 Hana\n**Low Tide Loader** (SCZ7MH)\nStarted by Noor · edited by R2 Sofía · 1 skipped turn\n**Static Bloom** (SG9DBL)\nStarted by Priya · edited by R2 Tomáš · R3 Sofía\n**Tracker Ghosts** (SXPNS2)\nStarted by Mateus · edited by R2 Aiko · R3 Lena K\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by R3 Mateus · 1 skipped turn\n**Glass Elevator** (S3HP9J)\nStarted by Aiko · edited by R2 Lena K · R3 Kwame"
       ],
       "publishBlockers": [
         {
@@ -3892,7 +3925,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the roster lock",
+      "lockedWhen": "after the participants are fixed",
       "minExchangeRounds": 11,
       "notice": null,
       "roundLengthFromRound": 4,

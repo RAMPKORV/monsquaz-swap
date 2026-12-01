@@ -32,7 +32,7 @@ test("a blocked DM falls back to a private thread the host can see", async ({
   await openFirstExchange(page);
 
   const offer = await waitFallbackPost(bridge, "mira", /A track for you/);
-  expect(offer.content).toMatch(/A track for you\. Due <t:\d+:f>\.$/);
+  expect(offer.content).toMatch(/A track for you\. Claim it by <t:\d+:f>\.$/);
 
   // The offer is still claimable from the thread.
   await control(bridge, "claim", "mira");

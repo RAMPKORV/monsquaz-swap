@@ -17,7 +17,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Late seed** | A seed offered after the seed deadline, or after an async event started with late seeds on. The host accepts or declines it. A pending late seed blocks the roster lock and the reveal. |
 | **Track / lineage** | The evolving file, identified by an opaque code; versions are append-only. |
 | **Owner** | The participant who seeded the track. Never assigned their own track. |
-| **Wave** | One async handoff cycle, numbered from 1. Not a release: the daily dispatch is a **release**. |
+| **Wave** | One async handoff cycle, numbered from 1. User-facing text says **batch** (D-099). Not a release: the daily dispatch is a **release**. |
 | **Round** | In classic mode, one synchronized handoff cycle. `R1` is the seed round; `R2..RN` are exchange rounds. A file version is `v1..vN`, where `v1` is the seed. `R#` never means a file version. |
 | **Phase** | A run of rounds with fixed group membership/pools. |
 | **Handoff** | One participant's turn with one track, as the engine holds it. |
@@ -39,6 +39,20 @@ disagree, stop and decide which is wrong; record the decision.
 | **Backup folder** | The host-chosen folder that holds backup records. The folder must be outside the app data folder. |
 | **Restore** | The host action that replaces the current event data with a backup record. |
 | **Bot lock** | The single-computer claim that stops two computers from running the bot for the same data folder. The lock clears 5 minutes after the last check. |
+
+## Plain words (D-099)
+
+User-facing text uses one plain word. Internal identifiers, Rust types, CSS
+classes, and the TLA models keep the old names. The old words stay in this
+table as history.
+
+| Old word | User-facing text | Example |
+|---|---|---|
+| roster | participants | "Lock the participants", "The participants are fixed", "Everyone who joined" |
+| hole, gap, empty cell | empty spot | "N empty spots" in the queue, the planner, the handover, coverage, and the reveal blockers |
+| stranded | no one can take it | "No one can take this track now. It goes on unchanged." |
+| wave | batch | "Next batch Thu 26 Nov", "Batch 1 of 3" in the queue card, the async release copy, and the status post |
+| holder, holds | the person editing it, is editing | "Hana is editing it." |
 
 ## Hard invariants
 

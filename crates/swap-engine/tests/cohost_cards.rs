@@ -512,7 +512,7 @@ fn the_summary_lists_only_open_decisions() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        needs.content.matches("The holder of track").count(),
+        needs.content.matches("The person editing track").count(),
         1,
         "the closed decision is gone: {}",
         needs.content
@@ -561,7 +561,7 @@ fn an_extension_request_opens_one_card_for_each_cohost() {
     assert!(
         decision
             .text()
-            .contains(&format!("The holder of track {track_code}")),
+            .contains(&format!("The person editing track {track_code}")),
         "{}",
         decision.text()
     );

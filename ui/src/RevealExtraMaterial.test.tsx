@@ -10,11 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (value: string) => value,
 }));
 
-function version(
-  value: number,
-  finalVersion: boolean,
-  extraMaterial: boolean,
-): RevealVersion {
+function version(value: number, finalVersion: boolean, extraMaterial: boolean): RevealVersion {
   return {
     version: value,
     holderId: "user-noor",

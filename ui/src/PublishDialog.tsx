@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog } from "./components";
+import { Button, Dialog, Field } from "./components";
 import { countOf } from "./i18n";
 import type { PublishBlocker, RevealAlbumTrack } from "./types";
 import { untitledTracks } from "./untitled";
@@ -10,11 +10,17 @@ export interface PublishResult {
   blocked: PublishBlocker[];
 }
 
+/** One http or https address, with no space (D-106). */
+const ALBUM_LINK = /^https?:\/\/\S+$/i;
+
 /**
  * The one publish check and confirm (MSW-254). Mission control and the Reveal
  * tab render this component, so both routes show the same titles, the same
  * turns, and the same anonymity statement. Naming a track happens here, in
  * the dialog, and never needs the Show names control.
+ *
+ * D-106: when the album ZIP is too large to attach, the dialog asks for the
+ * link where the host put the album.
  */
 export function PublishDialog({
   album,
@@ -22,6 +28,8 @@ export function PublishDialog({
   posts,
   maskPosts = false,
   pendingLateSeeds = 0,
+  albumBytes = null,
+  uploadLimit = null,
   onSetTitle,
   onPublish,
   onClose,
@@ -34,18 +42,29 @@ export function PublishDialog({
   /** True while the stream is shared: the posts stay masked. */
   maskPosts?: boolean;
   pendingLateSeeds?: number;
+  /** The size of the reveal ZIP in bytes, when the app can build it (D-106). */
+  albumBytes?: number | null;
+  /** The server upload limit in bytes, from the transport adapter (D-106). */
+  uploadLimit?: number | null;
   onSetTitle: (trackCode: string, title: string) => Promise<void>;
-  onPublish: () => Promise<PublishResult>;
+  onPublish: (albumLink?: string) => Promise<PublishResult>;
   onClose: () => void;
   onReviewTurns: () => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [albumLinkDraft, setAlbumLinkDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
   // The album is the one source: a saved title arrives in the new album.
   const untitled = untitledTracks(album);
+  const albumTooLarge = albumBytes !== null && uploadLimit !== null && albumBytes > uploadLimit;
+  const albumLink = albumLinkDraft.trim();
+  const albumLinkInvalid = albumLink.length > 0 && !ALBUM_LINK.test(albumLink);
+  // A too-large album needs a link; the engine refuses the publish without it.
+  const albumLinkMissing = albumTooLarge && albumLink.length === 0;
+  const publishOff = busy || blockers.length > 0 || albumLinkMissing || albumLinkInvalid;
 
   useEffect(() => {
     if (editing) {
@@ -76,12 +95,12 @@ export function PublishDialog({
   }
 
   async function publish() {
-    if (busy || blockers.length > 0) {
+    if (busy || blockers.length > 0 || albumLinkMissing || albumLinkInvalid) {
       return;
     }
     setBusy(true);
     try {
-      await onPublish();
+      await onPublish(albumLink || undefined);
       onClose();
     } catch {
       // The app reports the error; the dialog stays for another try.
@@ -107,7 +126,7 @@ export function PublishDialog({
             actionId="publish-reveal"
             flowStep="publish"
             className="dialog__danger-action"
-            disabled={busy || blockers.length > 0}
+            disabled={publishOff}
             onClick={() => void publish()}
           >
             Publish reveal
@@ -119,23 +138,6 @@ export function PublishDialog({
         The bot publishes every title, name, credit, and comment in the reveal channel. This ends
         anonymity and cannot be undone.
       </p>
-      {(posts?.length ?? 0) > 0 ? (
-        <div className="reveal-publish__post">
-          <h3>What the bot posts</h3>
-          {maskPosts ? (
-            <p className="dialog__meta">
-              The post names every track, seed owner, and editor. It stays hidden while names are
-              hidden.
-            </p>
-          ) : (
-            posts!.map((post, index) => (
-              <pre key={index} tabIndex={0}>
-                {post}
-              </pre>
-            ))
-          )}
-        </div>
-      ) : null}
       {blockers.length > 0 ? (
         <div className="reveal-publish__untitled">
           <p>
@@ -150,14 +152,57 @@ export function PublishDialog({
           </Button>
         </div>
       ) : null}
+      {albumTooLarge ? (
+        <div>
+          <Field
+            label="Album link"
+            htmlFor="album-link"
+            helpId="album-link-help"
+            help={
+              <>
+                The album ZIP is {megabytes(albumBytes)} MB. Discord accepts{" "}
+                {megabytes(uploadLimit)} MB on this server, so the bot cannot attach it. Put the
+                album on a shared drive and paste the link.
+              </>
+            }
+          >
+            <input
+              id="album-link"
+              data-field="album-link"
+              className="input"
+              type="url"
+              inputMode="url"
+              value={albumLinkDraft}
+              maxLength={500}
+              placeholder="https://…"
+              aria-describedby="album-link-help"
+              aria-invalid={albumLinkInvalid}
+              onChange={(event) => setAlbumLinkDraft(event.target.value)}
+            />
+          </Field>
+          {albumLinkInvalid ? (
+            <p className="field-help" role="status">
+              The link must start with http:// or https://.
+            </p>
+          ) : null}
+          {albumLinkMissing ? (
+            <p className="field-help" role="status">
+              Add the link before you publish. The bot cannot attach this album.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {untitled.length > 0 ? (
         <div className="reveal-publish__untitled">
           <p>
             <strong>
               {countOf(untitled.length, "track")} {untitled.length === 1 ? "has" : "have"} no title.
             </strong>{" "}
-            {untitled.length === 1 ? "It publishes" : "Each publishes"} as “Untitled ·{" "}
-            {untitled.length === 1 ? untitled[0]!.trackCode : "CODE"}”.
+            {/* The engine posts the track code as the title, so the dialog
+                names the real post and never a placeholder. */}
+            {untitled.length === 1
+              ? `The bot uses the code as the title: the post reads “${untitled[0]!.trackCode} (${untitled[0]!.trackCode})”.`
+              : `The bot uses each code as the title, so each post reads its code twice, as in “${untitled[0]!.trackCode} (${untitled[0]!.trackCode})”.`}
           </p>
           <ul className="reveal-publish__fixes" role="list" ref={listRef}>
             {untitled.map((track) => (
@@ -192,9 +237,8 @@ export function PublishDialog({
                   </form>
                 ) : (
                   <>
-                    <span>
-                      Track {track.position} · {track.trackCode}
-                    </span>
+                    {/* The position names the row; the code adds nothing. */}
+                    <span>Track {track.position}</span>
                     <Button
                       variant="quiet"
                       onClick={() => {
@@ -211,10 +255,25 @@ export function PublishDialog({
           </ul>
         </div>
       ) : null}
+      {(posts?.length ?? 0) > 0 ? (
+        <div className="reveal-publish__post">
+          <h3>What the bot posts</h3>
+          {maskPosts ? (
+            <p className="dialog__meta">
+              The post names every track, seed owner, and editor. It stays hidden while names are
+              hidden.
+            </p>
+          ) : (
+            posts!.map((post, index) => (
+              <pre key={index} tabIndex={0}>
+                {post}
+              </pre>
+            ))
+          )}
+        </div>
+      ) : null}
       {pendingLateSeeds > 0 ? (
-        <p className="dialog__meta">
-          {lateSeedWait(pendingLateSeeds)} Resolve them in mission control before you publish.
-        </p>
+        <p className="dialog__meta">{lateSeedWait(pendingLateSeeds)}</p>
       ) : null}
       <p className="dialog__meta">The album has {countOf(album.length, "track")}.</p>
     </Dialog>
@@ -223,6 +282,15 @@ export function PublishDialog({
 
 function titleFieldId(trackCode: string): string {
   return `publish-title-${trackCode}`;
+}
+
+/** A byte count in whole or one-place megabytes: "9.6", "12". */
+function megabytes(bytes: number | null): string {
+  if (bytes === null) {
+    return "0";
+  }
+  const value = bytes / (1024 * 1024);
+  return value >= 10 ? Math.round(value).toString() : value.toFixed(1).replace(/\.0$/, "");
 }
 
 /** The row states the turn; the menu states the choices. */

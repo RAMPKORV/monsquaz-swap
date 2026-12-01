@@ -1,4 +1,4 @@
-// Mode-aware host copy: an async event speaks queue, wave, and release. A
+// Mode-aware host copy: an async event speaks queue, batch, and release. A
 // classic event keeps round numbers. The scanner lists every string it reads
 // so a view that renders nothing cannot make the test pass.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -109,8 +109,8 @@ describe("async copy", () => {
   it("keeps the async plan view in queue language", async () => {
     setUrl("?demo=1&state=async&view=plan");
     render(<App />);
-    await screen.findByRole("heading", { name: "The queue runs in waves" });
-    expectNoRound("plan", "The queue runs in waves");
+    await screen.findByRole("heading", { name: "The queue runs in batches" });
+    expectNoRound("plan", "The queue runs in batches");
   });
 
   it("keeps the async reveal in wave language", async () => {
@@ -125,7 +125,7 @@ describe("async copy", () => {
     setUrl("?demo=1&state=async&view=settings");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Settings" });
-    expectNoRound("settings", "Wave releases");
+    expectNoRound("settings", "Batch releases");
   });
 
   it("keeps round words correct for a classic event", async () => {
@@ -143,9 +143,9 @@ describe("async copy", () => {
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
     fireEvent.click(screen.getByRole("button", { name: "Queue" }));
     await screen.findByRole("heading", { level: 1, name: "Queue" });
-    expect(screen.getByText("The queue runs in waves")).toBeInTheDocument();
+    expect(screen.getByText("The queue runs in batches")).toBeInTheDocument();
     expect(
-      screen.getByText(/Wave \d releases/),
+      screen.getByText(/Batch \d releases/),
     ).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(

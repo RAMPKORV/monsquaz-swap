@@ -332,10 +332,10 @@ async function main() {
     if (done) {
       break;
     }
-    // MSW-164: create is name -> Use the defaults -> Review. Older builds had a
-    // Continue per step, so accept either name and take whichever is live.
+    // MSW-164: create is name -> Review settings -> Review. Older builds had a
+    // "Use the defaults" button, so accept it and the Continue name too.
     const primary = await run(
-      `const labels = ["Use the defaults", "Continue"];
+      `const labels = ["Review settings", "Use the defaults", "Continue"];
        const button = [...document.querySelectorAll("button")]
          .find((b) => labels.includes(b.textContent.trim()) && !b.disabled);
        return button ? button.textContent.trim() : null;`,

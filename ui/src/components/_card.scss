@@ -19,7 +19,15 @@
 }
 
 .status-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: var(--space-1) var(--space-4);
   margin-top: 0;
+}
+
+.status-legend span {
+  display: block;
+  margin-bottom: var(--space-1);
 }
 
 .card > :is(.header-actions, .settings-header-actions, .join-actions, .queue__actions, .button) {

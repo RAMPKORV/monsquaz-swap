@@ -93,7 +93,7 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
   let consequence = decision.detail;
   if (kind === "Deadline") {
     // One line: each button verb, then what it does.
-    const name = decision.holderName ?? "the holder";
+    const name = decision.holderName ?? "the person editing it";
     consequence =
       mode === "Classic"
         ? `Extend: 6 more hours. Mark missed: the track moves on without ${name}. Dismiss: the deadline does not change.`
@@ -101,7 +101,7 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
   } else if (kind === "Extension") {
     consequence = `${decision.detail} Approve moves the deadline${
       decision.newDeadline ? ` to ${decision.newDeadline}` : ""
-    }. Refuse keeps it. The holder gets a message either way.`;
+    }. Refuse keeps it. The person editing gets a message either way.`;
   }
   return {
     id: decision.id,
@@ -503,7 +503,7 @@ function Actions({
   switch (item.kind) {
     case "Deadline": {
       const limit = (item.decision?.extensionsUsed ?? 0) >= 2;
-      const name = item.decision?.holderName ?? "the holder";
+      const name = item.decision?.holderName ?? "the person editing it";
       return (
         <ul className="queue__choices" role="list">
           <li>
@@ -673,18 +673,18 @@ function Actions({
             <span className="field-help">
               The deadline moves
               {item.decision?.newDeadline ? ` to ${item.decision.newDeadline}` : ""}.
-              The holder gets a message.
+              The person editing gets a message.
             </span>
           </li>
           <li>
             <Button
-              variant="danger"
+              variant="secondary"
               onClick={() => handlers.onDecision(item, "refuse")}
             >
               Refuse
             </Button>
             <span className="field-help">
-              The deadline stays. The holder gets a message.
+              The deadline stays. The person editing gets a message.
             </span>
           </li>
           <CloseChoice
@@ -1060,7 +1060,9 @@ export function Queue({
         >
           <div className="next-call__copy">
             <div className="next-call__head">
-              <Eyebrow as="span">Next step</Eyebrow>
+              {/* The eyebrow names the card's kind, so an expiry never reads
+                  as the phase's next step. */}
+              <Eyebrow as="span">{expanded.kind}</Eyebrow>
               <Meta item={expanded} />
             </div>
             <h2 className="queue__title" id="next-call-title" tabIndex={-1}>

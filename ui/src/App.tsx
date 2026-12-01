@@ -1,5 +1,5 @@
 import { plural } from "./i18n";
-import { botState, type BotState } from "./botState";
+import { botState, gatewayFromBotHealth, type BotState } from "./botState";
 import { formatDuration, formatInstant, localZone } from "./format";
 import { reportProblem } from "./report";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -426,16 +426,23 @@ export default function App() {
             ? "unknown"
             : null;
   // One bot state for the pill, the Settings chip and bot row, and the
-  // Backups card (MSW-207, MSW-228). Every surface renders this value.
+  // Backups card (MSW-207, MSW-228). Every surface renders this value. The
+  // mission snapshot is polled, so it is the fact that flips the pill and the
+  // card when the bot dies; the settings copy is loaded once.
   const bot = useMemo(
     () =>
       botState({
-        configured: settings?.botConfigured ?? true,
+        configured:
+          mission && settings?.botConfigured !== false
+            ? mission.bot.status !== "Not configured"
+            : (settings?.botConfigured ?? true),
         restored: botStopped,
-        writer: botLock,
-        gateway: settings?.gateway,
+        writer: mission ? (mission.writer ?? botLock) : botLock,
+        gateway: mission
+          ? gatewayFromBotHealth(mission.bot)
+          : settings?.gateway,
       }),
-    [settings?.botConfigured, settings?.gateway, botLock, botStopped],
+    [settings?.botConfigured, settings?.gateway, mission, botLock, botStopped],
   );
   function handleBotStopped() {
     setBotStopped(true);
@@ -972,20 +979,21 @@ export default function App() {
     if (label === "Start queue") {
       try {
         await startAsyncEvent();
-        setToast("The queue is open. Dispatch the first wave when ready.");
+        setToast("The queue is open. Send the first batch when ready.");
         void refreshMission();
       } catch (error) {
         showError(`Could not start the queue. ${errorDetail(error)}`);
       }
       return;
     }
-    if (label === "Dispatch async wave" || label === "Send offers now") {
+    if (label === "Send the next batch" || label === "Send offers now") {
+      // The action id stays `dispatchAsyncWave`; only the toast text says batch.
       try {
         const result = await dispatchAsyncWave();
-        setToast(`Wave dispatched. ${result.offers} offers queued.`);
+        setToast(`Batch sent. ${result.offers} offers queued.`);
         void refreshMission();
       } catch (error) {
-        showError(`Could not dispatch the wave. ${errorDetail(error)}`);
+        showError(`Could not send the batch. ${errorDetail(error)}`);
       }
       return;
     }
@@ -993,7 +1001,7 @@ export default function App() {
       try {
         const result = await lockRoster();
         setToast(
-          `Roster locked. ${result.active} active, ${result.fillIns} without a seed.`,
+          `The participants are fixed. ${result.active} active, ${result.fillIns} without a seed.`,
         );
         void refreshMission();
       } catch (error) {
@@ -1076,7 +1084,7 @@ export default function App() {
           ? error
           : error instanceof Error
             ? error.message
-            : "Check the roster and seeds.";
+            : "Check the participants and seeds.";
       showError(`Could not generate the schedule. ${detail}`);
     }
   }
@@ -1178,7 +1186,7 @@ export default function App() {
   async function handleAddPerson(userId: string, name: string) {
     try {
       setPeople(await addPerson(userId, name));
-      setToast(`${name} is in the roster for the rounds ahead.`);
+      setToast(`${name} is in for the rounds ahead.`);
       void refreshMission();
     } catch (error) {
       showError(`Could not add ${name}. ${errorDetail(error)}`);
@@ -1344,7 +1352,7 @@ export default function App() {
       if (decision.kind === "Outage" && decision.decisionId) {
         const moved = await extendAfterOutage(decision.decisionId);
         setToast(
-          `${moved} ${plural(moved, "deadline", "deadlines")} moved by the outage length. Each holder gets one message.`,
+          `${moved} ${plural(moved, "deadline", "deadlines")} moved by the outage length. Each person editing gets one message.`,
         );
       } else if (decision.kind === "Expiry" && decision.decisionId) {
         await decideExpiry(decision.decisionId, action);
@@ -1429,7 +1437,7 @@ export default function App() {
           ? error
           : error instanceof Error
             ? error.message
-            : "Check the roster and schedule.";
+            : "Check the participants and schedule.";
       showError(`Could not start the event. ${detail}`);
     }
   }
@@ -1516,9 +1524,9 @@ export default function App() {
    * MSW-254: the one publish path. Mission control and the Reveal tab both
    * confirm with the same dialog and both land here.
    */
-  async function publishReveal(): Promise<PublishResult> {
+  async function publishReveal(albumLink?: string): Promise<PublishResult> {
     try {
-      const revealed = await revealEvent();
+      const revealed = await revealEvent(albumLink);
       if (!revealed.published) {
         // The reveal show owns the turn list. Show it with the engine's
         // refusal, so a mission publish that races a new turn still explains
@@ -1693,7 +1701,7 @@ export default function App() {
   ) {
     try {
       await moveRoundDeadline(roundNo, deadlineAt, reason);
-      setToast(`Round ${roundNo} deadline moved. Holders were notified.`);
+      setToast(`Round ${roundNo} deadline moved. Everyone editing was notified.`);
       void refreshMission();
     } catch (error) {
       showError(`Could not move the deadline. ${errorDetail(error)}`);

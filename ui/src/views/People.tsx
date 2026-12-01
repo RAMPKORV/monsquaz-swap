@@ -21,7 +21,14 @@ import {
   formatZonedField,
   zonedEpoch,
 } from "../format";
-import { STATUS_FILTERS, matchesStatus, shownStatus, statusCounts } from "../peopleStatus";
+import {
+  STATUS_FILTERS,
+  STATUS_LEGEND,
+  matchesStatus,
+  shownStatus,
+  statusCounts,
+  statusTone,
+} from "../peopleStatus";
 import { exportPeopleCsv, loadBotMembers } from "../data/client";
 import { linkAccounts, removeParticipant, unlinkAccounts } from "../data/client";
 import { pickFile } from "../pick";
@@ -37,7 +44,7 @@ export function claimCapLimit(event: PeopleData["event"]): number {
   return event?.claimCap ?? 20;
 }
 
-/** The cap the roster shows: the stored cap, never above the editing rounds. */
+/** The cap the people view shows: the stored cap, never above the editing rounds. */
 export function shownClaimCap(
   row: Pick<PersonRow, "maxHandoffs">,
   event: PeopleData["event"],
@@ -99,6 +106,8 @@ export function PeopleView({
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
+  /** The delivery-risk filter that the warning banner turns on. */
+  const [riskOnly, setRiskOnly] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(() => {
     if (new URLSearchParams(window.location.search).get("menu") !== "first") {
       return null;
@@ -188,13 +197,13 @@ export function PeopleView({
 
   const nudgeCount = rows.filter((row) => row.nudge.allowed).length;
   const addRefusal = addPersonRefusal(data.event);
-  const roster = useMemo(() => new Set(rows.map((row) => row.id)), [rows]);
+  const peopleInRows = useMemo(() => new Set(rows.map((row) => row.id)), [rows]);
   const pickable = useMemo(
-    () => (members ?? []).filter((member) => !roster.has(member.id)),
-    [members, roster],
+    () => (members ?? []).filter((member) => !peopleInRows.has(member.id)),
+    [members, peopleInRows],
   );
   const picked = members?.find((member) => member.id === memberId) ?? null;
-  // MSW-116: the second account is a roster account. The engine links two
+  // MSW-116: the second account is a person account. The engine links two
   // members of the event, so the picker lists those and the host types no id.
   const linkCandidates = personDialog
     ? rows.filter(
@@ -389,16 +398,16 @@ export function PeopleView({
           .includes(needle);
       const matchesRole = role === "all" || row.role === role;
       const matchesShownStatus = matchesStatus(row, status);
-      return matchesQuery && matchesRole && matchesShownStatus;
+      const matchesRisk = !riskOnly || row.deliveryRisk;
+      return matchesQuery && matchesRole && matchesShownStatus && matchesRisk;
     });
-  }, [query, role, rows, status]);
+  }, [query, riskOnly, role, rows, status]);
 
   // Every number comes from the same derived status the row shows.
   const counts = statusCounts(rows);
   const totals = counts;
   const fillIns = counts.fillIns;
   const risk = rows.filter((row) => row.deliveryRisk).length;
-  const riskRow = rows.find((row) => row.deliveryRisk);
   const awayStartAt = zonedEpoch(awayStart, timezone);
   const awayEndAt = zonedEpoch(awayEnd, timezone);
   const awayValid =
@@ -587,7 +596,7 @@ export function PeopleView({
       ) : null}
       {nudgeCount === 0 ? (
         <p className="field-help" id="nudge-all-refusal">
-          Everyone who holds a turn is done, or was nudged in the last 6 hours.
+          Everyone editing a turn is done, or was nudged in the last 6 hours.
         </p>
       ) : null}
       {fileError?.id === "all" ? (
@@ -596,7 +605,7 @@ export function PeopleView({
         </p>
       ) : null}
       <p className="field-help">
-        Holding shows the track, {data.event?.mode === "Async" ? "the wave" : "the round"}, and the
+        Editing shows the track, {data.event?.mode === "Async" ? "the batch" : "the round"}, and the
         due time.{" "}
         <button
           type="button"
@@ -642,9 +651,11 @@ export function PeopleView({
           .join(" · ")}
       </p>
       <p className="field-help status-legend" role="note" aria-label="Status legend">
-        <strong>Ready</strong>: no track held now. <strong>Editing</strong>: a track is due now.{" "}
-        <strong>Late</strong>: a track is past its due time. <strong>Active</strong>: everyone who
-        has not left or been removed.
+        {STATUS_FILTERS.map((value) => (
+          <span key={value}>
+            <strong>{value}</strong>: {STATUS_LEGEND[value]}{" "}
+          </span>
+        ))}
       </p>
       {counts.gone > 0 ? (
         <p className="field-help">
@@ -654,10 +665,28 @@ export function PeopleView({
       ) : null}
 
       {risk > 0 ? (
-        <p className="banner banner--warn">
+        <p className="banner banner--warn" role="status">
           <Icon name="alert" size={16} />
-          {riskRow?.displayName ?? "One participant"} did not get the join DM. Review the private
-          thread setting.
+          {risk} {risk === 1 ? "participant did not get" : "participants did not get"} the join DM.
+          Review the private thread setting.
+          <button
+            type="button"
+            data-read-only-allowed="true"
+            className="link-button"
+            aria-pressed={riskOnly}
+            onClick={() => {
+              if (riskOnly) {
+                setRiskOnly(false);
+                return;
+              }
+              setRiskOnly(true);
+              setQuery("");
+              setRole("all");
+              setStatus("all");
+            }}
+          >
+            {riskOnly ? "Show everyone" : "Show these people"}
+          </button>
           <button
             type="button"
             data-read-only-allowed="true"
@@ -744,7 +773,7 @@ export function PeopleView({
           detail={
             rows.length === 0
               ? data.event && joinCard(data.event).open
-                ? "Joining is open. Share the join instructions. A person without a seed becomes a fill-in when the roster locks."
+                ? "Joining is open. Share the join instructions. A person without a seed becomes a fill-in when the participants are fixed."
                 : data.event?.lateSeedCount
                   ? "Join intake is closed. Open mission control to decide a late seed."
                   : "Join intake is closed. Nobody can join now."
@@ -758,6 +787,7 @@ export function PeopleView({
                   setQuery("");
                   setRole("all");
                   setStatus("all");
+                  setRiskOnly(false);
                 }}
               >
                 Clear filters
@@ -836,18 +866,7 @@ export function PeopleView({
                   </td>
                   <td>
                     <span className="cell-label">Status</span>
-                    <StatusChip
-                      plain
-                      tone={
-                        shownStatus(row) === "Ready"
-                          ? "ok"
-                          : shownStatus(row) === "Editing"
-                            ? "info"
-                            : row.status === "Left" || row.status === "Removed"
-                              ? "muted"
-                              : "warn"
-                      }
-                    >
+                    <StatusChip plain tone={statusTone(shownStatus(row))}>
                       {shownStatus(row)}
                     </StatusChip>
                     {row.expiryStrikes > 0 ? (
@@ -872,7 +891,7 @@ export function PeopleView({
                           )}{" "}
                           ·{" "}
                           {data.event?.mode === "Async"
-                            ? `Wave ${Math.max(1, row.holding.roundNo - 1)}`
+                            ? `Batch ${Math.max(1, row.holding.roundNo - 1)}`
                             : `Round ${row.holding.roundNo}`}
                         </span>
                         <div className="field-help">
@@ -1014,23 +1033,23 @@ export function PeopleView({
             leaveFor.leave ? (
               <ul className="dialog-list">
                 {/* The exact state before and after. The track and the round
-                    matter, so the host sees which gap the leave opens. */}
+                    matter, so the host sees which empty spot the leave opens. */}
                 {leaveFor.row.holding ? (
                   <>
                     <li>
-                      Before: {leaveFor.row.displayName} holds track{" "}
+                      Before: {leaveFor.row.displayName} is editing track{" "}
                       {leaveFor.row.holding.trackCode} in Round {leaveFor.row.holding.roundNo}.
                     </li>
                     <li>
                       {data.event?.mode === "Async"
                         ? `After: track ${leaveFor.row.holding.trackCode} goes back to the queue unchanged.`
-                        : `After: track ${leaveFor.row.holding.trackCode} has no holder in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
+                        : `After: track ${leaveFor.row.holding.trackCode} has no one editing it in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
                     </li>
                   </>
                 ) : (
                   <li>
-                    {leaveFor.row.displayName} holds no track now. No round gets a gap from this
-                    change.
+                    {leaveFor.row.displayName} is not editing a track now. No round gets an empty
+                    spot from this change.
                   </li>
                 )}
                 <li>
@@ -1049,7 +1068,7 @@ export function PeopleView({
               <p>
                 The bot sends one DM with Confirm and Decline.{" "}
                 {data.event?.mode === "Async"
-                  ? "Only a confirm returns the person to the queue. Offers resume at the next wave. A skipped turn stays skipped."
+                  ? "Only a confirm returns the person to the queue. Offers resume at the next batch. A skipped turn stays skipped."
                   : "Only a confirm returns the person, with planned turns from the next round that opens. A skipped turn stays skipped."}{" "}
                 The invitation expires after 7 days.
               </p>
@@ -1058,7 +1077,7 @@ export function PeopleView({
             <p>
               {leaveFor.leave
                 ? leaveFor.row.holding
-                  ? `Mark ${leaveFor.row.displayName} as left now? Track ${leaveFor.row.holding.trackCode} then has no holder in Round ${leaveFor.row.holding.roundNo}. The chooser opens for that track.`
+                  ? `Mark ${leaveFor.row.displayName} as left now? Track ${leaveFor.row.holding.trackCode} then has no one editing it in Round ${leaveFor.row.holding.roundNo}. The chooser opens for that track.`
                   : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
@@ -1097,7 +1116,7 @@ export function PeopleView({
         >
           {data.event?.mode === "Async" ? (
             <p>
-              This event sends offers in waves, so an away range does not change a plan. Use Pause
+              This event sends offers in batches, so an away range does not change a plan. Use Pause
               to stop this person&apos;s offers until they are ready again.
             </p>
           ) : strictAway ? (
@@ -1311,7 +1330,7 @@ export function PeopleView({
           {personDialog.kind === "remove" ? (
             <>
               <ul className="dialog-list">
-                <li>Their open turn is revoked. The track waits for its next holder unchanged.</li>
+                <li>Their open turn is revoked. The track waits for its next person unchanged.</li>
                 <li>Their seed and their past credits stay in the album.</li>
                 <li>The bot sends one message. They get no more messages about this event.</li>
                 <li>The audit log records the reason. The person does not read it.</li>
@@ -1537,7 +1556,7 @@ export function addPersonRefusal(event: PeopleData["event"]): string | null {
     return "There is no event yet.";
   }
   if (event.mode === "Async") {
-    return "Queue events add a person with a late seed. Ask the person to send one.";
+    return "Queue events add a person with a late seed. The person must send one, and the event must accept late seeds.";
   }
   if (event.stage === "Setup") {
     return "Open the join phase first.";
@@ -1546,7 +1565,7 @@ export function addPersonRefusal(event: PeopleData["event"]): string | null {
     return "Joining is open. People join by sending a seed.";
   }
   if (event.stage === "Reveal") {
-    return "The event is revealed. The roster is final.";
+    return "The event is revealed. The participants are fixed.";
   }
   if (event.round > 0 && event.round >= event.totalRounds) {
     return `No round is left. The event ends after Round ${event.totalRounds}.`;
@@ -1588,11 +1607,14 @@ function RowActions({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
+  /** Only a keyboard close or a chosen item puts focus back on the trigger. */
+  const returnFocusRef = useRef(false);
 
   useLayoutEffect(() => {
     if (!open) {
       return;
     }
+    returnFocusRef.current = false;
     const trigger = triggerRef.current;
     const panel = panelRef.current;
     if (!trigger || !panel) {
@@ -1619,16 +1641,26 @@ function RowActions({
     void document.fonts?.ready.then(place);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
-    panel.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-    // Menu keys: arrows and Home/End move, Escape and Tab close and return
-    // focus to the trigger, and focus leaving the menu closes it.
+    panel.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus({
+      preventScroll: true,
+    });
+    // Menu keys: arrows and Home/End move over the enabled items, Escape and
+    // Tab close and return focus to the trigger, and focus leaving the menu
+    // closes it. A pointer close leaves focus where the pointer went.
+    function menuItems() {
+      return [...panel!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])')];
+    }
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape" || event.key === "Tab") {
         event.preventDefault();
+        returnFocusRef.current = true;
         onToggle();
         return;
       }
-      const options = [...panel!.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
+      const options = menuItems();
+      if (options.length === 0) {
+        return;
+      }
       const index = options.indexOf(document.activeElement as HTMLButtonElement);
       const next =
         event.key === "ArrowDown"
@@ -1659,7 +1691,7 @@ function RowActions({
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
-      if (trigger.isConnected) {
+      if (returnFocusRef.current && trigger.isConnected) {
         trigger.focus();
       }
     };
@@ -1778,6 +1810,7 @@ function RowActions({
                   title={item.hint ?? undefined}
                   aria-description={item.hint ?? undefined}
                   onClick={() => {
+                    returnFocusRef.current = true;
                     onToggle();
                     item.run();
                   }}

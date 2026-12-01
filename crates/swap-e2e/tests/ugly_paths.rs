@@ -125,7 +125,7 @@ async fn an_oversize_file_is_refused_before_the_download() {
         .expect("the file must send");
     app.wait_for_dm(
         mira,
-        "That file is larger than this event allows. Send a smaller file.",
+        "That file is a little more than 20 MB. This event takes up to 20 MB. Send a smaller file, or ask the host to raise the limit.",
         timeout(),
     )
     .await
@@ -153,7 +153,7 @@ async fn a_wrong_file_for_its_extension_is_refused() {
         .expect("the file must send");
     app.wait_for_dm(
         jonas,
-        "The file was rejected. Check the file and try again.",
+        "The bot does not know that file type. Export the track from your tracker again and send the new file.",
         timeout(),
     )
     .await

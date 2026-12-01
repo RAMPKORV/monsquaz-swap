@@ -2,19 +2,19 @@
  * MSW-206: the one place that says what a claim cap does.
  *
  * The claim cap counts planned turns. A fill-in turn does not consume it, so a
- * used-of-cap fraction in the roster contradicts the bot's "you took all N
+ * used-of-cap fraction in the people list contradicts the bot's "you took all N
  * tracks you can get" DM. The column states the cap, and never a used count.
  *
  * Basics, the review row, and the People column read these functions. A copy
  * test ties the three places to them.
  */
 
-/** The cap, and the roster facts that turn it into plain numbers. */
+/** The cap, and the people facts that turn it into plain numbers. */
 export type ClaimCapFacts = {
   cap: number | null;
-  /** Everyone in the roster, or null before the roster exists. */
+  /** Everyone, or null before the people exist. */
   people: number | null;
-  /** Seeded tracks, or null before the roster exists. */
+  /** Seeded tracks, or null before the people exist. */
   tracks: number | null;
 };
 

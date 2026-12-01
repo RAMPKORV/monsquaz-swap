@@ -272,18 +272,6 @@
       "count": 1
     },
     {
-      "file": "ui/src/peopleStatus.test.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/peopleStatus.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/Queue.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
@@ -381,12 +369,6 @@
     },
     {
       "file": "ui/src/views/mission/Queue.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/views/People.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1

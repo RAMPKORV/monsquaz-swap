@@ -136,7 +136,7 @@ describe("action agreement (MSW-141)", () => {
 
   it("offer-fill-in offers a stranded track to an eligible person", async () => {
     const spec = resolveAction("offer-fill-in");
-    expect(spec.offeredIn).toContain("track stranded");
+    expect(spec.offeredIn).toContain("no one can take the track");
     const review = await loadFillInReview("SUENNZ", 1);
     expect(review.candidates.length, "the demo lists an eligible person").toBeGreaterThan(0);
     await expect(

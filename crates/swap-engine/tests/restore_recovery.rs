@@ -883,7 +883,7 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
     let leaves = [
         "You left the event. Your seed stays, and your past credits keep your name. The bot sends you no more DMs. Only the host can restore you.",
         "You left the event. A seed that you own stays, and your past credits keep your name. The bot sends you no DMs unless the host asks you to return. Only the host can restore you.",
-        "You left the swap. The bot won't message you again.",
+        "You left the swap. The bot will not message you again.",
         recovery::LEFT_TEXT,
     ];
     for text in leaves {

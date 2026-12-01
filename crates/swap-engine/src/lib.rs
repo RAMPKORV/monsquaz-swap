@@ -53,7 +53,7 @@ pub use delivery::{
 pub use effects::{Effect, PromptAction, dispatch};
 pub use engine::plan_lock_check;
 pub use engine::{
-    AsyncCoverage, AsyncGap, AsyncSkip, AsyncWaveOutcome, ClaimOutcome, CreditEntry,
+    AlbumDelivery, AsyncCoverage, AsyncGap, AsyncSkip, AsyncWaveOutcome, ClaimOutcome, CreditEntry,
     DeadlineDecisionOutcome, DeadlineReport, EngineError, EventStatus, ExpireOutcome,
     ExpiryDecisionOutcome, ExtensionOutcome, ExtensionStatus, GroupRepairOutcome,
     HOST_COMMENT_AUTHOR, JoinOutcome, JoinRequest, LateSeedFeasibility, LockOutcome,
@@ -72,8 +72,8 @@ pub use engine::{
     participant_schedule, pause_event, paused_since, pending_late_seeds, plan_edit_candidates,
     post_join_message, record_online, recover_outage, redact_track_comment, reject_late_seed,
     rejoin_note, remove_availability, reopen_seed_round, repair_group_schedule, request_extension,
-    resume_event, reveal, reveal_package, reveal_with_channel, reveal_zip, rewind_track,
-    round_holes, send_outage_note, set_participant_ready, set_track_title,
+    resume_event, reveal, reveal_delivering, reveal_package, reveal_with_channel, reveal_zip,
+    rewind_track, round_holes, send_outage_note, set_participant_ready, set_track_title,
     set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
     start_event, start_event_accepting_gaps, start_event_with_channel, stop_async_event, submit,
     submit_attachment, submit_for_participant, tick_deadlines, titles_waiting, unresolved_turns,

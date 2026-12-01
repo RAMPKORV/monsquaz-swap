@@ -258,7 +258,7 @@ pub enum SettingsError {
     HostTimezone,
     #[error("the claim reminder must be before the end of the claim window")]
     ClaimReminder,
-    #[error("the second wave offset must be positive")]
+    #[error("the second batch offset must be positive")]
     AsyncWaveOffset,
     #[error("the quiet hours must be between 0 and 23")]
     QuietHours,

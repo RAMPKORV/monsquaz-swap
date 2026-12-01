@@ -39,11 +39,25 @@ export const messages = {
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",
     copyFallback: "Select this text and copy it:",
-    closed: "The roster is locked. Nobody can join now.",
+    closed: "The participants are fixed. Nobody can join now.",
     closedDetail: "Nobody can join now. These are the formats this event used.",
     open: "Joining is open",
     preview: "Draft preview",
     previewHelp: "Create the event first. Then copy the instructions on mission control.",
+  },
+  /**
+   * The message the bot sends with the starter pack. The setup review
+   * previews it, so the host can check what each person receives.
+   */
+  pack: {
+    preview: "Preview the pack message",
+    previewDetail: "The bot sends this message with the starter pack.",
+    template:
+      "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.",
+    samples:
+      "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.",
+    reference:
+      "Reference track {filename}. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as {formats}. Send the file here before the seed deadline, not the zip.",
   },
   /**
    * One definition per domain term that the UI shows (MSW-166). The `<Term>`
@@ -72,7 +86,7 @@ export const messages = {
       definition: "The host action that publishes the titles, the credits, and the album.",
     },
     hole: {
-      label: "Empty cell",
+      label: "Empty spot",
       definition: "A turn with no person. The host can appoint a fill-in.",
     },
     fillIn: {
@@ -82,6 +96,11 @@ export const messages = {
     queue: {
       label: "Queue",
       definition: "The async list of tracks that wait for a person to claim them.",
+    },
+    batch: {
+      label: "Batch",
+      definition:
+        "One group of offers that the bot sends. An async event sends two batches on a release day.",
     },
   },
   planner: {
@@ -101,15 +120,15 @@ export const messages = {
    */
   copy: {
     lock: {
-      message: "Close joining locks the roster and builds the schedule.",
+      message: "Close joining locks the participants and builds the schedule.",
       label: "Close joining",
-      change: "locks the roster and builds the schedule",
+      change: "locks the participants and builds the schedule",
     },
     waitSeeds: {
       message: "Nothing needs you. The seed round is open.",
     },
     start: {
-      message: "The roster is locked. Start the event when the schedule is ready.",
+      message: "The participants are fixed. Start the event when the schedule is ready.",
       label: "Start the event",
       change: "starts the event and opens the first round",
     },
@@ -146,9 +165,9 @@ export const messages = {
     createEvent: "creates the event and opens its setup",
     saveEventSettings: "saves these settings for the current event",
     startAnotherEvent: "creates a new event from these values",
-    openSeedRound: "opens the seed round for the roster",
+    openSeedRound: "opens the seed round for the participants",
     extendSeedDeadline: "moves the seed deadline",
-    moveRoundDeadline: "moves the deadline for every holder",
+    moveRoundDeadline: "moves the deadline for everyone editing",
     markTurnMissed: "ends this turn and records a missed turn",
     extendTurnDeadline: "moves the deadline by the length you choose",
     offerFillIn: "offers the track to one person",

@@ -56,7 +56,7 @@ export const fields: readonly FieldSpec[] = [
     provenance: "KEEP",
     control: "text",
     source:
-      "The host may set the editing rounds. The roster and the size preset only suggest a value.",
+      "The host may set the editing rounds. The participants and the size preset only suggest a value.",
     file: "views/Setup.tsx",
   },
   {
@@ -77,7 +77,7 @@ export const fields: readonly FieldSpec[] = [
     id: "fill-in-flow",
     provenance: "PICK",
     control: "choice",
-    source: "The host picks how the bot offers a stranded track.",
+    source: "The host picks how the bot offers a track that no one can take.",
     file: "views/Setup.tsx",
   },
   {
@@ -126,7 +126,7 @@ export const fields: readonly FieldSpec[] = [
     id: "async-songs",
     provenance: "KEEP",
     control: "text",
-    source: "The host sets the expected track count before the roster is locked.",
+    source: "The host sets the expected track count before the participants are fixed.",
     file: "views/Setup.tsx",
   },
   {
@@ -140,7 +140,7 @@ export const fields: readonly FieldSpec[] = [
     id: "async-release",
     provenance: "KEEP",
     control: "text",
-    source: "The host types the first daily wave time in the 24-hour form.",
+    source: "The host types the first daily batch time in the 24-hour form.",
     file: "views/Setup.tsx",
   },
   {
@@ -300,8 +300,16 @@ export const fields: readonly FieldSpec[] = [
     id: "comment-author",
     provenance: "PICK",
     control: "choice",
-    source: "The host picks the person that the comment is attributed to.",
+    source:
+      "The host picks the person that the comment is attributed to. The field starts on Host (you).",
     file: "views/Reveal.tsx",
+  },
+  {
+    id: "album-link",
+    provenance: "KEEP",
+    control: "text",
+    source: "The host pastes the album link only when the ZIP is too large for the channel.",
+    file: "PublishDialog.tsx",
   },
   {
     id: "comment-kind",

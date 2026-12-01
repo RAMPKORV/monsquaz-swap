@@ -243,6 +243,47 @@ fn a_leave_before_a_claim_is_not_seen() {
     assert!(!SeenRepo::has(fixture.db.conn(), EVENT, &track, &leaver).unwrap());
 }
 
+// scenario: A leaver asks the host to restore them
+#[test]
+fn a_leaver_can_ask_the_host_to_restore_them_one_time() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let leaver = round_zero[0].0.clone();
+    leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Participant, T4 + 2).unwrap();
+
+    assert!(
+        swap_engine::leave::ask_restore(&fixture.db, EVENT, &leaver, T4 + 3).unwrap(),
+        "the first ask raises one decision"
+    );
+    assert!(
+        !swap_engine::leave::ask_restore(&fixture.db, EVENT, &leaver, T4 + 4).unwrap(),
+        "a second ask changes nothing"
+    );
+    let actions = fixture.audit_actions();
+    assert_eq!(
+        actions
+            .iter()
+            .filter(|(actor, action)| actor == "Participant" && action == "Restore asked")
+            .count(),
+        1
+    );
+    let decision = swap_db::HostDecisionRepo::get(fixture.db.conn(), &format!("restore:{leaver}"))
+        .unwrap()
+        .expect("the host sees one decision");
+    assert_eq!(decision.kind, "restore");
+    assert_eq!(decision.status, "open");
+    let alerts = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
+    assert!(
+        alerts.iter().any(|row| {
+            matches!(
+                PendingDelivery::decode(&row.payload),
+                Ok(PendingDelivery::HostAlert { content, .. }) if content.contains("asked to return")
+            )
+        }),
+        "the host gets one alert"
+    );
+}
+
 // scenario: A leaver gets no more event DMs
 #[test]
 fn a_leave_cancels_every_queued_dm_and_writes_an_audit_entry() {
@@ -645,8 +686,8 @@ async fn the_leave_command_shows_a_warning_and_changes_nothing() {
     let replies = discord.ephemeral_replies();
     assert_eq!(replies.len(), 1);
     let reply = &replies[0].reply;
-    assert!(reply.content.contains("moves on unchanged"));
-    assert!(reply.content.contains("Only the host"));
+    assert!(reply.content.contains("Work you have not sent is lost."));
+    assert!(reply.content.contains("You get the reveal message at the end."));
     let confirm = CustomId::parse(&reply.buttons[0].custom_id).unwrap();
     assert_eq!(confirm.action(), Action::ConfirmLeave);
     assert_eq!(confirm.event_id(), EVENT);
@@ -679,7 +720,7 @@ async fn the_leave_button_on_a_dm_shows_the_same_warning() {
         replies[0]
             .reply
             .content
-            .contains("Your seed and credits stay")
+            .contains("Your seed and past credits stay")
     );
     assert!(discord.sent_dms().is_empty());
 }
@@ -722,10 +763,22 @@ async fn a_confirm_within_15_minutes_leaves_with_one_leave_dm() {
         .filter(|dm| dm.user_id == DiscordUserId::new(user(0)))
         .map(|dm| dm.message.content.clone())
         .collect();
-    assert_eq!(
-        to_leaver,
-        vec!["Leave Swap: You left the swap. The bot won't message you again.".to_string()]
+    assert_eq!(to_leaver.len(), 1, "{to_leaver:?}");
+    assert!(
+        to_leaver[0].contains("You get the reveal message at the end."),
+        "{}",
+        to_leaver[0]
     );
+    // D-107: the receipt offers the one press that asks the host.
+    let receipt = discord
+        .sent_dms()
+        .into_iter()
+        .find(|dm| dm.user_id == DiscordUserId::new(user(0)))
+        .expect("the leaver gets the receipt");
+    assert_eq!(receipt.message.buttons.len(), 1);
+    let ask = CustomId::parse(&receipt.message.buttons[0].custom_id).unwrap();
+    assert_eq!(ask.action(), Action::AskRestore);
+    assert_eq!(receipt.message.buttons[0].label, "Ask the host to restore me");
     assert!(discord.sent_files().is_empty());
 }
 

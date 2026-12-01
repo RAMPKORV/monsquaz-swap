@@ -517,7 +517,7 @@ pub(crate) fn enqueue_pending(
 ) -> Result<bool, DeliveryError> {
     if blocked_for_leaver(conn, event_id, delivery)? {
         // D-051: the bot sends no DM to a person who left. Only the restore
-        // DM can reach a leaver.
+        // DM and the reveal DM (D-107) can reach a leaver.
         return Ok(false);
     }
     let payload = delivery.encode()?;
@@ -534,7 +534,7 @@ pub(crate) fn enqueue_pending(
 }
 
 /// True when the delivery goes to a person who left or was removed and is not
-/// the restore DM or the one removal DM.
+/// the restore DM, the one removal DM, or the reveal DM (D-107).
 fn blocked_for_leaver(
     conn: &Connection,
     event_id: &str,
@@ -545,6 +545,7 @@ fn blocked_for_leaver(
         PendingDelivery::Restore { .. }
             | PendingDelivery::Left { .. }
             | PendingDelivery::Removed { .. }
+            | PendingDelivery::RevealDm { .. }
     ) {
         return Ok(false);
     }
@@ -599,8 +600,11 @@ pub fn fill_in_welcome(event_name: &str, maximum: u32, phase: &str, pack: bool) 
     crate::copy::name_event(
         event_name,
         &format!(
-            "You're in. {phase} You have no seed of your own, so you do not send one. You edit a track that someone else made, and names stay secret until the reveal. {}{pack_line}",
-            change_limit_line(maximum)
+            "You're in. {phase}{pack_line} {}\n{}\n{}\n{}",
+            crate::copy::fill_in_notice(),
+            change_limit_line(maximum),
+            crate::copy::join_rules(),
+            crate::copy::second_account_rule()
         ),
     )
 }
@@ -819,6 +823,20 @@ pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> 
     buttons
 }
 
+/// The one button on the leave receipt (D-107). It asks the host to restore
+/// the person who pressed it, and it audits the ask.
+fn restore_ask_button(event_id: &str) -> Vec<Button> {
+    CustomId::new(event_id, Action::AskRestore, None)
+        .map(|custom_id| {
+            vec![Button {
+                custom_id: custom_id.to_string(),
+                label: "Ask the host to restore me".to_string(),
+                style: ButtonStyle::Secondary,
+            }]
+        })
+        .unwrap_or_default()
+}
+
 fn restore_buttons(event_id: &str) -> Vec<Button> {
     let mut buttons = Vec::new();
     for (action, label, style) in [
@@ -958,7 +976,10 @@ impl DeliveryWorker {
             PendingDelivery::Prompt { content, .. }
             | PendingDelivery::ClaimReminder { content, .. }
             | PendingDelivery::RevealDm { content, .. } => named(content),
-            PendingDelivery::Left { .. } => named(crate::restore_recovery::LEFT_TEXT),
+            PendingDelivery::Left { event_id, .. } => {
+                buttons = restore_ask_button(event_id);
+                named(crate::restore_recovery::LEFT_TEXT)
+            }
             PendingDelivery::Removed { .. } => named(crate::leave::REMOVED_TEXT),
             PendingDelivery::CoHostInvite {
                 event_id,
@@ -1916,14 +1937,14 @@ async fn deliver(
             )
             .await
             .map(Some),
-        PendingDelivery::Left { user_id, .. } => discord
+        PendingDelivery::Left { user_id, event_id } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: named(crate::restore_recovery::LEFT_TEXT),
-                    buttons: Vec::new(),
+                    buttons: restore_ask_button(event_id),
                 },
             )
             .await

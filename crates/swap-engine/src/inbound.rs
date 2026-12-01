@@ -1449,6 +1449,61 @@ impl InboundService {
         }
     }
 
+    /// True when the turn that a card button names is still this person's open
+    /// turn: the event matches, the person holds it, and it can be skipped.
+    fn turn_is_open(
+        &self,
+        event_id: &str,
+        user_id: &str,
+        assignment_id: &str,
+    ) -> Result<bool, String> {
+        let db = self.lock();
+        let turn =
+            AssignmentRepo::get(db.conn(), assignment_id).map_err(|error| error.to_string())?;
+        Ok(turn.is_some_and(|turn| {
+            turn.event_id == event_id
+                && turn.participant_id == user_id
+                && matches!(
+                    turn.status,
+                    swap_core::AssignmentStatus::Offered
+                        | swap_core::AssignmentStatus::Claimed
+                        | swap_core::AssignmentStatus::Overdue
+                )
+        }))
+    }
+
+    /// A person who left asks the host to restore them (D-107). One press
+    /// raises one host decision and one audit line. A second press changes
+    /// nothing.
+    async fn ask_restore(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+    ) -> Result<(), String> {
+        let now = self.now();
+        let result = {
+            let db = self.lock();
+            crate::leave::ask_restore(&db, event_id, user_id, now)
+        };
+        let content = match result {
+            Ok(true) => crate::copy::restore_asked(),
+            Ok(false) => "You already asked the host. You get a message here when the host decides.",
+            Err(EngineError::ParticipantLeft) => {
+                "You are back in this swap. Nothing changed."
+            }
+            Err(EngineError::ParticipantNotFound(_)) => {
+                "You are not in this swap event. Nothing changed."
+            }
+            Err(error) => {
+                eprintln!("restore ask failed: {error}");
+                "The ask failed. Nothing changed. Try again or ask the host."
+            }
+        };
+        self.reply(interaction, content, Vec::new()).await;
+        Ok(())
+    }
+
     /// True when the offer that a button names is still open to this person:
     /// the event matches, the person owns it, it is still offered, and its
     /// claim deadline has not passed. An old button answers instead of
@@ -3143,6 +3198,70 @@ impl InboundService {
                     }
                     self.reply(&interaction, ACK_TEXT, Vec::new()).await;
                     self.handle_skip(custom_id.event_id(), &user_id.0).await
+                }
+                Action::SkipAsk => {
+                    let Some(assignment_id) = custom_id.token() else {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    };
+                    if !self.turn_is_open(custom_id.event_id(), &user_id.0, assignment_id)? {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    }
+                    let track_code = {
+                        let db = self.lock();
+                        AssignmentRepo::get(db.conn(), assignment_id)
+                            .map_err(|error| error.to_string())?
+                            .map(|turn| turn.track_code)
+                            .unwrap_or_default()
+                    };
+                    let confirm = CustomId::new(
+                        custom_id.event_id(),
+                        Action::SkipConfirm,
+                        Some(assignment_id.to_string()),
+                    )
+                    .map_err(|error| error.to_string())?;
+                    let keep = CustomId::new(custom_id.event_id(), Action::SkipCancel, None)
+                        .map_err(|error| error.to_string())?;
+                    self.reply(
+                        &interaction,
+                        &crate::copy::skip_confirm(&track_code),
+                        vec![
+                            Button {
+                                custom_id: confirm.to_string(),
+                                label: "Skip the track".to_string(),
+                                style: ButtonStyle::Danger,
+                            },
+                            Button {
+                                custom_id: keep.to_string(),
+                                label: "Keep it".to_string(),
+                                style: ButtonStyle::Secondary,
+                            },
+                        ],
+                    )
+                    .await;
+                    Ok(())
+                }
+                Action::SkipConfirm => {
+                    let Some(assignment_id) = custom_id.token() else {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    };
+                    if !self.turn_is_open(custom_id.event_id(), &user_id.0, assignment_id)? {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    }
+                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
+                    self.handle_skip(custom_id.event_id(), &user_id.0).await
+                }
+                Action::SkipCancel => {
+                    self.reply(&interaction, "Nothing changed.", Vec::new())
+                        .await;
+                    Ok(())
+                }
+                Action::AskRestore => {
+                    self.ask_restore(&interaction, &user_id.0, custom_id.event_id())
+                        .await
                 }
                 Action::ExtendAsk => {
                     self.extend_ask(

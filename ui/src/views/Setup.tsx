@@ -1281,11 +1281,9 @@ function BasicsFields({
             helpId="async-reoffer-help"
             help={
               <>
-                Never: the app never offers the same track to the same person
-                again.
+                Never: the app never offers the same track to the same person again.
                 <br />
-                After cooldown: the app can offer it again after the 24-hour
-                cooldown.
+                After cooldown: the app can offer it again after the 24-hour cooldown.
                 <br />
                 Last resort: only when no other person can take the track.
                 <br />

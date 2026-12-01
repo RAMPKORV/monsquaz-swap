@@ -4,14 +4,14 @@
 
 **PRD:** draft v1  
 **Blocked issues:** 15 · **Ready leaves:** 2  
-**Open PRD questions:** 0 (0 high) · **Open reviews:** 10 · **Human queue:** 0  
-**Stale scores:** 65
+**Open PRD questions:** 0 (0 high) · **Open reviews:** 0 · **Human queue:** 0  
+**Stale scores:** 64
 
 ## Issues by status
 
 | Status | Count |
 |---|---|
-| Triage | 60 |
+| Triage | 59 |
 | Research | 0 |
 | Specification | 0 |
 | Ready for implementation | 4 |
@@ -19,7 +19,7 @@
 | Reviewing | 0 |
 | Testing | 0 |
 | Merging | 0 |
-| Done | 192 |
+| Done | 198 |
 | Cancelled | 1 |
 | Duplicate | 1 |
 
@@ -29,21 +29,6 @@
 |---|---|---|---|---|
 | 1 | `MSW-029` | Release pipeline v0.1.0 draft | ready | 6 |
 | 14 | `MSW-044` | Delivery transport dedupe | ready | 1 |
-
-## Open reviews
-
-| ID | Scope | Subject | Round | Score |
-|---|---|---|---|---|
-| 55 | test | E2E foundation and simulator | 1 | 8/7 |
-| 62 | issue | Independent review of PR #63 | 1 | ?/8 |
-| 63 | issue | Independent review of PR #63 | 2 | 9/8 |
-| 64 | issue | Independent review of PR #63 | 3 | 9/8 |
-| 65 | issue | Independent review of PR #63 | 4 | 9/8 |
-| 66 | issue | Independent review of PR #63 | 5 | 9/8 |
-| 67 | issue | Independent review of PR #63 | 6 | 9/8 |
-| 68 | issue | Independent review of PR #63 | 7 | 9/8 |
-| 78 | design | MSW-138 fill-in interaction pre-review | 1 | ?/8 |
-| 90 | issue | Independent review of PR #82 (round 1) | 1 | 4/8 |
 
 ## Last session
 

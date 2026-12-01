@@ -2045,7 +2045,7 @@ describe("App", () => {
     const name = await screen.findByLabelText("Event name");
     expect(name).toHaveValue("");
     expect(name).not.toHaveAttribute("placeholder", "Night Shift Vol. 2");
-    const next = screen.getByRole("button", { name: "Continue" });
+    const next = screen.getByRole("button", { name: "Use the defaults" });
     expect(next).toBeDisabled();
     expect(next).toHaveAccessibleDescription("Add an event name to continue.");
     expect(screen.getByText("Add an event name to continue.")).toBeVisible();
@@ -2462,26 +2462,36 @@ describe("App", () => {
     setUrl("?demo=1&view=setup&state=empty");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    expect(screen.getByText("Check and create")).toBeInTheDocument();
+    // The create path has one step. It never borrows the save words.
+    expect(screen.queryByText("Check and save")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Event name"), {
       target: { value: "Spring Swap" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use the defaults" }));
     expect(
-      screen.getByText("Check the shape, then create the event."),
+      screen.getByText("Check what will happen, then create the event."),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create event" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });
 
   it("marks a setup step done by its state, not by its position", async () => {
-    setUrl("?demo=1&view=setup&state=empty");
+    // Only the edit path has the step list; the create path has one step.
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const stepButton = (label: string) =>
       Array.from(
         document.querySelectorAll<HTMLButtonElement>(".wizard-step"),
       ).find((button) => button.textContent?.includes(label))!;
+    // A step before the current one is done only when its own state is full.
+    fireEvent.click(stepButton("Basics"));
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "" },
+    });
     fireEvent.click(stepButton("Review"));
     expect(stepButton("Basics")).toHaveAttribute("data-state", "next");
     fireEvent.click(stepButton("Basics"));
@@ -2503,9 +2513,7 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Event name"), {
       target: { value: "First Swap" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use the defaults" }));
     fireEvent.click(screen.getByRole("button", { name: "Create event" }));
     expect(
       await screen.findByText(/Preview: First Swap is ready/i),

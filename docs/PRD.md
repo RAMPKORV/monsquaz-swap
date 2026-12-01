@@ -218,7 +218,7 @@ named command. IDs are stable.
 
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
-| REQ-FILES-001 | must | The pipeline SHALL enforce a per-event allowlist (default modules+audio+zip) and block executables/scripts. | `files.feature` |
+| REQ-FILES-001 | must | The pipeline SHALL enforce the event's track format: the uploaded starter pack fixes it (D-087); with no pack it uses the default module set. It SHALL block executables and scripts. | `files.feature` |
 | REQ-FILES-002 | must | The starter pack SHALL be a module template + samples; the app SHALL produce a hash-based sample report and host review, never a false-positive auto-reject. | `files.feature` |
 | REQ-FILES-003 | must | Instruments MAY be added; new samples are disallowed by default; slight derivatives of pack samples are allowed and flagged for review. | `files.feature` |
 | REQ-FILES-004 | must | Format changes SHALL be forbidden by default. | `files.feature` |

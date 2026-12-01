@@ -59,9 +59,7 @@ describe("host action failures", () => {
     fireEvent.change(screen.getByLabelText("Event name"), {
       target: { value: "Winter Swap" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use the defaults" }));
     fireEvent.click(screen.getByRole("button", { name: "Create event" }));
     expect(
       await screen.findByText(`Could not create the event. ${NOT_RECORDED}`),

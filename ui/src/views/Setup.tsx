@@ -68,6 +68,14 @@ function stepEntries(editing: boolean) {
   ];
 }
 
+/** The create path keeps the name first and puts the rest in Advanced. */
+function createSteps() {
+  return [
+    { id: "start", label: "Name the event", detail: "Name and size" },
+    { id: "review", label: "Review", detail: "Check and create" },
+  ];
+}
+
 function stepIntro(index: number, editing: boolean): string {
   return [
     "Set the name, mode, and deadline windows.",
@@ -83,6 +91,89 @@ const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac
 
 const NAME_FAILURE = "Add an event name to continue.";
 const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";
+
+/**
+ * A size preset. It writes two existing fields; the total rounds are the
+ * editing rounds plus the seed round (MSW-163).
+ */
+const setupPresets = [
+  { id: "small", label: "Small (4–6 people)", rounds: 3, claimCap: 3 },
+  { id: "medium", label: "Medium (8–12 people)", rounds: 7, claimCap: 7 },
+  { id: "large", label: "Large (16–24 people)", rounds: 15, claimCap: 15 },
+] as const;
+
+type SetupPreset = (typeof setupPresets)[number];
+
+/** The shape fields that the override label can name. Name and zone stay out. */
+const shapeLabels: Partial<Record<keyof EventDraft, string>> = {
+  mode: "mode",
+  rounds: "editing rounds",
+  claimWindowHours: "claim window",
+  roundWindowHours: "round window",
+  quietHoursStart: "quiet hours start",
+  quietHoursEnd: "quiet hours end",
+  allowlist: "allowed file types",
+  packType: "starter pack type",
+  packRequired: "starter pack review",
+  groupMode: "group suggestion",
+  groupCount: "groups",
+  groupSize: "people per group",
+  rotation: "rotation",
+  swapCadence: "swap cadence",
+  scheduleVisibility: "schedule visibility",
+  handoffPolicy: "participation",
+  asyncExpectedSongs: "expected tracks",
+  asyncClaimsPerParticipant: "claim cap",
+  asyncReleaseTime: "release time",
+  asyncLateSeeds: "late seeds",
+  claimReminderHours: "claim reminder",
+  expiryProtection: "expiry protection",
+  reofferAfterExpiry: "re-offer after expiry",
+  fillInWindowHours: "fill-in edit window",
+  fillInClaimWindowHours: "fill-in claim window",
+  fillInFlow: "fill-in flow",
+};
+
+/** The shape fields that differ from the draft at the last preset click. */
+function changedShape(before: EventDraft, draft: EventDraft): string[] {
+  return (Object.keys(shapeLabels) as Array<keyof EventDraft>).flatMap((key) => {
+    const a = before[key];
+    const b = draft[key];
+    const differs = Array.isArray(a) || Array.isArray(b)
+      ? JSON.stringify(a) !== JSON.stringify(b)
+      : a !== b;
+    return differs ? [shapeLabels[key]!] : [];
+  });
+}
+
+/** The preset that the draft still matches, if any. No preset id is stored. */
+function matchingPreset(draft: EventDraft): SetupPreset | null {
+  return (
+    setupPresets.find(
+      (preset) => draft.rounds === preset.rounds &&
+        draft.asyncClaimsPerParticipant === preset.claimCap,
+    ) ?? null
+  );
+}
+
+/** Total rounds, editing rounds, and the claim cap in one derived line. */
+function shapeSummary(draft: EventDraft): string {
+  const editing = draft.rounds;
+  const cap = draft.asyncClaimsPerParticipant ?? editing;
+  if (draft.mode === "Async") {
+    return cap
+      ? `Queue · cap ${cap}`
+      : "Queue · cap from the seeded roster";
+  }
+  if (editing === null) {
+    return cap
+      ? `Rounds follow the seeded track count · cap ${cap}`
+      : "Rounds follow the seeded track count · cap from the roster";
+  }
+  return `${editing + 1} rounds · ${editing} editing rounds${
+    cap ? ` · cap ${cap}` : ""
+  }`;
+}
 
 function claimReminderInvalid(draft: EventDraft): boolean {
   return (
@@ -159,13 +250,17 @@ export function SetupView({
   onCreate: (draft: EventDraft) => void;
   onSave: (draft: EventDraft) => void;
 }) {
+  const editing = data.event !== null;
   const [step, setStep] = useState(() => {
     const initial = new URLSearchParams(window.location.search).get("step");
+    // The create path has two steps: name, then the consequence summary. The
+    // edit path keeps its four steps.
+    const last = editing ? 3 : 1;
     if (initial === "review") {
-      return 3;
+      return last;
     }
     const numeric = Number(initial);
-    return Number.isInteger(numeric) && numeric >= 0 && numeric <= 3
+    return Number.isInteger(numeric) && numeric >= 0 && numeric <= last
       ? numeric
       : 0;
   });
@@ -234,7 +329,6 @@ export function SetupView({
         ?.scrollIntoView?.({ block: "start" });
     }
   }, [draft.mode]);
-  const editing = data.event !== null;
   const activeSteps =
     draft.mode === "Async"
       ? stepEntries(editing).map((entry) =>
@@ -243,6 +337,7 @@ export function SetupView({
             : entry,
         )
       : stepEntries(editing);
+  const steps = editing ? activeSteps : createSteps();
 
   function update<K extends keyof EventDraft>(key: K, value: EventDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -257,7 +352,7 @@ export function SetupView({
     !reminderFailure &&
     !releaseInvalid &&
     !roundsErrorMessage;
-  const isLast = step === activeSteps.length - 1;
+  const isLast = step === steps.length - 1;
   const locked = editing && data.locked;
   // The app derives the editing rounds from the seeded tracks: one round per
   // other track. A stored cap wins, and the field stays editable.
@@ -376,51 +471,77 @@ export function SetupView({
         />
       ) : (
         <>
-          <ol className="wizard-steps" aria-label="Setup steps" role="list">
-            {activeSteps.map((entry, index) => {
-              const state = stepState(index);
-              return (
-                <li key={entry.id}>
-                  <button
-                    type="button"
-                    className={`wizard-step wizard-step--${state}`}
-                    data-state={state}
-                    aria-current={index === step ? "step" : undefined}
-                    onClick={() => setStep(index)}
-                  >
-                    {state === "done" ? (
-                      <span className="wizard-step__mark" aria-hidden="true">
-                        <Icon name="check" size={14} />
-                      </span>
-                    ) : null}
-                    <span>
+          {editing ? (
+            <ol className="wizard-steps" aria-label="Setup steps" role="list">
+              {activeSteps.map((entry, index) => {
+                const state = stepState(index);
+                return (
+                  <li key={entry.id}>
+                    <button
+                      type="button"
+                      className={`wizard-step wizard-step--${state}`}
+                      data-state={state}
+                      aria-current={index === step ? "step" : undefined}
+                      onClick={() => setStep(index)}
+                    >
                       {state === "done" ? (
-                        <span className="visually-hidden">Completed </span>
+                        <span className="wizard-step__mark" aria-hidden="true">
+                          <Icon name="check" size={14} />
+                        </span>
                       ) : null}
-                      <strong>{entry.label}</strong>
-                      <small>{entry.detail}</small>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+                      <span>
+                        {state === "done" ? (
+                          <span className="visually-hidden">Completed </span>
+                        ) : null}
+                        <strong>{entry.label}</strong>
+                        <small>{entry.detail}</small>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : null}
 
           <section className="card wizard-card" aria-labelledby="wizard-title">
             <div className="card__header">
               <div>
                 <h2 id="wizard-title" ref={titleRef} tabIndex={-1}>
-                  {activeSteps[step]?.label}
+                  {steps[step]?.label}
                 </h2>
                 <p className="card__subtitle">
-                  {step === 2 && draft.mode === "Async"
-                    ? "The queue has one list for everyone. Claims, release waves, and late seeds are set in Basics. There are no groups."
-                    : stepIntro(step, editing)}
+                  {!editing
+                    ? step === 0
+                      ? "Give the event a name. The defaults work for most groups. Open Advanced to change the shape."
+                      : "Check what will happen, then create the event."
+                    : step === 2 && draft.mode === "Async"
+                      ? "The queue has one list for everyone. Claims, release waves, and late seeds are set in Basics. There are no groups."
+                      : stepIntro(step, editing)}
                 </p>
               </div>
             </div>
 
-            {step === 0 ? (
+            {!editing ? (
+              step === 0 ? (
+                <CreateStartStep
+                  draft={draft}
+                  update={update}
+                  timezone={timezone}
+                  minExchangeRounds={data.minExchangeRounds}
+                  derivedRounds={derivedRounds}
+                  roundsProblem={roundsProblem}
+                />
+              ) : (
+                <CreateReviewStep
+                  data={data}
+                  draft={draft}
+                  timezone={timezone}
+                  readiness={readiness}
+                  onAction={onAction}
+                />
+              )
+            ) : null}
+            {editing && step === 0 ? (
               <BasicsStep
                 draft={draft}
                 update={update}
@@ -430,8 +551,10 @@ export function SetupView({
                 roundsProblem={roundsProblem}
               />
             ) : null}
-            {step === 1 ? <FilesStep draft={draft} update={update} /> : null}
-            {step === 2 ? (
+            {editing && step === 1 ? (
+              <FilesStep draft={draft} update={update} />
+            ) : null}
+            {editing && step === 2 ? (
               draft.mode === "Async" ? (
                 <div className="wizard-grid">
                   <p className="field-help">
@@ -458,7 +581,7 @@ export function SetupView({
                 <GroupsStep draft={draft} update={update} />
               )
             ) : null}
-            {step === 3 ? (
+            {editing && step === 3 ? (
               <ReviewStep
                 data={data}
                 draft={draft}
@@ -510,7 +633,7 @@ export function SetupView({
                   disabled={!canContinue}
                   describedBy={blocker ? "wizard-blocker" : undefined}
                 >
-                  Continue
+                  {editing ? "Continue" : "Use the defaults"}
                 </Button>
               )}
             </div>
@@ -726,7 +849,52 @@ function LockedSetup({
   );
 }
 
-function BasicsStep({
+function NameField({
+  draft,
+  update,
+}: {
+  draft: EventDraft;
+  update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+}) {
+  return (
+    <Field
+      label="Event name"
+      htmlFor="event-name"
+      helpId="event-name-help"
+      help="Participants see this name in the announcement and reveal posts."
+    >
+      <input
+        id="event-name"
+        aria-describedby="event-name-help"
+        className="input"
+        value={draft.name}
+        placeholder="For example, Spring Swap 2027"
+        onChange={(event) => update("name", event.target.value)}
+      />
+    </Field>
+  );
+}
+
+function BasicsStep(props: {
+  draft: EventDraft;
+  update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  timezone?: string;
+  minExchangeRounds: number;
+  /** Editing rounds derived from the seeded tracks, when the event has them. */
+  derivedRounds: number | null;
+  /** The engine's refusal of a round length, at the field that causes it. */
+  roundsProblem: string | null;
+}) {
+  return (
+    <div className="wizard-grid">
+      <NameField draft={props.draft} update={props.update} />
+      <BasicsFields {...props} />
+    </div>
+  );
+}
+
+/** Every setting except the name. The one-step create path puts it in Advanced. */
+function BasicsFields({
   draft,
   update,
   timezone,
@@ -759,22 +927,6 @@ function BasicsStep({
           : "custom";
   return (
     <div className="wizard-grid">
-      <Field
-        label="Event name"
-        htmlFor="event-name"
-        helpId="event-name-help"
-        help="Participants see this name in the announcement and reveal posts."
-      >
-        <input
-          id="event-name"
-          aria-describedby="event-name-help"
-          className="input"
-          value={draft.name}
-          placeholder="For example, Spring Swap 2027"
-          onChange={(event) => update("name", event.target.value)}
-        />
-      </Field>
-
       <fieldset className="choice-field">
         <legend className="field-label">Mode</legend>
         <div className="choice-row" role="radiogroup" aria-label="Event mode">
@@ -1289,6 +1441,125 @@ function BasicsStep({
   );
 }
 
+/**
+ * The default create path: a name, the size chips, the derived shape, and one
+ * Advanced disclosure. The first action works without opening Advanced
+ * (MSW-164).
+ */
+function CreateStartStep({
+  draft,
+  update,
+  timezone,
+  minExchangeRounds,
+  derivedRounds,
+  roundsProblem,
+}: {
+  draft: EventDraft;
+  update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  timezone?: string;
+  minExchangeRounds: number;
+  derivedRounds: number | null;
+  roundsProblem: string | null;
+}) {
+  const [applied, setApplied] = useState<EventDraft | null>(() =>
+    matchingPreset(draft) ? { ...draft } : null,
+  );
+  const active = matchingPreset(draft);
+  // The count is derived from the honoured draft fields; no preset id is
+  // stored with the event.
+  const changed = applied ? changedShape(applied, draft) : [];
+  const shapeError = Boolean(
+    roundsProblem ||
+      roundsFailure(draft, minExchangeRounds) ||
+      claimReminderFailure(draft) ||
+      releaseTimeInvalid(draft),
+  );
+
+  function applyPreset(preset: SetupPreset) {
+    const next = {
+      ...draft,
+      rounds: preset.rounds,
+      asyncClaimsPerParticipant: preset.claimCap,
+    };
+    update("rounds", preset.rounds);
+    update("asyncClaimsPerParticipant", preset.claimCap);
+    setApplied(next);
+  }
+
+  return (
+    <div className="wizard-grid">
+      <NameField draft={draft} update={update} />
+
+      <fieldset className="choice-field">
+        <legend className="field-label">Event size</legend>
+        <p className="field-help" id="event-size-help">
+          A preset sets the total rounds, the editing rounds, and the claim cap
+          together.
+        </p>
+        <div className="chip-row" role="group" aria-label="Event size">
+          {setupPresets.map((preset) => {
+            const pressed = active?.id === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className={`chip ${pressed ? "chip--active" : ""}`}
+                aria-pressed={pressed}
+                aria-describedby="event-size-help"
+                onClick={() => applyPreset(preset)}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <p className="field-help" aria-live="polite" id="event-shape">
+        {shapeSummary(draft)}
+      </p>
+      {changed.length > 0 && applied ? (
+        <p className="field-help">
+          Custom, {changed.length} changed · {changed.join(", ")}
+        </p>
+      ) : null}
+
+      <details
+        className="advanced-settings"
+        open={shapeError || undefined}
+      >
+        <summary>
+          <Icon name="chevron-down" size={16} /> Advanced
+        </summary>
+        <p className="field-help">
+          Keep the defaults for a normal event. Open this to change the mode,
+          the rounds, the pack, the groups, and the timing.
+        </p>
+        <BasicsFields
+          draft={draft}
+          update={update}
+          timezone={timezone}
+          minExchangeRounds={minExchangeRounds}
+          derivedRounds={derivedRounds}
+          roundsProblem={roundsProblem}
+        />
+        <h3>Starter pack and files</h3>
+        <FilesStep draft={draft} update={update} />
+        <h3>Groups</h3>
+        {draft.mode === "Async" ? (
+          <p className="field-help">
+            The queue has no rounds and no groups. The claim window, edit
+            window, expected tracks, claim cap, release time, and late-seed
+            policy are above.
+          </p>
+        ) : (
+          <GroupsStep draft={draft} update={update} />
+        )}
+      </details>
+    </div>
+  );
+}
+
 function FilesStep({
   draft,
   update,
@@ -1745,6 +2016,151 @@ function ReadinessCheck({
   );
 }
 
+const packMessage: Record<EventDraft["packType"], string> = {
+  "Module template + samples":
+    "Module template and samples. People start from the template.",
+  "Samples only": "Samples only. People bring their own module.",
+  "Reference track":
+    "One reference track. People match the style and do not use its audio.",
+  None: "No starter pack. People make a seed from scratch.",
+};
+
+/**
+ * The one consequence summary on the create path. It says what will happen;
+ * the fields are one disclosure away (MSW-164).
+ */
+function CreateReviewStep({
+  data,
+  draft,
+  timezone,
+  readiness,
+  onAction,
+}: {
+  data: SetupData;
+  draft: EventDraft;
+  timezone?: string;
+  readiness: SetupReadiness | null;
+  onAction: (label: string) => void;
+}) {
+  const editing = draft.rounds;
+  const cap = draft.asyncClaimsPerParticipant ?? editing;
+  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds);
+  return (
+    <div className="wizard-grid">
+      <ReviewSection title="What will happen" step={0}>
+        <ReviewRow
+          label="Rounds"
+          value={
+            draft.mode === "Async"
+              ? "No rounds. A shared queue."
+              : editing === null
+                ? "One per other track, set when the roster locks"
+                : `${editing + 1} rounds`
+          }
+        />
+        {draft.mode === "Async" ? null : (
+          <ReviewRow
+            label="Editing rounds"
+            value={
+              editing === null
+                ? "One for each other track"
+                : String(editing)
+            }
+          />
+        )}
+        <ReviewRow label="Seed round" value="Round 1. Each person seeds one track." />
+        <ReviewRow
+          label="Claim cap"
+          value={
+            cap === null
+              ? "Set from the seeded roster"
+              : `${cap} tracks per person`
+          }
+        />
+        <ReviewRow label="Starter pack" value={packMessage[draft.packType]} />
+        <ReviewRow
+          label="Lock"
+          value="The settings lock when you start the event."
+        />
+        <ReviewRow
+          label={draft.mode === "Async" ? "Edit window" : "Round window"}
+          value={`${draft.roundWindowHours} hours`}
+        />
+      </ReviewSection>
+      {roundsErrorMessage ? (
+        <div className="field-error" role="alert">
+          {roundsErrorMessage}
+        </div>
+      ) : null}
+      <ReadinessCheck
+        readiness={readiness}
+        draft={draft}
+        eventExists={data.event !== null}
+        onAction={onAction}
+      />
+      <ReviewExtras data={data} draft={draft} timezone={timezone} />
+    </div>
+  );
+}
+
+/** The warnings and the join preview that both review paths share. */
+function ReviewExtras({
+  data,
+  draft,
+  timezone,
+}: {
+  data: SetupData;
+  draft: EventDraft;
+  timezone?: string;
+}) {
+  return (
+    <>
+      <div className="warnings">
+        {data.warnings.map((warning) => (
+          <div className={`warning warning--${warning.tone}`} key={warning.id}>
+            <Icon
+              name={
+                warning.tone === "danger"
+                  ? "alert"
+                  : warning.tone === "warn"
+                    ? "clock"
+                    : "check"
+              }
+              size={18}
+            />
+            <div>
+              <span className="visually-hidden">
+                {warning.tone === "danger"
+                  ? "Danger: "
+                  : warning.tone === "warn"
+                    ? "Warning: "
+                    : "Note: "}
+              </span>
+              <strong>{warning.title}</strong>
+              <p>{warning.detail}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <details className="advanced-settings review-preview">
+        <summary>Preview the join message</summary>
+        <JoinInstructions
+          formats={draft.allowlist}
+          maxMib={20}
+          exampleTimezone={timezone}
+          preview
+          headingLevel={3}
+          openSchedule={draft.scheduleVisibility === "Open"}
+          exchangeRounds={draft.rounds ?? 0}
+          handoffPolicy={draft.handoffPolicy}
+          mode={draft.mode}
+        />
+      </details>
+    </>
+  );
+}
+
 function ReviewStep({
   data,
   draft,
@@ -1936,48 +2352,7 @@ function ReviewStep({
         </ReviewSection>
       ) : null}
 
-      <div className="warnings">
-        {data.warnings.map((warning) => (
-          <div className={`warning warning--${warning.tone}`} key={warning.id}>
-            <Icon
-              name={
-                warning.tone === "danger"
-                  ? "alert"
-                  : warning.tone === "warn"
-                    ? "clock"
-                    : "check"
-              }
-              size={18}
-            />
-            <div>
-              <span className="visually-hidden">
-                {warning.tone === "danger"
-                  ? "Danger: "
-                  : warning.tone === "warn"
-                    ? "Warning: "
-                    : "Note: "}
-              </span>
-              <strong>{warning.title}</strong>
-              <p>{warning.detail}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <details className="advanced-settings review-preview">
-        <summary>Preview the join message</summary>
-        <JoinInstructions
-          formats={draft.allowlist}
-          maxMib={20}
-          exampleTimezone={timezone}
-          preview
-          headingLevel={3}
-          openSchedule={draft.scheduleVisibility === "Open"}
-          exchangeRounds={draft.rounds ?? 0}
-          handoffPolicy={draft.handoffPolicy}
-          mode={draft.mode}
-        />
-      </details>
+      <ReviewExtras data={data} draft={draft} timezone={timezone} />
     </div>
   );
 }

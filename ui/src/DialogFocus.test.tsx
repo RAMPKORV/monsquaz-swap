@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import App from "./App";
+
+vi.mock("@tauri-apps/plugin-notification", () => ({
+  isPermissionGranted: vi.fn().mockResolvedValue(true),
+  requestPermission: vi.fn().mockResolvedValue("granted"),
+  sendNotification: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn().mockResolvedValue(null),
+  save: vi.fn().mockResolvedValue(null),
+}));
+
+function setUrl(search: string) {
+  window.history.pushState({}, "", `/${search}`);
+}
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  setUrl("?demo=1");
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+});
+
+/** MSW-278: Escape on a dialog that the URL opened returns focus into the page. */
+describe("Dialog focus returns to the page", () => {
+  const urlDialogs = [
+    { query: "view=people&dialog=away", title: /^Away dates for / },
+    { query: "view=people&dialog=claim", title: /^Claim cap for / },
+    { query: "view=people&dialog=remove", title: /^Remove / },
+    { query: "view=people&dialog=link", title: /^Link another account to / },
+    { query: "view=people&dialog=leave", title: /^Mark .* as left$/ },
+    { query: "view=people&dialog=add-person", title: "Add a person" },
+  ];
+
+  it.each(urlDialogs)("restores the page heading after $query", async ({ query, title }) => {
+    setUrl(`?demo=1&${query}`);
+    render(<App />);
+    await screen.findByRole("dialog", { name: title });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const heading = screen.getByRole("heading", { level: 1, name: "Participants" });
+    expect(heading).toHaveFocus();
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it("restores the button that opened the dialog", async () => {
+    setUrl("?demo=1&state=dense&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    const open = (await screen.findAllByRole("button", { name: /^Actions for/ }))[0]!;
+    fireEvent.click(open);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Away dates (auto-resume)" }));
+    await screen.findByRole("dialog", { name: /^Away dates for / });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(open).toHaveFocus();
+  });
+});
+
+/** MSW-278: the reason a first-run Create is disabled sits beside the button. */
+describe("Create names its reason beside the button", () => {
+  it("keeps the readiness reason next to the disabled Create event button", async () => {
+    setUrl("?demo=1&view=setup&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "First Swap" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use the defaults" }));
+    const create = await screen.findByRole("button", { name: "Create event" });
+    expect(create).toBeDisabled();
+    const describedBy = create.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const reason = document.getElementById(describedBy!);
+    expect(reason).toHaveTextContent("Connect the bot before you create the event.");
+    // The sentence is a sibling of the button, inside the same action group.
+    const group = create.parentElement!;
+    expect(group).toContainElement(reason);
+  });
+});

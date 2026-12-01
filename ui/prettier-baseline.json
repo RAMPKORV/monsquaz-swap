@@ -170,12 +170,6 @@
       "count": 1
     },
     {
-      "file": "ui/src/components.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/components/help/Help.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",

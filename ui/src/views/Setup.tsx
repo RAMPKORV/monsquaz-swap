@@ -163,26 +163,128 @@ function shapeSummary(draft: EventDraft): string {
       ? `Rounds follow the seeded track count · cap ${cap}`
       : "Rounds follow the seeded track count · cap from the roster";
   }
-  return `${editing + 1} rounds · ${editing} editing rounds${cap ? ` · cap ${cap}` : ""}`;
+  return `${countOf(editing + 1, "round")} · ${countOf(editing, "editing round")}${
+    cap ? ` · cap ${cap}` : ""
+  }`;
 }
 
 function claimReminderInvalid(draft: EventDraft): boolean {
   return (
     draft.mode === "Async" &&
     draft.claimReminderHours !== null &&
-    draft.claimReminderHours >= draft.claimWindowHours
+    (!Number.isInteger(draft.claimReminderHours) ||
+      draft.claimReminderHours < 1 ||
+      draft.claimReminderHours >= draft.claimWindowHours)
   );
 }
 
 /** One failure sentence for the claim reminder, wherever it shows. */
 function claimReminderFailure(draft: EventDraft): string | null {
-  return claimReminderInvalid(draft)
-    ? `The claim reminder must be before the end of the ${draft.claimWindowHours}-hour claim window.`
-    : null;
+  if (!claimReminderInvalid(draft)) {
+    return null;
+  }
+  const hours = draft.claimReminderHours!;
+  if (hours >= 1 && Number.isInteger(hours)) {
+    return `The claim reminder must be before the end of the ${draft.claimWindowHours}-hour claim window.`;
+  }
+  return draft.claimWindowHours > 2
+    ? `Enter a claim reminder from 1 to ${draft.claimWindowHours - 1} hours.`
+    : "Set a longer claim window before you add a claim reminder.";
 }
 
 function releaseTimeInvalid(draft: EventDraft): boolean {
   return draft.mode === "Async" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.asyncReleaseTime);
+}
+
+/** True when a value is not a whole number in the allowed range (MSW-276). */
+function outOfRange(value: number | null, min: number, max: number): boolean {
+  return value !== null && (!Number.isInteger(value) || value < min || value > max);
+}
+
+/**
+ * The most editing rounds the event can hold: the other seeded tracks, and the
+ * participation limit. A strict event edits every track in every round.
+ */
+function roundsLimit(draft: EventDraft, derivedRounds: number | null): number {
+  const policy = draft.handoffPolicy === "Strict" ? 20 : 40;
+  return derivedRounds === null ? policy : Math.min(policy, Math.max(1, derivedRounds));
+}
+
+/** The refusal at the rounds field. It names the range that the field allows. */
+function roundsRangeFailure(draft: EventDraft, derivedRounds: number | null): string | null {
+  const limit = roundsLimit(draft, derivedRounds);
+  if (!outOfRange(draft.rounds, 1, limit)) {
+    return null;
+  }
+  return limit === 1
+    ? `Enter ${countOf(1, "editing round")}.`
+    : `Enter 1 to ${countOf(limit, "editing round")}.`;
+}
+
+/** The claim cap is the per-person limit. Enter 1 to 40. */
+function claimCapFailure(draft: EventDraft): string | null {
+  return outOfRange(draft.asyncClaimsPerParticipant, 1, 40)
+    ? "Enter a claim cap from 1 to 40."
+    : null;
+}
+
+function expectedTracksFailure(draft: EventDraft): string | null {
+  return outOfRange(draft.asyncExpectedSongs, 1, 1000) ? "Enter 1 to 1000 expected tracks." : null;
+}
+
+/** Manual groups: 1 to 4 groups, 2 to 20 people in each group. */
+function groupCountFailure(draft: EventDraft): string | null {
+  return draft.mode !== "Async" &&
+    draft.groupMode === "Manual" &&
+    outOfRange(draft.groupCount, 1, 4)
+    ? "Enter 1 to 4 groups."
+    : null;
+}
+
+function groupSizeFailure(draft: EventDraft): string | null {
+  return draft.mode !== "Async" &&
+    draft.groupMode === "Manual" &&
+    outOfRange(draft.groupSize, 2, 20)
+    ? "Enter 2 to 20 people in each group."
+    : null;
+}
+
+function groupsFailure(draft: EventDraft): string | null {
+  return groupCountFailure(draft) ?? groupSizeFailure(draft);
+}
+
+/** The time windows that the event stores in hours. */
+function claimWindowFailure(draft: EventDraft): string | null {
+  return draft.mode === "Async" && outOfRange(draft.claimWindowHours, 1, 48)
+    ? "Enter a claim window from 1 to 48 hours."
+    : null;
+}
+
+function roundWindowFailure(draft: EventDraft): string | null {
+  return outOfRange(draft.roundWindowHours, 12, 336)
+    ? `Enter ${draft.mode === "Async" ? "an edit window" : "a round window"} from 12 to 336 hours.`
+    : null;
+}
+
+function fillInClaimWindowFailure(draft: EventDraft): string | null {
+  return draft.fillInFlow !== "host_appoints" && outOfRange(draft.fillInClaimWindowHours, 1, 48)
+    ? "Enter a fill-in claim window from 1 to 48 hours."
+    : null;
+}
+
+function fillInWindowFailure(draft: EventDraft): string | null {
+  return draft.fillInFlow !== "host_appoints" && outOfRange(draft.fillInWindowHours, 1, 336)
+    ? "Enter a fill-in edit window from 1 to 336 hours."
+    : null;
+}
+
+function timingFailure(draft: EventDraft): string | null {
+  return (
+    claimWindowFailure(draft) ??
+    roundWindowFailure(draft) ??
+    fillInClaimWindowFailure(draft) ??
+    fillInWindowFailure(draft)
+  );
 }
 
 /** A round count below the plan's exchange rounds would drop a planned round. */
@@ -191,7 +293,15 @@ function roundsBelowPlan(draft: EventDraft, minimum: number): boolean {
 }
 
 /** The refusal in one sentence: the field and the button repeat it. */
-function roundsFailure(draft: EventDraft, minimum: number): string | null {
+function roundsFailure(
+  draft: EventDraft,
+  minimum: number,
+  derivedRounds: number | null,
+): string | null {
+  const range = roundsRangeFailure(draft, derivedRounds);
+  if (range) {
+    return range;
+  }
   return roundsBelowPlan(draft, minimum)
     ? `The event already has ${minimum} editing rounds. A shorter length would drop a planned round.`
     : null;
@@ -314,27 +424,43 @@ export function SetupView({
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
-  const reminderFailure = claimReminderFailure(draft);
-  const releaseInvalid = releaseTimeInvalid(draft);
-  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds);
-  const nameMissing = draft.name.trim().length === 0;
-  const canContinue =
-    !(step === 0 && nameMissing) && !reminderFailure && !releaseInvalid && !roundsErrorMessage;
-  const isLast = step === steps.length - 1;
-  const locked = editing && data.locked;
   // The app derives the editing rounds from the seeded tracks: one round per
   // other track. A stored cap wins, and the field stays editable.
   const derivedRounds = data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
+  const reminderFailure = claimReminderFailure(draft);
+  const releaseInvalid = releaseTimeInvalid(draft);
+  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds, derivedRounds);
+  // Every impossible number is refused where the host typed it (MSW-276).
+  const draftFailure =
+    roundsErrorMessage ??
+    claimCapFailure(draft) ??
+    expectedTracksFailure(draft) ??
+    groupsFailure(draft) ??
+    timingFailure(draft);
+  const nameMissing = draft.name.trim().length === 0;
+  const canContinue =
+    !(step === 0 && nameMissing) && !reminderFailure && !releaseInvalid && !draftFailure;
+  const isLast = step === steps.length - 1;
+  const locked = editing && data.locked;
   // A refused round length belongs at its field, where the fix is.
   const roundsProblem = problem && /(exchange|editing) rounds/i.test(problem) ? problem : null;
   const pageProblem = problem && !(roundsProblem && step === 0 && !locked) ? problem : null;
   const editable = new Set(data.editable);
-  const canSave = draft.name.trim().length > 0 && !reminderFailure && !roundsErrorMessage;
+  const lengthFailure =
+    locked &&
+    editable.has("round_length") &&
+    outOfRange(draft.roundWindowHours, data.roundLengthMinHours, data.roundLengthMaxHours)
+      ? `Enter ${draft.mode === "Async" ? "an edit window" : "a round window"} from ${
+          data.roundLengthMinHours
+        } to ${data.roundLengthMaxHours} hours.`
+      : null;
+  const canSave =
+    draft.name.trim().length > 0 && !reminderFailure && !draftFailure && !lengthFailure;
   const readinessBlock = readinessFailure(readiness);
   // A step is complete by its own state, not by its position: a host can jump
   // straight to Review, and an empty name is not a finished Basics step.
   const stepComplete = [
-    !nameMissing && !reminderFailure && !releaseInvalid && !roundsErrorMessage,
+    !nameMissing && !reminderFailure && !releaseInvalid && !draftFailure,
     true,
     draft.mode === "Async" ||
       draft.groupMode !== "Manual" ||
@@ -350,8 +476,8 @@ export function SetupView({
   const blocker =
     (step === 0 || isLast) && nameMissing
       ? NAME_FAILURE
-      : roundsErrorMessage
-        ? roundsErrorMessage
+      : draftFailure
+        ? draftFailure
         : reminderFailure
           ? reminderFailure
           : releaseInvalid
@@ -425,6 +551,7 @@ export function SetupView({
           timezone={timezone}
           editable={editable}
           canSave={canSave}
+          lengthFailure={lengthFailure}
           readiness={readiness}
           onAction={onAction}
           onSave={() => onSave(draft)}
@@ -556,46 +683,48 @@ export function SetupView({
             ) : null}
 
             <div className="wizard-actions" ref={footerRef}>
-              {/* The reason sits in the sticky footer, next to the button it
-                  describes, so a short window never scrolls it out of view. */}
-              {blocker ? (
-                <p className="field-help" id="wizard-blocker">
-                  {blocker}
-                </p>
-              ) : null}
               {step === 0 ? <span /> : null}
               {step === 0 ? null : (
                 <Button variant="secondary" onClick={() => setStep(Math.max(0, step - 1))}>
                   Back
                 </Button>
               )}
-              {isLast ? (
-                <Button
-                  variant="primary"
-                  icon="check"
-                  onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
-                  disabled={
-                    nameMissing ||
-                    Boolean(roundsErrorMessage) ||
-                    Boolean(reminderFailure) ||
-                    releaseInvalid ||
-                    (!editing && Boolean(readinessBlock))
-                  }
-                  describedBy={blocker ? "wizard-blocker" : undefined}
-                >
-                  {editing ? "Save changes" : "Create event"}
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  icon="arrow-right"
-                  onClick={() => setStep(step + 1)}
-                  disabled={!canContinue}
-                  describedBy={blocker ? "wizard-blocker" : undefined}
-                >
-                  {editing ? "Continue" : "Use the defaults"}
-                </Button>
-              )}
+              {/* The reason sits beside the button it describes, inside the
+                  same row, so a short window never separates the two (MSW-278). */}
+              <div className="wizard-actions__submit">
+                {blocker ? (
+                  <p className="field-help" id="wizard-blocker">
+                    {blocker}
+                  </p>
+                ) : null}
+                {isLast ? (
+                  <Button
+                    variant="primary"
+                    icon="check"
+                    onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
+                    disabled={
+                      nameMissing ||
+                      Boolean(draftFailure) ||
+                      Boolean(reminderFailure) ||
+                      releaseInvalid ||
+                      (!editing && Boolean(readinessBlock))
+                    }
+                    describedBy={blocker ? "wizard-blocker" : undefined}
+                  >
+                    {editing ? "Save changes" : "Create event"}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    icon="arrow-right"
+                    onClick={() => setStep(step + 1)}
+                    disabled={!canContinue}
+                    describedBy={blocker ? "wizard-blocker" : undefined}
+                  >
+                    {editing ? "Continue" : "Use the defaults"}
+                  </Button>
+                )}
+              </div>
             </div>
           </section>
         </>
@@ -643,6 +772,7 @@ function LockedSetup({
   timezone,
   editable,
   canSave,
+  lengthFailure,
   readiness,
   onAction,
   onSave,
@@ -653,6 +783,8 @@ function LockedSetup({
   timezone?: string;
   editable: Set<string>;
   canSave: boolean;
+  /** A round length outside the phase chain's bound (MSW-276). */
+  lengthFailure: string | null;
   readiness: SetupReadiness | null;
   onAction: (label: string) => void;
   onSave: () => void;
@@ -698,7 +830,12 @@ function LockedSetup({
                 <div className="number-control">
                   <input
                     id="locked-round-window"
-                    aria-describedby="locked-round-help"
+                    aria-describedby={
+                      lengthFailure
+                        ? "locked-round-help locked-round-window-error"
+                        : "locked-round-help"
+                    }
+                    aria-invalid={lengthFailure ? true : undefined}
                     className="input"
                     type="number"
                     min={minHours}
@@ -711,6 +848,11 @@ function LockedSetup({
                   />
                   <span>hours</span>
                 </div>
+                {lengthFailure ? (
+                  <div className="field-error" id="locked-round-window-error" role="alert">
+                    {lengthFailure}
+                  </div>
+                ) : null}
               </Field>
               {lengthEditable ? (
                 <Field
@@ -768,7 +910,13 @@ function LockedSetup({
 
           {editable.size > 0 ? (
             <div className="wizard-actions">
-              <Button variant="primary" icon="check" onClick={onSave} disabled={!canSave}>
+              <Button
+                variant="primary"
+                icon="check"
+                onClick={onSave}
+                disabled={!canSave}
+                describedBy={lengthFailure ? "locked-round-window-error" : undefined}
+              >
                 Save changes
               </Button>
             </div>
@@ -873,7 +1021,13 @@ function BasicsFields({
   const zone = timezone || draft.hostTimezone || "UTC";
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
-  const roundsErrorMessage = roundsFailure(draft, minExchangeRounds);
+  const roundsErrorMessage = roundsFailure(draft, minExchangeRounds, derivedRounds);
+  const claimCapError = claimCapFailure(draft);
+  const expectedTracksError = expectedTracksFailure(draft);
+  const claimWindowError = claimWindowFailure(draft);
+  const roundWindowError = roundWindowFailure(draft);
+  const fillInClaimWindowError = fillInClaimWindowFailure(draft);
+  const fillInWindowError = fillInWindowFailure(draft);
   // The plan's minimum and the engine's refusal share the one field slot.
   const roundsMessage = roundsProblem ?? roundsErrorMessage;
   const reminderMode =
@@ -933,9 +1087,7 @@ function BasicsFields({
                 ? draft.handoffPolicy === "Strict"
                   ? "One seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
                   : "One seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
-                : draft.handoffPolicy === "Strict"
-                  ? "One round per other track. When everyone edits every round, the limit is 20."
-                  : "One round per other track. Enter 1 to 40."
+                : `One round per other track. Enter 1 to ${roundsLimit(draft, derivedRounds)}.`
             }
           >
             <input
@@ -945,7 +1097,7 @@ function BasicsFields({
               className="input"
               type="number"
               min={1}
-              max={draft.handoffPolicy === "Strict" ? 20 : 40}
+              max={roundsLimit(draft, derivedRounds)}
               value={draft.rounds ?? derivedRounds ?? ""}
               placeholder="Leave empty"
               onChange={(event) =>
@@ -1055,7 +1207,12 @@ function BasicsFields({
                 <div className="number-control">
                   <input
                     id="fill-in-claim-window"
-                    aria-describedby="fill-in-claim-window-help"
+                    aria-describedby={
+                      fillInClaimWindowError
+                        ? "fill-in-claim-window-help fill-in-claim-window-error"
+                        : "fill-in-claim-window-help"
+                    }
+                    aria-invalid={fillInClaimWindowError ? true : undefined}
                     className="input"
                     type="number"
                     min={1}
@@ -1067,6 +1224,11 @@ function BasicsFields({
                   />
                   <span>hours</span>
                 </div>
+                {fillInClaimWindowError ? (
+                  <div className="field-error" id="fill-in-claim-window-error" role="alert">
+                    {fillInClaimWindowError}
+                  </div>
+                ) : null}
               </Field>
               <Field
                 label="Fill-in edit window"
@@ -1077,7 +1239,12 @@ function BasicsFields({
                 <div className="number-control">
                   <input
                     id="fill-in-window"
-                    aria-describedby="fill-in-window-help"
+                    aria-describedby={
+                      fillInWindowError
+                        ? "fill-in-window-help fill-in-window-error"
+                        : "fill-in-window-help"
+                    }
+                    aria-invalid={fillInWindowError ? true : undefined}
                     className="input"
                     type="number"
                     min={1}
@@ -1089,6 +1256,11 @@ function BasicsFields({
                   />
                   <span>hours</span>
                 </div>
+                {fillInWindowError ? (
+                  <div className="field-error" id="fill-in-window-error" role="alert">
+                    {fillInWindowError}
+                  </div>
+                ) : null}
               </Field>
             </div>
           )}
@@ -1113,7 +1285,10 @@ function BasicsFields({
               <div className="number-control">
                 <input
                   id="claim-window"
-                  aria-describedby="claim-help"
+                  aria-describedby={
+                    claimWindowError ? "claim-help claim-window-error" : "claim-help"
+                  }
+                  aria-invalid={claimWindowError ? true : undefined}
                   className="input"
                   type="number"
                   min={1}
@@ -1123,6 +1298,11 @@ function BasicsFields({
                 />
                 <span>hours</span>
               </div>
+              {claimWindowError ? (
+                <div className="field-error" id="claim-window-error" role="alert">
+                  {claimWindowError}
+                </div>
+              ) : null}
             </Field>
           ) : null}
           <Field
@@ -1138,7 +1318,8 @@ function BasicsFields({
             <div className="number-control">
               <input
                 id="round-window"
-                aria-describedby="round-help"
+                aria-describedby={roundWindowError ? "round-help round-window-error" : "round-help"}
+                aria-invalid={roundWindowError ? true : undefined}
                 className="input"
                 type="number"
                 min={12}
@@ -1148,6 +1329,11 @@ function BasicsFields({
               />
               <span>hours</span>
             </div>
+            {roundWindowError ? (
+              <div className="field-error" id="round-window-error" role="alert">
+                {roundWindowError}
+              </div>
+            ) : null}
           </Field>
           <HourOfDayField
             id="quiet-start"
@@ -1181,23 +1367,35 @@ function BasicsFields({
               type="number"
               min={1}
               max={1000}
-              aria-describedby="async-songs-help"
+              aria-describedby={
+                expectedTracksError ? "async-songs-help async-songs-error" : "async-songs-help"
+              }
+              aria-invalid={expectedTracksError ? true : undefined}
               value={draft.asyncExpectedSongs ?? ""}
               placeholder="From the seeded roster"
               onChange={(event) =>
                 update("asyncExpectedSongs", event.target.value ? Number(event.target.value) : null)
               }
             />
+            {expectedTracksError ? (
+              <div className="field-error" id="async-songs-error" role="alert">
+                {expectedTracksError}
+              </div>
+            ) : null}
           </Field>
           <Field
             label="Claim cap"
             htmlFor="async-claims"
             helpId="async-claims-help"
-            help={`${claimCapSentence({
-              cap: draft.asyncClaimsPerParticipant,
-              people,
-              tracks: draft.asyncExpectedSongs ?? tracks,
-            })} Enter 1 to 40.`}
+            help={`${
+              claimCapError
+                ? "The claim cap is the most tracks that one person edits."
+                : claimCapSentence({
+                    cap: draft.asyncClaimsPerParticipant,
+                    people,
+                    tracks: draft.asyncExpectedSongs ?? tracks,
+                  })
+            } Enter 1 to 40.`}
           >
             <input
               id="async-claims"
@@ -1205,7 +1403,10 @@ function BasicsFields({
               type="number"
               min={1}
               max={40}
-              aria-describedby="async-claims-help"
+              aria-describedby={
+                claimCapError ? "async-claims-help async-claims-error" : "async-claims-help"
+              }
+              aria-invalid={claimCapError ? true : undefined}
               value={draft.asyncClaimsPerParticipant ?? ""}
               placeholder="From the roster"
               onChange={(event) =>
@@ -1215,6 +1416,11 @@ function BasicsFields({
                 )
               }
             />
+            {claimCapError ? (
+              <div className="field-error" id="async-claims-error" role="alert">
+                {claimCapError}
+              </div>
+            ) : null}
           </Field>
           <Field
             label="Release time"
@@ -1405,12 +1611,16 @@ function CreateStartStep({
   // The count is derived from the honoured draft fields; no preset id is
   // stored with the event.
   const changed = applied ? changedShape(applied, draft) : [];
-  const shapeError = Boolean(
-    roundsProblem ||
-    roundsFailure(draft, minExchangeRounds) ||
-    claimReminderFailure(draft) ||
-    releaseTimeInvalid(draft),
-  );
+  const shapeFailure =
+    roundsProblem ??
+    roundsFailure(draft, minExchangeRounds, derivedRounds) ??
+    claimCapFailure(draft) ??
+    expectedTracksFailure(draft) ??
+    groupsFailure(draft) ??
+    timingFailure(draft) ??
+    claimReminderFailure(draft) ??
+    (releaseTimeInvalid(draft) ? RELEASE_FAILURE : null);
+  const shapeError = shapeFailure !== null;
 
   function applyPreset(preset: SetupPreset) {
     const next = {
@@ -1452,7 +1662,7 @@ function CreateStartStep({
       </fieldset>
 
       <p className="field-help" aria-live="polite" id="event-shape">
-        {shapeSummary(draft)}
+        {shapeFailure ? "Fix the field marked in Advanced." : shapeSummary(draft)}
       </p>
       {changed.length > 0 && applied ? (
         <p className="field-help">
@@ -1589,6 +1799,8 @@ function GroupsStep({
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
 }) {
   const cadenceRounds = draft.rounds ? defaultCadence(draft.rounds) : null;
+  const groupCountError = groupCountFailure(draft);
+  const groupSizeError = groupSizeFailure(draft);
   return (
     <div className="wizard-grid">
       <div className="form-grid">
@@ -1648,7 +1860,10 @@ function GroupsStep({
         >
           <input
             id="group-count"
-            aria-describedby="group-count-help"
+            aria-describedby={
+              groupCountError ? "group-count-help group-count-error" : "group-count-help"
+            }
+            aria-invalid={groupCountError ? true : undefined}
             className="input"
             type="number"
             min={1}
@@ -1658,6 +1873,11 @@ function GroupsStep({
             placeholder={draft.groupMode === "Single group" ? "1" : "From roster"}
             onChange={(event) => update("groupCount", Number(event.target.value) || 1)}
           />
+          {groupCountError ? (
+            <div className="field-error" id="group-count-error" role="alert">
+              {groupCountError}
+            </div>
+          ) : null}
         </Field>
         <Field
           label="People per group"
@@ -1673,7 +1893,10 @@ function GroupsStep({
         >
           <input
             id="group-size"
-            aria-describedby="group-size-help"
+            aria-describedby={
+              groupSizeError ? "group-size-help group-size-error" : "group-size-help"
+            }
+            aria-invalid={groupSizeError ? true : undefined}
             className="input"
             type="number"
             min={2}
@@ -1683,6 +1906,11 @@ function GroupsStep({
             placeholder={draft.groupMode === "Single group" ? "All people" : "From roster"}
             onChange={(event) => update("groupSize", Number(event.target.value) || 2)}
           />
+          {groupSizeError ? (
+            <div className="field-error" id="group-size-error" role="alert">
+              {groupSizeError}
+            </div>
+          ) : null}
         </Field>
         <Field
           label="Swap cadence"
@@ -1691,7 +1919,7 @@ function GroupsStep({
           help={
             cadenceRounds === null
               ? "When groups rotate. The default rotates every few rounds; the round count sets how many."
-              : `When groups rotate. The default rotates every ${cadenceRounds === 1 ? "round" : `${cadenceRounds} rounds`}, from ${draft.rounds} editing rounds.`
+              : `When groups rotate. The default rotates every ${countOf(cadenceRounds, "round")}, from ${countOf(draft.rounds ?? 0, "editing round")}.`
           }
         >
           <select
@@ -1931,37 +2159,49 @@ function CreateReviewStep({
 }) {
   const editing = draft.rounds;
   const cap = draft.asyncClaimsPerParticipant ?? editing;
-  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds);
+  const derivedRounds = data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
+  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds, derivedRounds);
+  const claimCapError = claimCapFailure(draft);
   return (
     <div className="wizard-grid">
       <ReviewSection title="What will happen" step={0}>
         <ReviewRow
           label="Rounds"
           value={
-            draft.mode === "Async"
-              ? "No rounds. A shared queue."
-              : editing === null
-                ? "One per other track, set when the roster locks"
-                : `${editing + 1} rounds`
+            roundsErrorMessage
+              ? roundsErrorMessage
+              : draft.mode === "Async"
+                ? "No rounds. A shared queue."
+                : editing === null
+                  ? "One per other track, set when the roster locks"
+                  : countOf(editing + 1, "round")
           }
         />
         {draft.mode === "Async" ? null : (
           <ReviewRow
             label="Editing rounds"
-            value={editing === null ? "One for each other track" : String(editing)}
+            value={
+              roundsErrorMessage
+                ? roundsErrorMessage
+                : editing === null
+                  ? "One for each other track"
+                  : countOf(editing, "editing round")
+            }
           />
         )}
         <ReviewRow label="Seed round" value="Round 1. Each person seeds one track." />
         <ReviewRow
           label="Claim cap"
           value={
-            cap === null
-              ? "Set from the seeded roster"
-              : claimCapSentence({
-                  cap,
-                  people: data.event?.participants ?? null,
-                  tracks: draft.asyncExpectedSongs ?? data.event?.tracks ?? null,
-                })
+            claimCapError
+              ? claimCapError
+              : cap === null
+                ? "Set from the seeded roster"
+                : claimCapSentence({
+                    cap,
+                    people: data.event?.participants ?? null,
+                    tracks: draft.asyncExpectedSongs ?? data.event?.tracks ?? null,
+                  })
           }
         />
         <ReviewRow label="Starter pack" value={packMessage[draft.packType]} />
@@ -1988,11 +2228,6 @@ function CreateReviewStep({
           <StatusPostToggle checked={draft.statusPost} onChange={onStatusPost} />
         )}
       </section>
-      {roundsErrorMessage ? (
-        <div className="field-error" role="alert">
-          {roundsErrorMessage}
-        </div>
-      ) : null}
       <ReadinessCheck
         readiness={readiness}
         draft={draft}
@@ -2080,9 +2315,17 @@ function ReviewStep({
 }) {
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
-  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds);
   // The same derived count the Basics field prefills.
   const derivedRounds = data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
+  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds, derivedRounds);
+  const claimCapError = claimCapFailure(draft);
+  const expectedTracksError = expectedTracksFailure(draft);
+  const claimWindowError = claimWindowFailure(draft);
+  const roundWindowError = roundWindowFailure(draft);
+  const fillInClaimWindowError = fillInClaimWindowFailure(draft);
+  const fillInWindowError = fillInWindowFailure(draft);
+  const groupCountError = groupCountFailure(draft);
+  const groupSizeError = groupSizeFailure(draft);
   const shownRounds = draft.rounds ?? derivedRounds;
   return (
     <div className="wizard-grid">
@@ -2104,34 +2347,36 @@ function ReviewStep({
             <ReviewRow
               label="Editing rounds"
               value={
-                (shownRounds
-                  ? `${shownRounds} after the seed round` +
-                    (derivedRounds !== null && draft.rounds === null
-                      ? ` · from ${derivedRounds + 1} tracks`
+                roundsErrorMessage
+                  ? roundsErrorMessage
+                  : (shownRounds
+                      ? `${countOf(shownRounds, "editing round")} after the seed round` +
+                        (derivedRounds !== null && draft.rounds === null
+                          ? ` · from ${derivedRounds + 1} tracks`
+                          : "")
+                      : "One per seeded track, set when the roster locks") +
+                    (shownRounds && shownRounds > 20 && draft.handoffPolicy === "Strict"
+                      ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
                       : "")
-                  : "One per seeded track, set when the roster locks") +
-                (shownRounds && shownRounds > 20 && draft.handoffPolicy === "Strict"
-                  ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
-                  : "")
               }
             />
-            {roundsErrorMessage ? (
-              <div className="field-error" role="alert">
-                {roundsErrorMessage}
-              </div>
-            ) : null}
           </>
         ) : null}
         <ReviewRow
           label={draft.mode === "Async" ? "Claim window" : "Round window"}
           value={
-            draft.mode === "Async"
-              ? `${draft.claimWindowHours} hours`
-              : `${draft.roundWindowHours} hours from when the round opens`
+            claimWindowError
+              ? claimWindowError
+              : draft.mode === "Async"
+                ? `${draft.claimWindowHours} hours`
+                : `${draft.roundWindowHours} hours from when the round opens`
           }
         />
         {draft.mode === "Async" ? (
-          <ReviewRow label="Edit window" value={`${draft.roundWindowHours} hours`} />
+          <ReviewRow
+            label="Edit window"
+            value={roundWindowError ?? `${draft.roundWindowHours} hours`}
+          />
         ) : null}
         {draft.mode !== "Async" ? (
           <>
@@ -2141,9 +2386,12 @@ function ReviewStep({
               <>
                 <ReviewRow
                   label="Fill-in claim window"
-                  value={`${draft.fillInClaimWindowHours} hours`}
+                  value={fillInClaimWindowError ?? `${draft.fillInClaimWindowHours} hours`}
                 />
-                <ReviewRow label="Fill-in edit window" value={`${draft.fillInWindowHours} hours`} />
+                <ReviewRow
+                  label="Fill-in edit window"
+                  value={fillInWindowError ?? `${draft.fillInWindowHours} hours`}
+                />
               </>
             )}
           </>
@@ -2151,23 +2399,33 @@ function ReviewStep({
           <>
             <ReviewRow
               label="Expected tracks"
-              value={String(draft.asyncExpectedSongs ?? "From the seeded roster")}
+              value={
+                expectedTracksError ??
+                (draft.asyncExpectedSongs === null
+                  ? "From the seeded roster"
+                  : countOf(draft.asyncExpectedSongs, "expected track"))
+              }
             />
             <ReviewRow
               label="Claim cap"
               value={
-                draft.asyncClaimsPerParticipant
+                claimCapError ??
+                (draft.asyncClaimsPerParticipant
                   ? claimCapSentence({
                       cap: draft.asyncClaimsPerParticipant,
                       people: data.event?.participants ?? null,
                       tracks: draft.asyncExpectedSongs ?? data.event?.tracks ?? null,
                     })
-                  : "From the seeded roster"
+                  : "From the seeded roster")
               }
             />
             <ReviewRow
               label="Release time"
-              value={`${draft.asyncReleaseTime} ${timezone || draft.hostTimezone}, two waves`}
+              value={
+                releaseInvalid
+                  ? RELEASE_FAILURE
+                  : `${draft.asyncReleaseTime} ${timezone || draft.hostTimezone}, two waves`
+              }
             />
             <ReviewRow
               label="Expiry protection"
@@ -2196,21 +2454,12 @@ function ReviewStep({
             <ReviewRow
               label="Claim reminder"
               value={
-                draft.claimReminderHours === null
+                reminderFailure ??
+                (draft.claimReminderHours === null
                   ? "No reminder"
-                  : `${draft.claimReminderHours} hours after the offer`
+                  : `${draft.claimReminderHours} hours after the offer`)
               }
             />
-            {reminderFailure ? (
-              <div className="field-error" role="alert">
-                {reminderFailure}
-              </div>
-            ) : null}
-            {releaseInvalid ? (
-              <div className="field-error" role="alert">
-                {RELEASE_FAILURE}
-              </div>
-            ) : null}
             <ReviewRow
               label="Accept late seeds"
               value={draft.asyncLateSeeds ? "Yes, with your review" : "No"}
@@ -2257,11 +2506,13 @@ function ReviewStep({
           <ReviewRow
             label="Groups"
             value={
-              draft.groupMode === "Lookup"
+              groupCountError ??
+              groupSizeError ??
+              (draft.groupMode === "Lookup"
                 ? "From the locked roster"
                 : draft.groupMode === "Single group"
                   ? "Single group"
-                  : `${draft.groupCount} groups of ${draft.groupSize}`
+                  : `${draft.groupCount} groups of ${draft.groupSize}`)
             }
           />
         </ReviewSection>

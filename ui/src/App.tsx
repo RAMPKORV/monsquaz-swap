@@ -77,6 +77,7 @@ import {
   exportRevealZip,
   exportHandover,
   loadHandover,
+  demoHandoverFile,
   repairGroups,
   startAsyncEvent,
   startEvent,
@@ -152,7 +153,28 @@ const utilityItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
 ];
 
 /** A confirmation is readable five times over; longer would only linger. */
+/**
+ * MSW-277: a preview build has no file dialog, so it hands the finished bytes
+ * to the browser's own download. Nothing here throws for the user.
+ */
+function downloadText(name: string, text: string, type: string) {
+  const link = document.createElement("a");
+  link.href = `data:${type};charset=utf-8,${encodeURIComponent(text)}`;
+  link.download = name;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
 const TOAST_DWELL_MS = 5000;
+
+/**
+ * MSW-277: a preview build must not claim a change that it did not make. A
+ * host action that the demo store applies reports its real result; every other
+ * host action in a preview says this one line and changes nothing.
+ */
+const PREVIEW_TRUTH = "Preview: this changes nothing here.";
 
 export type ToastTone = "success" | "info" | "warning" | "error";
 
@@ -841,19 +863,20 @@ export default function App() {
       }
       return;
     }
-    setToast(
-      demo
-        ? `Preview: “${label}” does not change Discord yet.`
-        : `“${label}” is not wired in this build.`,
-    );
+    setToast(demo ? PREVIEW_TRUTH : `“${label}” is not wired in this build.`);
   }
 
   function errorDetail(error: unknown) {
-    return typeof error === "string"
-      ? error
-      : error instanceof Error
-        ? error.message
-        : "The command failed.";
+    const detail =
+      typeof error === "string"
+        ? error
+        : error instanceof Error
+          ? error.message
+          : "The command failed.";
+    // A preview build has no Tauri command layer. Never show that exception.
+    return /reading 'invoke'|__TAURI|undefined is not an object/.test(detail)
+      ? "This build cannot run that command."
+      : detail;
   }
 
   /** The name a person sees, never the absolute path (MSW-254). */
@@ -884,7 +907,7 @@ export default function App() {
 
   async function handleGeneratePlan() {
     if (demo) {
-      setToast("Preview: a draft schedule is generated from the seed ledger.");
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -905,7 +928,7 @@ export default function App() {
 
   async function handleRepairGroups() {
     if (demo) {
-      setToast("Preview: groups would merge or re-split before the plan is locked.");
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1010,11 +1033,7 @@ export default function App() {
 
   async function handleSetPaused(userId: string, paused: boolean) {
     if (demo) {
-      setToast(
-        paused
-          ? "Preview: the participant is paused. Offers skip them."
-          : "Preview: the participant is ready for offers. Expiry strikes and the cooldown are cleared.",
-      );
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1035,7 +1054,7 @@ export default function App() {
 
   async function handleSetClaimCap(userId: string, claimCap: number) {
     if (demo) {
-      setToast(`Preview: the claim cap is now ${claimCap}. Generate the plan again.`);
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1055,11 +1074,7 @@ export default function App() {
 
   async function handleLeaveChange(userId: string, leave: boolean) {
     if (demo) {
-      setToast(
-        leave
-          ? "Preview: the participant left the event. Any held track returns unchanged."
-          : "Preview: the bot asks the participant to confirm the return.",
-      );
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1157,8 +1172,17 @@ export default function App() {
   }
 
   async function handleDecision(decision: Decision, action: string) {
-    if (demo) {
-      setToast(`Preview: the host action “${action}” is applied to this decision.`);
+    // MSW-277: the preview applies a moved or a kept deadline and nothing else.
+    // The debug line is gone; a preview that cannot apply an action says so.
+    if (
+      demo &&
+      !(
+        decision.kind === "Deadline" &&
+        decision.assignmentId &&
+        (action === "extend" || action === "ignore")
+      )
+    ) {
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1216,7 +1240,7 @@ export default function App() {
 
   async function handleSendOutageNote(decision: Decision) {
     if (demo) {
-      setToast("Preview: the bot would post the re-join note now.");
+      setToast(PREVIEW_TRUTH);
       return;
     }
     if (!decision.decisionId) {
@@ -1236,11 +1260,7 @@ export default function App() {
 
   async function handleStartEvent(acceptEmptyCells = false) {
     if (demo) {
-      setToast(
-        acceptEmptyCells
-          ? "Preview: the schedule is locked with empty cells."
-          : "Preview: the schedule is locked and the event starts.",
-      );
+      setToast(PREVIEW_TRUTH);
       return;
     }
     try {
@@ -1264,26 +1284,45 @@ export default function App() {
   }
 
   async function handleExportHandover(format: "csv" | "html") {
-    const path = await saveDialog({
-      defaultPath:
+    const extension = format === "csv" ? "csv" : "html";
+    try {
+      // MSW-277: a preview has no save dialog and no writer, so it writes the
+      // sheet the page already shows through the browser's own download.
+      if (demo) {
+        const sheet = await loadHandover();
+        downloadText(
+          `monsquaz-handover.${extension}`,
+          demoHandoverFile(sheet, format),
+          format === "csv" ? "text/csv" : "text/html",
+        );
+        setToast(
+          format === "csv"
+            ? "Handover CSV saved to your downloads."
+            : "Printable handover page saved to your downloads.",
+        );
+        return true;
+      }
+      const path = await saveDialog({
+        defaultPath: `monsquaz-handover.${extension}`,
+        filters:
+          format === "csv"
+            ? [{ name: "CSV", extensions: ["csv"] }]
+            : [{ name: "Printable page", extensions: ["html"] }],
+      });
+      if (!path) {
+        return false;
+      }
+      await exportHandover(path, format);
+      setToast(
         format === "csv"
-          ? "monsquaz-handover.csv"
-          : "monsquaz-handover.html",
-      filters:
-        format === "csv"
-          ? [{ name: "CSV", extensions: ["csv"] }]
-          : [{ name: "Printable page", extensions: ["html"] }],
-    });
-    if (!path) {
+          ? "Handover CSV saved."
+          : "Printable handover page saved.",
+      );
+      return true;
+    } catch (error) {
+      setToast(`Could not save the handover sheet. ${errorDetail(error)}`);
       return false;
     }
-    await exportHandover(path, format);
-    setToast(
-      format === "csv"
-        ? "Handover CSV saved."
-        : "Printable handover page saved.",
-    );
-    return true;
   }
 
   async function handleExportReveal() {
@@ -1466,7 +1505,9 @@ export default function App() {
       const result = await resumeEvent();
       setToast(
         result.changed
-          ? `Event resumed. Every open deadline moved by ${formatDuration(result.shiftSecs)}.`
+          ? result.shiftSecs > 0
+            ? `Event resumed. Every open deadline moved by ${formatDuration(result.shiftSecs)}.`
+            : "Event resumed. No deadline moved."
           : (result.reason ?? "The event is not paused."),
       );
       void refreshMission();

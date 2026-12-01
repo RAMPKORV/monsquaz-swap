@@ -79,6 +79,17 @@ import {
   demoSetup,
   type BackupScenario,
 } from "./demo";
+import {
+  demoDecideLateSeed,
+  demoEventState,
+  demoPause,
+  demoResolveAssignment,
+  demoResume,
+  demoSetRoundDeadline,
+  demoSetSeedDeadline,
+  demoShiftRoundDeadline,
+  resetDemoEvent,
+} from "./demoStore";
 
 export class HostError extends Error {
   readonly code: string;
@@ -673,6 +684,14 @@ export function resetDemoPlan(): void {
   demoPlanState = null;
 }
 
+/** MSW-277: forget every host action the preview applied to the event. */
+export function resetDemoHostActions(): void {
+  resetDemoEvent();
+}
+
+/** MSW-277: the preview writes the sheet it shows, through the browser. */
+export { demoHandoverFile } from "./demo";
+
 export async function loadHandover(): Promise<HandoverSheet> {
   if (isDemoMode()) {
     return demoHandover(initialScenario());
@@ -921,6 +940,11 @@ export async function decideDeadline(
 ): Promise<void> {
   if (isDemoMode()) {
     await pause(300);
+    // MSW-277: the preview applies the move, so the header shows the new time.
+    if (action === "extend") {
+      demoShiftRoundDeadline(await demoRoundDeadline(), hours * 3600);
+    }
+    demoResolveAssignment(assignmentId);
     return;
   }
   return invoke<void>("host_decide_deadline", {
@@ -1394,6 +1418,7 @@ export async function openSeedRound(
 ): Promise<EventSummary> {
   if (isDemoMode()) {
     await pause(320);
+    demoSetSeedDeadline(deadlineAt);
     return demoEventSummary({ seedRoundOpen: true, seedDeadlineAt: deadlineAt, round: 1 });
   }
   return invoke<EventSummary>("host_open_seed_round", {
@@ -1405,6 +1430,7 @@ export async function openSeedRound(
 export async function extendSeedDeadline(deadlineAt: number): Promise<EventSummary> {
   if (isDemoMode()) {
     await pause(220);
+    demoSetSeedDeadline(deadlineAt);
     return demoEventSummary({ seedRoundOpen: true, seedDeadlineAt: deadlineAt, round: 1 });
   }
   return invoke<EventSummary>("host_extend_seed_deadline", { deadlineAt });
@@ -1413,6 +1439,7 @@ export async function extendSeedDeadline(deadlineAt: number): Promise<EventSumma
 export async function reopenSeedRound(deadlineAt: number): Promise<EventSummary> {
   if (isDemoMode()) {
     await pause(220);
+    demoSetSeedDeadline(deadlineAt);
     return demoEventSummary({ seedRoundOpen: true, seedDeadlineAt: deadlineAt, round: 1 });
   }
   return invoke<EventSummary>("host_reopen_seed_round", { deadlineAt });
@@ -1433,6 +1460,7 @@ export async function decideLateSeed(
 ): Promise<EventSummary> {
   if (isDemoMode()) {
     await pause(240);
+    demoDecideLateSeed(id);
     return demoEventSummary({ lateSeedCount: 0 });
   }
   return invoke<EventSummary>("host_decide_late_seed", { id, accept, reason });
@@ -1445,7 +1473,8 @@ export async function moveRoundDeadline(
 ): Promise<EventSummary> {
   if (isDemoMode()) {
     await pause(240);
-    return demoEventSummary({ round: roundNo });
+    demoSetRoundDeadline(deadlineAt);
+    return demoEventSummary({ round: roundNo, roundDeadlineAt: deadlineAt });
   }
   return invoke<EventSummary>("host_move_round_deadline", {
     roundNo,
@@ -1470,18 +1499,15 @@ export async function verifyCommitment(): Promise<CommitmentCheck> {
 export async function pauseEvent(): Promise<PauseEvent> {
   if (isDemoMode()) {
     await pause(180);
-    const mission = demoMissionControl(initialScenario());
-    const event = (await mission).event!;
+    const event = (await demoMissionControl(initialScenario())).event!;
+    const pausedAt = Math.floor(nowSecs());
+    // MSW-277: the preview applies the pause, so the banner and Resume appear.
+    demoPause(pausedAt);
     return {
       changed: true,
       reason: null,
       shiftSecs: 0,
-      event: {
-        ...event,
-        stage: "Paused",
-        phase: "paused",
-        pausedAt: Math.floor(nowSecs()) - 2 * 3600,
-      },
+      event: { ...event, stage: "Paused", phase: "paused", pausedAt },
     };
   }
   return invoke<PauseEvent>("host_pause_event");
@@ -1492,10 +1518,13 @@ export async function resumeEvent(): Promise<PauseEvent> {
   if (isDemoMode()) {
     await pause(180);
     const event = (await demoMissionControl(initialScenario())).event!;
+    const pausedAt = demoEventState().pausedAt;
+    const shiftSecs = pausedAt ? Math.max(0, Math.floor(nowSecs()) - pausedAt) : 0;
+    demoResume(shiftSecs);
     return {
       changed: true,
       reason: null,
-      shiftSecs: 2 * 3600,
+      shiftSecs,
       event: { ...event, stage: "Active", phase: "exchange-round", pausedAt: null },
     };
   }
@@ -1519,6 +1548,12 @@ export async function postJoinMessage(content: string): Promise<boolean> {
     return content.trim().length > 0;
   }
   return invoke<boolean>("host_post_join_message", { content });
+}
+
+/** The round deadline the preview currently shows, for a relative move. */
+async function demoRoundDeadline(): Promise<number | null> {
+  const event = (await demoMissionControl(initialScenario())).event;
+  return event?.roundDeadlineAt ?? null;
 }
 
 function demoEventSummary(overrides: Partial<EventSummary> = {}): EventSummary {

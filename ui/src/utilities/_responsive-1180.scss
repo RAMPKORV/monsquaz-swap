@@ -17,7 +17,7 @@
 
   .channel-map__row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .channel-map__value {
@@ -34,9 +34,6 @@
     max-height: max(240px, calc(100vh - 380px));
   }
 
-  .people-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 
   /* The person's zone and join date stay visible. The zone wraps; a long
      IANA name never pushes the menu off the row (MSW-220). */
@@ -59,20 +56,12 @@
     display: block;
   }
 
-  .people-summary .fact:nth-child(odd) {
-    border-left: 0;
-  }
-
-  .people-summary .fact:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
-  }
-
   .plan-summary {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .plan-summary .summary-fact {
-    padding: 8px 8px;
+    padding: var(--space-2);
   }
 
   .plan-summary--participant {

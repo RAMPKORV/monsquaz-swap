@@ -160,9 +160,14 @@ export default {
       "line-height": ["pt", "pc"],
     },
 
-    // The strict token rule is advisory during the spacing batches
-    // (docs/CSS_STANDARD.md, Migration rule step 5). It blocks when the last
-    // batch lands.
+    // The strict token rule. A raw colour, space, radius, or font size fails
+    // outside the token block (docs/CSS_STANDARD.md, "Token families"). A
+    // value that must stay off the scale carries `// token-exempt: <reason>`
+    // on the same line, and scripts/lint-scss.mjs honours that comment.
+    //
+    // box-shadow is not listed: the two elevation tokens own the elevation,
+    // and every other shadow is structural, such as an inset focus ring or a
+    // scroll cue. A raw colour inside a shadow still fails `color-no-hex`.
     "scale-unlimited/declaration-strict-value": [
       [
         "/color$/",
@@ -170,8 +175,21 @@ export default {
         "background-color",
         "fill",
         "stroke",
-        "box-shadow",
-        "text-shadow",
+        "margin",
+        "margin-top",
+        "margin-right",
+        "margin-bottom",
+        "margin-left",
+        "padding",
+        "padding-top",
+        "padding-right",
+        "padding-bottom",
+        "padding-left",
+        "gap",
+        "row-gap",
+        "column-gap",
+        "border-radius",
+        "font-size",
       ],
       {
         ignoreValues: [
@@ -204,7 +222,7 @@ export default {
           "Mark",
           "MarkText",
         ],
-        severity: "warning",
+        severity: "error",
         disableFix: true,
       },
     ],

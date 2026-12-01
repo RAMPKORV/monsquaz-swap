@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 /* The page header already draws the line above a state panel. */
 .page-header + .state-panel {
   border-top: 0;
@@ -8,10 +10,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 220px;
-  padding: 32px 24px;
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row(var(--space-6) var(--space-5));
   border-bottom: 1px solid var(--line);
   text-align: center;
 }
@@ -46,8 +48,8 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .state-panel--error .state-panel__icon {
@@ -61,7 +63,7 @@
 }
 
 .error-code code {
-  padding: 4px 4px;
+  padding: var(--space-1);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   color: var(--text);

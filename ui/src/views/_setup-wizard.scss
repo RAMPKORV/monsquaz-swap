@@ -15,7 +15,7 @@
 .wizard-step {
   @include mx.cluster(8px);
   width: 100%;
-  padding: 8px;
+  padding: var(--space-2);
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -64,15 +64,15 @@
 .wizard-grid {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin-top: 16px;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
 }
 
 /* The wizard actions stick to the scroller's bottom while the page moves.
    The setup page keeps a page-bottom reserve so the last field or review row
    can scroll clear of the footer without a gap inside the card. */
 .setup-view {
-  padding-bottom: 112px;
+  padding-bottom: 112px; // token-exempt: scroll clearance for the fixed footer
 }
 
 .wizard-card h2:focus-visible {
@@ -87,12 +87,12 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   /* A solid footer across the card's full width, so a scrolled field never
      shows through at the edges. */
   margin: var(--space-5) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
-  padding: 12px 16px;
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row(var(--space-3) var(--space-4));
   border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--surface);
 }

@@ -5,9 +5,9 @@
   grid-area: nav;
   min-height: 0;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   overflow: hidden;
-  padding: 16px 8px;
+  padding: var(--space-4) var(--space-2);
   border-right: 1px solid var(--line);
   background: var(--bg);
 }
@@ -51,12 +51,12 @@
 
 .nav--footer {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
 .nav__eyebrow {
-  padding: 8px 8px 4px;
+  padding: var(--space-2) var(--space-2) var(--space-1);
 }
 
 .nav-item {
@@ -65,7 +65,7 @@
   @include mx.cluster(8px);
   width: 100%;
   min-height: 36px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;

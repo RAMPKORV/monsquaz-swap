@@ -1,12 +1,34 @@
 /* ----------------------------------------------------------- status chip */
 
+@use "sass:map";
+
+// One tone per state. The TS union `StatusTone` holds the same names.
+$status-tones: (
+  ok: (
+    ink: var(--ok),
+    soft: var(--ok-soft),
+  ),
+  warn: (
+    ink: var(--warn),
+    soft: var(--warn-soft),
+  ),
+  danger: (
+    ink: var(--danger),
+    soft: var(--danger-soft),
+  ),
+  info: (
+    ink: var(--info),
+    soft: var(--info-soft),
+  ),
+);
+
 .status-chip {
   display: inline-flex;
   min-height: 24px;
   flex: none;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
   border: 1px solid currentColor;
   border-radius: var(--radius-pill);
   color: var(--muted);
@@ -20,24 +42,11 @@
   flex: none;
 }
 
-.status-chip--ok {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-
-.status-chip--warn {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-.status-chip--danger {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.status-chip--info {
-  background: var(--info-soft);
-  color: var(--info);
+@each $name, $tone in $status-tones {
+  .status-chip--#{$name} {
+    background: map.get($tone, soft);
+    color: map.get($tone, ink);
+  }
 }
 
 .status-chip--muted {
@@ -56,7 +65,7 @@
 
 button.status-chip {
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   cursor: pointer;
 }
 

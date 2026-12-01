@@ -5,8 +5,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 24px;
-  padding-bottom: 16px;
+  gap: var(--space-5);
+  padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--line);
 }
 
@@ -15,7 +15,7 @@
   min-width: 0;
   max-width: 76ch;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .page-header h1 {
@@ -38,6 +38,6 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 

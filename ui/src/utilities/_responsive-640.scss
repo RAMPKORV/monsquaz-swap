@@ -2,7 +2,7 @@
   /* The step strip gets its own row, so no label is cut in half (MSW-236). */
   .sidebar {
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
 
   .sidebar__top {
@@ -33,12 +33,8 @@
     display: none;
   }
 
-  .topbar-status__phase {
-    display: none;
-  }
-
   .content {
-    padding: 12px 12px 0;
+    padding: var(--space-3) var(--space-3) 0;
   }
 
   /* At the narrowest width the event steps wrap in two rows. A sideways
@@ -50,7 +46,7 @@
   .sidebar__scroll .nav {
     width: auto;
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
 
   .page-header h1 {
@@ -65,31 +61,6 @@
   .bot-confirm {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .next-action {
-    padding: 12px;
-  }
-
-  .next-action__actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .timeline,
-  .skeleton-timeline {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .decision {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
-  .decision__side {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
   }
 
   .activity {
@@ -119,19 +90,6 @@
     border-top: 1px solid var(--line);
   }
 
-  .people-summary {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .people-summary .fact {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-
-  .people-summary .fact:first-child {
-    border-top: 0;
-  }
-
   .people-table thead {
     display: none;
   }
@@ -145,12 +103,16 @@
   }
 
   .people-table tr {
-    padding: 8px;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-3);
+    padding: var(--space-2);
     border-bottom: 1px solid var(--line);
   }
 
   .people-table td {
-    padding: 4px 0;
+    padding: var(--space-1) 0;
     border: 0;
   }
 
@@ -160,27 +122,21 @@
 
   .people-table .cell-label {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--space-1);
     color: var(--faint);
     font-size: var(--text-xs);
   }
 
   .people-table .person-cell {
-    margin-bottom: 4px;
+    margin-bottom: var(--space-1);
   }
 
   /* A stacked row is a two-column card: the person and the menu share the
      header line, the facts sit in two columns below, Tracks included. */
-  .people-table tr {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--space-3);
-  }
 
   .people-table td:first-child {
     grid-column: 1 / -1;
-    padding-right: 40px;
+    padding-right: 40px; // token-exempt: clearance for the row menu, off the space scale
   }
 
   .people-table .col-tracks {
@@ -199,15 +155,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .danger-zone__row,
   .first-run__action {
     flex-direction: column;
     align-items: flex-start;
+    padding-top: var(--space-2);
   }
 
   .first-run {
-    padding: 8px;
-    gap: 8px;
+    padding: var(--space-2);
+    gap: var(--space-2);
   }
 
   /* Keep the first-run action above the fold at 640×400. The live step keeps
@@ -218,19 +174,15 @@
   }
 
   .setup-steps {
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .view:has(.first-run) .page-header {
-    padding-bottom: 8px;
-  }
-
-  .first-run__action {
-    padding-top: 8px;
+    padding-bottom: var(--space-2);
   }
 
   .toast {
-    margin: 0 8px 8px;
+    margin: 0 var(--space-2) var(--space-2);
   }
 
   .matrix {

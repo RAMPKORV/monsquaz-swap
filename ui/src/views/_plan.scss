@@ -13,8 +13,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 8px 12px;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -42,10 +42,6 @@
   width: auto;
 }
 
-.planner-aside .fun-card {
-  order: 2;
-}
-
 .planner-empty {
   max-width: 720px;
 }
@@ -53,8 +49,8 @@
 .infeasible-panel {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--space-3);
+  padding: var(--space-3);
   border: 1px solid var(--danger);
   border-left: 3px solid var(--danger);
   border-radius: var(--radius-sm);
@@ -67,7 +63,7 @@
 }
 
 .infeasible-panel p {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--muted);
   font-size: var(--text-md);
 }
@@ -76,7 +72,7 @@
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   margin-left: auto;
 }
 
@@ -85,7 +81,7 @@
   max-width: 230px;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .infeasible-panel__action-copy .field-help {

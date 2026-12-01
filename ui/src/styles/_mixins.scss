@@ -57,6 +57,21 @@
   font-size: var(--text-xs);
 }
 
+// The list reset. It is a mixin, not the %reset-list placeholder: a placeholder
+// emits at the top of the cascade, and a list rule needs its place
+// (docs/CSS_STANDARD.md, "Placeholders for shared blocks").
+@mixin reset-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// A row that a line above separates from the row before it.
+@mixin divided-row($padding: var(--space-2) 0) {
+  padding: $padding;
+  border-top: 1px solid var(--line);
+}
+
 // One approved breakpoint. `short` is a height query.
 @mixin media($name) {
   @if $name == short {

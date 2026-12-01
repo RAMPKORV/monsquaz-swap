@@ -12,7 +12,7 @@
 .join-steps {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   padding: 0;
   list-style: none;
   counter-reset: join-step;
@@ -21,7 +21,7 @@
 .join-steps li {
   position: relative;
   display: block;
-  padding-left: 24px;
+  padding-left: var(--space-5);
   counter-increment: join-step;
 }
 
@@ -39,7 +39,7 @@
   display: block;
   overflow-wrap: anywhere;
   margin-top: var(--space-1);
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--field);
@@ -57,7 +57,7 @@
 }
 
 .join-steps code + p {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .join-formats {
@@ -69,15 +69,14 @@
 .join-formats > ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--space-1);
+
+  @include mx.reset-list;
 }
 
 .join-formats code {
   display: inline-block;
-  padding: 4px 4px;
+  padding: var(--space-1);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -100,11 +99,11 @@
 }
 
 .join-fallback {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .join-preview {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .join-preview summary {
@@ -114,8 +113,8 @@
 }
 
 .join-preview pre {
-  margin: 8px 0 0;
-  padding: 8px;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -128,14 +127,14 @@
 }
 
 .join-fallback p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   color: var(--muted);
   font-size: var(--text-md);
 }
 
 .join-fallback pre {
   margin: 0;
-  padding: 8px;
+  padding: var(--space-2);
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);

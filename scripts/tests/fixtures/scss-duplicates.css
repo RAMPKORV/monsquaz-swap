@@ -1,0 +1,45 @@
+/* Fixture for scripts/tests/scss-duplicates.test.mjs. Three duplicate groups:
+   one split by a rule that sets the same property, two adjacent. */
+.a {
+  color: red;
+}
+
+.b {
+  color: blue;
+}
+
+.c {
+  color: red;
+}
+
+.d {
+  margin: 0 auto;
+}
+
+.e {
+  margin: 0 auto;
+}
+
+.f {
+  margin: 0 auto;
+}
+
+@media (max-width: 640px) {
+  .g {
+    padding: 0;
+  }
+
+  .h {
+    padding: 0;
+  }
+}
+
+.i {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.j {
+  color: var(--faint);
+  font-size: 13px;
+}

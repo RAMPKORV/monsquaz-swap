@@ -28,18 +28,18 @@
 }
 
 .dialog__error {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--danger);
   font-size: var(--text-md);
 }
 
 .dialog__danger-action {
-  margin-right: 12px;
+  margin-right: var(--space-3);
 }
 
 .dialog__blocked {
-  margin-top: 12px;
-  padding: 8px 12px;
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--danger) 8%, transparent);
@@ -64,15 +64,12 @@
 }
 
 .reveal-blockers .publish-blockers {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  @include mx.reset-list;
 }
 
 .publish-blocker {
   @include mx.row(var(--space-2));
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--line);
+  @include mx.divided-row;
 }
 
 .publish-blocker:first-child {
@@ -163,9 +160,9 @@
 
 .dialog-list {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-4);
   list-style: disc;
 }
 
@@ -176,7 +173,7 @@
   flex-direction: column;
   gap: var(--space-3);
   overflow-y: auto;
-  padding: 0 16px 12px;
+  padding: 0 var(--space-4) var(--space-3);
   color: var(--muted);
   font-size: var(--text-md);
   overscroll-behavior: contain;
@@ -197,7 +194,7 @@
 }
 
 .dialog__warning code {
-  padding: 4px 4px;
+  padding: var(--space-1);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   color: var(--text);
@@ -209,9 +206,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 8px 16px;
-  border-top: 1px solid var(--line);
+  gap: var(--space-2);
+
+  @include mx.divided-row(var(--space-2) var(--space-4));
   background: var(--surface-2);
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 }

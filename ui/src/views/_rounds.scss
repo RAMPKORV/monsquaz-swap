@@ -6,10 +6,9 @@
 .rounds__list {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr) auto;
-  column-gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  column-gap: var(--space-3);
+
+  @include mx.reset-list;
 }
 
 .round-row {
@@ -18,8 +17,8 @@
   grid-template-columns: subgrid;
   align-items: center;
   min-height: 30px;
-  padding: 4px 0;
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row(var(--space-1) 0);
 }
 
 .round-row:first-child {
@@ -89,7 +88,7 @@
 .round-bar {
   display: flex;
   overflow: hidden;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: stretch;
   height: 10px;
 }

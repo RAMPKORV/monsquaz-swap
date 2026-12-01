@@ -1,10 +1,12 @@
+@use "../styles/mixins" as mx;
+
 .toggle-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
+  gap: var(--space-4);
+
+  @include mx.divided-row(var(--space-3) 0);
 }
 
 /* The card padding is the space at a list's open ends. */

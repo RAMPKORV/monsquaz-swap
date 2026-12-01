@@ -6,24 +6,23 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+
+  @include mx.reset-list;
 }
 
 .reveal-lineage li {
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 8px 0 8px 4px;
-  border-top: 1px solid var(--line);
+  gap: var(--space-3);
+
+  @include mx.divided-row(var(--space-2) 0 var(--space-2) var(--space-1));
 }
 
 .reveal-lineage__dot {
   width: 8px;
   height: 8px;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   flex: none;
   border-radius: var(--radius-pill);
   background: var(--action-text);
@@ -48,9 +47,9 @@
   display: grid;
   grid-template-columns: 82px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
+  gap: var(--space-2);
+
+  @include mx.divided-row;
   font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
@@ -59,7 +58,7 @@
   color: var(--faint);
   font-size: var(--text-xs);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
 }
 
 .reveal-credits__seed strong {
@@ -69,13 +68,13 @@
 .reveal-credits__marks {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   color: var(--muted);
@@ -92,9 +91,9 @@
 .reveal-comments li {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
+  gap: var(--space-2);
+
+  @include mx.divided-row(var(--space-3) 0);
 }
 
 .reveal-comments p {

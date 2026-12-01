@@ -36,8 +36,7 @@ ui/src/
   styles/
     _tokens.scss               :root and [data-theme="light"] only
     _breakpoints.scss          SCSS map; no CSS output
-    _mixins.scss               focus, control, stack, media
-    _placeholders.scss         %visually-hidden, %truncate, %reset-list
+    _mixins.scss               the shared declaration patterns
   base/
     _fonts.scss
     _reset.scss
@@ -175,26 +174,64 @@ Token groups:
 MSW-099 owns the final token names and values. Use the names that it lands.
 This document does not define a second set.
 
-## Mixins and placeholders
+## Token families
 
-Use a mixin when the pattern takes a parameter or appears inside a media query.
-A pattern with no parameter can also use a mixin when its block must stay in
-place in the cascade. Use a placeholder only when the block is genuinely shared
-and the cascade does not depend on its position.
+A property family has one source. The gate fails a raw value in these
+properties outside `styles/_tokens.scss`:
 
-| Name | Kind | Purpose |
+| Family | Tokens | Properties |
 |---|---|---|
-| `focus-ring($offset)` | mixin | the one visible focus style |
-| `control($height)` | mixin | shared button and field box |
-| `stack($gap)` | mixin | vertical flex with a token gap |
-| `cluster($gap)` | mixin | horizontal flex with a token gap |
-| `row($gap)` | mixin | horizontal flex that wraps, with a token gap |
-| `truncate` | mixin | one-line ellipsis |
-| `faint-mono-time` | mixin | faint monospaced timestamp or machine value |
-| `media($name)` | mixin | one approved breakpoint |
-| `%visually-hidden` | placeholder | screen-reader-only text |
-| `%truncate` | placeholder | unused; see below |
-| `%reset-list` | placeholder | list reset |
+| colour | `--bg`, `--surface*`, `--text`, `--muted`, `--faint`, `--line*`, `--action*`, `--ok`, `--danger*`, `--warn*`, `--info*`, `--focus` | `color`, `background*`, `fill`, `stroke`, `border-*-color`, `outline-color` |
+| space | `--space-1` to `--space-8` | `margin*`, `padding*`, `gap`, `row-gap`, `column-gap` |
+| radius | `--radius-sm`, `--radius-md`, `--radius-pill` | `border-radius`, `border-*-radius` |
+| type size | `--text-xs` to `--text-4xl` | `font-size` |
+| elevation | `--shadow-popover`, `--shadow-dialog` | an overlay `box-shadow` |
+
+`node scripts/scss-tokens.mjs` is the census. It lists every literal in a
+token family, the rules that use it, and whether a token carries the value.
+
+### How to add a token
+
+A new literal is a design decision. It needs a token.
+
+1. Run `node scripts/scss-tokens.mjs`. Read the values in use for the family.
+2. If a token carries the value, use that token. A run of the census with
+   `0` off-scale values means the family is clean.
+3. If the family needs a step, add it to `_tokens.scss` once. Add the value to
+   both theme blocks when the token is a colour. Name it by role.
+4. Run `scripts/design-check.sh`. The contrast gate covers a new colour.
+5. Record the new step in this table.
+
+### A literal that must stay
+
+A value that is genuinely one-off keeps a reason on its own line:
+
+```scss
+padding-right: 40px; // token-exempt: clearance for the row menu
+```
+
+`scripts/lint-scss.mjs` drops the strict-token finding on that line. A marker
+with no reason after the colon does not count. `node scripts/scss-tokens.mjs`
+counts the markers, so the list of exceptions stays visible. Do not use a
+marker to keep a value that a token carries.
+
+## Mixins
+
+A mixin emits declarations in place. Use one when the pattern takes a
+parameter, or when its block must keep its place in the cascade.
+
+| Name | Purpose |
+|---|---|
+| `focus-ring($offset)` | the one visible focus style |
+| `control($height)` | shared button and field box |
+| `stack($gap)` | vertical flex with a token gap |
+| `cluster($gap)` | horizontal flex with a token gap |
+| `row($gap)` | horizontal flex that wraps, with a token gap |
+| `truncate` | one-line ellipsis |
+| `faint-mono-time` | faint monospaced timestamp or machine value |
+| `reset-list` | a list with no marker, margin, or padding |
+| `divided-row($padding)` | a row and the line above it |
+| `media($name)` | one approved breakpoint |
 
 ```scss
 @use "../mixins" as mx;
@@ -220,15 +257,50 @@ Rules:
 - `@extend` is allowed only for a placeholder. Do not extend a concrete
   selector.
 - `@extend` cannot cross a media query. Use a mixin for a responsive pattern.
-- A placeholder name starts with `%`. A class name starts with `.`.
 - Do not create a mixin for one declaration. Use the declaration.
+- Name a mixin for the pattern, not for its first caller.
 
-`%truncate` and `%visually-hidden` have no user. `App.scss` uses the
-placeholders partial first, so the block of an extended placeholder lands at
-the top of the cascade. `@extend %truncate` would therefore move every truncate
-rule above the tokens. A parameterless mixin repeats the declarations in place
-and keeps the cascade. `truncate` and `faint-mono-time` are mixins for that
-reason.
+## Placeholders for shared blocks
+
+This stylesheet holds no placeholder and no `@extend`. The MSW-255 refactor
+removed the placeholder file. It measured the cascade cost first and found the
+mechanism unusable here.
+
+A placeholder emits its block where the partial that holds it loads. That
+partial loaded first, so `@extend` moved every user to the top of the cascade.
+`scripts/scss-duplicates.mjs` reports the cost:
+
+| Context | Duplicate blocks | Safe at the top |
+|---|---|---|
+| root | 59 | 0 |
+| media query | 14 | not allowed |
+
+Each of the 59 root blocks has a rule above it that sets the same property
+family. A move to the top would let that rule win. Sass rejects `@extend`
+across a media query. A placeholder that no rule extends emits nothing and is
+dead code.
+
+`truncate` and `visually-hidden` repeat in a mixin and in a class. `reset-list`
+repeats in a mixin. One source each.
+
+## Duplication report
+
+`node scripts/scss-duplicates.mjs` reads the compiled stylesheet. It lists the
+declaration blocks that two or more rules repeat, and the rules that hold one
+declaration. It also lists the near duplicates where one value differs.
+
+The report tracks the cascade for each duplicate block:
+
+- **adjacent**: the rules are neighbours. One rule can replace them.
+- **merge**: no rule between the two occurrences sets the same property family.
+  A merge at the first occurrence keeps the result.
+- **extend**: no rule before the last occurrence sets the same family. A
+  placeholder at the top of the cascade keeps the result.
+- **split**: a rule between the occurrences sets the same family. A merge can
+  change the result, so the block stays where it is.
+
+A property family is a property and its shorthand, such as `margin` and
+`margin-top`. The report errs toward "split", which is safe.
 
 ## Variants with `@each`
 
@@ -411,9 +483,12 @@ The config is `ui/stylelint.config.mjs`. It implements this contract:
 - `order/order` lists the custom properties, the declarations, the nested
   rules, and the at-rules with a block. A blockless `@include` is unspecified,
   because it emits declarations.
-- `scale-unlimited/declaration-strict-value` for color, background, fill,
-  stroke, and shadow. It is advisory (`warning`) during the spacing batches.
-  Padding, margin, gap, font size, and radius join it when the batches land.
+- `scale-unlimited/declaration-strict-value` for every colour property, and
+  for margin, padding, gap, border radius, and font size. It is blocking
+  (`error`). A raw value in those properties fails the gate.
+- `box-shadow` is not in the strict list. The two elevation tokens own the
+  elevation. A shadow that starts with `inset` is a marker or a cue, not an
+  elevation.
 - Allow `0`, `auto`, `none`, `transparent`, `currentColor`, `inherit`,
   `initial`, and `unset` as literal values.
 - `color-no-hex` and the raw `rgb()`/`hsl()` functions are off only in
@@ -447,10 +522,12 @@ The split must not change the visual output.
    that the change introduced. Keep the visual output. **Done in MSW-144.**
 5. Migrate spacing in batches by view. Replace a raw value with
    `var(--space-*)`. Keep `0` as `0`. Use `calc()` for a sum of tokens.
+   **Done in MSW-255.**
 6. If a value is not on the locked scale, snap to the nearest token and capture
    the screenshot. A changed pixel needs a review, not a silent edit.
+   **Done in MSW-255.**
 7. Remove the 11 unused tokens. Do not carry them into `_tokens.scss`.
-8. Make the strict token rule blocking.
+8. Make the strict token rule blocking. **Done in MSW-255.**
 9. Delete `App.css`. **Done in MSW-144.**
 
 Do not combine the split with a redesign. Do not combine a spacing batch with a
@@ -482,6 +559,8 @@ pnpm --dir ui build
 pnpm --dir ui test:scss
 scripts/design-check.sh
 pnpm --dir ui lint:scss
+node scripts/scss-duplicates.mjs   # the duplicate report; --json for a diff
+node scripts/scss-tokens.mjs       # the literal census; --json for a diff
 node scripts/lint-scss.mjs --update   # after a reviewed debt fix
 SCSS_PARITY_UPDATE=1 pnpm --dir ui test:scss   # after an intended CSS change
 ```
@@ -497,7 +576,8 @@ Both must pass before a stylesheet change is done.
 
 ## Review checklist
 
-- [ ] The change uses a token, not a raw value.
+- [ ] The change uses a token, not a raw value, in every token family.
+- [ ] A kept literal carries `// token-exempt: <reason>`.
 - [ ] The color token exists in both themes.
 - [ ] The partial owns one block.
 - [ ] Nesting is at most two levels below the block.
@@ -577,3 +657,100 @@ portal spinner that `.app--static` does not reach, and it waits for two
 identical consecutive frames. Glyph anti-aliasing became stable with grayscale
 text. `scripts/pixel-diff.sh HEAD HEAD` now reports 0 changed screens, and
 `scripts/pixel-diff-selftest.sh` holds that control in `scripts/check.sh`.
+
+## Refactor evidence (MSW-255, second pass)
+
+Date 2026-12-01. Branch `refactor/scss-dry`. Base `dfdc948a`. The first pass
+nested three families and added five mixins. This pass adds the measurement,
+the token gate, and the dead-rule removal.
+
+| Check | Command | Result |
+|---|---|---|
+| CSS parity | `pnpm --dir ui test:scss` | pass; 917 canonical rules |
+| Stylelint | `pnpm --dir ui lint:scss` | 150 baselined, 0 new, 0 advisory, 0 stale |
+| UI tests | `pnpm --dir ui test` | 575 pass |
+| Source lines | `find ui/src -name '*.scss' \| xargs wc -l` | 6592 before, 6384 after |
+| Compiled rules | `node scripts/scss-duplicates.mjs` | 955 before, 918 after |
+| Token census | `node scripts/scss-tokens.mjs` | 0 literals in a token family, 8 annotated one-offs |
+| Pixel diff | `scripts/pixel-diff.sh dfdc948a HEAD` | 176 of 652 screens changed, each listed below |
+| Determinism control | `scripts/pixel-diff-selftest.sh HEAD` | pass: 0 of 652 changed, 29 within tolerance |
+
+### Duplication
+
+| Measure | Before | After |
+|---|---|---|
+| rules | 955 | 918 |
+| exact duplicate blocks | 73 | 75 |
+| redundant rules | 166 | 165 |
+| near duplicate changes | 269 | 210 |
+| single-declaration rules | 327 | 307 |
+
+The block count rises because consistency turns a near duplicate into an exact
+one. Two rules that used `8px` and `var(--space-2)` were a near duplicate; they
+are now one duplicate block. Thirteen such pairs became exact. The near
+duplicate count falls by 59 for the same reason.
+
+`scripts/scss-duplicates.mjs` gives every block a cascade verdict. Eight of the
+75 can merge at the first user, and the rest cannot: a rule between the two
+occurrences sets the same property family. Merging one of those would move a
+declaration across that rule, which changes the result. The tool prints the
+blocking selector, so the next pass can merge the eight without a judgement
+call.
+
+### Tokens
+
+| Family | Literals before | Literals after |
+|---|---|---|
+| colour | 0 | 0 |
+| space | 360 declarations | 0 |
+| radius | 3 (`999px`, `50%`) | 0 |
+| type size | 0 | 0 |
+
+Eight values stay off the scale with a reason on the line:
+
+| Value | Rule | Reason |
+|---|---|---|
+| `40px` | `.people-table td:first-child` at 640 | clearance for the row menu |
+| `20px` | `.lock-holes` | list indent is a text measure |
+| `112px` | `.setup-view` | scroll clearance for the fixed footer |
+| 5 inset shadows | marker and cue rings, not elevation | not elevation |
+
+Stylelint blocks a raw value in those families. The proof:
+
+```text
+components/_toggle.scss:24 scale-unlimited/declaration-strict-value
+  Expected variable, function or keyword for "7px" of "padding"
+components/_toggle.scss:25 scale-unlimited/declaration-strict-value
+  Expected variable, function or keyword for "#123456" of "color"
+```
+
+A bare `// token-exempt:` keeps the finding. A marker with a reason drops it,
+and `scripts/scss-tokens.mjs` counts the marker.
+
+### Deliberate visual changes
+
+| Screen | Change | Why |
+|---|---|---|
+| dialogs with a list | `padding-left` 18 → 16 px | on the space scale |
+| setup readiness | icon `margin-top` 2 → 4 px | on the space scale |
+| people actions | row error `margin-top` 6 → 8 px | on the space scale |
+| summary and handover labels | tracking 0.04 and 0.05 → 0.06 em | one role, one value |
+| backup and restore headings | weight 650 → 600 | one heading weight |
+| people, settings summaries | 3 first-column paddings 0.5 px apart | one rule |
+| restore radio | `border-radius` 50% → token | same circle |
+
+A spacing change moves text by at most 2 px, which the 8 px tolerance absorbs.
+The tracking change moves a label by 0.24 px per glyph. On
+`people-leave-dialog` one label wraps, so the list below it moves by 2 px. That
+screen shows the largest count, 10,557 pixels (12,374 with the fill-in list).
+A capture of that screen with only the tracking change reverted is
+byte-identical to the branch capture, so the tracking owns those pixels.
+
+No other family moved a screen. The three merged rules and the deletions keep
+their screens identical: `mission-first-run*`, `people-populated*`, `plan-*`,
+and `matrix-*` do not appear in the changed list.
+
+### Placeholders
+
+There is no placeholder and no `@extend`. See "Placeholders for shared blocks"
+above for the measurement.

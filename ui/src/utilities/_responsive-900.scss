@@ -14,7 +14,7 @@
   }
 
   .brand {
-    padding: 0 12px;
+    padding: 0 var(--space-3);
   }
 
   .brand__wordmark {
@@ -22,21 +22,21 @@
   }
 
   .topbar__event {
-    padding: 0 12px;
+    padding: 0 var(--space-3);
   }
 
   .topbar__actions {
-    gap: 4px;
-    padding: 0 8px;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
   }
 
   .sidebar {
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--space-2);
     overflow: hidden;
-    padding: 4px 12px;
+    padding: var(--space-1) var(--space-3);
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
@@ -114,30 +114,21 @@
   }
 
   .content {
-    padding: 16px 16px 0;
+    padding: var(--space-4) var(--space-4) 0;
   }
 
   .page-header {
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .page-header__actions {
     justify-content: flex-start;
   }
 
-  .next-action {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .next-action__actions {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
   .timeline {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 8px;
+    row-gap: var(--space-2);
   }
 
   .timeline::before {
@@ -170,7 +161,7 @@
 
   .setup-steps {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    gap: var(--space-3);
   }
 
   .setup-steps li {

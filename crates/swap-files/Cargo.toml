@@ -9,6 +9,7 @@ description = "File policy, hashing, and content store for Monsquaz Swap"
 
 [dependencies]
 hex = "0.4"
+serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 thiserror = "2"
 tempfile = "3"

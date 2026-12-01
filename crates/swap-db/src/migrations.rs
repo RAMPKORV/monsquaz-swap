@@ -795,6 +795,29 @@ CREATE TABLE outage_undelivered (
     PRIMARY KEY (decision_id, user_id)
 ) STRICT;
 "#,
+    r#"
+-- Migration 027: the measured facts of one delivered version (D-102,
+-- MSW-292). The host-only change summary reads these rows; it is never stored
+-- as a sentence. A format that only part reads leaves a column NULL. A
+-- sidecar failure leaves no row, so the surface says "not summarised".
+CREATE TABLE version_facts (
+    file_id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    track_code TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    duration_ms INTEGER,
+    size INTEGER,
+    patterns INTEGER,
+    orders INTEGER,
+    channels INTEGER,
+    instruments INTEGER,
+    samples INTEGER,
+    sample_names_json TEXT,
+    created_at INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX version_facts_track ON version_facts(event_id, track_code, version);
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

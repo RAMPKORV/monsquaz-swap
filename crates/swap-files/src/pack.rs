@@ -20,7 +20,7 @@ const SAMPLE_EXTENSIONS: &[&str] = &["wav", "flac", "mp3", "ogg"];
 
 /// One sample inside a module. The hash covers the stored sample bytes, so an
 /// equal name with different audio is an altered sample.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SampleInfo {
     pub name: String,
     pub length: u32,
@@ -433,7 +433,9 @@ fn mod_profile(bytes: &[u8]) -> Option<ModuleProfile> {
     for index in 0..31 {
         let header = 20 + index * 30;
         let name = read_name(bytes, header, 22)?;
-        let length = u16_at(bytes, header.checked_add(22)?)? as usize * 2;
+        // A MOD stores the sample length in 16-bit words, big-endian.
+        let words = u16_be_at(bytes, header.checked_add(22)?)?;
+        let length = words as usize * 2;
         if length == 0 {
             continue;
         }
@@ -486,6 +488,11 @@ fn file_stem(name: &str) -> Option<String> {
 fn u16_at(bytes: &[u8], offset: usize) -> Option<u16> {
     let slice = bytes.get(offset..offset.checked_add(2)?)?;
     Some(u16::from_le_bytes([slice[0], slice[1]]))
+}
+
+fn u16_be_at(bytes: &[u8], offset: usize) -> Option<u16> {
+    let slice = bytes.get(offset..offset.checked_add(2)?)?;
+    Some(u16::from_be_bytes([slice[0], slice[1]]))
 }
 
 fn u32_at(bytes: &[u8], offset: usize) -> Option<u32> {
@@ -679,7 +686,7 @@ mod tests {
         let mut bytes = vec![0u8; 1084];
         bytes[20..20 + sample_name.len()].copy_from_slice(sample_name.as_bytes());
         let words = (data.len() / 2) as u16;
-        bytes[20 + 22..20 + 24].copy_from_slice(&words.to_le_bytes());
+        bytes[20 + 22..20 + 24].copy_from_slice(&words.to_be_bytes());
         bytes[1080..1084].copy_from_slice(b"M.K.");
         bytes.extend_from_slice(data);
         bytes

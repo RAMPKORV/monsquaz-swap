@@ -28,6 +28,6 @@ pub use repos::{
     PlanRecord, PlanRepo, PrivacyRepo, ProcessedAttachmentRepo, QuarantineRecord, QuarantineRepo,
     RestoreRecord, RestoreRepo, RoundRepo, SeedOwnerRepo, SeedRefusalRecord, SeedRefusalRepo,
     SeenPairRecord, SeenRepo, TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo,
-    TrackTitleRecord, TrackTitleRepo,
+    TrackTitleRecord, TrackTitleRepo, VersionFactsRecord, VersionFactsRepo,
 };
 pub use rusqlite::{Connection, Transaction, TransactionBehavior};

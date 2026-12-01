@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Dialog } from "./components";
 import { countOf } from "./i18n";
 import type { PublishBlocker, RevealAlbumTrack } from "./types";
+import { untitledTracks } from "./untitled";
 import { lateSeedWait } from "./views/mission/lateSeeds";
 
 export interface PublishResult {
@@ -38,15 +39,13 @@ export function PublishDialog({
   onClose: () => void;
   onReviewTurns: () => void;
 }) {
-  const [named, setNamed] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
-  const untitled = album.filter(
-    (track) => !track.title?.trim() && !named.includes(track.trackCode),
-  );
+  // The album is the one source: a saved title arrives in the new album.
+  const untitled = untitledTracks(album);
 
   useEffect(() => {
     if (editing) {
@@ -62,7 +61,6 @@ export function PublishDialog({
     setSaving(true);
     try {
       await onSetTitle(trackCode, title);
-      setNamed((codes) => [...codes, trackCode]);
       setEditing(null);
       setDraft("");
       // The finished row is gone, so focus the next fix, then the confirm.
@@ -161,8 +159,10 @@ export function PublishDialog({
               {countOf(untitled.length, "track")}{" "}
               {untitled.length === 1 ? "has" : "have"} no title.
             </strong>{" "}
-            {untitled.length === 1 ? "It publishes" : "Each publishes"} as
-            “Untitled track”.
+            {untitled.length === 1
+              ? "It publishes"
+              : "Each publishes"}{" "}
+            as “Untitled · {untitled.length === 1 ? untitled[0]!.trackCode : "CODE"}”.
           </p>
           <ul
             className="reveal-publish__fixes"

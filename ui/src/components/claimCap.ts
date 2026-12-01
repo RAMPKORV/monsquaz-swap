@@ -25,12 +25,15 @@ export function editorsPerTrack(cap: number, people: number, tracks: number): nu
     !Number.isInteger(people) ||
     !Number.isInteger(tracks) ||
     cap < 1 ||
-    people < 1 ||
+    people < 2 ||
     tracks < 1
   ) {
     return null;
   }
-  return Math.max(1, Math.round((cap * people) / tracks));
+  // A track can never get more editors than people who do not own it, and one
+  // person can only edit their cap. Take the smaller (MSW-285).
+  const editors = Math.max(1, Math.min(people - 1, Math.round((cap * people) / tracks)));
+  return editors < 1 ? null : editors;
 }
 
 /** The sentence a host can repeat. One sentence per fact, no jargon. */

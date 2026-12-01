@@ -86,6 +86,20 @@ export function planLegend(canFillIn: boolean): string[] {
   ];
 }
 
+/**
+ * The cells the Planner says are empty. The banner and the chip read this one
+ * number: a committed plan counts its own gaps, and a draft counts the larger
+ * of the plan tally and the lock check (MSW-285).
+ */
+export function plannerGapCount(data: {
+  committed: boolean;
+  gaps: number;
+  lockCheck: { holes: unknown[] } | null;
+}): number {
+  const holes = data.lockCheck?.holes.length ?? 0;
+  return data.committed ? data.gaps : Math.max(holes, data.gaps);
+}
+
 export function PlannerView({
   data,
   timezone,
@@ -467,7 +481,7 @@ export function PlannerView({
   // MSW-217: the server names every empty cell. The Lock schedule button stays
   // disabled until the host fills or confirms them.
   const holes = data.lockCheck?.holes ?? [];
-  const gapCount = data.committed ? data.gaps : Math.max(holes.length, data.gaps);
+  const gapCount = plannerGapCount(data);
   const holeCount = gapCount;
   const firstHoles = holes
     .slice(0, 4)
@@ -566,21 +580,21 @@ export function PlannerView({
         ) : null}
       </div>
 
-      {data.gaps > 0 && !viewAsParticipant ? (
+      {holeCount > 0 && !viewAsParticipant ? (
         <div className="banner banner--warn" role="status">
           <Icon name="alert" size={20} />
           <div>
             <strong>
-              {data.gaps === 1
+              {holeCount === 1
                 ? "1 assignment is empty."
-                : `${data.gaps} assignments are empty.`}
+                : `${holeCount} assignments are empty.`}
             </strong>{" "}
             {data.handoffPolicy === "Flexible"
               ? "A lower claim cap or a stranded turn can leave a cell empty."
               : "A claim cap is lower than the round count. Each person gets the earliest rounds up to the cap."}{" "}
             {data.status === "Draft"
-              ? `Fill ${data.gaps === 1 ? "the gap" : "the gaps"} with a manual edit.`
-              : `Fill ${data.gaps === 1 ? "the gap" : "the gaps"} by appointing a fill-in.`}
+              ? `Fill ${holeCount === 1 ? "the gap" : "the gaps"} with a manual edit.`
+              : `Fill ${holeCount === 1 ? "the gap" : "the gaps"} by appointing a fill-in.`}
           </div>
         </div>
       ) : null}

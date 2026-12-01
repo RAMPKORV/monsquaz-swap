@@ -8,6 +8,7 @@ import {
   missionPhaseLine,
   pairsLine,
   quietLine,
+  seedTracksLine,
 } from "./phase";
 import { setNow } from "../../format";
 import type { EventSummary } from "../../types";
@@ -27,6 +28,7 @@ function event(overrides: Partial<EventSummary>): EventSummary {
     totalRounds: 12,
     rounds: 12,
     exchangeCap: null,
+    claimCap: 11,
     roundDeadlineAt: 1_795_798_800,
     phase: "exchange-round",
     nextRound: null,
@@ -310,6 +312,7 @@ describe("async wave lines", () => {
     offeredPairs: 0,
     claimedHandoffs: 0,
     targetHandoffs: 0,
+    waitingClaims: 80,
     paused: 0,
     gapCount: 0,
     gapReasons: [],
@@ -330,24 +333,31 @@ describe("async wave lines", () => {
 });
 
 describe("gap line", () => {
-  const base = { gapCount: 80, gapReasons: [{ reason: "not offered", count: 80 }] };
+  const base = {
+    waitingClaims: 80,
+    gapCount: 80,
+    gapReasons: [{ reason: "not offered", count: 80 }],
+  };
 
-  it("drops the count when one reason covers every gap", () => {
+  it("drops the reason count when one reason covers every open pair", () => {
     expect(gapLine(base as never)).toBe(
-      "80 pairs wait for an offer. Not offered yet.",
+      "80 claims wait for an offer. Not offered yet.",
     );
   });
 
   it("labels each reason in sentence case", () => {
     expect(
       gapLine({
+        waitingClaims: 3,
         gapCount: 5,
         gapReasons: [
           { reason: "expired", count: 2 },
           { reason: "claim cap", count: 3 },
         ],
       } as never),
-    ).toBe("5 pairs wait for an offer. Expired: 2 · Claim cap reached: 3");
+    ).toBe(
+      "3 claims wait for an offer. 5 pairs are still open. Expired: 2 · Claim cap reached: 3",
+    );
   });
   // scenario: The async queue counts exposed, offered, and possible pairs
 
@@ -356,9 +366,21 @@ describe("gap line", () => {
       pairsLine({
         exposedPairs: 8,
         offeredPairs: 2,
-        possiblePairs: 90,
+        waitingClaims: 30,
       } as never),
-    ).toBe("8 claims, 2 offers out, 80 waiting.");
+    ).toBe("8 claims, 2 offers out, 30 waiting.");
+  });
+});
+
+describe("seed tracks line", () => {
+  it("names the target, or says that none is set", () => {
+    // MSW-285: an unset target must not read as 10 of 10.
+    expect(seedTracksLine({ tracks: 10, expectedSongs: null } as never)).toBe(
+      "10 · no target set",
+    );
+    expect(seedTracksLine({ tracks: 10, expectedSongs: 26 } as never)).toBe(
+      "10 of 26",
+    );
   });
 });
 

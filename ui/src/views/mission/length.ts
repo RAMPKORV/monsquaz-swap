@@ -41,13 +41,14 @@ export function lengthSummary(
   seeds: number,
   cap: number | null,
   mode: "Classic" | "Async",
+  counts?: { exchangeRounds: number; totalRounds: number },
 ): LengthSummary | null {
   if (mode === "Async") {
     return null;
   }
   const possible = Math.max(0, seeds - 1);
-  const exchange = cap === null ? possible : Math.min(cap, possible);
-  const total = seeds > 0 ? exchange + 1 : 0;
+  const exchange = counts?.exchangeRounds ?? (cap === null ? possible : Math.min(cap, possible));
+  const total = counts?.totalRounds ?? (seeds > 0 ? exchange + 1 : 0);
   const others = countOf(possible, "other track");
   const headline =
     seeds === 0

@@ -14,6 +14,7 @@ import { countOf } from "../i18n";
 import { HOST_COMMENT_AUTHOR } from "../types";
 import { PublishDialog, shortBlocker } from "../PublishDialog";
 import type { PublishResult } from "../PublishDialog";
+import { trackLabel } from "../untitled";
 import type {
   AudioStatus,
   Decision,
@@ -415,7 +416,7 @@ export function RevealView({
 
       <div className="reveal-layout">
         <p className="visually-hidden" role="status">
-          Showing {selected?.title ?? "Untitled track"}, position{" "}
+          Showing {selected ? trackLabel(selected) : "Untitled track"}, position{" "}
           {selected?.position ?? 1} of {data.album.length}.
         </p>
         <nav className="card reveal-album" aria-label="Album order">
@@ -440,7 +441,7 @@ export function RevealView({
                   aria-current={
                     track.trackCode === selected?.trackCode ? "true" : undefined
                   }
-                  title={track.title ?? "Untitled track"}
+                  title={trackLabel(track)}
                   onClick={() => setSelectedCode(track.trackCode)}
                 >
                   <span className="reveal-album__position">
@@ -449,9 +450,7 @@ export function RevealView({
                   <span className="reveal-album__title">
                     {/* An untitled track keeps its code, so two seeds never
                         read the same in the album list (MSW-262). */}
-                    <strong>
-                      {track.title ?? `Untitled · ${track.trackCode}`}
-                    </strong>
+                    <strong>{trackLabel(track)}</strong>
                     <span>
                       {streamSafe ? "Seed owner" : track.seedOwnerName} ·{" "}
                       {track.title ? `${track.trackCode} · ` : ""}
@@ -487,7 +486,7 @@ export function RevealView({
                   Track {selected.position} of {data.album.length}
                 </p>
                 <h2 id="reveal-track-title">
-                  {selected.title ?? "Untitled track"}
+                  {trackLabel(selected)}
                 </h2>
                 <p className="reveal-track-code">
                   {selected.trackCode} · seeded by{" "}
@@ -802,9 +801,7 @@ export function RevealView({
               Turns to resolve
             </h2>
             <span className="card__meta">
-              {blockedTurns > 0
-                ? countOf(blockedTurns, "turn")
-                : countOf(publishBlocked.length, "turn")}
+              {countOf(publishBlocked.length, "turn")}
             </span>
           </div>
           <ul className="publish-blockers" role="list">

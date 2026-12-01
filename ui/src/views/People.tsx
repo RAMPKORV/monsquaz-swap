@@ -30,12 +30,11 @@ import { joinCard } from "./mission/phase";
 import { CLAIM_CAP_COLUMN, claimCapColumnValue, claimCapSentence } from "../components/claimCap";
 
 /**
- * The most tracks one person can edit. A rounds event gives one track per
- * editing round, so a stored cap above that list is not reachable.
+ * The most tracks one person can edit. The event states its own cap: the
+ * async claim cap, or one turn for each classic editing round (MSW-285).
  */
 export function claimCapLimit(event: PeopleData["event"]): number {
-  const rounds = event?.mode === "Classic" ? event.exchangeRounds : 0;
-  return rounds > 0 ? Math.min(20, rounds) : 20;
+  return event?.claimCap ?? 20;
 }
 
 /** The cap the roster shows: the stored cap, never above the editing rounds. */
@@ -396,6 +395,7 @@ export function PeopleView({
 
   // Every number comes from the same derived status the row shows.
   const counts = statusCounts(rows);
+  const totals = counts;
   const fillIns = counts.fillIns;
   const risk = rows.filter((row) => row.deliveryRisk).length;
   const riskRow = rows.find((row) => row.deliveryRisk);
@@ -624,16 +624,16 @@ export function PeopleView({
 
       <p className="field-help" aria-label="Participant totals">
         {[
-          `${counts.active} active`,
-          counts.ready > 0 && counts.ready !== counts.active ? `${counts.ready} ready` : null,
-          counts.late > 0 ? `${counts.late} late` : null,
-          counts.editing > 0 ? `${counts.editing} editing` : null,
-          counts.expired > 0
-            ? `${counts.expired} ${counts.expired === 1 ? "offer expired" : "offers expired"}`
+          `${totals.active} active`,
+          totals.ready > 0 && totals.ready !== totals.active ? `${totals.ready} ready` : null,
+          totals.late > 0 ? `${totals.late} late` : null,
+          totals.editing > 0 ? `${totals.editing} editing` : null,
+          totals.expired > 0
+            ? `${totals.expired} ${totals.expired === 1 ? "offer expired" : "offers expired"}`
             : null,
-          counts.paused > 0 ? `${counts.paused} paused` : null,
-          fillIns > 0
-            ? `${fillIns} ${fillIns === 1 ? "fill-in" : "fill-ins"}, counted in the statuses above`
+          totals.paused > 0 ? `${totals.paused} paused` : null,
+          totals.fillIns > 0
+            ? `${totals.fillIns} ${totals.fillIns === 1 ? "fill-in" : "fill-ins"}`
             : null,
         ]
           .filter(Boolean)

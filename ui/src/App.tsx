@@ -1887,6 +1887,7 @@ export default function App() {
       <>
         <AuditLogView
           entries={audit}
+          total={auditTotal || audit.length}
           hasEvent={Boolean(mission?.event)}
           timezone={settings?.timezone ?? localZone()}
           onExport={() => {

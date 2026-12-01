@@ -1344,6 +1344,7 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       exchangeRounds: draft.rounds ?? 0,
       totalRounds: (draft.rounds ?? 0) + 1,
       exchangeCap: draft.rounds ?? null,
+      claimCap: draft.rounds ?? 20,
       phase: "setup",
       nextRound: null,
       seedRoundOpen: false,
@@ -1481,6 +1482,7 @@ export async function pauseEvent(): Promise<PauseEvent> {
         stage: "Paused",
         phase: "paused",
         pausedAt: Math.floor(nowSecs()) - 2 * 3600,
+        pausedSecs: 2 * 3600,
       },
     };
   }
@@ -1496,7 +1498,13 @@ export async function resumeEvent(): Promise<PauseEvent> {
       changed: true,
       reason: null,
       shiftSecs: 2 * 3600,
-      event: { ...event, stage: "Active", phase: "exchange-round", pausedAt: null },
+      event: {
+        ...event,
+        stage: "Active",
+        phase: "exchange-round",
+        pausedAt: null,
+        pausedSecs: null,
+      },
     };
   }
   return invoke<PauseEvent>("host_resume_event");
@@ -1536,6 +1544,7 @@ function demoEventSummary(overrides: Partial<EventSummary> = {}): EventSummary {
     exchangeRounds: 11,
     totalRounds: 12,
     exchangeCap: null,
+    claimCap: 11,
     phase: "seed-round",
     nextRound: null,
     seedRoundOpen: true,

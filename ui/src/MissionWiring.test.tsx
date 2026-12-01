@@ -67,9 +67,9 @@ describe("event pause and resume (MSW-113)", () => {
     await openMission("?demo=1&static=1&view=mission&paused=1");
     // The header offers no pause while the event is paused.
     expect(screen.queryByRole("button", { name: "Pause the event" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /^Paused 2h$/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Paused 2h 15m$/ })).toBeInTheDocument();
     const resume = screen.getByRole("button", { name: "Resume" });
-    expect(resume).toHaveAccessibleDescription(/moves each deadline later by 2h/);
+    expect(resume).toHaveAccessibleDescription(/moves each open deadline later by 2h 15m/);
     fireEvent.click(resume);
     expect(vi.mocked(resumeEvent)).toHaveBeenCalledTimes(1);
   });

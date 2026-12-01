@@ -119,6 +119,22 @@ describe("AuditLogView", () => {
     ).toBeInTheDocument();
   });
 
+  it("counts the filter against the true total, not the loaded page", () => {
+    // MSW-285: 3 entries are loaded of 5000, so no header may call 3 the total.
+    render(
+      <AuditLogView
+        entries={entries}
+        total={5000}
+        hasEvent
+        timezone="Europe/Stockholm"
+        onExport={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const count = document.querySelector(".filter-count");
+    expect(count).toHaveTextContent("3 of 5000 entries · loaded 3");
+  });
+
   it("writes every round as prose and never as a code", () => {
     renderView();
     expect(screen.queryByText(/\(R\d+\)/)).toBeNull();

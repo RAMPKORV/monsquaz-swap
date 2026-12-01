@@ -178,7 +178,9 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
   if (query.get("paused") === "1" && mission.event) {
     mission.event.stage = "Paused";
     mission.event.phase = "paused";
-    mission.event.pausedAt = Math.floor(nowSecs()) - 2 * 3600 - 15 * 60;
+    const pausedAt = Math.floor(nowSecs()) - 2 * 3600 - 15 * 60;
+    mission.event.pausedAt = pausedAt;
+    mission.event.pausedSecs = Math.floor(nowSecs()) - pausedAt;
   }
   // Review-only state: seeds that differ from the starter pack (MSW-124).
   if (query.get("packReview") === "1" && mission.event) {

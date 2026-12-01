@@ -138,7 +138,7 @@ export function HandoverSheetDialog({
             <dd>{sheet.header.rows}</dd>
           </div>
           <div>
-            <dt>Empty cells</dt>
+            <dt>Unplanned cells</dt>
             <dd>{sheet.header.gaps}</dd>
           </div>
           <div>

@@ -687,7 +687,11 @@ async fn the_leave_command_shows_a_warning_and_changes_nothing() {
     assert_eq!(replies.len(), 1);
     let reply = &replies[0].reply;
     assert!(reply.content.contains("Work you have not sent is lost."));
-    assert!(reply.content.contains("You get the reveal message at the end."));
+    assert!(
+        reply
+            .content
+            .contains("You get the reveal message at the end.")
+    );
     let confirm = CustomId::parse(&reply.buttons[0].custom_id).unwrap();
     assert_eq!(confirm.action(), Action::ConfirmLeave);
     assert_eq!(confirm.event_id(), EVENT);
@@ -778,7 +782,10 @@ async fn a_confirm_within_15_minutes_leaves_with_one_leave_dm() {
     assert_eq!(receipt.message.buttons.len(), 1);
     let ask = CustomId::parse(&receipt.message.buttons[0].custom_id).unwrap();
     assert_eq!(ask.action(), Action::AskRestore);
-    assert_eq!(receipt.message.buttons[0].label, "Ask the host to restore me");
+    assert_eq!(
+        receipt.message.buttons[0].label,
+        "Ask the host to restore me"
+    );
     assert!(discord.sent_files().is_empty());
 }
 

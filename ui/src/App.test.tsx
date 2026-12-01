@@ -572,7 +572,7 @@ describe("App", () => {
     ).toBeDisabled();
     expect(
       screen.getByText(
-        "Queue events add a person with a late seed. Ask the person to send one.",
+        "Queue events add a person with a late seed. The person must send one, and the event must accept late seeds.",
       ),
     ).toBeInTheDocument();
   });

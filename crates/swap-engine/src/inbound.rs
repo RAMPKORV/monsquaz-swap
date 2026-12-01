@@ -1064,7 +1064,7 @@ impl InboundService {
                     }
                     None => {}
                 }
-                self.notify(user_id, "There is no active swap event for you.")
+                self.notify(user_id, crate::copy::seed_refused_no_event())
                     .await;
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 self.update_cursor(user_id, channel_id, message_id)?;
@@ -1197,7 +1197,7 @@ impl InboundService {
             EventRepo::signup_event(db.conn()).map_err(|error| error.to_string())?
         };
         let Some(event) = event else {
-            self.notify(user_id, "There is no signup event open now.")
+            self.notify(user_id, crate::copy::join_refused_closed())
                 .await;
             return Ok(());
         };
@@ -1333,11 +1333,15 @@ impl InboundService {
         };
         let content = if pack_ask {
             format!(
-                "You're in. Your starter pack arrives in this chat. The swap starts when signups close. {cap}\nThe pack asks for your seed (the first track you make): {seed}."
+                "You're in. Your starter pack arrives in this chat. The swap starts when the host closes joining. {cap}\nThe pack asks for your seed (the first track you make): {seed}.\n{}\n{}",
+                crate::copy::join_rules(),
+                crate::copy::second_account_rule()
             )
         } else {
             format!(
-                "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {cap}"
+                "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {cap}\n{}\n{}",
+                crate::copy::join_rules(),
+                crate::copy::second_account_rule()
             )
         };
         let content = crate::copy::name_event(&event.name, &content);
@@ -1488,10 +1492,10 @@ impl InboundService {
         };
         let content = match result {
             Ok(true) => crate::copy::restore_asked(),
-            Ok(false) => "You already asked the host. You get a message here when the host decides.",
-            Err(EngineError::ParticipantLeft) => {
-                "You are back in this swap. Nothing changed."
+            Ok(false) => {
+                "You already asked the host. You get a message here when the host decides."
             }
+            Err(EngineError::ParticipantLeft) => "You are back in this swap. Nothing changed.",
             Err(EngineError::ParticipantNotFound(_)) => {
                 "You are not in this swap event. Nothing changed."
             }
@@ -2347,7 +2351,13 @@ impl InboundService {
             selects: Vec::new(),
             nonce: None,
             content: crate::copy::name_event(&event.name, &status_text(&view)),
-            buttons: status_buttons(&event.id, user_id, event.state, &settings),
+            buttons: status_buttons(
+                &event.id,
+                user_id,
+                event.state,
+                &settings,
+                view.readiness == swap_core::Readiness::Paused,
+            ),
         };
         let key = format!("participant.status.{user_id}");
         let previous = {
@@ -3075,7 +3085,7 @@ fn restored_participants(conn: &swap_db::Connection) -> Result<Vec<String>, swap
 /// The private answer to a command or button. The real answer is a DM.
 const ACK_TEXT: &str = "Got it. The bot answers in your direct messages.";
 
-const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Title, and Step in.";
+const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns, a strike, or a cooldown. /swap resume starts your offers again after a pause.";
 
 const STEP_IN_TEXT: &str = "Sometimes a track needs a new editor. The host can ask you to step in. If the host asks, an offer arrives here. Press Claim to take it or Skip to pass.";
 
@@ -4031,7 +4041,7 @@ fn submit_message(error: &EngineError) -> String {
             required,
             submitted,
         } => crate::copy::seed_refused_extension(submitted, std::slice::from_ref(required)),
-        EngineError::OfferExpired => "The offer expired. Wait for the next offer.".to_string(),
+        EngineError::OfferExpired => "This offer ended. Check /swap status.".to_string(),
         EngineError::DeadlinePassed => {
             "The edit deadline passed before you sent this file. The file was not stored. Ask the host for more time."
                 .to_string()
@@ -4047,6 +4057,15 @@ fn submit_message(error: &EngineError) -> String {
 fn status_text(view: &crate::ParticipantScheduleView) -> String {
     let plural = if view.edited == 1 { "" } else { "s" };
     let mut content = format!("You have edited {} track{plural}.", view.edited);
+    // MSW-299: the screen that answers "what now" says the readiness and the
+    // wait, in the order that the person needs them.
+    if view.readiness == swap_core::Readiness::Paused {
+        content.push_str(" Your offers are paused. Press Resume, or type /swap resume.");
+    } else if let Some(until) = view.cooldown_until {
+        content.push_str(&format!(
+            " A missed offer is a strike. Your next offer can come <t:{until}:R>."
+        ));
+    }
     if let Some(offer) = &view.current_offer {
         content.push_str(&format!(" Open offer: track {}", offer.track_code));
         match offer.due_at {
@@ -4334,6 +4353,38 @@ mod tests {
             join_message(&EngineError::SeedRoundNotOpen, &settings),
             "The seed round is not open, so your seed was not stored. The host can open it."
         );
+    }
+
+    // scenario: A struck participant reads the state and the way back
+    #[test]
+    fn the_status_names_a_cooldown_a_pause_and_the_resume_command() {
+        let mut view = crate::ParticipantScheduleView {
+            open: false,
+            own: Vec::new(),
+            full: None,
+            seen: 0,
+            edited: 0,
+            days_remaining: 3,
+            current_offer: None,
+            readiness: swap_core::Readiness::Ready,
+            cooldown_until: Some(1_764_412_800),
+            strikes: 1,
+        };
+        let text = status_text(&view);
+        assert!(text.contains("A missed offer is a strike."), "{text}");
+        assert!(text.contains("can come <t:1764412800:R>"), "{text}");
+        view.readiness = swap_core::Readiness::Paused;
+        view.cooldown_until = None;
+        let text = status_text(&view);
+        assert!(text.contains("Your offers are paused."), "{text}");
+        assert!(text.contains("/swap resume"), "{text}");
+    }
+
+    // scenario: The help names the status and the resume commands
+    #[test]
+    fn the_help_names_the_two_commands_that_answer_a_miss() {
+        assert!(HELP_TEXT.contains("/swap status"), "{HELP_TEXT}");
+        assert!(HELP_TEXT.contains("/swap resume"), "{HELP_TEXT}");
     }
 
     #[test]

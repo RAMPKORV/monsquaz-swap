@@ -93,7 +93,9 @@ pub fn offer_expired_paused() -> &'static str {
 /// The copy does not promise an automatic next offer, because a person holds
 /// the next step.
 pub fn offer_expired_host_decides(track_code: &str) -> String {
-    format!("Your offer for track {track_code} expired. The host decides the next step; you will hear here.")
+    format!(
+        "Your offer for track {track_code} expired. The host decides the next step; you will hear here."
+    )
 }
 
 /// A file size in MB, as the interface says it. The
@@ -218,9 +220,18 @@ mod tests {
     #[test]
     fn the_join_rules_name_secrecy_no_own_track_and_the_credit() {
         let rules = join_rules();
-        assert!(rules.contains("your name stays secret until the reveal"), "{rules}");
-        assert!(rules.contains("You never get the track you seeded."), "{rules}");
-        assert!(rules.contains("Your name appears in the credits at the end."), "{rules}");
+        assert!(
+            rules.contains("your name stays secret until the reveal"),
+            "{rules}"
+        );
+        assert!(
+            rules.contains("You never get the track you seeded."),
+            "{rules}"
+        );
+        assert!(
+            rules.contains("Your name appears in the credits at the end."),
+            "{rules}"
+        );
         // D-104: the block says nothing about what the host can see.
         assert!(!rules.to_lowercase().contains("host"), "{rules}");
         assert!(

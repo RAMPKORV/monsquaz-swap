@@ -2356,7 +2356,7 @@ fn add_person_check(
     if settings.mode == Mode::Async {
         return Ok(refuse(
             0,
-            "Queue events add a person with a late seed. Ask the person to send one.".to_string(),
+            "Queue events add a person with a late seed. The person must send one, and the event must accept late seeds.".to_string(),
         ));
     }
     match event.state {

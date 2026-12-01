@@ -520,6 +520,13 @@ shot mission-async-late-light-640 "view=mission&state=async-late&theme=light" 64
 shot mission-async-late-light-1024 "view=mission&state=async-late&theme=light" 1024 700
 shot mission-async-late-dark-zoom200 "view=mission&state=async-late" 640 400
 shot mission-async-late-light-zoom200 "view=mission&state=async-late&theme=light" 640 400
+shot mission-paused-dark-1280 "view=mission&paused=1" 1280 800
+shot mission-paused-dark-1024 "view=mission&paused=1" 1024 700
+shot mission-paused-light-1280 "view=mission&paused=1&theme=light" 1280 800
+shot mission-pack-review-dark-1280 "view=mission&state=quiet&packReview=1" 1280 800
+shot mission-pack-review-dark-1024 "view=mission&state=quiet&packReview=1" 1024 700
+shot mission-pack-review-light-1280 "view=mission&state=quiet&packReview=1&theme=light" 1280 800
+shot mission-left-hole-dark-1280 "view=mission&state=quiet&leftHole=1" 1280 800
 shot mission-expiry-dark-1280 "view=mission&state=expiry" 1280 800
 shot mission-expiry-dark-1024 "view=mission&state=expiry" 1024 700
 shot mission-expiry-light-1280 "view=mission&state=expiry&theme=light" 1280 800

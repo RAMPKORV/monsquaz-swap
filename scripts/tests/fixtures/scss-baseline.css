@@ -1257,6 +1257,41 @@ button.status-chip:hover {
   font-size: var(--text-sm);
 }
 
+/* MSW-113: the pause banner carries the length, the rule, and Resume. */
+.pause-banner {
+  align-items: flex-start;
+}
+
+.pause-banner > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* MSW-240: the event timeline is one quiet line under the header. */
+.timeline-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-items: center;
+  color: var(--faint);
+  font-size: var(--text-sm);
+}
+
+.timeline-line svg {
+  flex: none;
+  color: var(--muted);
+}
+
 /* The page header already draws the line above a state panel. */
 .page-header + .state-panel {
   border-top: 0;

@@ -741,6 +741,23 @@ CREATE TABLE file_quarantines (
 CREATE INDEX file_quarantines_open
     ON file_quarantines(event_id, track_code) WHERE released_at IS NULL;
 "#,
+    r#"
+-- Migration 024: co-hosts (MSW-117). One row per invited Discord user. A row
+-- moves from invited to active, declined, expired, or revoked. The command
+-- re-reads the row on every execute, so a revoke stops an action on screen.
+CREATE TABLE co_hosts (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    invited_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    accepted_at INTEGER,
+    revoked_at INTEGER,
+    PRIMARY KEY (event_id, user_id)
+) STRICT;
+
+CREATE INDEX co_hosts_active ON co_hosts(event_id, status);
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

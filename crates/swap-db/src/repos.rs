@@ -2973,6 +2973,134 @@ impl HostDecisionRepo {
     }
 }
 
+/// One co-host invite or role (MSW-117).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoHostRecord {
+    pub event_id: String,
+    pub user_id: String,
+    pub status: String,
+    pub invited_at: i64,
+    pub expires_at: i64,
+    pub accepted_at: Option<i64>,
+    pub revoked_at: Option<i64>,
+}
+
+pub struct CoHostRepo;
+
+impl CoHostRepo {
+    pub fn upsert(conn: &Connection, row: &CoHostRecord) -> Result<(), DbError> {
+        conn.execute(
+            "INSERT INTO co_hosts
+                (event_id, user_id, status, invited_at, expires_at, accepted_at, revoked_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(event_id, user_id) DO UPDATE SET
+                status = excluded.status,
+                invited_at = excluded.invited_at,
+                expires_at = excluded.expires_at,
+                accepted_at = excluded.accepted_at,
+                revoked_at = excluded.revoked_at",
+            params![
+                &row.event_id,
+                &row.user_id,
+                &row.status,
+                row.invited_at,
+                row.expires_at,
+                row.accepted_at,
+                row.revoked_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get(
+        conn: &Connection,
+        event_id: &str,
+        user_id: &str,
+    ) -> Result<Option<CoHostRecord>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT event_id, user_id, status, invited_at, expires_at,
+                        accepted_at, revoked_at
+                 FROM co_hosts WHERE event_id = ?1 AND user_id = ?2",
+                params![event_id, user_id],
+                row_to_cohost,
+            )
+            .optional()?)
+    }
+
+    pub fn list_for_event(conn: &Connection, event_id: &str) -> Result<Vec<CoHostRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT event_id, user_id, status, invited_at, expires_at,
+                    accepted_at, revoked_at
+             FROM co_hosts WHERE event_id = ?1 ORDER BY invited_at, user_id",
+        )?;
+        let rows = statement
+            .query_map(params![event_id], row_to_cohost)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// True only for a row that is active now. The command calls this inside
+    /// its write transaction, so a revoke cannot race an action.
+    pub fn is_active(
+        conn: &Connection,
+        event_id: &str,
+        user_id: &str,
+        now: i64,
+    ) -> Result<bool, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT 1 FROM co_hosts
+                 WHERE event_id = ?1 AND user_id = ?2 AND status = 'active'
+                   AND (expires_at > ?3 OR accepted_at IS NOT NULL)",
+                params![event_id, user_id, now],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    pub fn set_status(
+        conn: &Connection,
+        event_id: &str,
+        user_id: &str,
+        status: &str,
+        now: i64,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE co_hosts SET
+                status = ?3,
+                accepted_at = CASE WHEN ?3 = 'active' THEN ?4 ELSE accepted_at END,
+                revoked_at = CASE WHEN ?3 = 'revoked' THEN ?4 ELSE revoked_at END
+             WHERE event_id = ?1 AND user_id = ?2",
+            params![event_id, user_id, status, now],
+        )? > 0)
+    }
+
+    pub fn active_user_ids(conn: &Connection, event_id: &str) -> Result<Vec<String>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT user_id FROM co_hosts
+             WHERE event_id = ?1 AND status = 'active' ORDER BY invited_at, user_id",
+        )?;
+        let rows = statement
+            .query_map(params![event_id], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+}
+
+fn row_to_cohost(row: &Row<'_>) -> rusqlite::Result<CoHostRecord> {
+    Ok(CoHostRecord {
+        event_id: row.get(0)?,
+        user_id: row.get(1)?,
+        status: row.get(2)?,
+        invited_at: row.get(3)?,
+        expires_at: row.get(4)?,
+        accepted_at: row.get(5)?,
+        revoked_at: row.get(6)?,
+    })
+}
+
 /// The outage window of a welcome-back card (D-054).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutageHoldRecord {

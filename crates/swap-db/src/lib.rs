@@ -18,11 +18,11 @@ pub use db::{Db, DbError, TransitionHook};
 pub use links::{AltLinkRecord, LinkRepo};
 pub use repos::{
     AssignmentDeadlineRecord, AssignmentRecord, AssignmentRepo, AuditRecord, AuditRepo,
-    AvailabilityRecord, AvailabilityRepo, DeadlineRepo, DeliveryRecord, DeliveryRepo,
-    DmCursorRecord, DmCursorRepo, EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord,
-    ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo, FillInChainRecord,
-    FillInChainRepo, HostDecisionRecord, HostDecisionRepo, IdentityCounts, LateSeedRecord,
-    LateSeedRepo, MetaRepo, OutageHoldRecord, OutageHoldRepo, PackRecord, PackRepo,
+    AvailabilityRecord, AvailabilityRepo, CoHostRecord, CoHostRepo, DeadlineRepo, DeliveryRecord,
+    DeliveryRepo, DmCursorRecord, DmCursorRepo, EventRecord, EventRepo, EventRoundRecord,
+    ExpiredPairRecord, ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo,
+    FillInChainRecord, FillInChainRepo, HostDecisionRecord, HostDecisionRepo, IdentityCounts,
+    LateSeedRecord, LateSeedRepo, MetaRepo, OutageHoldRecord, OutageHoldRepo, PackRecord, PackRepo,
     ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanCommitmentMeta, PlanRecord,
     PlanRepo, PrivacyRepo, ProcessedAttachmentRepo, QuarantineRecord, QuarantineRepo,
     RestoreRecord, RestoreRepo, RoundRepo, SeedOwnerRepo, SeedRefusalRecord, SeedRefusalRepo,

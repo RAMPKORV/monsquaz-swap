@@ -118,6 +118,12 @@ pub enum PendingDelivery {
         user_id: String,
         event_id: String,
     },
+    /// The one message to a removed person (D-058, MSW-116). It is the only
+    /// DM that a removed person can get.
+    Removed {
+        user_id: String,
+        event_id: String,
+    },
     /// The reveal DM (MSW-224): one per participant, with their credits and
     /// where the album is. Its key is stable per person and event.
     RevealDm {
@@ -269,7 +275,8 @@ impl PendingDelivery {
             | Self::Restore { user_id, .. }
             | Self::RevealDm { user_id, .. }
             | Self::TrackCard { user_id, .. }
-            | Self::Left { user_id, .. } => Some(user_id),
+            | Self::Left { user_id, .. }
+            | Self::Removed { user_id, .. } => Some(user_id),
             Self::Channel { .. }
             | Self::ChannelFile { .. }
             | Self::StatusPost { .. }
@@ -288,6 +295,7 @@ impl PendingDelivery {
             Self::Prompt { .. } | Self::ActionPrompt { .. } => "prompt",
             Self::Restore { .. } => "restore",
             Self::Left { .. } => "left",
+            Self::Removed { .. } => "removed",
             Self::ClaimReminder { .. } => "claim_reminder",
             Self::ChannelFile { .. } => "channel_file",
             Self::RevealDm { .. } => "reveal_dm",
@@ -354,6 +362,9 @@ impl PendingDelivery {
                 ..
             } => format!("channel_file:{channel_id}:{filename}:{}", sha256_hex(bytes)),
             Self::Left { user_id, event_id } => format!("left:{event_id}:{user_id}:{now}"),
+            Self::Removed { user_id, event_id } => {
+                format!("removed:{event_id}:{user_id}:{now}")
+            }
             Self::RevealDm {
                 user_id, event_id, ..
             } => format!("reveal_dm:{event_id}:{user_id}"),
@@ -450,8 +461,8 @@ pub(crate) fn enqueue_pending(
     )?)
 }
 
-/// True when the delivery goes to a person who left this event and is not
-/// the restore DM.
+/// True when the delivery goes to a person who left or was removed and is not
+/// the restore DM or the one removal DM.
 fn blocked_for_leaver(
     conn: &Connection,
     event_id: &str,
@@ -459,15 +470,23 @@ fn blocked_for_leaver(
 ) -> Result<bool, DeliveryError> {
     if matches!(
         delivery,
-        PendingDelivery::Restore { .. } | PendingDelivery::Left { .. }
+        PendingDelivery::Restore { .. }
+            | PendingDelivery::Left { .. }
+            | PendingDelivery::Removed { .. }
     ) {
         return Ok(false);
     }
     let Some(user_id) = delivery.recipient_id() else {
         return Ok(false);
     };
-    Ok(ParticipantRepo::get(conn, event_id, user_id)?
-        .is_some_and(|participant| participant.membership == Membership::Left))
+    Ok(
+        ParticipantRepo::get(conn, event_id, user_id)?.is_some_and(|participant| {
+            matches!(
+                participant.membership,
+                Membership::Left | Membership::Removed
+            )
+        }),
+    )
 }
 
 /// The Leave button that goes on every DM with a file or a prompt (D-051).
@@ -703,6 +722,7 @@ impl DeliveryWorker {
             | PendingDelivery::ClaimReminder { content, .. }
             | PendingDelivery::RevealDm { content, .. } => named(content),
             PendingDelivery::Left { .. } => named(crate::restore_recovery::LEFT_TEXT),
+            PendingDelivery::Removed { .. } => named(crate::leave::REMOVED_TEXT),
             PendingDelivery::ButtonDm {
                 content,
                 buttons: stored,
@@ -1504,6 +1524,18 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::Removed { user_id, .. } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    selects: Vec::new(),
+                    nonce: nonce.clone(),
+                    content: named(crate::leave::REMOVED_TEXT),
+                    buttons: Vec::new(),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::ButtonDm {
             user_id,
             content,
@@ -1628,7 +1660,8 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::Restore { user_id, .. }
         | PendingDelivery::RevealDm { user_id, .. }
         | PendingDelivery::TrackCard { user_id, .. }
-        | PendingDelivery::Left { user_id, .. } => Some(user_id),
+        | PendingDelivery::Left { user_id, .. }
+        | PendingDelivery::Removed { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
         | PendingDelivery::StatusPost { .. }

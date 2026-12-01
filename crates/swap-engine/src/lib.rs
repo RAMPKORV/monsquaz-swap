@@ -17,6 +17,7 @@ pub mod handover;
 pub mod ids;
 pub mod inbound;
 pub mod leave;
+pub mod links;
 pub mod mid_event;
 pub mod plan_check;
 pub mod preferences;
@@ -83,10 +84,11 @@ pub use ids::{
 };
 pub use inbound::InboundService;
 pub use leave::{
-    LEAVE_CONFIRM_SECS, LEAVE_WARNING, LeaveActor, LeaveOutcome, RESTORE_REQUEST_SECS,
-    RestoreAnswer, SkippedTurn, answer_restore, leave_confirm_expired, leave_confirm_token,
-    leave_event, request_restore,
+    LEAVE_CONFIRM_SECS, LEAVE_WARNING, LeaveActor, LeaveOutcome, REMOVED_TEXT,
+    RESTORE_REQUEST_SECS, RemoveOutcome, RemoveReason, RestoreAnswer, SkippedTurn, answer_restore,
+    leave_confirm_expired, leave_confirm_token, leave_event, remove_event, request_restore,
 };
+pub use links::{LinkOutcome, link_accounts, unlink_accounts};
 pub use mid_event::{
     NUDGE_WINDOW_SECS, NudgeOutcome, NudgeState, nudge, nudge_needing, nudge_state,
 };

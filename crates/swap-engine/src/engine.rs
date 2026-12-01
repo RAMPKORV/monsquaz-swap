@@ -10,13 +10,14 @@ use swap_core::{
 };
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, CoHostRepo,
-    Connection, Db, DbError, DeadlineRepo, EventRecord, EventRepo, EventRoundRecord,
+    Connection, Db, DbError, DeadlineRepo, DeliveryRepo, EventRecord, EventRepo, EventRoundRecord,
     ExpiredPairRecord, ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo,
     FillInChainRepo, HostDecisionRecord, HostDecisionRepo, LateSeedRecord, LateSeedRepo, MetaRepo,
-    OutageHoldRecord, OutageHoldRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo,
-    PlanAssignmentRecord, PlanRecord, PlanRepo, ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo,
-    SeenRepo, TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord,
-    TrackTitleRepo, Transaction, TransactionBehavior,
+    OutageHoldRecord, OutageHoldRepo, OutageUndeliveredRecord, OutageUndeliveredRepo, PackRecord,
+    PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRecord, PlanRepo,
+    ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo, SeenRepo, TrackCommentRecord,
+    TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo, Transaction,
+    TransactionBehavior,
 };
 use swap_files::{
     BlobStore, FileError, MODULE_EXTENSIONS, PolicyOverrides, StoredBlob, ValidatedFile, sha256_hex,
@@ -8291,7 +8292,7 @@ pub(crate) fn apply_expiry_policy(
     Ok(())
 }
 
-/// The meta key for the last time the app ran the bot loop, in UTC seconds.
+/// The meta key for the last time the gateway was online, in UTC seconds.
 const LAST_ONLINE_KEY: &str = "bot.last_online_at";
 
 /// Record that the bot loop runs now. A later start reads this time as the
@@ -8301,8 +8302,15 @@ pub fn record_online(db: &Db, now: i64) -> Result<(), EngineError> {
     Ok(())
 }
 
-/// A gap since the last recorded run that is this long or shorter is a
-/// restart, not an outage.
+/// Record the moment the gateway leaves Online (MSW-270). A gateway window is
+/// an outage: the loop must not record a later run time while the gateway is
+/// down, so [`recover_outage`] measures the whole window on reconnect.
+pub fn record_gateway_offline(db: &Db, now: i64) -> Result<(), EngineError> {
+    record_online(db, now)
+}
+
+/// A gateway window this long or shorter is a blip: its deadlines move by
+/// the window length and the host gets no card (D-054).
 pub(crate) const OUTAGE_MIN_SECS: i64 = 60;
 
 /// The host decision kind of the welcome-back card (D-054).
@@ -8313,6 +8321,8 @@ pub struct OutageReport {
     pub from: i64,
     pub to: i64,
     pub tracks: Vec<String>,
+    /// The messages that never left the bot, one line per person (MSW-270).
+    pub undelivered: Vec<String>,
 }
 
 /// The deadline that an outage can hold: the claim deadline of an offer, or
@@ -8338,27 +8348,65 @@ fn is_held(holds: &[(String, i64, i64)], at: Option<i64>) -> bool {
     at.is_some_and(|at| holds.iter().any(|(_, from, to)| *from < at && at <= *to))
 }
 
+/// The new times of a deadline that the window `(from, to]` holds. `None`
+/// when the deadline is outside the window.
+fn shifted_times(assignment: &AssignmentRecord, from: i64, to: i64) -> Option<(i64, i64)> {
+    let at = held_deadline(assignment).filter(|at| from < *at && *at <= to)?;
+    let shift = to - from;
+    let due_at = assignment.due_at.unwrap_or(at);
+    let shifted_due = if from < due_at && due_at <= to {
+        due_at + shift
+    } else {
+        due_at
+    };
+    Some(if assignment.status == AssignmentStatus::Offered {
+        let new_claim = at + shift;
+        (shifted_due.max(new_claim), new_claim)
+    } else {
+        (shifted_due, assignment.claim_deadline_at.unwrap_or(due_at))
+    })
+}
+
 /// Hold every open deadline that fell inside the outage (D-054). The tick
 /// records no expiry and no overdue mark for a held deadline. The host gets
 /// one welcome-back card per event; only the host moves a deadline, with
 /// [`extend_after_outage`]. Returns `None` when there was no outage.
+///
+/// A gateway window is an outage (MSW-270), not only a restart. A queued
+/// offer that no person received gets a new claim window, so it never counts
+/// as expired. A window of [`OUTAGE_MIN_SECS`] or shorter is a blip: its
+/// deadlines move without a card, so nothing expires and the host is not
+/// asked.
 pub fn recover_outage(db: &Db, now: i64) -> Result<Option<OutageReport>, EngineError> {
     let from = MetaRepo::get(db.conn(), LAST_ONLINE_KEY)?
         .and_then(|value| value.parse::<i64>().ok())
-        .filter(|from| now - from > OUTAGE_MIN_SECS);
+        .filter(|from| now > *from);
     let Some(from) = from else {
         record_online(db, now)?;
         return Ok(None);
     };
+    let window = now - from;
+    let card = window > OUTAGE_MIN_SECS;
     let mut tracks = Vec::new();
+    let mut undelivered = Vec::new();
     let transaction = begin(db)?;
     for event in EventRepo::list_active(&transaction)? {
+        if !card {
+            // A blip: move the deadlines, and keep no card (D-054).
+            shift_short_window(&transaction, &event.id, from, now, window)?;
+            reoffer_queued_offers(&transaction, &event.id, from, now, window)?;
+            continue;
+        }
+        // A queued offer that its person never received is re-offered, not
+        // held: nothing expired, because nothing arrived.
+        reoffer_queued_offers(&transaction, &event.id, from, now, window)?;
         let held = AssignmentRepo::list_active(&transaction, &event.id)?
             .into_iter()
             .filter(|assignment| held_deadline(assignment).is_some_and(|at| from < at && at <= now))
             .map(|assignment| assignment.track_code)
             .collect::<Vec<_>>();
-        if held.is_empty() {
+        let lines = undelivered_lines(&transaction, &event.id)?;
+        if held.is_empty() && lines.is_empty() {
             continue;
         }
         let decision_id = format!("{}:outage:{from}", event.id);
@@ -8379,31 +8427,249 @@ pub fn recover_outage(db: &Db, now: i64) -> Result<Option<OutageReport>, EngineE
         OutageHoldRepo::insert(
             &transaction,
             &OutageHoldRecord {
-                decision_id,
+                decision_id: decision_id.clone(),
                 event_id: event.id.clone(),
                 offline_from: from,
                 offline_to: now,
             },
         )?;
+        for (user_id, line) in &lines {
+            OutageUndeliveredRepo::insert(
+                &transaction,
+                &OutageUndeliveredRecord {
+                    decision_id: decision_id.clone(),
+                    event_id: event.id.clone(),
+                    user_id: user_id.clone(),
+                    line: line.clone(),
+                },
+            )?;
+        }
+        // With no held deadline the entry still records the window, so the
+        // audit names what the host must look at.
+        let action = if held.is_empty() {
+            "Outage window recorded"
+        } else {
+            "Deadlines held after an outage"
+        };
         AuditRepo::insert(
             &transaction,
             &event.id,
             now,
             "worker",
-            "Deadlines held after an outage",
+            action,
             None,
-            &serde_json::json!({ "offlineFrom": from, "offlineTo": now, "tracks": held })
-                .to_string(),
+            &serde_json::json!({
+                "offlineFrom": from,
+                "offlineTo": now,
+                "tracks": held,
+            })
+            .to_string(),
         )?;
         tracks.extend(held);
+        undelivered.extend(lines.into_iter().map(|(_, line)| line));
     }
     MetaRepo::set(&transaction, LAST_ONLINE_KEY, &now.to_string())?;
     commit(transaction)?;
+    if !card {
+        return Ok(None);
+    }
     Ok(Some(OutageReport {
         from,
         to: now,
         tracks,
+        undelivered,
     }))
+}
+
+/// Move every open deadline inside a short gateway window by the window
+/// length (MSW-270). The host gets no card: the window is a blip, and its
+/// shift is the same as the recommended extension. Returns the tracks.
+fn shift_short_window(
+    conn: &Connection,
+    event_id: &str,
+    from: i64,
+    now: i64,
+    window: i64,
+) -> Result<Vec<String>, EngineError> {
+    let mut tracks = Vec::new();
+    for assignment in AssignmentRepo::list_active(conn, event_id)? {
+        let Some((due_at, claim_deadline_at)) = shifted_times(&assignment, from, now) else {
+            continue;
+        };
+        AssignmentRepo::set_due_and_claim(
+            conn,
+            &assignment.id,
+            due_at,
+            assignment.extension_secs,
+            claim_deadline_at,
+            now,
+        )?;
+        tracks.push(assignment.track_code);
+    }
+    if !tracks.is_empty() {
+        AuditRepo::insert(
+            conn,
+            event_id,
+            now,
+            "worker",
+            "Deadlines shifted after a short outage",
+            None,
+            &serde_json::json!({
+                "offlineFrom": from,
+                "offlineTo": now,
+                "shiftSecs": window,
+                "tracks": tracks,
+            })
+            .to_string(),
+        )?;
+    }
+    Ok(tracks)
+}
+
+/// A queued offer that its person never received gets a new claim window
+/// (MSW-270): the window length when its deadline fell inside the outage,
+/// else a full claim window from now. A row for an offer that is no longer
+/// open is cancelled. Returns the number of re-offered offers.
+fn reoffer_queued_offers(
+    conn: &Connection,
+    event_id: &str,
+    from: i64,
+    now: i64,
+    window: i64,
+) -> Result<usize, EngineError> {
+    let mut reoffered = 0;
+    for row in DeliveryRepo::pending_of_kind(conn, "offer", 10_000)? {
+        if row.event_id != event_id {
+            continue;
+        }
+        let Ok(PendingDelivery::Offer {
+            user_id,
+            assignment_id,
+            track_code,
+            claim_window_secs,
+            ..
+        }) = PendingDelivery::decode(&row.payload)
+        else {
+            continue;
+        };
+        let Some(assignment) = AssignmentRepo::get(conn, &assignment_id)? else {
+            DeliveryRepo::cancel(conn, &row.id, now, "the offer no longer exists")?;
+            continue;
+        };
+        if assignment.status != AssignmentStatus::Offered {
+            DeliveryRepo::cancel(conn, &row.id, now, "the offer is no longer open")?;
+            continue;
+        }
+        let deadline = held_deadline(&assignment).unwrap_or(0);
+        let new_claim = if from < deadline && deadline <= now {
+            deadline + window
+        } else if deadline <= from {
+            now + claim_window_secs
+        } else {
+            // Still open: the DM goes out at the next drain.
+            deadline
+        };
+        if new_claim != deadline {
+            let due_at = assignment.due_at.unwrap_or(deadline);
+            let new_due = if deadline <= from {
+                new_claim
+            } else {
+                due_at.max(new_claim)
+            };
+            AssignmentRepo::set_due_and_claim(
+                conn,
+                &assignment_id,
+                new_due,
+                assignment.extension_secs,
+                new_claim,
+                now,
+            )?;
+            reoffered += 1;
+        }
+        let updated = PendingDelivery::Offer {
+            user_id,
+            event_id: event_id.to_string(),
+            assignment_id: assignment_id.clone(),
+            track_code: track_code.clone(),
+            due_at: new_claim,
+            claim_window_secs,
+        };
+        DeliveryRepo::set_payload(conn, &row.id, &updated.encode()?, now)?;
+        if new_claim != deadline {
+            AuditRepo::insert(
+                conn,
+                event_id,
+                now,
+                "worker",
+                "Offer re-offered after an outage",
+                Some(&track_code),
+                &serde_json::json!({
+                    "assignmentId": assignment_id,
+                    "claimDeadlineAt": new_claim,
+                    "offlineFrom": from,
+                    "offlineTo": now,
+                })
+                .to_string(),
+            )?;
+        }
+    }
+    Ok(reoffered)
+}
+
+/// The messages that never left the bot, one line per person (MSW-270).
+fn undelivered_lines(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Vec<(String, String)>, EngineError> {
+    let names = ParticipantRepo::list_for_event(conn, event_id)?
+        .into_iter()
+        .map(|participant| (participant.user_id, participant.display_name))
+        .collect::<HashMap<_, _>>();
+    let mut by_user: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
+    for row in DeliveryRepo::pending(conn, 10_000)? {
+        if row.event_id != event_id || row.kind == "host_alert" {
+            continue;
+        }
+        let Some(user_id) = row.recipient_id else {
+            continue;
+        };
+        let Ok(delivery) = PendingDelivery::decode(&row.payload) else {
+            continue;
+        };
+        by_user
+            .entry(user_id)
+            .or_default()
+            .insert(message_line(&delivery));
+    }
+    Ok(by_user
+        .into_iter()
+        .map(|(user_id, lines)| {
+            let name = names
+                .get(&user_id)
+                .cloned()
+                .unwrap_or_else(|| "A participant".to_string());
+            let count = lines.len();
+            let noun = if count == 1 { "message" } else { "messages" };
+            let list = lines.into_iter().collect::<Vec<_>>().join(", ");
+            (user_id, format!("{name}: {count} {noun}: {list}"))
+        })
+        .collect())
+}
+
+/// The short name of one pending message, for the welcome-back card.
+fn message_line(delivery: &PendingDelivery) -> String {
+    match delivery {
+        PendingDelivery::Offer { track_code, .. } => format!("an offer for track {track_code}"),
+        PendingDelivery::ClaimReminder { .. } => "a claim reminder".to_string(),
+        PendingDelivery::Prompt { .. } | PendingDelivery::ActionPrompt { .. } => {
+            "a deadline prompt".to_string()
+        }
+        PendingDelivery::File { track_code, .. } => format!("the file for track {track_code}"),
+        PendingDelivery::Pack { .. } => "the starter pack".to_string(),
+        PendingDelivery::TrackCard { .. } => "a track card".to_string(),
+        PendingDelivery::ButtonDm { .. } => "a message with buttons".to_string(),
+        _ => "a message".to_string(),
+    }
 }
 
 /// The tracks whose deadlines an open welcome-back card holds.
@@ -8444,32 +8710,15 @@ pub fn extend_after_outage(db: &Db, decision_id: &str, now: i64) -> Result<usize
     let mut tracks = Vec::new();
     let mut lines: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for assignment in AssignmentRepo::list_active(&transaction, &decision.event_id)? {
-        let Some(at) = held_deadline(&assignment).filter(|at| from < *at && *at <= to) else {
+        let Some((new_due, new_claim)) = shifted_times(&assignment, from, to) else {
             continue;
         };
-        let due_at = assignment.due_at.unwrap_or(at);
         let code = &assignment.track_code;
-        let (new_due, new_claim, line) = if assignment.status == AssignmentStatus::Offered {
-            let new_claim = at + shift;
-            let new_due = (if from < due_at && due_at <= to {
-                due_at + shift
-            } else {
-                due_at
-            })
-            .max(new_claim);
-            let line = format!(
-                "Your offer for track {code} is still open. Claim before <t:{new_claim}:f>."
-            );
-            (new_due, new_claim, line)
+        let line = if assignment.status == AssignmentStatus::Offered {
+            format!("Your offer for track {code} is still open. Claim before <t:{new_claim}:f>.")
         } else {
-            let new_due = due_at + shift;
-            let line = format!(
+            format!(
                 "Your edit deadline for track {code} moved to <t:{new_due}:f>. Send the file here before then."
-            );
-            (
-                new_due,
-                assignment.claim_deadline_at.unwrap_or(due_at),
-                line,
             )
         };
         AssignmentRepo::set_due_and_claim(

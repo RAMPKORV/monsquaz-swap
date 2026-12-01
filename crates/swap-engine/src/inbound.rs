@@ -400,9 +400,13 @@ impl InboundService {
     }
 
     /// Record that the bot loop runs now. The next start measures an outage
-    /// from this time.
+    /// from this time. A run while the gateway is down must not move the
+    /// time: the window starts when the gateway left Online (MSW-270).
     pub fn record_online(&self) {
         let db = self.lock();
+        if self.gateway_down.load(Ordering::SeqCst) {
+            return;
+        }
         if let Err(error) = crate::engine::record_online(&db, self.now()) {
             eprintln!("last online record failed: {error}");
         }
@@ -2922,15 +2926,24 @@ fn upload_limit_mib(payload: Option<u64>, settings: &EventSettings) -> u64 {
 fn welcome_back(outage: &crate::engine::OutageReport) -> String {
     let length = crate::engine::human_duration(outage.to - outage.from);
     let held = if outage.tracks.is_empty() {
-        "No deadline fell inside the outage.".to_string()
+        "No deadline fell inside the window.".to_string()
     } else {
         format!(
-            "No deadline inside the outage expired. Held tracks: {}. Recommended: extend them by {length} with the welcome-back card in the host app.",
+            "No deadline inside the window expired. Held tracks: {}. Recommended: extend them by {length} with the welcome-back card in the host app.",
             outage.tracks.join(", ")
         )
     };
+    // One line per person names what the bot never sent (MSW-270).
+    let undelivered = if outage.undelivered.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " These messages did not leave the bot: {}.",
+            outage.undelivered.join("; ")
+        )
+    };
     format!(
-        "Welcome back. The bot was offline for {length}, from <t:{}:f> to <t:{}:f>. {held} Commands and buttons sent in that time did not reach the bot. A person who ran /swap join during the outage must run it again.",
+        "Welcome back. The bot was offline for {length}, from <t:{}:f> to <t:{}:f>. {held}{undelivered} Commands and buttons sent in that time did not reach the bot. A person who ran /swap join during the outage must run it again.",
         outage.from, outage.to
     )
 }
@@ -3429,18 +3442,41 @@ impl InboundHandler for InboundService {
             .map_err(|_| "the inbound queue is closed".to_string())
     }
 
-    /// Discord does not replay the gap. Gate live events for every known
-    /// participant and let the dispatcher run the backfill now.
+    /// Discord does not replay the gap. A gateway window is an outage
+    /// (MSW-270): recover it exactly as a restart, so a deadline that fell
+    /// inside the window is held before the backfill or the tick can expire
+    /// it. Then gate live events for every known participant and let the
+    /// dispatcher run the backfill now.
     async fn reconnected(&self) {
+        let outage = {
+            let db = self.lock();
+            crate::engine::recover_outage(&db, self.now())
+        };
+        match outage {
+            Ok(Some(outage)) => {
+                self.worker
+                    .notify_host(self.discord.as_ref(), &welcome_back(&outage))
+                    .await;
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("gateway outage recovery failed: {error}"),
+        }
         self.mark_backfill_pending();
         self.gateway_down.store(false, Ordering::SeqCst);
         self.wake.notify_one();
     }
 
     /// Hold live events and the deadline tick from the moment the gateway
-    /// closes, not only from the reconnect.
+    /// closes, not only from the reconnect. Record the moment once, so the
+    /// window keeps its start while the loop runs.
     async fn disconnected(&self) {
         self.gateway_down.store(true, Ordering::SeqCst);
+        {
+            let db = self.lock();
+            if let Err(error) = crate::engine::record_gateway_offline(&db, self.now()) {
+                eprintln!("gateway offline record failed: {error}");
+            }
+        }
         self.mark_backfill_pending();
     }
 }

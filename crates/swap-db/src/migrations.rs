@@ -784,6 +784,17 @@ CREATE INDEX cohost_cards_open ON cohost_cards(event_id, user_id, status);
 -- The codec also reads the old text; this migration rewrites the stored rows.
 UPDATE tracks SET state = 'awaiting_handoff' WHERE state = 'pool';
 "#,
+    r#"
+-- Migration 026: the messages that never left the bot during a gateway
+-- window (MSW-270). The welcome-back card names them, one row per person.
+CREATE TABLE outage_undelivered (
+    decision_id TEXT NOT NULL REFERENCES host_decisions(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    line TEXT NOT NULL,
+    PRIMARY KEY (decision_id, user_id)
+) STRICT;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

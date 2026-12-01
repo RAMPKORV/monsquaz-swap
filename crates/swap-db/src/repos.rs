@@ -2203,6 +2203,23 @@ impl DeliveryRepo {
         )?)
     }
 
+    /// Rewrite the payload of an unsent row and make it due now (MSW-270). A
+    /// re-offer carries a new claim deadline, so the DM shows the new time.
+    pub fn set_payload(
+        conn: &Connection,
+        id: &str,
+        payload: &[u8],
+        now: i64,
+    ) -> Result<bool, DbError> {
+        let changed = conn.execute(
+            "UPDATE deliveries
+             SET payload = ?2, updated_at = ?3, next_attempt_at = ?3
+             WHERE id = ?1 AND status = 'pending'",
+            params![id, payload, now],
+        )?;
+        Ok(changed > 0)
+    }
+
     pub fn mark_sent(conn: &Connection, id: &str, now: i64) -> Result<bool, DbError> {
         let changed = conn.execute(
             "UPDATE deliveries
@@ -3314,6 +3331,57 @@ fn row_to_outage_hold(row: &Row<'_>) -> rusqlite::Result<OutageHoldRecord> {
         offline_from: row.get(2)?,
         offline_to: row.get(3)?,
     })
+}
+
+/// One person's line on a welcome-back card: the messages that never left the
+/// bot during the window (MSW-270).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutageUndeliveredRecord {
+    pub decision_id: String,
+    pub event_id: String,
+    pub user_id: String,
+    pub line: String,
+}
+
+pub struct OutageUndeliveredRepo;
+
+impl OutageUndeliveredRepo {
+    pub fn insert(conn: &Connection, record: &OutageUndeliveredRecord) -> Result<(), DbError> {
+        conn.execute(
+            "INSERT INTO outage_undelivered (decision_id, event_id, user_id, line)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(decision_id, user_id) DO NOTHING",
+            params![
+                &record.decision_id,
+                &record.event_id,
+                &record.user_id,
+                &record.line
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// The lines of one card, in the user order.
+    pub fn list(
+        conn: &Connection,
+        decision_id: &str,
+    ) -> Result<Vec<OutageUndeliveredRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT decision_id, event_id, user_id, line
+             FROM outage_undelivered WHERE decision_id = ?1 ORDER BY user_id",
+        )?;
+        let rows = statement
+            .query_map(params![decision_id], |row| {
+                Ok(OutageUndeliveredRecord {
+                    decision_id: row.get(0)?,
+                    event_id: row.get(1)?,
+                    user_id: row.get(2)?,
+                    line: row.get(3)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
 }
 
 /// One refused seed, held as a host alert (MSW-258). The row names the reason

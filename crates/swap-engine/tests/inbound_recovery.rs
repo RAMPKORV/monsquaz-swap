@@ -360,6 +360,12 @@ async fn startup_backfill_runs_before_the_deadline_check() {
 #[tokio::test]
 async fn an_outage_holds_deadlines_until_the_host_extends_them() {
     let setup = started_event();
+    // The offers left the bot before the outage, so they are held.
+    setup
+        .db
+        .conn()
+        .execute("DELETE FROM deliveries WHERE kind = 'offer'", [])
+        .unwrap();
     let (claimer, assignment_id, _) = setup.offers[0].clone();
     claim(
         &setup.db,
@@ -871,4 +877,222 @@ async fn a_join_after_a_restore_reads_the_dms_before_it_is_accepted() {
     service.process(join_command("late-1")).await.unwrap();
     assert!(participant(&db).is_some());
     assert!(swap_db::SeenRepo::has(db.lock().unwrap().conn(), EVENT, &code, "late-1").unwrap());
+}
+
+/// A clock that the test can move, so one service sees a gateway window.
+struct MovingClock(Arc<std::sync::atomic::AtomicI64>);
+
+impl swap_engine::Clock for MovingClock {
+    fn now(&self) -> i64 {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// A gateway window is an outage (MSW-270): a deadline that fell inside the
+/// window is held, and a queued offer that no person received is re-offered.
+#[tokio::test]
+async fn a_long_gateway_window_reoffers_the_queued_offers_and_opens_one_card() {
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    let setup = started_event();
+    let (first_user, first_assignment, first_track) = setup.offers[0].clone();
+    let (second_user, second_assignment, second_track) = setup.offers[1].clone();
+    let offline_from = 100_000;
+    let closed_at = offline_from + 600;
+    let back_at = offline_from + 1_200;
+    // Both offers wait in the outbox, and their claim window closes inside
+    // the outage: nothing can be delivered in the window.
+    for assignment in [&first_assignment, &second_assignment] {
+        setup
+            .db
+            .conn()
+            .execute(
+                "UPDATE assignments SET due_at = ?1, claim_deadline_at = ?1 WHERE id = ?2",
+                (closed_at, assignment),
+            )
+            .unwrap();
+    }
+    let clock = Arc::new(AtomicI64::new(offline_from));
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = InboundService::new(
+        db.clone(),
+        store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(MovingClock(clock.clone())),
+    )
+    .with_alert_channel(Some("alerts".to_string()));
+
+    swap_discord::InboundHandler::disconnected(&service).await;
+    clock.store(back_at, Ordering::SeqCst);
+    swap_discord::InboundHandler::reconnected(&service).await;
+    service.tick_deadlines().unwrap();
+    service.drain_pending().await.unwrap();
+
+    let shifted = closed_at + (back_at - offline_from);
+    for (user_id, assignment_id, track_code) in [
+        (&first_user, &first_assignment, &first_track),
+        (&second_user, &second_assignment, &second_track),
+    ] {
+        let assignment = AssignmentRepo::get(db.lock().unwrap().conn(), assignment_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(assignment.status, AssignmentStatus::Offered);
+        assert_eq!(
+            assignment.claim_deadline_at,
+            Some(shifted),
+            "the shift equals the window"
+        );
+        let offers = discord
+            .sent_dms()
+            .into_iter()
+            .filter(|sent| sent.user_id.0 == *user_id)
+            .filter(|sent| sent.message.content.contains(&format!("<t:{shifted}:f>")))
+            .count();
+        assert_eq!(offers, 1, "the offer for {track_code} is sent again");
+    }
+    // One recovery card, and it names the messages that never left the bot.
+    let cards = discord
+        .channel_messages()
+        .into_iter()
+        .filter(|sent| sent.message.content.contains("The bot was offline for"))
+        .collect::<Vec<_>>();
+    assert_eq!(cards.len(), 1);
+    let card = &cards[0].message.content;
+    assert!(card.contains("did not leave the bot"), "{card}");
+    assert!(card.contains("User 0"), "{card}");
+    assert!(card.contains(&first_track), "{card}");
+    assert!(card.contains(&second_track), "{card}");
+    assert_eq!(open_decisions(&db, "outage"), 1);
+    assert_eq!(audit_count(&db, "Offer expired"), 0);
+    assert_eq!(audit_count(&db, "Deadline passed"), 0);
+}
+
+/// A short blip is not a card, but it must not expire an offer either.
+#[tokio::test]
+async fn a_short_gateway_blip_moves_the_offer_and_opens_no_card() {
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    let setup = started_event();
+    let (user_id, assignment_id, track_code) = setup.offers[0].clone();
+    let offline_from = 200_000;
+    let closed_at = offline_from + 5;
+    setup
+        .db
+        .conn()
+        .execute(
+            "UPDATE assignments SET due_at = ?1, claim_deadline_at = ?1 WHERE id = ?2",
+            (closed_at, &assignment_id),
+        )
+        .unwrap();
+    let clock = Arc::new(AtomicI64::new(offline_from));
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = InboundService::new(
+        db.clone(),
+        store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(MovingClock(clock.clone())),
+    )
+    .with_alert_channel(Some("alerts".to_string()));
+
+    swap_discord::InboundHandler::disconnected(&service).await;
+    clock.store(offline_from + 10, Ordering::SeqCst);
+    swap_discord::InboundHandler::reconnected(&service).await;
+    service.tick_deadlines().unwrap();
+    service.drain_pending().await.unwrap();
+
+    let assignment = AssignmentRepo::get(db.lock().unwrap().conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(assignment.status, AssignmentStatus::Offered);
+    assert_eq!(assignment.claim_deadline_at, Some(closed_at + 10));
+    assert_eq!(open_decisions(&db, "outage"), 0);
+    assert!(discord.channel_messages().is_empty());
+    assert_eq!(audit_count(&db, "Offer expired"), 0);
+    assert_eq!(
+        audit_count(&db, "Deadlines shifted after a short outage"),
+        1
+    );
+    let sent = discord
+        .sent_dms()
+        .into_iter()
+        .filter(|sent| sent.user_id.0 == user_id)
+        .filter(|sent| {
+            sent.message
+                .content
+                .contains(&format!("<t:{}:f>", closed_at + 10))
+        })
+        .count();
+    assert_eq!(
+        sent, 1,
+        "the offer for {track_code} carries the new deadline"
+    );
+}
+
+/// An unmapped alert channel leaves the alert in the app (MSW-270).
+#[tokio::test]
+async fn a_host_alert_without_a_channel_lands_in_the_app() {
+    let setup = started_event();
+    let (user_id, assignment_id, _) = setup.offers[0].clone();
+    claim(
+        &setup.db,
+        &setup.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        2_300,
+    )
+    .unwrap();
+    setup
+        .db
+        .conn()
+        .execute(
+            "UPDATE assignments SET claimed_at = 2300, due_at = 2400 WHERE id = ?1",
+            (&assignment_id,),
+        )
+        .unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = InboundService::new(
+        db.clone(),
+        store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(2_400)),
+    );
+
+    service.tick_deadlines().unwrap();
+    service.drain_pending().await.unwrap();
+
+    let alerts = AuditRepo::list_for_event(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .filter(|entry| entry.action == "Host alert without a channel")
+        .collect::<Vec<_>>();
+    assert_eq!(alerts.len(), 1);
+    assert!(
+        alerts[0]
+            .subject
+            .as_deref()
+            .unwrap_or_default()
+            .contains("host decision"),
+        "{:?}",
+        alerts[0].subject
+    );
+    assert_eq!(
+        swap_db::DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
+        0
+    );
 }

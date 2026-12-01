@@ -23,10 +23,11 @@ pub use repos::{
     EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord, ExpiredPairRepo,
     ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo, FillInChainRecord, FillInChainRepo,
     HostDecisionRecord, HostDecisionRepo, IdentityCounts, LateSeedRecord, LateSeedRepo, MetaRepo,
-    OutageHoldRecord, OutageHoldRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo,
-    PlanAssignmentRecord, PlanCommitmentMeta, PlanRecord, PlanRepo, PrivacyRepo,
-    ProcessedAttachmentRepo, QuarantineRecord, QuarantineRepo, RestoreRecord, RestoreRepo,
-    RoundRepo, SeedOwnerRepo, SeedRefusalRecord, SeedRefusalRepo, SeenPairRecord, SeenRepo,
-    TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo,
+    OutageHoldRecord, OutageHoldRepo, OutageUndeliveredRecord, OutageUndeliveredRepo, PackRecord,
+    PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanCommitmentMeta,
+    PlanRecord, PlanRepo, PrivacyRepo, ProcessedAttachmentRepo, QuarantineRecord, QuarantineRepo,
+    RestoreRecord, RestoreRepo, RoundRepo, SeedOwnerRepo, SeedRefusalRecord, SeedRefusalRepo,
+    SeenPairRecord, SeenRepo, TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo,
+    TrackTitleRecord, TrackTitleRepo,
 };
 pub use rusqlite::{Connection, Transaction, TransactionBehavior};

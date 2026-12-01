@@ -105,7 +105,7 @@
         },
         {
           "path": "crates/swap-db/src/repos.rs",
-          "functions": ["DeliveryRepo::enqueue", "DeliveryRepo::pending", "DeliveryRepo::due", "DeliveryRepo::mark_sent", "DeliveryRepo::mark_retry", "DeliveryRepo::set_fallback_thread", "DeliveryRepo::mark_failed"]
+          "functions": ["DeliveryRepo::enqueue", "DeliveryRepo::pending", "DeliveryRepo::due", "DeliveryRepo::mark_sent", "DeliveryRepo::mark_retry", "DeliveryRepo::set_payload", "DeliveryRepo::set_fallback_thread", "DeliveryRepo::mark_failed"]
         },
         {
           "path": "crates/swap-db/src/migrations.rs",
@@ -378,19 +378,19 @@
         },
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["submit_inner", "record_online", "recover_outage", "extend_after_outage", "outage_held_tracks", "outage_holds", "is_held", "held_deadline", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due"]
+          "functions": ["submit_inner", "record_online", "record_gateway_offline", "recover_outage", "extend_after_outage", "outage_held_tracks", "outage_holds", "is_held", "held_deadline", "shifted_times", "shift_short_window", "reoffer_queued_offers", "undelivered_lines", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due"]
         },
         {
           "path": "src-tauri/src/host.rs",
-          "functions": ["host_extend_after_outage"]
+          "functions": ["host_extend_after_outage", "host_mission_control (outage undelivered lines)"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",
-          "functions": ["OutageHoldRepo::insert", "OutageHoldRepo::get", "OutageHoldRepo::list_open"]
+          "functions": ["OutageHoldRepo::insert", "OutageHoldRepo::get", "OutageHoldRepo::list_open", "OutageUndeliveredRepo::insert", "OutageUndeliveredRepo::list"]
         },
         {
           "path": "crates/swap-db/src/migrations.rs",
-          "functions": ["outage_holds table"]
+          "functions": ["outage_holds table", "outage_undelivered table"]
         },
         {
           "path": "crates/swap-discord/src/gateway.rs",

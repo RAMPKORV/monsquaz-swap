@@ -793,6 +793,10 @@ run_inbound_mutation "the deadline tick expires before the backfill" "NoPenaltyF
 run_inbound_mutation "the deadline tick ignores the outage hold" "NoPenaltyForOutage" \
   '/\ ~Held \* a held deadline waits for the host' \
   '/\ TRUE \* a held deadline waits for the host'
+run_inbound_mutation "a reconnect holds no deadline for the gateway window" "NoPenaltyForOutage" \
+  "       /\\ holds' = IF ~expired /\\ ~submitted /\\ w[1] < due /\\ due <= w[2]
+                   THEN holds \\cup {w} ELSE holds" \
+  "       /\\ holds' = holds"
 run_inbound_mutation "an outage moves the deadline without the host" "DeadlineOnlyByHost" \
   "due' = due \\* only a host action moves a deadline" \
   "due' = IF from < due /\\ due <= to THEN due + (to - from) ELSE due"

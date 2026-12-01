@@ -21,8 +21,6 @@
 }
 
 .reveal-safe-note,
-.reveal-unsafe-note,
-.reveal-public-note,
 .reveal-names-note {
   @include mx.cluster(8px);
   margin: 0;
@@ -38,19 +36,10 @@
   flex: none;
 }
 
-.reveal-unsafe-note {
-  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
-  color: var(--danger);
-}
-
-.reveal-public-note {
-  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
-  color: var(--ok);
-}
 
 .button[aria-pressed="true"] {
   border-color: var(--action-text);
-  box-shadow: inset 0 0 0 1px var(--action-text);
+  box-shadow: inset 0 0 0 1px var(--action-text); // token-exempt: an inset selection ring, not elevation
 }
 
 .reveal-layout {
@@ -108,7 +97,7 @@
 
 .reveal-album__item--current {
   background: var(--surface-2);
-  box-shadow: inset 2px 0 0 var(--action-text);
+  box-shadow: inset 2px 0 0 var(--action-text); // token-exempt: an inset current marker, not elevation
 }
 
 .reveal-album__item svg {

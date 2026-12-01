@@ -60,7 +60,7 @@
 .target-summary dt {
   color: var(--muted);
   font-size: var(--text-xs);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
@@ -106,7 +106,7 @@
 
 .eligible-person--selected {
   border-color: var(--action-text);
-  box-shadow: inset 0 0 0 1px var(--action-text);
+  box-shadow: inset 0 0 0 1px var(--action-text); // token-exempt: an inset selection ring, not elevation
   background: color-mix(in srgb, var(--action) 8%, var(--surface));
 }
 

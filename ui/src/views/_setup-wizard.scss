@@ -72,7 +72,7 @@
    The setup page keeps a page-bottom reserve so the last field or review row
    can scroll clear of the footer without a gap inside the card. */
 .setup-view {
-  padding-bottom: 112px;
+  padding-bottom: 112px; // token-exempt: scroll clearance for the fixed footer
 }
 
 .wizard-card h2:focus-visible {

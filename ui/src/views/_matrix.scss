@@ -10,10 +10,6 @@
   padding: var(--space-4);
 }
 
-.matrix-card > .seed-band {
-  margin: 0 var(--space-4) var(--space-4);
-}
-
 .matrix-scroll {
   min-width: 0;
   max-height: min(72vh, 760px);
@@ -58,21 +54,17 @@
   white-space: nowrap;
 }
 
+/* The Track column stays put when the rounds scroll. Its text lines up with
+   the card header, not the card edge. */
 .matrix thead th:first-child,
 .matrix tbody th:first-child {
   width: 112px;
+  padding-left: var(--space-4);
 }
 
-/* The Track column stays put when the rounds scroll. */
 .matrix thead th:first-child {
   left: 0;
   z-index: 4;
-}
-
-/* The table lines up with the card header text, not the card edge. */
-.matrix thead th:first-child,
-.matrix tbody th:first-child {
-  padding-left: var(--space-4);
 }
 
 .matrix thead th {

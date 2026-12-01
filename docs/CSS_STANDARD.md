@@ -174,6 +174,47 @@ Token groups:
 MSW-099 owns the final token names and values. Use the names that it lands.
 This document does not define a second set.
 
+## Token families
+
+A property family has one source. The gate fails a raw value in these
+properties outside `styles/_tokens.scss`:
+
+| Family | Tokens | Properties |
+|---|---|---|
+| colour | `--bg`, `--surface*`, `--text`, `--muted`, `--faint`, `--line*`, `--action*`, `--ok`, `--danger*`, `--warn*`, `--info*`, `--focus` | `color`, `background*`, `fill`, `stroke`, `border-*-color`, `outline-color` |
+| space | `--space-1` to `--space-8` | `margin*`, `padding*`, `gap`, `row-gap`, `column-gap` |
+| radius | `--radius-sm`, `--radius-md`, `--radius-pill` | `border-radius`, `border-*-radius` |
+| type size | `--text-xs` to `--text-4xl` | `font-size` |
+| elevation | `--shadow-popover`, `--shadow-dialog` | an overlay `box-shadow` |
+
+`node scripts/scss-tokens.mjs` is the census. It lists every literal in a
+token family, the rules that use it, and whether a token carries the value.
+
+### How to add a token
+
+A new literal is a design decision. It needs a token.
+
+1. Run `node scripts/scss-tokens.mjs`. Read the values in use for the family.
+2. If a token carries the value, use that token. A run of the census with
+   `0` off-scale values means the family is clean.
+3. If the family needs a step, add it to `_tokens.scss` once. Add the value to
+   both theme blocks when the token is a colour. Name it by role.
+4. Run `scripts/design-check.sh`. The contrast gate covers a new colour.
+5. Record the new step in this table.
+
+### A literal that must stay
+
+A value that is genuinely one-off keeps a reason on its own line:
+
+```scss
+padding-right: 40px; // token-exempt: clearance for the row menu
+```
+
+`scripts/lint-scss.mjs` drops the strict-token finding on that line. A marker
+with no reason after the colon does not count. `node scripts/scss-tokens.mjs`
+counts the markers, so the list of exceptions stays visible. Do not use a
+marker to keep a value that a token carries.
+
 ## Mixins
 
 A mixin emits declarations in place. Use one when the pattern takes a
@@ -442,9 +483,12 @@ The config is `ui/stylelint.config.mjs`. It implements this contract:
 - `order/order` lists the custom properties, the declarations, the nested
   rules, and the at-rules with a block. A blockless `@include` is unspecified,
   because it emits declarations.
-- `scale-unlimited/declaration-strict-value` for color, background, fill,
-  stroke, and shadow. It is advisory (`warning`) during the spacing batches.
-  Padding, margin, gap, font size, and radius join it when the batches land.
+- `scale-unlimited/declaration-strict-value` for every colour property, and
+  for margin, padding, gap, border radius, and font size. It is blocking
+  (`error`). A raw value in those properties fails the gate.
+- `box-shadow` is not in the strict list. The two elevation tokens own the
+  elevation. A shadow that starts with `inset` is a marker or a cue, not an
+  elevation.
 - Allow `0`, `auto`, `none`, `transparent`, `currentColor`, `inherit`,
   `initial`, and `unset` as literal values.
 - `color-no-hex` and the raw `rgb()`/`hsl()` functions are off only in
@@ -478,10 +522,12 @@ The split must not change the visual output.
    that the change introduced. Keep the visual output. **Done in MSW-144.**
 5. Migrate spacing in batches by view. Replace a raw value with
    `var(--space-*)`. Keep `0` as `0`. Use `calc()` for a sum of tokens.
+   **Done in MSW-255.**
 6. If a value is not on the locked scale, snap to the nearest token and capture
    the screenshot. A changed pixel needs a review, not a silent edit.
+   **Done in MSW-255.**
 7. Remove the 11 unused tokens. Do not carry them into `_tokens.scss`.
-8. Make the strict token rule blocking.
+8. Make the strict token rule blocking. **Done in MSW-255.**
 9. Delete `App.css`. **Done in MSW-144.**
 
 Do not combine the split with a redesign. Do not combine a spacing batch with a
@@ -514,6 +560,7 @@ pnpm --dir ui test:scss
 scripts/design-check.sh
 pnpm --dir ui lint:scss
 node scripts/scss-duplicates.mjs   # the duplicate report; --json for a diff
+node scripts/scss-tokens.mjs       # the literal census; --json for a diff
 node scripts/lint-scss.mjs --update   # after a reviewed debt fix
 SCSS_PARITY_UPDATE=1 pnpm --dir ui test:scss   # after an intended CSS change
 ```
@@ -529,7 +576,8 @@ Both must pass before a stylesheet change is done.
 
 ## Review checklist
 
-- [ ] The change uses a token, not a raw value.
+- [ ] The change uses a token, not a raw value, in every token family.
+- [ ] A kept literal carries `// token-exempt: <reason>`.
 - [ ] The color token exists in both themes.
 - [ ] The partial owns one block.
 - [ ] Nesting is at most two levels below the block.

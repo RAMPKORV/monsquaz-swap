@@ -87,15 +87,6 @@
   min-width: 0;
 }
 
-/* A warning that stacks a headline, a sentence, and a control. The flex gap
-   keeps the text rhythm that the design gate checks. */
-.untitled-warning {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-}
-
 .seed-round-row--field {
   align-items: flex-start;
 }

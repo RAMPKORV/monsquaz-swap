@@ -33,10 +33,6 @@
     display: none;
   }
 
-  .topbar-status__phase {
-    display: none;
-  }
-
   .content {
     padding: var(--space-3) var(--space-3) 0;
   }
@@ -67,31 +63,6 @@
     flex-direction: column;
   }
 
-  .next-action {
-    padding: var(--space-3);
-  }
-
-  .next-action__actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .timeline,
-  .skeleton-timeline {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .decision {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
-
-  .decision__side {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
   .activity {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
@@ -119,19 +90,6 @@
     border-top: 1px solid var(--line);
   }
 
-  .people-summary {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .people-summary .fact {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-
-  .people-summary .fact:first-child {
-    border-top: 0;
-  }
-
   .people-table thead {
     display: none;
   }
@@ -145,6 +103,10 @@
   }
 
   .people-table tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-3);
     padding: var(--space-2);
     border-bottom: 1px solid var(--line);
   }
@@ -171,16 +133,10 @@
 
   /* A stacked row is a two-column card: the person and the menu share the
      header line, the facts sit in two columns below, Tracks included. */
-  .people-table tr {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--space-3);
-  }
 
   .people-table td:first-child {
     grid-column: 1 / -1;
-    padding-right: 40px;
+    padding-right: 40px; // token-exempt: clearance for the row menu, off the space scale
   }
 
   .people-table .col-tracks {
@@ -199,10 +155,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .danger-zone__row,
   .first-run__action {
     flex-direction: column;
     align-items: flex-start;
+    padding-top: var(--space-2);
   }
 
   .first-run {
@@ -223,10 +179,6 @@
 
   .view:has(.first-run) .page-header {
     padding-bottom: var(--space-2);
-  }
-
-  .first-run__action {
-    padding-top: var(--space-2);
   }
 
   .toast {

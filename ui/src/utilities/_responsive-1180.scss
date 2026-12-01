@@ -34,9 +34,6 @@
     max-height: max(240px, calc(100vh - 380px));
   }
 
-  .people-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 
   /* The person's zone and join date stay visible. The zone wraps; a long
      IANA name never pushes the menu off the row (MSW-220). */
@@ -57,14 +54,6 @@
 
   .person-meta {
     display: block;
-  }
-
-  .people-summary .fact:nth-child(odd) {
-    border-left: 0;
-  }
-
-  .people-summary .fact:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
   }
 
   .plan-summary {

@@ -95,7 +95,7 @@
 }
 
 .matrix tbody tr.matrix__row--match th {
-  box-shadow: inset 3px 0 0 var(--action-text);
+  box-shadow: inset 3px 0 0 var(--action-text); // token-exempt: an inset match marker, not elevation
 }
 
 .matrix__group-name {

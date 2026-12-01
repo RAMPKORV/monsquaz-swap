@@ -48,6 +48,30 @@ for (const file of result.results) {
   }
 }
 
+// A literal that must stay off the token scale carries a reason on its line:
+//   padding-right: 40px; // token-exempt: clearance for the row menu
+// The strict-token finding on that line is not a finding. Any other rule on
+// that line still reports, and a bare marker without a reason does not count.
+const exempt = /\/\/\s*token-exempt:\s*(\S.{4,})$/;
+const exemptions = [];
+const kept = [];
+for (const warning of warnings) {
+  if (warning.rule !== "scale-unlimited/declaration-strict-value") {
+    kept.push(warning);
+    continue;
+  }
+  const source = readFileSync(path.join(ui, "src", warning.file), "utf8");
+  const line = source.split("\n")[warning.line - 1] ?? "";
+  const match = line.match(exempt);
+  if (match) {
+    exemptions.push(`${warning.file}:${warning.line} ${warning.text}`);
+    continue;
+  }
+  kept.push(warning);
+}
+warnings.length = 0;
+warnings.push(...kept);
+
 const failing = warnings.filter((warning) => warning.severity === "error");
 const advisory = warnings.filter((warning) => warning.severity !== "error");
 

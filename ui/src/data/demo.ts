@@ -893,31 +893,31 @@ export function demoBackupStatus(scenario: BackupScenario = "default"): BackupSt
             },
           }
         : scenario === "locked"
-        ? {
-            // The other computer checked in 2 minutes ago; the takeover is
-            // older. The lock is still active and clears 5 minutes after the
-            // last check.
-            state: "foreign" as const,
-            heartbeatAt: now - 120,
-            lostLockAt: now - 60,
-          }
-        : scenario === "lost"
           ? {
-              state: "free" as const,
-              heartbeatAt: null,
+              // The other computer checked in 2 minutes ago; the takeover is
+              // older. The lock is still active and clears 5 minutes after the
+              // last check.
+              state: "foreign" as const,
+              heartbeatAt: now - 120,
               lostLockAt: now - 60,
             }
-          : scenario === "no-lock"
+          : scenario === "lost"
             ? {
                 state: "free" as const,
                 heartbeatAt: null,
-                lostLockAt: null,
+                lostLockAt: now - 60,
               }
-            : {
-                state: "own" as const,
-                heartbeatAt: now - 120,
-                lostLockAt: null,
-              };
+            : scenario === "no-lock"
+              ? {
+                  state: "free" as const,
+                  heartbeatAt: null,
+                  lostLockAt: null,
+                }
+              : {
+                  state: "own" as const,
+                  heartbeatAt: now - 120,
+                  lostLockAt: null,
+                };
   return {
     folderName: scenario === "empty" ? null : folderName,
     folderError,

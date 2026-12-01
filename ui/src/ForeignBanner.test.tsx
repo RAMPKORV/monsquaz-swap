@@ -28,15 +28,7 @@ describe("a copy that another computer owns", () => {
   });
 
   it("shows one read-only banner on every view and names the owner", async () => {
-    const views = [
-      "mission",
-      "setup",
-      "people",
-      "plan",
-      "reveal",
-      "settings",
-      "audit",
-    ];
+    const views = ["mission", "setup", "people", "plan", "reveal", "settings", "audit"];
     for (const view of views) {
       setUrl(`?demo=1&backup=foreign&view=${view}`);
       const { unmount } = render(<App />);
@@ -74,9 +66,7 @@ describe("a copy that another computer owns", () => {
     });
     expect(confirm).not.toBeDisabled();
     fireEvent.click(confirm);
-    await waitFor(() =>
-      expect(screen.queryByTestId("read-only-banner")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("read-only-banner")).not.toBeInTheDocument());
   });
 
   it("offers a reload when the folder holds a newer copy", async () => {

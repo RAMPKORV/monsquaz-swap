@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  adornmentVerdicts,
+  blockRhythmVerdicts,
   contrastRatio,
   contrastWithOpacity,
   copyViolations,
@@ -9,6 +11,7 @@ import {
   meetsTargetSize,
   overlayVerdicts,
   pinkScopeViolations,
+  rightInsetFromPosition,
   shellViolations,
   rhythmVerdicts,
   subjectClasses,
@@ -246,6 +249,87 @@ test("text-rhythm keeps heading groups tight and relaxes dense lists", () => {
   const prose = rhythmVerdicts([pairRecord({ a: 0, b: 1, gap: 4, prose: true })], rhythmRule);
   assert.deepEqual(prose.map((failure) => failure.kind), ["prose"]);
 });
+// MSW-287: the read-only banner sat flush against the page heading, and the
+// text-rhythm rule could not see between blocks.
+const blockRule = {
+  scale: [0, 4, 8, 12, 16, 24, 32, 48, 64],
+  standardStepPx: 16,
+  tolerancePx: 0.5,
+};
+
+const blockRecord = (overrides) => ({
+  kind: "gap",
+  container: "div.view",
+  a: "section.card",
+  b: "section.card",
+  gap: 12,
+  ...overrides,
+});
+
+test("block-rhythm fails an off-scale gap and a banner flush against a heading", () => {
+  const failures = blockRhythmVerdicts(
+    [
+      blockRecord({ gap: 10 }),
+      blockRecord({ kind: "banner", a: "section.banner", b: "h1", gap: 0 }),
+    ],
+    blockRule,
+  );
+  assert.deepEqual(
+    failures.map((failure) => failure.kind),
+    ["gap", "banner"],
+  );
+  assert.match(failures[0].reason, /10 is not a rhythm step/);
+  assert.match(failures[1].reason, /banner to heading gap 0 < 16/);
+});
+
+test("block-rhythm accepts a rhythm step and a banner with the standard step", () => {
+  assert.deepEqual(
+    blockRhythmVerdicts(
+      [
+        blockRecord({ gap: 12 }),
+        blockRecord({ gap: 16 }),
+        blockRecord({ kind: "banner", gap: 16 }),
+      ],
+      blockRule,
+    ),
+    [],
+  );
+});
+
+test("block-rhythm tolerates sub-pixel layout", () => {
+  assert.deepEqual(blockRhythmVerdicts([blockRecord({ gap: 11.8 })], blockRule), []);
+});
+
+test("trailing-adornment reads a right-anchored background position", () => {
+  assert.equal(rightInsetFromPosition("calc(100% - 8px)"), 8);
+  assert.equal(rightInsetFromPosition("100%"), 0);
+  assert.equal(rightInsetFromPosition("50%"), null);
+  assert.equal(rightInsetFromPosition("calc(50% + 2px)"), null);
+});
+
+test("trailing-adornment fails a 4px right inset against an 8px text inset", () => {
+  const rule = { tolerancePx: 1 };
+  const tight = adornmentVerdicts(
+    [{ field: "select.input", kind: "background", textInset: 8, inset: 4 }],
+    rule,
+  );
+  assert.equal(tight.length, 1);
+  assert.match(tight[0].reason, /trailing inset 4 != text inset 8/);
+  assert.deepEqual(
+    adornmentVerdicts(
+      [{ field: "select.input", kind: "background", textInset: 8, inset: 9 }],
+      rule,
+    ),
+    [],
+  );
+  const native = adornmentVerdicts(
+    [{ field: "select.input", kind: "native", textInset: 8, inset: null }],
+    rule,
+  );
+  assert.equal(native.length, 1);
+  assert.match(native[0].reason, /native chevron/);
+});
+
 // MSW-178: the sidebar scrolled with the content, so the top menu left the
 // viewport. The snapshot is from the broken build at 1280x800 on Settings.
 test("the shell rule fails when the page scrolls the sidebar out", () => {

@@ -61,6 +61,8 @@
   --line: rgba(220, 255, 235, 0.1);
   --line-strong: rgba(220, 255, 235, 0.18);
   --field-line: rgba(220, 255, 235, 0.38);
+  /* A select chevron drawn at the shared inset (MSW-288). */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23a3ada6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --scrim: rgba(4, 8, 6, 0.66);
   --text: #e8efe9;
   --muted: #a3ada6;
@@ -111,6 +113,7 @@
   --line: rgba(0, 30, 15, 0.12);
   --line-strong: rgba(0, 30, 15, 0.22);
   --field-line: rgba(0, 30, 15, 0.5);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%234d5a52' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --scrim: rgba(4, 8, 6, 0.5);
   --text: #101713;
   --muted: #4d5a52;

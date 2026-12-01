@@ -80,6 +80,8 @@
   --line: rgba(220, 255, 235, 0.1);
   --line-strong: rgba(220, 255, 235, 0.18);
   --field-line: rgba(220, 255, 235, 0.38);
+  /* A select chevron drawn at the shared inset (MSW-288). */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23a3ada6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --scrim: rgba(4, 8, 6, 0.66);
   --text: #e8efe9;
   --muted: #a3ada6;
@@ -130,6 +132,7 @@
   --line: rgba(0, 30, 15, 0.12);
   --line-strong: rgba(0, 30, 15, 0.22);
   --field-line: rgba(0, 30, 15, 0.5);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%234d5a52' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --scrim: rgba(4, 8, 6, 0.5);
   --text: #101713;
   --muted: #4d5a52;
@@ -974,9 +977,18 @@ button.status-chip:hover {
   border-radius: var(--radius-sm);
   color: var(--muted);
   font-size: var(--text-md);
+  /* MSW-286: the shared banner class owns the step under it. The read-only
+     banner sits in the main region's block flow, which has no other gap. */
+  margin-block-end: var(--space-4);
 }
 .banner > div {
   max-width: 78ch;
+}
+
+/* A stack that already spaces its items keeps its own gap, so the banner
+   does not double it. */
+:is(.view, .wizard-grid, .dialog__body) > .banner {
+  margin-block-end: 0;
 }
 
 .banner strong,
@@ -1449,7 +1461,7 @@ button.status-chip:hover {
 }
 .input:disabled {
   border-color: var(--line);
-  background: var(--surface-2);
+  background-color: var(--surface-2);
   color: var(--faint);
   cursor: not-allowed;
 }
@@ -1469,7 +1481,16 @@ button.status-chip:hover {
 }
 
 select.input {
+  /* MSW-288: one inset token for the text and the chevron, so the control
+     reads even. The chevron is a background image, so the browser's own
+     arrow cannot sit at a different inset in each engine. */
+  padding-right: var(--space-6);
   cursor: pointer;
+  appearance: none;
+  background-image: var(--select-chevron);
+  background-position: right var(--space-2) center;
+  background-repeat: no-repeat;
+  background-size: 12px 8px;
 }
 
 .number-control,

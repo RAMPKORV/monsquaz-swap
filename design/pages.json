@@ -791,8 +791,16 @@
       "query": "demo=1&static=1&view=mission&backup=foreign&theme=dark"
     },
     {
+      "id": "mission-bot-foreign-light",
+      "query": "demo=1&static=1&view=mission&backup=foreign&theme=light"
+    },
+    {
       "id": "mission-bot-lost",
       "query": "demo=1&static=1&view=mission&backup=lost&theme=dark"
+    },
+    {
+      "id": "mission-bot-lost-light",
+      "query": "demo=1&static=1&view=mission&backup=lost&theme=light"
     },
     {
       "id": "mission-bot-no-lock",

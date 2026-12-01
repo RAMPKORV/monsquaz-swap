@@ -342,12 +342,10 @@ fn a_backup_from_before_new_activity_is_reported_as_older() {
         Staleness::Same
     );
     open_seed_round(&db, EVENT, T0 + 1_000_000, None, T0 + 1).unwrap();
-    assert!(matches!(
-        backup::compare_with_current(&first.manifest, db.conn()).unwrap(),
-        Staleness::BackupOlder {
-            newer_audit_entries: 1
-        }
-    ));
+    match backup::compare_with_current(&first.manifest, db.conn()).unwrap() {
+        Staleness::BackupOlder { loss } => assert_eq!(loss.entries.len(), 1),
+        other => panic!("expected an older backup, got {other:?}"),
+    }
     let empty = Db::open_in_memory().unwrap();
     assert_eq!(
         backup::compare_with_current(&first.manifest, empty.conn()).unwrap(),

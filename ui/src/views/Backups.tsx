@@ -3,10 +3,13 @@ import type {
   BackupItem,
   BackupStatus,
   HostProblem,
+  LossEntry,
+  LossReport,
   RestoreCheck,
   RestoreDone,
   RestorePreview,
   RestoreSource,
+  TrackDelta,
   WriterStatus,
 } from "../types";
 import { Button, Dialog, Field, Skeleton, StatusPill } from "../components";
@@ -24,6 +27,7 @@ import {
   openRecoveryFolder,
   previewRestore,
   purgeBackups,
+  chooseRestoreVersion,
   restoreBackup,
   revealBackupFolder,
   sendToOthers,
@@ -59,8 +63,7 @@ const stateLabel: Record<string, string> = {
 
 const lastFailureFix =
   "Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.";
-const fullDriveFix =
-  "The backup drive is full. Free disk space, then choose Back up now.";
+const fullDriveFix = "The backup drive is full. Free disk space, then choose Back up now.";
 const APP_VERSION = "0.1.1";
 
 function versionParts(value: string): number[] {
@@ -82,9 +85,7 @@ function isNewerVersion(value: string, current: string): boolean {
 
 function lastFailureFixFor(failure: { message: string; detail: string | null }) {
   const text = `${failure.message} ${failure.detail ?? ""}`.toLowerCase();
-  return text.includes("full") || text.includes("no space")
-    ? fullDriveFix
-    : lastFailureFix;
+  return text.includes("full") || text.includes("no space") ? fullDriveFix : lastFailureFix;
 }
 const restoreFolderError =
   "The app could not read the restore folder. The app did not change your event data. Choose Retry to read the same folder, or choose another folder.";
@@ -112,11 +113,73 @@ function fileCount(count: number): string {
   return `${count} ${count === 1 ? "file" : "files"}`;
 }
 
-/** The loss the preview measured, in the words it measured. */
-function lossText(count: number): string {
-  return count === 0
-    ? "The restore removes the changes after the backup."
-    : `The restore removes ${count} audit ${count === 1 ? "entry" : "entries"} after the backup.`;
+const lossKindLabel: Record<string, string> = {
+  extension: "Extensions",
+  skip: "Skips",
+  reassignment: "Turn plans",
+  title: "Track titles",
+  seed: "Seeds",
+  leave: "People who left",
+  quarantine: "Track versions",
+  turn: "Turns",
+  delivery: "Messages",
+  other: "Other changes",
+};
+
+/** The short list first; "Show all" opens the rest (MSW-272). */
+const LOSS_CAP = 5;
+
+/** One line per lost change: the track, the person, and the time. */
+function lossLine(entry: LossEntry, timezone: string): string {
+  const parts = [
+    entry.trackCode ? `Track ${entry.trackCode}` : null,
+    entry.participantName ?? entry.participantId,
+    formatStamp(entry.at, timezone),
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
+function groupLoss(entries: LossEntry[]): [string, LossEntry[]][] {
+  const groups = new Map<string, LossEntry[]>();
+  for (const entry of entries) {
+    const group = groups.get(entry.kind) ?? [];
+    group.push(entry);
+    groups.set(entry.kind, group);
+  }
+  return [...groups.entries()];
+}
+
+/** Every change that the restore removes, grouped by kind (MSW-272). */
+function LossList({ loss, timezone }: { loss: LossReport; timezone: string }) {
+  const [all, setAll] = useState(false);
+  if (loss.entries.length === 0) {
+    return null;
+  }
+  const counts = new Map(groupLoss(loss.entries).map(([kind, entries]) => [kind, entries.length]));
+  const visible = all ? loss.entries : loss.entries.slice(0, LOSS_CAP);
+  return (
+    <div id="restore-loss">
+      {groupLoss(visible).map(([kind, entries]) => (
+        <div key={kind}>
+          <h4>
+            {lossKindLabel[kind] ?? lossKindLabel.other} ({counts.get(kind)})
+          </h4>
+          <ul className="restore-events">
+            {entries.map((entry, index) => (
+              <li key={`${entry.action}-${entry.at}-${entry.trackCode}-${index}`}>
+                {lossLine(entry, timezone)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {loss.entries.length > LOSS_CAP ? (
+        <button type="button" className="link-button" onClick={() => setAll(!all)}>
+          {all ? "Show fewer changes" : `Show all ${loss.entries.length} changes`}
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 /** Keep both ends of a long folder name on one line. */
@@ -166,12 +229,7 @@ function ProblemView({
 }) {
   if (tone === "warning") {
     return (
-      <div
-        className="warning warning--warn"
-        role="status"
-        id={id}
-        tabIndex={id ? -1 : undefined}
-      >
+      <div className="warning warning--warn" role="status" id={id} tabIndex={id ? -1 : undefined}>
         <Icon name="alert" size={18} />
         <div>
           <p>{problem.message}</p>
@@ -179,29 +237,20 @@ function ProblemView({
             Error code <code>{problem.code}</code>
           </p>
           {problem.detail ? (
-            <p className="problem-detail">
-              Details for support: {problem.detail}
-            </p>
+            <p className="problem-detail">Details for support: {problem.detail}</p>
           ) : null}
         </div>
       </div>
     );
   }
   return (
-    <div
-      className="field-error"
-      role="alert"
-      id={id}
-      tabIndex={id ? -1 : undefined}
-    >
+    <div className="field-error" role="alert" id={id} tabIndex={id ? -1 : undefined}>
       <p>{problem.message}</p>
       <p className="error-code">
         Error code <code>{problem.code}</code>
       </p>
       {problem.detail ? (
-        <p className="problem-detail">
-          Details for support: {problem.detail}
-        </p>
+        <p className="problem-detail">Details for support: {problem.detail}</p>
       ) : null}
     </div>
   );
@@ -247,9 +296,7 @@ export function BackupCard({
   const [restored, setRestored] = useState(false);
   const [problem, setProblem] = useState<HostProblem | null>(null);
   const [notice, setNotice] = useState<string | null>(() =>
-    isDemoMode() &&
-    new URLSearchParams(window.location.search).get("notice") ===
-      "folder-changed"
+    isDemoMode() && new URLSearchParams(window.location.search).get("notice") === "folder-changed"
       ? "Backup folder changed. The backups in the old folder stay there. The app does not move them."
       : null,
   );
@@ -337,21 +384,21 @@ export function BackupCard({
         return;
       }
       frame = window.requestAnimationFrame(() => {
-      const target = document.getElementById("backups-title");
-      const content = document.getElementById("main");
-      if (!target || !content) {
-        return;
-      }
-      const top =
-        target.getBoundingClientRect().top -
-        content.getBoundingClientRect().top +
-        content.scrollTop -
-        16;
-      if (typeof content.scrollTo === "function") {
-        content.scrollTo({ top, behavior: "instant" });
-      } else {
-        content.scrollTop = top;
-      }
+        const target = document.getElementById("backups-title");
+        const content = document.getElementById("main");
+        if (!target || !content) {
+          return;
+        }
+        const top =
+          target.getBoundingClientRect().top -
+          content.getBoundingClientRect().top +
+          content.scrollTop -
+          16;
+        if (typeof content.scrollTo === "function") {
+          content.scrollTo({ top, behavior: "instant" });
+        } else {
+          content.scrollTop = top;
+        }
       });
     });
     return () => {
@@ -366,8 +413,7 @@ export function BackupCard({
     }
     const frame = window.requestAnimationFrame(() => {
       const target =
-        document.getElementById(focusTarget) ??
-        document.getElementById("backups-title");
+        document.getElementById(focusTarget) ?? document.getElementById("backups-title");
       target?.focus();
       setFocusTarget(null);
     });
@@ -393,7 +439,9 @@ export function BackupCard({
       const next = describeHostError(reason);
       setProblem(next);
       setLive(next.message);
-      loadBackupStatus().then(setStatus).catch(() => undefined);
+      loadBackupStatus()
+        .then(setStatus)
+        .catch(() => undefined);
       throw next;
     } finally {
       setBusy(false);
@@ -467,6 +515,15 @@ export function BackupCard({
     }
   }
 
+  /** The host picks the version that stays current for one rebuilt track. */
+  async function handleChooseVersion(trackCode: string, choice: "rebuilt" | "backup") {
+    setFocusTarget(`reconcile-${trackCode}`);
+    const next = await run(() => chooseRestoreVersion(trackCode, choice));
+    if (next) {
+      announce(`Track ${trackCode}: you kept the ${choice} version.`);
+    }
+  }
+
   async function handleRevealFolder() {
     setProblem(null);
     try {
@@ -514,14 +571,14 @@ export function BackupCard({
         : lostLockAt
           ? `Another computer took over the bot at ${formatInstant(lostLockAt, timezone)} and the bot stopped on this computer. Choose Check again to clear the takeover, then ${tokenConfigured ? "Reconnect bot" : "add the bot key"} to start the bot.`
           : writerState === "own"
-          ? tokenConfigured
-            ? bot.kind === "online"
-              ? `This computer runs the bot. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-              : `This computer can run the bot, but it is not online. Choose Reconnect bot to start it. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-            : "This computer can run the bot. Add the bot key to start the bot."
-          : tokenConfigured
-            ? `No computer runs the bot. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-            : "No computer runs the bot. Add the bot key to start the bot.";
+            ? tokenConfigured
+              ? bot.kind === "online"
+                ? `This computer runs the bot. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
+                : `This computer can run the bot, but it is not online. Choose Reconnect bot to start it. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
+              : "This computer can run the bot. Add the bot key to start the bot."
+            : tokenConfigured
+              ? `No computer runs the bot. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
+              : "No computer runs the bot. Add the bot key to start the bot.";
   const writeBlocked = foreign || Boolean(lostLockAt);
   // The Bot runs on row explains the lock; this note only says why the
   // buttons above are off.
@@ -591,9 +648,9 @@ export function BackupCard({
             Backups and restore
           </h2>
           <p className="card__subtitle">
-            Each backup holds participant data, stored track files, and the
-            audit log. The app backs up before the event moves to a new stage
-            and once a day while the app runs. Backups never hold the bot key.
+            Each backup holds participant data, stored track files, and the audit log. The app backs
+            up before the event moves to a new stage and once a day while the app runs. Backups
+            never hold the bot key.
           </p>
         </div>
         <StatusPill tone={statusTone}>{statusLabel}</StatusPill>
@@ -617,12 +674,8 @@ export function BackupCard({
         </p>
       ) : null}
 
-      {folderError ? (
-        <ProblemView problem={folderError} id="backup-problem" />
-      ) : null}
-      {problem && !folderError ? (
-        <ProblemView problem={problem} id="backup-problem" />
-      ) : null}
+      {folderError ? <ProblemView problem={folderError} id="backup-problem" /> : null}
+      {problem && !folderError ? <ProblemView problem={problem} id="backup-problem" /> : null}
       {lastFailure && !folderError && !problem ? (
         <ProblemView
           problem={{
@@ -643,6 +696,7 @@ export function BackupCard({
           onReplaceToken={() => onEnterToken("replace")}
           onCheckAgain={handleCheckAgain}
           onSendToOthers={() => setDialog("send-to-others")}
+          onChooseVersion={handleChooseVersion}
           onOpenDecisions={onOpenDecisions}
           onOpenPeople={onOpenPeople}
         />
@@ -666,7 +720,6 @@ export function BackupCard({
                           : "The app does not write here until you choose Check again."
                         : "Keep this folder off this computer's disk and out of a cloud-synced folder."
                       : "Choose a folder on another disk or a USB drive, not a cloud-synced folder. Automatic backups are off until you choose a folder."}
-
             </span>
           </div>
           <span className="channel-map__value channel-map__value--path">
@@ -724,9 +777,7 @@ export function BackupCard({
         <Button
           id="backup-folder-button"
           variant={
-            !status?.folderName && !folderError && !(problem && !status)
-              ? "primary"
-              : "secondary"
+            !status?.folderName && !folderError && !(problem && !status) ? "primary" : "secondary"
           }
           icon="folder"
           disabled={busy || loading || writeBlocked}
@@ -738,18 +789,10 @@ export function BackupCard({
         <Button
           id="backup-now-button"
           variant={
-            status?.folderName && !folderError && !status?.restoreCheck
-              ? "primary"
-              : "secondary"
+            status?.folderName && !folderError && !status?.restoreCheck ? "primary" : "secondary"
           }
           icon="download"
-          disabled={
-            busy ||
-            loading ||
-            writeBlocked ||
-            !status?.folderName ||
-            Boolean(folderError)
-          }
+          disabled={busy || loading || writeBlocked || !status?.folderName || Boolean(folderError)}
           describedBy={writeBlocked ? "backup-write-block" : undefined}
           onClick={handleBackupNow}
         >
@@ -773,9 +816,7 @@ export function BackupCard({
           describedBy={writeBlocked ? "backup-write-block" : undefined}
           onClick={() => setDialog("restore")}
         >
-          {status?.folderName
-            ? "Restore from a backup"
-            : "Restore from another computer's backup"}
+          {status?.folderName ? "Restore from a backup" : "Restore from another computer's backup"}
         </Button>
         {folderError || (problem && !status) ? (
           <Button
@@ -835,27 +876,22 @@ export function BackupCard({
           </p>
         ) : !status?.folderName ? (
           <p className="backup-history__empty">
-            No backups yet. Choose a folder, then choose Back up now. To start
-            on a new computer, choose Restore from another computer's backup.
+            No backups yet. Choose a folder, then choose Back up now. To start on a new computer,
+            choose Restore from another computer's backup.
           </p>
         ) : backups.length === 0 ? (
           <p className="backup-history__empty">
-            No backups in this folder. Choose Back up now to write the first
-            backup.
+            No backups in this folder. Choose Back up now to write the first backup.
           </p>
         ) : (
           <>
             {incomplete > 0 ? (
               <p className="backup-history__note">
-                The last backup did not finish. The app cannot restore it.
-                Choose Delete to remove it from the folder.
+                The last backup did not finish. The app cannot restore it. Choose Delete to remove
+                it from the folder.
               </p>
             ) : null}
-            <ul
-              className="backup-history__list"
-              role="list"
-              aria-labelledby="backup-history-title"
-            >
+            <ul className="backup-history__list" role="list" aria-labelledby="backup-history-title">
               {backups.map((item) => (
                 <li className="backup-history__row" key={item.id}>
                   <div className="backup-history__copy">
@@ -867,9 +903,7 @@ export function BackupCard({
                   </div>
                   <div className="backup-history__end">
                     <span className="backup-history__time">
-                      {item.complete
-                        ? formatStamp(item.createdAt, timezone)
-                        : "Not written"}
+                      {item.complete ? formatStamp(item.createdAt, timezone) : "Not written"}
                     </span>
                     {item.complete ? null : (
                       <Button
@@ -899,8 +933,7 @@ export function BackupCard({
           <div>
             <span className="field-label">Delete all backups</span>
             <span className="field-help">
-              Deletes every backup in this folder. The event data on this
-              computer stays.
+              Deletes every backup in this folder. The event data on this computer stays.
             </span>
           </div>
           <Button
@@ -919,9 +952,7 @@ export function BackupCard({
           timezone={timezone}
           tokenConfigured={tokenConfigured}
           bot={bot}
-          returnFocusId={
-            restored ? "backups-title" : "restore-open-button"
-          }
+          returnFocusId={restored ? "backups-title" : "restore-open-button"}
           onApplied={() => setRestored(true)}
           onBotStopped={onBotStopped}
           onClose={closeRestore}
@@ -946,9 +977,8 @@ export function BackupCard({
         >
           <p>
             This deletes {backupCount(backups.length)} in{" "}
-            {status?.folderName ?? "the backup folder"} for every event,
-            including backups for other events. The current event data stays.
-            You cannot undo this.
+            {status?.folderName ?? "the backup folder"} for every event, including backups for other
+            events. The current event data stays. You cannot undo this.
           </p>
         </TypedConfirm>
       ) : null}
@@ -1010,13 +1040,10 @@ export function BackupCard({
           }}
         >
           <p>
-            Stop the bot on the other computer first. Two bots for the same
-            event send duplicate messages. The app records the takeover for
-            every event on this computer. If you stopped the other bot, wait 5
-            minutes, then choose Check again. Take over only if you cannot
-            wait. Then choose{" "}
-            {tokenConfigured ? "Reconnect bot" : "Add bot key"} to start the
-            bot.
+            Stop the bot on the other computer first. Two bots for the same event send duplicate
+            messages. The app records the takeover for every event on this computer. If you stopped
+            the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot
+            wait. Then choose {tokenConfigured ? "Reconnect bot" : "Add bot key"} to start the bot.
           </p>
         </TypedConfirm>
       ) : null}
@@ -1027,8 +1054,7 @@ export function BackupCard({
 /** A finished check stays visible for 7 days. */
 const RESTORE_SUMMARY_SECS = 7 * 86_400;
 
-const sendToOthersDone =
-  "The bot sends again to every participant whose DMs it read.";
+const sendToOthersDone = "The bot sends again to every participant whose DMs it read.";
 
 function people(count: number): string {
   return count === 1 ? "1 participant" : `${count} participants`;
@@ -1052,14 +1078,61 @@ function restoreBlockText(check: RestoreCheck): string {
 }
 
 function decisionText(count: number): string {
-  return count === 1
-    ? "1 turn needs a host decision"
-    : `${count} turns need a host decision`;
+  return count === 1 ? "1 turn needs a host decision" : `${count} turns need a host decision`;
 }
 
 /** The summary sentence names the decision; the row below carries the control. */
 function withoutDecisionSentence(text: string): string {
   return text.replace(/ \d+ turns? needs? a host decision\./, "");
+}
+
+/** One track whose rebuilt version differs; the host picks (MSW-272). */
+function ReconcileRow({
+  delta,
+  busy,
+  onChoose,
+}: {
+  delta: TrackDelta;
+  busy: boolean;
+  onChoose: (trackCode: string, choice: "rebuilt" | "backup") => void;
+}) {
+  const direction =
+    delta.direction === "ahead"
+      ? `ahead of the backup (version ${delta.rebuiltVersion}, the backup has ${delta.backupVersion})`
+      : "behind the backup";
+  if (delta.choice) {
+    return (
+      <p className="restore-check__actions" id={`reconcile-${delta.trackCode}`}>
+        <span className="field-label">
+          Track {delta.trackCode}: you kept the {delta.choice} version.
+        </span>
+      </p>
+    );
+  }
+  return (
+    <div className="restore-check__actions" id={`reconcile-${delta.trackCode}`}>
+      <p className="field-label">
+        Track {delta.trackCode}: the rebuilt copy is {direction}. {delta.reason} Choose the version
+        that stays current.
+      </p>
+      <div className="chip-row">
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => onChoose(delta.trackCode, "rebuilt")}
+        >
+          Keep the rebuilt version
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => onChoose(delta.trackCode, "backup")}
+        >
+          Keep the backup version
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function RestoreCheckPanel({
@@ -1071,6 +1144,7 @@ function RestoreCheckPanel({
   onReplaceToken,
   onCheckAgain,
   onSendToOthers,
+  onChooseVersion,
   onOpenDecisions,
   onOpenPeople,
 }: {
@@ -1082,16 +1156,13 @@ function RestoreCheckPanel({
   onReplaceToken: () => void;
   onCheckAgain: () => void;
   onSendToOthers: () => void;
+  onChooseVersion: (trackCode: string, choice: "rebuilt" | "backup") => void;
   onOpenDecisions?: () => void;
   onOpenPeople?: () => void;
 }) {
   if (check.state === "finished") {
     const summary = check.summary;
-    if (
-      !summary ||
-      nowSecs() - summary.at > RESTORE_SUMMARY_SECS ||
-      !check.summaryText
-    ) {
+    if (!summary || nowSecs() - summary.at > RESTORE_SUMMARY_SECS || !check.summaryText) {
       return null;
     }
     return (
@@ -1103,17 +1174,22 @@ function RestoreCheckPanel({
         </p>
         {summary.decisions > 0 ? (
           <div className="restore-check__row">
-            <span className="field-label">
-              {decisionText(summary.decisions)}
-            </span>
-            <Button
-              variant="primary"
-              icon="caret-right"
-              disabled={busy}
-              onClick={onOpenDecisions}
-            >
+            <span className="field-label">{decisionText(summary.decisions)}</span>
+            <Button variant="primary" icon="caret-right" disabled={busy} onClick={onOpenDecisions}>
               Review in Mission control
             </Button>
+          </div>
+        ) : null}
+        {check.reconciliation.length > 0 ? (
+          <div id="restore-reconcile">
+            {check.reconciliation.map((delta) => (
+              <ReconcileRow
+                key={`${delta.eventId}-${delta.trackCode}`}
+                delta={delta}
+                busy={busy}
+                onChoose={onChooseVersion}
+              />
+            ))}
           </div>
         ) : null}
       </div>
@@ -1122,8 +1198,7 @@ function RestoreCheckPanel({
   const backup = check.backupAt
     ? ` The backup is from ${formatStamp(check.backupAt, timezone)}.`
     : "";
-  const noToken =
-    bot.kind === "restored-no-token" || bot.kind === "not-configured";
+  const noToken = bot.kind === "restored-no-token" || bot.kind === "not-configured";
   const reconnectLabel = noToken ? "Add bot key" : "Reconnect bot";
   if (check.state === "blocked") {
     return (
@@ -1176,9 +1251,8 @@ function RestoreCheckPanel({
         <p>
           The bot sends again to every participant whose DMs it read.{" "}
           {people(check.unreadParticipants)} still{" "}
-          {check.unreadParticipants === 1 ? "waits" : "wait"}: the bot sends
-          them no offer, no file, and no DM until it can read their DMs. To
-          stop the wait, remove the participant in{" "}
+          {check.unreadParticipants === 1 ? "waits" : "wait"}: the bot sends them no offer, no file,
+          and no DM until it can read their DMs. To stop the wait, remove the participant in{" "}
           {onOpenPeople ? (
             <button
               type="button"
@@ -1196,10 +1270,7 @@ function RestoreCheckPanel({
       </div>
     );
   }
-  const running =
-    bot.kind === "online" ||
-    bot.kind === "connecting" ||
-    bot.kind === "reconnecting";
+  const running = bot.kind === "online" || bot.kind === "connecting" || bot.kind === "reconnecting";
   return (
     <div className="warning warning--warn restore-check" role="status" id="restore-check">
       <Icon name="alert" size={18} />
@@ -1304,12 +1375,7 @@ function DeleteBackupDialog({
       busy={busy}
       footer={
         <>
-          <Button
-            id="delete-backup-cancel"
-            variant="secondary"
-            disabled={busy}
-            onClick={onClose}
-          >
+          <Button id="delete-backup-cancel" variant="secondary" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button variant="danger" disabled={busy} onClick={confirm}>
@@ -1320,8 +1386,8 @@ function DeleteBackupDialog({
     >
       <p>
         The app cannot restore this backup. It removes{" "}
-        {folderName ? `the backup in ${folderName}` : "the backup"} from the
-        folder. You cannot undo this.
+        {folderName ? `the backup in ${folderName}` : "the backup"} from the folder. You cannot undo
+        this.
       </p>
       {problem ? <ProblemView problem={problem} /> : null}
     </Dialog>
@@ -1342,12 +1408,7 @@ function SendToOthersDialog({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<HostProblem | null>(null);
   const peopleLink = onOpenPeople ? (
-    <button
-      type="button"
-      className="link-button"
-      aria-label="Open People"
-      onClick={onOpenPeople}
-    >
+    <button type="button" className="link-button" aria-label="Open People" onClick={onOpenPeople}>
       People
     </button>
   ) : (
@@ -1394,15 +1455,14 @@ function SendToOthersDialog({
         The bot sends again to every participant whose DMs it read.{" "}
         {waiting === null ? (
           <>
-            If the bot has not read a person's DMs yet, they wait: the bot
-            sends them no offer, no file, and no DM until it can read their
-            DMs, or until you remove them in {peopleLink}.
+            If the bot has not read a person's DMs yet, they wait: the bot sends them no offer, no
+            file, and no DM until it can read their DMs, or until you remove them in {peopleLink}.
           </>
         ) : (
           <>
-            {people(waiting)} still {waiting === 1 ? "waits" : "wait"}: the bot
-            sends them no offer, no file, and no DM until it can read their
-            DMs, or until you remove them in {peopleLink}.
+            {people(waiting)} still {waiting === 1 ? "waits" : "wait"}: the bot sends them no offer,
+            no file, and no DM until it can read their DMs, or until you remove them in {peopleLink}
+            .
           </>
         )}{" "}
         The audit log records your choice.
@@ -1441,8 +1501,7 @@ function TypedConfirm({
       : "",
   );
   const [busy, setBusy] = useState(
-    isDemoMode() &&
-      new URLSearchParams(window.location.search).get("busy") === "1",
+    isDemoMode() && new URLSearchParams(window.location.search).get("busy") === "1",
   );
   const [problem, setProblem] = useState<HostProblem | null>(null);
   const matches = typed.trim() === word;
@@ -1490,11 +1549,7 @@ function TypedConfirm({
           <Button variant="secondary" disabled={busy} onClick={requestClose}>
             Cancel
           </Button>
-          <Button
-            variant="danger"
-            disabled={busy || !matches}
-            onClick={submit}
-          >
+          <Button variant="danger" disabled={busy || !matches} onClick={submit}>
             {action}
           </Button>
         </>
@@ -1550,10 +1605,7 @@ function TypedConfirm({
   );
 }
 
-const stalenessText: Record<
-  Exclude<RestorePreview["staleness"], "older">,
-  string
-> = {
+const stalenessText: Record<Exclude<RestorePreview["staleness"], "older">, string> = {
   none: "This computer has no event data. The app installs the backup. The bot stops. There is no current data to replace, so the app makes no recovery folder.",
   same: "The backup matches the event data on this computer.",
   newer: "This backup has changes that this computer does not have.",
@@ -1561,12 +1613,19 @@ const stalenessText: Record<
     "This backup comes from a different history. Before the bot sends again, it reads its own DMs and finds each track that each person already had. Restore only if you must.",
 };
 
-/** An old backup names the loss that the preview measured. */
+/** An old backup names the loss that the preview measured (MSW-272). */
 function stalenessSentence(preview: RestorePreview): string {
   if (preview.staleness !== "older") {
     return stalenessText[preview.staleness];
   }
-  return `This backup is older than the event data on this computer. ${lossText(preview.newerEntries)} Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup. Restore only if you must.`;
+  const count = preview.loss.entries.length;
+  const named =
+    count === 0
+      ? "The restore removes the changes after the backup."
+      : count === 1
+        ? "The restore removes 1 change."
+        : `The restore removes ${count} changes.`;
+  return `This backup is older than the event data on this computer. ${named} Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup. Restore only if you must.`;
 }
 
 function RestoreWizard({
@@ -1593,13 +1652,9 @@ function RestoreWizard({
   const [selected, setSelected] = useState<string | null>(null);
   const [preview, setPreview] = useState<RestorePreview | null>(null);
   const [done, setDone] = useState<RestoreDone | null>(null);
-  const [busy, setBusy] = useState<"folder" | "preview" | "restore" | null>(
-    null,
-  );
+  const [busy, setBusy] = useState<"folder" | "preview" | "restore" | null>(null);
   const [problem, setProblem] = useState<HostProblem | null>(null);
-  const [recoveryProblem, setRecoveryProblem] = useState<HostProblem | null>(
-    null,
-  );
+  const [recoveryProblem, setRecoveryProblem] = useState<HostProblem | null>(null);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [restoreApplied, setRestoreApplied] = useState(false);
   const [sourceFailed, setSourceFailed] = useState(false);
@@ -1620,14 +1675,10 @@ function RestoreWizard({
         setSource(next);
         setLoading(false);
         const first = next.backups.find((item) => item.complete);
-        const pick = isDemoMode()
-          ? new URLSearchParams(window.location.search).get("pick")
-          : null;
+        const pick = isDemoMode() ? new URLSearchParams(window.location.search).get("pick") : null;
         const chosen =
           pick === "transition"
-            ? (next.backups.find(
-                (item) => item.complete && item.kind === "transition",
-              ) ?? first)
+            ? (next.backups.find((item) => item.complete && item.kind === "transition") ?? first)
             : first;
         if (chosen) {
           setSelected(chosen.id);
@@ -1709,11 +1760,7 @@ function RestoreWizard({
               setBusy(null);
             }
           }
-        } else if (
-          step === "failed" ||
-          step === "applied" ||
-          step === "busy"
-        ) {
+        } else if (step === "failed" || step === "applied" || step === "busy") {
           onBotStopped();
           setBusy("restore");
           setLive("The app restores the backup. Do not close the app.");
@@ -1772,15 +1819,11 @@ function RestoreWizard({
     return () => window.cancelAnimationFrame(frame);
   }, [loading, source, preview, done, restoreApplied, problem, damaged]);
 
-  const complete: BackupItem[] =
-    source?.backups.filter((item) => item.complete) ?? [];
+  const complete: BackupItem[] = source?.backups.filter((item) => item.complete) ?? [];
   const incomplete = (source?.backups.length ?? 0) - complete.length;
   const previewWarning =
-    preview &&
-    (preview.staleness === "older" || preview.staleness === "diverged");
-  const blockedNewer = preview
-    ? isNewerVersion(preview.appVersion, APP_VERSION)
-    : false;
+    preview && (preview.staleness === "older" || preview.staleness === "diverged");
+  const blockedNewer = preview ? isNewerVersion(preview.appVersion, APP_VERSION) : false;
 
   useEffect(() => {
     if (!focusTarget || busy) {
@@ -1788,8 +1831,7 @@ function RestoreWizard({
     }
     const frame = window.requestAnimationFrame(() => {
       const target =
-        document.getElementById(focusTarget) ??
-        document.getElementById("restore-title");
+        document.getElementById(focusTarget) ?? document.getElementById("restore-title");
       target?.focus();
       setFocusTarget(null);
     });
@@ -1803,14 +1845,7 @@ function RestoreWizard({
   }, [loading, source, complete.length, done, preview]);
 
   useEffect(() => {
-    if (
-      !loading &&
-      source &&
-      complete.length > 0 &&
-      !preview &&
-      !done &&
-      !restoreApplied
-    ) {
+    if (!loading && source && complete.length > 0 && !preview && !done && !restoreApplied) {
       document.getElementById(`restore-backup-${selected}`)?.focus();
     }
   }, [loading, source, complete.length, selected, preview, done, restoreApplied]);
@@ -1933,9 +1968,7 @@ function RestoreWizard({
       const first = next.backups.find((item) => item.complete);
       setSelected(first?.id ?? null);
       setPreview(null);
-      setFocusTarget(
-        first ? "restore-check-button" : "restore-choose-folder",
-      );
+      setFocusTarget(first ? "restore-check-button" : "restore-choose-folder");
       setLive(
         next.folderName
           ? `Restore folder changed to ${next.folderName}. The backup folder does not change.`
@@ -1956,11 +1989,7 @@ function RestoreWizard({
       const first = next.backups.find((item) => item.complete);
       setSelected(first?.id ?? null);
       setLoading(false);
-      setLive(
-        next.folderName
-          ? "The restore folder is loaded."
-          : "No restore folder is selected.",
-      );
+      setLive(next.folderName ? "The restore folder is loaded." : "No restore folder is selected.");
     } catch (reason) {
       const next = describeHostError(reason);
       setProblem({ ...next, message: restoreFolderError });
@@ -2009,127 +2038,116 @@ function RestoreWizard({
       return;
     }
     const id = preview.id;
-    await step("preview", () => previewRestore(id), (checked) => {
-      setPreview(checked);
-      setLive(previewLive(checked));
-    });
+    await step(
+      "preview",
+      () => previewRestore(id),
+      (checked) => {
+        setPreview(checked);
+        setLive(previewLive(checked));
+      },
+    );
   }
 
   const applied = restoreFailed && restoreApplied;
-  const footer = busy === "restore" ? (
-    <p className="dialog__busy" role="status">
-      <Icon name="refresh" size={16} className="dialog__busy-icon" />
-      <span>
-        Restoring… Do not close the app. A restore cannot be cancelled once it
-        starts.
-      </span>
-    </p>
-  ) : done || applied ? (
-    <>
-      <Button variant="secondary" onClick={onClose}>
-        Close
-      </Button>
-      <Button
-        id="restore-add-token"
-        variant="primary"
-        icon="bot"
-        onClick={() => onEnterToken()}
-      >
-        {tokenConfigured ? "Reconnect bot" : "Add bot key"}
-      </Button>
-    </>
-  ) : restoreFailed ? (
-    <>
-      <Button variant="secondary" disabled={busy !== null} onClick={() => onEnterToken()}>
-        {tokenConfigured ? "Reconnect bot" : "Add bot key"}
-      </Button>
-      <Button
-        id="restore-check-button"
-        variant="primary"
-        disabled={busy !== null}
-        onClick={recheckPreview}
-      >
-        Check backup
-      </Button>
-    </>
-  ) : preview ? (
-    <>
-      <Button variant="secondary" disabled={busy !== null} onClick={backToChoice}>
-        Back
-      </Button>
-      {blockedNewer ? null : (
-        <Button
-          variant="danger"
-          disabled={busy !== null}
-          onClick={submitRestore}
-        >
-          Restore
+  const footer =
+    busy === "restore" ? (
+      <p className="dialog__busy" role="status">
+        <Icon name="refresh" size={16} className="dialog__busy-icon" />
+        <span>Restoring… Do not close the app. A restore cannot be cancelled once it starts.</span>
+      </p>
+    ) : done || applied ? (
+      <>
+        <Button variant="secondary" onClick={onClose}>
+          Close
         </Button>
-      )}
-    </>
-  ) : (
-    <>
-      <Button variant="secondary" disabled={busy !== null} onClick={requestClose}>
-        Cancel
-      </Button>
-      {sourceFailed ? (
-        <>
-          <Button
-            variant="secondary"
-            disabled={busy !== null || loading}
-            onClick={chooseFolder}
-          >
-            Choose another folder
-          </Button>
-          <Button
-            id="restore-retry-source"
-            variant="primary"
-            icon="refresh"
-            disabled={busy !== null || loading}
-            onClick={retrySource}
-          >
-            Retry
-          </Button>
-        </>
-      ) : source && complete.length > 0 ? (
-        <>
-          <Button
-            variant="secondary"
-            disabled={busy !== null || loading}
-            onClick={chooseFolder}
-          >
-            Choose another folder
-          </Button>
-          <Button
-            id="restore-check-button"
-            variant="primary"
-            disabled={busy !== null || loading || !selected}
-            describedBy={!selected ? "restore-check-help" : undefined}
-            onClick={() =>
-              selected
-                ? step("preview", () => previewRestore(selected), (checked) => {
-                    setPreview(checked);
-                    setLive(previewLive(checked));
-                  })
-                : undefined
-            }
-          >
-            Check backup
-          </Button>
-        </>
-      ) : (
+        <Button id="restore-add-token" variant="primary" icon="bot" onClick={() => onEnterToken()}>
+          {tokenConfigured ? "Reconnect bot" : "Add bot key"}
+        </Button>
+      </>
+    ) : restoreFailed ? (
+      <>
+        <Button variant="secondary" disabled={busy !== null} onClick={() => onEnterToken()}>
+          {tokenConfigured ? "Reconnect bot" : "Add bot key"}
+        </Button>
         <Button
-          id="restore-choose-folder"
+          id="restore-check-button"
           variant="primary"
-          icon="folder"
-          disabled={busy !== null || loading}
-          onClick={chooseFolder}
+          disabled={busy !== null}
+          onClick={recheckPreview}
         >
-          {source?.folderName ? "Choose another folder" : "Choose folder"}
+          Check backup
         </Button>
-      )}
-    </>
-  );
+      </>
+    ) : preview ? (
+      <>
+        <Button variant="secondary" disabled={busy !== null} onClick={backToChoice}>
+          Back
+        </Button>
+        {blockedNewer ? null : (
+          <Button variant="danger" disabled={busy !== null} onClick={submitRestore}>
+            Restore
+          </Button>
+        )}
+      </>
+    ) : (
+      <>
+        <Button variant="secondary" disabled={busy !== null} onClick={requestClose}>
+          Cancel
+        </Button>
+        {sourceFailed ? (
+          <>
+            <Button variant="secondary" disabled={busy !== null || loading} onClick={chooseFolder}>
+              Choose another folder
+            </Button>
+            <Button
+              id="restore-retry-source"
+              variant="primary"
+              icon="refresh"
+              disabled={busy !== null || loading}
+              onClick={retrySource}
+            >
+              Retry
+            </Button>
+          </>
+        ) : source && complete.length > 0 ? (
+          <>
+            <Button variant="secondary" disabled={busy !== null || loading} onClick={chooseFolder}>
+              Choose another folder
+            </Button>
+            <Button
+              id="restore-check-button"
+              variant="primary"
+              disabled={busy !== null || loading || !selected}
+              describedBy={!selected ? "restore-check-help" : undefined}
+              onClick={() =>
+                selected
+                  ? step(
+                      "preview",
+                      () => previewRestore(selected),
+                      (checked) => {
+                        setPreview(checked);
+                        setLive(previewLive(checked));
+                      },
+                    )
+                  : undefined
+              }
+            >
+              Check backup
+            </Button>
+          </>
+        ) : (
+          <Button
+            id="restore-choose-folder"
+            variant="primary"
+            icon="folder"
+            disabled={busy !== null || loading}
+            onClick={chooseFolder}
+          >
+            {source?.folderName ? "Choose another folder" : "Choose folder"}
+          </Button>
+        )}
+      </>
+    );
 
   const doneKind = preview?.kind ?? null;
   const dense = overflowing && !preview && !done && !restoreApplied;
@@ -2155,9 +2173,7 @@ function RestoreWizard({
       >
         {live}
       </p>
-      {!applied && problem ? (
-        <ProblemView problem={problem} id="restore-problem" />
-      ) : null}
+      {!applied && problem ? <ProblemView problem={problem} id="restore-problem" /> : null}
       {applied ? (
         <p id="restore-instructions">The backup is on this computer.</p>
       ) : done ? (
@@ -2170,38 +2186,30 @@ function RestoreWizard({
         </p>
       ) : (
         <p id="restore-instructions">
-          The app checks the backup before it changes anything. The bot stops
-          during the restore. Times show in {timezone}.
+          The app checks the backup before it changes anything. The bot stops during the restore.
+          Times show in {timezone}.
         </p>
       )}
       {busy === "folder" ? <p>The app reads the folder.</p> : null}
-      {busy === "preview" ? (
-        <p>The app checks the backup. This can take a minute.</p>
-      ) : null}
+      {busy === "preview" ? <p>The app checks the backup. This can take a minute.</p> : null}
 
       {applied ? (
         <>
           <div className="warning warning--warn" role="status">
             <Icon name="alert" size={18} />
             <div>
-              <p>
-                The app could not write the audit entry. The audit log is
-                missing this restore.
-              </p>
+              <p>The app could not write the audit entry. The audit log is missing this restore.</p>
               <p className="problem-detail">
                 Error code <code>MSW-BACKUP-006</code>
               </p>
               {problem?.detail ? (
-                <p className="problem-detail">
-                  Details for support: {problem.detail}
-                </p>
+                <p className="problem-detail">Details for support: {problem.detail}</p>
               ) : null}
             </div>
           </div>
           <p>
-            {eventCount(preview?.events.length ?? 0)} restored from{" "}
-            {kindSentenceFor(preview?.kind)} at{" "}
-            {formatStamp(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {eventCount(preview?.events.length ?? 0)} restored from {kindSentenceFor(preview?.kind)}{" "}
+            at {formatStamp(preview?.createdAt ?? 0, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}
@@ -2230,9 +2238,7 @@ function RestoreWizard({
           ) : null}
           <p>
             {bot.detail}
-            {tokenConfigured
-              ? " The bot key stays in the operating system keychain."
-              : ""}
+            {tokenConfigured ? " The bot key stays in the operating system keychain." : ""}
           </p>
           {preview?.staleness !== "none" ? (
             <p>
@@ -2258,9 +2264,8 @@ function RestoreWizard({
       ) : done ? (
         <>
           <p>
-            {eventCount(done.events.length)} restored from{" "}
-            {kindSentenceFor(doneKind ?? undefined)} at{" "}
-            {formatStamp(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {eventCount(done.events.length)} restored from {kindSentenceFor(doneKind ?? undefined)}{" "}
+            at {formatStamp(preview?.createdAt ?? 0, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}
@@ -2275,8 +2280,7 @@ function RestoreWizard({
           </p>
           {done.events.length === 1 ? (
             <p>
-              {done.events[0].name} (
-              {stateLabel[done.events[0].state] ?? done.events[0].state})
+              {done.events[0].name} ({stateLabel[done.events[0].state] ?? done.events[0].state})
             </p>
           ) : done.events.length > 1 ? (
             <ul className="restore-events">
@@ -2290,20 +2294,20 @@ function RestoreWizard({
           {preview?.staleness === "none" ? (
             <>
               <p>
-                The app installed the backup. There was no current event data to
-                replace, so the app made no recovery folder.
+                The app installed the backup. There was no current event data to replace, so the app
+                made no recovery folder.
               </p>
               <p>
-                This does not set the backup folder. After the restore, choose a
-                backup folder to turn on automatic backups.
+                This does not set the backup folder. After the restore, choose a backup folder to
+                turn on automatic backups.
               </p>
             </>
           ) : null}
           {done.checkPending ? (
             <p id="restore-check-note">
-              The bot sends nothing until it reads its own DMs. It finds each
-              track that it sent after the backup, so nobody gets a track
-              again. The check starts when the bot starts. The{" "}
+              The bot sends nothing until it reads its own DMs. It finds each track that it sent
+              after the backup, so nobody gets a track again. The check starts when the bot starts.
+              The{" "}
               <button type="button" className="link-button" onClick={goToCard}>
                 Backups card
               </button>{" "}
@@ -2314,11 +2318,7 @@ function RestoreWizard({
           {tokenConfigured ? (
             <p>
               If it does not start,{" "}
-              <button
-                type="button"
-                className="link-button"
-                onClick={goToCheckAgain}
-              >
+              <button type="button" className="link-button" onClick={goToCheckAgain}>
                 Check again
               </button>{" "}
               and Take over are on the Bot runs on row.
@@ -2347,11 +2347,7 @@ function RestoreWizard({
         </>
       ) : preview && !restoreFailed ? (
         <>
-          <h3
-            className="dialog__step-title"
-            id="restore-preview-heading"
-            tabIndex={-1}
-          >
+          <h3 className="dialog__step-title" id="restore-preview-heading" tabIndex={-1}>
             Check result
           </h3>
           {/* The outcome first, then which backup it was. A blocked backup
@@ -2359,16 +2355,15 @@ function RestoreWizard({
           <p id="restore-preview-summary">
             {blockedNewer ? (
               <>
-                The backup holds the event data and{" "}
-                {fileCount(preview.files)}. It is{" "}
-                {kindSentenceFor(preview.kind)} from{" "}
-                {formatStamp(preview.createdAt, timezone)} ({timezone})
+                The backup holds the event data and {fileCount(preview.files)}. It is{" "}
+                {kindSentenceFor(preview.kind)} from {formatStamp(preview.createdAt, timezone)} (
+                {timezone})
               </>
             ) : (
               <>
-                The check passed. The event data and{" "}
-                {fileCount(preview.files)} match {kindSentenceFor(preview.kind)}{" "}
-                from {formatStamp(preview.createdAt, timezone)} ({timezone})
+                The check passed. The event data and {fileCount(preview.files)} match{" "}
+                {kindSentenceFor(preview.kind)} from {formatStamp(preview.createdAt, timezone)} (
+                {timezone})
               </>
             )}
             {source?.folderName ? (
@@ -2388,10 +2383,9 @@ function RestoreWizard({
           <p id="restore-preview-events">Events: {eventsText(preview)}.</p>
           {blockedNewer ? (
             <p className="dialog__warning" id="restore-version-warning">
-              This app cannot restore this backup. This backup was made by app
-              version {preview.appVersion}. This app is version {APP_VERSION}.
-              Update Monsquaz Swap and restart it. Then open Restore from a
-              backup and choose Check backup.
+              This app cannot restore this backup. This backup was made by app version{" "}
+              {preview.appVersion}. This app is version {APP_VERSION}. Update Monsquaz Swap and
+              restart it. Then open Restore from a backup and choose Check backup.
             </p>
           ) : null}
           {blockedNewer ? null : (
@@ -2404,9 +2398,10 @@ function RestoreWizard({
                 >
                   <Icon name="alert" size={18} />
                   <div>
-                    <p>
-                      {stalenessSentence(preview)}
-                    </p>
+                    <p>{stalenessSentence(preview)}</p>
+                    {preview.staleness === "older" ? (
+                      <LossList loss={preview.loss} timezone={timezone} />
+                    ) : null}
                   </div>
                 </div>
               ) : (
@@ -2420,17 +2415,15 @@ function RestoreWizard({
             <p id="restore-consequence">
               {preview.staleness === "none" ? (
                 <>
-                  The app stops the bot and installs the backup for{" "}
-                  {eventsText(preview)}. This computer has no event data, so the
-                  app makes no recovery folder.
+                  The app stops the bot and installs the backup for {eventsText(preview)}. This
+                  computer has no event data, so the app makes no recovery folder.
                 </>
               ) : (
                 <>
-                  The app stops the bot and replaces the event data for{" "}
-                  {eventsText(preview)} with the backup's event data. The app
-                  keeps the current event data as a recovery copy in the app's
-                  recovery folder on this computer. Changes made after this
-                  backup are not in the backup. They are in the recovery copy.
+                  The app stops the bot and replaces the event data for {eventsText(preview)} with
+                  the backup's event data. The app keeps the current event data as a recovery copy
+                  in the app's recovery folder on this computer. Changes made after this backup are
+                  not in the backup. They are in the recovery copy.
                 </>
               )}
             </p>
@@ -2447,8 +2440,7 @@ function RestoreWizard({
                 </span>
               </p>
               <p className="field-help">
-                Choose a different restore folder. The backup folder does not
-                change.
+                Choose a different restore folder. The backup folder does not change.
               </p>
             </>
           ) : null}
@@ -2465,18 +2457,14 @@ function RestoreWizard({
               <p className="field-help" id="restore-check-help">
                 Choose a backup to check.
                 {selected ? " The newest complete backup is selected." : ""}
-                {damaged
-                  ? " A damaged backup is marked. Choose another backup."
-                  : ""}
+                {damaged ? " A damaged backup is marked. Choose another backup." : ""}
                 {dense
                   ? ` ${complete.length} complete ${
                       complete.length === 1 ? "backup" : "backups"
                     } in this folder.${
                       incomplete > 0
                         ? ` The app does not list ${incomplete} ${
-                            incomplete === 1
-                              ? "incomplete backup"
-                              : "incomplete backups"
+                            incomplete === 1 ? "incomplete backup" : "incomplete backups"
                           }.`
                         : ""
                     }`
@@ -2489,8 +2477,7 @@ function RestoreWizard({
                   const isSelected = selected === item.id;
                   const isHover =
                     isDemoMode() &&
-                    new URLSearchParams(window.location.search).get("hover") ===
-                      "1" &&
+                    new URLSearchParams(window.location.search).get("hover") === "1" &&
                     index === 1;
                   return (
                     <label

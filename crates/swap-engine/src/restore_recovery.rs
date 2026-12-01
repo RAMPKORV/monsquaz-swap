@@ -16,11 +16,11 @@ use std::sync::Mutex;
 
 use swap_core::{AssignmentStatus, Membership, TrackState};
 use swap_db::restore_recovery::{
-    self, FinishedRecovery, PendingRecovery, RecoveryBlock, RecoverySummary,
+    self, FinishedRecovery, PendingRecovery, RecoveryBlock, RecoverySummary, TrackDelta,
 };
 use swap_db::{
-    AssignmentRecord, AssignmentRepo, AuditRepo, Db, DeliveryRepo, ParticipantRepo, PlanRepo,
-    SeenRepo, TrackRepo,
+    AssignmentRecord, AssignmentRepo, AuditRepo, Db, DeliveryRepo, FileRepo, ParticipantRepo,
+    PlanRepo, SeenRepo, TrackRepo,
 };
 use swap_discord::{DiscordChannelId, DiscordError, DiscordPort, DiscordUserId, OwnHistory};
 
@@ -121,6 +121,9 @@ struct Turn {
     claimed: bool,
     submitted: bool,
     skipped_after_claim: bool,
+    /// A skip with no claim in the DM. The skip happened after the backup,
+    /// so the turn must not stay open (MSW-272).
+    skipped_before_claim: bool,
 }
 
 fn block_reason(error: &DiscordError) -> &'static str {
@@ -310,7 +313,8 @@ pub async fn recover(
         return Ok(RecoveryOutcome::NotNeeded);
     };
     let turns = turns_of(&read);
-    let mut found = apply(&transaction, &current.events, &turns, now)?;
+    let applied = apply(&transaction, &current.events, &turns, now)?;
+    let mut found = applied.summary;
     cancel_delivered_files(&transaction, &turns, now)?;
     // The later of a leave and a return wins.
     let leavers: Vec<String> = read
@@ -348,6 +352,12 @@ pub async fn recover(
         at: now,
         ..current.found
     };
+    let reconciliation = swap_db::restore_recovery::reconcile(
+        &current.baseline,
+        &restore_recovery::track_versions(&transaction)?,
+        &applied.resurrected,
+        &[],
+    );
     for event_id in &current.events {
         AuditRepo::insert(
             &transaction,
@@ -363,10 +373,11 @@ pub async fn recover(
             event_id,
             &PendingDelivery::HostAlert {
                 key: format!("{NOTICE_PREFIX}restore-check:{now}"),
-                content: summary_text(&summary),
+                content: summary_text(&summary, &reconciliation),
             },
             now,
         )?;
+        tell_affected(&transaction, event_id, &current.loss, now)?;
     }
     restore_recovery::finish(
         &transaction,
@@ -374,6 +385,9 @@ pub async fn recover(
             events: current.events.clone(),
             backup_at: current.backup_at,
             summary,
+            reconciliation,
+            baseline: current.baseline.clone(),
+            resurrected: applied.resurrected.clone(),
             checked: true,
         },
     )?;
@@ -428,12 +442,17 @@ fn turns_of(read: &BTreeMap<String, Vec<String>>) -> BTreeMap<(String, String), 
                 Evidence::Claimed => {
                     turn.claimed = true;
                     turn.skipped_after_claim = false;
+                    turn.skipped_before_claim = false;
                 }
                 Evidence::Submitted => {
                     turn.submitted = true;
                     turn.skipped_after_claim = false;
+                    turn.skipped_before_claim = false;
                 }
-                Evidence::Skipped => turn.skipped_after_claim = turn.claimed && !turn.submitted,
+                Evidence::Skipped => {
+                    turn.skipped_after_claim = turn.claimed && !turn.submitted;
+                    turn.skipped_before_claim = !turn.claimed && !turn.submitted;
+                }
             }
         }
     }
@@ -559,7 +578,16 @@ pub fn apply_after_join(
     let found = apply(&transaction, &[event_id.to_string()], &turns, now)?;
     cancel_delivered_files(&transaction, &turns, now)?;
     transaction.commit().map_err(swap_db::DbError::from)?;
-    Ok(found)
+    Ok(found.summary)
+}
+
+/// What the messages prove, in the caller's transaction.
+#[derive(Debug, Default)]
+struct Applied {
+    summary: RecoverySummary,
+    /// Tracks where a skip after the backup left a turn that the rebuilt
+    /// chain still holds open (MSW-272). The host decides.
+    resurrected: Vec<String>,
 }
 
 /// Write what the messages prove, in the caller's transaction.
@@ -568,10 +596,13 @@ fn apply(
     events: &[String],
     turns: &BTreeMap<(String, String), Turn>,
     now: i64,
-) -> Result<RecoverySummary, EngineError> {
-    let mut summary = RecoverySummary {
-        at: now,
-        ..RecoverySummary::default()
+) -> Result<Applied, EngineError> {
+    let mut applied = Applied {
+        summary: RecoverySummary {
+            at: now,
+            ..RecoverySummary::default()
+        },
+        resurrected: Vec::new(),
     };
     for event_id in events {
         let codes: HashSet<String> = TrackRepo::list_for_event(transaction, event_id)?
@@ -587,13 +618,46 @@ fn apply(
             None => Vec::new(),
         };
         for ((user, code), turn) in turns {
+            if !codes.contains(code) || !people.contains(user) {
+                continue;
+            }
+            if turn.skipped_before_claim
+                && !turn.claimed
+                && !turn.submitted
+                && !SeenRepo::has(transaction, event_id, code, user)?
+                && AssignmentRepo::list_for_event(transaction, event_id)?
+                    .into_iter()
+                    .any(|assignment| {
+                        &assignment.participant_id == user
+                            && &assignment.track_code == code
+                            && assignment.status == AssignmentStatus::Offered
+                    })
+                && !applied.resurrected.iter().any(|track| track == code)
+            {
+                // The skip is newer than the backup. Nothing is changed here:
+                // the chain still holds the turn, so the host decides.
+                applied.resurrected.push(code.clone());
+                AuditRepo::insert(
+                    transaction,
+                    event_id,
+                    now,
+                    "worker",
+                    "Skip found after restore",
+                    Some(code),
+                    &serde_json::json!({
+                        "trackCode": code,
+                        "participantId": user,
+                        "reason": "The turn is still open in the restored copy.",
+                    })
+                    .to_string(),
+                )?;
+            }
             if !(turn.claimed || turn.submitted)
-                || !codes.contains(code)
-                || !people.contains(user)
                 || SeenRepo::has(transaction, event_id, code, user)?
             {
                 continue;
             }
+            let summary = &mut applied.summary;
             let assignment = AssignmentRepo::list_for_event(transaction, event_id)?
                 .into_iter()
                 .filter(|assignment| {
@@ -656,7 +720,7 @@ fn apply(
             )?;
         }
     }
-    Ok(summary)
+    Ok(applied)
 }
 
 /// A track file that waited in the outbox at backup time and reached the DM
@@ -727,6 +791,112 @@ fn claim_again(
     Ok(())
 }
 
+/// The host chooses which version is current for one track after the check
+/// (MSW-272). `backup` keeps the version that the backup holds and removes the
+/// versions that only the rebuilt chain has. `rebuilt` keeps the chain that
+/// the DMs rebuilt. Nothing changes until the host calls this.
+pub fn choose_version(
+    db: &Db,
+    track_code: &str,
+    choice: &str,
+    now: i64,
+) -> Result<FinishedRecovery, EngineError> {
+    if !matches!(choice, "rebuilt" | "backup") {
+        return Err(EngineError::ChooseVersion);
+    }
+    let transaction = begin(db)?;
+    let mut last = restore_recovery::last(&transaction)?.ok_or(EngineError::NoRestoreCheck)?;
+    let live = reconciliation(&transaction)?;
+    let Some(delta) = live
+        .iter()
+        .find(|delta| delta.track_code == track_code)
+        .cloned()
+    else {
+        return Err(EngineError::NoTrackReconciliation(track_code.to_string()));
+    };
+    let event_id = delta.event_id.clone();
+    let backup_version = delta.backup_version;
+    let side = delta.direction.clone();
+    if choice == "backup" && side == "ahead" {
+        let dropped = FileRepo::delete_above(&transaction, &event_id, track_code, backup_version)?;
+        AuditRepo::insert(
+            &transaction,
+            &event_id,
+            now,
+            "Host",
+            "Restore reconciliation: backup version kept",
+            Some(&format!("track {track_code}")),
+            &serde_json::json!({
+                "trackCode": track_code,
+                "backupVersion": backup_version,
+                "direction": side,
+                "droppedVersions": dropped.len(),
+                "droppedFiles": dropped,
+            })
+            .to_string(),
+        )?;
+    } else if choice == "backup" && side == "behind" {
+        // The rebuilt chain holds a turn that the DMs say is skipped. The
+        // host keeps the backup, so the skip applies now (MSW-272).
+        let open = AssignmentRepo::list_for_event(&transaction, &event_id)?
+            .into_iter()
+            .find(|assignment| {
+                assignment.track_code == track_code
+                    && assignment.status == AssignmentStatus::Offered
+            });
+        if let Some(assignment) = open {
+            skip_in(
+                &transaction,
+                &assignment,
+                "the host kept the backup version",
+                now,
+            )?;
+        }
+        AuditRepo::insert(
+            &transaction,
+            &event_id,
+            now,
+            "Host",
+            "Restore reconciliation: backup version kept",
+            Some(&format!("track {track_code}")),
+            &serde_json::json!({
+                "trackCode": track_code,
+                "direction": side,
+                "skipApplied": true,
+            })
+            .to_string(),
+        )?;
+    } else {
+        AuditRepo::insert(
+            &transaction,
+            &event_id,
+            now,
+            "Host",
+            "Restore reconciliation: choice kept",
+            Some(&format!("track {track_code}")),
+            &serde_json::json!({
+                "trackCode": track_code,
+                "choice": choice,
+                "direction": side,
+                "backupVersion": backup_version,
+                "rebuiltVersion": delta.rebuilt_version,
+            })
+            .to_string(),
+        )?;
+    }
+    last.reconciliation = live;
+    if let Some(entry) = last
+        .reconciliation
+        .iter_mut()
+        .find(|entry| entry.track_code == track_code)
+    {
+        entry.choice = Some(choice.to_string());
+    }
+    restore_recovery::remember_finished(&transaction, &last)?;
+    transaction.commit().map_err(swap_db::DbError::from)?;
+    Ok(last)
+}
+
 /// The host chose "Send to the others": the bot sends again to every person
 /// it has read. The unread people stay paused until a read succeeds or the
 /// host removes them.
@@ -764,8 +934,91 @@ fn count(value: usize, one: &str, many: &str) -> String {
     }
 }
 
+/// The live comparison of the chain rebuilt from the DMs with the backup
+/// (MSW-272). A file that the DM backfill re-reads after the check changes the
+/// answer, so the host asks again instead of trusting one stored list.
+pub fn reconciliation(conn: &swap_db::Connection) -> Result<Vec<TrackDelta>, EngineError> {
+    let Some(last) = restore_recovery::last(conn)? else {
+        return Ok(Vec::new());
+    };
+    let rebuilt = restore_recovery::track_versions(conn)?;
+    Ok(swap_db::restore_recovery::reconcile(
+        &last.baseline,
+        &rebuilt,
+        &last.resurrected,
+        &last.reconciliation,
+    ))
+}
+
+/// Tell each person that a lost change named once, after the check (MSW-272).
+/// The text names only that person's own changes.
+fn tell_affected(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    loss: &swap_db::backup::LossReport,
+    now: i64,
+) -> Result<(), EngineError> {
+    for person in &loss.people {
+        let own: Vec<&swap_db::backup::LossEntry> = loss
+            .entries
+            .iter()
+            .filter(|entry| entry.kind != "leave")
+            .filter(|entry| entry.event_id == event_id)
+            .filter(|entry| entry.participant_id.as_deref() == Some(person.user_id.as_str()))
+            .collect();
+        if own.is_empty() {
+            continue;
+        }
+        enqueue_pending(
+            conn,
+            event_id,
+            &PendingDelivery::Dm {
+                user_id: person.user_id.clone(),
+                content: loss_dm_text(&own),
+            },
+            now,
+        )?;
+    }
+    Ok(())
+}
+
+/// The group of a lost change, in the words that the person reads.
+fn loss_line(entry: &swap_db::backup::LossEntry) -> String {
+    let what = match entry.kind.as_str() {
+        "extension" => "Your extension",
+        "skip" => "Your skip",
+        "reassignment" => "Your turn plan",
+        "title" => "Your track title",
+        "seed" => "Your seed change",
+        "quarantine" => "The version you sent",
+        "turn" => "Your turn",
+        "delivery" => "A message to you",
+        _ => "A change to you",
+    };
+    match &entry.track_code {
+        Some(code) => format!("{what} on track {code} went back."),
+        None => format!("{what} went back."),
+    }
+}
+
+/// The one DM to a person that a restore touched (MSW-272).
+fn loss_dm_text(own: &[&swap_db::backup::LossEntry]) -> String {
+    let mut text = String::from(
+        "The host restored the swap from an earlier copy. These changes to you went back:",
+    );
+    for entry in own.iter().take(5) {
+        text.push_str("\n- ");
+        text.push_str(&loss_line(entry));
+    }
+    if own.len() > 5 {
+        text.push_str(&format!("\n- {} more changes.", own.len() - 5));
+    }
+    text.push_str(" Ask the host if something looks wrong.");
+    text
+}
+
 /// The one host summary after the check.
-pub fn summary_text(summary: &RecoverySummary) -> String {
+pub fn summary_text(summary: &RecoverySummary, reconciliation: &[TrackDelta]) -> String {
     let mut text = format!(
         "Restore check finished. {} after the backup {} back in the app.",
         count(summary.turns, "turn", "turns"),
@@ -798,6 +1051,27 @@ pub fn summary_text(summary: &RecoverySummary) -> String {
             if summary.left == 1 { "stays" } else { "stay" },
         ));
     }
+    if !reconciliation.is_empty() {
+        let open = reconciliation
+            .iter()
+            .filter(|delta| delta.choice.is_none())
+            .count();
+        if open > 0 {
+            text.push_str(&format!(
+                " {} {} a version that differs from the backup. The host decides.",
+                count(open, "track", "tracks"),
+                if open == 1 { "has" } else { "have" },
+            ));
+            let named: Vec<String> = reconciliation
+                .iter()
+                .filter(|delta| delta.choice.is_none())
+                .take(6)
+                .map(|delta| format!("{} ({})", delta.track_code, delta.direction))
+                .collect();
+            let noun = if named.len() == 1 { "Track" } else { "Tracks" };
+            text.push_str(&format!(" {noun} {}.", named.join(", ")));
+        }
+    }
     text.push_str(" The bot sends again now.");
     text
 }
@@ -808,18 +1082,56 @@ mod tests {
 
     #[test]
     fn the_summary_counts_turns_files_and_decisions() {
-        let text = summary_text(&RecoverySummary {
-            turns: 3,
-            files: 1,
-            decisions: 1,
-            ..RecoverySummary::default()
-        });
+        let text = summary_text(
+            &RecoverySummary {
+                turns: 3,
+                files: 1,
+                decisions: 1,
+                ..RecoverySummary::default()
+            },
+            &[],
+        );
         assert_eq!(
             text,
             "Restore check finished. 3 turns after the backup are back in the app. The app reads 1 sent file again from the DMs. 1 turn needs a host decision. The bot sends again now."
         );
-        let none = summary_text(&RecoverySummary::default());
+        let none = summary_text(&RecoverySummary::default(), &[]);
         assert!(none.starts_with("Restore check finished. 0 turns"));
+    }
+
+    #[test]
+    fn the_summary_names_each_track_that_differs_and_its_direction() {
+        let text = summary_text(
+            &RecoverySummary::default(),
+            &[
+                TrackDelta {
+                    event_id: "evt-1".to_string(),
+                    track_code: "S7F3A".to_string(),
+                    direction: "ahead".to_string(),
+                    backup_version: 3,
+                    rebuilt_version: 4,
+                    reason: "A file that the bot read again is the latest version.".to_string(),
+                    choice: None,
+                },
+                TrackDelta {
+                    event_id: "evt-1".to_string(),
+                    track_code: "SZH9NU".to_string(),
+                    direction: "behind".to_string(),
+                    backup_version: 2,
+                    rebuilt_version: 2,
+                    reason: "A skip after the backup left this turn open.".to_string(),
+                    choice: None,
+                },
+            ],
+        );
+        assert!(
+            text.contains("2 tracks have a version that differs from the backup"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Tracks S7F3A (ahead), SZH9NU (behind)."),
+            "{text}"
+        );
     }
 
     #[test]

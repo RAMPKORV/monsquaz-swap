@@ -10,6 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::DbError;
+use crate::backup::LossReport;
 use crate::repos::MetaRepo;
 
 /// The meta key of the pending state. No row means that sending can run.
@@ -39,6 +40,129 @@ pub struct KnownThread {
     pub user_id: String,
 }
 
+/// The latest file version of one track in the backup (MSW-272).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackVersion {
+    pub event_id: String,
+    pub track_code: String,
+    pub version: i64,
+    /// The bytes of that version. A re-read file repeats the same bytes.
+    pub sha256: String,
+}
+
+/// One track whose latest version in the rebuilt chain differs from the
+/// backup (MSW-272). Nothing is replaced until the host chooses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackDelta {
+    pub event_id: String,
+    pub track_code: String,
+    /// `ahead`: the rebuilt chain has a version that the backup does not.
+    /// `behind`: the rebuilt chain stops before the backup, or a skip after
+    /// the backup left a turn that the rebuilt chain still holds open.
+    pub direction: String,
+    pub backup_version: i64,
+    pub rebuilt_version: i64,
+    /// Why the direction was chosen, in the host's words.
+    pub reason: String,
+    /// `rebuilt` or `backup` after the host chooses; `None` waits.
+    #[serde(default)]
+    pub choice: Option<String>,
+}
+
+/// The latest file version of every track. A track with no file is not here.
+pub fn track_versions(conn: &Connection) -> Result<Vec<TrackVersion>, DbError> {
+    let mut statement = conn.prepare(
+        "SELECT f.event_id, f.track_code, f.version, f.sha256 FROM files f
+         WHERE f.version = (
+             SELECT MAX(version) FROM files
+             WHERE event_id = f.event_id AND track_code = f.track_code
+         )
+         ORDER BY f.event_id, f.track_code",
+    )?;
+    let rows = statement
+        .query_map(params![], |row| {
+            Ok(TrackVersion {
+                event_id: row.get(0)?,
+                track_code: row.get(1)?,
+                version: row.get(2)?,
+                sha256: row.get(3)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+/// Compare the latest version of each track in the chain rebuilt from the DMs
+/// with the version that the backup holds (MSW-272). A track that differs is
+/// marked; nothing is replaced until the host chooses. `previous` keeps the
+/// choices that the host already made.
+pub fn reconcile(
+    baseline: &[TrackVersion],
+    rebuilt: &[TrackVersion],
+    resurrected: &[String],
+    previous: &[TrackDelta],
+) -> Vec<TrackDelta> {
+    let mut deltas: Vec<TrackDelta> = Vec::new();
+    for base in baseline {
+        let current = rebuilt
+            .iter()
+            .find(|track| track.event_id == base.event_id && track.track_code == base.track_code);
+        let rebuilt_version = current.map_or(0, |track| track.version);
+        if rebuilt_version == base.version {
+            continue;
+        }
+        // A longer chain is only a rebuild artefact when the newest bytes are
+        // the same bytes: a re-read file. A real edit is new work.
+        let re_read = current.is_some_and(|track| track.sha256 == base.sha256);
+        if rebuilt_version > base.version && !re_read {
+            continue;
+        }
+        deltas.push(TrackDelta {
+            event_id: base.event_id.clone(),
+            track_code: base.track_code.clone(),
+            direction: if rebuilt_version > base.version {
+                "ahead".to_string()
+            } else {
+                "behind".to_string()
+            },
+            backup_version: base.version,
+            rebuilt_version,
+            reason: if rebuilt_version > base.version {
+                "A file that the bot read again is the latest version.".to_string()
+            } else {
+                "The rebuilt chain stops before the backup's latest version.".to_string()
+            },
+            choice: None,
+        });
+    }
+    for track in resurrected {
+        if deltas.iter().any(|delta| &delta.track_code == track) {
+            continue;
+        }
+        let Some(base) = baseline.iter().find(|base| &base.track_code == track) else {
+            continue;
+        };
+        deltas.push(TrackDelta {
+            event_id: base.event_id.clone(),
+            track_code: track.clone(),
+            direction: "behind".to_string(),
+            backup_version: base.version,
+            rebuilt_version: base.version,
+            reason: "A skip after the backup left this turn open.".to_string(),
+            choice: None,
+        });
+    }
+    for delta in &mut deltas {
+        delta.choice = previous
+            .iter()
+            .find(|known| known.track_code == delta.track_code && known.event_id == delta.event_id)
+            .and_then(|known| known.choice.clone());
+    }
+    deltas
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingRecovery {
@@ -57,6 +181,14 @@ pub struct PendingRecovery {
     /// Fallback threads from the replaced and the restored data.
     #[serde(default)]
     pub threads: Vec<KnownThread>,
+    /// The latest version of each track in the backup. The check compares the
+    /// chain rebuilt from the DMs with this (MSW-272).
+    #[serde(default)]
+    pub baseline: Vec<TrackVersion>,
+    /// The changes that the restore removed. The bot tells each named person
+    /// once, after the check (MSW-272).
+    #[serde(default)]
+    pub loss: LossReport,
     /// The counts so far; the summary at the end.
     #[serde(default)]
     pub found: RecoverySummary,
@@ -98,6 +230,17 @@ pub struct FinishedRecovery {
     pub events: Vec<String>,
     pub backup_at: i64,
     pub summary: RecoverySummary,
+    /// The tracks whose rebuilt latest version differs from the backup. The
+    /// host chooses which version is current (MSW-272).
+    #[serde(default)]
+    pub reconciliation: Vec<TrackDelta>,
+    /// The latest version of each track in the backup, so a later check can
+    /// compare the rebuilt chain again (MSW-272).
+    #[serde(default)]
+    pub baseline: Vec<TrackVersion>,
+    /// Tracks where a skip after the backup left a turn open (MSW-272).
+    #[serde(default)]
+    pub resurrected: Vec<String>,
     /// False for a restore before the roster lock: no check ran.
     #[serde(default)]
     pub checked: bool,
@@ -122,6 +265,8 @@ pub fn mark_pending(
     backup_at: i64,
     now: i64,
     threads: Vec<KnownThread>,
+    baseline: Vec<TrackVersion>,
+    loss: LossReport,
 ) -> Result<bool, DbError> {
     let events = events_in(
         conn,
@@ -141,6 +286,8 @@ pub fn mark_pending(
             backup_at,
             restored_at: now,
             threads,
+            baseline,
+            loss,
             ..PendingRecovery::default()
         },
     )?;
@@ -200,6 +347,12 @@ pub fn last(conn: &Connection) -> Result<Option<FinishedRecovery>, DbError> {
     Ok(MetaRepo::get(conn, LAST_KEY)?.and_then(|value| serde_json::from_str(&value).ok()))
 }
 
+/// Replace the stored finished check. The host chooses one version after a
+/// restore (MSW-272), and the choice lives with the check.
+pub fn remember_finished(conn: &Connection, finished: &FinishedRecovery) -> Result<(), DbError> {
+    MetaRepo::set(conn, LAST_KEY, &serde_json::to_string(finished)?)
+}
+
 pub fn bot_user(conn: &Connection) -> Result<Option<String>, DbError> {
     Ok(conn
         .query_row(
@@ -234,7 +387,17 @@ mod tests {
             )
             .unwrap();
         // An event before the roster lock needs the check too (D-090).
-        assert!(mark_pending(db.conn(), 5, 10, Vec::new()).unwrap());
+        assert!(
+            mark_pending(
+                db.conn(),
+                5,
+                10,
+                Vec::new(),
+                Vec::new(),
+                LossReport::default()
+            )
+            .unwrap()
+        );
         assert_eq!(
             pending(db.conn()).unwrap().unwrap().events,
             vec!["draft".to_string()]
@@ -252,7 +415,17 @@ mod tests {
             thread_id: "t-1".to_string(),
             user_id: "u-1".to_string(),
         };
-        assert!(mark_pending(db.conn(), 5, 10, vec![thread.clone()]).unwrap());
+        assert!(
+            mark_pending(
+                db.conn(),
+                5,
+                10,
+                vec![thread.clone()],
+                Vec::new(),
+                LossReport::default()
+            )
+            .unwrap()
+        );
         let state = pending(db.conn()).unwrap().unwrap();
         // A revealed event needs no check.
         assert_eq!(state.events, vec!["live".to_string()]);
@@ -268,6 +441,9 @@ mod tests {
                     turns: 1,
                     ..RecoverySummary::default()
                 },
+                reconciliation: Vec::new(),
+                baseline: Vec::new(),
+                resurrected: Vec::new(),
                 checked: true,
             },
         )

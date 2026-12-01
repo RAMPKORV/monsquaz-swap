@@ -474,15 +474,15 @@
       "covers": [
         {
           "path": "crates/swap-engine/src/restore_recovery.rs",
-          "functions": ["recover", "read_person", "apply", "claim_again", "cancel_delivered_files", "leave_after_backup", "send_to_others", "read_before_join", "apply_after_join", "evidence", "left_evidence"]
+          "functions": ["recover", "read_person", "apply", "claim_again", "cancel_delivered_files", "leave_after_backup", "send_to_others", "read_before_join", "apply_after_join", "evidence", "left_evidence", "reconciliation", "choose_version", "tell_affected", "summary_text"]
         },
         {
           "path": "crates/swap-db/src/restore_recovery.rs",
-          "functions": ["mark_pending", "known_threads", "pending", "holds", "finish", "remember_bot_user"]
+          "functions": ["mark_pending", "known_threads", "pending", "holds", "finish", "remember_bot_user", "track_versions", "reconcile", "remember_finished"]
         },
         {
           "path": "crates/swap-db/src/backup.rs",
-          "functions": ["restore_backup", "create_backup"]
+          "functions": ["restore_backup", "create_backup", "compare_with_current", "loss_since"]
         },
         {
           "path": "crates/swap-engine/src/delivery.rs",

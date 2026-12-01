@@ -12,7 +12,7 @@
           "at": "25 Nov, 18:00",
           "atSeconds": 1795626000,
           "changes": [],
-          "code": "A-0008",
+          "code": "A-0009",
           "details": [
             {
               "label": "Deadline",
@@ -31,9 +31,34 @@
               "value": "3"
             }
           ],
-          "id": "audit-8",
+          "id": "audit-9",
           "reason": "The host opened the round.",
           "subject": "R3"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "23 Nov, 21:30",
+          "atSeconds": 1795465800,
+          "changes": [],
+          "code": "A-0008",
+          "details": [
+            {
+              "label": "Participant Id",
+              "value": "284019376559899810"
+            },
+            {
+              "label": "Status",
+              "value": "SkippedBeforeClaim"
+            },
+            {
+              "label": "Track",
+              "value": "SHCB7Z"
+            }
+          ],
+          "id": "audit-8",
+          "reason": "The participant skipped the turn.",
+          "subject": "SHCB7Z"
         },
         {
           "action": "Round opened",
@@ -309,7 +334,7 @@
       ],
       "hasMore": false,
       "nextBeforeId": 1,
-      "total": 8
+      "total": 9
     },
     "mission": {
       "activity": [
@@ -317,8 +342,15 @@
           "action": "Round opened",
           "actor": "Host",
           "at": "25 Nov, 18:00",
-          "id": "activity-8",
+          "id": "activity-9",
           "subject": "R3"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "23 Nov, 21:30",
+          "id": "activity-8",
+          "subject": "SHCB7Z"
         },
         {
           "action": "Round opened",
@@ -347,13 +379,6 @@
           "at": "23 Nov, 19:00",
           "id": "activity-4",
           "subject": "Seed round"
-        },
-        {
-          "action": "Seed round opened",
-          "actor": "Host",
-          "at": "16 Nov, 20:01",
-          "id": "activity-3",
-          "subject": "R01"
         }
       ],
       "asyncOverview": null,

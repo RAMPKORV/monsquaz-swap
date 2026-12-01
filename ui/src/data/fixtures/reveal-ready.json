@@ -12,7 +12,7 @@
           "at": "19 Dec, 18:00",
           "atSeconds": 1797699600,
           "changes": [],
-          "code": "A-0030",
+          "code": "A-0032",
           "details": [
             {
               "label": "Kind",
@@ -23,7 +23,7 @@
               "value": "S37GD2"
             }
           ],
-          "id": "audit-30",
+          "id": "audit-32",
           "reason": "The holder added a comment to the track.",
           "subject": "S37GD2"
         },
@@ -33,7 +33,7 @@
           "at": "13 Dec, 18:00",
           "atSeconds": 1797181200,
           "changes": [],
-          "code": "A-0029",
+          "code": "A-0031",
           "details": [
             {
               "label": "Deadline",
@@ -52,7 +52,7 @@
               "value": "12"
             }
           ],
-          "id": "audit-29",
+          "id": "audit-31",
           "reason": "The host opened the round.",
           "subject": "R12"
         },
@@ -62,7 +62,7 @@
           "at": "11 Dec, 18:00",
           "atSeconds": 1797008400,
           "changes": [],
-          "code": "A-0028",
+          "code": "A-0030",
           "details": [
             {
               "label": "Deadline",
@@ -81,7 +81,7 @@
               "value": "11"
             }
           ],
-          "id": "audit-28",
+          "id": "audit-30",
           "reason": "The host opened the round.",
           "subject": "R11"
         },
@@ -91,7 +91,7 @@
           "at": "9 Dec, 18:00",
           "atSeconds": 1796835600,
           "changes": [],
-          "code": "A-0027",
+          "code": "A-0029",
           "details": [
             {
               "label": "Deadline",
@@ -110,7 +110,7 @@
               "value": "10"
             }
           ],
-          "id": "audit-27",
+          "id": "audit-29",
           "reason": "The host opened the round.",
           "subject": "R10"
         },
@@ -120,7 +120,7 @@
           "at": "7 Dec, 18:00",
           "atSeconds": 1796662800,
           "changes": [],
-          "code": "A-0026",
+          "code": "A-0028",
           "details": [
             {
               "label": "Deadline",
@@ -139,7 +139,7 @@
               "value": "9"
             }
           ],
-          "id": "audit-26",
+          "id": "audit-28",
           "reason": "The host opened the round.",
           "subject": "R9"
         },
@@ -149,7 +149,7 @@
           "at": "5 Dec, 18:00",
           "atSeconds": 1796490000,
           "changes": [],
-          "code": "A-0025",
+          "code": "A-0027",
           "details": [
             {
               "label": "Deadline",
@@ -168,7 +168,7 @@
               "value": "8"
             }
           ],
-          "id": "audit-25",
+          "id": "audit-27",
           "reason": "The host opened the round.",
           "subject": "R8"
         },
@@ -178,7 +178,7 @@
           "at": "3 Dec, 18:00",
           "atSeconds": 1796317200,
           "changes": [],
-          "code": "A-0024",
+          "code": "A-0026",
           "details": [
             {
               "label": "Deadline",
@@ -197,9 +197,34 @@
               "value": "7"
             }
           ],
-          "id": "audit-24",
+          "id": "audit-26",
           "reason": "The host opened the round.",
           "subject": "R7"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "1 Dec, 22:30",
+          "atSeconds": 1796160600,
+          "changes": [],
+          "code": "A-0025",
+          "details": [
+            {
+              "label": "Participant Id",
+              "value": "284019376551980679"
+            },
+            {
+              "label": "Status",
+              "value": "SkippedBeforeClaim"
+            },
+            {
+              "label": "Track",
+              "value": "SUDJCA"
+            }
+          ],
+          "id": "audit-25",
+          "reason": "The participant skipped the turn.",
+          "subject": "SUDJCA"
         },
         {
           "action": "Round opened",
@@ -207,7 +232,7 @@
           "at": "1 Dec, 18:00",
           "atSeconds": 1796144400,
           "changes": [],
-          "code": "A-0023",
+          "code": "A-0024",
           "details": [
             {
               "label": "Deadline",
@@ -226,7 +251,7 @@
               "value": "6"
             }
           ],
-          "id": "audit-23",
+          "id": "audit-24",
           "reason": "The host opened the round.",
           "subject": "R6"
         },
@@ -236,7 +261,7 @@
           "at": "29 Nov, 18:00",
           "atSeconds": 1795971600,
           "changes": [],
-          "code": "A-0022",
+          "code": "A-0023",
           "details": [
             {
               "label": "Deadline",
@@ -255,7 +280,7 @@
               "value": "5"
             }
           ],
-          "id": "audit-22",
+          "id": "audit-23",
           "reason": "The host opened the round.",
           "subject": "R5"
         },
@@ -265,7 +290,7 @@
           "at": "27 Nov, 18:00",
           "atSeconds": 1795798800,
           "changes": [],
-          "code": "A-0021",
+          "code": "A-0022",
           "details": [
             {
               "label": "Deadline",
@@ -284,7 +309,7 @@
               "value": "4"
             }
           ],
-          "id": "audit-21",
+          "id": "audit-22",
           "reason": "The host opened the round.",
           "subject": "R4"
         },
@@ -294,7 +319,7 @@
           "at": "25 Nov, 18:00",
           "atSeconds": 1795626000,
           "changes": [],
-          "code": "A-0020",
+          "code": "A-0021",
           "details": [
             {
               "label": "Deadline",
@@ -313,7 +338,7 @@
               "value": "3"
             }
           ],
-          "id": "audit-20",
+          "id": "audit-21",
           "reason": "The host opened the round.",
           "subject": "R3"
         },
@@ -323,7 +348,7 @@
           "at": "24 Nov, 20:50",
           "atSeconds": 1795549800,
           "changes": [],
-          "code": "A-0019",
+          "code": "A-0020",
           "details": [
             {
               "label": "Actor",
@@ -338,7 +363,7 @@
               "value": "SZCHAD"
             }
           ],
-          "id": "audit-19",
+          "id": "audit-20",
           "reason": "The host named the track.",
           "subject": "SZCHAD"
         },
@@ -348,7 +373,7 @@
           "at": "24 Nov, 20:40",
           "atSeconds": 1795549200,
           "changes": [],
-          "code": "A-0018",
+          "code": "A-0019",
           "details": [
             {
               "label": "Actor",
@@ -363,7 +388,7 @@
               "value": "SXPNS2"
             }
           ],
-          "id": "audit-18",
+          "id": "audit-19",
           "reason": "The host named the track.",
           "subject": "SXPNS2"
         },
@@ -373,7 +398,7 @@
           "at": "24 Nov, 20:30",
           "atSeconds": 1795548600,
           "changes": [],
-          "code": "A-0017",
+          "code": "A-0018",
           "details": [
             {
               "label": "Actor",
@@ -388,7 +413,7 @@
               "value": "SV76T6"
             }
           ],
-          "id": "audit-17",
+          "id": "audit-18",
           "reason": "The host named the track.",
           "subject": "SV76T6"
         },
@@ -398,7 +423,7 @@
           "at": "24 Nov, 20:20",
           "atSeconds": 1795548000,
           "changes": [],
-          "code": "A-0016",
+          "code": "A-0017",
           "details": [
             {
               "label": "Actor",
@@ -413,7 +438,7 @@
               "value": "SUENNZ"
             }
           ],
-          "id": "audit-16",
+          "id": "audit-17",
           "reason": "The host named the track.",
           "subject": "SUENNZ"
         },
@@ -423,7 +448,7 @@
           "at": "24 Nov, 20:10",
           "atSeconds": 1795547400,
           "changes": [],
-          "code": "A-0015",
+          "code": "A-0016",
           "details": [
             {
               "label": "Actor",
@@ -438,7 +463,7 @@
               "value": "SUDJCA"
             }
           ],
-          "id": "audit-15",
+          "id": "audit-16",
           "reason": "The host named the track.",
           "subject": "SUDJCA"
         },
@@ -448,7 +473,7 @@
           "at": "24 Nov, 20:00",
           "atSeconds": 1795546800,
           "changes": [],
-          "code": "A-0014",
+          "code": "A-0015",
           "details": [
             {
               "label": "Actor",
@@ -463,7 +488,7 @@
               "value": "SP6SB8"
             }
           ],
-          "id": "audit-14",
+          "id": "audit-15",
           "reason": "The host named the track.",
           "subject": "SP6SB8"
         },
@@ -473,7 +498,7 @@
           "at": "24 Nov, 19:50",
           "atSeconds": 1795546200,
           "changes": [],
-          "code": "A-0013",
+          "code": "A-0014",
           "details": [
             {
               "label": "Actor",
@@ -488,7 +513,7 @@
               "value": "SHCB7Z"
             }
           ],
-          "id": "audit-13",
+          "id": "audit-14",
           "reason": "The host named the track.",
           "subject": "SHCB7Z"
         },
@@ -498,7 +523,7 @@
           "at": "24 Nov, 19:40",
           "atSeconds": 1795545600,
           "changes": [],
-          "code": "A-0012",
+          "code": "A-0013",
           "details": [
             {
               "label": "Actor",
@@ -513,7 +538,7 @@
               "value": "SG9DBL"
             }
           ],
-          "id": "audit-12",
+          "id": "audit-13",
           "reason": "The host named the track.",
           "subject": "SG9DBL"
         },
@@ -523,7 +548,7 @@
           "at": "24 Nov, 19:30",
           "atSeconds": 1795545000,
           "changes": [],
-          "code": "A-0011",
+          "code": "A-0012",
           "details": [
             {
               "label": "Actor",
@@ -538,7 +563,7 @@
               "value": "SCZ7MH"
             }
           ],
-          "id": "audit-11",
+          "id": "audit-12",
           "reason": "The host named the track.",
           "subject": "SCZ7MH"
         },
@@ -548,7 +573,7 @@
           "at": "24 Nov, 19:20",
           "atSeconds": 1795544400,
           "changes": [],
-          "code": "A-0010",
+          "code": "A-0011",
           "details": [
             {
               "label": "Actor",
@@ -563,7 +588,7 @@
               "value": "SA5BPJ"
             }
           ],
-          "id": "audit-10",
+          "id": "audit-11",
           "reason": "The host named the track.",
           "subject": "SA5BPJ"
         },
@@ -573,7 +598,7 @@
           "at": "24 Nov, 19:10",
           "atSeconds": 1795543800,
           "changes": [],
-          "code": "A-0009",
+          "code": "A-0010",
           "details": [
             {
               "label": "Actor",
@@ -588,7 +613,7 @@
               "value": "S3HP9J"
             }
           ],
-          "id": "audit-9",
+          "id": "audit-10",
           "reason": "The host named the track.",
           "subject": "S3HP9J"
         },
@@ -598,7 +623,7 @@
           "at": "24 Nov, 19:00",
           "atSeconds": 1795543200,
           "changes": [],
-          "code": "A-0008",
+          "code": "A-0009",
           "details": [
             {
               "label": "Actor",
@@ -613,9 +638,34 @@
               "value": "S37GD2"
             }
           ],
-          "id": "audit-8",
+          "id": "audit-9",
           "reason": "The host named the track.",
           "subject": "S37GD2"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "23 Nov, 21:30",
+          "atSeconds": 1795465800,
+          "changes": [],
+          "code": "A-0008",
+          "details": [
+            {
+              "label": "Participant Id",
+              "value": "284019376559899810"
+            },
+            {
+              "label": "Status",
+              "value": "SkippedBeforeClaim"
+            },
+            {
+              "label": "Track",
+              "value": "SHCB7Z"
+            }
+          ],
+          "id": "audit-8",
+          "reason": "The participant skipped the turn.",
+          "subject": "SHCB7Z"
         },
         {
           "action": "Round opened",
@@ -891,7 +941,7 @@
       ],
       "hasMore": false,
       "nextBeforeId": 1,
-      "total": 30
+      "total": 32
     },
     "mission": {
       "activity": [
@@ -899,42 +949,42 @@
           "action": "Track comment added",
           "actor": "284019376583657203",
           "at": "19 Dec, 18:00",
-          "id": "activity-30",
+          "id": "activity-32",
           "subject": "S37GD2"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "13 Dec, 18:00",
-          "id": "activity-29",
+          "id": "activity-31",
           "subject": "R12"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "11 Dec, 18:00",
-          "id": "activity-28",
+          "id": "activity-30",
           "subject": "R11"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "9 Dec, 18:00",
-          "id": "activity-27",
+          "id": "activity-29",
           "subject": "R10"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "7 Dec, 18:00",
-          "id": "activity-26",
+          "id": "activity-28",
           "subject": "R9"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "5 Dec, 18:00",
-          "id": "activity-25",
+          "id": "activity-27",
           "subject": "R8"
         }
       ],

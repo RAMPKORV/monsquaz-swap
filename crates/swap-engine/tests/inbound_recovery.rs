@@ -841,6 +841,9 @@ async fn a_join_after_a_restore_reads_the_dms_before_it_is_accepted() {
     swap_db::restore_recovery::finish(
         db.conn(),
         &swap_db::restore_recovery::FinishedRecovery {
+            reconciliation: Vec::new(),
+            baseline: Vec::new(),
+            resurrected: Vec::new(),
             events: vec![EVENT.to_string()],
             backup_at: T0,
             summary: Default::default(),

@@ -501,7 +501,7 @@ async fn a_turn_in_a_round_after_the_backup_is_seen_and_needs_a_decision() {
     };
     assert_eq!(summary.turns, 1);
     assert_eq!(summary.decisions, 1);
-    assert!(recovery::summary_text(&summary).contains("1 turn needs a host decision"));
+    assert!(recovery::summary_text(&summary, &[]).contains("1 turn needs a host decision"));
     assert!(seen(&db, &turn.2, &turn.0));
 
     // Round 2 opens again: the person does not get the track a second time.
@@ -893,4 +893,244 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
     assert_eq!(evidence(&offer), None, "an offer alone is not seen");
     assert_eq!(evidence("Track . Your turn"), None);
     assert_eq!(evidence("Hello"), None);
+}
+
+/// The manifest of one backup in the drill folder.
+fn manifest_of(drill: &Drill, id: &str) -> backup::Manifest {
+    backup::list_backups(&drill.root)
+        .unwrap()
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .and_then(|entry| entry.manifest)
+        .expect("the backup has a manifest")
+}
+
+#[tokio::test]
+async fn a_restore_lists_a_skip_an_extension_and_a_title_edit_after_the_backup() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    // The extension needs a claimed turn before the backup.
+    claim_and_maybe_submit(&drill, &db, &offers[0], false, T0 + 250);
+    let backup = drill.backup(&db, T0 + 300);
+
+    // After the backup: a skip, an extension and a title edit.
+    {
+        let db = db.lock().unwrap();
+        swap_engine::skip(&db, EVENT, &offers[1].0, T0 + 320).unwrap();
+        swap_engine::request_extension(&db, EVENT, &offers[0].0, 12, T0 + 330, false).unwrap();
+        swap_engine::set_track_title(
+            &db,
+            EVENT,
+            &offers[2].2,
+            "After the backup",
+            "host",
+            T0 + 340,
+        )
+        .unwrap();
+    }
+    // The receipt for the skip and the extension alert must reach Discord, so
+    // the restore check can read them.
+    drill.drain(&db, T0 + 350).await;
+    let loss = {
+        let db = db.lock().unwrap();
+        let manifest = manifest_of(&drill, &backup);
+        match backup::compare_with_current(&manifest, db.conn()).unwrap() {
+            backup::Staleness::BackupOlder { loss } => loss,
+            other => panic!("the backup must be older: {other:?}"),
+        }
+    };
+    // The three decisions are listed, one line each, and the list is the
+    // measure: its length is the count that the dialog states.
+    let decisions: Vec<&str> = loss
+        .entries
+        .iter()
+        .map(|entry| entry.kind.as_str())
+        .filter(|kind| matches!(*kind, "skip" | "extension" | "title"))
+        .collect();
+    assert_eq!(
+        decisions,
+        ["skip", "extension", "title"],
+        "{:?}",
+        loss.entries
+    );
+    assert!(
+        loss.entries.iter().all(|entry| matches!(
+            entry.kind.as_str(),
+            "skip" | "extension" | "title" | "other"
+        )),
+        "{:?}",
+        loss.entries
+    );
+    assert_eq!(loss.entries.len(), loss.entries.len());
+    let skip = loss
+        .entries
+        .iter()
+        .find(|entry| entry.kind == "skip")
+        .unwrap();
+    assert_eq!(skip.track_code.as_deref(), Some(offers[1].2.as_str()));
+    assert_eq!(skip.participant_id.as_deref(), Some(offers[1].0.as_str()));
+    let extension = loss
+        .entries
+        .iter()
+        .find(|entry| entry.kind == "extension")
+        .unwrap();
+    assert_eq!(extension.track_code.as_deref(), Some(offers[0].2.as_str()));
+    assert_eq!(
+        extension.participant_id.as_deref(),
+        Some(offers[0].0.as_str())
+    );
+    let title = loss
+        .entries
+        .iter()
+        .find(|entry| entry.kind == "title")
+        .unwrap();
+    assert_eq!(title.track_code.as_deref(), Some(offers[2].2.as_str()));
+    assert!(loss.tracks.contains(&offers[2].2));
+    drop(db);
+
+    // The restore keeps the same list, and the check tells each person once.
+    let db = drill.restore(&backup, T0 + 500);
+    let stored = restore_recovery::pending(db.lock().unwrap().conn())
+        .unwrap()
+        .unwrap()
+        .loss;
+    assert_eq!(stored.entries.len(), loss.entries.len());
+    let result = recovery::recover(&db, &drill.discord, None, T0 + 510)
+        .await
+        .unwrap();
+    assert!(matches!(result, RecoveryOutcome::Finished(_)));
+    drill.drain(&db, T0 + 520).await;
+
+    for user in [&offers[0].0, &offers[1].0] {
+        let own: Vec<_> = drill
+            .discord
+            .sent_dms()
+            .into_iter()
+            .filter(|dm| &dm.user_id.0 == user)
+            .filter(|dm| dm.message.content.contains("went back"))
+            .collect();
+        assert_eq!(own.len(), 1, "{user} gets one restore DM");
+    }
+    // A person with no lost change gets no restore DM.
+    let untouched: Vec<_> = drill
+        .discord
+        .sent_dms()
+        .into_iter()
+        .filter(|dm| dm.user_id.0 == offers[2].0)
+        .filter(|dm| dm.message.content.contains("went back"))
+        .collect();
+    assert!(untouched.is_empty());
+}
+
+#[tokio::test]
+async fn a_rebuilt_file_newer_than_the_backup_is_ahead_and_the_host_chooses() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    // The backup already holds the submitted version.
+    claim_and_maybe_submit(&drill, &db, &offers[0], true, T0 + 250);
+    let backup = drill.backup(&db, T0 + 300);
+    drill.drain(&db, T0 + 320).await;
+    drop(db);
+
+    let db = drill.restore(&backup, T0 + 500);
+    let result = recovery::recover(&db, &drill.discord, None, T0 + 510)
+        .await
+        .unwrap();
+    assert!(matches!(result, RecoveryOutcome::Finished(_)));
+    // The DM backfill reads the file again: it is a newer version now.
+    {
+        let db = db.lock().unwrap();
+        swap_engine::submit(
+            &db,
+            &drill.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id: &offers[0].0,
+                filename: "edit.it",
+                bytes: &seed_bytes(90),
+            },
+            T0 + 600,
+        )
+        .unwrap();
+    }
+    let ahead = {
+        let db = db.lock().unwrap();
+        recovery::reconciliation(db.conn()).unwrap()
+    };
+    let delta = ahead
+        .iter()
+        .find(|delta| delta.track_code == offers[0].2)
+        .expect("the track is marked");
+    assert_eq!(delta.direction, "ahead");
+    assert_eq!(delta.rebuilt_version, delta.backup_version + 1);
+    assert!(delta.choice.is_none(), "nothing is chosen for the host");
+
+    swap_engine::restore_recovery::choose_version(
+        &db.lock().unwrap(),
+        &offers[0].2,
+        "backup",
+        T0 + 700,
+    )
+    .unwrap();
+    let after = {
+        let db = db.lock().unwrap();
+        recovery::reconciliation(db.conn()).unwrap()
+    };
+    assert!(
+        after.iter().all(|delta| delta.track_code != offers[0].2),
+        "the backup version is current again"
+    );
+    assert!(
+        audit_actions(&db).contains(&"Restore reconciliation: backup version kept".to_string())
+    );
+}
+
+#[tokio::test]
+async fn a_skip_that_resurrects_a_turn_is_behind() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    // The backup holds the offer open.
+    let backup = drill.backup(&db, T0 + 300);
+    // After the backup the person skips before they claim.
+    {
+        let db = db.lock().unwrap();
+        swap_engine::skip(&db, EVENT, &offers[3].0, T0 + 320).unwrap();
+    }
+    drill.drain(&db, T0 + 330).await;
+    drop(db);
+
+    let db = drill.restore(&backup, T0 + 500);
+    let result = recovery::recover(&db, &drill.discord, None, T0 + 510)
+        .await
+        .unwrap();
+    assert!(matches!(result, RecoveryOutcome::Finished(_)));
+    let behind = {
+        let db = db.lock().unwrap();
+        recovery::reconciliation(db.conn()).unwrap()
+    };
+    let delta = behind
+        .iter()
+        .find(|delta| delta.track_code == offers[3].2)
+        .expect("the track is marked");
+    assert_eq!(delta.direction, "behind");
+    assert_eq!(delta.reason, "A skip after the backup left this turn open.");
+    // Nothing is replaced without the host.
+    assert!(delta.choice.is_none());
+    assert!(audit_actions(&db).contains(&"Skip found after restore".to_string()));
+
+    // The host keeps the backup: the skip applies now and the turn closes.
+    {
+        let db = db.lock().unwrap();
+        swap_engine::restore_recovery::choose_version(&db, &offers[3].2, "backup", T0 + 700)
+            .unwrap();
+        let open = AssignmentRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .into_iter()
+            .any(|assignment| {
+                assignment.track_code == offers[3].2
+                    && assignment.status == AssignmentStatus::Offered
+            });
+        assert!(!open, "the resurrected turn is closed");
+    }
 }

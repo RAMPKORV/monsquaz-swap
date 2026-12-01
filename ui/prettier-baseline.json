@@ -140,12 +140,6 @@
       "count": 1
     },
     {
-      "file": "ui/src/Backups.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/BotSetup.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
@@ -333,12 +327,6 @@
     },
     {
       "file": "ui/src/views/AuditLog.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/views/Backups.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1

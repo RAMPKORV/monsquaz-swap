@@ -12,7 +12,7 @@
           "at": "25 Nov, 18:00",
           "atSeconds": 1795626000,
           "changes": [],
-          "code": "A-0008",
+          "code": "A-0010",
           "details": [
             {
               "label": "Assignment",
@@ -31,9 +31,59 @@
               "value": "SXPNS2"
             }
           ],
-          "id": "audit-8",
+          "id": "audit-10",
           "reason": "The claim window ended before the offer was claimed.",
           "subject": "SXPNS2 · Noor (R2)"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "23 Nov, 20:30",
+          "atSeconds": 1795462200,
+          "changes": [],
+          "code": "A-0009",
+          "details": [
+            {
+              "label": "Participant Id",
+              "value": "284019376528223286"
+            },
+            {
+              "label": "Status",
+              "value": "SkippedAfterClaim"
+            },
+            {
+              "label": "Track",
+              "value": "SCZ7MH"
+            }
+          ],
+          "id": "audit-9",
+          "reason": "The participant skipped the turn.",
+          "subject": "SCZ7MH"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "atSeconds": 1795460400,
+          "changes": [],
+          "code": "A-0008",
+          "details": [
+            {
+              "label": "Participant Id",
+              "value": "284019376520304155"
+            },
+            {
+              "label": "Status",
+              "value": "SkippedAfterClaim"
+            },
+            {
+              "label": "Track",
+              "value": "S3HP9J"
+            }
+          ],
+          "id": "audit-8",
+          "reason": "The participant skipped the turn.",
+          "subject": "S3HP9J"
         },
         {
           "action": "Round opened",
@@ -313,7 +363,7 @@
       ],
       "hasMore": false,
       "nextBeforeId": 1,
-      "total": 8
+      "total": 10
     },
     "mission": {
       "activity": [
@@ -321,8 +371,22 @@
           "action": "Offer expired",
           "actor": "worker",
           "at": "25 Nov, 18:00",
-          "id": "activity-8",
+          "id": "activity-10",
           "subject": "SXPNS2"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "23 Nov, 20:30",
+          "id": "activity-9",
+          "subject": "SCZ7MH"
+        },
+        {
+          "action": "Participant skipped",
+          "actor": "Participant",
+          "at": "23 Nov, 20:00",
+          "id": "activity-8",
+          "subject": "S3HP9J"
         },
         {
           "action": "Round opened",
@@ -344,20 +408,6 @@
           "at": "23 Nov, 19:10",
           "id": "activity-5",
           "subject": "Plan v1"
-        },
-        {
-          "action": "Seed round closed and roster locked",
-          "actor": "Host",
-          "at": "23 Nov, 19:00",
-          "id": "activity-4",
-          "subject": "Seed round"
-        },
-        {
-          "action": "Seed round opened",
-          "actor": "Host",
-          "at": "16 Nov, 20:01",
-          "id": "activity-3",
-          "subject": "R01"
         }
       ],
       "asyncOverview": null,

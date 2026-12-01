@@ -2,12 +2,12 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
+Total: 481 scenarios. Mapped: 398. Pending: 83. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 15 | 9 | 6 | 0 |
-| `async_queue.feature` | 47 | 41 | 6 | 0 |
+| `async_queue.feature` | 47 | 43 | 4 | 0 |
 | `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 35 | 28 | 7 | 0 |
 | `delivery.feature` | 21 | 16 | 5 | 0 |
@@ -38,10 +38,8 @@ Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
 
 ### `async_queue.feature`
 
-- The host starts and stops the queue explicitly (pending)
 - A small async event uses N-1 rounds (pending)
 - A large async event uses a capped length (pending)
-- An async claimed deadline miss counts as seen (pending)
 - The host deadline prompt does not auto-advance (pending)
 - The event facts name both wave times (pending)
 

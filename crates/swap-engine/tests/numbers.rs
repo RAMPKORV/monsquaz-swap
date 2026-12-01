@@ -9,9 +9,9 @@ use swap_db::{
 };
 use swap_engine::{
     EventSettings, JoinRequest, LeaveActor, Mode, PassthroughPreparer, async_coverage, claim,
-    counts, create_event_with_secret, dispatch_async_wave, generate_schedule, handover_sheet,
-    join_with_seed, leave_event, lock_roster, open_seed_round, set_participant_ready,
-    start_async_event, start_event, status_post_text,
+    counts, create_event_with_secret, generate_schedule, handover_sheet, join_with_seed,
+    leave_event, lock_roster, open_seed_round, set_participant_ready, start_async_event,
+    start_event, status_post_text,
 };
 use swap_files::BlobStore;
 
@@ -216,9 +216,8 @@ fn the_queue_lines_use_one_denominator_and_survive_a_leaver() {
         )
         .unwrap();
     lock_roster(&fixture.db, EVENT, T1).unwrap();
-    start_async_event(&fixture.db, EVENT, T2).unwrap();
-
-    let offers = dispatch_async_wave(&fixture.db, EVENT, T3).unwrap();
+    // The start dispatches the first wave (MSW-279).
+    let offers = start_async_event(&fixture.db, EVENT, T2).unwrap();
     let (user_id, assignment_id) = offers
         .effects
         .iter()

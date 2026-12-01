@@ -41,13 +41,14 @@ Feature: Async per-person queue
     And the participant must use the resume command to return
     And the queue sends no offer while the participant is paused
 
-  @pending
   Scenario: The host starts and stops the queue explicitly
     Given a locked async roster that reaches the expected track count
     When the host starts the queue
     Then the app freezes the claim and edit windows
     And the app opens the first release wave
     And no timer changes the roster or the policy
+    When the host stops the queue
+    Then the app sends no further offer
 
   Scenario: The global queue prefers social diversity
     Given an idle participant and two eligible tracks
@@ -254,7 +255,6 @@ Feature: Async per-person queue
     Then the event uses a 6 to 8 round cap
     And the planner shows the projected duration and coverage
 
-  @pending
   Scenario: An async claimed deadline miss counts as seen
     Given a participant who claimed a track
     When the participant misses the edit deadline

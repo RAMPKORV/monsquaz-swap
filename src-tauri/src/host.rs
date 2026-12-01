@@ -8263,8 +8263,9 @@ mod tests {
         }
         lock_host_roster(&db).unwrap();
         start_host_event_with_channel(&db, None, false).unwrap();
-        let wave = dispatch_host_async_wave(&db).unwrap();
-        assert_eq!(wave.offers, 4);
+        // The start dispatches the first wave (MSW-279).
+        let active = AssignmentRepo::list_active(db.conn(), &created.id).unwrap();
+        assert_eq!(active.len(), 4, "the start offers one track per person");
         let entries = AuditRepo::list_for_event(db.conn(), &created.id).unwrap();
         assert!(
             entries
@@ -8273,6 +8274,9 @@ mod tests {
         );
         assert!(entries.iter().any(|entry| entry.action == "Event started"
             && entry.detail_json.contains("async")));
+        // A second wave finds every track held and sends nothing.
+        let wave = dispatch_host_async_wave(&db).unwrap();
+        assert_eq!(wave.offers, 0);
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

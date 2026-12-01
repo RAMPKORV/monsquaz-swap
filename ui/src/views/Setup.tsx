@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 import { claimCapSentence } from "../components/claimCap";
 import { StatusPostToggle } from "../StatusPostToggle";
+import { countOf } from "../i18n";
 
 /** A clock hour, always in the 24-hour form that host copy uses. */
 const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
@@ -666,8 +667,8 @@ function LockedSetup({
   const fromRound = data.roundLengthFromRound;
   const lengthHelp = lengthEditable
     ? draft.mode === "Async"
-      ? `Hours to edit and submit after a claim. The shortest is ${minHours} h. A claim that is open keeps its deadline.`
-      : `New rounds use this length. The shortest is ${minHours} h: the claim window. A round that is open keeps its deadline.`
+      ? `Hours to edit and submit after a claim. The shortest is ${countOf(minHours, "hour")}. A claim that is open keeps its deadline.`
+      : `New rounds use this length. The shortest is ${countOf(minHours, "hour")}: the claim window. A round that is open keeps its deadline.`
     : (lengthReason ?? "");
 
   return (
@@ -1278,7 +1279,17 @@ function BasicsFields({
             label="Re-offer after expiry"
             htmlFor="async-reoffer"
             helpId="async-reoffer-help"
-            help="The default never offers the same track to the same person again. After cooldown waits for the expiry cooldown. Last resort uses the pair only when no other person can take the track. Host decides opens a decision."
+            help={
+              <>
+                Never: the app never offers the same track to the same person again.
+                <br />
+                After cooldown: the app can offer it again after the 24-hour cooldown.
+                <br />
+                Last resort: only when no other person can take the track.
+                <br />
+                Host decides: the expiry opens a decision for you.
+              </>
+            }
           >
             <select
               id="async-reoffer"

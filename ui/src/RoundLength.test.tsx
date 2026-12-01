@@ -47,7 +47,7 @@ describe("round length after the lock (MSW-114)", () => {
     expect(field).toHaveAttribute("min", "24");
     expect(field).toHaveAttribute("max", "336");
     expect(document.getElementById("locked-round-help")).toHaveTextContent(
-      "The shortest is 24 h: the claim window.",
+      "The shortest is 24 hours: the claim window.",
     );
     expect(screen.getByText(/applies from Round \d+ onward/)).toBeInTheDocument();
   });

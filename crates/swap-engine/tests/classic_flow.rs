@@ -2215,7 +2215,7 @@ async fn a_seed_cancels_the_queued_seed_ask() {
         !discord
             .sent_dms()
             .iter()
-            .any(|dm| dm.message.content.contains("Send your seed")),
+            .any(|dm| dm.message.content.contains("Send one track file")),
         "the bot never asks for a seed that arrived"
     );
 }

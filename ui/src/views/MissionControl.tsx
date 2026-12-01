@@ -412,8 +412,8 @@ export function MissionControlView({
                   Pause the event
                 </Button>
                 <span className="field-help" id="pause-event-help">
-                  No offers, reminders, or expiries run. Every open deadline
-                  moves by the pause.
+                  No offers, reminders, or expiries run. Each deadline moves
+                  later by the length of the pause.
                 </span>
               </>
             ) : null}
@@ -440,8 +440,8 @@ export function MissionControlView({
               Paused{event.pausedAt ? ` ${formatDuration(nowSecs() - event.pausedAt)}` : ""}
             </h2>
             <p>
-              No offers, reminders, or expiries run. Every open deadline is on
-              hold and moves by the pause.
+              No offers, reminders, or expiries run. Each deadline moves later
+              by the length of the pause.
             </p>
             <div className="banner__actions">
               <Button
@@ -463,10 +463,10 @@ export function MissionControlView({
               </Button>
               <span className="field-help" id="pause-resume-help">
                 {event.pausedAt
-                  ? `Resume moves every open deadline by ${formatDuration(
+                  ? `Resume moves each deadline later by ${formatDuration(
                       nowSecs() - event.pausedAt,
                     )}.`
-                  : "Resume moves every open deadline by the pause."}
+                  : "Resume moves each deadline later by the length of the pause."}
               </span>
             </div>
           </div>
@@ -1176,7 +1176,7 @@ function SeedRoundCard({
       ? {
           code: "MSW-PACK-001",
           message:
-            "The file is 24.0 MB and the limit is 20.0 MB, so choose a smaller one.",
+            "The file is 24 MB and the limit is 20 MB, so choose a smaller one.",
           detail: null,
         }
       : null,
@@ -1194,7 +1194,7 @@ function SeedRoundCard({
   const shownDeadlineError =
     deadlineError ??
     (deadlineTouched && !seedDeadlineValid
-      ? "Choose a seed deadline from now up to one year ahead."
+      ? "Choose a seed deadline from now up to 1 year ahead."
       : null);
   // A stored deadline that already passed is not a live choice: it is history.
   // One action replaces it with a future default.
@@ -1394,7 +1394,7 @@ function SeedRoundCard({
                 </div>
                 <p className="card__meta">
                   {pack
-                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MB`
+                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
                     : event.packId
                       ? `The ${noun} is uploaded`
                       : `No ${noun} uploaded yet`}
@@ -1422,7 +1422,7 @@ function SeedRoundCard({
                   label="Seed deadline"
                   htmlFor="seed-deadline"
                   helpId="seed-deadline-help"
-                  help="The default is one week ahead. A late seed does not count until you accept it."
+                  help="The default is 1 week ahead. A late seed does not count until you accept it."
                 >
                   <ZonedDateTimeInput
                     id="seed-deadline"
@@ -1630,7 +1630,7 @@ function SeedRoundCard({
   );
 }
 
-/** The default deadline: one week ahead, so it is never in the past. */
+/** The default deadline: 1 week ahead, so it is never in the past. */
 function nextSeedDeadline() {
   return Math.floor(nowSecs()) + 7 * 24 * 60 * 60;
 }

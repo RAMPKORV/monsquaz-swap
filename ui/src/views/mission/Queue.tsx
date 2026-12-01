@@ -96,8 +96,8 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
     const name = decision.holderName ?? "the holder";
     consequence =
       mode === "Classic"
-        ? `Extend: 6 more hours. Mark missed: the track moves on without ${name}. Close: the deadline stays where it is.`
-        : `Extend: 6 more hours. Mark missed: the track goes back to the queue without ${name}. Close: the deadline stays where it is.`;
+        ? `Extend: 6 more hours. Mark missed: the track moves on without ${name}. Dismiss: the deadline does not change.`
+        : `Extend: 6 more hours. Mark missed: the track goes back to the queue without ${name}. Dismiss: the deadline does not change.`;
   } else if (kind === "Extension") {
     consequence = `${decision.detail} Approve moves the deadline${
       decision.newDeadline ? ` to ${decision.newDeadline}` : ""
@@ -194,10 +194,9 @@ function botItem(bot: BotState): QueueItem | null {
     bot.kind === "connecting" ||
     bot.kind === "rejected-key" ||
     bot.kind === "stopped";
-  const waits =
-    sending && !/outbox/i.test(bot.detail)
-      ? " Offers, reminders, and receipts wait in the outbox."
-      : "";
+  const waits = sending
+    ? " The bot cannot send now. Its messages stay queued."
+    : "";
   const fix =
     bot.kind === "rejected-key"
       ? " Open connection settings to add a new bot key."
@@ -355,7 +354,7 @@ export function buildQueue(
       kind: "Fill-in",
       title: `Track ${hole.trackCode} needs someone`,
       summary: `${hole.displayName} left, so no one is editing ${hole.trackCode} in Round ${hole.roundNo}`,
-      consequence: `${hole.displayName} left, so Round ${hole.roundNo} has no holder for this track. Ask someone to edit it; ${hole.displayName} never gets it. Without a new holder, the track passes on unchanged when the round closes.`,
+      consequence: `${hole.displayName} left. Round ${hole.roundNo} has no one for track ${hole.trackCode}. Choose another person, or the track goes on unchanged.`,
       at: current.deadlineAt,
       trackCode: hole.trackCode,
       roundNo: hole.roundNo,
@@ -464,7 +463,7 @@ function CloseChoice({
   return (
     <li>
       <Button variant="quiet" onClick={onClose}>
-        Close
+        Dismiss
       </Button>
       <span className="field-help">{consequence}</span>
     </li>
@@ -500,10 +499,12 @@ function Actions({
               disabled={limit}
               onClick={() => handlers.onDecision(item, "extend")}
             >
-              {limit ? "Extension limit reached" : "Extend 6 hours"}
+              Extend 6 hours
             </Button>
             <span className="field-help">
-              The deadline moves 6 hours. Nothing is marked missed.
+              {limit
+                ? "A turn can be extended 2 times only."
+                : "The deadline moves 6 hours. Nothing is marked missed."}
             </span>
           </li>
           <li>
@@ -549,7 +550,7 @@ function Actions({
           </li>
           <CloseChoice
             onClose={onCancel}
-            consequence="Close this card. The deadline stays where it is."
+            consequence="Dismiss this card. The deadline does not change."
           />
         </ul>
       );
@@ -585,7 +586,7 @@ function Actions({
         ["pause", `Pause ${name}`, "No offers until you resume them on Participants."],
         [
           "cooldown",
-          `Pause ${name} 24 h`,
+          `Pause ${name} 24 hours`,
           `Offers to ${name} start again on ${formatInstant(nowSecs() + 24 * 3600, timezone)}.`,
         ],
         ...(item.decision?.canReoffer
@@ -593,7 +594,7 @@ function Actions({
               [ExpiryAction, string, string]
             >)
           : []),
-        ["ignore", "Close", "Close this alert. The track stays in the queue."],
+        ["ignore", "Dismiss this alert", "Dismiss this alert. The track stays in the queue."],
       ];
       return (
         <ul className="queue__choices" role="list">
@@ -638,7 +639,7 @@ function Actions({
           </li>
           <CloseChoice
             onClose={onCancel}
-            consequence="Close this card. The decision stays in the queue."
+            consequence="Dismiss this card. The decision stays in the queue."
           />
         </ul>
       );
@@ -663,7 +664,7 @@ function Actions({
             </li>
             <CloseChoice
               onClose={onCancel}
-              consequence="Close this card. The track waits for another call."
+              consequence="Dismiss this card. The track waits for another decision."
             />
           </ul>
         );
@@ -685,7 +686,7 @@ function Actions({
           </li>
           <CloseChoice
             onClose={onCancel}
-            consequence="Close this card. The track waits for another call."
+            consequence="Dismiss this card. The track waits for another decision."
           />
         </ul>
       );
@@ -720,7 +721,7 @@ function Actions({
           </li>
           <CloseChoice
             onClose={onCancel}
-            consequence="Close this card. The seed waits for your decision."
+            consequence="Dismiss this card. The seed waits for your decision."
           />
         </ul>
       );
@@ -906,17 +907,17 @@ function Row({
         <span className="visually-hidden">Open:</span> {item.summary}
       </button>
       <span className="queue-row__time">{time ?? ""}</span>
-      {/* "Needs a call" means the host has not opened this item yet, so it
-          keeps its meaning instead of repeating on every row (MSW-264). */}
+      {/* "Needs your decision" means the host has not opened this item yet,
+          so it keeps its meaning instead of repeating on every row (MSW-264). */}
       {unseen ? (
         <button
           type="button"
           className="status-chip status-chip--warn queue-row__open"
-          aria-label={`Needs a call: ${item.summary}`}
+          aria-label={`Needs your decision: ${item.summary}`}
           onClick={onOpen}
         >
           <Icon name="alert" size={14} />
-          <span>Needs a call</span>
+          <span>Needs your decision</span>
         </button>
       ) : (
         <span aria-hidden="true" />
@@ -1049,7 +1050,7 @@ export function Queue({
         <section className="card queue__more" aria-labelledby="queue-more-title">
           <div className="queue__more-head">
             <h3 id="queue-more-title">
-              {expanded ? "Also waiting" : "Waiting for a call"}
+              {expanded ? "Also waiting" : "Other decisions waiting for you"}
             </h3>
             {/* The batch action belongs to the list, not to the four
                 decision choices on the Next step card. */}
@@ -1069,7 +1070,7 @@ export function Queue({
                   Dismiss all {expiries.length} expired offers
                 </button>
                 <span className="field-help" id="dismiss-all-help">
-                  Close these alerts. The tracks stay in the queue. Each
+                  Dismiss these alerts. The tracks stay in the queue. Each
                   expired offer still counts for that person.
                 </span>
               </span>

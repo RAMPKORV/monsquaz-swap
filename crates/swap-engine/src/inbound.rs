@@ -1323,7 +1323,9 @@ impl InboundService {
                 "You're in. Your starter pack arrives in this chat. The swap starts when signups close. {cap}\nThe pack asks for your seed: {seed}."
             )
         } else {
-            format!("You're in. Send your seed here: {seed}. {cap}")
+            format!(
+                "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {cap}"
+            )
         };
         let content = crate::copy::name_event(&event.name, &content);
         if let Ok(message_id) = self
@@ -1614,7 +1616,7 @@ impl InboundService {
         let maximum = maximum.clamp(minimum, MAX_TRACKS);
         let (buttons, selects) = limit_picker(event_id, user_id, minimum, maximum);
         let content = format!(
-            "{}Send your seed here when you are ready. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
+            "{}Send one track file in this DM when you are ready. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
             error.map(|copy| format!("{copy}\n\n")).unwrap_or_default()
         );
         // A new message leaves the join message as the record.
@@ -1640,7 +1642,7 @@ impl InboundService {
         match outcome {
             Ok(count) => {
                 let content = format!(
-                    "{} Send your seed here when you are ready.",
+                    "{} Send one track file in this DM when you are ready.",
                     limit_confirmation(count)
                 );
                 if edit_picker {
@@ -2606,7 +2608,7 @@ impl InboundService {
             }
             Ok(()) => "You declined. Nothing in the event changed.",
             Err(crate::cohost::CoHostError::InviteExpired) => {
-                "This invite expired after seven days. Ask the host to invite you again."
+                "This invite expired after 7 days. Ask the host to invite you again."
             }
             Err(crate::cohost::CoHostError::AlreadyCoHost) => "You are already a co-host.",
             Err(crate::cohost::CoHostError::NoInvite) => {

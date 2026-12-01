@@ -71,7 +71,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
         };
         if let Some(ask) = messages
             .iter()
-            .position(|message| message.contains("Send your seed"))
+            .position(|message| message.contains("Send one track file"))
         {
             assert!(
                 ask < receipt,

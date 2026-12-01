@@ -60,7 +60,7 @@ const stateLabel: Record<string, string> = {
 const lastFailureFix =
   "Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.";
 const fullDriveFix =
-  "The backup drive is full. Free space, then choose Back up now.";
+  "The backup drive is full. Free disk space, then choose Back up now.";
 const APP_VERSION = "0.1.1";
 
 function versionParts(value: string): number[] {

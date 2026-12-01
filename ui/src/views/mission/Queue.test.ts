@@ -124,7 +124,7 @@ describe("buildQueue", () => {
       "The bot is reconnecting",
     ]);
     expect(items[0]!.consequence).toContain(
-      "Offers, reminders, and receipts wait in the outbox.",
+      "The bot cannot send now. Its messages stay queued.",
     );
     // And an online gateway shows no bot card, whatever the snapshot says.
     expect(
@@ -270,7 +270,7 @@ describe("buildQueue", () => {
     const deadline = queue.find((item) => item.id === "d");
     const expiry = queue.find((item) => item.id === "e");
     expect(deadline?.consequence).toBe(
-      "Extend: 6 more hours. Mark missed: the track moves on without Ada. Close: the deadline stays where it is.",
+      "Extend: 6 more hours. Mark missed: the track moves on without Ada. Dismiss: the deadline does not change.",
     );
     expect(deadline?.consequence).not.toMatch(/counts the pair as seen/);
     expect(expiry?.consequence).toBe("Pause or re-offer.");
@@ -306,9 +306,9 @@ describe("buildQueue", () => {
     ).toHaveLength(2);
   });
 
-  // TODO(scenario): map "A decision card offers Close and states each
+  // TODO(scenario): map "A decision card offers Dismiss and states each
   // consequence" after the owner approves the Gherkin.
-  it("offers Close and closes the card without a decision", () => {
+  it("offers Dismiss and closes the card without a decision", () => {
     const items = build(
       mission([
         decision({
@@ -326,12 +326,12 @@ describe("buildQueue", () => {
     expect(
       screen.getByText("Tove never gets this track again. It moves on without them."),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(onDecision).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("heading", { name: "Tove's deadline passed" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Waiting for a call")).toBeInTheDocument();
+    expect(screen.getByText("Other decisions waiting for you")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Open: Tove's deadline passed" }),
     ).toBeInTheDocument();

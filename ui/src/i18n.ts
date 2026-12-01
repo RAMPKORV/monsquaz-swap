@@ -21,7 +21,7 @@ export const messages = {
     retry:
       "If the bot does not answer within a minute, you can run /swap join again.",
     options:
-      "The bot then sends your starter pack and says how many tracks you can edit. The join asks you for no number.",
+      "The bot then sends your starter pack and says how many tracks you can edit. The /swap join command needs no numbers.",
     asyncOptions:
       "The bot then sends your starter pack. The host sets how many tracks you claim. Press Change timezone in /swap status for quiet hours.",
     seedLabel:

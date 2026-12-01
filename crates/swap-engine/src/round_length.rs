@@ -511,7 +511,7 @@ mod tests {
         let error = check_length(&settings, 12 * 60 * 60).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "The round must last at least 24 h: the claim window. Pick 24 h to 336 h."
+            "The round must last at least 24 hours: the claim window. Pick 24 hours to 336 hours."
         );
     }
 
@@ -521,7 +521,7 @@ mod tests {
         let error = check_length(&settings, MAX_ROUND_SECS + 1).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "The round must end within 336 h. Pick 24 h to 336 h."
+            "The round must end within 336 hours. Pick 24 hours to 336 hours."
         );
     }
 }

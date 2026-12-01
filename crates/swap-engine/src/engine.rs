@@ -334,11 +334,13 @@ pub enum EngineError {
     RoundsBelowPlan { planned: u32 },
     /// MSW-114: the length cannot hold the phase chain of a round.
     #[error(
-        "The round must last at least {min_hours} h: the claim window. Pick {min_hours} h to {max_hours} h."
+        "The round must last at least {min_hours} hours: the claim window. Pick {min_hours} hours to {max_hours} hours."
     )]
     RoundLengthTooShort { min_hours: i64, max_hours: i64 },
     /// MSW-114: the length is past the documented range.
-    #[error("The round must end within {max_hours} h. Pick {min_hours} h to {max_hours} h.")]
+    #[error(
+        "The round must end within {max_hours} hours. Pick {min_hours} hours to {max_hours} hours."
+    )]
     RoundLengthTooLong { min_hours: i64, max_hours: i64 },
     /// MSW-114: the named round already opened, so its deadline is fixed.
     #[error("Round {round} is open, so its length stays. Change the length from the next round.")]

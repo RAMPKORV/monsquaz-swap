@@ -199,7 +199,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   // The four choices sit on the card; read them, then choose the cooldown.
   await shot(page, dir, 18, "expiry-choices");
   await read(page, "expiry choices");
-  await page.getByRole("button", { name: "Pause selma 24 h" }).click();
+  await page.getByRole("button", { name: "Pause selma 24 hours" }).click();
   await page.waitForTimeout(400);
   await page.reload();
   await shot(page, dir, 19, "expiry-decided");

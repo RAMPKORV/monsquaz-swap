@@ -904,10 +904,24 @@ export type BackupFailure = HostProblem & {
   at: number;
 };
 
+export type NewerCopy = {
+  /** The short label of the computer that wrote the newer copy. */
+  ownerName: string;
+  lastSeen: number;
+  /** The head of that copy's audit chain. Larger is newer. */
+  sequence: number;
+  /** The backup that reaches the newer copy, when one exists. */
+  backupId: string | null;
+};
+
 export type WriterStatus = {
   state: "free" | "own" | "foreign";
   heartbeatAt: number | null;
   lostLockAt: number | null;
+  /** The short label of the computer that owns the event (MSW-271). */
+  ownerName?: string | null;
+  /** The copy that is ahead of this one, when the folder names it. */
+  newerCopy?: NewerCopy | null;
 };
 
 export type BackupStatus = {

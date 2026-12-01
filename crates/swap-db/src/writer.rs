@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -37,6 +37,8 @@ pub const STALE_AFTER_SECS: i64 = 5 * 60;
 pub const TAKEOVER_CONFIRMATION: &str = "TAKE OVER";
 /// The lock file name in the backup root.
 pub const LOCK_FILE: &str = "writer-lock.json";
+/// The sequence stamp file name in the backup root (MSW-271).
+pub const STAMP_FILE: &str = "writer-stamp.json";
 const META_KEY: &str = "writer.lock";
 const DISCORD_META_KEY: &str = "writer.discord_lease";
 const LEASE_TOKEN_KEY: &str = "writer.lease_token";
@@ -110,6 +112,130 @@ pub fn read_folder_lock(root: &Path) -> Option<WriterLock> {
         return None;
     }
     serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+/// The head of the event data: the newest audit entry. It only grows, so it
+/// is the monotonic sequence stamp that the owner writes to the folder
+/// (MSW-271).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stamp {
+    #[serde(default)]
+    pub audit_last_id: i64,
+    #[serde(default)]
+    pub audit_last_hash: Option<String>,
+}
+
+/// The stamp as the owner wrote it into the shared folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StampFile {
+    pub machine_id: String,
+    pub at: i64,
+    #[serde(flatten)]
+    pub stamp: Stamp,
+}
+
+/// The copy that is ahead of the local database.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewerCopy {
+    pub machine_id: String,
+    pub at: i64,
+    pub audit_last_id: i64,
+}
+
+impl NewerCopy {
+    /// The short label for the host. The full id never leaves the app.
+    pub fn machine_label(&self) -> String {
+        self.machine_id.chars().take(8).collect()
+    }
+}
+
+/// The head of the local audit chain.
+pub fn db_stamp(conn: &Connection) -> Result<Stamp, WriterError> {
+    let tip = conn
+        .query_row(
+            "SELECT id, hash FROM audit_log ORDER BY id DESC LIMIT 1",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()?;
+    Ok(match tip {
+        Some((audit_last_id, audit_last_hash)) => Stamp {
+            audit_last_id,
+            audit_last_hash: Some(audit_last_hash),
+        },
+        None => Stamp::default(),
+    })
+}
+
+/// Read the owner's stamp. A missing or unreadable file counts as no stamp.
+pub fn read_folder_stamp(root: &Path) -> Option<StampFile> {
+    let path = root.join(STAMP_FILE);
+    let metadata = fs::symlink_metadata(&path).ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+/// Write the local head to the folder so another computer can see that this
+/// copy is the older one. The write is atomic, like the lock file.
+pub fn write_folder_stamp(
+    root: &Path,
+    me: &str,
+    at: i64,
+    stamp: &Stamp,
+) -> Result<(), WriterError> {
+    fs::create_dir_all(root)?;
+    let path = root.join(STAMP_FILE);
+    if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        return Err(WriterError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the writer stamp is a symbolic link",
+        )));
+    }
+    let json = serde_json::to_vec(&StampFile {
+        machine_id: me.to_string(),
+        at,
+        stamp: stamp.clone(),
+    })
+    .map_err(DbError::from)?;
+    let partial = root.join(format!("{STAMP_FILE}.partial"));
+    let mut file = File::create(&partial)?;
+    file.write_all(&json)?;
+    file.sync_all()?;
+    fs::rename(partial, path)?;
+    Ok(())
+}
+
+/// True when the local database does not contain the folder stamp's head.
+/// An equal id with a different hash means the two copies diverged.
+pub fn is_behind(conn: &Connection, folder: &StampFile) -> Result<bool, WriterError> {
+    if folder.stamp.audit_last_id == 0 {
+        return Ok(false);
+    }
+    let hash: Option<String> = conn
+        .query_row(
+            "SELECT hash FROM audit_log WHERE id = ?1",
+            params![folder.stamp.audit_last_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(hash.as_deref() != folder.stamp.audit_last_hash.as_deref())
+}
+
+/// The folder copy that is ahead of `conn`, if the two copies differ.
+pub fn newer_copy(conn: &Connection, root: &Path) -> Result<Option<NewerCopy>, WriterError> {
+    let Some(folder) = read_folder_stamp(root) else {
+        return Ok(None);
+    };
+    if !is_behind(conn, &folder)? {
+        return Ok(None);
+    }
+    Ok(Some(NewerCopy {
+        machine_id: folder.machine_id,
+        at: folder.at,
+        audit_last_id: folder.stamp.audit_last_id,
+    }))
 }
 
 /// The last Discord lease the app read, kept in the database.
@@ -254,6 +380,13 @@ pub fn take_over(
         .collect::<Result<_, _>>()?;
     for event in events {
         AuditRepo::insert(conn, &event, now, "Host", "Writer takeover", None, &detail)?;
+    }
+    // The host decided that this copy is the event: the stamp becomes this
+    // copy's head, so the guard lets the new owner write (MSW-271).
+    if let Some(root) = root
+        && let Ok(stamp) = db_stamp(conn)
+    {
+        let _ = write_folder_stamp(root, me, now, &stamp);
     }
     Ok(epoch)
 }
@@ -527,6 +660,81 @@ mod tests {
         store_lease_token(db.conn(), ME, &token).unwrap();
         assert_eq!(read_lease_token(db.conn(), ME).unwrap(), Some(token));
         assert_eq!(read_lease_token(db.conn(), OTHER).unwrap(), None);
+    }
+
+    fn stamp_file(id: i64, hash: &str) -> StampFile {
+        StampFile {
+            machine_id: OTHER.to_string(),
+            at: NOW,
+            stamp: Stamp {
+                audit_last_id: id,
+                audit_last_hash: Some(hash.to_string()),
+            },
+        }
+    }
+
+    #[test]
+    fn the_stamp_travels_through_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("backups");
+        assert_eq!(read_folder_stamp(&root), None);
+        let stamp = Stamp {
+            audit_last_id: 4,
+            audit_last_hash: Some("abcd".to_string()),
+        };
+        write_folder_stamp(&root, ME, NOW, &stamp).unwrap();
+        let read = read_folder_stamp(&root).expect("the stamp must read");
+        assert_eq!(read.machine_id, ME);
+        assert_eq!(read.at, NOW);
+        assert_eq!(read.stamp, stamp);
+    }
+
+    #[test]
+    fn a_stamp_ahead_of_the_audit_chain_is_a_newer_copy() {
+        let db = crate::Db::open_in_memory().unwrap();
+        let event = crate::EventRecord {
+            id: "evt-1".to_string(),
+            name: "Night Shift Swap".to_string(),
+            state: swap_core::EventState::Signup,
+            seed: 1,
+            settings_json: "{}".to_string(),
+            created_at: NOW,
+            updated_at: NOW,
+        };
+        crate::EventRepo::insert(db.conn(), &event).unwrap();
+        let hash =
+            crate::AuditRepo::insert(db.conn(), "evt-1", NOW, "Host", "One", None, "{}").unwrap();
+        let mut folder = stamp_file(1, &hash);
+        assert!(!is_behind(db.conn(), &folder).unwrap());
+        folder = stamp_file(2, "elsewhere");
+        assert!(is_behind(db.conn(), &folder).unwrap());
+        folder = stamp_file(1, "elsewhere");
+        assert!(
+            is_behind(db.conn(), &folder).unwrap(),
+            "an equal id with a different hash is a divergence"
+        );
+    }
+
+    #[test]
+    fn the_newer_copy_names_the_computer_that_wrote_the_stamp() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("backups");
+        let db = crate::Db::open_in_memory().unwrap();
+        assert_eq!(newer_copy(db.conn(), &root).unwrap(), None);
+        write_folder_stamp(
+            &root,
+            OTHER,
+            NOW,
+            &Stamp {
+                audit_last_id: 7,
+                audit_last_hash: Some("abcd".to_string()),
+            },
+        )
+        .unwrap();
+        let copy = newer_copy(db.conn(), &root).unwrap().expect("a newer copy");
+        assert_eq!(copy.machine_label(), "bbbbbbbb");
+        assert_eq!(copy.audit_last_id, 7);
+        assert_eq!(copy.at, NOW);
     }
 
     #[test]

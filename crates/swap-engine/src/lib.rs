@@ -37,6 +37,7 @@ pub mod seed_review;
 pub mod settings;
 pub mod settings_update;
 pub mod status_post;
+pub mod writer_guard;
 pub mod writer_lease;
 
 pub use clock::{Clock, FixedClock, SystemClock};

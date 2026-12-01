@@ -1203,9 +1203,20 @@ fn open_data_db(path: &Path) -> Result<Db, String> {
     })
 }
 
-/// Open the database for a host command. When the host selected a backup
-/// folder, every event state transition first writes a backup.
+/// Open the database for a host command that changes the event data. The
+/// writer guard runs first: another computer's copy refuses the command with
+/// its code, before the command reads or writes anything (MSW-271). When the
+/// host selected a backup folder, every event state transition first writes a
+/// backup.
 fn open_db(app: &AppHandle) -> Result<Db, String> {
+    crate::backup_host::admit_write(&data_directory(app)?, now_secs())
+        .map_err(|error| format!("{}: {}", error.code, error.message))?;
+    open_db_read(app)
+}
+
+/// Open the database for a host command that only reads. Reads keep working
+/// on a copy that another computer owns.
+fn open_db_read(app: &AppHandle) -> Result<Db, String> {
     let path = database_path(app)?;
     let db = open_data_db(&path)?;
     let failures = app
@@ -1554,7 +1565,7 @@ fn reveal_estimate(
 #[tauri::command]
 pub async fn host_event_setup(app: AppHandle) -> Result<SetupDataDto, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let host_settings = read_settings(&app).unwrap_or_default();
         setup_data(&db, &host_settings.timezone)
     })
@@ -1964,7 +1975,7 @@ pub async fn host_remove_availability(app: AppHandle, id: String) -> Result<Peop
 #[tauri::command]
 pub async fn host_people(app: AppHandle) -> Result<PeopleDataDto, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         people_data(&db)
     })
     .await
@@ -2176,7 +2187,7 @@ pub async fn host_revoke_cohost(app: AppHandle, user_id: String) -> Result<CoHos
 #[tauri::command]
 pub async fn host_cohosts(app: AppHandle) -> Result<CoHostsDto, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         cohosts_data(&db)
     })
     .await
@@ -2247,7 +2258,7 @@ pub async fn host_check_add_person(
     display_name: String,
 ) -> Result<AddPersonCheckDto, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let timezone = read_settings(&app)
             .map(|settings| settings.timezone)
             .unwrap_or_else(|_| "UTC".to_string());
@@ -2521,7 +2532,7 @@ fn add_person(
 #[tauri::command]
 pub async fn host_plan(app: AppHandle) -> Result<PlanDataDto, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         plan_data(&db)
     })
     .await
@@ -3177,7 +3188,7 @@ pub async fn host_delete_event(app: AppHandle) -> Result<EventDeleteDto, String>
 #[tauri::command]
 pub async fn host_handover_sheet(app: AppHandle) -> Result<swap_engine::HandoverSheet, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         handover_sheet(&db, &event.id, now_secs()).map_err(|error| error.to_string())
     })
@@ -3192,7 +3203,7 @@ pub async fn host_export_handover(
     format: String,
 ) -> Result<(), String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let sheet =
             handover_sheet(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
@@ -3225,7 +3236,7 @@ pub struct ExportReadinessDto {
 #[tauri::command]
 pub async fn host_export_readiness(app: AppHandle) -> Result<ExportReadinessDto, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         export_readiness(&db)
     })
     .await
@@ -3289,7 +3300,7 @@ fn export_readiness(db: &Db) -> Result<ExportReadinessDto, String> {
 #[tauri::command]
 pub async fn host_export_runbook(app: AppHandle, path: String) -> Result<(), String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let now = now_secs();
         let zip =
@@ -3328,7 +3339,7 @@ pub async fn host_export_keepsakes(
     path: String,
 ) -> Result<Vec<KeepsakeFolderDto>, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let store = open_store(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let now = now_secs();
@@ -3500,7 +3511,7 @@ pub async fn host_fill_in_review(
     round_no: u32,
 ) -> Result<FillInReviewDto, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let review = fill_in_review(&db, &event.id, &track_code, round_no, now_secs())
             .map_err(|error| error.to_string())?;
@@ -3608,7 +3619,7 @@ pub async fn host_start_fill_in_list(
 #[tauri::command]
 pub async fn host_export_reveal_zip(app: AppHandle, path: String) -> Result<String, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let store = open_store(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let bytes = reveal_zip(&db, &store, &event.id).map_err(|error| error.to_string())?;
@@ -3857,7 +3868,7 @@ pub async fn host_reopen_seed_round(
 #[tauri::command]
 pub async fn host_pending_late_seeds(app: AppHandle) -> Result<Vec<LateSeedDto>, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let now = now_secs();
         pending_late_seeds(&db, &event.id)
@@ -4547,7 +4558,7 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
 #[tauri::command]
 pub async fn host_reveal_package(app: AppHandle) -> Result<RevealPackageDto, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let secret = crate::preview::secret(&app)?;
         reveal_package_dto(&secret, &db)
     })
@@ -4725,7 +4736,7 @@ pub async fn host_plan_edit_candidates(
     track_code: String,
 ) -> Result<Vec<PlanEditCandidateDto>, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         plan_edit_candidates(&db, &event.id, round, &track_code)
             .map(|candidates| {
@@ -4858,7 +4869,7 @@ pub async fn host_mission_control(
     app: AppHandle,
     runtime: State<'_, crate::setup_host::BotRuntime>,
 ) -> Result<MissionControlDto, String> {
-    let db = open_db(&app)?;
+    let db = open_db_read(&app)?;
     let mut settings = read_settings(&app).unwrap_or_default();
     if let Ok(status) = crate::setup_host::status(&runtime, &settings.token_storage).await
         && !status.keychain_error
@@ -5965,7 +5976,7 @@ pub async fn host_audit_log(
     before_id: Option<i64>,
 ) -> Result<AuditPageDto, String> {
     crate::off_main_thread(move || {
-        let db = open_db(&app)?;
+        let db = open_db_read(&app)?;
         let settings = read_settings(&app).unwrap_or_default();
         audit_page(
             &db,
@@ -6442,6 +6453,65 @@ fn format_local_time(seconds: i64, timezone: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The host commands that read the event data. Every other command in this
+    /// file opens the gated database, so a second computer's copy refuses it
+    /// before it changes anything (MSW-271).
+    const READ_ONLY_COMMANDS: &[&str] = &[
+        "host_audit_log",
+        "host_check_add_person",
+        "host_cohosts",
+        "host_event_setup",
+        "host_export_handover",
+        "host_export_keepsakes",
+        "host_export_readiness",
+        "host_export_reveal_zip",
+        "host_export_runbook",
+        "host_fill_in_review",
+        "host_handover_sheet",
+        "host_mission_control",
+        "host_pending_late_seeds",
+        "host_people",
+        "host_plan",
+        "host_plan_edit_candidates",
+        "host_reveal_package",
+    ];
+
+    /// Commands that never open the event database.
+    const WITHOUT_DATABASE: &[&str] = &["host_settings"];
+
+    #[test]
+    fn only_the_listed_commands_read_without_the_write_guard() {
+        let source = include_str!("host.rs");
+        let mut readers = Vec::new();
+        for block in source.split("#[tauri::command]").skip(1) {
+            let Some(start) = block.find("pub async fn ") else {
+                continue;
+            };
+            let after = &block[start + "pub async fn ".len()..];
+            let name = after.split(['(', '<']).next().unwrap_or("").trim();
+            if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                continue;
+            }
+            if !block.contains("open_db(") && !block.contains("open_db_read(") {
+                assert!(
+                    WITHOUT_DATABASE.contains(&name),
+                    "{name} must open the gated database"
+                );
+                continue;
+            }
+            if block.contains("open_db_read(") {
+                readers.push(name.to_string());
+            }
+        }
+        readers.sort();
+        let mut expected: Vec<String> = READ_ONLY_COMMANDS
+            .iter()
+            .map(|name| name.to_string())
+            .collect();
+        expected.sort();
+        assert_eq!(readers, expected);
+    }
 
     // scenario: The app gives a next step when it cannot write its data folder
     #[test]
@@ -8466,7 +8536,7 @@ mod tests {
             epoch: 0,
         };
         let writer =
-            crate::backup_host::writer_dto(swap_db::writer::WriterState::Foreign(lock), None);
+            crate::backup_host::writer_dto(swap_db::writer::WriterState::Foreign(lock), None, None);
         let mission = mission_control_with_health(
             &db,
             &SettingsDto::default(),

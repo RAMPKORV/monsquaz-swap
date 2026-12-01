@@ -1563,6 +1563,7 @@ const demoBackupScenarios: readonly BackupScenario[] = [
   "empty",
   "long",
   "foreign",
+  "foreign-newer",
   "locked",
   "lost",
   "no-lock",
@@ -1638,6 +1639,15 @@ export async function purgeBackups(confirmation: string): Promise<BackupStatus> 
     return { ...demoBackupStatus(), backups: [], lastFailure: null };
   }
   return invoke<BackupStatus>("host_backup_purge", { confirmation });
+}
+
+/** Reload the owner's copy when this computer is the older one (MSW-271). */
+export async function reloadFromOwner(): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    await pause(200);
+    return demoBackupStatus("default");
+  }
+  return invoke<BackupStatus>("host_reload_from_owner");
 }
 
 export async function takeOverWriter(confirmation: string): Promise<BackupStatus> {

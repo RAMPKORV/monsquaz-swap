@@ -28,9 +28,8 @@
 .channel-map__value--path {
   display: block;
   max-width: 38ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+
+  @include mx.truncate;
 }
 
 .folder-name-sentence {

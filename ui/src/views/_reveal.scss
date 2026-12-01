@@ -76,9 +76,8 @@
 
 .reveal-album .card__meta {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+
+  @include mx.truncate;
 }
 
 .reveal-album__list {
@@ -134,17 +133,12 @@
 }
 
 .reveal-album__title strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include mx.truncate;
   font-size: var(--text-md);
 }
 
 .reveal-album__title span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
+  @include mx.truncate;
   @include mx.faint-mono-time;
 }
 

@@ -83,9 +83,8 @@
 .nav-item__label {
   min-width: 0;
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+
+  @include mx.truncate;
 }
 
 .nav-item__label--short {

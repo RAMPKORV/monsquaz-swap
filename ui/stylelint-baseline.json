@@ -790,12 +790,6 @@
     {
       "file": "views/_reveal.scss",
       "rule": "order/properties-order",
-      "text": "Expected \"font-size\" to come before \"white-space\"",
-      "count": 1
-    },
-    {
-      "file": "views/_reveal.scss",
-      "rule": "order/properties-order",
       "text": "Expected \"letter-spacing\" to come before \"text-transform\"",
       "count": 1
     },

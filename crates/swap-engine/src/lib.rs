@@ -80,8 +80,8 @@ pub use engine::{
 };
 pub use exports::{
     ExportError, KeepsakeBatch, KeepsakeFolder, Runbook, RunbookDeadline, RunbookRecovery,
-    RunbookSetting, RunbookStep, ZipEntry, keepsakes, runbook, runbook_html, runbook_markdown,
-    runbook_zip, zip_bytes,
+    RunbookSetting, RunbookStep, ZipEntry, keepsakes, local_time, runbook, runbook_html,
+    runbook_markdown, runbook_zip, utc_iso, zip_bytes,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,

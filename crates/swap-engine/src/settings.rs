@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use swap_files::{DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FilePolicy, MODULE_EXTENSIONS};
+use swap_files::{
+    DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FilePolicy, MODULE_EXTENSIONS, is_safe_extension,
+};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -467,14 +469,6 @@ fn normalize_extension(extension: &str) -> String {
         .trim()
         .trim_start_matches('.')
         .to_ascii_lowercase()
-}
-
-fn is_safe_extension(extension: &str) -> bool {
-    !extension.is_empty()
-        && extension.len() <= 16
-        && extension
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric())
 }
 
 #[cfg(test)]

@@ -241,7 +241,7 @@ impl E2eHost {
                 .map_err(|error| error.to_string())?;
                 to_value(update_host_event(db, draft, &self.settings.timezone)?)
             }
-            "host_people" => to_value(people_data(db)?),
+            "host_people" => people_value(db),
             "host_set_participant_paused" => {
                 let user_id = string(args, "userId")?;
                 let paused = bool_arg(args, "paused")?;
@@ -259,31 +259,31 @@ impl E2eHost {
                 let user_id = string(args, "userId")?;
                 let reason = RemoveReason::from_code(&string(args, "reason")?)
                     .ok_or_else(|| "Choose a reason for the removal.".to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 remove_event(db, &event.id, &user_id, reason, now_secs())
                     .map_err(|error| error.to_string())?;
-                to_value(people_data(db)?)
+                people_value(db)
             }
             "host_link_accounts" => {
                 let participant_id = string(args, "participantId")?;
                 let linked_id = string(args, "linkedId")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 link_accounts(db, &event.id, &participant_id, &linked_id, now_secs())
                     .map_err(link_error)?;
-                to_value(people_data(db)?)
+                people_value(db)
             }
             "host_unlink_accounts" => {
                 let user_id = string(args, "userId")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 unlink_accounts(db, &event.id, &user_id, now_secs()).map_err(link_error)?;
-                to_value(people_data(db)?)
+                people_value(db)
             }
             "host_add_availability" => {
                 let participant_id = string(args, "participantId")?;
                 let starts_at = i64_arg(args, "startsAt")?;
                 let ends_at = i64_arg(args, "endsAt")?;
                 let note = optional_string(args, "note");
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 add_availability(
                     db,
                     &event.id,
@@ -294,17 +294,17 @@ impl E2eHost {
                     now_secs(),
                 )
                 .map_err(|error| error.to_string())?;
-                to_value(people_data(db)?)
+                people_value(db)
             }
             "host_remove_availability" => {
                 let id = string(args, "id")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 remove_availability(db, &event.id, &id, now_secs())
                     .map_err(|error| error.to_string())?;
-                to_value(people_data(db)?)
+                people_value(db)
             }
             "host_handover_sheet" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 to_value(
                     handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?,
                 )
@@ -312,7 +312,7 @@ impl E2eHost {
             "host_export_handover" => {
                 let path = string(args, "path")?;
                 let format = string(args, "format")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let sheet =
                     handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
                 let text = match format.as_str() {
@@ -347,7 +347,7 @@ impl E2eHost {
             "host_lock_roster" => to_value(lock_host_roster(db)?),
             "host_open_round" => {
                 let round = u32_arg(args, "round")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let now = now_secs();
                 let outcome =
                     open_round(db, &event.id, round, now).map_err(|error| error.to_string())?;
@@ -358,7 +358,7 @@ impl E2eHost {
             "host_set_track_title" => {
                 let track_code = string(args, "trackCode")?;
                 let title = string(args, "title")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 set_track_title(db, &event.id, &track_code, &title, "host", now_secs())
                     .map_err(|error| error.to_string())?;
                 to_value(reveal_package_dto(&self.preview_secret()?, db)?)
@@ -368,7 +368,7 @@ impl E2eHost {
                 let participant_id = string(args, "participantId")?;
                 let kind = string(args, "kind")?;
                 let body = string(args, "body")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 add_track_comment(
                     db,
                     &event.id,
@@ -429,7 +429,7 @@ impl E2eHost {
             "host_plan_edit_candidates" => {
                 let round = u32_arg(args, "round")?;
                 let track_code = string(args, "trackCode")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let candidates = plan_edit_candidates(db, &event.id, round, &track_code)
                     .map_err(|error| friendly_plan_error(db, &event.id, error))?;
                 to_value(
@@ -448,7 +448,7 @@ impl E2eHost {
                 let track_code = string(args, "trackCode")?;
                 let participant_id = string(args, "participantId")?;
                 let expected_version = u32_arg(args, "expectedVersion")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 edit_plan_assignment(
                     db,
                     &event.id,
@@ -464,7 +464,7 @@ impl E2eHost {
             "host_upload_pack" => {
                 let path = string(args, "path")?;
                 let store = swap_files::BlobStore::new(self.data_dir.join("files"));
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let source = Path::new(&path);
                 let filename = source
                     .file_name()
@@ -484,7 +484,7 @@ impl E2eHost {
             "host_open_seed_round" => {
                 let deadline_at = i64_arg(args, "deadlineAt")?;
                 let channel_id = optional_string(args, "channelId");
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 open_seed_round(
                     db,
                     &event.id,
@@ -493,27 +493,27 @@ impl E2eHost {
                     now_secs(),
                 )
                 .map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 to_value(summary(db, &event)?)
             }
             "host_extend_seed_deadline" => {
                 let deadline_at = i64_arg(args, "deadlineAt")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 extend_seed_deadline(db, &event.id, deadline_at, now_secs())
                     .map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 to_value(summary(db, &event)?)
             }
             "host_reopen_seed_round" => {
                 let deadline_at = i64_arg(args, "deadlineAt")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 reopen_seed_round(db, &event.id, deadline_at, now_secs())
                     .map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 to_value(summary(db, &event)?)
             }
             "host_pending_late_seeds" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let seeds = pending_late_seeds(db, &event.id).map_err(|error| error.to_string())?;
                 to_value(
                     seeds
@@ -526,7 +526,7 @@ impl E2eHost {
                 let id = string(args, "id")?;
                 let accept = bool_arg(args, "accept")?;
                 let reason = optional_string(args, "reason");
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 if accept {
                     accept_late_seed(db, &event.id, &id, now_secs())
                         .map_err(|error| error.to_string())?;
@@ -540,24 +540,24 @@ impl E2eHost {
                     )
                     .map_err(|error| error.to_string())?;
                 }
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 to_value(summary(db, &event)?)
             }
             "host_move_round_deadline" => {
                 let round_no = u32_arg(args, "roundNo")?;
                 let deadline_at = i64_arg(args, "deadlineAt")?;
                 let reason = string(args, "reason")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 move_round_deadline(db, &event.id, round_no, deadline_at, &reason, now_secs())
                     .map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 to_value(summary(db, &event)?)
             }
             "host_pause_event" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let outcome =
                     pause_event(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 Ok(json!({
                     "changed": outcome.changed,
                     "reason": outcome.reason,
@@ -566,10 +566,10 @@ impl E2eHost {
                 }))
             }
             "host_resume_event" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let outcome =
                     resume_event(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 Ok(json!({
                     "changed": outcome.changed,
                     "reason": outcome.reason,
@@ -578,7 +578,7 @@ impl E2eHost {
                 }))
             }
             "host_verify_commitment" => {
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let outcome =
                     verify_commitment(db, &event.id).map_err(|error| error.to_string())?;
                 Ok(json!({
@@ -609,7 +609,7 @@ impl E2eHost {
             "host_fill_in_review" => {
                 let track_code = string(args, "trackCode")?;
                 let round_no = u32_arg(args, "roundNo")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let review =
                     fill_in_review(db, &event.id, &track_code, round_no, super::now_secs())
                         .map_err(|error| error.to_string())?;
@@ -638,7 +638,7 @@ impl E2eHost {
             "host_pass_fill_in" => {
                 let track_code = string(args, "trackCode")?;
                 let round_no = u32_arg(args, "roundNo")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 pass_fill_in_unchanged(db, &event.id, &track_code, round_no, now_secs())
                     .map_err(|error| error.to_string())?;
                 Ok(Value::Null)
@@ -648,7 +648,7 @@ impl E2eHost {
                 let round_no = u32_arg(args, "roundNo")?;
                 let participant_id = string(args, "participantId")?;
                 let due_at = args.get("dueAt").and_then(Value::as_i64);
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 assign_fill_in(
                     db,
                     &event.id,
@@ -674,7 +674,7 @@ impl E2eHost {
                             .collect()
                     })
                     .unwrap_or_default();
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let outcome = swap_engine::start_fill_in_list(
                     db,
                     &event.id,
@@ -689,7 +689,7 @@ impl E2eHost {
             "host_export_reveal_zip" => {
                 let path = string(args, "path")?;
                 let store = swap_files::BlobStore::new(self.data_dir.join("files"));
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let bytes = reveal_zip(db, &store, &event.id).map_err(|error| error.to_string())?;
                 fs::write(&path, bytes).map_err(|error| error.to_string())?;
                 Ok(Value::String(path))
@@ -697,7 +697,7 @@ impl E2eHost {
             "host_export_readiness" => to_value(export_readiness(db)?),
             "host_export_runbook" => {
                 let path = string(args, "path")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let bytes =
                     runbook_zip(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
                 fs::write(&path, bytes).map_err(|error| error.to_string())?;
@@ -706,7 +706,7 @@ impl E2eHost {
             "host_export_keepsakes" => {
                 let path = string(args, "path")?;
                 let store = swap_files::BlobStore::new(self.data_dir.join("files"));
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let event = current(db)?;
                 let batch = keepsakes(db, &store, &event.id, now_secs())
                     .map_err(|error| error.to_string())?;
                 fs::write(&path, batch.zip).map_err(|error| error.to_string())?;
@@ -740,7 +740,7 @@ impl E2eHost {
     }
 
     fn reveal(&mut self, db: &Db) -> Result<Value, String> {
-        let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+        let event = current(db)?;
         let channel = self.settings.reveal_channel_id.trim();
         if channel.is_empty() {
             return Err("Map the reveal channel before you reveal the event.".to_string());
@@ -774,6 +774,16 @@ impl E2eHost {
 
 fn to_value(value: impl serde::Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
+}
+
+/// The current event, or the message that the bridge returns when there is
+/// none. It keeps the one copy text in one place.
+fn current(db: &Db) -> Result<EventRecord, String> {
+    current_event(db)?.ok_or_else(|| "there is no event".to_string())
+}
+
+fn people_value(db: &Db) -> Result<Value, String> {
+    to_value(people_data(db)?)
 }
 
 /// Build the mission control DTO with the live gateway health.

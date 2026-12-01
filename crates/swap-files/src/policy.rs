@@ -15,6 +15,19 @@ pub const DEFAULT_EXTENSIONS: &[&str] = &[
 /// (D-087).
 pub const MODULE_EXTENSIONS: &[&str] = &["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
 
+/// True when the extension can name a temporary file or a settings value.
+///
+/// It is short, lower-case ASCII, and free of a path separator. Both the
+/// renderer and the settings validation use this one rule.
+#[must_use]
+pub fn is_safe_extension(extension: &str) -> bool {
+    !extension.is_empty()
+        && extension.len() <= 16
+        && extension
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileKind {
     It,

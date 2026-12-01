@@ -40,14 +40,36 @@ describe("a copy that another computer owns", () => {
     }
   });
 
-  it("turns every control in the view off but keeps the page readable", async () => {
+  it("keeps the event facts in the accessibility tree while read-only", async () => {
+    setUrl("?demo=1&state=default&backup=foreign&view=people");
     render(<App />);
     await screen.findByTestId("read-only-banner");
-    const main = document.querySelector("#main");
-    const gate = main?.querySelector("div[inert]");
-    expect(gate).not.toBeNull();
-    expect(gate?.textContent).not.toBe("");
-    expect(screen.getByTestId("read-only-banner")).not.toHaveAttribute("inert");
+    // Nothing is inert: a screen reader still meets the page.
+    expect(document.querySelector("#main [inert]")).toBeNull();
+    expect(document.querySelector("#main fieldset")).toHaveAttribute("disabled");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Participants" }),
+    ).toBeInTheDocument();
+    // A row of the roster is still a row with its person and its status.
+    const rows = screen.getAllByRole("row");
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.some((row) => /Noor/.test(row.textContent ?? ""))).toBe(true);
+    expect(
+      screen.getByRole("status", { name: /Another computer owns this event/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("names the read-only reason on a disabled control", async () => {
+    setUrl("?demo=1&state=async&backup=foreign");
+    render(<App />);
+    await screen.findByTestId("read-only-banner");
+    const action = await screen.findByRole("button", {
+      name: "Pause the event",
+    });
+    expect(action).toBeDisabled();
+    expect(action).toHaveAccessibleDescription(/read-only because another computer owns it/);
+    // The reason is at the control, not only in the banner.
+    expect(action.getAttribute("aria-describedby")).toContain("read-only-reason");
   });
 
   it("takes over after the typed confirmation and switches the banner off", async () => {

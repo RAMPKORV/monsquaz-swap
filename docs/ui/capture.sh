@@ -882,7 +882,12 @@ shot settings-takeover-dialog-busy-light-1280 "view=settings&dialog=takeover&bac
 shot settings-takeover-dialog-busy-dark-1024 "view=settings&dialog=takeover&backup=foreign&busy=1&scroll=backups" 1024 700
 shot settings-takeover-dialog-busy-light-1024 "view=settings&dialog=takeover&backup=foreign&busy=1&scroll=backups&theme=light" 1024 700
 shot mission-bot-foreign-dark-1280 "view=mission&backup=foreign" 1280 800
+shot mission-bot-foreign-light-1280 "view=mission&backup=foreign&theme=light" 1280 800
 shot mission-bot-foreign-light-1024 "view=mission&backup=foreign&theme=light" 1024 700
+shot mission-newer-copy-dark-1280 "view=mission&backup=foreign-newer" 1280 800
+shot mission-newer-copy-light-1280 "view=mission&backup=foreign-newer&theme=light" 1280 800
+shot people-readonly-dark-1280 "view=people&backup=foreign" 1280 800
+shot people-readonly-light-1280 "view=people&backup=foreign&theme=light" 1280 800
 shot mission-bot-lost-dark-1280 "view=mission&backup=lost" 1280 800
 shot mission-bot-lost-light-1024 "view=mission&backup=lost&theme=light" 1024 700
 shot mission-bot-no-lock-dark-1280 "view=mission&backup=no-lock" 1280 800

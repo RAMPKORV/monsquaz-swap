@@ -16,6 +16,7 @@ import {
   PageHeader,
   Eyebrow,
   NoEventState,
+  ReadOnlyContext,
   StatusChip,
   statusIcon,
   type StatusTone,
@@ -2072,6 +2073,11 @@ export default function App() {
             >
               <Icon name="alert" size={20} />
               <div>
+                <p id="read-only-reason" className="visually-hidden">
+                  {foreignLock
+                    ? "This event is read-only because another computer owns it. Take over to change it on this computer."
+                    : "This copy is older than the other computer's. Reload it, or take over to change the event here."}
+                </p>
                 <p>
                   <strong id="read-only-title">
                     {foreignLock
@@ -2128,9 +2134,20 @@ export default function App() {
               </div>
             </section>
           ) : null}
-          {/* While another computer owns the event every control is off: the
-              banner above says who owns it and what to do (MSW-271). */}
-          <div inert={readOnly ? true : undefined}>{content}</div>
+          {/* While another computer owns the event every form control is off,
+              and each one names the reason (MSW-271). A disabled fieldset does
+              it natively, keeps the event facts in the accessibility tree, and
+              leaves the reading order alone. */}
+          <ReadOnlyContext.Provider
+            value={readOnly ? "read-only-reason" : null}
+          >
+            <fieldset
+              disabled={readOnly}
+              aria-describedby={readOnly ? "read-only-reason" : undefined}
+            >
+              {content}
+            </fieldset>
+          </ReadOnlyContext.Provider>
         </main>
         {/* Both live regions stay in the grid, empty until a message comes, so
             a screen reader announces the first message too. The toast takes its

@@ -1,11 +1,26 @@
 import { createPortal } from "react-dom";
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { reportProblem } from "./report";
 import { localZone, parseZonedField } from "./format";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
+
+/**
+ * The id of the element that says why the event is read-only on this computer
+ * (MSW-271). A control inside the provider is off and names that reason, so a
+ * screen-reader user meets the reason at the control, not only in the banner.
+ */
+export const ReadOnlyContext = createContext<string | null>(null);
+
+/** The one description list of a control: its own help and the read-only reason. */
+export function describedByOf(
+  reason: string | null,
+  describedBy?: string,
+): string | undefined {
+  return [describedBy, reason].filter(Boolean).join(" ") || undefined;
+}
 
 type ButtonProps = {
   children: ReactNode;
@@ -36,15 +51,16 @@ export function Button({
   pressed,
   ariaDisabled,
 }: ButtonProps) {
+  const readOnlyReason = useContext(ReadOnlyContext);
   return (
     <button
       id={id}
       type={type}
       className={`button button--${variant} ${className}`.trim()}
       onClick={onClick}
-      disabled={disabled}
+      disabled={disabled || readOnlyReason !== null}
       aria-label={ariaLabel}
-      aria-describedby={describedBy}
+      aria-describedby={describedByOf(readOnlyReason, describedBy)}
       aria-pressed={pressed}
       aria-disabled={ariaDisabled || undefined}
     >

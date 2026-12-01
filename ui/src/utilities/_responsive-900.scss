@@ -35,8 +35,8 @@
     flex-wrap: nowrap;
     align-items: flex-start;
     gap: var(--space-2);
-    overflow: hidden;
     padding: var(--space-1) var(--space-3);
+    overflow: hidden;
     border-right: 0;
     border-bottom: var(--border-hairline) solid var(--line);
   }
@@ -45,8 +45,8 @@
      Short labels keep every step whole; a fade says when more steps wait to
      the right. */
   .sidebar__scroll {
-    min-width: 0;
     flex: 1 1 auto;
+    min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
@@ -76,8 +76,8 @@
   }
 
   .sidebar__scroll .nav {
-    width: max-content;
     flex: none;
+    width: max-content;
   }
 
   .sidebar__scroll .nav-item {
@@ -140,15 +140,15 @@
   }
 
   .infeasible-panel__actions {
-    width: 100%;
-    margin-left: 0;
     flex-direction: column;
     align-items: stretch;
+    width: 100%;
+    margin-left: 0;
   }
 
   .infeasible-panel__action-copy {
-    max-width: none;
     align-items: flex-start;
+    max-width: none;
   }
 
   .infeasible-panel__action-copy .field-help {

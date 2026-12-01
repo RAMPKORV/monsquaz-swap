@@ -7,8 +7,8 @@
   }
 
   .eligible-person__selected-mark {
-    forced-color-adjust: none;
     color: Highlight;
+    forced-color-adjust: none;
   }
 }
 
@@ -66,18 +66,18 @@
 
 .fill-in-override,
 .eligible-ineligible {
-  border-top: var(--border-hairline) solid var(--line);
   padding-top: var(--space-3);
+  border-top: var(--border-hairline) solid var(--line);
 }
 
 /* One disclosure look: a chevron that turns, no native marker. */
 .fill-in-override summary,
 .eligible-ineligible summary {
   @include mx.cluster(var(--space-2));
-  cursor: pointer;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+  cursor: pointer;
   list-style: none;
 }
 
@@ -149,10 +149,10 @@
 
 .chain-preview__rank {
   display: inline-flex;
-  width: 20px;
-  height: 20px;
   align-items: center;
   justify-content: center;
+  width: 20px;
+  height: 20px;
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--muted);

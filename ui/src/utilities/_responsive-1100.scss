@@ -48,9 +48,9 @@
   }
 
   .audit-table td {
+    max-width: none;
     padding: var(--space-1) 0;
     border: 0;
-    max-width: none;
   }
 
   .audit-table tr:last-child {

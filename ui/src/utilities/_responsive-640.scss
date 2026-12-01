@@ -10,19 +10,19 @@
   }
 
   .sidebar__bottom {
-    order: 1;
     margin-left: auto;
+    order: 1;
   }
 
   .sidebar__scroll {
-    order: 2;
     flex: 1 0 100%;
     overflow: visible;
+    order: 2;
   }
 
   .sidebar__scroll .nav {
-    width: auto;
     flex-wrap: wrap;
+    width: auto;
   }
 
   .sidebar__scroll .nav-item {
@@ -44,9 +44,9 @@
   }
 
   .sidebar__scroll .nav {
-    width: auto;
     flex-wrap: wrap;
     row-gap: var(--space-1);
+    width: auto;
   }
 
   .page-header h1 {
@@ -59,8 +59,8 @@
   }
 
   .bot-confirm {
-    align-items: flex-start;
     flex-direction: column;
+    align-items: flex-start;
   }
 
   .activity {
@@ -162,8 +162,8 @@
   }
 
   .first-run {
-    padding: var(--space-2);
     gap: var(--space-2);
+    padding: var(--space-2);
   }
 
   /* Keep the first-run action above the fold at 640×400. The live step keeps

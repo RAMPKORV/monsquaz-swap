@@ -44,15 +44,15 @@
 }
 
 .restore-option input[type="radio"] {
+  flex: none;
   width: 14px;
   height: 14px;
-  flex: none;
   margin-top: var(--space-1);
-  appearance: none;
   border: var(--border-thin) solid var(--field-line);
   border-radius: var(--radius-pill);
-  accent-color: var(--action);
   background: var(--surface);
+  appearance: none;
+  accent-color: var(--action);
 }
 
 .restore-option input[type="radio"]:checked {
@@ -162,9 +162,9 @@
 
 .restore-check__progress {
   position: relative;
-  overflow: hidden;
   width: min(100%, 320px);
   height: 6px;
+  overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--line);
 }
@@ -199,12 +199,12 @@
 
 .dialog__body--scroll-cue {
   padding-bottom: var(--space-7);
+  /* A soft edge shows there is more, without fading a control. */
+  box-shadow: inset 0 -12px 10px -10px var(--scrim); // token-exempt: a scroll-cue fade, not elevation
   scroll-padding-bottom: 48px;
   scrollbar-gutter: stable;
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
-  /* A soft edge shows there is more, without fading a control. */
-  box-shadow: inset 0 -12px 10px -10px var(--scrim); // token-exempt: a scroll-cue fade, not elevation
 }
 
 .dialog__body--scroll-cue::-webkit-scrollbar {

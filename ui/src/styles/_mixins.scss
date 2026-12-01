@@ -21,9 +21,9 @@
 // Vertical flex with a token gap.
 @mixin stack($gap) {
   display: flex;
-  min-width: 0;
   flex-direction: column;
   gap: $gap;
+  min-width: 0;
 }
 
 // Horizontal flex with a token gap.

@@ -30,14 +30,14 @@
 }
 
 .wizard-step:focus-visible {
+  border-radius: var(--radius-sm);
   outline: 2px solid var(--focus);
   outline-offset: -2px;
-  border-radius: var(--radius-sm);
 }
 
 .wizard-step--current {
-  border-bottom-color: var(--action-text);
   color: var(--text);
+  border-bottom-color: var(--action-text);
 }
 
 .wizard-step--done .wizard-step__mark {
@@ -46,10 +46,10 @@
 
 .wizard-step__mark {
   display: grid;
+  flex: none;
   place-items: center;
   width: 20px;
   height: 20px;
-  flex: none;
   color: var(--faint);
 }
 
@@ -98,7 +98,7 @@
 }
 
 .wizard-actions > .field-help {
-  flex-basis: 100%;
   margin: 0;
+  flex-basis: 100%;
 }
 

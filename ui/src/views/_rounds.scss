@@ -13,8 +13,8 @@
 
 .round-row {
   display: grid;
-  grid-column: 1 / -1;
   grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   align-items: center;
   min-height: 30px;
 
@@ -87,10 +87,10 @@
 
 .round-bar {
   display: flex;
-  overflow: hidden;
-  gap: var(--space-1);
   align-items: stretch;
+  gap: var(--space-1);
   height: 10px;
+  overflow: hidden;
 }
 
 .round-cell {

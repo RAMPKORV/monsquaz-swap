@@ -11,9 +11,9 @@
 
 .dialog {
   display: flex;
+  flex-direction: column;
   width: min(480px, 100%);
   max-height: calc(100vh - 32px);
-  flex-direction: column;
   border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -81,8 +81,8 @@
 
 .eligible-list {
   max-height: 220px;
-  overflow-y: auto;
   padding-right: var(--space-1);
+  overflow-y: auto;
 }
 
 .eligible-person {
@@ -106,8 +106,8 @@
 
 .eligible-person--selected {
   border-color: var(--action-text);
-  box-shadow: inset 0 0 0 1px var(--action-text); // token-exempt: an inset selection ring, not elevation
   background: color-mix(in srgb, var(--action) 8%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--action-text); // token-exempt: an inset selection ring, not elevation
 }
 
 .eligible-person--selected:hover:not(:disabled) {

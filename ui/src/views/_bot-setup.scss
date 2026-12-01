@@ -36,18 +36,18 @@
 .channel-map__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-4);
   align-items: baseline;
+  gap: var(--space-4);
 
   @include mx.divided-row(var(--space-3) 0);
 }
 
 .channel-map__value {
   display: flex;
-  min-width: 0;
   flex-direction: column;
   align-items: flex-end;
   gap: var(--space-1);
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   text-align: right;
@@ -61,8 +61,8 @@
 
 .bot-token-row .input,
 .seed-round-row > div:first-child {
-  min-width: 0;
   flex: 1;
+  min-width: 0;
 }
 
 /* Label, help, formats, and status each get their own line of air. */
@@ -92,9 +92,9 @@
 }
 
 .bot-guide summary {
-  padding-block: var(--space-1);
   color: var(--text);
   cursor: pointer;
+  padding-block: var(--space-1);
 }
 
 .bot-guide ol {
@@ -148,8 +148,8 @@
 .bot-identity {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
   align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2);
   border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);

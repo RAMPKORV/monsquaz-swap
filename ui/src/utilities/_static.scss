@@ -1,8 +1,8 @@
 .app--static *,
 .app--static *::before,
 .app--static *::after {
-  animation: none !important;
   transition: none !important;
+  animation: none !important;
 }
 
 /* Reveal show */

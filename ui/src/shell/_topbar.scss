@@ -2,8 +2,8 @@
 
 .topbar {
   display: grid;
-  grid-area: top;
   grid-template-columns: 232px minmax(0, 1fr) auto;
+  grid-area: top;
   align-items: center;
   min-width: 0;
   background: var(--surface);
@@ -50,20 +50,20 @@
 .brand__wordmark {
   overflow: hidden;
   font-size: var(--text-sm);
-  font-stretch: 125%;
   font-weight: var(--weight-black);
-  letter-spacing: var(--tracking-wide);
   line-height: 1;
-  text-overflow: ellipsis;
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-stretch: 125%;
 }
 
 .topbar__event {
   display: flex;
-  min-width: 0;
   align-items: baseline;
   gap: var(--space-2);
+  min-width: 0;
   padding: 0 var(--space-4) 0 var(--space-5);
 }
 
@@ -114,10 +114,10 @@ kbd,
 
 .icon-button {
   display: grid;
+  flex: none;
   place-items: center;
   width: 32px;
   height: 32px;
-  flex: none;
   padding: 0;
   border: var(--border-hairline) solid transparent;
   border-radius: var(--radius-sm);
@@ -152,9 +152,9 @@ kbd,
   right: 0;
   z-index: var(--z-dropdown);
   display: flex;
-  width: 296px;
   flex-direction: column;
   gap: var(--space-3);
+  width: 296px;
   padding: var(--space-4);
   border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -183,8 +183,8 @@ kbd,
 
 .popover__facts dd {
   min-width: 0;
-  overflow-wrap: anywhere;
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .popover__detail,

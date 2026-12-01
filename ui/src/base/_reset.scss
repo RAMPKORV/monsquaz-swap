@@ -77,9 +77,9 @@ h1,
 h2,
 h3 {
   min-width: 0;
-  overflow-wrap: break-word;
   font-weight: var(--weight-semibold);
   line-height: 1.25;
+  overflow-wrap: break-word;
 }
 
 code,
@@ -118,20 +118,20 @@ textarea {
 
 summary {
   min-height: 24px;
-  padding-block: var(--space-1);
   cursor: pointer;
+  padding-block: var(--space-1);
 }
 
 .visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
-  padding: 0;
   margin: 0;
+  padding: 0;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
   border: 0;
+  white-space: nowrap;
+  clip: rect(0, 0, 0, 0);
 }
 
 .skip-link {

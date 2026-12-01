@@ -17,9 +17,9 @@
 }
 
 .palette__search input {
+  flex: 1;
   min-width: 0;
   min-height: 24px;
-  flex: 1;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -32,17 +32,16 @@
 
 .palette__list {
   display: flex;
-  max-height: 320px;
   flex-direction: column;
-  overflow-y: auto;
+  max-height: 320px;
   padding: var(--space-1);
+  overflow-y: auto;
 }
 
 .palette__item {
   @include mx.cluster(8px);
   width: 100%;
   min-height: 32px;
-  overflow-wrap: anywhere;
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
@@ -51,6 +50,7 @@
   font-size: var(--text-md);
   text-align: left;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 .palette__item svg {
@@ -59,8 +59,8 @@
 }
 
 .palette__item small {
-  margin-left: auto;
   flex: none;
+  margin-left: auto;
   color: var(--faint);
   font-size: var(--text-xs);
 }

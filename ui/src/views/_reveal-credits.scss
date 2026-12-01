@@ -20,17 +20,17 @@
 }
 
 .reveal-lineage__dot {
+  flex: none;
   width: 8px;
   height: 8px;
   margin-top: var(--space-1);
-  flex: none;
   border-radius: var(--radius-pill);
   background: var(--action-text);
 }
 
 .reveal-lineage__dot--gap {
-  background: transparent;
   border: var(--border-hairline) solid var(--faint);
+  background: transparent;
 }
 
 .reveal-lineage__gap strong {
@@ -57,8 +57,8 @@
 .reveal-credits li > span:first-child {
   color: var(--faint);
   font-size: var(--text-xs);
-  text-transform: uppercase;
   letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
 }
 
 .reveal-credits__seed strong {

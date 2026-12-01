@@ -1,8 +1,8 @@
 .matrix-card,
 .graph-card {
   min-width: 0;
-  overflow: hidden;
   padding: 0;
+  overflow: hidden;
 }
 
 .matrix-card > .card__header,
@@ -22,8 +22,8 @@
 }
 
 .matrix-scroll::-webkit-scrollbar {
-  height: 10px;
   width: 10px;
+  height: 10px;
 }
 
 .matrix-scroll::-webkit-scrollbar-thumb {
@@ -38,15 +38,15 @@
 .matrix {
   width: max-content;
   min-width: 100%;
+  font-size: var(--text-sm);
   table-layout: auto;
   border-collapse: collapse;
-  font-size: var(--text-sm);
 }
 
 .matrix th,
 .matrix td {
-  overflow: hidden;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-1);
+  overflow: hidden;
   border-bottom: var(--border-hairline) solid var(--line);
   color: var(--muted);
   text-align: left;
@@ -104,18 +104,18 @@
 }
 
 .matrix-edit {
-  overflow: hidden;
   width: 100%;
   min-height: 24px;
   padding: var(--space-1) 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: hidden;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -126,8 +126,8 @@
 
 .matrix-edit--fill-in {
   display: inline-flex;
-  gap: var(--space-1);
   align-items: center;
+  gap: var(--space-1);
   color: var(--warn);
   text-decoration-color: var(--warn);
 }
@@ -170,9 +170,9 @@
   gap: var(--space-1);
   margin: var(--space-2) 0 0;
   padding: 0;
-  list-style: none;
   color: var(--muted);
   font-size: var(--text-xs);
+  list-style: none;
 }
 
 .matrix-scroll-cue {

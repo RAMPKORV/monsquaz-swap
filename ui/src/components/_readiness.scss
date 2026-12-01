@@ -52,14 +52,14 @@ $readiness-tones: (
 }
 
 .readiness-item__copy span {
-  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .readiness-item .link-button {
   flex: none;
-  align-self: center;
   margin-left: auto;
+  align-self: center;
 }
 

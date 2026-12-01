@@ -14,10 +14,10 @@
 .reveal-header__actions {
   display: flex;
   flex: none;
-  align-items: center;
-  gap: var(--space-2);
   flex-wrap: nowrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .reveal-safe-note,
@@ -45,8 +45,8 @@
 .reveal-layout {
   display: grid;
   grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
-  gap: var(--space-5);
   align-items: start;
+  gap: var(--space-5);
 }
 
 .reveal-album {
@@ -101,24 +101,24 @@
 }
 
 .reveal-album__item svg {
+  flex: none;
   margin-left: auto;
   color: var(--faint);
-  flex: none;
 }
 
 .reveal-album__position {
-  width: 24px;
   flex: none;
+  width: 24px;
 
   @include mx.faint-mono-time;
 }
 
 .reveal-album__title {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  flex: 1;
 }
 
 .reveal-album__title strong {
@@ -167,16 +167,16 @@
 .reveal-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(52px, auto));
+  flex: none;
   gap: var(--space-3);
   margin: 0;
-  flex: none;
 }
 
 .reveal-stats dt {
   color: var(--faint);
   font-size: var(--text-xs);
-  text-transform: uppercase;
   letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
 }
 
 .reveal-stats dd {

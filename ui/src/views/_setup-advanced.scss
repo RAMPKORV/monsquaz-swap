@@ -20,15 +20,15 @@
 
 
 .advanced-settings {
+  padding: var(--space-3);
   border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
-  padding: var(--space-3);
 }
 
 .advanced-settings > summary {
   @include mx.cluster(8px);
-  cursor: pointer;
   font-weight: var(--weight-semibold);
+  cursor: pointer;
   list-style: none;
 }
 

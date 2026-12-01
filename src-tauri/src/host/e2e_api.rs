@@ -439,6 +439,18 @@ impl E2eHost {
                     to_value(restore_participant(db, &user_id)?)
                 }
             })(),
+            "host_list_blocks" => (|| -> Result<Value, String> { to_value(block_list(db)?) })(),
+            "host_block_person" => (|| -> Result<Value, String> {
+                let request: BlockRequestDto =
+                    serde_json::from_value(args.get("request").cloned().unwrap_or(Value::Null))
+                        .map_err(|error| error.to_string())?;
+                to_value(block_person(db, &request)?)
+            })(),
+            "host_unblock_person" => (|| -> Result<Value, String> {
+                let user_id = string(args, "userId")?;
+                let event_id = args.get("eventId").and_then(Value::as_str);
+                to_value(unblock_person(db, &user_id, event_id)?)
+            })(),
             "host_remove_participant" => (|| -> Result<Value, String> {
                 {
                     let user_id = string(args, "userId")?;

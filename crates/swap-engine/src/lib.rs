@@ -5,6 +5,7 @@
 //! command is synchronous and returns the Discord effects to deliver. The live
 //! transport and the UI call the same commands.
 
+pub mod blocks;
 pub mod clock;
 pub mod cohost;
 pub mod cohost_card;

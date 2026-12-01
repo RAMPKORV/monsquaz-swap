@@ -171,6 +171,9 @@ impl Slot {
         if participant.readiness != Readiness::Ready {
             return Ok(Err("the person is not ready"));
         }
+        if crate::blocks::is_blocked(conn, &self.event_id, user_id)? {
+            return Ok(Err("the person is on the block list"));
+        }
         if self.active.contains(user_id) {
             return Ok(Err("the person already holds a track"));
         }

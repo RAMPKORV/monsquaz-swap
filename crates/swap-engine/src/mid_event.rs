@@ -391,6 +391,12 @@ pub fn add_person_as(
             "The person needs a name.".to_string(),
         ));
     }
+    // D-110: the host lifts the block before adding the person.
+    if crate::blocks::is_blocked(db.conn(), event_id, user_id)? {
+        return Err(EngineError::PersonCannotJoin(format!(
+            "{name} is on the block list. Unblock them in Settings first."
+        )));
+    }
     if let Some(existing) = ParticipantRepo::get(db.conn(), event_id, user_id)? {
         // A person who left or was removed gets no welcome (MSW-260).
         let reason = match existing.membership {

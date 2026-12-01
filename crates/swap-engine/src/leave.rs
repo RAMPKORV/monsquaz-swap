@@ -268,7 +268,21 @@ pub fn remove_event(
     now: i64,
 ) -> Result<RemoveOutcome, EngineError> {
     let transaction = begin(db)?;
-    let event = EventRepo::get(&transaction, event_id)?
+    let outcome = remove_in(&transaction, event_id, user_id, reason, now)?;
+    commit(transaction)?;
+    Ok(outcome)
+}
+
+/// The removal inside the caller's transaction. A ban removes every account
+/// of the person and writes its blocks in one transaction (D-110).
+pub(crate) fn remove_in(
+    transaction: &swap_db::Transaction<'_>,
+    event_id: &str,
+    user_id: &str,
+    reason: RemoveReason,
+    now: i64,
+) -> Result<RemoveOutcome, EngineError> {
+    let event = EventRepo::get(transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if matches!(event.state, EventState::Reveal | EventState::Archived) {
         return Err(EngineError::WrongEventState {
@@ -277,7 +291,7 @@ pub fn remove_event(
             expected: "draft, signup, schedule review, active, or paused",
         });
     }
-    let mut participant = ParticipantRepo::get(&transaction, event_id, user_id)?
+    let mut participant = ParticipantRepo::get(transaction, event_id, user_id)?
         .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
     if matches!(
         participant.membership,
@@ -287,12 +301,12 @@ pub fn remove_event(
     }
     participant.membership = participant.membership.transition_to(Membership::Removed)?;
     participant.updated_at = now;
-    ParticipantRepo::upsert(&transaction, &participant)?;
+    ParticipantRepo::upsert(transaction, &participant)?;
 
     let mut revoked = None;
     if matches!(event.state, EventState::Active | EventState::Paused)
         && let Some(assignment) =
-            AssignmentRepo::latest_for_participant(&transaction, event_id, user_id)?
+            AssignmentRepo::latest_for_participant(transaction, event_id, user_id)?
         && matches!(
             assignment.status,
             AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
@@ -302,10 +316,10 @@ pub fn remove_event(
         // took the turn, and the seen ledger keeps no new row.
         for kind in ["extension", "overdue"] {
             if let Some(open) =
-                HostDecisionRepo::open_for_assignment(&transaction, &assignment.id, kind)?
+                HostDecisionRepo::open_for_assignment(transaction, &assignment.id, kind)?
             {
                 HostDecisionRepo::close(
-                    &transaction,
+                    transaction,
                     &open.id,
                     "addressed",
                     now,
@@ -313,19 +327,14 @@ pub fn remove_event(
                 )?;
             }
         }
-        AssignmentRepo::update_status(
-            &transaction,
-            &assignment.id,
-            AssignmentStatus::Revoked,
-            now,
-        )?;
+        AssignmentRepo::update_status(transaction, &assignment.id, AssignmentStatus::Revoked, now)?;
         move_track(
-            &transaction,
+            transaction,
             event_id,
             &assignment.track_code,
             TrackState::AwaitingHandoff,
         )?;
-        crate::fill_in_chain::on_slot_stranded(&transaction, &assignment, now)?;
+        crate::fill_in_chain::on_slot_stranded(transaction, &assignment, now)?;
         revoked = Some(SkippedTurn {
             assignment_id: assignment.id.clone(),
             track_code: assignment.track_code.clone(),
@@ -335,7 +344,7 @@ pub fn remove_event(
 
     let cancel_reason = "the recipient was removed from the event";
     let cancelled = DeliveryRepo::cancel_pending_for_recipient(
-        &transaction,
+        transaction,
         event_id,
         user_id,
         now,
@@ -344,7 +353,7 @@ pub fn remove_event(
     // The one message comes after the cancel, so it is the only pending row
     // for this person. The outbox refuses every later DM to a removed person.
     enqueue_pending(
-        &transaction,
+        transaction,
         event_id,
         &PendingDelivery::Removed {
             user_id: user_id.to_string(),
@@ -353,7 +362,7 @@ pub fn remove_event(
         now,
     )?;
     AuditRepo::insert(
-        &transaction,
+        transaction,
         event_id,
         now,
         "Host",
@@ -370,7 +379,7 @@ pub fn remove_event(
     )?;
     if !cancelled.is_empty() {
         AuditRepo::insert(
-            &transaction,
+            transaction,
             event_id,
             now,
             "Host",
@@ -385,7 +394,7 @@ pub fn remove_event(
         )?;
     }
     enqueue_effect(
-        &transaction,
+        transaction,
         event_id,
         &Effect::HostAlert {
             key: format!("{NOTICE_PREFIX}removed:{user_id}:{now}"),
@@ -393,7 +402,6 @@ pub fn remove_event(
         },
         now,
     )?;
-    commit(transaction)?;
     Ok(RemoveOutcome {
         revoked,
         cancelled_deliveries: cancelled.len(),
@@ -425,6 +433,10 @@ pub fn restore_removed(
         .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
     if participant.membership != Membership::Removed {
         return Err(EngineError::ParticipantNotRemoved);
+    }
+    // D-110: a ban keeps the person out until the host lifts the block.
+    if crate::blocks::is_blocked(&transaction, event_id, user_id)? {
+        return Err(EngineError::Blocked);
     }
     participant.membership = participant.membership.transition_to(Membership::Active)?;
     participant.updated_at = now;

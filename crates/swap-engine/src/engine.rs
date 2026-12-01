@@ -235,6 +235,12 @@ pub enum EngineError {
     DuplicateFile,
     #[error("an extension must be between 1 and 168 hours")]
     InvalidExtensionHours,
+    /// D-110: a block covers this person in this event.
+    #[error("this person is on the block list. Unblock them first.")]
+    Blocked,
+    /// D-110: a block for one event needs that event.
+    #[error("choose the event for this block, or block the person for every event")]
+    BlockNeedsEvent,
     #[error("host decision not found: {0}")]
     DecisionNotFound(String),
     #[error("the host decision is not open")]
@@ -743,6 +749,10 @@ pub fn signup(
     max_handoffs: u32,
     now: i64,
 ) -> Result<(), EngineError> {
+    // D-110: a blocked person cannot sign up.
+    if crate::blocks::is_blocked(db.conn(), event_id, user_id)? {
+        return Err(EngineError::Blocked);
+    }
     let event = load_event(db, event_id)?;
     require_seed_state(&event, "signup")?;
     let transaction = begin(db)?;
@@ -1326,6 +1336,11 @@ pub fn join_with_seed_from(
     sender_names: &[&str],
     now: i64,
 ) -> Result<JoinOutcome, EngineError> {
+    // D-110: a blocked person stores no seed. The check comes first, so the
+    // file is never prepared or written.
+    if crate::blocks::is_blocked(db.conn(), request.event_id, request.user_id)? {
+        return Err(EngineError::Blocked);
+    }
     let event = load_event(db, request.event_id)?;
     let settings = parse_settings(&event)?;
     // An active async event with late seeds on holds a new seed for the host
@@ -4319,6 +4334,13 @@ impl<'a> ReadinessPass<'a> {
             {
                 continue;
             }
+            if crate::blocks::is_blocked(self.conn, self.event_id, &participant.user_id)? {
+                skips.push(AsyncSkip {
+                    participant_id: participant.user_id.clone(),
+                    reason: "the person is on the block list".to_string(),
+                });
+                continue;
+            }
             if let Some(until) = self
                 .states
                 .get(participant.user_id.as_str())
@@ -4985,12 +5007,16 @@ pub fn open_round_as(
             &planned_assignment.track_code,
             &planned_assignment.participant_id,
         )?;
-        if linked_seen || linked_own {
+        let blocked =
+            crate::blocks::is_blocked(&transaction, event_id, &planned_assignment.participant_id)?;
+        if linked_seen || linked_own || blocked {
             // D-051/MSW-080: an upgraded event can already have this pair in
             // the seen ledger. D-058: a link can make the pair a repeat or an
-            // own track after the plan was committed. The cell becomes a gap;
-            // the round still opens.
-            let reason = if linked_own {
+            // own track after the plan was committed. D-110: a block keeps the
+            // person out. The cell becomes a gap; the round still opens.
+            let reason = if blocked {
+                "the person is on the block list"
+            } else if linked_own {
                 "a linked account seeded this track"
             } else {
                 "the seen ledger already has this pair"
@@ -5019,7 +5045,9 @@ pub fn open_round_as(
                         "notice:plan-gap:{}:{}:{}",
                         event_id, round_no, planned_assignment.track_code
                     ),
-                    content: if linked_own {
+                    content: if blocked {
+                        "A planned turn is an empty spot because the person is on the block list. Open the host app to fill the slot.".to_string()
+                    } else if linked_own {
                         "A planned turn is an empty spot because a linked account seeded the track. Open the host app to fill the slot.".to_string()
                     } else {
                         "A planned turn is an empty spot because the person already saw the track. Open the host app to fill the slot.".to_string()
@@ -7011,15 +7039,20 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
     let titles = TrackTitleRepo::list_for_event(db.conn(), event_id)?;
     let comments = TrackCommentRepo::list_for_event(db.conn(), event_id)?;
+    // D-110: the host chose at the ban to leave this name out of the credits.
+    let hidden = swap_db::HiddenCreditRepo::list_for_event(db.conn(), event_id)?;
     let name_of = |user_id: &str| {
         if user_id == HOST_COMMENT_AUTHOR {
             return "Host".to_string();
+        }
+        if hidden.iter().any(|hidden| hidden == user_id) {
+            return crate::blocks::HIDDEN_CREDIT_NAME.to_string();
         }
         participants
             .iter()
             .find(|participant| participant.user_id == user_id)
             .map(|participant| participant.display_name.clone())
-            .unwrap_or_else(|| "Removed participant".to_string())
+            .unwrap_or_else(|| crate::blocks::HIDDEN_CREDIT_NAME.to_string())
     };
     // D-102: what each version holds and what its editor changed.
     let summaries = crate::round_summary::summaries_for_event(db, event_id)?;
@@ -10809,6 +10842,11 @@ pub(crate) fn insert_offer(conn: &Connection, offer: &AssignmentRecord) -> Resul
             track: offer.track_code.clone(),
             participant: offer.participant_id.clone(),
         });
+    }
+    // D-110: a blocked person never gets a track. The ban removes the person,
+    // so this guard only meets a hand edit or a bug.
+    if crate::blocks::is_blocked(conn, &offer.event_id, &offer.participant_id)? {
+        return Err(EngineError::Blocked);
     }
     AssignmentRepo::insert(conn, offer)?;
     Ok(())

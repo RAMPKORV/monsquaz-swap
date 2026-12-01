@@ -627,6 +627,12 @@ impl InboundService {
         author: Author<'_>,
         attachment: &DmAttachment,
     ) -> Result<(), String> {
+        // D-110: a blocked person's file gets no answer and is never fetched.
+        if self.blocked_in(&event.id, user_id)? {
+            self.mark_processed(user_id, message_id, &attachment.id)?;
+            self.update_cursor(user_id, channel_id, message_id)?;
+            return Ok(());
+        }
         let author_name = author.name;
         let sender_names = author.names();
         let settings: EventSettings =
@@ -2505,12 +2511,63 @@ impl InboundService {
     /// Answer a person who left with an ephemeral message, not a DM.
     /// Returns true when the person left and the event is handled.
     async fn left_gate(&self, interaction: &InteractionRef, user_id: &str) -> Result<bool, String> {
-        if self.left_event(user_id)?.is_none() {
+        let Some(event) = self.left_event(user_id)? else {
             return Ok(false);
-        }
-        self.reply(interaction, "You left this swap.", Vec::new())
-            .await;
+        };
+        let text = if self.blocked_in(&event.id, user_id)? {
+            crate::blocks::BLOCKED_TEXT
+        } else {
+            "You left this swap."
+        };
+        self.reply(interaction, text, Vec::new()).await;
         Ok(true)
+    }
+
+    fn blocked_everywhere(&self, user_id: &str) -> Result<bool, String> {
+        let db = self.lock();
+        crate::blocks::is_blocked_everywhere(db.conn(), user_id).map_err(|error| error.to_string())
+    }
+
+    fn blocked_from_signup(&self, user_id: &str) -> Result<bool, String> {
+        let db = self.lock();
+        let Some(event) = EventRepo::signup_event(db.conn()).map_err(|error| error.to_string())?
+        else {
+            return Ok(false);
+        };
+        crate::blocks::is_blocked(db.conn(), &event.id, user_id).map_err(|error| error.to_string())
+    }
+
+    fn blocked_in(&self, event_id: &str, user_id: &str) -> Result<bool, String> {
+        let db = self.lock();
+        crate::blocks::is_blocked(db.conn(), event_id, user_id).map_err(|error| error.to_string())
+    }
+
+    /// The one answer to a blocked person (D-110): the neutral reply to an
+    /// interaction, and silence for a DM or a file. A file is marked done
+    /// without a download, so a backfill does not fetch it later.
+    async fn answer_blocked(&self, event: InboundEvent) -> Result<(), String> {
+        match event {
+            InboundEvent::SlashCommand { interaction, .. }
+            | InboundEvent::Button { interaction, .. }
+            | InboundEvent::SelectMenu { interaction, .. }
+            | InboundEvent::ModalSubmit { interaction, .. } => {
+                self.reply(&interaction, crate::blocks::BLOCKED_TEXT, Vec::new())
+                    .await;
+                Ok(())
+            }
+            InboundEvent::DmAttachment {
+                user_id,
+                channel_id,
+                message_id,
+                attachment,
+                ..
+            } => {
+                self.mark_processed(&user_id.0, &message_id.0, &attachment.id)?;
+                self.update_cursor(&user_id.0, &channel_id.0, &message_id.0)?;
+                Ok(())
+            }
+            InboundEvent::MemberJoin { .. } => Ok(()),
+        }
     }
 
     /// Show the leave warning with a Confirm button. Nothing changes yet.
@@ -3121,6 +3178,12 @@ impl InboundService {
     }
 
     async fn process_inner(&self, event: InboundEvent) -> Result<(), String> {
+        // D-110: a block for every event comes before any other rule. The
+        // person gets one neutral reply to an interaction, and no answer to a
+        // DM or a file. The file is never downloaded.
+        if self.blocked_everywhere(&event.user_id().0)? {
+            return self.answer_blocked(event).await;
+        }
         match event {
             InboundEvent::DmAttachment {
                 user_id,
@@ -3467,6 +3530,15 @@ impl InboundService {
                     return self.leave_prompt(&interaction, &user_id.0, None).await;
                 }
                 if self.left_gate(&interaction, &user_id.0).await? {
+                    return Ok(());
+                }
+                // D-110: a block for the open signup event answers the join
+                // with the neutral reply, and nothing else happens.
+                if command == swap_discord::SlashCommand::Join
+                    && self.blocked_from_signup(&user_id.0)?
+                {
+                    self.reply(&interaction, crate::blocks::BLOCKED_TEXT, Vec::new())
+                        .await;
                     return Ok(());
                 }
                 if command == swap_discord::SlashCommand::Verify {

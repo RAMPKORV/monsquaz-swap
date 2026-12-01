@@ -785,6 +785,9 @@ struct PersonRowDto {
     nudge: NudgeDto,
     /// MSW-116: the other account of this person, when a link is open.
     linked_name: Option<String>,
+    /// D-110: a block covers this person in this event. A blocked person
+    /// cannot be restored until the host lifts the block.
+    blocked: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1893,6 +1896,140 @@ pub async fn host_remove_participant(
     .await
 }
 
+/// One entry of the block lists (D-110).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockDto {
+    user_id: String,
+    display_name: String,
+    /// The event the block covers. `None`: every event of this host.
+    event_id: Option<String>,
+    /// The name of that event, for the list.
+    event_name: Option<String>,
+    note: String,
+    created_at: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockListDto {
+    entries: Vec<BlockDto>,
+}
+
+/// The block lists, the newest first (D-110).
+pub(crate) fn block_list(db: &Db) -> Result<BlockListDto, String> {
+    let blocks = swap_db::BlockRepo::list(db.conn()).map_err(|error| error.to_string())?;
+    let mut entries = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let event_name = match &block.event_id {
+            Some(event_id) => EventRepo::get(db.conn(), event_id)
+                .map_err(|error| error.to_string())?
+                .map(|event| event.name),
+            None => None,
+        };
+        entries.push(BlockDto {
+            user_id: block.user_id,
+            display_name: block.display_name,
+            event_id: block.event_id,
+            event_name,
+            note: block.note,
+            created_at: block.created_at,
+        });
+    }
+    Ok(BlockListDto { entries })
+}
+
+/// What the host asks for in a block or a ban (D-110). `account` is a user ID
+/// from the member list, a pasted ID, a mention, or a profile link.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockRequestDto {
+    account: String,
+    display_name: String,
+    every_event: bool,
+    hide_credit: bool,
+    #[serde(default)]
+    note: String,
+}
+
+/// Block a person, or ban a participant of the current event (D-110). One
+/// path for the Settings dialog, the Participants row, and the e2e bridge.
+pub(crate) fn block_person(db: &Db, request: &BlockRequestDto) -> Result<BlockListDto, String> {
+    let user_id = swap_engine::blocks::parse_discord_user(&request.account).ok_or_else(|| {
+        "Paste a Discord user ID, a mention, or a profile link. An ID has 17 to 20 digits."
+            .to_string()
+    })?;
+    let event = current_event(db)?;
+    swap_engine::blocks::block(
+        db,
+        &swap_engine::blocks::BlockRequest {
+            event_id: event.as_ref().map(|event| event.id.as_str()),
+            user_id: &user_id,
+            display_name: if request.display_name.trim().is_empty() {
+                &user_id
+            } else {
+                &request.display_name
+            },
+            every_event: request.every_event,
+            hide_credit: request.hide_credit,
+            note: &request.note,
+        },
+        now_secs(),
+    )
+    .map_err(action_error)?;
+    block_list(db)
+}
+
+/// Lift one block (D-110). `event_id` is the scope of the entry: `None` for
+/// the block for every event.
+pub(crate) fn unblock_person(
+    db: &Db,
+    user_id: &str,
+    event_id: Option<&str>,
+) -> Result<BlockListDto, String> {
+    let current = current_event(db)?;
+    swap_engine::blocks::unblock(
+        db,
+        event_id,
+        current.as_ref().map(|event| event.id.as_str()),
+        user_id,
+        now_secs(),
+    )
+    .map_err(action_error)?;
+    block_list(db)
+}
+
+#[tauri::command]
+pub async fn host_list_blocks(app: AppHandle) -> Result<BlockListDto, String> {
+    crate::off_main_thread(move || block_list(&open_db_read(&app)?)).await
+}
+
+#[tauri::command]
+pub async fn host_block_person(
+    app: AppHandle,
+    request: BlockRequestDto,
+) -> Result<BlockListDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let list = block_person(&db, &request)?;
+        // A ban queued the removal message and may have freed a turn.
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(list)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_unblock_person(
+    app: AppHandle,
+    user_id: String,
+    event_id: Option<String>,
+) -> Result<BlockListDto, String> {
+    crate::off_main_thread(move || unblock_person(&open_db(&app)?, &user_id, event_id.as_deref()))
+        .await
+}
+
 /// D-058, MSW-116: link a second account of the same person. Both accounts are
 /// in the roster, so the host picks both and types no id.
 #[tauri::command]
@@ -2101,6 +2238,12 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                         note: range.note.clone(),
                     })
                     .collect(),
+                blocked: swap_engine::blocks::is_blocked(
+                    db.conn(),
+                    &event.id,
+                    &participant.user_id,
+                )
+                .unwrap_or(false),
                 id: participant.user_id.clone(),
                 display_name: participant.display_name,
                 role: person_role(participant.role).to_string(),
@@ -6565,6 +6708,8 @@ mod tests {
         "host_export_runbook",
         "host_fill_in_review",
         "host_handover_sheet",
+        // D-110: the block lists are read on a read-only computer too.
+        "host_list_blocks",
         "host_mission_control",
         "host_pending_late_seeds",
         "host_people",
@@ -8625,6 +8770,89 @@ mod tests {
             assert!(!round_word(&fact.label), "{}", fact.label);
             assert!(!round_word(&fact.value), "{}", fact.value);
         }
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // D-110: the one host path for a ban, a block in advance, and an unblock.
+    // TODO(scenario): The host blocks a person in advance with a pasted link (D-110, proposal pending approval)
+    #[test]
+    fn the_host_bans_blocks_in_advance_and_unblocks_through_one_path() {
+        let (db, directory) = test_db("blocks");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Block Swap".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "284019376512385024", "Hana");
+
+        // A ban from the row: the person is out, the row says blocked, and the
+        // list names the event.
+        let list = block_person(
+            &db,
+            &BlockRequestDto {
+                account: "284019376512385024".to_string(),
+                display_name: "Hana".to_string(),
+                every_event: false,
+                hide_credit: true,
+                note: "spam".to_string(),
+            },
+        )
+        .unwrap();
+        assert_eq!(list.entries.len(), 1);
+        assert_eq!(list.entries[0].event_name.as_deref(), Some("Block Swap"));
+        let people = people_data(&db).unwrap();
+        let row = people
+            .rows
+            .iter()
+            .find(|row| row.id == "284019376512385024")
+            .unwrap();
+        assert!(row.blocked);
+        assert_eq!(row.status, "Removed");
+
+        // A block in advance from a pasted profile link, for every event.
+        let list = block_person(
+            &db,
+            &BlockRequestDto {
+                account: "https://discord.com/users/391000000000000001".to_string(),
+                display_name: String::new(),
+                every_event: true,
+                hide_credit: false,
+                note: String::new(),
+            },
+        )
+        .unwrap();
+        let ahead = list
+            .entries
+            .iter()
+            .find(|entry| entry.user_id == "391000000000000001")
+            .unwrap();
+        assert_eq!(ahead.event_id, None);
+        assert_eq!(ahead.display_name, "391000000000000001");
+
+        // A typo never blocks a stranger.
+        let refused = block_person(
+            &db,
+            &BlockRequestDto {
+                account: "Hana".to_string(),
+                display_name: String::new(),
+                every_event: true,
+                hide_credit: false,
+                note: String::new(),
+            },
+        );
+        assert!(refused.unwrap_err().contains("17 to 20 digits"));
+
+        // Unblock each entry in its own scope.
+        let list = unblock_person(&db, "391000000000000001", None).unwrap();
+        assert_eq!(list.entries.len(), 1);
+        let list = unblock_person(&db, "284019376512385024", Some(&created.id)).unwrap();
+        assert!(list.entries.is_empty());
+        assert!(!people_data(&db).unwrap().rows.iter().any(|row| row.blocked));
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

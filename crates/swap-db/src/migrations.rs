@@ -818,6 +818,31 @@ CREATE TABLE version_facts (
     PRIMARY KEY (event_id, sha256)
 ) STRICT;
 "#,
+    r#"
+-- Migration 028: the block lists and the hidden credits (D-110, MSW-304).
+-- A block with no event covers every event of this host. scope_key makes one
+-- block per scope and account: SQLite treats two NULLs as distinct.
+CREATE TABLE blocks (
+    event_id TEXT REFERENCES events(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    scope_key TEXT GENERATED ALWAYS AS (COALESCE(event_id, '')) VIRTUAL,
+    UNIQUE (scope_key, user_id)
+) STRICT;
+
+CREATE INDEX blocks_user ON blocks(user_id);
+
+-- The people whose name the public credits of one event leave out. The ban
+-- dialog sets it; the host app still shows the real name.
+CREATE TABLE hidden_credits (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (event_id, user_id)
+) STRICT;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

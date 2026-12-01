@@ -5271,6 +5271,7 @@ dependencies = [
  "chrono-tz",
  "getrandom 0.4.3",
  "loom",
+ "proptest",
  "rusqlite",
  "serde",
  "serde_json",

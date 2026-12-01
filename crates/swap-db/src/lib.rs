@@ -5,6 +5,7 @@
 
 pub mod audit_text;
 pub mod backup;
+pub mod blocks;
 pub mod codec;
 pub mod db;
 pub mod delete;
@@ -14,6 +15,7 @@ pub mod repos;
 pub mod restore_recovery;
 pub mod writer;
 
+pub use blocks::{BlockRecord, BlockRepo, HiddenCreditRepo};
 pub use db::{Db, DbError, TransitionHook};
 pub use links::{AltLinkRecord, LinkRepo};
 pub use repos::{

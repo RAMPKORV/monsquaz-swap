@@ -18,7 +18,7 @@ use swap_db::{
     TrackTitleRepo, Transaction, TransactionBehavior,
 };
 use swap_files::{
-    BlobStore, FileError, MODULE_EXTENSIONS, PolicyOverrides, StoredBlob, ValidatedFile,
+    BlobStore, FileError, MODULE_EXTENSIONS, PolicyOverrides, StoredBlob, ValidatedFile, sha256_hex,
 };
 use thiserror::Error;
 
@@ -4865,6 +4865,48 @@ pub fn round_holes(db: &Db, event_id: &str, round_no: u32) -> Result<Vec<RoundHo
     Ok(holes)
 }
 
+/// The holes of one round that no assignment row carries (MSW-259). D-051
+/// gives a planned turn of a person who left no row, so the fill-in card has
+/// no cell to fill unless the mission names the round and the person. The
+/// reason is derived, not read, so it needs no extra audit pass.
+pub fn left_holes(db: &Db, event_id: &str, round_no: u32) -> Result<Vec<RoundHole>, EngineError> {
+    if round_no < 2 {
+        return Ok(Vec::new());
+    }
+    let index = round_no - 2;
+    let Some(plan) = PlanRepo::latest(db.conn(), event_id)? else {
+        return Ok(Vec::new());
+    };
+    let planned = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
+    let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
+    let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
+    let mut holes = Vec::new();
+    for row in planned.iter().filter(|row| row.round == index) {
+        let Some(person) = participants
+            .iter()
+            .find(|person| person.user_id == row.participant_id)
+        else {
+            continue;
+        };
+        if !matches!(person.membership, Membership::Left | Membership::Removed) {
+            continue;
+        }
+        let carried = assignments
+            .iter()
+            .any(|row| row.round == index && row.track_code == row.track_code);
+        if carried {
+            continue;
+        }
+        holes.push(RoundHole {
+            round_no,
+            track_code: row.track_code.clone(),
+            participant_id: row.participant_id.clone(),
+            reason: HoleReason::Left,
+        });
+    }
+    Ok(holes)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MoveDeadlineOutcome {
     pub round_no: u32,
@@ -8223,6 +8265,54 @@ pub fn send_outage_note(
     Ok(true)
 }
 
+/// Post the join message to the announcement channel (MSW-240). The copy comes
+/// from the UI catalog, so the host can edit it before the post and the engine
+/// only sends what the host read. The outbox sends it once per event and text:
+/// a host who posts the same text again changes nothing.
+pub fn post_join_message(
+    db: &Db,
+    event_id: &str,
+    channel_id: &str,
+    content: &str,
+    now: i64,
+) -> Result<bool, EngineError> {
+    let channel_id = channel_id.trim();
+    let content = content.trim();
+    if channel_id.is_empty() || content.is_empty() {
+        return Ok(false);
+    }
+    let marker = format!(
+        "join-message:{}:{}",
+        event_id,
+        sha256_hex(content.as_bytes())
+    );
+    let transaction = begin(db)?;
+    if !MetaRepo::set_if_absent(&transaction, &marker, &now.to_string())? {
+        return Ok(false);
+    }
+    enqueue_effect(
+        &transaction,
+        event_id,
+        &Effect::Channel {
+            channel_id: channel_id.to_string(),
+            content: content.to_string(),
+        },
+        now,
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Join message posted",
+        None,
+        &serde_json::json!({ "channelId": channel_id, "sha256": sha256_hex(content.as_bytes()) })
+            .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(true)
+}
+
 /// Run the deadline work of every active event: the async release wave,
 /// offer expiry, overdue marks, and reminders. One failing event does not
 /// stop the others. The tick returns the first error after every event ran,
@@ -8602,6 +8692,15 @@ fn resume_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, En
         shift_secs: shift,
         moved_turns,
     })
+}
+
+/// When the event paused, for the host banner (MSW-113). `None` when the
+/// event is not paused or an older build wrote no pause start.
+pub fn paused_since(db: &Db, event_id: &str) -> Result<Option<i64>, EngineError> {
+    let record: Option<PauseRecord> = MetaRepo::get(db.conn(), &pause_key(event_id))?
+        .map(|raw| serde_json::from_str(&raw))
+        .transpose()?;
+    Ok(record.map(|record| record.paused_at))
 }
 
 /// Move the pending async release wall time by the pause length. The wave

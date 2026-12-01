@@ -11,8 +11,8 @@ use swap_db::{
 use swap_engine::{
     EventSettings, JoinRequest, Mode, PassthroughPreparer, claim, create_event_with_secret,
     dispatch_async_release, generate_schedule, join_with_seed, lock_roster, next_async_release,
-    open_round, open_seed_round, pause_event, resume_event, start_async_event, start_event,
-    status_post::status_post_text, tick_deadlines,
+    open_round, open_seed_round, pause_event, paused_since, post_join_message, resume_event,
+    start_async_event, start_event, status_post::status_post_text, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -255,6 +255,35 @@ fn resuming_a_running_event_is_a_no_op() {
     assert_eq!(result.state, EventState::Active);
     assert_eq!(result.reason.as_deref(), Some("The event is not paused."));
     assert_eq!(audit_actions(&fixture.db), audits);
+}
+
+// MSW-113: the host banner reads the pause start, not a guessed duration
+#[test]
+fn the_pause_start_is_readable_for_the_banner() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    assert_eq!(paused_since(&fixture.db, EVENT).unwrap(), None);
+    pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    assert_eq!(paused_since(&fixture.db, EVENT).unwrap(), Some(T4 + 10));
+    resume_event(&fixture.db, EVENT, T4 + 20).unwrap();
+    assert_eq!(paused_since(&fixture.db, EVENT).unwrap(), None);
+}
+
+// MSW-240: the join message posts once through the outbox, and a second post
+// of the same text changes nothing
+#[test]
+fn the_join_message_posts_once() {
+    let fixture = Fixture::classic(window(100));
+    let text = "Join the swap: run /swap join in the server.";
+    assert!(post_join_message(&fixture.db, EVENT, "chan-1", text, T4).unwrap());
+    let posts = DeliveryRepo::pending_of_kind(fixture.db.conn(), "channel", 10).unwrap();
+    assert_eq!(posts.len(), 1, "one channel post waits");
+    assert!(!post_join_message(&fixture.db, EVENT, "chan-1", text, T4 + 5).unwrap());
+    assert!(
+        audit_actions(&fixture.db)
+            .iter()
+            .any(|a| a == "Join message posted")
+    );
 }
 
 // MSW-113: The status post says Paused

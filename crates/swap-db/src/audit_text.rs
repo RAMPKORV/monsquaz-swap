@@ -37,6 +37,18 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
         "Deadlines held after an outage" => {
             ("Outage", "The bot held the deadlines after an outage.")
         }
+        "Outage window recorded" => (
+            "Outage",
+            "The bot recorded a gateway window with no held deadline.",
+        ),
+        "Deadlines shifted after a short outage" => (
+            "Outage",
+            "The bot moved the deadlines by a short gateway window.",
+        ),
+        "Offer re-offered after an outage" => (
+            "Outage",
+            "The offer never left the bot, so the bot offered the track again.",
+        ),
         "Deliveries cancelled" => (
             "Delivery",
             "The person left, so the bot cancelled the pending deliveries.",
@@ -159,6 +171,10 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
             "Delivery",
             "The bot used the private thread after the direct message failed.",
         ),
+        "Host alert without a channel" => (
+            "Host alert",
+            "No alert channel is set, so the alert stays in the host app.",
+        ),
         "host_alert.skipped" => (
             "Host alert",
             "The bot skipped the host alert because no channel is set.",
@@ -245,6 +261,9 @@ mod tests {
             "Deadline passed",
             "Deadlines extended after an outage",
             "Deadlines held after an outage",
+            "Outage window recorded",
+            "Deadlines shifted after a short outage",
+            "Offer re-offered after an outage",
             "Deliveries cancelled",
             "Delivery cancelled",
             "Draft schedule invalidated",
@@ -305,6 +324,7 @@ mod tests {
             "backfill.failed",
             "delivery.failed",
             "delivery.fallback",
+            "Host alert without a channel",
             "host_alert.skipped",
             "host_alert.stale",
             "participant.deleted",

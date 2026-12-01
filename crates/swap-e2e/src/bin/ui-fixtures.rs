@@ -987,6 +987,13 @@ fn set_expiry_review(world: &World) -> Result<()> {
 fn outage() -> Result<Value> {
     let mut world = active_world(Shape::classic())?;
     round_three(&mut world, false, false)?;
+    // The outbox drained before the window, so the held deadline is the news
+    // on the card, not a queue of messages that never left the bot (MSW-270).
+    world
+        .db
+        .conn()
+        .execute("DELETE FROM deliveries", [])
+        .map_err(err)?;
     record_online(&world.db, R3_CLOSE - HOUR).map_err(err)?;
     world.at(R3_CLOSE + 2 * HOUR)?;
     recover_outage(&world.db, world.now).map_err(err)?;

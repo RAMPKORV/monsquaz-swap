@@ -37,6 +37,8 @@ VARIABLES
     due,          \* the current edit deadline
     expired,      \* the deadline tick expired the assignment
     lastOnline,   \* the last recorded run time
+    downFrom,     \* the moment the gateway left Online, 0 while online
+    windows,      \* every gateway window as <<from, to, era>> (era = granted)
     outages,      \* recorded outages as <<from, to>>
     holds,        \* outages whose welcome-back card waits for the host
     granted,      \* total extension that the host granted
@@ -45,8 +47,8 @@ VARIABLES
 
 vars == << now, up, online, gapPending, holdPending, sentAt, offlineSent,
            live, cursor, inflight, processed, verdict, submitted, due,
-           expired, lastOnline, outages, holds, granted, crashes,
-           disconnects >>
+           expired, lastOnline, downFrom, windows, outages, holds, granted,
+           crashes, disconnects >>
 
 \* A welcome-back card holds the current deadline.
 Held == \E h \in holds : h[1] < due /\ due <= h[2]
@@ -67,6 +69,8 @@ TypeOK ==
     /\ submitted \in BOOLEAN /\ expired \in BOOLEAN
     /\ due \in Nat
     /\ lastOnline \in 0 .. MaxTime
+    /\ downFrom \in 0 .. MaxTime
+    /\ windows \subseteq ((0 .. MaxTime) \X (0 .. MaxTime) \X (0 .. MaxTime))
     /\ holds \subseteq outages
     /\ granted \in Nat
     /\ crashes \in 0 .. MaxCrashes /\ disconnects \in 0 .. MaxDisconnects
@@ -84,7 +88,8 @@ Init ==
     /\ submitted = FALSE /\ expired = FALSE
     /\ due = Due0
     /\ lastOnline = 0
-    /\ outages = {} /\ holds = {} /\ granted = 0
+    /\ downFrom = 0
+    /\ windows = {} /\ outages = {} /\ holds = {} /\ granted = 0
     /\ crashes = 0 /\ disconnects = 0
 
 (* Process one message. The processed-attachment mark makes a second read *)
@@ -103,10 +108,12 @@ Process(m) ==
 Tick ==
     /\ now < MaxTime
     /\ now' = now + 1
-    /\ lastOnline' = IF up THEN now + 1 ELSE lastOnline
+    \* MSW-270: a run while the gateway is down must not move the time.
+    /\ lastOnline' = IF up /\ online THEN now + 1 ELSE lastOnline
     /\ UNCHANGED << up, online, gapPending, holdPending, sentAt, offlineSent,
                     live, cursor, inflight, processed, verdict, submitted,
-                    due, expired, outages, holds, granted, crashes, disconnects >>
+                    due, expired, downFrom, windows, outages, holds, granted,
+                    crashes, disconnects >>
 
 \* The participant sends the next file. Only an online gateway sees it.
 Send ==
@@ -117,7 +124,8 @@ Send ==
        /\ offlineSent' = IF online THEN offlineSent ELSE offlineSent \cup {m}
     /\ UNCHANGED << now, up, online, gapPending, holdPending, cursor,
                     inflight, processed, verdict, submitted, due, expired,
-                    lastOnline, outages, holds, granted, crashes, disconnects >>
+                    lastOnline, downFrom, windows, outages, holds, granted,
+                    crashes, disconnects >>
 
 \* The per-participant queue handles the oldest live event.
 LiveEvent ==
@@ -129,8 +137,8 @@ LiveEvent ==
        /\ cursor' = IF m > cursor THEN m ELSE cursor
     /\ live' = Tail(live)
     /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
-                    offlineSent, inflight, due, expired, lastOnline, outages, holds, granted,
-                    crashes, disconnects >>
+                    offlineSent, inflight, due, expired, lastOnline, downFrom,
+                    windows, outages, holds, granted, crashes, disconnects >>
 
 BackfillFetch ==
     /\ up /\ online /\ gapPending /\ ~holdPending
@@ -140,7 +148,8 @@ BackfillFetch ==
     /\ cursor' = cursor
     /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
                     offlineSent, live, processed, verdict, submitted, due,
-                    expired, lastOnline, outages, holds, granted, crashes, disconnects >>
+                    expired, lastOnline, downFrom, windows, outages, holds,
+                    granted, crashes, disconnects >>
 
 BackfillProcess ==
     /\ up /\ online
@@ -149,8 +158,8 @@ BackfillProcess ==
     /\ cursor' = inflight
     /\ inflight' = 0
     /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
-                    offlineSent, live, due, expired, lastOnline, outages, holds, granted,
-                    crashes, disconnects >>
+                    offlineSent, live, due, expired, lastOnline, downFrom,
+                    windows, outages, holds, granted, crashes, disconnects >>
 
 BackfillDone ==
     /\ up /\ online /\ gapPending /\ ~holdPending
@@ -159,7 +168,8 @@ BackfillDone ==
     /\ gapPending' = FALSE
     /\ UNCHANGED << now, up, online, holdPending, sentAt, offlineSent, live,
                     cursor, inflight, processed, verdict, submitted, due,
-                    expired, lastOnline, outages, holds, granted, crashes, disconnects >>
+                    expired, lastOnline, downFrom, windows, outages, holds,
+                    granted, crashes, disconnects >>
 
 Backfill == BackfillFetch \/ BackfillProcess \/ BackfillDone
 
@@ -169,19 +179,28 @@ Disconnect ==
     /\ disconnects < MaxDisconnects
     /\ online' = FALSE
     /\ gapPending' = TRUE
+    /\ downFrom' = now
     /\ disconnects' = disconnects + 1
     /\ UNCHANGED << now, up, holdPending, sentAt, offlineSent,
                     live, cursor, inflight, processed, verdict, submitted,
-                    due, expired, lastOnline, outages, holds, granted, crashes >>
+                    due, expired, lastOnline, windows, outages, holds, granted, crashes >>
 
 \* A new session is ready. Discord does not replay the gap.
 Reconnect ==
     /\ up /\ ~online
     /\ online' = TRUE
     /\ gapPending' = TRUE
+    \* MSW-270: a gateway window is an outage. The window is recorded and a
+    \* deadline inside it is held, exactly as a restart does.
+    /\ LET w == << downFrom, now >> IN
+       /\ windows' = windows \cup {<< w[1], w[2], granted >>}
+       /\ outages' = outages \cup {w}
+       /\ holds' = IF ~expired /\ ~submitted /\ w[1] < due /\ due <= w[2]
+                   THEN holds \cup {w} ELSE holds
+    /\ downFrom' = 0
     /\ UNCHANGED << now, up, holdPending, sentAt, offlineSent, live, cursor,
                     inflight, processed, verdict, submitted, due, expired,
-                    lastOnline, outages, holds, granted, crashes, disconnects >>
+                    lastOnline, granted, crashes, disconnects >>
 
 \* The app stops. The in-memory queue and the fetched message are lost.
 Crash ==
@@ -190,10 +209,11 @@ Crash ==
     /\ up' = FALSE /\ online' = FALSE
     /\ live' = << >>
     /\ inflight' = 0
+    /\ downFrom' = IF online THEN now ELSE downFrom
     /\ crashes' = crashes + 1
     /\ UNCHANGED << now, gapPending, holdPending, sentAt, offlineSent, cursor,
                     processed, verdict, submitted, due, expired, lastOnline,
-                    outages, holds, granted, disconnects >>
+                    windows, outages, holds, granted, disconnects >>
 
 Restart ==
     /\ ~up
@@ -202,7 +222,7 @@ Restart ==
     /\ holdPending' = TRUE
     /\ UNCHANGED << now, sentAt, offlineSent, live, cursor, inflight,
                     processed, verdict, submitted, due, expired, lastOnline,
-                    outages, holds, granted, crashes, disconnects >>
+                    downFrom, windows, outages, holds, granted, crashes, disconnects >>
 
 \* A deadline inside the outage is held. The deadline does not move.
 OutageHold ==
@@ -213,11 +233,12 @@ OutageHold ==
           /\ holds' = IF ~expired /\ ~submitted /\ from < due /\ due <= to
                       THEN holds \cup {<< from, to >>} ELSE holds
           /\ outages' = outages \cup {<< from, to >>}
+          /\ windows' = windows \cup {<< from, to, granted >>}
           /\ lastOnline' = now
     /\ holdPending' = FALSE
     /\ UNCHANGED << now, up, online, gapPending, sentAt, offlineSent, live,
                     cursor, inflight, processed, verdict, submitted, expired,
-                    granted, crashes, disconnects >>
+                    downFrom, granted, crashes, disconnects >>
 
 \* The host accepts the recommended extension on the welcome-back card.
 HostExtend ==
@@ -228,8 +249,8 @@ HostExtend ==
         /\ holds' = holds \ {h}
     /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
                     offlineSent, live, cursor, inflight, processed, verdict,
-                    submitted, expired, lastOnline, outages, crashes,
-                    disconnects >>
+                    submitted, expired, lastOnline, downFrom, windows, outages,
+                    crashes, disconnects >>
 
 \* The deadline tick. Expiry stands for the penalty: an offer strike or an
 \* overdue decision. It never advances a round.
@@ -242,7 +263,8 @@ Expire ==
     /\ expired' = TRUE
     /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
                     offlineSent, live, cursor, inflight, processed, verdict,
-                    submitted, due, lastOnline, outages, holds, granted, crashes, disconnects >>
+                    submitted, due, lastOnline, downFrom, windows, outages,
+                    holds, granted, crashes, disconnects >>
 
 Next ==
     \/ Tick \/ Send \/ LiveEvent \/ Backfill
@@ -271,7 +293,7 @@ CursorSafe == \A m \in 1 .. cursor : processed[m] = 1 \/ m = inflight
 \* file from a gap waits for the backfill.
 NoPenaltyForOutage ==
     expired =>
-        /\ \A o \in outages : ~(o[1] < due /\ due <= o[2])
+        /\ \A w \in windows : w[3] = granted => ~(w[1] < due /\ due <= w[2])
         /\ \A m \in offlineSent : sentAt[m] > due
 
 \* A deadline changes only by a host action.

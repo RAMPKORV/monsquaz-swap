@@ -423,7 +423,7 @@ impl PendingDelivery {
         }
     }
 
-    fn encode(&self) -> Result<Vec<u8>, DeliveryError> {
+    pub(crate) fn encode(&self) -> Result<Vec<u8>, DeliveryError> {
         let mut bytes = vec![PAYLOAD_VERSION];
         bytes.extend(
             bincode::serde::encode_to_vec(self, bincode::config::standard())
@@ -1057,16 +1057,18 @@ impl DeliveryWorker {
             match result {
                 Ok(message_id) => {
                     let db = db_guard(self);
-                    if matches!(&delivery, PendingDelivery::HostAlert { .. })
+                    if let PendingDelivery::HostAlert { content, .. } = &delivery
                         && self.alert_channel.is_none()
                     {
+                        // No alert channel: the alert still lands in the app,
+                        // on mission control and in the audit log (MSW-270).
                         AuditRepo::insert(
                             db.conn(),
                             &row.event_id,
                             now,
                             "worker",
-                            "host_alert.skipped",
-                            None,
+                            "Host alert without a channel",
+                            Some(content),
                             "{\"reason\":\"no host alert channel\"}",
                         )?;
                     }

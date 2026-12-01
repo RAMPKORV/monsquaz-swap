@@ -5665,9 +5665,12 @@ fn submit_inner(
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: match submitter {
-            Submitter::Participant => {
-                crate::delivery::receipt_content(&assignment.track_code, assignment.due_at, late)
-            }
+            Submitter::Participant => crate::delivery::receipt_content(
+                &assignment.track_code,
+                version,
+                assignment.due_at,
+                late,
+            ),
             Submitter::Host => {
                 crate::delivery::host_added_file(&assignment.track_code, assignment.due_at)
             }

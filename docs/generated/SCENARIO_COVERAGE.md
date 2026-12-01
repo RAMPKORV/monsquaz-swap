@@ -2,15 +2,15 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
+Total: 481 scenarios. Mapped: 394. Pending: 85. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 15 | 9 | 6 | 0 |
-| `async_queue.feature` | 47 | 41 | 6 | 0 |
+| `async_queue.feature` | 47 | 40 | 6 | 0 |
 | `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 35 | 28 | 7 | 0 |
-| `delivery.feature` | 21 | 16 | 5 | 0 |
+| `delivery.feature` | 21 | 15 | 5 | 0 |
 | `files.feature` | 30 | 23 | 7 | 0 |
 | `fill_ins.feature` | 32 | 30 | 2 | 0 |
 | `groups.feature` | 15 | 11 | 4 | 0 |
@@ -39,6 +39,7 @@ Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
 ### `async_queue.feature`
 
 - The host starts and stops the queue explicitly (pending)
+- The default expiry preset is strike and cooldown (error)
 - A small async event uses N-1 rounds (pending)
 - A large async event uses a capped length (pending)
 - An async claimed deadline miss counts as seen (pending)
@@ -62,6 +63,7 @@ Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
 - A receipt names the next action (pending)
 - A blocked reveal DM uses a private thread (pending)
 - A repeated receipt is one message (pending)
+- A late accepted file gets a final receipt (error)
 
 ### `files.feature`
 

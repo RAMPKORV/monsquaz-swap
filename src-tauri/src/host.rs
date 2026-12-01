@@ -1072,7 +1072,7 @@ fn default_draft() -> EventDraftDto {
         async_late_seeds: false,
         host_timezone: "Europe/Stockholm".to_string(),
         claim_reminder_hours: Some(12),
-        expiry_protection: ExpiryProtection::StrikeCooldown,
+        expiry_protection: ExpiryProtection::HostReview,
         reoffer_after_expiry: ReofferAfterExpiry::Never,
         fill_in_window_hours: Some(24),
         fill_in_claim_window_hours: Some(6),

@@ -136,11 +136,40 @@ fn async_settings() -> EventSettings {
     }
 }
 
+// MSW-283: a person who never received a file is not paused by a rule. The
+// default opens a decision and lets the host decide. The mapped scenario
+// still says "strike and cooldown"; the reworded one waits for the owner.
+#[test]
+fn the_default_on_a_missed_turn_opens_a_decision_and_does_not_pause() {
+    let fixture = Fixture::new(3, async_settings());
+    let first = fixture.offers(T3);
+    fixture.expire_all(T3 + DAY + 1);
+    for (user_id, assignment_id, _) in &first {
+        assert_eq!(
+            fixture.readiness(user_id),
+            Readiness::Ready,
+            "the default must not pause a person who never got a file"
+        );
+        assert!(
+            HostDecisionRepo::open_for_assignment(fixture.db.conn(), assignment_id, "expiry")
+                .unwrap()
+                .is_some(),
+            "the expiry opens a host decision"
+        );
+    }
+}
+
 // scenario: The queue skips a participant in cooldown and reports why
 // scenario: An expiry state survives a release wave
 #[test]
 fn the_default_preset_starts_a_cooldown_and_skips_the_queue() {
-    let fixture = Fixture::new(3, async_settings());
+    let fixture = Fixture::new(
+        3,
+        EventSettings {
+            expiry_protection: ExpiryProtection::StrikeCooldown,
+            ..async_settings()
+        },
+    );
     let first = fixture.offers(T3);
     assert_eq!(first.len(), 3);
     fixture.expire_all(T3 + DAY + 1);
@@ -177,7 +206,13 @@ fn the_expiry_cooldown_is_24_hours() {
 // scenario: The Ready gate prevents a loop
 #[test]
 fn the_second_expiry_pauses_and_alerts_the_host() {
-    let fixture = Fixture::new(3, async_settings());
+    let fixture = Fixture::new(
+        3,
+        EventSettings {
+            expiry_protection: ExpiryProtection::StrikeCooldown,
+            ..async_settings()
+        },
+    );
     let first = fixture.offers(T3);
     fixture.expire_all(T3 + DAY + 1);
 
@@ -308,6 +343,7 @@ fn the_none_preset_has_no_automatic_effect() {
 #[test]
 fn after_cooldown_reoffers_the_pair() {
     let settings = EventSettings {
+        expiry_protection: ExpiryProtection::StrikeCooldown,
         reoffer_after_expiry: ReofferAfterExpiry::AfterCooldown,
         ..async_settings()
     };
@@ -772,7 +808,14 @@ fn a_changed_host_zone_moves_the_next_release() {
 // scenario: An expired offer does not mark the pair seen
 #[test]
 fn an_expired_pair_is_not_seen() {
-    let fixture = Fixture::new(3, async_settings());
+    // The cooldown preset keeps the host out of a plain expiry.
+    let fixture = Fixture::new(
+        3,
+        EventSettings {
+            expiry_protection: ExpiryProtection::StrikeCooldown,
+            ..async_settings()
+        },
+    );
     let first = fixture.offers(T3);
     fixture.expire_all(T3 + DAY + 1);
     let (person, _, track) = first[0].clone();
@@ -1074,6 +1117,7 @@ fn a_pause_during_a_wave_stops_the_offer() {
 #[test]
 fn a_paused_or_cooling_participant_does_not_count_for_the_late_track() {
     let settings = EventSettings {
+        expiry_protection: ExpiryProtection::StrikeCooldown,
         async_claims_per_participant: Some(1),
         async_late_seeds: Some(true),
         ..async_settings()

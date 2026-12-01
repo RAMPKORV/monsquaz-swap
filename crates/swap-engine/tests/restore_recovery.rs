@@ -860,9 +860,9 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
         "Received version 2 of track S7F3A. To replace it, send a new file here before the deadline.".to_string(),
         "Got your edit of track S7F3A. You can send a newer file until <t:1764412800:f>.".to_string(),
         "Got your edit of track S7F3A.".to_string(),
-        swap_engine::delivery::receipt_content("S7F3A", Some(T0), false),
-        swap_engine::delivery::receipt_content("S7F3A", None, false),
-        swap_engine::delivery::receipt_content("S7F3A", Some(T0), true),
+        swap_engine::delivery::receipt_content("S7F3A", 2, Some(T0), false),
+        swap_engine::delivery::receipt_content("S7F3A", 2, None, false),
+        swap_engine::delivery::receipt_content("S7F3A", 3, Some(T0), true),
     ];
     let skips = [
         "You skipped track S7F3A. The track returns to the pool unchanged.".to_string(),

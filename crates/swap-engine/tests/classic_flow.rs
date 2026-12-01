@@ -6,6 +6,7 @@ use swap_db::{
     ExpiryStateRepo, FileRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRepo,
     PlanRepo, PrivacyRepo, RoundRepo, SeedRefusalRepo, SeenRepo, TrackRepo,
 };
+use swap_engine::ExpiryProtection;
 use swap_engine::{
     DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, LeaveActor, Mode,
     PassthroughPreparer, PreparedBytes, SubmitRequest, accept_late_seed, add_availability,
@@ -1682,7 +1683,7 @@ async fn an_attachment_is_downloaded_stored_and_processed_once() {
         discord
             .sent_dms()
             .iter()
-            .any(|sent| { sent.message.content.contains("Got your edit of track") })
+            .any(|sent| { sent.message.content.contains("Received version 2 of track") })
     );
     {
         let db = db.lock().unwrap();
@@ -3488,6 +3489,7 @@ fn group_repair_merges_an_underfilled_group_only_when_needed() {
 fn async_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
     let settings = EventSettings {
         mode: Mode::Async,
+        expiry_protection: ExpiryProtection::StrikeCooldown,
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(4, 0, settings);

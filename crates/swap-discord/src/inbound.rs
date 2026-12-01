@@ -20,6 +20,9 @@ pub struct InteractionRef {
     pub id: String,
     token: String,
     attachment_size_limit: Option<u64>,
+    /// The channel of the press. A host card checks it against the private
+    /// host alert thread, which is the host check (MSW-281, D-086).
+    channel_id: Option<String>,
 }
 
 impl InteractionRef {
@@ -28,7 +31,18 @@ impl InteractionRef {
             id: id.into(),
             token: token.into(),
             attachment_size_limit: None,
+            channel_id: None,
         }
+    }
+
+    pub fn with_channel_id(mut self, channel_id: impl Into<String>) -> Self {
+        self.channel_id = Some(channel_id.into());
+        self
+    }
+
+    /// The channel of the press, when the adapter knows it.
+    pub fn channel_id(&self) -> Option<&str> {
+        self.channel_id.as_deref()
     }
 
     pub fn with_attachment_size_limit(mut self, limit: u64) -> Self {

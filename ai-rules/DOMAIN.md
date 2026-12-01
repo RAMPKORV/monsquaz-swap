@@ -201,13 +201,13 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   Ready. A paused participant must tap Ready (`/swap resume`) to resume.
 - Expiry protection is a preset (D-041). An expired offer never counts as
   seen, and the app reports the missed exposure as a gap.
-  - **strike + cooldown** (default): one active offer; the first expiry starts
-    a 24-hour cooldown; the second expiry pauses the participant until
+  - **strike + cooldown**: one active offer; the first expiry starts a
+    24-hour cooldown; the second expiry pauses the participant until
     `/swap resume` or a host action;
   - **cooldown only**: every expiry starts a 24-hour cooldown; the app never
     pauses the participant;
-  - **host review**: an expiry has no automatic effect except a host decision
-    card; the host chooses pause, cooldown, or ignore;
+  - **host review** (default): an expiry has no automatic effect except a host
+    decision card; the host chooses pause, cooldown, or ignore;
   - **none**: the participant stays Ready and can get a new offer in the next
     wave; the app never offers the same track again unless the re-offer
     setting allows it.

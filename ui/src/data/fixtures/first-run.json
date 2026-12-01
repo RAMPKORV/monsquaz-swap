@@ -123,7 +123,7 @@
         "asyncReleaseTime": "18:00",
         "claimReminderHours": 12,
         "claimWindowHours": 24,
-        "expiryProtection": "strike_cooldown",
+        "expiryProtection": "host_review",
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,

@@ -432,7 +432,7 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
     app.wait_for_assignment(&event, mira, AssignmentStatus::Submitted, timeout())
         .await
         .expect("the edit must land");
-    app.wait_for_dm(mira, "Got your edit", timeout())
+    app.wait_for_dm(mira, "Received version", timeout())
         .await
         .expect("the receipt must arrive");
     app.claim(jonas).expect("the claim must send");

@@ -722,6 +722,25 @@ CREATE UNIQUE INDEX one_open_link_per_account
     ON alt_links(event_id, linked_id) WHERE unlinked_at IS NULL;
 CREATE INDEX alt_links_by_event ON alt_links(event_id);
 "#,
+    r#"
+-- Migration 023: the host quarantines a delivered version (MSW-127). The
+-- version leaves the chain but its bytes stay in the content store. An open
+-- row (released_at NULL) hides the version. Unquarantine sets released_at, so
+-- the row keeps the history and the audit log names both actions.
+CREATE TABLE file_quarantines (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    track_code TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    quarantined_at INTEGER NOT NULL,
+    released_at INTEGER,
+    PRIMARY KEY (event_id, track_code, version),
+    FOREIGN KEY (event_id, track_code) REFERENCES tracks(event_id, code) ON DELETE CASCADE
+) STRICT;
+
+CREATE INDEX file_quarantines_open
+    ON file_quarantines(event_id, track_code) WHERE released_at IS NULL;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

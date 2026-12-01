@@ -1451,6 +1451,53 @@ impl FileRepo {
             .collect::<Result<Vec<_>, _>>()
     }
 
+    /// The versions that are still in the chain: every version except the
+    /// ones an open quarantine hides (MSW-127). The quarantined bytes stay in
+    /// the content store and the rows stay in `files`.
+    pub fn list_live_for_track(
+        conn: &Connection,
+        event_id: &str,
+        track_code: &str,
+    ) -> Result<Vec<FileRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT f.id, f.event_id, f.track_code, f.version, f.holder_id, f.sha256, f.size,
+                    f.extension, f.storage_path, f.original_sha256, f.original_storage_path,
+                    f.audio_verified, f.scrub_summary_json, f.created_at, f.source,
+                    f.basis_version, f.extra_material
+             FROM files f
+             WHERE f.event_id = ?1 AND f.track_code = ?2
+               AND NOT EXISTS (
+                   SELECT 1 FROM file_quarantines q
+                   WHERE q.event_id = f.event_id
+                     AND q.track_code = f.track_code
+                     AND q.version = f.version
+                     AND q.released_at IS NULL
+               )
+             ORDER BY f.version",
+        )?;
+        let rows = statement
+            .query_map(params![event_id, track_code], row_to_raw_file)?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(FileRecord::try_from)
+            .collect::<Result<Vec<_>, _>>()
+    }
+
+    /// The version number for the next upload. A quarantined version keeps its
+    /// number, so the next upload never collides with it (MSW-127).
+    pub fn next_version(
+        conn: &Connection,
+        event_id: &str,
+        track_code: &str,
+    ) -> Result<u32, DbError> {
+        let highest: Option<i64> = conn.query_row(
+            "SELECT MAX(version) FROM files WHERE event_id = ?1 AND track_code = ?2",
+            params![event_id, track_code],
+            |row| row.get(0),
+        )?;
+        Ok(highest.map_or(1, |version| version as u32 + 1))
+    }
+
     pub fn list_for_holder(
         conn: &Connection,
         event_id: &str,
@@ -1469,6 +1516,103 @@ impl FileRepo {
         rows.into_iter()
             .map(FileRecord::try_from)
             .collect::<Result<Vec<_>, _>>()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuarantineRecord {
+    pub event_id: String,
+    pub track_code: String,
+    pub version: u32,
+    pub reason: String,
+    pub quarantined_at: i64,
+    pub released_at: Option<i64>,
+}
+
+fn row_to_quarantine(row: &Row<'_>) -> rusqlite::Result<QuarantineRecord> {
+    Ok(QuarantineRecord {
+        event_id: row.get(0)?,
+        track_code: row.get(1)?,
+        version: row.get::<_, i64>(2)? as u32,
+        reason: row.get(3)?,
+        quarantined_at: row.get(4)?,
+        released_at: row.get(5)?,
+    })
+}
+
+pub struct QuarantineRepo;
+
+impl QuarantineRepo {
+    /// Hide one version. A version that is already hidden keeps its first row,
+    /// so the call reports false and the caller refuses the repeat (MSW-127).
+    pub fn quarantine(
+        conn: &Connection,
+        event_id: &str,
+        track_code: &str,
+        version: u32,
+        reason: &str,
+        now: i64,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "INSERT INTO file_quarantines
+                (event_id, track_code, version, reason, quarantined_at, released_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, NULL)
+             ON CONFLICT(event_id, track_code, version) DO UPDATE
+                SET reason = ?4, quarantined_at = ?5, released_at = NULL
+                WHERE file_quarantines.released_at IS NOT NULL",
+            params![event_id, track_code, version as i64, reason, now],
+        )? > 0)
+    }
+
+    /// Put the version back in the chain. The row keeps the history.
+    pub fn release(
+        conn: &Connection,
+        event_id: &str,
+        track_code: &str,
+        version: u32,
+        now: i64,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE file_quarantines SET released_at = ?4
+             WHERE event_id = ?1 AND track_code = ?2 AND version = ?3
+               AND released_at IS NULL",
+            params![event_id, track_code, version as i64, now],
+        )? > 0)
+    }
+
+    pub fn get(
+        conn: &Connection,
+        event_id: &str,
+        track_code: &str,
+        version: u32,
+    ) -> Result<Option<QuarantineRecord>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT event_id, track_code, version, reason, quarantined_at, released_at
+                 FROM file_quarantines
+                 WHERE event_id = ?1 AND track_code = ?2 AND version = ?3",
+                params![event_id, track_code, version as i64],
+                row_to_quarantine,
+            )
+            .optional()?)
+    }
+
+    /// The versions of one track that are hidden now.
+    pub fn list_open(
+        conn: &Connection,
+        event_id: &str,
+        track_code: &str,
+    ) -> Result<Vec<QuarantineRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT event_id, track_code, version, reason, quarantined_at, released_at
+             FROM file_quarantines
+             WHERE event_id = ?1 AND track_code = ?2 AND released_at IS NULL
+             ORDER BY version",
+        )?;
+        let rows = statement
+            .query_map(params![event_id, track_code], row_to_quarantine)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
     }
 }
 
@@ -2022,6 +2166,24 @@ impl DeliveryRepo {
         ))?;
         let rows = statement
             .query_map(params![now, limit as i64], row_to_delivery)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// The unsent rows of one kind, oldest first. The caller filters on the
+    /// decoded payload (MSW-127).
+    pub fn pending_of_kind(
+        conn: &Connection,
+        kind: &str,
+        limit: usize,
+    ) -> Result<Vec<DeliveryRecord>, DbError> {
+        let mut statement = conn.prepare(&format!(
+            "SELECT {DELIVERY_COLUMNS}
+             FROM deliveries WHERE status = 'pending' AND kind = ?1
+             ORDER BY updated_at, rowid LIMIT ?2"
+        ))?;
+        let rows = statement
+            .query_map(params![kind, limit as i64], row_to_delivery)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }

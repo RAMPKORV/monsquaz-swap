@@ -39,12 +39,14 @@ import type {
   CommitmentCheck,
   PlanData,
   PlanEditCandidate,
+  PauseEvent,
   RevealData,
   RevealPackage,
   RevealTrack,
   RosterLock,
   RoundOpen,
   Scenario,
+  SeedReview,
   SetupData,
   Theme,
   ViewKey,
@@ -1499,6 +1501,66 @@ export async function verifyCommitment(): Promise<CommitmentCheck> {
     };
   }
   return invoke<CommitmentCheck>("host_verify_commitment");
+}
+
+/** Pause the whole event (MSW-113). */
+export async function pauseEvent(): Promise<PauseEvent> {
+  if (isDemoMode()) {
+    await pause(180);
+    const mission = demoMissionControl(initialScenario());
+    const event = (await mission).event!;
+    return {
+      changed: true,
+      reason: null,
+      shiftSecs: 0,
+      event: {
+        ...event,
+        stage: "Paused",
+        phase: "paused",
+        pausedAt: Math.floor(nowSecs()) - 2 * 3600,
+      },
+    };
+  }
+  return invoke<PauseEvent>("host_pause_event");
+}
+
+/** Resume the event (MSW-113). Every open deadline moves by the pause length. */
+export async function resumeEvent(): Promise<PauseEvent> {
+  if (isDemoMode()) {
+    await pause(180);
+    const event = (await demoMissionControl(initialScenario())).event!;
+    return {
+      changed: true,
+      reason: null,
+      shiftSecs: 2 * 3600,
+      event: { ...event, stage: "Active", phase: "exchange-round", pausedAt: null },
+    };
+  }
+  return invoke<PauseEvent>("host_resume_event");
+}
+
+/** Keep one starter pack review mark, or ask for a new seed (MSW-124). */
+export async function decideSeedReview(
+  trackCode: string,
+  keep: boolean,
+): Promise<SeedReview[]> {
+  if (isDemoMode()) {
+    await pause(140);
+    const mission = await demoMissionControl(initialScenario());
+    return (mission.seedReviews ?? []).filter(
+      (review) => review.trackCode !== trackCode,
+    );
+  }
+  return invoke<SeedReview[]>("host_decide_seed_review", { trackCode, keep });
+}
+
+/** Post the join message to the announcement channel (MSW-240). */
+export async function postJoinMessage(content: string): Promise<boolean> {
+  if (isDemoMode()) {
+    await pause(200);
+    return content.trim().length > 0;
+  }
+  return invoke<boolean>("host_post_join_message", { content });
 }
 
 function demoEventSummary(

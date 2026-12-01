@@ -68,6 +68,44 @@ export type MissionControl = {
    */
   unresolved?: UnresolvedTurn[];
   audio: AudioStatus;
+  /**
+   * The starter pack review marks (MSW-124). Host-only; empty when every seed
+   * matches the pack.
+   */
+  seedReviews?: SeedReview[];
+  /** The holes that no assignment row carries, such as a person who left. */
+  holes?: LeftHole[];
+};
+
+/** One open starter pack review mark. The host keeps the seed or asks again. */
+export type SeedReview = {
+  trackCode: string;
+  displayName: string;
+  /** One sentence per difference from the pack. */
+  reasons: string[];
+  /** One line that tells the host what to do. */
+  fix: string;
+  flaggedAt: number;
+};
+
+/** One hole in the open round that has no assignment row (MSW-259). */
+export type LeftHole = {
+  roundNo: number;
+  trackCode: string;
+  participantId: string;
+  displayName: string;
+  /** Why the plan cell became a hole, in words. */
+  reason: string;
+};
+
+/** The answer to a pause or a resume (MSW-113). */
+export type PauseEvent = {
+  /** False when the call changed nothing. `reason` then says why. */
+  changed: boolean;
+  reason: string | null;
+  /** The pause length on resume, in seconds. */
+  shiftSecs: number;
+  event: EventSummary;
 };
 
 /** One turn in the open round that still needs a resolution. */
@@ -167,6 +205,8 @@ export type EventSummary = {
   fillInClaimWindowHours: number;
   /** D-067: the first possible reveal instant. The UI says "about". */
   revealEstimateAt: number | null;
+  /** When the event paused, for the banner's duration (MSW-113). */
+  pausedAt?: number | null;
 };
 
 export type PackInfo = {

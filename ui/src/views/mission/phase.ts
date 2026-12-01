@@ -216,6 +216,60 @@ export function missionPhaseLine(
   }
 }
 
+/**
+ * The compact event timeline: the phases with the real times they turn
+ * (MSW-240). Every time comes from the same event snapshot as the chips, so
+ * the line never disagrees with the header.
+ */
+export function timelineLine(
+  event: EventSummary,
+  timezone?: string,
+): string | null {
+  const instant = (at: number) => formatInstant(at, timezone);
+  const parts: string[] = [];
+  if (event.phase === "paused") {
+    return "Paused · every time is on hold until you resume.";
+  }
+  if (event.mode === "Async") {
+    // Async has one queue and one release time. A wave is not a round.
+    if (event.seedDeadlineAt !== null) {
+      parts.push(
+        event.seedDeadlineAt <= nowSecs()
+          ? `Seed intake closed ${instant(event.seedDeadlineAt)}`
+          : `Seed intake closes ${instant(event.seedDeadlineAt)}`,
+      );
+    } else if (event.seedRoundOpen) {
+      parts.push("Seed intake is open");
+    }
+    if (event.revealEstimateAt !== null) {
+      parts.push(`Reveal about ${instant(event.revealEstimateAt)}`);
+    }
+    return parts.length > 0 ? parts.join(" · ") : null;
+  }
+  if (event.seedDeadlineAt !== null) {
+    parts.push(
+      event.seedDeadlineAt <= nowSecs()
+        ? `Seed round closed ${instant(event.seedDeadlineAt)}`
+        : `Seed round closes ${instant(event.seedDeadlineAt)}`,
+    );
+  } else if (event.seedRoundOpen) {
+    parts.push("Seed round is open");
+  }
+  if (event.phase === "exchange-round" && event.roundDeadlineAt !== null) {
+    parts.push(
+      `${roundName(event.round)} ${
+        event.roundDeadlineAt <= nowSecs() ? "closed" : "closes"
+      } ${instant(event.roundDeadlineAt)}`,
+    );
+  } else if (event.nextRound !== null) {
+    parts.push(`${roundName(event.nextRound)} opens next`);
+  }
+  if (event.revealEstimateAt !== null) {
+    parts.push(`Reveal about ${instant(event.revealEstimateAt)}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
 /** The calm line when the decision queue is empty. */
 export function quietLine(
   event: EventSummary,

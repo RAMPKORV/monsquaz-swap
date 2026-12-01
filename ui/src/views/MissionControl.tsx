@@ -28,6 +28,7 @@ import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { HandoverSheetDialog } from "../HandoverSheet";
 import { Icon } from "../icons";
 import {
+  formatDuration,
   formatInstant,
   formatStamp,
   formatWeekdayDay,
@@ -39,7 +40,11 @@ import { JoinInstructions } from "./JoinInstructions";
 import type { BotState } from "../botState";
 import { Queue, type QueueHandlers } from "./mission/Queue";
 import { RoundRows } from "./mission/RoundRows";
-import { buildQueue, type QueueItem } from "./mission/Queue";
+import {
+  buildQueue,
+  type NextStepItem,
+  type QueueItem,
+} from "./mission/Queue";
 import {
   allSeedsIn,
   canCloseJoin,
@@ -53,6 +58,7 @@ import {
   pairsLine,
   quietLine,
   roundName,
+  timelineLine,
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 import { messages } from "../i18n";
@@ -83,6 +89,10 @@ export function MissionControlView({
   onCarryTaken,
   onLoadHandover,
   onExportHandover,
+  onPauseEvent,
+  onResumeEvent,
+  onDecideSeedReview,
+  onPostJoinMessage,
   publish,
 }: {
   data: MissionControl;
@@ -129,6 +139,13 @@ export function MissionControlView({
   onCarryTaken?: () => void;
   onLoadHandover: () => Promise<HandoverSheet>;
   onExportHandover: (format: "csv" | "html") => Promise<boolean>;
+  /** MSW-113: pause or resume the whole event. */
+  onPauseEvent: () => Promise<void>;
+  onResumeEvent: () => Promise<void>;
+  /** MSW-124: keep one pack mark, or ask that person for a new seed. */
+  onDecideSeedReview: (trackCode: string, keep: boolean) => Promise<void>;
+  /** MSW-240: post the join message through the outbox. */
+  onPostJoinMessage: (content: string) => Promise<boolean>;
   /** MSW-254: the same dialog and checks as the Reveal tab. */
   publish: {
     album: RevealAlbumTrack[];
@@ -147,7 +164,6 @@ export function MissionControlView({
   const [confirmReveal, setConfirmReveal] = useState(
     query.get("dialog") === "reveal",
   );
-  const [confirmLock, setConfirmLock] = useState(query.get("dialog") === "lock");
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(() =>
     // The design matrix opens the confirmation at 1280 with one query.
     query.get("dialog") === "missed"
@@ -155,6 +171,7 @@ export function MissionControlView({
       : null,
   );
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
+  const [pauseBusy, setPauseBusy] = useState(false);
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
     if (carriedFillIn) {
       return carriedFillIn;
@@ -199,7 +216,6 @@ export function MissionControlView({
   }
 
   const event = data.event;
-  const queue = buildQueue(data, bot);
   const zone = timezone;
   // The closing round's tracks that will stay empty, and the stranded turns
   // that get their pass inline on the next-step card (MSW-253).
@@ -239,8 +255,90 @@ export function MissionControlView({
             : "seed-minimum-help",
       };
   const queuePrimary = true;
+  // MSW-162: one index of every open decision. The phase's next step joins it
+  // as a row, unless a join card already owns the same control.
+  const quiet = quietLine(event, zone, data.asyncOverview);
+  // MSW-240: the phases with the real times they turn, from the same event
+  // snapshot that the header and the chips read.
+  const timeline = timelineLine(event, zone);
+  const setupPhase = event.phase === "setup";
+  const stepAction = setupPhase
+    ? event.packId || !event.packNeeded
+      ? null
+      : {
+          label: `Upload the ${packNoun(event.packType)}\u2026`,
+          detail: null,
+          title: null,
+        }
+    : data.nextAction
+      ? {
+          label: data.nextAction.actionLabel,
+          detail: data.nextAction.detail,
+          title: data.nextAction.title,
+        }
+      : quietAction(event);
+  // A join card and this next step would offer the same Close control.
+  const joinCardOwnsClose =
+    stepAction?.label === "Close joining" &&
+    (data.decisions.some((decision) => decision.kind === "Seeds") ||
+      data.lateSeeds.length > 0);
+  const stepHeadline =
+    stepAction && quiet.startsWith("Nothing needs you")
+      ? ("title" in stepAction && stepAction.title
+          ? stepAction.title
+          : stepAction.label)
+      : quiet;
+  const openingStep = stepAction
+    ? stepAction.label.startsWith("Open Round ") ||
+      stepAction.label.startsWith("Reveal")
+    : false;
+  const nextStep: NextStepItem | null =
+    stepAction && !joinCardOwnsClose
+      ? {
+          title: stepHeadline,
+          detail: stepAction.detail,
+          actionLabel: stepAction.label,
+          note: openingStep ? emptyTracksLine(emptyTracks) : null,
+          passTurns: openingStep
+            ? strandedTurns.map((turn) => ({
+                trackCode: turn.trackCode,
+                roundNo: turn.roundNo,
+              }))
+            : [],
+        }
+      : null;
+  // The pack marks come from the snapshot, so the card shrinks when the host's
+  // decision lands. One source, no local copy to fall out of date.
+  const queue = buildQueue(data, bot, { nextStep });
+  const paused = event.stage === "Paused";
+  const canPause = event.stage === "Active" || event.stage === "Join phase";
 
   const handlers: QueueHandlers = {
+    onNextStep: (item) => {
+      const label = item.actionLabel ?? "";
+      // The next step runs its own control: the file picker, the round's field,
+      // or the confirm dialog. No flow asks for a value the app knows.
+      if (label.startsWith("Upload the ")) {
+        setUploadRequest((count) => count + 1);
+        return;
+      }
+      if (label === "Open Round 1") {
+        document.getElementById("open-seed-round")?.focus();
+        return;
+      }
+      if (label === "Reveal event") {
+        setConfirmReveal(true);
+        return;
+      }
+      if (label === "Close joining") {
+        setCloseRequest((count) => count + 1);
+        return;
+      }
+      onAction(label);
+    },
+    onSeedReview: (trackCode, keep) => {
+      void onDecideSeedReview(trackCode, keep);
+    },
     onDecision: (item, action) => {
       if (item.decision) {
         onDecision(item.decision, action);
@@ -294,6 +392,31 @@ export function MissionControlView({
         description={missionPhaseLine(event, zone, data.asyncOverview)}
         actions={
           <div className="header-actions">
+            {canPause ? (
+              <>
+                <Button
+                  id="pause-event"
+                  variant="secondary"
+                  icon="pause"
+                  disabled={pauseBusy}
+                  describedBy="pause-event-help"
+                  onClick={async () => {
+                    setPauseBusy(true);
+                    try {
+                      await onPauseEvent();
+                    } finally {
+                      setPauseBusy(false);
+                    }
+                  }}
+                >
+                  Pause the event
+                </Button>
+                <span className="field-help" id="pause-event-help">
+                  No offers, reminders, or expiries run. Every open deadline
+                  moves by the pause.
+                </span>
+              </>
+            ) : null}
             <Button
               variant="secondary"
               icon="download"
@@ -304,6 +427,58 @@ export function MissionControlView({
           </div>
         }
       />
+
+      {paused ? (
+        <section
+          className="banner banner--warn pause-banner"
+          role="status"
+          aria-labelledby="pause-title"
+        >
+          <Icon name="pause" size={20} />
+          <div>
+            <h2 id="pause-title">
+              Paused{event.pausedAt ? ` ${formatDuration(nowSecs() - event.pausedAt)}` : ""}
+            </h2>
+            <p>
+              No offers, reminders, or expiries run. Every open deadline is on
+              hold and moves by the pause.
+            </p>
+            <div className="banner__actions">
+              <Button
+                id="resume-event"
+                variant="secondary"
+                icon="play"
+                disabled={pauseBusy}
+                describedBy="pause-resume-help"
+                onClick={async () => {
+                  setPauseBusy(true);
+                  try {
+                    await onResumeEvent();
+                  } finally {
+                    setPauseBusy(false);
+                  }
+                }}
+              >
+                Resume
+              </Button>
+              <span className="field-help" id="pause-resume-help">
+                {event.pausedAt
+                  ? `Resume moves every open deadline by ${formatDuration(
+                      nowSecs() - event.pausedAt,
+                    )}.`
+                  : "Resume moves every open deadline by the pause."}
+              </span>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {timeline ? (
+        <p className="timeline-line">
+          <Icon name="clock" size={16} />
+          {timeline}
+        </p>
+      ) : null}
 
       <p
         className={`privacy-line${
@@ -327,22 +502,6 @@ export function MissionControlView({
             event={event}
             zone={zone}
             overview={data.asyncOverview}
-            nextAction={data.nextAction}
-            emptyTracks={emptyTracks}
-            passTurns={strandedTurns}
-            onPassFillIn={(trackCode, roundNo) => {
-              void onPassFillIn(trackCode, roundNo);
-            }}
-            onAction={onAction}
-            onConfirmReveal={() => setConfirmReveal(true)}
-            // In the Join phase the seed card owns the close-and-lock dialog:
-            // one dialog for one action, wherever the host starts it.
-            onConfirmLock={() =>
-              event.stage === "Join phase"
-                ? setCloseRequest((count) => count + 1)
-                : setConfirmLock(true)
-            }
-            onUpload={() => setUploadRequest((count) => count + 1)}
           />
         }
       />
@@ -364,6 +523,11 @@ export function MissionControlView({
           open={join.open}
           botOnline={bot.kind === "online"}
           printSteps={join.open}
+          onPost={
+            event.stage === "Join phase" && bot.kind === "online"
+              ? onPostJoinMessage
+              : undefined
+          }
         />
       ) : null}
 
@@ -522,40 +686,6 @@ export function MissionControlView({
         </Dialog>
       ) : null}
 
-      {confirmLock ? (
-        <Dialog
-          title="Close joining?"
-          initialFocusId="lock-cancel"
-          onClose={() => setConfirmLock(false)}
-          footer={
-            <>
-              <Button
-                id="lock-cancel"
-                variant="secondary"
-                onClick={() => setConfirmLock(false)}
-              >
-                Keep it open
-              </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setConfirmLock(false);
-                  onAction("Close joining");
-                }}
-              >
-                Close joining
-              </Button>
-            </>
-          }
-        >
-          <p>
-            Seed intake closes. Anyone without a seed becomes a fill-in. The app
-            keeps every submitted seed and builds the draft schedule next. This
-            cannot be undone without a host decision.
-          </p>
-        </Dialog>
-      ) : null}
-
       {confirmReveal ? (
         <PublishDialog
           album={publish.album}
@@ -687,129 +817,22 @@ function QuietState({
   event,
   zone,
   overview,
-  nextAction,
-  emptyTracks,
-  passTurns,
-  onPassFillIn,
-  onAction,
-  onConfirmReveal,
-  onConfirmLock,
-  onUpload,
 }: {
   event: EventSummary;
   zone?: string;
   overview?: MissionControl["asyncOverview"];
-  nextAction: MissionControl["nextAction"];
-  /** The tracks in the closing round that have no file. */
-  emptyTracks: string[];
-  /** The unresolved turns of the closing round that no person can take. */
-  passTurns: NonNullable<MissionControl["unresolved"]>;
-  onPassFillIn: (trackCode: string, roundNo: number) => void;
-  onAction: (label: string) => void;
-  onConfirmReveal: () => void;
-  onConfirmLock: () => void;
-  onUpload: () => void;
 }) {
-  // Setup: the next step uploads the pack; once a pack exists, the seed card
-  // owns Open Round 1 (it needs the deadline field).
-  const setup = event.phase === "setup";
-  // No pack needed, or one uploaded: the seed card owns Open Round 1.
-  const action = setup
-    ? event.packId || !event.packNeeded
-      ? null
-      : { label: `Upload the ${packNoun(event.packType)}…`, detail: null }
-    : nextAction
-      ? { label: nextAction.actionLabel, detail: nextAction.detail, title: nextAction.title }
-      : quietAction(event);
-  function run(label: string) {
-    // The next step uploads the pack in the seed card's flow, whatever the
-    // pack type is called.
-    if (label.startsWith("Upload the ")) {
-      onUpload();
-      return;
-    }
-    if (label === "Open Round 1") {
-      document.getElementById("open-seed-round")?.focus();
-      return;
-    }
-    if (label === "Reveal event") {
-      onConfirmReveal();
-      return;
-    }
-    if (label === "Close joining") {
-      onConfirmLock();
-      return;
-    }
-    onAction(label);
-  }
-  // A headline never says "Nothing needs you" next to a primary action.
-  const quiet = quietLine(event, zone, overview);
-  // The phase line heads the card unless it says nothing needs the host
-  // while a button waits; then the action names the step.
-  const headline =
-    action && !setup && quiet.startsWith("Nothing needs you")
-      ? ("title" in action && action.title) || action.label
-      : quiet;
-  // A step with work uses the same Next step card as the queue in every
-  // phase; only a truly quiet page uses the calm check line.
-  if (action) {
-    // Opening the next round or the reveal leaves the empty tracks empty. The
-    // card states them, and a stranded turn gets its pass inline (MSW-253):
-    // the irreversible pass is never the only way forward.
-    const opening =
-      action.label.startsWith("Open Round ") ||
-      action.label.startsWith("Reveal");
-    const stranded = opening ? passTurns : [];
-    const empty = opening ? emptyTracksLine(emptyTracks) : null;
-    return (
-      <div className="queue">
-        <section className="card next-call" aria-labelledby="quiet-title">
-          <div className="next-call__copy">
-            <div className="next-call__head">
-              <Eyebrow as="span">Next step</Eyebrow>
-            </div>
-            <h2 className="queue__title" id="quiet-title" tabIndex={-1}>
-              {headline}
-            </h2>
-            {action.detail ? (
-              <p className="queue__consequence">{action.detail}</p>
-            ) : null}
-            {empty ? <p className="queue__consequence">{empty}</p> : null}
-          </div>
-          <div className="queue__actions">
-            <Button
-              variant="primary"
-              icon={action.label.startsWith("Upload") ? "file" : "arrow-right"}
-              onClick={() => run(action.label)}
-            >
-              {action.label}
-            </Button>
-            {stranded.map((turn) => (
-              <div key={turn.trackCode}>
-                <Button
-                  variant="secondary"
-                  onClick={() => onPassFillIn(turn.trackCode, turn.roundNo)}
-                >
-                  Pass track {turn.trackCode} unchanged
-                </Button>
-                <span className="field-help">
-                  It goes on unchanged. You cannot undo it.
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    );
-  }
+  // Nothing is open: one line says so. Every open decision is a row in the
+  // index above, so a calm page never repeats the list (MSW-162).
+  const line = quietLine(event, zone, overview);
   return (
     <section className="queue queue--quiet" aria-labelledby="quiet-title">
       <div className="queue__empty-mark" aria-hidden="true">
         <Icon name="check" size={18} />
       </div>
       <div>
-        <Eyebrow>Next step</Eyebrow>
-        <h2 id="quiet-title">{headline}</h2>
+        <Eyebrow>What needs you</Eyebrow>
+        <h2 id="quiet-title">{line}</h2>
       </div>
     </section>
   );

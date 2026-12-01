@@ -187,6 +187,33 @@
       "contrast": true
     },
     {
+      "id": "mission-paused",
+      "query": "demo=1&static=1&view=mission&paused=1&theme=dark",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-paused-light",
+      "query": "demo=1&static=1&view=mission&paused=1&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "mission-pack-review",
+      "query": "demo=1&static=1&view=mission&state=quiet&packReview=1&theme=dark",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-pack-review-light",
+      "query": "demo=1&static=1&view=mission&state=quiet&packReview=1&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "mission-left-hole",
+      "query": "demo=1&static=1&view=mission&state=quiet&leftHole=1&theme=dark",
+      "contrast": true
+    },
+    {
       "id": "setup",
       "query": "demo=1&static=1&view=setup",
       "contrast": true,

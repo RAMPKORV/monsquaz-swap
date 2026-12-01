@@ -24,7 +24,7 @@ use swap_engine::{
     extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
     handover_sheet, late_seed_feasibility, leave_event, lock_roster, move_round_deadline,
     next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pause_event,
-    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
+    paused_since, pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
     remove_availability, reopen_seed_round, repair_group_schedule, request_restore, resume_event,
     reveal_package, reveal_with_channel, reveal_zip, set_track_title, start_async_event,
     start_event_accepting_gaps, start_event_with_channel, unresolved_turns,
@@ -59,6 +59,37 @@ pub struct MissionControlDto {
     /// The current round's turns with no resolution yet (MSW-253). A gap card
     /// appears only for these, so a skipped turn never asks again.
     unresolved: Vec<UnresolvedTurnDto>,
+    /// The starter pack review marks (MSW-124). Host-only: no participant
+    /// surface reads them.
+    seed_reviews: Vec<SeedReviewDto>,
+    /// The holes that no assignment row carries (MSW-259). A person who left
+    /// leaves a gap with no row, so the card needs the round and the person.
+    holes: Vec<HoleDto>,
+}
+
+/// One open starter pack review mark (MSW-124).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeedReviewDto {
+    track_code: String,
+    display_name: String,
+    /// One sentence per difference from the pack.
+    reasons: Vec<String>,
+    /// One line that tells the host what to do.
+    fix: String,
+    flagged_at: i64,
+}
+
+/// One hole in the open round that has no assignment row (MSW-259).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HoleDto {
+    round_no: u32,
+    track_code: String,
+    participant_id: String,
+    display_name: String,
+    /// Why the plan cell became a hole, in words.
+    reason: String,
 }
 
 /// One turn in the open round that still needs a resolution.
@@ -190,6 +221,8 @@ pub struct EventSummaryDto {
     phase: String,
     /// The next round to open, when the phase waits for one.
     next_round: Option<u32>,
+    /// When the event paused, for the banner's duration (MSW-113).
+    paused_at: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1418,6 +1451,11 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         round_deadline_at,
         phase: phase.to_string(),
         next_round,
+        paused_at: if event.state == EventState::Paused {
+            paused_since(db, &event.id).map_err(|error| error.to_string())?
+        } else {
+            None
+        },
     })
 }
 
@@ -3714,6 +3752,47 @@ pub async fn host_resume_event(app: AppHandle) -> Result<PauseEventDto, String> 
     .await
 }
 
+/// Keep one starter pack review mark, or ask that person for a new seed
+/// (MSW-124). The answer is the remaining open marks, so the card always shows
+/// what is still open.
+#[tauri::command]
+pub async fn host_decide_seed_review(
+    app: AppHandle,
+    track_code: String,
+    keep: bool,
+) -> Result<Vec<SeedReviewDto>, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        swap_engine::decide_seed_review(&db, &event.id, &track_code, keep, "Host", now_secs())
+            .map_err(|error| error.to_string())?;
+        seed_reviews(&db, &event.id)
+    })
+    .await
+}
+
+/// Post the join message to the announcement channel (MSW-240). The copy is the
+/// one the host read on mission control. The answer is false when this text is
+/// already posted.
+#[tauri::command]
+pub async fn host_post_join_message(app: AppHandle, content: String) -> Result<bool, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let settings = read_settings(&app).unwrap_or_default();
+        let channel = settings.announcement_channel_id.trim().to_string();
+        if channel.is_empty() {
+            return Err("Map the announcement channel in Settings first.".to_string());
+        }
+        let queued = swap_engine::post_join_message(&db, &event.id, &channel, &content, now_secs())
+            .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(queued)
+    })
+    .await
+}
+
 /// Add a file for a participant who cannot send it through Discord (MSW-201).
 /// The file goes through the participant intake, and a late add marks the turn.
 /// A policy refusal can be overridden once with an explicit rule and reason
@@ -4644,6 +4723,8 @@ fn mission_control_with_health(
             rounds: Vec::new(),
             passed_turns: Vec::new(),
             unresolved: Vec::new(),
+            seed_reviews: Vec::new(),
+            holes: Vec::new(),
         });
     };
     let event_summary = summary(db, &event)?;
@@ -5390,6 +5471,14 @@ fn mission_control_with_health(
         .into_iter()
         .map(|(round, track_code)| PassedTurnDto { round, track_code })
         .collect();
+    let seed_reviews = seed_reviews(db, &event.id)?;
+    // A person who left leaves a gap with no assignment row (D-051), so no
+    // unfinished turn and no gap cell can name it (MSW-259).
+    let holes = if settings_json.mode == Mode::Classic && event_summary.round >= 2 {
+        left_holes(db, &event.id, event_summary.round)?
+    } else {
+        Vec::new()
+    };
     Ok(MissionControlDto {
         first_run: false,
         event: Some(event_summary),
@@ -5410,7 +5499,51 @@ fn mission_control_with_health(
         audio,
         passed_turns,
         unresolved,
+        seed_reviews,
+        holes,
     })
+}
+
+/// The open starter pack review marks of one event (MSW-124).
+fn seed_reviews(db: &Db, event_id: &str) -> Result<Vec<SeedReviewDto>, String> {
+    Ok(swap_engine::seed_reviews(db, event_id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|review| SeedReviewDto {
+            track_code: review.track_code,
+            display_name: review.display_name,
+            reasons: review.reasons,
+            fix: review.fix,
+            flagged_at: review.flagged_at,
+        })
+        .collect())
+}
+
+/// The holes of one round that no assignment row carries. Only a person who
+/// left reaches this list (D-051); every other hole has a row for the fill-in
+/// card to fill.
+fn left_holes(db: &Db, event_id: &str, round_no: u32) -> Result<Vec<HoleDto>, String> {
+    let holes =
+        swap_engine::left_holes(db, event_id, round_no).map_err(|error| error.to_string())?;
+    if holes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let participants =
+        ParticipantRepo::list_for_event(db.conn(), event_id).map_err(|error| error.to_string())?;
+    Ok(holes
+        .into_iter()
+        .map(|hole| HoleDto {
+            display_name: participants
+                .iter()
+                .find(|participant| participant.user_id == hole.participant_id)
+                .map(|participant| participant.display_name.clone())
+                .unwrap_or_else(|| "a person who left".to_string()),
+            round_no: hole.round_no,
+            track_code: hole.track_code,
+            participant_id: hole.participant_id,
+            reason: "the person left".to_string(),
+        })
+        .collect())
 }
 
 /// Build the round pattern rows. R1 is the seed round. Exchange rounds are

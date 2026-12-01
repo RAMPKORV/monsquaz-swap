@@ -317,6 +317,40 @@ fn a_leave_starts_the_fill_in_flow_and_alerts_the_host() {
     assert!(!alerts.is_empty(), "the host gets an alert");
 }
 
+// MSW-259: the hole of a leaver has no assignment row, so the mission must read
+// it from the plan and the membership. A hole with a row is not one of these.
+#[test]
+fn a_leaver_hole_has_no_assignment_row_and_is_listed() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    for (user_id, assignment_id, _) in &round_zero {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
+    }
+    let leaver = round_zero[0].0.clone();
+    leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Host, T4 + 5).unwrap();
+    open_round(&fixture.db, EVENT, 1, T4 + 10).unwrap();
+
+    // Round 3 is exchange round index 1: the round the leaver never reaches.
+    let holes = swap_engine::left_holes(&fixture.db, EVENT, 3).unwrap();
+    assert_eq!(holes.len(), 1, "one hole carries the leaver: {holes:?}");
+    assert_eq!(holes[0].participant_id, leaver);
+    assert_eq!(holes[0].round_no, 3);
+    // The other holders have rows, so they are never in this list.
+    let plan = PlanRepo::latest(fixture.db.conn(), EVENT)
+        .unwrap()
+        .expect("the plan is current");
+    let planned = PlanRepo::list_assignments(fixture.db.conn(), EVENT, plan.version).unwrap();
+    let holders: Vec<String> = planned
+        .iter()
+        .filter(|row| row.round == 1 && row.participant_id != leaver)
+        .map(|row| row.track_code.clone())
+        .collect();
+    assert!(
+        holes.iter().all(|hole| !holders.contains(&hole.track_code)),
+        "a hole with an assignment row is not a left hole"
+    );
+}
+
 // scenario: Future planned turns of a leaver become gaps
 #[test]
 fn a_round_open_skips_the_planned_turn_of_a_leaver_as_a_gap() {

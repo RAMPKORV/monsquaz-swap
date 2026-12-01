@@ -29,6 +29,7 @@
       "event": null,
       "facts": [],
       "firstRun": true,
+      "holes": [],
       "join": {
         "formats": [
           "it",
@@ -48,6 +49,7 @@
       "nextAction": null,
       "passedTurns": [],
       "rounds": [],
+      "seedReviews": [],
       "timeline": [],
       "unresolved": [],
       "writer": null

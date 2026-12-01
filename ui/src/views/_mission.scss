@@ -192,3 +192,31 @@
   font-size: var(--text-sm);
 }
 
+
+/* MSW-113: the pause banner carries the length, the rule, and Resume. */
+.pause-banner {
+  align-items: flex-start;
+}
+
+.pause-banner > div {
+  @include mx.stack(8px);
+}
+
+.banner__actions {
+  @include mx.cluster(8px);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* MSW-240: the event timeline is one quiet line under the header. */
+.timeline-line {
+  @include mx.cluster(8px);
+  align-items: center;
+  color: var(--faint);
+  font-size: var(--text-sm);
+}
+
+.timeline-line svg {
+  flex: none;
+  color: var(--muted);
+}

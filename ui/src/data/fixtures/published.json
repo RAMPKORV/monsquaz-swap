@@ -987,6 +987,7 @@
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
+        "pausedAt": null,
         "phase": "revealed",
         "revealEstimateAt": null,
         "rotation": "Participants",
@@ -1031,6 +1032,7 @@
         }
       ],
       "firstRun": false,
+      "holes": [],
       "join": {
         "formats": [
           "mptm"
@@ -1450,6 +1452,7 @@
           ]
         }
       ],
+      "seedReviews": [],
       "timeline": [
         {
           "caption": "12 tracks",
@@ -1504,6 +1507,7 @@
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
+        "pausedAt": null,
         "phase": "revealed",
         "revealEstimateAt": null,
         "rotation": "Participants",
@@ -1863,6 +1867,7 @@
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
+        "pausedAt": null,
         "phase": "revealed",
         "revealEstimateAt": null,
         "rotation": "Participants",
@@ -6168,6 +6173,7 @@
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
+        "pausedAt": null,
         "phase": "revealed",
         "revealEstimateAt": null,
         "rotation": "Participants",

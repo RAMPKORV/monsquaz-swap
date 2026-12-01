@@ -1,6 +1,6 @@
 import { plural } from "./i18n";
 import { botState, type BotState } from "./botState";
-import { localZone } from "./format";
+import { formatDuration, localZone } from "./format";
 import { reportProblem } from "./report";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
@@ -55,6 +55,10 @@ import {
   saveEventSettings,
   decideDeadline,
   decideExpiry,
+  decideSeedReview,
+  pauseEvent,
+  postJoinMessage,
+  resumeEvent,
   extendAfterOutage,
   sendOutageNote,
   decideExtension,
@@ -1441,6 +1445,51 @@ export default function App() {
     }
   }
 
+  /** MSW-113: pause the whole event, then show what the pause moved. */
+  async function handlePauseEvent() {
+    try {
+      const result = await pauseEvent();
+      setToast(
+        result.changed
+          ? "Event paused. Deadlines are on hold."
+          : (result.reason ?? "The event is already paused."),
+      );
+      void refreshMission();
+    } catch (error) {
+      showError(`Could not pause the event. ${errorDetail(error)}`);
+    }
+  }
+
+  /** MSW-113: resume, and name the pause length every deadline moved by. */
+  async function handleResumeEvent() {
+    try {
+      const result = await resumeEvent();
+      setToast(
+        result.changed
+          ? `Event resumed. Every open deadline moved by ${formatDuration(result.shiftSecs)}.`
+          : (result.reason ?? "The event is not paused."),
+      );
+      void refreshMission();
+    } catch (error) {
+      showError(`Could not resume the event. ${errorDetail(error)}`);
+    }
+  }
+
+  /** MSW-124: keep a seed, or ask that person for a new one. */
+  async function handleDecideSeedReview(trackCode: string, keep: boolean) {
+    try {
+      await decideSeedReview(trackCode, keep);
+      setToast(
+        keep
+          ? `Track ${trackCode} kept.`
+          : `Asked for a new file for track ${trackCode}.`,
+      );
+      void refreshMission();
+    } catch (error) {
+      showError(`Could not decide the seed. ${errorDetail(error)}`);
+    }
+  }
+
   async function handleMoveRoundDeadline(
     roundNo: number,
     deadlineAt: number,
@@ -1578,6 +1627,10 @@ export default function App() {
         onExtendSeedDeadline={handleExtendSeedDeadline}
         onDecideLateSeed={handleDecideLateSeed}
         onMoveRoundDeadline={handleMoveRoundDeadline}
+        onPauseEvent={handlePauseEvent}
+        onResumeEvent={handleResumeEvent}
+        onDecideSeedReview={handleDecideSeedReview}
+        onPostJoinMessage={postJoinMessage}
         onLoadFillInReview={handleLoadFillInReview}
         onAssignFillIn={handleAssignFillIn}
         onPassFillIn={handlePassFillIn}
@@ -2112,9 +2165,12 @@ export function phaseLabel(mission: MissionControl | null): string | null {
     // The Reveal stage starts when the host publishes.
     case "Reveal":
       return "Revealed";
+    // A paused event carries no round: the pause covers every phase.
+    case "Paused":
+      return "Paused";
     default:
       if (event.mode === "Async") {
-        return event.stage === "Paused" ? "Paused" : "Queue";
+        return "Queue";
       }
       return `Round ${event.round}`;
   }

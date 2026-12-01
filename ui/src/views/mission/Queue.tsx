@@ -1,11 +1,13 @@
 // The host decision queue. Mission control shows the most urgent item as the
 // "Next call" and the rest as compact numbered rows.
 
-import type { Decision, LateSeed, MissionControl } from "../../types";
+import type { Decision, LateSeed, MissionControl, SeedReview } from "../../types";
 import type { BotState } from "../../botState";
 
 export type QueueKind =
   | "Bot"
+  | "Next step"
+  | "Pack review"
   | "Outage"
   | "Deadline"
   | "Expiry"
@@ -40,6 +42,33 @@ export type QueueItem = {
   /** The outage window of a welcome-back card (D-054). */
   outageFrom?: number | null;
   outageTo?: number | null;
+  /** The one button of a next step row, when the row is the next step. */
+  actionLabel?: string;
+  /** What stays empty when the host takes the next step. */
+  note?: string | null;
+  /** The stranded turns that get their pass beside the next step. */
+  passTurns?: { trackCode: string; roundNo: number }[];
+  /** The open marks of the one starter pack review card. */
+  reviews?: SeedReview[];
+};
+
+/** The next step as the index lists it (MSW-162). */
+export type NextStepItem = {
+  title: string;
+  detail: string | null;
+  actionLabel: string;
+  /** What stays empty when the step opens a round or reveals the event. */
+  note?: string | null;
+  /** The turns that no person can take, passed beside the step. */
+  passTurns?: { trackCode: string; roundNo: number }[];
+};
+
+/** What the index knows beyond the mission snapshot. */
+export type IndexInput = {
+  /** The phase's one next step. Absent while nothing needs the host. */
+  nextStep?: NextStepItem | null;
+  /** The open starter pack marks after the host's last decision. */
+  seedReviews?: SeedReview[];
 };
 
 const priority: Record<QueueKind, number> = {
@@ -49,11 +78,14 @@ const priority: Record<QueueKind, number> = {
   Expiry: 2,
   Extension: 3,
   "Fill-in": 4,
+  "Pack review": 4.5,
   "Late seed": 5,
-  Offer: 6,
-  Delivery: 7,
-  Seeds: 8,
-  Schedule: 9,
+  // The next step can wait for every decision above it.
+  "Next step": 6,
+  Offer: 7,
+  Delivery: 8,
+  Seeds: 9,
+  Schedule: 10,
 };
 
 function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem {
@@ -184,8 +216,17 @@ function botItem(bot: BotState): QueueItem | null {
   };
 }
 
-/** Build the queue, most urgent first. */
-export function buildQueue(mission: MissionControl, bot: BotState): QueueItem[] {
+/**
+ * Build the "What needs you" index, most urgent first (MSW-162). One section
+ * lists every open decision: the phase's next step, each decision, each late
+ * seed, each pack mark, and each hole. A row only opens the card it belongs
+ * to; the dialogs themselves stay where they are.
+ */
+export function buildQueue(
+  mission: MissionControl,
+  bot: BotState,
+  input: IndexInput = {},
+): QueueItem[] {
   const event = mission.event;
   if (!event) {
     return [];
@@ -194,6 +235,42 @@ export function buildQueue(mission: MissionControl, bot: BotState): QueueItem[] 
   const botCard = botItem(bot);
   if (botCard) {
     items.push(botCard);
+  }
+  const step = input.nextStep ?? null;
+  if (step) {
+    items.push({
+      id: "next-step",
+      kind: "Next step",
+      title: step.title,
+      summary: step.title,
+      // The consequence names the button, so a row that only says "open" is
+      // never the whole story.
+      consequence: [step.detail, step.note].filter(Boolean).join(" "),
+      at: null,
+      actionLabel: step.actionLabel,
+      note: step.note ?? null,
+      passTurns: step.passTurns ?? [],
+    });
+  }
+  const reviews = input.seedReviews ?? mission.seedReviews ?? [];
+  if (reviews.length > 0) {
+    const first = reviews[0]!;
+    items.push({
+      id: "pack-review",
+      kind: "Pack review",
+      title:
+        reviews.length === 1
+          ? `${first.displayName}'s seed differs from the starter pack`
+          : `${reviews.length} seeds differ from the starter pack`,
+      summary:
+        reviews.length === 1
+          ? `Track ${first.trackCode}: ${first.reasons.join(" ")}`
+          : reviews.map((review) => review.trackCode).join(", "),
+      consequence:
+        "Keep it: the seed stays as it is. Ask for a resend: the person gets a message and sends a new file. Only you see why.",
+      at: first.flaggedAt,
+      reviews,
+    });
   }
   const decided = new Set<string>();
   for (const decision of mission.decisions) {
@@ -266,6 +343,25 @@ export function buildQueue(mission: MissionControl, bot: BotState): QueueItem[] 
       });
     });
   }
+  // A person who left leaves a hole with no assignment row (D-051), so no gap
+  // cell names it (MSW-259). The card carries the round and the person, and
+  // the fill-in flow never writes a seen row for the person who left.
+  for (const hole of mission.holes ?? []) {
+    if (hole.roundNo !== current?.round) {
+      continue;
+    }
+    items.push({
+      id: `hole-${hole.roundNo}-${hole.trackCode}`,
+      kind: "Fill-in",
+      title: `Track ${hole.trackCode} needs someone`,
+      summary: `${hole.displayName} left, so no one is editing ${hole.trackCode} in Round ${hole.roundNo}`,
+      consequence: `${hole.displayName} left, so Round ${hole.roundNo} has no holder for this track. Ask someone to edit it; ${hole.displayName} never gets it. Without a new holder, the track passes on unchanged when the round closes.`,
+      at: current.deadlineAt,
+      trackCode: hole.trackCode,
+      roundNo: hole.roundNo,
+      personName: hole.displayName,
+    });
+  }
   const seenTurns = new Set<string>();
   return items
     .filter((item) => {
@@ -331,10 +427,16 @@ export type QueueHandlers = {
   } | null;
   onOpenPlanner: () => void;
   onReviewSeeds: () => void;
+  /** Run the phase's one next step, wherever the host starts it. */
+  onNextStep?: (item: QueueItem) => void;
+  /** Keep one pack mark, or ask that person for a new seed (MSW-124). */
+  onSeedReview?: (trackCode: string, keep: boolean) => void;
 };
 
 const kindIcon: Record<string, IconName> = {
   Bot: "bot",
+  "Next step": "arrow-right",
+  "Pack review": "disc",
   Outage: "clock",
   Deadline: "clock",
   Expiry: "alert",
@@ -620,6 +722,85 @@ function Actions({
             onClose={onCancel}
             consequence="Close this card. The seed waits for your decision."
           />
+        </ul>
+      );
+    case "Next step":
+      // One decision, one button: the label is the step and the blurb is its
+      // consequence. A stranded turn keeps its pass beside it (MSW-253).
+      return (
+        <ul className="queue__choices" role="list">
+          <li>
+            <Button
+              variant={main}
+              icon={item.actionLabel?.startsWith("Upload") ? "file" : "arrow-right"}
+              onClick={() => handlers.onNextStep?.(item)}
+            >
+              {item.actionLabel ?? item.title}
+            </Button>
+          </li>
+          {(item.passTurns ?? []).map((turn) => (
+            <li key={`${turn.roundNo}-${turn.trackCode}`}>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  handlers.onPassFillIn({
+                    ...item,
+                    trackCode: turn.trackCode,
+                    roundNo: turn.roundNo,
+                  })
+                }
+              >
+                Pass track {turn.trackCode} unchanged
+              </Button>
+              <span className="field-help">
+                It goes on unchanged. You cannot undo it.
+              </span>
+            </li>
+          ))}
+        </ul>
+      );
+    case "Pack review":
+      // One row per seed and action, so each consequence sits beside its own
+      // button and the card needs no new layout.
+      return (
+        <ul className="queue__choices" role="list">
+          {(item.reviews ?? []).flatMap((review) => [
+            <li key={`${review.trackCode}-keep`}>
+              <Button
+                variant="secondary"
+                icon="check"
+                describedBy={`review-${review.trackCode}-keep-help`}
+                onClick={() => handlers.onSeedReview?.(review.trackCode, true)}
+              >
+                Keep it
+              </Button>
+              <span
+                className="field-help"
+                id={`review-${review.trackCode}-keep-help`}
+              >
+                {review.displayName}, track {review.trackCode}:{" "}
+                {review.reasons.join(" ")} {review.fix} Keep it: the seed stays
+                in the event as it is.
+              </span>
+            </li>,
+            <li key={`${review.trackCode}-resend`}>
+              <Button
+                variant="secondary"
+                icon="mail"
+                describedBy={`review-${review.trackCode}-resend-help`}
+                onClick={() => handlers.onSeedReview?.(review.trackCode, false)}
+              >
+                Ask for a resend
+              </Button>
+              <span
+                className="field-help"
+                id={`review-${review.trackCode}-resend-help`}
+              >
+                {review.displayName} gets a message and sends a new file. Track{" "}
+                {review.trackCode} waits for it.
+              </span>
+            </li>,
+          ])}
         </ul>
       );
     case "Bot":

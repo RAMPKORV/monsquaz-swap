@@ -26,10 +26,10 @@ use swap_engine::{
     move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
     pause_event, paused_since, pending_late_seeds, plan_edit_candidates, redact_track_comment,
     reject_late_seed, remove_availability, remove_event, reopen_seed_round, repair_group_schedule,
-    request_restore, resume_event, reveal_package, reveal_with_channel, reveal_zip,
-    set_track_title, start_async_event, start_event_accepting_gaps, start_event_with_channel,
-    unlink_accounts, unresolved_turns, unresolved_turns_for_rounds, update_event_settings,
-    upload_pack, verify_commitment,
+    request_restore, resume_event, reveal_delivering, reveal_package, reveal_zip, set_track_title,
+    start_async_event, start_event_accepting_gaps, start_event_with_channel, unlink_accounts,
+    unresolved_turns, unresolved_turns_for_rounds, update_event_settings, upload_pack,
+    verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -354,6 +354,10 @@ pub struct RevealPackageDto {
     album: Vec<RevealShowTrackDto>,
     /// The exact channel messages that the reveal sends, in order.
     posts: Vec<String>,
+    /// The size of the reveal ZIP, in bytes, when the app can build it (D-106).
+    album_bytes: Option<u64>,
+    /// The upload limit that the transport adapter reports (D-106).
+    upload_limit: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -4230,9 +4234,10 @@ pub async fn host_open_round(app: AppHandle, round: u32) -> Result<RoundOpenDto,
 }
 
 #[tauri::command]
-pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
+pub async fn host_reveal(app: AppHandle, album_url: Option<String>) -> Result<RevealDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
+        let store = open_store(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let settings = read_settings(&app).unwrap_or_default();
         let mode = serde_json::from_str::<EventSettings>(&event.settings_json)
@@ -4243,7 +4248,18 @@ pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
             return Err("Map the reveal channel before you reveal the event.".to_string());
         }
         let now = now_secs();
-        match reveal_with_channel(&db, &event.id, Some(channel), now) {
+        // D-106: the reveal attaches the album when it fits the upload limit
+        // that the transport adapter reports; otherwise it posts the host's
+        // link, and no link refuses the publish with the reason.
+        match reveal_delivering(
+            &db,
+            &store,
+            &event.id,
+            channel,
+            swap_discord::UPLOAD_LIMIT_BYTES,
+            album_url.as_deref(),
+            now,
+        ) {
             Ok(outcome) => {
                 #[cfg(feature = "live")]
                 app.state::<crate::live_runtime::LiveRuntime>().wake();
@@ -4475,7 +4491,11 @@ fn reveal_track_dto(track: TrackCredits) -> RevealTrackDto {
 /// protocol. The caller loads the preview secret before this function checks
 /// the current event, so a call on an install without an event creates the
 /// secret file.
-fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, String> {
+fn reveal_package_dto(
+    secret: &[u8; 32],
+    db: &Db,
+    store: &swap_files::BlobStore,
+) -> Result<RevealPackageDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(RevealPackageDto {
             event_name: String::new(),
@@ -4484,6 +4504,8 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
             publish_blockers: Vec::new(),
             album: Vec::new(),
             posts: Vec::new(),
+            album_bytes: None,
+            upload_limit: swap_discord::UPLOAD_LIMIT_BYTES,
         });
     };
     let package = reveal_package(db, &event.id).map_err(|error| error.to_string())?;
@@ -4505,6 +4527,13 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
     } else {
         publish_blockers(db, &event.id, &titles, &mode)?
     };
+    // D-106: the dialog needs the album size to know whether the reveal can
+    // attach it. Building the ZIP here is the only exact measure; the reveal
+    // builds it again at publish.
+    // shortcut: the preview builds the whole ZIP to measure it, cache the size when a large event makes the reveal tab slow.
+    let album_bytes = reveal_zip(db, store, &event.id)
+        .ok()
+        .map(|zip| zip.len() as u64);
     Ok(RevealPackageDto {
         event_name: package.event_name,
         event_state: format!("{:?}", package.event_state),
@@ -4571,6 +4600,8 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
             })
             .collect(),
         posts: package.posts,
+        album_bytes,
+        upload_limit: swap_discord::UPLOAD_LIMIT_BYTES,
     })
 }
 
@@ -4578,8 +4609,9 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
 pub async fn host_reveal_package(app: AppHandle) -> Result<RevealPackageDto, String> {
     crate::off_main_thread(move || {
         let db = open_db_read(&app)?;
+        let store = open_store(&app)?;
         let secret = crate::preview::secret(&app)?;
-        reveal_package_dto(&secret, &db)
+        reveal_package_dto(&secret, &db, &store)
     })
     .await
 }
@@ -4595,8 +4627,9 @@ pub async fn host_set_track_title(
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         set_track_title(&db, &event.id, &track_code, &title, "host", now_secs())
             .map_err(|error| error.to_string())?;
+        let store = open_store(&app)?;
         let secret = crate::preview::secret(&app)?;
-        reveal_package_dto(&secret, &db)
+        reveal_package_dto(&secret, &db, &store)
     })
     .await
 }
@@ -4622,8 +4655,9 @@ pub async fn host_add_track_comment(
             now_secs(),
         )
         .map_err(|error| error.to_string())?;
+        let store = open_store(&app)?;
         let secret = crate::preview::secret(&app)?;
-        reveal_package_dto(&secret, &db)
+        reveal_package_dto(&secret, &db, &store)
     })
     .await
 }
@@ -4636,8 +4670,9 @@ pub async fn host_redact_track_comment(
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         redact_track_comment(&db, &comment_id, now_secs()).map_err(|error| error.to_string())?;
+        let store = open_store(&app)?;
         let secret = crate::preview::secret(&app)?;
-        reveal_package_dto(&secret, &db)
+        reveal_package_dto(&secret, &db, &store)
     })
     .await
 }

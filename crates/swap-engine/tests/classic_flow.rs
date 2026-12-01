@@ -16,8 +16,8 @@ use swap_engine::{
     generate_schedule, join_with_seed, late_seed_feasibility, leave_event, list_availability,
     lock_roster, move_round_deadline, next_async_release, open_round, open_seed_round,
     participant_schedule, pending_late_seeds, plan_edit_candidates, plan_lock_check,
-    redact_track_comment, reject_late_seed, reopen_seed_round, reveal, reveal_package,
-    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
+    redact_track_comment, reject_late_seed, reopen_seed_round, reveal, reveal_delivering,
+    reveal_package, reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
     set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
     start_event, start_event_accepting_gaps, start_event_with_channel, submit, tick_deadlines,
     upload_pack, verify_commitment,
@@ -657,6 +657,163 @@ async fn the_classic_loop_reaches_a_reveal() {
 // scenario: Each participant gets the reveal and their own credits in a DM
 // scenario: A second publish sends no second reveal DM
 // scenario: A person who left gets no reveal DM
+
+// D-106: the album is attached when its ZIP fits the server limit. The channel
+// post says so, and every reveal DM says that the album is attached above.
+#[test]
+fn the_reveal_attaches_a_small_album_and_the_dm_says_so() {
+    let fixture = reveal_ready();
+    let revealed = reveal_delivering(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        "reveal-channel",
+        10 * 1024 * 1024,
+        None,
+        T5,
+    )
+    .unwrap();
+
+    let album = revealed.effects.iter().find(
+        |effect| matches!(effect, Effect::ChannelFile { filename, .. } if filename == "album.zip"),
+    );
+    let Effect::ChannelFile { bytes, content, .. } =
+        album.unwrap_or_else(|| panic!("expected an attached album, got {:?}", revealed.effects))
+    else {
+        unreachable!()
+    };
+    assert!(!bytes.is_empty());
+    assert!(
+        content.contains("The album is attached to this post."),
+        "{content}"
+    );
+
+    let dm = reveal_dm(&revealed);
+    assert!(dm.contains("The album is attached above."), "{dm}");
+    assert!(!dm.contains("The album is at "), "{dm}");
+}
+
+// D-106: a ZIP over the server limit with no link refuses the reveal, and the
+// refusal names the reason and leaves the event unpublished.
+#[test]
+fn a_big_album_with_no_link_is_refused_with_the_reason() {
+    let fixture = reveal_ready();
+    let error = reveal_delivering(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        "reveal-channel",
+        1,
+        None,
+        T5,
+    )
+    .unwrap_err();
+
+    let EngineError::AlbumTooLarge { bytes, limit } = error else {
+        panic!("expected a too-large album, got {error:?}");
+    };
+    assert!(
+        bytes > limit,
+        "the album of {bytes} bytes does not fit {limit}"
+    );
+    assert_eq!(limit, 1);
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::Active
+    );
+}
+
+// D-106: a ZIP over the limit with the host's link posts that link, and every
+// reveal DM names it.
+#[test]
+fn a_big_album_with_a_link_posts_the_url_and_the_dm_names_it() {
+    let fixture = reveal_ready();
+    let url = "https://example.com/night-shift.zip";
+    let revealed = reveal_delivering(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        "reveal-channel",
+        1,
+        Some(url),
+        T5,
+    )
+    .unwrap();
+
+    let posts = revealed
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Channel { content, .. } => Some(content.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(posts.contains(&format!("The album is at {url}")), "{posts}");
+    assert!(
+        !revealed
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::ChannelFile { filename, .. } if filename == "album.zip")),
+        "no album file when the link carries it"
+    );
+    let dm = reveal_dm(&revealed);
+    assert!(dm.contains(&format!("The album is at {url}")), "{dm}");
+    assert!(!dm.contains("attached"), "{dm}");
+}
+
+// D-106: a link that is not http or https is refused.
+#[test]
+fn an_album_link_that_is_not_http_is_refused() {
+    let fixture = reveal_ready();
+    let error = reveal_delivering(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        "reveal-channel",
+        1,
+        Some("example.com/night-shift.zip"),
+        T5,
+    )
+    .unwrap_err();
+    assert!(matches!(error, EngineError::AlbumLinkInvalid), "{error:?}");
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::Active
+    );
+}
+
+/// A classic event with two seeds and every offered turn passed, so the reveal
+/// accepts it. The album ZIP then holds the cover, the credits, and the
+/// README, and no audio.
+fn reveal_ready() -> Fixture {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    for (_, assignment_id, _) in fixture.open(0) {
+        expire_offer(&fixture.db, EVENT, &assignment_id, T4 + 172_801).unwrap();
+    }
+    pass_unresolved(&fixture, 2, T4 + 172_802);
+    fixture
+}
+
+/// The first reveal DM of the outcome.
+fn reveal_dm(outcome: &swap_engine::RevealOutcome) -> String {
+    outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::RevealDm { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("expected a reveal DM, got {:?}", outcome.effects))
+}
 
 // The reveal reaches every remaining participant in one DM. It names the
 // tracks they edited with their titles and where the album is. A person who

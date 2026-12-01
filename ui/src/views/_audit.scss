@@ -73,7 +73,7 @@
 .audit-detail dt {
   color: var(--faint);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .audit-detail dd {

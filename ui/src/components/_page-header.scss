@@ -7,22 +7,22 @@
   justify-content: space-between;
   gap: var(--space-5);
   padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-hairline) solid var(--line);
 }
 
 .page-header__copy {
   display: flex;
-  min-width: 0;
-  max-width: 76ch;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
+  max-width: 76ch;
 }
 
 .page-header h1 {
   font-size: var(--text-2xl);
-  font-stretch: 112%;
-  font-weight: 800;
+  font-weight: var(--weight-bold);
   line-height: 1.25;
+  font-stretch: 112%;
 }
 
 .page-header__description {

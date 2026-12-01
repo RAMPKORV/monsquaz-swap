@@ -22,7 +22,7 @@
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2);
-  border: 1px solid var(--warn);
+  border: var(--border-hairline) solid var(--warn);
   border-radius: var(--radius-sm);
   background: var(--warn-soft);
   color: var(--text);
@@ -41,7 +41,7 @@
 
 .bot-test {
   padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
+  border-top: var(--border-hairline) solid var(--line);
 }
 
 .field-error {
@@ -53,7 +53,7 @@
 .field-error code {
   margin-left: var(--space-1);
   padding: var(--space-1);
-  border: 1px solid var(--line-strong);
+  border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-sm);
   color: var(--muted);
   font-family: var(--font-mono);
@@ -67,7 +67,7 @@
   justify-content: space-between;
   gap: var(--space-4);
   padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
+  border-top: var(--border-hairline) solid var(--line);
 }
 
 .bot-notice {
@@ -93,7 +93,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }

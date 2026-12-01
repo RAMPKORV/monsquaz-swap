@@ -3,7 +3,7 @@
 /* The fallback is its own setting row under Token storage and Server. */
 .connection-fallback {
   padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
+  border-top: var(--border-hairline) solid var(--line);
 }
 
 .connection-fallback .toggle-row {
@@ -19,7 +19,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3) var(--space-4);
   padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
+  border-top: var(--border-hairline) solid var(--line);
 }
 
 .bot-storage > .field-error {
@@ -36,18 +36,18 @@
 .channel-map__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-4);
   align-items: baseline;
+  gap: var(--space-4);
 
   @include mx.divided-row(var(--space-3) 0);
 }
 
 .channel-map__value {
   display: flex;
-  min-width: 0;
   flex-direction: column;
   align-items: flex-end;
   gap: var(--space-1);
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   text-align: right;
@@ -61,8 +61,8 @@
 
 .bot-token-row .input,
 .seed-round-row > div:first-child {
-  min-width: 0;
   flex: 1;
+  min-width: 0;
 }
 
 /* Label, help, formats, and status each get their own line of air. */
@@ -92,9 +92,9 @@
 }
 
 .bot-guide summary {
-  padding-block: var(--space-1);
   color: var(--text);
   cursor: pointer;
+  padding-block: var(--space-1);
 }
 
 .bot-guide ol {
@@ -106,7 +106,7 @@
 .bot-invite-url {
   display: block;
   padding: var(--space-2);
-  border: 1px solid var(--line-strong);
+  border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--field);
   color: var(--text);
@@ -121,7 +121,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2) var(--space-3);
   padding: var(--space-2);
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
@@ -148,10 +148,10 @@
 .bot-identity {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
   align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2);
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }

@@ -2,7 +2,7 @@
 .palette-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-modal);
   display: grid;
   place-items: center;
   padding: var(--space-4);
@@ -11,10 +11,10 @@
 
 .dialog {
   display: flex;
+  flex-direction: column;
   width: min(480px, 100%);
   max-height: calc(100vh - 32px);
-  flex-direction: column;
-  border: 1px solid var(--line-strong);
+  border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: var(--shadow-dialog);
@@ -39,7 +39,7 @@
   display: block;
   margin: var(--space-3) 0 var(--space-2);
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .target-summary {
@@ -48,7 +48,7 @@
   gap: var(--space-2) var(--space-3);
   margin: 0;
   padding: var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-2);
 }
@@ -60,7 +60,7 @@
 .target-summary dt {
   color: var(--muted);
   font-size: var(--text-xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
 }
 
@@ -68,7 +68,7 @@
   margin: var(--space-1) 0 0;
   color: var(--text);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -81,8 +81,8 @@
 
 .eligible-list {
   max-height: 220px;
-  overflow-y: auto;
   padding-right: var(--space-1);
+  overflow-y: auto;
 }
 
 .eligible-person {
@@ -92,7 +92,7 @@
   gap: var(--space-1) var(--space-3);
   width: 100%;
   padding: var(--space-2);
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
@@ -106,8 +106,8 @@
 
 .eligible-person--selected {
   border-color: var(--action-text);
-  box-shadow: inset 0 0 0 1px var(--action-text); // token-exempt: an inset selection ring, not elevation
   background: color-mix(in srgb, var(--action) 8%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--action-text); // token-exempt: an inset selection ring, not elevation
 }
 
 .eligible-person--selected:hover:not(:disabled) {

@@ -2,20 +2,20 @@
   /* The toast lives in its own grid row under the page. It never floats over
      the content, so it cannot cover the footer or a primary action. */
   position: static;
-  grid-area: toast;
-  justify-self: end;
   display: flex;
+  grid-area: toast;
   align-items: flex-start;
   gap: var(--space-2);
   max-width: min(420px, calc(100vw - 32px));
   margin: 0 var(--space-4) var(--space-3);
   padding: var(--space-2);
-  border: 1px solid var(--line-strong);
+  border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   box-shadow: var(--shadow-dialog);
   color: var(--text);
   font-size: var(--text-md);
+  justify-self: end;
   /* The timer pauses while the pointer is over the toast, so the toast must
      take pointer events. It is small and sits at the screen corner. */
   pointer-events: auto;
@@ -44,10 +44,10 @@
 
 .toast__close {
   display: grid;
+  flex: none;
   place-items: center;
   width: 32px;
   height: 32px;
-  flex: none;
   margin: 0 0 0 auto;
   border: 0;
   border-radius: var(--radius-sm);
@@ -70,8 +70,8 @@
     var(--skeleton-shine) 45%,
     var(--skeleton) 100%
   );
-  background-size: 220% 100%;
 /* unslop-anything-ignore reduced-motion: the global block in utilities/_motion.scss stops every animation when the system asks for less motion. */
   animation: shimmer 1.4s ease-in-out infinite;
+  background-size: 220% 100%;
 }
 

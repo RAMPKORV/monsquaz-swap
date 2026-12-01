@@ -28,6 +28,30 @@
   --radius-pill: 999px;
   --content-max: 1392px;
 
+  /* Tracking scale: body text, a display lockup, a capitals label. */
+  --tracking-normal: 0;
+  --tracking-wide: 0.04em;
+  --tracking-eyebrow: 0.06em;
+
+  /* Weight scale: body, a label, a heading, a display face. */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 800;
+  --weight-black: 900;
+
+  /* Border widths: a divider, a bar, a state bar. */
+  --border-hairline: 1px;
+  --border-thin: 2px;
+  --border-strong: 3px;
+
+  /* Stacking ladder, gaps of 10. A local counter inside one component stays
+     a literal and carries a reason. */
+  --z-raised: 10;
+  --z-dropdown: 20;
+  --z-modal: 40;
+  --z-top: 60;
+
   /* Dark theme: green-tinted neutrals. */
   --bg: #0e1110;
   --surface: #151917;

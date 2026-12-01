@@ -1,8 +1,8 @@
 .matrix-card,
 .graph-card {
   min-width: 0;
-  overflow: hidden;
   padding: 0;
+  overflow: hidden;
 }
 
 .matrix-card > .card__header,
@@ -14,7 +14,7 @@
   min-width: 0;
   max-height: min(72vh, 760px);
   overflow: auto;
-  border-top: 1px solid var(--line);
+  border-top: var(--border-hairline) solid var(--line);
   /* The right edge fades: more rounds sit off screen. */
   mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
   scrollbar-width: thin;
@@ -22,8 +22,8 @@
 }
 
 .matrix-scroll::-webkit-scrollbar {
-  height: 10px;
   width: 10px;
+  height: 10px;
 }
 
 .matrix-scroll::-webkit-scrollbar-thumb {
@@ -38,16 +38,16 @@
 .matrix {
   width: max-content;
   min-width: 100%;
+  font-size: var(--text-sm);
   table-layout: auto;
   border-collapse: collapse;
-  font-size: var(--text-sm);
 }
 
 .matrix th,
 .matrix td {
-  overflow: hidden;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-1);
-  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  border-bottom: var(--border-hairline) solid var(--line);
   color: var(--muted);
   text-align: left;
   text-overflow: ellipsis;
@@ -64,33 +64,33 @@
 
 .matrix thead th:first-child {
   left: 0;
-  z-index: 4;
+  z-index: 4; // token-exempt: the corner sits above the head and the body column
 }
 
 .matrix thead th {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: 3; // token-exempt: one local counter inside the matrix
   background: var(--surface-2);
   color: var(--faint);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .matrix tbody th {
   position: sticky;
   left: 0;
-  z-index: 1;
+  z-index: 1; // token-exempt: one local counter inside the matrix
   background: var(--surface);
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .matrix tbody th small {
   margin-left: var(--space-1);
   color: var(--faint);
   font-size: var(--text-xs);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 
 .matrix tbody tr:last-child th,
@@ -104,18 +104,18 @@
 }
 
 .matrix-edit {
-  overflow: hidden;
   width: 100%;
   min-height: 24px;
   padding: var(--space-1) 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: hidden;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -126,8 +126,8 @@
 
 .matrix-edit--fill-in {
   display: inline-flex;
-  gap: var(--space-1);
   align-items: center;
+  gap: var(--space-1);
   color: var(--warn);
   text-decoration-color: var(--warn);
 }
@@ -161,7 +161,7 @@
   display: block;
   color: var(--faint);
   font-size: var(--text-xs);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 
 .matrix-legend {
@@ -170,9 +170,9 @@
   gap: var(--space-1);
   margin: var(--space-2) 0 0;
   padding: 0;
-  list-style: none;
   color: var(--muted);
   font-size: var(--text-xs);
+  list-style: none;
 }
 
 .matrix-scroll-cue {
@@ -188,7 +188,7 @@
 
 .matrix-you {
   color: var(--action-text);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .matrix-blank {

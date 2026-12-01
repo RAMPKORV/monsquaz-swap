@@ -20,15 +20,15 @@
 
 
 .advanced-settings {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
   padding: var(--space-3);
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-sm);
 }
 
 .advanced-settings > summary {
   @include mx.cluster(8px);
+  font-weight: var(--weight-semibold);
   cursor: pointer;
-  font-weight: 600;
   list-style: none;
 }
 
@@ -113,7 +113,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-2);
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
   font-size: var(--text-md);
 }
@@ -128,7 +128,7 @@
   justify-content: center;
   min-width: 32px;
   padding: var(--space-1) var(--space-2);
-  border: 1px dashed var(--warn);
+  border: var(--border-hairline) dashed var(--warn);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--warn);

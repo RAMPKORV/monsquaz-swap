@@ -15,7 +15,7 @@
   justify-content: space-between;
   gap: var(--space-4);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
 }
@@ -33,8 +33,8 @@
 }
 
 .plan-actionbar .plan-actions {
-  flex-direction: row;
   flex: none;
+  flex-direction: row;
   margin-top: 0;
 }
 
@@ -51,15 +51,15 @@
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--danger);
-  border-left: 3px solid var(--danger);
+  border: var(--border-hairline) solid var(--danger);
+  border-left: var(--border-strong) solid var(--danger);
   border-radius: var(--radius-sm);
   background: var(--danger-soft);
 }
 
 .infeasible-panel h2 {
   font-size: var(--text-lg);
-  font-weight: 800;
+  font-weight: var(--weight-bold);
 }
 
 .infeasible-panel p {
@@ -78,10 +78,10 @@
 
 .infeasible-panel__action-copy {
   display: flex;
-  max-width: 230px;
   flex-direction: column;
   align-items: flex-end;
   gap: var(--space-1);
+  max-width: 230px;
 }
 
 .infeasible-panel__action-copy .field-help {

@@ -9,9 +9,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
 
-use swap_core::{
-    AssignmentStatus, EventState, HoleReason, Membership, Role, RoundKind, RoundStatus,
-};
+use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundKind, RoundStatus};
 use swap_db::delete::{EventDeleteError, delete_event};
 use swap_db::{
     AssignmentRepo, AuditRecord, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord,

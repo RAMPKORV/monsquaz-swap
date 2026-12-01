@@ -4891,9 +4891,11 @@ pub fn left_holes(db: &Db, event_id: &str, round_no: u32) -> Result<Vec<RoundHol
         if !matches!(person.membership, Membership::Left | Membership::Removed) {
             continue;
         }
+        // D-051: every other hole kind writes a row for the fill-in card to
+        // fill. Only the hole left by a person who left has none.
         let carried = assignments
             .iter()
-            .any(|row| row.round == index && row.track_code == row.track_code);
+            .any(|assignment| assignment.round == index && assignment.track_code == row.track_code);
         if carried {
             continue;
         }

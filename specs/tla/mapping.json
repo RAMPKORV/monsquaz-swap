@@ -208,6 +208,7 @@
     {
       "name": "SwapReveal",
       "spec": "specs/tla/SwapReveal.tla",
+      "note": "MSW-105: the reveal capability is now a Rust type (swap-core::anonymity::Revealed). The reveal gate in the model is unchanged; this is a type-only refactor.",
       "configs": ["specs/tla/SwapRevealPR.cfg", "specs/tla/SwapRevealNightly.cfg", "specs/tla/SwapRevealMutation.cfg", "specs/tla/SwapRevealOpenMutation.cfg"],
       "actions": ["HostPress", "Publish", "Reject", "Claim", "Resolve", "CompletePlan", "VerifyCommitment", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
       "covers": [

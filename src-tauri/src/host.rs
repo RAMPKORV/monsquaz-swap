@@ -2042,12 +2042,23 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                     .iter()
                     .filter(|assignment| assignment.participant_id == participant.user_id)
                     .max_by_key(|assignment| (assignment.round, assignment.created_at))
-                    .map(|assignment| HoldingDto {
-                        track_code: assignment.track_code.clone(),
-                        round_no: assignment.round + 2,
-                        state: assignment_state_label(assignment.status).to_string(),
-                        due_at: assignment.due_at,
-                        late_added_by_host: assignment.late_by_host,
+                    .map(|assignment| {
+                        // The people preview is a participant surface: build it
+                        // from a typed, participant-safe turn (MSW-105).
+                        let turn = swap_core::anonymity::Participant::of(swap_core::HeldTurn {
+                            track_code: assignment.track_code.clone(),
+                            round_no: assignment.round + 2,
+                            status: assignment.status,
+                            due_at: assignment.due_at,
+                            late_added_by_host: assignment.late_by_host,
+                        });
+                        HoldingDto {
+                            track_code: turn.track_code.clone(),
+                            round_no: turn.round_no,
+                            state: assignment_state_label(turn.status).to_string(),
+                            due_at: turn.due_at,
+                            late_added_by_host: turn.late_added_by_host,
+                        }
                     }),
                 restore_pending: restores
                     .iter()
@@ -6917,6 +6928,30 @@ mod tests {
         assert!(json.contains("\"tokenStorage\""));
         assert!(!json.contains("\"token\""));
         assert!(!json.contains("secret"));
+    }
+
+    // MSW-105: the people preview is built from a participant-safe turn.
+    // TODO(MSW-105): map to a scenario when the Gherkin is approved.
+    #[test]
+    fn the_people_preview_dto_json_is_unchanged_by_the_participant_wrapper() {
+        let turn = swap_core::anonymity::Participant::of(swap_core::HeldTurn {
+            track_code: "S7F3A".to_string(),
+            round_no: 2,
+            status: AssignmentStatus::Claimed,
+            due_at: Some(1_764_412_800),
+            late_added_by_host: false,
+        });
+        let dto = HoldingDto {
+            track_code: turn.track_code.clone(),
+            round_no: turn.round_no,
+            state: assignment_state_label(turn.status).to_string(),
+            due_at: turn.due_at,
+            late_added_by_host: turn.late_added_by_host,
+        };
+        assert_eq!(
+            serde_json::to_string(&dto).unwrap(),
+            r#"{"trackCode":"S7F3A","roundNo":2,"state":"claimed","dueAt":1764412800,"lateAddedByHost":false}"#
+        );
     }
 
     // scenario: File bytes never cross the IPC boundary

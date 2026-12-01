@@ -522,7 +522,7 @@ async fn the_classic_loop_reaches_a_reveal() {
             T5,
         )
         .unwrap();
-        assert_eq!(outcome.filename, format!("{track_code}.it"));
+        assert_eq!(outcome.payload.filename, format!("{track_code}.it"));
         assert_eq!(outcome.effects.len(), 1);
         match &outcome.effects[0] {
             Effect::TrackFile {
@@ -5581,7 +5581,7 @@ fn participant_schedule_redacts_by_default_and_opens_on_request() {
     open_fixture.open(0);
     let open = participant_schedule(&open_fixture.db, EVENT, &user(0), T4).unwrap();
     assert!(open.open);
-    let full = open.full.unwrap();
+    let full = open.full.clone().unwrap();
     assert_eq!(full.len(), 6);
     assert!(full.iter().all(|cell| cell.round_no >= 2));
 }
@@ -8112,7 +8112,7 @@ fn a_claimed_offer_delivers_one_opaque_file() {
     // The name is the track code and the current extension. It carries no
     // holder name and no version number.
     assert_eq!(filename, &format!("{track_code}.it"));
-    assert_eq!(claimed.filename, *filename);
+    assert_eq!(claimed.payload.filename, *filename);
     assert!(!filename.contains(&user_id));
     assert!(!filename.contains("User"));
 

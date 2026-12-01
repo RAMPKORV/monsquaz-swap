@@ -1292,7 +1292,7 @@ fn a_chain_offer_has_a_claim_window_and_a_separate_edit_due() {
         Some(T4 + 1 + 2 * 3_600 + DAY),
         "the edit window starts at the claim"
     );
-    assert_eq!(claimed.assignment_id, offer_id);
+    assert_eq!(claimed.payload.assignment_id, offer_id);
 }
 
 #[test]

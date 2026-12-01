@@ -561,6 +561,31 @@ pub fn offer_content(due_at: i64) -> String {
     format!("A track for you. Due <t:{due_at}:f>.")
 }
 
+/// The derived maximum and the one place that changes it (D-077, MSW-251). The
+/// join DM and the welcome for a person a host adds read the same sentence.
+pub fn change_limit_line(maximum: u32) -> String {
+    format!("You will edit up to {maximum} tracks. Change that any time with /swap status.")
+}
+
+/// The welcome for a person a host adds mid-event (MSW-260). The swap is
+/// already running, so the first DM is not an offer for a track that nobody
+/// explained. They have no seed of their own, so nothing asks them for one.
+/// `phase` names the open round or the state between rounds.
+pub fn fill_in_welcome(event_name: &str, maximum: u32, phase: &str, pack: bool) -> String {
+    let pack_line = if pack {
+        " Your starter pack arrives in this chat."
+    } else {
+        ""
+    };
+    crate::copy::name_event(
+        event_name,
+        &format!(
+            "You're in. {phase} You have no seed of your own, so you do not send one. You edit a track that someone else made, and names stay secret until the reveal. {}{pack_line}",
+            change_limit_line(maximum)
+        ),
+    )
+}
+
 /// The private answer to the offer's "What happens?" button.
 pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing.";
 

@@ -10,7 +10,7 @@ use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, ParticipantRecord, ParticipantRepo, PlanRepo,
 };
 
-use crate::delivery::enqueue_effect;
+use crate::delivery::{PendingDelivery, enqueue_effect, enqueue_pending};
 use crate::effects::Effect;
 use crate::engine::{EngineError, begin, commit, load_event, plan_lock_check};
 
@@ -261,6 +261,83 @@ pub fn nudge_as(
     })
 }
 
+/// The phase that the welcome names (MSW-260): the round that is open, or the
+/// state between rounds. A person added before the start reads that it has not
+/// started, because it has not.
+fn phase_text(state: EventState, open: Option<&swap_db::EventRoundRecord>) -> String {
+    match (open, state) {
+        (Some(round), _) if round.kind == swap_core::RoundKind::Exchange => {
+            format!(
+                "The swap has already started: Round {} is open.",
+                round.round_no
+            )
+        }
+        (Some(round), _) => format!(
+            "The swap has already started: Round {}, the seed intake, is open.",
+            round.round_no
+        ),
+        (None, EventState::ScheduleReview) => {
+            "The swap has not started yet. The host is checking the schedule.".to_string()
+        }
+        (None, EventState::Paused) => {
+            "The swap has already started. It is paused between rounds now.".to_string()
+        }
+        (None, _) => "The swap has already started. No round is open now.".to_string(),
+    }
+}
+
+/// Queue the welcome for a person that the host adds (MSW-260). The message is
+/// the join DM that a signup gets: the event name, the derived maximum, the one
+/// change path, and the starter pack with its three steps. The person joins as
+/// a fill-in with no seed, so nothing asks them for one. One join DM and one
+/// pack, on the same outbox keys as a signup, so a retry sends nothing. A person
+/// who left or was removed gets nothing.
+pub fn welcome_fill_in(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<(), EngineError> {
+    let event = swap_db::EventRepo::get(conn, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    let settings = crate::engine::parse_settings(&event)?;
+    let open = swap_db::RoundRepo::open_for_event(conn, event_id)?;
+    let pack = crate::engine::event_pack(conn, event_id)?;
+    let content = crate::delivery::fill_in_welcome(
+        &event.name,
+        crate::preferences::maximum_tracks(&settings),
+        &phase_text(event.state, open.as_ref()),
+        pack.is_some(),
+    );
+    enqueue_pending(
+        conn,
+        event_id,
+        &PendingDelivery::Dm {
+            user_id: user_id.to_string(),
+            content,
+        },
+        now,
+    )?;
+    if let Some(pack) = pack {
+        enqueue_pending(
+            conn,
+            event_id,
+            &PendingDelivery::Pack {
+                user_id: user_id.to_string(),
+                filename: pack.filename.clone(),
+                sha256: pack.sha256.clone(),
+                caption: crate::engine::fill_in_pack_caption(
+                    settings.pack_type(),
+                    &pack.filename,
+                    &settings.track_extensions(),
+                ),
+            },
+            now,
+        )?;
+    }
+    Ok(())
+}
+
 /// Add one person for the rounds that have not opened (MSW-246, MSW-117).
 /// The host app and a co-host use the same command. The timezone is the event
 /// zone, because the app already knows it (D-077).
@@ -288,10 +365,14 @@ pub fn add_person_as(
             "The person needs a name.".to_string(),
         ));
     }
-    if ParticipantRepo::get(db.conn(), event_id, user_id)?.is_some() {
-        return Err(EngineError::PersonCannotJoin(format!(
-            "{name} is already in this event."
-        )));
+    if let Some(existing) = ParticipantRepo::get(db.conn(), event_id, user_id)? {
+        // A person who left or was removed gets no welcome (MSW-260).
+        let reason = match existing.membership {
+            Membership::Left => format!("{name} left this event. Ask them back first."),
+            Membership::Removed => format!("The host removed {name}. Ask them back first."),
+            _ => format!("{name} is already in this event."),
+        };
+        return Err(EngineError::PersonCannotJoin(reason));
     }
     let transaction = begin(db)?;
     crate::engine::require_actor(&transaction, event_id, actor, now)?;
@@ -362,6 +443,9 @@ pub fn add_person_as(
             ),
         )?;
     }
+    // MSW-260: the person's first contact is the welcome, not an offer for a
+    // track nobody told them about.
+    welcome_fill_in(&transaction, event_id, user_id, now)?;
     commit(transaction)?;
     Ok(())
 }
@@ -438,6 +522,218 @@ mod tests {
                 },
             )
             .unwrap();
+        }
+    }
+
+    /// An event that a person can be added to mid-event (MSW-260): a pack, a
+    /// maximum, and Round 2 open.
+    fn welcome_fixture(db: &Db) {
+        EventRepo::insert(
+            db.conn(),
+            &EventRecord {
+                id: "evt".to_string(),
+                name: "Welcome Swap".to_string(),
+                state: EventState::Active,
+                seed: 42,
+                settings_json: serde_json::to_string(&crate::settings::EventSettings {
+                    rounds: Some(4),
+                    pack_type: Some("Module template + samples".to_string()),
+                    ..Default::default()
+                })
+                .unwrap(),
+                created_at: 100,
+                updated_at: 100,
+            },
+        )
+        .unwrap();
+        swap_db::PackRepo::insert(
+            db.conn(),
+            &swap_db::PackRecord {
+                id: "pack1".to_string(),
+                event_id: "evt".to_string(),
+                filename: "pack.zip".to_string(),
+                sha256: "a".repeat(64),
+                size: 10,
+                storage_path: "pack1".to_string(),
+                created_at: 100,
+                locked_at: None,
+            },
+        )
+        .unwrap();
+        swap_db::RoundRepo::insert(
+            db.conn(),
+            &swap_db::EventRoundRecord {
+                event_id: "evt".to_string(),
+                round_no: 2,
+                kind: swap_core::RoundKind::Exchange,
+                status: swap_core::RoundStatus::Open,
+                opened_at: Some(100),
+                closed_at: None,
+                deadline_at: Some(2_000),
+                original_deadline_at: Some(2_000),
+                final_round: false,
+                deadline_moves: 0,
+            },
+        )
+        .unwrap();
+        for (id, name) in [("u-mira", "Mira"), ("u-bo", "Bo")] {
+            ParticipantRepo::upsert(
+                db.conn(),
+                &ParticipantRecord {
+                    event_id: "evt".to_string(),
+                    user_id: id.to_string(),
+                    display_name: name.to_string(),
+                    role: Role::Participant,
+                    membership: Membership::Active,
+                    readiness: Readiness::Ready,
+                    timezone: "UTC".to_string(),
+                    max_handoffs: 20,
+                    created_at: 100,
+                    updated_at: 100,
+                },
+            )
+            .unwrap();
+        }
+    }
+
+    /// The text of every pending message of one kind, decoded from the outbox.
+    fn pending_text(db: &Db, kind: &str) -> Vec<String> {
+        swap_db::DeliveryRepo::pending_of_kind(db.conn(), kind, 10)
+            .unwrap()
+            .into_iter()
+            .map(|row| match PendingDelivery::decode(&row.payload).unwrap() {
+                PendingDelivery::Dm { content, .. } => content,
+                PendingDelivery::Pack { caption, .. } => caption,
+                other => panic!("unexpected delivery {other:?}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_added_person_gets_one_welcome_with_the_pack() {
+        let db = Db::open_in_memory().unwrap();
+        welcome_fixture(&db);
+        add_person_as(
+            &db,
+            "evt",
+            "u-new",
+            "Mira N",
+            "UTC",
+            1_000,
+            &crate::cohost::Actor::Host,
+        )
+        .unwrap();
+        let dms = pending_text(&db, "dm");
+        assert_eq!(dms.len(), 1, "{dms:?}");
+        let text = &dms[0];
+        assert!(text.starts_with("Welcome Swap: "), "{text}");
+        assert!(
+            text.contains("You will edit up to 4 tracks. Change that any time with /swap status."),
+            "{text}"
+        );
+        assert!(text.contains("no seed of your own"), "{text}");
+        assert!(text.contains("Round 2 is open"), "{text}");
+        let packs = pending_text(&db, "pack");
+        assert_eq!(packs.len(), 1, "{packs:?}");
+        let caption = &packs[0];
+        for step in [
+            "Use a computer with a tracker",
+            "A tracker is a music app",
+            "\n1. ",
+            "\n2. ",
+            "\n3. ",
+            "when your track arrives",
+        ] {
+            assert!(caption.contains(step), "{caption}");
+        }
+        // They have no seed, so nothing asks for one.
+        assert!(!caption.contains("seed"), "{caption}");
+    }
+
+    #[test]
+    fn a_retry_of_the_add_sends_nothing() {
+        let db = Db::open_in_memory().unwrap();
+        welcome_fixture(&db);
+        add_person_as(
+            &db,
+            "evt",
+            "u-new",
+            "Mira N",
+            "UTC",
+            1_000,
+            &crate::cohost::Actor::Host,
+        )
+        .unwrap();
+        assert!(
+            add_person_as(
+                &db,
+                "evt",
+                "u-new",
+                "Mira N",
+                "UTC",
+                1_001,
+                &crate::cohost::Actor::Host,
+            )
+            .is_err()
+        );
+        // A rerun of the welcome is one row per key, whatever the clock says.
+        welcome_fill_in(db.conn(), "evt", "u-new", 1_002).unwrap();
+        assert_eq!(pending_text(&db, "dm").len(), 1);
+        assert_eq!(pending_text(&db, "pack").len(), 1);
+    }
+
+    #[test]
+    fn a_removed_person_gets_no_welcome() {
+        let db = Db::open_in_memory().unwrap();
+        welcome_fixture(&db);
+        for (membership, name) in [(Membership::Removed, "Removed"), (Membership::Left, "Left")] {
+            ParticipantRepo::upsert(
+                db.conn(),
+                &ParticipantRecord {
+                    event_id: "evt".to_string(),
+                    user_id: format!("u-{}", name.to_lowercase()),
+                    display_name: name.to_string(),
+                    role: Role::FillIn,
+                    membership,
+                    readiness: Readiness::Ready,
+                    timezone: "UTC".to_string(),
+                    max_handoffs: 20,
+                    created_at: 100,
+                    updated_at: 100,
+                },
+            )
+            .unwrap();
+        }
+        for user in ["u-removed", "u-left"] {
+            assert!(
+                add_person_as(
+                    &db,
+                    "evt",
+                    user,
+                    "Someone",
+                    "UTC",
+                    1_000,
+                    &crate::cohost::Actor::Host,
+                )
+                .is_err()
+            );
+            // The outbox refuses the same person too (D-051).
+            welcome_fill_in(db.conn(), "evt", user, 1_000).unwrap();
+        }
+        assert!(pending_text(&db, "dm").is_empty());
+        assert!(pending_text(&db, "pack").is_empty());
+    }
+
+    #[test]
+    fn the_welcome_names_no_control_that_does_not_exist() {
+        let text = crate::delivery::fill_in_welcome(
+            "Welcome Swap",
+            4,
+            "The swap has already started: Round 2 is open.",
+            true,
+        );
+        for banned in ["time button", "fill-in", "handoff", "assignment", "roster"] {
+            assert!(!text.to_lowercase().contains(banned), "{banned}: {text}");
         }
     }
 

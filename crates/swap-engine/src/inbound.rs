@@ -1320,7 +1320,7 @@ impl InboundService {
         let cap = if !picks {
             "The host sets how many tracks you edit.".to_string()
         } else {
-            format!("You will edit up to {maximum} tracks. Change that any time with /swap status.")
+            crate::delivery::change_limit_line(maximum)
         };
         let content = if pack_ask {
             format!(

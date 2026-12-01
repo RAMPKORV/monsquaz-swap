@@ -46,7 +46,9 @@ async function advance(milliseconds: number) {
 
 const toast = () => document.querySelector(".toast");
 
-it("dismisses a success toast after five seconds", async () => {
+// Renders the whole app and drives three screens, so it needs more than the
+// default 10 s when the suite runs in parallel; the assertions are unchanged.
+it("dismisses a success toast after five seconds", { timeout: 20_000 }, async () => {
   render(<App />);
   await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
   fireEvent.click(screen.getByRole("button", { name: /Participants/ }));

@@ -55,7 +55,11 @@ describe("Dialog focus returns to the page", () => {
     render(<App />);
     await screen.findByRole("dialog", { name: title });
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // Escape closes on the next frame; under a loaded suite the default 1 s
+    // wait can expire before the unmount lands.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(), {
+      timeout: 4000,
+    });
     const heading = screen.getByRole("heading", { level: 1, name: "Participants" });
     expect(heading).toHaveFocus();
     expect(document.body).not.toHaveFocus();

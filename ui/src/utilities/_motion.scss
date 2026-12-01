@@ -1,0 +1,17 @@
+// Reduced motion.
+//
+// Three animations run forever: the skeleton shimmer, the toast shimmer, and
+// the restore check sweep. A participant or host who asks the system for less
+// motion must not be given an endless one. The design gate owns `!important`
+// for motion (docs/CSS_STANDARD.md), because a component rule would otherwise
+// win on specificity.
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

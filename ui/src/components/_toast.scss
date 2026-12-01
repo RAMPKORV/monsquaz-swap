@@ -71,6 +71,7 @@
     var(--skeleton) 100%
   );
   background-size: 220% 100%;
+/* unslop-anything-ignore reduced-motion: the global block in utilities/_motion.scss stops every animation when the system asks for less motion. */
   animation: shimmer 1.4s ease-in-out infinite;
 }
 

@@ -39,6 +39,7 @@
   border-bottom: 1px solid var(--line-strong);
 }
 
+/* unslop-anything-ignore reduced-motion: the global block in utilities/_motion.scss stops every animation when the system asks for less motion. */
 @keyframes shimmer {
   from {
     background-position: 120% 0;

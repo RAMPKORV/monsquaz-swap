@@ -762,23 +762,17 @@ kbd,
   white-space: nowrap;
   cursor: pointer;
 }
-
 .button svg {
   flex: none;
 }
-
-.button:disabled,
-.button[aria-disabled=true] {
+.button:disabled, .button[aria-disabled=true] {
   border-color: var(--line-strong);
   background: var(--surface-3);
   color: var(--muted);
   cursor: not-allowed;
   opacity: 1;
 }
-
-/* A quiet button that does nothing fades; it must not look pressed. */
-.button--quiet:disabled,
-.button--quiet[aria-disabled=true] {
+.button--quiet:disabled, .button--quiet[aria-disabled=true] {
   border-color: transparent;
   background: transparent;
   color: var(--faint);
@@ -806,7 +800,6 @@ kbd,
   background: transparent;
   color: var(--text);
 }
-
 .button--quiet:hover:not(:disabled) {
   background: var(--surface-2);
 }
@@ -816,7 +809,6 @@ kbd,
   background: transparent;
   color: var(--danger);
 }
-
 .button--danger:hover:not(:disabled) {
   background: var(--danger-soft);
 }
@@ -933,7 +925,6 @@ button.status-chip:hover {
   justify-content: space-between;
   gap: 12px;
 }
-
 .card__header h2 {
   font-size: var(--text-lg);
   font-weight: 600;
@@ -962,7 +953,6 @@ button.status-chip:hover {
   color: var(--muted);
   font-size: var(--text-md);
 }
-
 .banner > div {
   max-width: 78ch;
 }
@@ -997,7 +987,6 @@ button.status-chip:hover {
   background: var(--warn-soft);
   color: var(--text);
 }
-
 .banner--warn svg {
   flex: none;
   color: var(--warn);
@@ -1008,7 +997,6 @@ button.status-chip:hover {
   background: var(--info-soft);
   color: var(--text);
 }
-
 .banner--info svg {
   flex: none;
   color: var(--info);
@@ -1361,7 +1349,6 @@ button.status-chip:hover {
   color: var(--faint);
   font-size: var(--text-sm);
 }
-
 .save-state--warn {
   color: var(--warn);
 }
@@ -1386,7 +1373,6 @@ button.status-chip:hover {
   gap: 16px;
   align-items: stretch;
 }
-
 .settings-grid > .card:first-child,
 .settings-grid > .card:last-child {
   grid-column: 1/-1;
@@ -1432,34 +1418,27 @@ button.status-chip:hover {
   color: var(--text);
   font-size: var(--text-md);
 }
-
 .input::placeholder {
   color: var(--faint);
 }
-
 .input[aria-invalid=true] {
   border-color: var(--danger);
 }
-
 .input:disabled {
   border-color: var(--line);
   background: var(--surface-2);
   color: var(--faint);
   cursor: not-allowed;
 }
-
 .input:disabled::placeholder {
   color: var(--faint);
 }
-
 .input:disabled:hover {
   border-color: var(--field-line);
 }
-
 .input:hover {
   border-color: var(--muted);
 }
-
 .input:focus {
   border-color: var(--action-text);
   outline: 2px solid var(--focus);
@@ -1489,7 +1468,6 @@ select.input {
   /* A row in the card, not a card inside the card. */
   padding: 0;
 }
-
 .connection-row__icon {
   display: grid;
   place-items: center;
@@ -1497,7 +1475,6 @@ select.input {
   height: 20px;
   color: var(--muted);
 }
-
 .connection-row .field-help {
   color: var(--faint);
 }
@@ -6201,5 +6178,15 @@ select.input {
 @media (max-width: 640px) {
   .handover-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

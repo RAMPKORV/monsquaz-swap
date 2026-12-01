@@ -175,6 +175,7 @@
   width: 38%;
   border-radius: inherit;
   background: var(--warn);
+/* unslop-anything-ignore reduced-motion: the global block in utilities/_motion.scss stops every animation when the system asks for less motion. */
   animation: restore-check-sweep 1.6s ease-in-out infinite;
 }
 

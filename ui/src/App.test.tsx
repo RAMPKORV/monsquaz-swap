@@ -3425,7 +3425,9 @@ describe("App", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     // One placeholder for a missing title, in the list and the heading.
     expect(screen.queryByText("Untitled")).toBeNull();
-    expect(screen.getAllByText("Untitled track").length).toBeGreaterThan(1);
+    // An untitled row says "Untitled · CODE", so the list is still scannable
+    // when several tracks have no title (MSW-262).
+    expect(screen.getAllByText(/^Untitled · [A-Z0-9]{6}$/).length).toBeGreaterThan(1);
   });
   // scenario: The reveal is refused while work is pending
 
@@ -3825,9 +3827,10 @@ describe("async queue", () => {
       await screen.findByRole("heading", { name: "Queue" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/8 of 40/)).toBeInTheDocument();
-    // Exposed, offered, and waiting come from one coverage count and add up.
+    // Claims, offers out, and waiting come from one coverage count and add up
+    // (MSW-264: "exposed" was not a word any host knows).
     expect(
-      screen.getByText("8 exposed · 2 offered of 90 possible."),
+      screen.getByText("8 claims, 2 offers out, 80 waiting."),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/80 pairs wait for an offer\. Not offered yet\./),

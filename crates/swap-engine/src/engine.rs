@@ -6495,11 +6495,9 @@ pub fn reveal_with_channel(
                 });
             }
             for participant in &participants {
-                // A person who left or was removed gets no reveal DM (D-051).
-                if matches!(
-                    participant.membership,
-                    Membership::Left | Membership::Removed
-                ) {
+                // D-107: a person who left still gets the reveal DM, because
+                // they are credited in the album. Only a removal ends it.
+                if participant.membership == Membership::Removed {
                     continue;
                 }
                 let dm = swap_core::RevealDmText::at_reveal(

@@ -352,10 +352,11 @@ mod tests {
         assert!(
             participant_copy_defects("You skipped track S7F3A. Someone else gets it.").is_empty()
         );
-        // The reveal DM names titles and codes on purpose.
+        // The reveal DM names titles, codes, and the seed owner on purpose
+        // (D-105), in the one shape that the engine builds.
         assert!(
             participant_copy_defects(
-                "Test Swap is live — the reveal is here.\n\n• **Midnight Draft** (S7F3A) — you edited this track."
+                "Test Swap is live — the reveal is here.\n\nYou edited:\n• **Midnight Draft** — started by Mira.\n• Track S7F3A — started by Jonas."
             )
             .is_empty()
         );

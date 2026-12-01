@@ -139,11 +139,11 @@ type RefreshKind =
 /** Waits between start-up load attempts: about 7.5 seconds in total. */
 const START_RETRY_MS = [250, 500, 1000, 2000, 4000];
 
-const lifecycleItems: Array<{ view: ViewKey; label: string; step: number }> = [
-  { view: "setup", label: "Setup", step: 1 },
-  { view: "people", label: "Participants", step: 2 },
-  { view: "plan", label: "Schedule", step: 3 },
-  { view: "reveal", label: "Reveal", step: 4 },
+const lifecycleItems: Array<{ view: ViewKey; label: string }> = [
+  { view: "setup", label: "Setup" },
+  { view: "people", label: "Participants" },
+  { view: "plan", label: "Schedule" },
+  { view: "reveal", label: "Reveal" },
 ];
 
 const utilityItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
@@ -2129,10 +2129,10 @@ export function lifecycleState(
             : null;
   // A published reveal finishes every step.
   const doneThrough = stage === "Reveal" ? 4 : current === null ? 3 : current - 1;
-  return lifecycleItems.map((item) =>
-    item.step === current
+  return lifecycleItems.map((_, index) =>
+    index + 1 === current
       ? "current"
-      : item.step <= doneThrough
+      : index + 1 <= doneThrough
         ? "done"
         : "next",
   );
@@ -2262,7 +2262,7 @@ function Sidebar({
                 key={entry.view}
                 type="button"
                 {...item(entry.view)}
-                aria-label={`${entry.step} ${label}`}
+                aria-label={label}
                 aria-description={
                   state === "done"
                     ? "Step done"
@@ -2272,9 +2272,6 @@ function Sidebar({
                 }
                 data-step={state}
               >
-                <span className="nav-item__index" aria-hidden="true">
-                  {entry.step}
-                </span>{" "}
                 <span className="nav-item__label">{label}</span>
                 {state !== "next" ? (
                   <span

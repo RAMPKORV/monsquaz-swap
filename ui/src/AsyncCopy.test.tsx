@@ -141,7 +141,7 @@ describe("async copy", () => {
     setUrl("?demo=1&state=async&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
-    fireEvent.click(screen.getByRole("button", { name: "3 Queue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
     await screen.findByRole("heading", { level: 1, name: "Queue" });
     expect(screen.getByText("The queue runs in waves")).toBeInTheDocument();
     expect(
@@ -157,7 +157,7 @@ describe("async copy", () => {
     setUrl("?demo=1&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "3 Schedule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(

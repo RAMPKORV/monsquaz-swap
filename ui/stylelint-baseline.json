@@ -310,12 +310,6 @@
     {
       "file": "shell/_sidebar.scss",
       "rule": "order/properties-order",
-      "text": "Expected \"flex\" to come before \"width\"",
-      "count": 1
-    },
-    {
-      "file": "shell/_sidebar.scss",
-      "rule": "order/properties-order",
       "text": "Expected \"padding\" to come before \"overflow\"",
       "count": 1
     },

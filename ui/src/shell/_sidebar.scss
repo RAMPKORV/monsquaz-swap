@@ -91,16 +91,6 @@
   display: none;
 }
 
-.nav-item__index {
-  width: 16px;
-  flex: none;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  text-align: center;
-}
-
 .nav-item__marker {
   display: inline-flex;
 }
@@ -134,7 +124,6 @@
 }
 
 .nav-item--active > svg,
-.nav-item--active .nav-item__index,
 .nav-item--active .nav-item__detail {
   color: var(--action-text);
 }

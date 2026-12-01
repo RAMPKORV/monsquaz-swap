@@ -52,12 +52,15 @@ describe("round length after the lock (MSW-114)", () => {
     expect(screen.getByText(/applies from Round \d+ onward/)).toBeInTheDocument();
   });
 
-  it("asks for the reason from a short list", async () => {
+  it("asks for the reason from a short list, with no reason preselected", async () => {
     render(<App />);
     const reason = await screen.findByLabelText("Why the length changes");
     expect(reason).toBeVisible();
+    expect(reason).toHaveValue("");
     const options = reason.querySelectorAll("option");
     expect(Array.from(options).map((option) => option.textContent)).toEqual([
+      // No reason is pre-selected: the host chooses one before the save.
+      "Choose a reason",
       "The round was too short",
       "A holiday",
       "The group needs time",

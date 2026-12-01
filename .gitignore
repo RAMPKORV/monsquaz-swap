@@ -83,3 +83,6 @@ specs/tla/*_TTrace_*
 
 # Local agent UI captures; never product evidence.
 .openchamber/
+
+# Review notes and agent scratch files never belong in the repository.
+/scratchpad/

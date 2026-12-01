@@ -232,7 +232,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
 
   await page.reload();
   await page
-    .getByRole("button", { name: /^(Lock roster|Close joining)$/ })
+    .getByRole("button", { name: /^(Lock the participants|Close joining)$/ })
     .first()
     .click({ timeout: 20_000 });
   await note("roster-lock-dialog");

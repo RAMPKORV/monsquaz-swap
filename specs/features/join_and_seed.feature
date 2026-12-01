@@ -46,6 +46,23 @@ Feature: Joining and seeding
     And the "Keep maximum" button is the primary button
     And the DM has no claim cap number button
 
+  Scenario: The join DM states the three rules
+    Given an open event in the join phase
+    When a guild member uses the join command
+    Then the join DM states that names stay secret until the reveal
+    And the join DM states that the member never gets the track they seeded
+    And the join DM states that the member's name appears in the credits
+    And the join DM says that a second account counts only after the host links it
+
+  Scenario: A join after the lock names the host add
+    Given an event whose participants are fixed
+    When a guild member uses the join command
+    Then the bot says that no signup event is open
+    And the bot tells the member to ask the host to add them
+    When the member sends a seed in a direct message
+    Then the bot says that no active swap event takes the seed
+    And the bot tells the member to ask the host to add them
+
   Scenario: A member who presses nothing keeps the maximum
     Given a member who reads the join DM of a flexible event
     When the member presses no button
@@ -110,6 +127,14 @@ Feature: Joining and seeding
     And the bot sends the pack to every pre-signup
     And the bot posts the seed instructions in the channel
     And a seed sent before the deadline becomes one track for that participant
+
+  Scenario: A signup without a seed becomes a fill-in at the lock
+    Given an event with an unseeded signup
+    When the host locks the roster
+    Then the bot sends that member one DM that names the fill-in role
+    And the DM says that the member sends no seed
+    And the DM says that a track may arrive when no one else can take it
+    And the DM says to ignore a seed ask in the starter pack
 
   Scenario: The host locks the roster
     Given an event with 8 seeded participants and 2 unseeded signups
@@ -177,11 +202,22 @@ Feature: Joining and seeding
   @leave
   Scenario: The warning states every consequence
     When the bot shows the leave warning
-    Then the warning states that a held track moves on unchanged
-    And the warning states that the seed and the credits of the participant stay
-    And the warning states that the bot stops messages to the participant
-    And the warning states that only the host can ask the participant back
+    Then the warning states that work that was not sent is lost
+    And the warning states that a held track goes on to the next person
+    And the warning states that the seed and the past credits of the participant stay
+    And the warning states that the participant gets the reveal message at the end
+    And the warning states that the bot sends nothing else before the reveal
     And the warning states the 15-minute confirm window
+
+  @leave
+  Scenario: A leaver asks the host to restore them
+    Given a participant who left the event
+    When the participant presses Ask the host to restore me on the leave receipt
+    Then the app opens one host decision to restore the participant
+    And the app writes one audit entry
+    And the host gets one alert
+    When the participant presses the button again
+    Then the app opens no second decision
 
   @leave
   Scenario: A participant leaves while holding a track
@@ -215,7 +251,7 @@ Feature: Joining and seeding
   Scenario: A confirmed leave ends with one leave DM
     Given an active participant
     When the participant confirms the leave
-    Then the bot sends the DM "You left the swap. The bot won't message you again."
+    Then the bot sends the DM "You left the swap. The bot will not message you again."
     And the bot sends no other DM to the participant
 
   @leave

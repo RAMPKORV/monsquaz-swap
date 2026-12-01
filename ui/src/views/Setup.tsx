@@ -5,7 +5,7 @@ import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 import { claimCapSentence } from "../components/claimCap";
 import { StatusPostToggle } from "../StatusPostToggle";
-import { countOf } from "../i18n";
+import { countOf, format, messages } from "../i18n";
 
 /** A clock hour, always in the 24-hour form that host copy uses. */
 const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
@@ -113,7 +113,7 @@ const shapeLabels: Partial<Record<keyof EventDraft, string>> = {
   quietHoursStart: "quiet hours start",
   quietHoursEnd: "quiet hours end",
   packType: "starter pack type",
-  packRequired: "starter pack review",
+  packRequired: "starter pack requirement",
   groupMode: "group suggestion",
   groupCount: "groups",
   groupSize: "people per group",
@@ -158,16 +158,18 @@ function matchingPreset(draft: EventDraft): SetupPreset | null {
 function shapeSummary(draft: EventDraft): string {
   const editing = draft.rounds;
   const cap = draft.asyncClaimsPerParticipant ?? editing;
+  // The per-person limit in plain words; "cap 3" is jargon (MSW-206).
+  const limit = cap !== null ? `each person edits at most ${countOf(cap, "track")}` : null;
   if (draft.mode === "Async") {
-    return cap ? `Queue · cap ${cap}` : "Queue · cap from the seeded roster";
+    return limit ? `Queue · ${limit}` : "Queue · edits per person from the seeded tracks";
   }
   if (editing === null) {
-    return cap
-      ? `Rounds follow the seeded track count · cap ${cap}`
-      : "Rounds follow the seeded track count · cap from the roster";
+    return limit
+      ? `Rounds follow the seeded track count · ${limit}`
+      : "Rounds follow the seeded track count · edits per person from the participants";
   }
   return `${countOf(editing + 1, "round")} · ${countOf(editing, "editing round")}${
-    cap ? ` · cap ${cap}` : ""
+    limit ? ` · ${limit}` : ""
   }`;
 }
 
@@ -417,7 +419,7 @@ export function SetupView({
     draft.mode === "Async"
       ? stepEntries(editing).map((entry) =>
           entry.id === "groups"
-            ? { ...entry, label: "Queue", detail: "Claims, waves, late seeds" }
+            ? { ...entry, label: "Queue", detail: "Claims, batches, late seeds" }
             : entry,
         )
       : stepEntries(editing);
@@ -502,7 +504,7 @@ export function SetupView({
               ? "Set the shape before anyone seeds a track. These choices lock when you start the event."
               : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
             : locked && editable.size === 0
-              ? "The event is revealed. The settings no longer change."
+              ? "The event is revealed."
               : locked
                 ? "The plan is set, so most settings are locked. You can change the round length and the quiet hours."
                 : `Change the settings of ${data.event?.name}. These choices lock when you start the event.`
@@ -605,7 +607,7 @@ export function SetupView({
                       ? "Give the event a name. The defaults work for most groups. Open Advanced to change the shape."
                       : "Check what will happen, then create the event."
                     : step === 2 && draft.mode === "Async"
-                      ? "The queue has one list for everyone. Claims, release waves, and late seeds are set in Basics. There are no groups."
+                      ? "The queue has one list for everyone. Claims, release batches, and late seeds are set in Basics. There are no groups."
                       : stepIntro(step, editing)}
                 </p>
               </div>
@@ -629,6 +631,7 @@ export function SetupView({
                   draft={draft}
                   timezone={timezone}
                   readiness={readiness}
+                  onEdit={setStep}
                   onAction={onAction}
                   onStatusPost={(statusPost) => update("statusPost", statusPost)}
                 />
@@ -726,7 +729,7 @@ export function SetupView({
                     disabled={!canContinue}
                     describedBy={blocker ? "wizard-blocker" : undefined}
                   >
-                    {editing ? "Continue" : "Use the defaults"}
+                    {editing ? "Continue" : "Review settings"}
                   </Button>
                 )}
               </div>
@@ -798,6 +801,8 @@ function LockedSetup({
   // MSW-114: the control shows the bound that the phase chain allows, and it
   // says why it is read-only when no round can change.
   const lengthEditable = editable.has("round_length");
+  // The reason belongs to the next length change, so the select starts empty.
+  const [reasonPicked, setReasonPicked] = useState(false);
   const lengthReason = data.roundLengthLockedReason;
   const showLength = lengthEditable || lengthReason !== null;
   const minHours = data.roundLengthMinHours;
@@ -820,7 +825,7 @@ function LockedSetup({
                 What you can still change
               </h2>
               <p className="card__subtitle">
-                These settings keep the plan, the people, and the stored files as they are.
+                These settings keep the plan, the participants, and the stored files as they are.
               </p>
             </div>
           </div>
@@ -873,14 +878,18 @@ function LockedSetup({
                     data-field="locked-round-reason"
                     aria-describedby="locked-round-reason-help"
                     className="input"
-                    value={draft.roundLengthReason ?? "group_needs_time"}
-                    onChange={(event) =>
+                    value={reasonPicked ? draft.roundLengthReason : ""}
+                    onChange={(event) => {
+                      setReasonPicked(true);
                       update(
                         "roundLengthReason",
                         event.target.value as EventDraft["roundLengthReason"],
-                      )
-                    }
+                      );
+                    }}
                   >
+                    <option value="" disabled>
+                      Choose a reason
+                    </option>
                     <option value="too_short">The round was too short</option>
                     <option value="holiday">A holiday</option>
                     <option value="group_needs_time">The group needs time</option>
@@ -940,8 +949,8 @@ function LockedSetup({
           <div>
             <h2 id="locked-settings-title">Locked settings</h2>
             <p className="card__subtitle">
-              <Icon name="lock" size={14} /> Locked {data.lockedWhen}. These values stay as they
-              are.
+              <Icon name="lock" size={14} /> Locked {data.lockedWhen}.
+              {editable.size > 0 ? " These values stay as they are." : null}
             </p>
           </div>
         </div>
@@ -953,6 +962,7 @@ function LockedSetup({
           onEdit={undefined}
           onAction={onAction}
           showReadiness={false}
+          hideRoundWindow={showLength}
           onStatusPost={(statusPost) => update("statusPost", statusPost)}
         />
       </section>
@@ -1179,7 +1189,8 @@ function BasicsFields({
         <fieldset className="choice-field">
           <legend className="field-label">Fill-ins</legend>
           <p className="field-help">
-            A fill-in covers a stranded track. The bot checks eligibility again before each offer.
+            A fill-in covers a track that no one can take. The bot checks eligibility again before
+            each offer.
           </p>
           <div className="form-grid form-grid--pairs">
             <Field
@@ -1331,7 +1342,7 @@ function BasicsFields({
             help={
               draft.mode === "Async"
                 ? "Hours to edit and submit after the person claims a track."
-                : "Hours from when the round opens. The whole round shares one deadline, and every holder sees it."
+                : "Hours from when the round opens. The whole round shares one deadline, and everyone editing sees it."
             }
           >
             <div className="number-control">
@@ -1395,7 +1406,7 @@ function BasicsFields({
               }
               aria-invalid={expectedTracksError ? true : undefined}
               value={draft.asyncExpectedSongs ?? ""}
-              placeholder="From the seeded roster"
+              placeholder="From the seeded tracks"
               onChange={(event) =>
                 update("asyncExpectedSongs", event.target.value ? Number(event.target.value) : null)
               }
@@ -1432,7 +1443,7 @@ function BasicsFields({
               }
               aria-invalid={claimCapError ? true : undefined}
               value={draft.asyncClaimsPerParticipant ?? ""}
-              placeholder="From the roster"
+              placeholder="From the participants"
               onChange={(event) =>
                 update(
                   "asyncClaimsPerParticipant",
@@ -1450,7 +1461,7 @@ function BasicsFields({
             label="Release time"
             htmlFor="async-release"
             helpId="async-release-help"
-            help={`The first daily wave starts at this time in ${zone}. The second wave follows two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
+            help={`The first daily batch starts at this time in ${zone}. The second batch follows two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
           >
             {/* A text field keeps the 24-hour form that every other host
                 time uses; the browser time control shows AM/PM in some
@@ -1543,7 +1554,7 @@ function BasicsFields({
             label="Claim reminder"
             htmlFor="async-claim-reminder"
             helpId="async-claim-reminder-help"
-            help={`The bot sends one reminder to the current holder before the claim window ends. Choose 6 or 12 hours after the offer, or enter a custom time.`}
+            help={`The bot sends one reminder to the person editing before the claim window ends. Choose 6 or 12 hours after the offer, or enter a custom time.`}
           >
             <select
               id="async-claim-reminder"
@@ -1771,14 +1782,13 @@ function FilesStep({
             <option>None</option>
           </select>
         </Field>
-        {draft.packType !== "None" ? (
+        {draft.packType === "Module template + samples" || draft.packType === "Samples only" ? (
           <div className="field">
-            <span className="field-label">Starter pack review</span>
             <Toggle
               checked={draft.packRequired}
               onChange={(next) => update("packRequired", next)}
-              label="Review unknown samples"
-              description="Flag new samples and instruments for the host. Never reject automatically."
+              label="A pack is required before Round 1 opens"
+              description="On, the seed round waits for your pack upload. Off, it opens without the pack."
             />
           </div>
         ) : null}
@@ -1842,8 +1852,8 @@ function GroupsStep({
             draft.groupMode === "Manual"
               ? "Set the group count and size yourself. Soft bounds are 5 to 12 people."
               : draft.groupMode === "Single group"
-                ? "Single group uses the full roster. Choose Manual to override the shape."
-                : "The planner sets the group count and size from the locked roster. Choose Manual to override."
+                ? "Single group uses everyone. Choose Manual to override the shape."
+                : "The planner sets the group count and size from the participants. Choose Manual to override."
           }
         >
           <select
@@ -1854,7 +1864,7 @@ function GroupsStep({
             value={draft.groupMode}
             onChange={(event) => update("groupMode", event.target.value as EventDraft["groupMode"])}
           >
-            <option value="Lookup">From the locked roster</option>
+            <option value="Lookup">From the participants</option>
             <option value="Single group">Single group</option>
             <option value="Manual">Manual</option>
           </select>
@@ -1886,7 +1896,7 @@ function GroupsStep({
               ? "Between 1 and 4 groups."
               : draft.groupMode === "Single group"
                 ? "Fixed at one group."
-                : "Set from the locked roster."
+                : "Set from the participants."
           }
           helpId="group-count-help"
         >
@@ -1903,7 +1913,7 @@ function GroupsStep({
             max={4}
             disabled={draft.groupMode !== "Manual"}
             value={draft.groupMode === "Manual" ? draft.groupCount : ""}
-            placeholder={draft.groupMode === "Single group" ? "1" : "From roster"}
+            placeholder={draft.groupMode === "Single group" ? "1" : "From the participants"}
             onChange={(event) => update("groupCount", Number(event.target.value) || 1)}
           />
           {groupCountError ? (
@@ -1920,8 +1930,8 @@ function GroupsStep({
             draft.groupMode === "Manual"
               ? "Between 2 and 20 people. Soft bounds are 5 to 12."
               : draft.groupMode === "Single group"
-                ? "The full roster."
-                : "Set from the locked roster."
+                ? "All people."
+                : "Set from the participants."
           }
         >
           <input
@@ -1937,7 +1947,9 @@ function GroupsStep({
             max={20}
             disabled={draft.groupMode !== "Manual"}
             value={draft.groupMode === "Manual" ? draft.groupSize : ""}
-            placeholder={draft.groupMode === "Single group" ? "All people" : "From roster"}
+            placeholder={
+              draft.groupMode === "Single group" ? "All people" : "From the participants"
+            }
             onChange={(event) => update("groupSize", Number(event.target.value) || 2)}
           />
           {groupSizeError ? (
@@ -1968,7 +1980,7 @@ function GroupsStep({
           >
             <option value="K rounds">
               {cadenceRounds === null
-                ? "Every few rounds, set when the roster locks"
+                ? "Every few rounds, set when the participants are fixed"
                 : `Every ${cadenceRounds === 1 ? "round" : `${cadenceRounds} rounds`}`}
             </option>
             <option value="Calendar">On a calendar date</option>
@@ -2182,6 +2194,7 @@ function CreateReviewStep({
   draft,
   timezone,
   readiness,
+  onEdit,
   onAction,
   onStatusPost,
 }: {
@@ -2189,6 +2202,7 @@ function CreateReviewStep({
   draft: EventDraft;
   timezone?: string;
   readiness: SetupReadiness | null;
+  onEdit: (step: number) => void;
   onAction: (label: string) => void;
   onStatusPost: (statusPost: boolean) => void;
 }) {
@@ -2199,6 +2213,11 @@ function CreateReviewStep({
   const claimCapError = claimCapFailure(draft);
   return (
     <div className="wizard-grid">
+      {/* The name is the one value the host typed on the first step, so the
+          review repeats it with one Edit back. */}
+      <ReviewSection title="Event name" step={0} onEdit={onEdit}>
+        <ReviewRow label="Name" value={draft.name.trim() || "No name yet"} />
+      </ReviewSection>
       <ReviewSection title="What will happen" step={0}>
         <ReviewRow
           label="Rounds"
@@ -2208,7 +2227,7 @@ function CreateReviewStep({
               : draft.mode === "Async"
                 ? "No rounds. A shared queue."
                 : editing === null
-                  ? "One per other track, set when the roster locks"
+                  ? "One per other track, set when the participants are fixed"
                   : countOf(editing + 1, "round")
           }
         />
@@ -2231,7 +2250,7 @@ function CreateReviewStep({
             claimCapError
               ? claimCapError
               : cap === null
-                ? "Set from the seeded roster"
+                ? "Set from the seeded tracks"
                 : claimCapSentence({
                     cap,
                     people: data.event?.participants ?? null,
@@ -2274,6 +2293,24 @@ function CreateReviewStep({
   );
 }
 
+/** The pack DM the bot sends, as the setup review previews it. */
+function packPreviewText(packType: EventDraft["packType"], formats: string[]): string | null {
+  const template =
+    packType === "Module template + samples"
+      ? messages.pack.template
+      : packType === "Samples only"
+        ? messages.pack.samples
+        : packType === "Reference track"
+          ? messages.pack.reference
+          : null;
+  return template === null
+    ? null
+    : format(template, {
+        filename: "pack.zip",
+        formats: formats.map((item) => `.${item}`).join(", "),
+      });
+}
+
 /** The warnings and the join preview that both review paths share. */
 function ReviewExtras({
   data,
@@ -2284,6 +2321,7 @@ function ReviewExtras({
   draft: EventDraft;
   timezone?: string;
 }) {
+  const packPreview = packPreviewText(draft.packType, data.formats);
   return (
     <>
       <div className="warnings">
@@ -2324,6 +2362,14 @@ function ReviewExtras({
           mode={draft.mode}
         />
       </details>
+
+      {packPreview ? (
+        <details className="advanced-settings review-preview">
+          <summary>{messages.pack.preview}</summary>
+          <p className="field-help">{messages.pack.previewDetail}</p>
+          <pre tabIndex={0}>{packPreview}</pre>
+        </details>
+      ) : null}
     </>
   );
 }
@@ -2337,6 +2383,7 @@ function ReviewStep({
   onAction,
   onStatusPost,
   showReadiness = true,
+  hideRoundWindow = false,
 }: {
   data: SetupData;
   draft: EventDraft;
@@ -2347,6 +2394,8 @@ function ReviewStep({
   onStatusPost: (statusPost: boolean) => void;
   /** The locked page already knows the bot and channels; keep the rows out. */
   showReadiness?: boolean;
+  /** The change card owns the window when the host can still change it. */
+  hideRoundWindow?: boolean;
 }) {
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
@@ -2389,7 +2438,7 @@ function ReviewStep({
                         (derivedRounds !== null && draft.rounds === null
                           ? ` · from ${derivedRounds + 1} tracks`
                           : "")
-                      : "One per seeded track, set when the roster locks") +
+                      : "One per seeded track, set when the participants are fixed") +
                     (shownRounds && shownRounds > 20 && draft.handoffPolicy === "Strict"
                       ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
                       : "")
@@ -2397,17 +2446,19 @@ function ReviewStep({
             />
           </>
         ) : null}
-        <ReviewRow
-          label={draft.mode === "Async" ? "Claim window" : "Round window"}
-          value={
-            claimWindowError
-              ? claimWindowError
-              : draft.mode === "Async"
-                ? `${draft.claimWindowHours} hours`
-                : `${draft.roundWindowHours} hours from when the round opens`
-          }
-        />
-        {draft.mode === "Async" ? (
+        {hideRoundWindow && draft.mode !== "Async" ? null : (
+          <ReviewRow
+            label={draft.mode === "Async" ? "Claim window" : "Round window"}
+            value={
+              claimWindowError
+                ? claimWindowError
+                : draft.mode === "Async"
+                  ? `${draft.claimWindowHours} hours`
+                  : `${draft.roundWindowHours} hours from when the round opens`
+            }
+          />
+        )}
+        {draft.mode === "Async" && !hideRoundWindow ? (
           <ReviewRow
             label="Edit window"
             value={roundWindowError ?? `${draft.roundWindowHours} hours`}
@@ -2437,7 +2488,7 @@ function ReviewStep({
               value={
                 expectedTracksError ??
                 (draft.asyncExpectedSongs === null
-                  ? "From the seeded roster"
+                  ? "From the seeded tracks"
                   : countOf(draft.asyncExpectedSongs, "expected track"))
               }
             />
@@ -2451,7 +2502,7 @@ function ReviewStep({
                       people: data.event?.participants ?? null,
                       tracks: draft.asyncExpectedSongs ?? data.event?.tracks ?? null,
                     })
-                  : "From the seeded roster")
+                  : "From the seeded tracks")
               }
             />
             <ReviewRow
@@ -2459,7 +2510,7 @@ function ReviewStep({
               value={
                 releaseInvalid
                   ? RELEASE_FAILURE
-                  : `${draft.asyncReleaseTime} ${timezone || draft.hostTimezone}, two waves`
+                  : `${draft.asyncReleaseTime} ${timezone || draft.hostTimezone}, two batches`
               }
             />
             <ReviewRow
@@ -2544,7 +2595,7 @@ function ReviewStep({
               groupCountError ??
               groupSizeError ??
               (draft.groupMode === "Lookup"
-                ? "From the locked roster"
+                ? "From the participants"
                 : draft.groupMode === "Single group"
                   ? "Single group"
                   : `${draft.groupCount} groups of ${draft.groupSize}`)

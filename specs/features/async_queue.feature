@@ -41,13 +41,14 @@ Feature: Async per-person queue
     And the participant must use the resume command to return
     And the queue sends no offer while the participant is paused
 
-  @pending
   Scenario: The host starts and stops the queue explicitly
     Given a locked async roster that reaches the expected track count
     When the host starts the queue
     Then the app freezes the claim and edit windows
     And the app opens the first release wave
     And no timer changes the roster or the policy
+    When the host stops the queue
+    Then the app sends no further offer
 
   Scenario: The global queue prefers social diversity
     Given an idle participant and two eligible tracks
@@ -99,9 +100,10 @@ Feature: Async per-person queue
     When the host creates a new event with the zone America/New_York
     Then the next release uses the new zone
 
-  Scenario: The default expiry preset is strike and cooldown
+  Scenario: The default expiry preset asks the host
     Given a new async event with default settings
-    Then the expiry protection preset is strike and cooldown
+    Then the expiry protection preset asks the host
+    And the participant is not paused
 
   Scenario: The expiry cooldown is 24 hours
     Given a participant with a first expired offer
@@ -254,7 +256,6 @@ Feature: Async per-person queue
     Then the event uses a 6 to 8 round cap
     And the planner shows the projected duration and coverage
 
-  @pending
   Scenario: An async claimed deadline miss counts as seen
     Given a participant who claimed a track
     When the participant misses the edit deadline

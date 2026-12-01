@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use swap_core::AssignmentStatus;
 use swap_db::{
     AuditRepo, CoHostCardRepo, Db, DeliveryRepo, EventRepo, HostDecisionRecord, HostDecisionRepo,
     PackRecord, PackRepo,
@@ -182,6 +183,109 @@ fn card_id(fixture: &Fixture, decision_id: &str, user_id: &str) -> String {
         .unwrap()
         .expect("a card row")
         .card_id
+}
+
+// MSW-281: the host deadline card in the private alert thread.
+fn host_thread(fixture: &Fixture) {
+    swap_db::MetaRepo::set(fixture.db.conn(), "host_alert_thread:alerts", "host-thread").unwrap();
+}
+
+/// Claim the first turn and pass its deadline, so the host card has a target.
+fn overdue_turn(fixture: &Fixture) -> (String, i64) {
+    let (assignment_id, _, _) = fixture.claimed_turn();
+    let due_at = swap_db::AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    swap_engine::tick_deadlines(&fixture.db, due_at + 1).unwrap();
+    (assignment_id, due_at)
+}
+
+#[test]
+fn a_host_card_press_outside_the_alert_thread_changes_nothing() {
+    let fixture = Fixture::new(2);
+    fixture.started();
+    let (assignment_id, due_at) = overdue_turn(&fixture);
+    host_thread(&fixture);
+    let token = format!("{assignment_id}-1");
+    for (alert, channel) in [
+        (Some("alerts"), Some("somewhere-else")),
+        (Some("alerts"), None),
+        (None, Some("host-thread")),
+    ] {
+        assert!(
+            swap_engine::delivery::press_host_card(
+                &fixture.db,
+                EVENT,
+                alert,
+                channel,
+                &token,
+                T4 + 10
+            )
+            .is_err(),
+            "{alert:?} {channel:?}"
+        );
+    }
+    assert_eq!(
+        swap_db::AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .due_at,
+        Some(due_at)
+    );
+}
+
+#[test]
+fn a_host_card_press_in_the_alert_thread_extends_the_turn() {
+    let fixture = Fixture::new(2);
+    fixture.started();
+    let (assignment_id, due_at) = overdue_turn(&fixture);
+    host_thread(&fixture);
+    let answer = swap_engine::delivery::press_host_card(
+        &fixture.db,
+        EVENT,
+        Some("alerts"),
+        Some("host-thread"),
+        &format!("{assignment_id}-1"),
+        T4 + 10,
+    )
+    .unwrap();
+    assert_eq!(answer, "Done. The deadline moved.");
+    let after = swap_db::AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    assert!(after > due_at, "{after} must be after {due_at}");
+}
+
+#[test]
+fn a_host_card_reassign_waits_for_a_new_editor() {
+    let fixture = Fixture::new(2);
+    fixture.started();
+    let (assignment_id, _) = overdue_turn(&fixture);
+    host_thread(&fixture);
+    let answer = swap_engine::delivery::press_host_card(
+        &fixture.db,
+        EVENT,
+        Some("alerts"),
+        Some("host-thread"),
+        &format!("{assignment_id}-4"),
+        T4 + 10,
+    )
+    .unwrap();
+    assert_eq!(answer, "Done. The track waits for a new editor.");
+    let assignment = swap_db::AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(assignment.status, AssignmentStatus::SkippedAfterClaim);
+    assert!(
+        HostDecisionRepo::open_for_assignment(fixture.db.conn(), &assignment_id, "fill_in")
+            .unwrap()
+            .is_some(),
+        "the host picks the new editor in the app"
+    );
 }
 
 #[tokio::test]
@@ -408,7 +512,7 @@ fn the_summary_lists_only_open_decisions() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        needs.content.matches("The holder of track").count(),
+        needs.content.matches("The person editing track").count(),
         1,
         "the closed decision is gone: {}",
         needs.content
@@ -457,7 +561,7 @@ fn an_extension_request_opens_one_card_for_each_cohost() {
     assert!(
         decision
             .text()
-            .contains(&format!("The holder of track {track_code}")),
+            .contains(&format!("The person editing track {track_code}")),
         "{}",
         decision.text()
     );

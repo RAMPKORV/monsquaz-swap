@@ -230,7 +230,7 @@ pub fn start_fill_in_list(
         .any(|assignment| assignment.track_code == track_code)
     {
         return Err(EngineError::FillInNotEligible(
-            "the track has an active holder".to_string(),
+            "the track already has a person editing it".to_string(),
         ));
     }
     let index = round_no - 2;
@@ -493,7 +493,7 @@ fn open_decision(
         event_id,
         &Effect::HostAlert {
             key: decision_id.clone(),
-            content: "A track with no holder needs your decision.".to_string(),
+            content: "A track with no one editing it needs your decision.".to_string(),
         },
         now,
     )?;
@@ -512,6 +512,24 @@ fn open_decision(
         )?;
     }
     Ok(())
+}
+
+/// The host reassigned a missed turn (MSW-281): the track waits for a new
+/// editor in the same round, so a strand with no flow of its own gets the
+/// fill-in decision now. A chain or decision that `on_slot_stranded` already
+/// opened keeps its place.
+pub(crate) fn reassign_after_miss(
+    conn: &Connection,
+    event_id: &str,
+    assignment: &AssignmentRecord,
+    now: i64,
+) -> Result<(), EngineError> {
+    if FillInChainRepo::active_for_slot(conn, event_id, &assignment.track_code, assignment.round)?
+        .is_some()
+    {
+        return Ok(());
+    }
+    open_decision(conn, event_id, &assignment.id, now)
 }
 
 /// The host accepts that the track has no fill-in in this round. Any active

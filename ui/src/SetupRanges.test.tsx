@@ -59,7 +59,7 @@ describe("Setup refuses an impossible plan", () => {
       target: { value: "0" },
     });
     expect((await screen.findAllByText("Enter 1 to 20 editing rounds."))[0]).toBeVisible();
-    expect(screen.getByRole("button", { name: "Use the defaults" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review settings" })).toBeDisabled();
     expect(screen.queryByText(/· 0 editing rounds/)).toBeNull();
   });
 
@@ -69,7 +69,7 @@ describe("Setup refuses an impossible plan", () => {
       target: { value: "-1" },
     });
     expect((await screen.findAllByText("Enter 1 to 20 editing rounds."))[0]).toBeVisible();
-    expect(screen.getByRole("button", { name: "Use the defaults" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review settings" })).toBeDisabled();
     expect(screen.queryByText(/-1 editing rounds/)).toBeNull();
   });
 
@@ -79,7 +79,7 @@ describe("Setup refuses an impossible plan", () => {
       target: { value: "999" },
     });
     expect((await screen.findAllByText("Enter 1 to 20 editing rounds."))[0]).toBeVisible();
-    expect(screen.getByRole("button", { name: "Use the defaults" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review settings" })).toBeDisabled();
     expect(screen.queryByText(/1000 rounds/)).toBeNull();
   });
 
@@ -112,7 +112,7 @@ describe("Setup refuses an impossible plan", () => {
       target: { value: "999" },
     });
     expect((await screen.findAllByText("Enter a claim cap from 1 to 40."))[0]).toBeVisible();
-    expect(screen.getByRole("button", { name: "Use the defaults" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review settings" })).toBeDisabled();
     expect(screen.queryByText(/at most 999 tracks/)).toBeNull();
   });
 
@@ -122,6 +122,8 @@ describe("Setup refuses an impossible plan", () => {
     fireEvent.change(screen.getByLabelText("Editing rounds"), {
       target: { value: "1" },
     });
-    expect(screen.getByText(/^2 rounds · 1 editing round · cap/)).toBeVisible();
+    expect(
+      screen.getByText(/^2 rounds · 1 editing round · each person edits at most/),
+    ).toBeVisible();
   });
 });

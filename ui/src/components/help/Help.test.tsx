@@ -16,6 +16,7 @@ const REQUIRED: TermKey[] = [
   "hole",
   "fillIn",
   "queue",
+  "batch",
 ];
 
 /** Every .ts/.tsx file under ui/src, except tests. */

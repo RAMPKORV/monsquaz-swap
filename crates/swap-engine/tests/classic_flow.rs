@@ -6,6 +6,7 @@ use swap_db::{
     ExpiryStateRepo, FileRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRepo,
     PlanRepo, PrivacyRepo, RoundRepo, SeedRefusalRepo, SeenRepo, TrackRepo,
 };
+use swap_engine::ExpiryProtection;
 use swap_engine::{
     DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, LeaveActor, Mode,
     PassthroughPreparer, PreparedBytes, SubmitRequest, accept_late_seed, add_availability,
@@ -655,11 +656,12 @@ async fn the_classic_loop_reaches_a_reveal() {
 }
 // scenario: Each participant gets the reveal and their own credits in a DM
 // scenario: A second publish sends no second reveal DM
-// scenario: A person who left gets no reveal DM
+// scenario: A person who left gets the reveal DM
 
-// The reveal reaches every remaining participant in one DM. It names the
-// tracks they edited with their titles and where the album is. A person who
-// left gets no DM (D-051). A second publish and a restart send nothing twice.
+// The reveal reaches every participant in one DM. It names the tracks they
+// edited with their titles and where the album is. A person who left still
+// gets the DM, because the album credits them (D-107). A removal ends it. A
+// second publish and a restart send nothing twice.
 #[tokio::test]
 async fn the_reveal_dms_each_participant_their_credits_once() {
     let fixture = Fixture::new(2, 0);
@@ -713,14 +715,23 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
             _ => None,
         })
         .collect::<Vec<_>>();
-    assert_eq!(dms.len(), 1, "one DM for the one participant who stayed");
-    let (user_id, content) = dms[0];
-    assert_eq!(user_id, &round[1].0);
-    assert!(content.contains("Track title 1"), "{content}");
-    assert!(content.contains("You edited:"), "{content}");
-    assert!(content.contains("<#reveal-channel>"), "{content}");
-    assert!(!content.contains(leaver_track), "{content}");
-    assert!(!content.contains("Track title 0"), "{content}");
+    assert_eq!(dms.len(), 2, "one DM for each participant, also the leaver");
+    let stayed = dms
+        .iter()
+        .find(|(user_id, _)| *user_id == &round[1].0)
+        .map(|(_, content)| content)
+        .expect("the participant who stayed gets a DM");
+    assert!(stayed.contains("Track title 1"), "{stayed}");
+    assert!(stayed.contains("You edited:"), "{stayed}");
+    assert!(stayed.contains("<#reveal-channel>"), "{stayed}");
+    assert!(!stayed.contains(leaver_track), "{stayed}");
+    assert!(!stayed.contains("Track title 0"), "{stayed}");
+    let left_dm = dms
+        .iter()
+        .find(|(user_id, _)| *user_id == leaver)
+        .map(|(_, content)| content)
+        .expect("a person who left still gets the reveal DM");
+    assert!(left_dm.contains("Track title 0"), "{left_dm}");
 
     let discord = swap_discord::FakeDiscord::new();
     let first = dispatch_pending(&fixture.db, &fixture.store, &discord, T7, 100)
@@ -731,8 +742,12 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
         .into_iter()
         .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
         .collect::<Vec<_>>();
-    assert_eq!(reveal_dms.len(), 1);
-    assert_eq!(reveal_dms[0].user_id.0, round[1].0);
+    assert_eq!(reveal_dms.len(), 2);
+    assert!(
+        reveal_dms
+            .iter()
+            .any(|dm| dm.user_id.0 == round[1].0 && dm.user_id.0 != *leaver)
+    );
     assert!(first.sent > 0);
 
     // A second publish is refused, and the persisted outbox is not resent.
@@ -750,7 +765,7 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
             .into_iter()
             .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
             .count(),
-        1
+        2
     );
 }
 
@@ -1682,7 +1697,7 @@ async fn an_attachment_is_downloaded_stored_and_processed_once() {
         discord
             .sent_dms()
             .iter()
-            .any(|sent| { sent.message.content.contains("Got your edit of track") })
+            .any(|sent| { sent.message.content.contains("Received version 2 of track") })
     );
     {
         let db = db.lock().unwrap();
@@ -2093,8 +2108,9 @@ async fn a_refused_seed_names_the_reason_and_alerts_the_host_once() {
         .map(|dm| dm.message.content.clone())
         .collect();
     assert!(
-        sent.iter().any(|text| text
-            .contains("That file is 25 MB. This event takes up to 20 MB. Send a smaller file.")),
+        sent.iter().any(|text| text.contains(
+            "That file is 25 MB. This event takes up to 20 MB. Send a smaller file, or ask the host to raise the limit."
+        )),
         "{sent:?}"
     );
     {
@@ -3488,13 +3504,13 @@ fn group_repair_merges_an_underfilled_group_only_when_needed() {
 fn async_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
     let settings = EventSettings {
         mode: Mode::Async,
+        expiry_protection: ExpiryProtection::StrikeCooldown,
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(4, 0, settings);
     lock_roster(&fixture.db, EVENT, T1).unwrap();
-    start_async_event(&fixture.db, EVENT, T2).unwrap();
-
-    let wave = dispatch_async_wave(&fixture.db, EVENT, T3).unwrap();
+    // The start dispatches the first wave (MSW-279).
+    let wave = start_async_event(&fixture.db, EVENT, T2).unwrap();
     assert_eq!(wave.offers, 4);
     assert_eq!(
         SeenRepo::list_for_event(fixture.db.conn(), EVENT)
@@ -3533,12 +3549,12 @@ fn async_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
         1
     );
 
-    let reminder = tick_deadlines(&fixture.db, T3 + 12 * 60 * 60 + 1).unwrap();
+    let reminder = tick_deadlines(&fixture.db, T2 + 12 * 60 * 60 + 1).unwrap();
     assert_eq!(reminder.reminders, 3);
-    let second = tick_deadlines(&fixture.db, T3 + 12 * 60 * 60 + 1).unwrap();
+    let second = tick_deadlines(&fixture.db, T2 + 12 * 60 * 60 + 1).unwrap();
     assert_eq!(second.reminders, 0);
 
-    let expiry = tick_deadlines(&fixture.db, T3 + 24 * 60 * 60 + 1).unwrap();
+    let expiry = tick_deadlines(&fixture.db, T2 + 24 * 60 * 60 + 1).unwrap();
     assert_eq!(expiry.expired_offers, 3);
     let expired = offers
         .iter()
@@ -3554,10 +3570,10 @@ fn async_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
             .and_then(|state| state.cooldown_until)
             .is_some()
     );
-    participant.updated_at = T3 + 48 * 60 * 60 + 3;
+    participant.updated_at = T2 + 48 * 60 * 60 + 3;
     ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
 
-    let next = dispatch_async_wave(&fixture.db, EVENT, T3 + 48 * 60 * 60 + 3).unwrap();
+    let next = dispatch_async_wave(&fixture.db, EVENT, T2 + 48 * 60 * 60 + 3).unwrap();
     assert!(next.offers >= 1);
     let assignments = AssignmentRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
     assert!(!assignments.iter().any(|assignment| {
@@ -5603,8 +5619,26 @@ fn async_fixture(settings: EventSettings) -> Fixture {
         )
         .unwrap();
     fixture.lock_roster_only();
+    // The start now dispatches the first wave (MSW-279). These tests send
+    // their own waves, so the start finds nobody ready.
+    for index in 0..3 {
+        set_readiness(&fixture.db, &user(index), Readiness::Paused);
+    }
     start_async_event(&fixture.db, EVENT, T3).unwrap();
+    for index in 0..3 {
+        set_readiness(&fixture.db, &user(index), Readiness::Ready);
+    }
     fixture
+}
+
+/// Set one participant's readiness without the open-event rule. The tests
+/// below prep a queue before the start.
+fn set_readiness(db: &Db, user_id: &str, readiness: Readiness) {
+    let mut participant = ParticipantRepo::get(db.conn(), EVENT, user_id)
+        .unwrap()
+        .unwrap();
+    participant.readiness = readiness;
+    ParticipantRepo::upsert(db.conn(), &participant).unwrap();
 }
 
 fn late_join(

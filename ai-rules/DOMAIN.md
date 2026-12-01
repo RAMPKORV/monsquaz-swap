@@ -17,7 +17,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Late seed** | A seed offered after the seed deadline, or after an async event started with late seeds on. The host accepts or declines it. A pending late seed blocks the roster lock and the reveal. |
 | **Track / lineage** | The evolving file, identified by an opaque code; versions are append-only. |
 | **Owner** | The participant who seeded the track. Never assigned their own track. |
-| **Wave** | One async handoff cycle, numbered from 1. Not a release: the daily dispatch is a **release**. |
+| **Wave** | One async handoff cycle, numbered from 1. User-facing text says **batch** (D-099). Not a release: the daily dispatch is a **release**. |
 | **Round** | In classic mode, one synchronized handoff cycle. `R1` is the seed round; `R2..RN` are exchange rounds. A file version is `v1..vN`, where `v1` is the seed. `R#` never means a file version. |
 | **Phase** | A run of rounds with fixed group membership/pools. |
 | **Handoff** | One participant's turn with one track, as the engine holds it. |
@@ -39,6 +39,20 @@ disagree, stop and decide which is wrong; record the decision.
 | **Backup folder** | The host-chosen folder that holds backup records. The folder must be outside the app data folder. |
 | **Restore** | The host action that replaces the current event data with a backup record. |
 | **Bot lock** | The single-computer claim that stops two computers from running the bot for the same data folder. The lock clears 5 minutes after the last check. |
+
+## Plain words (D-099)
+
+User-facing text uses one plain word. Internal identifiers, Rust types, CSS
+classes, and the TLA models keep the old names. The old words stay in this
+table as history.
+
+| Old word | User-facing text | Example |
+|---|---|---|
+| roster | participants | "Lock the participants", "The participants are fixed", "Everyone who joined" |
+| hole, gap, empty cell | empty spot | "N empty spots" in the queue, the planner, the handover, coverage, and the reveal blockers |
+| stranded | no one can take it | "No one can take this track now. It goes on unchanged." |
+| wave | batch | "Next batch Thu 26 Nov", "Batch 1 of 3" in the queue card, the async release copy, and the status post |
+| holder, holds | the person editing it, is editing | "Hana is editing it." |
 
 ## Hard invariants
 
@@ -201,13 +215,13 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   Ready. A paused participant must tap Ready (`/swap resume`) to resume.
 - Expiry protection is a preset (D-041). An expired offer never counts as
   seen, and the app reports the missed exposure as a gap.
-  - **strike + cooldown** (default): one active offer; the first expiry starts
-    a 24-hour cooldown; the second expiry pauses the participant until
+  - **strike + cooldown**: one active offer; the first expiry starts a
+    24-hour cooldown; the second expiry pauses the participant until
     `/swap resume` or a host action;
   - **cooldown only**: every expiry starts a 24-hour cooldown; the app never
     pauses the participant;
-  - **host review**: an expiry has no automatic effect except a host decision
-    card; the host chooses pause, cooldown, or ignore;
+  - **host review** (default): an expiry has no automatic effect except a host
+    decision card; the host chooses pause, cooldown, or ignore;
   - **none**: the participant stays Ready and can get a new offer in the next
     wave; the app never offers the same track again unless the re-offer
     setting allows it.

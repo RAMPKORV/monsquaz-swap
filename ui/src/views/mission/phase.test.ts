@@ -229,7 +229,7 @@ describe("join card phase", () => {
       { seeded: 12 },
       "Every expected seed is in",
     ],
-    ["the roster is locked", { phase: "seed-complete", seedRoundOpen: false }, "roster is locked"],
+    ["the participants are fixed", { phase: "seed-complete", seedRoundOpen: false }, "participants are fixed"],
     ["the seed round has not opened", { phase: "setup", seedRoundOpen: false }, "not opened"],
     [
       "async intake closed",
@@ -259,7 +259,7 @@ describe("join card phase", () => {
     const card = joinCard(event({ ...joining, phase: "paused", stage: "Paused" }));
     expect(card.open).toBe(false);
     expect(card.note).toBe("The event is paused.");
-    expect(card.headline).not.toContain("roster is locked");
+    expect(card.headline).not.toContain("participants are fixed");
     expect(canCloseJoin({ ...joining, phase: "paused", stage: "Paused" })).toBe(false);
   });
 
@@ -324,10 +324,10 @@ describe("async wave lines", () => {
 
   it("names the wave, not a bare number", () => {
     expect(quietLine(async, "Europe/Stockholm", overview)).toMatch(
-      /^Nothing needs you\. Wave 2 releases /,
+      /^Nothing needs you\. Batch 2 releases /,
     );
     expect(missionPhaseLine(async, "Europe/Stockholm", overview)).toMatch(
-      /^Queue · wave 2 · next release /,
+      /^Queue · batch 2 · next release /,
     );
   });
 });

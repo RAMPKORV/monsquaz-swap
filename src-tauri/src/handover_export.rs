@@ -148,11 +148,11 @@ footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
 <div><dt>Commitment</dt><dd class=\"mono hash\">{commitment}</dd></div>
 <div><dt>Exported</dt><dd>{exported} ({zone})</dd></div>
 </dl>
-<p class=\"summary\">{tracks} tracks · {planned} planned cells · {gaps} gaps · {fill_ins} {fill_in_word} · {row_count} rows</p>
+<p class=\"summary\">{tracks} tracks · {planned} planned cells · {gaps} empty spots · {fill_ins} {fill_in_word} · {row_count} rows</p>
 <table>
 <thead>
-<tr><th class=\"num\">Round</th><th>Track</th><th>Title</th><th>Holder</th>
-<th>Planned holder</th><th>Status</th><th>Deadline</th><th>File SHA-256</th>
+<tr><th class=\"num\">Round</th><th>Track</th><th>Title</th><th>Person editing now</th>
+<th>Planned person</th><th>Status</th><th>Deadline</th><th>File SHA-256</th>
 <th class=\"num\">Version</th></tr>
 </thead>
 <tbody>

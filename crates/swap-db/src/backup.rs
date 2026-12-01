@@ -281,7 +281,7 @@ pub fn loss_kind(action: &str) -> &'static str {
         | "Offer expired"
         | "Turn marked missed"
         | "Expired pair re-offered"
-        | "Async gap skipped" => "skip",
+        | "Async empty spot skipped" => "skip",
         "Schedule edited"
         | "Schedule generated"
         | "Fill-in offered"
@@ -293,6 +293,8 @@ pub fn loss_kind(action: &str) -> &'static str {
         | "Seed refused"
         | "Seed round opened"
         | "Seed round reopened"
+        | "Seed round closed and participants fixed"
+        | "Seed intake closed and participants fixed"
         | "Seed round closed and roster locked"
         | "Late seed accepted"
         | "Late seed held"

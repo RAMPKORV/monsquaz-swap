@@ -352,12 +352,14 @@ pub fn zone_for_token(token: &str) -> Option<ZoneChoice> {
 }
 
 /// The buttons under `/swap status`. The claim cap can change only before
-/// the signups close. Both buttons edit the status DM in place.
+/// the signups close. Both buttons edit the status DM in place. A paused person
+/// gets Resume here, because a person with no track has no card (MSW-299).
 pub fn status_buttons(
     event_id: &str,
     user_id: &str,
     state: EventState,
     settings: &EventSettings,
+    paused: bool,
 ) -> Vec<Button> {
     let open = matches!(state, EventState::Draft | EventState::Signup);
     let tracks = if open && picks_tracks(settings) {
@@ -365,8 +367,20 @@ pub fn status_buttons(
     } else {
         Vec::new()
     };
-    tracks
+    let resume = paused
+        .then(|| {
+            button(
+                event_id,
+                Action::Resume,
+                None,
+                "Resume",
+                ButtonStyle::Primary,
+            )
+        })
+        .flatten();
+    resume
         .into_iter()
+        .chain(tracks)
         .chain(button(
             event_id,
             Action::Region,
@@ -460,6 +474,15 @@ pub fn track_card_buttons(
             pause_action,
             None,
             pause_label,
+            ButtonStyle::Secondary,
+        ),
+        // D-107: the card carries Skip too. The confirm comes first, so one
+        // tap cannot burn the turn. The sixth button starts a second row.
+        button(
+            event_id,
+            Action::SkipAsk,
+            Some(assignment_id.to_string()),
+            "Skip",
             ButtonStyle::Secondary,
         ),
         button(

@@ -185,7 +185,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 0));
   await page.locator("#event-name").fill("Ana's Sunday Swap");
   await note("wizard-named");
-  await page.getByRole("button", { name: "Use the defaults" }).click();
+  await page.getByRole("button", { name: "Review settings" }).click();
   await note("wizard-review");
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 1e6));
   await note("wizard-step-4-review-bottom");

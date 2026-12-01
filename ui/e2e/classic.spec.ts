@@ -68,7 +68,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   // Create the event in the setup wizard.
   await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill("Browser Classic");
-  await page.getByRole("button", { name: "Use the defaults" }).click();
+  await page.getByRole("button", { name: "Review settings" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
   await expect(
     page.getByRole("heading", { name: "Browser Classic", exact: true }),
@@ -135,9 +135,9 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   const fallbackOffer = await waitFallbackPost(
     bridge,
     "mira",
-    /A track for you\. Due/,
+    /A track for you\. Claim it by/,
   );
-  expect(fallbackOffer.content).toMatch(/A track for you\. Due <t:\d+:f>\.$/);
+  expect(fallbackOffer.content).toMatch(/A track for you\. Claim it by <t:\d+:f>\.$/);
   await blockDms(bridge, "mira", false);
 
   // Extend the open deadline through the dialog.

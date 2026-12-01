@@ -10,17 +10,14 @@ use serde_json::Value;
 /// when the caller gives none, the second is the reason.
 fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
     Some(match action {
-        "Async gap skipped" => ("Async queue", "The async queue skipped an empty gap."),
+        "Async empty spot skipped" => ("Async queue", "The async queue skipped an empty spot."),
         "Async offer" => ("Async queue", "The async queue offered a track."),
-        "Async release wave" => ("Async release", "The bot dispatched an async release wave."),
-        "Async release wave failed" => (
+        "Async release batch" => ("Async release", "The bot sent an async release batch."),
+        "Async release batch failed" => (
             "Async release",
-            "The release wave failed. The bot retries the pending deliveries.",
+            "The release batch failed. The bot retries the pending deliveries.",
         ),
-        "Async wave dispatched" => (
-            "Async release",
-            "The host dispatched a wave of async offers.",
-        ),
+        "Async batch sent" => ("Async release", "The host sent a batch of async offers."),
         "Availability added" => ("Away range", "The host added an away range."),
         "Availability removed" => ("Away range", "The host removed an away range."),
         "Backup restored" => ("Backup", "The host restored the event from a backup."),
@@ -56,7 +53,7 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
         "Delivery cancelled" => ("Delivery", "The delivery is no longer needed."),
         "Draft schedule invalidated" => (
             "Draft schedule",
-            "The roster changed, so the draft schedule no longer fits.",
+            "The participants changed, so the draft schedule no longer fits.",
         ),
         "Event created" => ("Event", "The host created the event."),
         "Event deleted" => ("Event", "The host deleted the event and its local data."),
@@ -89,7 +86,7 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
         "Fill-in offered" => ("Fill-in", "The host offered a fill-in turn."),
         "Fill-in passed unchanged" => (
             "Fill-in",
-            "The fill-in holder passed the track without an edit.",
+            "The person who took the fill-in passed the track without an edit.",
         ),
         "Keepsakes exported" => ("Keepsakes", "The host exported the personal keepsakes."),
         "Late seed accepted" => ("Late seed", "The host accepted the late seed."),
@@ -113,7 +110,7 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
         "Participant skipped" => ("Turn", "The participant skipped the turn."),
         "Participant resumed" => ("Participant", "The host resumed the participant."),
         "Participant restored" => ("Participant", "The participant agreed to come back."),
-        "Planned turn skipped" => ("Turn", "The holder skipped the planned turn."),
+        "Planned turn skipped" => ("Turn", "The person editing skipped the planned turn."),
         "Restore check finished" => ("Restore", "The bot finished the restore check."),
         "Restore check: send to the others" => (
             "Restore",
@@ -137,7 +134,7 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
         "Runbook exported" => ("Runbook", "The host exported the runbook."),
         "Schedule edited" => ("Schedule", "The host changed one planned assignment."),
         "Schedule generated" => ("Schedule", "The planner generated a draft schedule."),
-        "Track title set" => ("Track", "The holder named the track."),
+        "Track title set" => ("Track", "The person editing named the track."),
         "Seed deadline moved" => ("Seed round", "The host moved the seed deadline."),
         "Seed refused" => (
             "Seed",
@@ -147,13 +144,16 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
             "Seed",
             "The participant replaced their seed before the lock.",
         ),
-        "Seed round closed and roster locked" => (
+        "Seed round closed and participants fixed" => (
             "Seed round",
-            "The host closed the seed round and locked the roster.",
+            "The host closed the seed round and fixed the participants.",
         ),
         "Seed round opened" => ("Seed round", "The host opened the seed round."),
         "Seed round reopened" => ("Seed round", "The host reopened the seed round."),
-        "Track comment added" => ("Track comment", "The holder added a comment to the track."),
+        "Track comment added" => (
+            "Track comment",
+            "The person editing added a comment to the track.",
+        ),
         "Track comment redacted" => ("Track comment", "The host redacted a track comment."),
         "Track quarantined" => (
             "Track",
@@ -248,11 +248,11 @@ mod tests {
     #[test]
     fn every_known_action_has_a_subject_and_a_reason() {
         let actions = [
-            "Async gap skipped",
+            "Async empty spot skipped",
             "Async offer",
-            "Async release wave",
-            "Async release wave failed",
-            "Async wave dispatched",
+            "Async release batch",
+            "Async release batch failed",
+            "Async batch sent",
             "Availability added",
             "Availability removed",
             "Backup restored",
@@ -312,7 +312,7 @@ mod tests {
             "Seed deadline moved",
             "Seed refused",
             "Seed replaced",
-            "Seed round closed and roster locked",
+            "Seed round closed and participants fixed",
             "Seed round opened",
             "Seed round reopened",
             "Track comment added",

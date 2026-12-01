@@ -555,7 +555,7 @@ fn join_seeded() -> Result<Value> {
     world.at(CREATED + 4 * DAY)?;
     world.snapshot(
         "join-seeded",
-        "Every expected seed is in. The round waits for the roster lock.",
+        "Every expected seed is in. The round waits for the participants to be fixed.",
     )
 }
 
@@ -1043,7 +1043,7 @@ fn expiry_active() -> Result<Value> {
 
 fn async_active() -> Result<Value> {
     let mut world = async_world(false)?;
-    world.snapshot("async", "An async queue after the first release wave.")
+    world.snapshot("async", "An async queue after the first release batch.")
 }
 
 /// The async queue with late seeds on and one seed that waits for review.
@@ -1292,7 +1292,7 @@ fn run(out: &Path) -> Result<()> {
             review(
                 Shape::classic(),
                 "schedule-review",
-                "The roster is locked and the draft schedule waits for review.",
+                "The participants are fixed and the draft schedule waits for review.",
                 false,
             )
         }),

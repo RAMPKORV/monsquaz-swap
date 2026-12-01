@@ -85,7 +85,7 @@ pub enum EngineError {
     AlreadySeeded,
     #[error("the participant left the event")]
     ParticipantLeft,
-    #[error("participant {0} is not in the event; pick a participant from the roster")]
+    #[error("participant {0} is not in the event; pick a participant from the event")]
     ParticipantNotInEvent(String),
     #[error("an account cannot be linked to itself; pick another account")]
     LinkSameAccount,
@@ -218,6 +218,12 @@ pub enum EngineError {
     PendingAssignments { count: usize, ids: Vec<String> },
     #[error("the reveal package could not be built: {0}")]
     RevealZip(String),
+    #[error(
+        "the album is too large to attach: its ZIP is {bytes} bytes and this server accepts {limit} bytes. Add an album link, then publish again"
+    )]
+    AlbumTooLarge { bytes: u64, limit: u64 },
+    #[error("the album link must start with http:// or https://")]
+    AlbumLinkInvalid,
     #[error("you are no longer a co-host")]
     CoHostRevoked,
     #[error("{0}")]
@@ -262,7 +268,7 @@ pub enum EngineError {
     EmptyTitle,
     #[error("the track title is longer than 80 characters")]
     TitleTooLong,
-    #[error("only the latest holder or the host can name this track")]
+    #[error("only the person who last edited the track or the host can name it")]
     NotTitleHolder,
     #[error("more than one track waits for a title: {0:?}")]
     TitleTrackChoice(Vec<String>),
@@ -353,6 +359,14 @@ pub enum EngineError {
     /// MSW-114: the named round already opened, so its deadline is fixed.
     #[error("Round {round} is open, so its length stays. Change the length from the next round.")]
     RoundLengthRoundOpen { round: u32 },
+    /// MSW-279: D-033 freezes the claim and edit windows at queue start.
+    #[error(
+        "The async claim and edit windows lock when the queue starts. Extend one offer to give a participant more time."
+    )]
+    AsyncWindowLocked,
+    /// MSW-279: a stopped queue sends no offers until the host acts.
+    #[error("The async queue is stopped, so no offers are sent.")]
+    AsyncQueueStopped,
     #[error("The mode cannot change because seeds exist.")]
     ModeHasSeeds,
     #[error("The allowlist cannot change because files are stored.")]
@@ -599,6 +613,8 @@ pub struct DeadlineReport {
     pub reminders: usize,
     pub decisions: usize,
     pub expired_offers: usize,
+    /// Claimed async turns that the tick resolved as seen (MSW-280).
+    pub missed_edits: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -971,9 +987,9 @@ pub(crate) fn pack_caption(
     extensions: &[String],
 ) -> String {
     let send = if deadline_at > now {
-        format!("Send that one file here before <t:{deadline_at}:f>.")
+        format!("Send the file here before <t:{deadline_at}:f>, not the zip.")
     } else {
-        "Send that one file here. The seed deadline has passed. The host reviews late seeds."
+        "Send the file here, not the zip. The seed deadline has passed. The host reviews late seeds."
             .to_string()
     };
     pack_steps(pack_type, filename, extensions, &send)
@@ -991,29 +1007,28 @@ pub(crate) fn fill_in_pack_caption(
         pack_type,
         filename,
         extensions,
-        "Send that one file here when your track arrives.",
+        "Send the file here, not the zip, when your track arrives.",
     )
 }
 
-/// The three pack steps, with the third step that the caller owns: a signup
-/// sends a seed, a person a host adds waits for a track (MSW-260).
-fn pack_steps(
-    pack_type: PackType,
-    filename: &str,
-    extensions: &[String],
-    step_three: &str,
-) -> String {
+/// The three pack steps. Every pack type reads the same order: get the
+/// material, make one or two minutes, export it once and send that file, never
+/// the zip. The caller owns the send sentence: a signup sends a seed, a person
+/// a host adds waits for a track (MSW-260).
+fn pack_steps(pack_type: PackType, filename: &str, extensions: &[String], send: &str) -> String {
     let formats = format_list(extensions);
+    let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.";
+    let length = "Make one or two minutes of music. An unfinished idea is fine.";
     match pack_type {
         PackType::ReferenceTrack => format!(
-            "Reference track {filename}. Make one track in its style and export it as {formats}. Do not use its audio. {step_three}"
+            "Reference track {filename}. {tracker}\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as {formats}. {send}"
         ),
         PackType::SamplesOnly => format!(
-            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {step_three}"
+            "Starter pack {filename}. {tracker}\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. {length}\n3. Export it as {formats}. {send}"
         ),
-        PackType::None => step_three.to_string(),
+        PackType::None => send.to_string(),
         PackType::TemplateSamples => format!(
-            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {step_three}"
+            "Starter pack {filename}. {tracker}\n1. Open the zip and load the template in OpenMPT.\n2. {length}\n3. Export it as {formats}. {send}"
         ),
     }
 }
@@ -1581,13 +1596,18 @@ pub fn join_with_seed(
 
 pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Signup, "roster lock", "signup")?;
+    require_state(
+        &event,
+        EventState::Signup,
+        "lock the participants",
+        "signup",
+    )?;
     let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::Signup {
         return Err(EngineError::WrongEventState {
-            action: "roster lock",
+            action: "lock the participants",
             state: current.state,
             expected: "signup",
         });
@@ -1625,6 +1645,17 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
             participant.membership = Membership::Active;
             participant.role = Role::FillIn;
             fill_ins += 1;
+            // MSW-302: a signup with no seed becomes a fill-in here. It gets
+            // one DM, so the role is not silent and the pack's seed ask ends.
+            enqueue_effect(
+                &transaction,
+                event_id,
+                &Effect::Dm {
+                    user_id: participant.user_id.clone(),
+                    content: crate::copy::fill_in_notice().to_string(),
+                },
+                now,
+            )?;
         }
         participant.updated_at = now;
         ParticipantRepo::upsert(&transaction, &participant)?;
@@ -1654,9 +1685,9 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
         now,
         "Host",
         if settings.mode == Mode::Async {
-            "Seed intake closed and roster locked"
+            "Seed intake closed and participants fixed"
         } else {
-            "Seed round closed and roster locked"
+            "Seed round closed and participants fixed"
         },
         None,
         &serde_json::json!({ "active": active, "fillIns": fill_ins }).to_string(),
@@ -1960,13 +1991,21 @@ pub fn accept_late_seed_as(
                 feasibility.track_min_editors,
             ) {
                 (true, Some(claims), Some(editors)) => format!(
-                    "{} {}. You're in. You can claim {}. Your track needs {}.",
+                    "{} {}. You're in. You can claim {}. Your track needs {}.\n{}\n{}",
                     lead,
                     seed.track_code,
                     plural(claims, "track"),
                     plural(editors, "editor"),
+                    crate::copy::join_rules(),
+                    crate::copy::second_account_rule(),
                 ),
-                _ => format!("{} {}. You're in.", lead, seed.track_code),
+                _ => format!(
+                    "{} {}. You're in.\n{}\n{}",
+                    lead,
+                    seed.track_code,
+                    crate::copy::join_rules(),
+                    crate::copy::second_account_rule(),
+                ),
             },
         },
         now,
@@ -2884,7 +2923,7 @@ fn seen_conflict(
                 return Some(crate::plan_check::PlanBlock {
                     round_no: round + 2,
                     reason: format!(
-                        "track {} needs {rounds} different holders, but only {} people can still take it. Use fewer rounds or add a fill-in",
+                        "track {} needs {rounds} different people, but only {} can still take it. Use fewer rounds or add a fill-in",
                         track.code,
                         eligible[index].len()
                     ),
@@ -3552,7 +3591,7 @@ fn start_event_inner(
         .map(|channel_id| Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "{} has started. Your first tracks arrive in your DMs. Proof code: {} (check it after the reveal).",
+                "{} has started. Tracks to edit arrive in your DMs. Proof code: {} (check it after the reveal).",
                 event.name, plan.commitment
             ),
         });
@@ -3585,7 +3624,14 @@ fn start_event_inner(
     })
 }
 
-pub fn start_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineError> {
+/// Open the async queue. The start freezes the claim and edit windows
+/// (D-033) and sends the first wave, so no participant waits for the daily
+/// release.
+pub fn start_async_event(
+    db: &Db,
+    event_id: &str,
+    now: i64,
+) -> Result<AsyncWaveOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(
         &event,
@@ -3632,6 +3678,8 @@ pub fn start_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), Engine
         });
     }
     EventRepo::set_state(&transaction, event_id, EventState::Active, now)?;
+    MetaRepo::remove(&transaction, &async_release_stop_key(event_id))?;
+    let wave = dispatch_async_wave_in(&transaction, event_id, now, "Host")?;
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -3639,10 +3687,51 @@ pub fn start_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), Engine
         "Host",
         "Event started",
         None,
-        &serde_json::json!({ "mode": "async" }).to_string(),
+        &serde_json::json!({ "mode": "async", "offers": wave.offers }).to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(wave)
+}
+
+/// Stop the async queue. The host keeps the event active, but the queue sends
+/// no further offers until a new start. Open offers and claimed turns finish
+/// (D-033).
+pub fn stop_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineError> {
+    let event = load_event(db, event_id)?;
+    require_state(&event, EventState::Active, "async queue stop", "active")?;
+    if parse_settings(&event)?.mode != Mode::Async {
+        return Err(EngineError::NotAsyncMode);
+    }
+    let transaction = begin_transition(db, event_id)?;
+    let current = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if current.state != EventState::Active {
+        return Err(EngineError::WrongEventState {
+            action: "async queue stop",
+            state: current.state,
+            expected: "active",
+        });
+    }
+    MetaRepo::set(&transaction, &async_release_stop_key(event_id), "1")?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Async queue stopped",
+        None,
+        "{}",
     )?;
     commit(transaction)?;
     Ok(())
+}
+
+fn async_release_stop_key(event_id: &str) -> String {
+    format!("async-stop:{event_id}")
+}
+
+fn async_queue_stopped(conn: &Connection, event_id: &str) -> Result<bool, EngineError> {
+    Ok(MetaRepo::get(conn, &async_release_stop_key(event_id))?.is_some())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3663,6 +3752,9 @@ pub struct AsyncCoverage {
     pub offered_pairs: usize,
     pub claimed_handoffs: usize,
     pub target_handoffs: usize,
+    /// Seen pairs whose turn ended without a submitted edit: a claimed
+    /// deadline miss, a claim-then-skip, or a leave (MSW-280).
+    pub missed_edits: usize,
     /// Claims a person can still take. Every queue line reads this number.
     pub waiting_claims: usize,
     pub gaps: Vec<AsyncGap>,
@@ -3823,6 +3915,17 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
         offered_pairs,
         claimed_handoffs: claims,
         target_handoffs: participants.len().saturating_mul(target_claims),
+        missed_edits: assignments
+            .iter()
+            .filter(|assignment| assignment.status == AssignmentStatus::SkippedAfterClaim)
+            .map(|assignment| {
+                (
+                    assignment.track_code.as_str(),
+                    assignment.participant_id.as_str(),
+                )
+            })
+            .collect::<HashSet<_>>()
+            .len(),
         waiting_claims: crate::counts::waiting_claims(
             &participants,
             &seen,
@@ -4065,6 +4168,11 @@ fn dispatch_release_wave(
     if MetaRepo::get(&transaction, key)?.is_some() {
         return Ok(None);
     }
+    // A stopped queue sends no wave. The check reads the stop mark after
+    // BEGIN IMMEDIATE, so a stop that commits first wins (MSW-279).
+    if async_queue_stopped(&transaction, event_id)? {
+        return Ok(None);
+    }
     let sent = dispatch_async_wave_in(&transaction, event_id, now, "worker").and_then(|outcome| {
         MetaRepo::set(&transaction, key, "1")?;
         AuditRepo::insert(
@@ -4072,8 +4180,8 @@ fn dispatch_release_wave(
             event_id,
             now,
             "worker",
-            "Async release wave",
-            Some(&format!("Wave {wave}")),
+            "Async release batch",
+            Some(&format!("Batch {}", wave)),
             &serde_json::json!({ "wave": wave, "offers": outcome.offers }).to_string(),
         )?;
         Ok(outcome)
@@ -4112,8 +4220,8 @@ fn record_failed_wave(
         event_id,
         now,
         "worker",
-        "Async release wave failed",
-        Some(&format!("Wave {wave}")),
+        "Async release batch failed",
+        Some(&format!("Batch {}", wave)),
         &serde_json::json!({ "wave": wave, "error": error.to_string() }).to_string(),
     )?;
     commit(transaction)
@@ -4130,6 +4238,9 @@ pub fn dispatch_async_wave(
         return Err(EngineError::NotAsyncMode);
     }
     let transaction = begin(db)?;
+    if async_queue_stopped(&transaction, event_id)? {
+        return Err(EngineError::AsyncQueueStopped);
+    }
     let outcome = dispatch_async_wave_in(&transaction, event_id, now, "Host")?;
     commit(transaction)?;
     Ok(outcome)
@@ -4513,7 +4624,7 @@ fn dispatch_async_wave_in(
                     event_id,
                     now,
                     "worker",
-                    "Async gap skipped",
+                    "Async empty spot skipped",
                     Some(&choice.track.0),
                     &serde_json::json!({
                         "round": round,
@@ -4563,15 +4674,15 @@ fn dispatch_async_wave_in(
         event_id,
         now,
         actor,
-        "Async wave dispatched",
+        "Async batch sent",
         None,
         &serde_json::json!({
             "offers": effects.len(),
             "round": round,
             "reason": if actor == "Host" {
-                "The host dispatched a wave of async offers."
+                "The host sent a batch of async offers."
             } else {
-                "The bot dispatched a wave of async offers."
+                "The bot sent a batch of async offers."
             },
             "skips": skips.iter().map(|skip| serde_json::json!({
                 "participantId": skip.participant_id,
@@ -4860,9 +4971,9 @@ pub fn open_round_as(
                         event_id, round_no, planned_assignment.track_code
                     ),
                     content: if linked_own {
-                        "A planned turn is a gap because a linked account seeded the track. Open the host app to fill the slot.".to_string()
+                        "A planned turn is an empty spot because a linked account seeded the track. Open the host app to fill the slot.".to_string()
                     } else {
-                        "A planned turn is a gap because the person already saw the track. Open the host app to fill the slot.".to_string()
+                        "A planned turn is an empty spot because the person already saw the track. Open the host app to fill the slot.".to_string()
                     },
                 },
                 now,
@@ -5670,9 +5781,12 @@ fn submit_inner(
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: match submitter {
-            Submitter::Participant => {
-                crate::delivery::receipt_content(&assignment.track_code, assignment.due_at, late)
-            }
+            Submitter::Participant => crate::delivery::receipt_content(
+                &assignment.track_code,
+                version,
+                assignment.due_at,
+                late,
+            ),
             Submitter::Host => {
                 crate::delivery::host_added_file(&assignment.track_code, assignment.due_at)
             }
@@ -6229,10 +6343,119 @@ pub fn reveal(db: &Db, event_id: &str, now: i64) -> Result<RevealOutcome, Engine
     reveal_with_channel(db, event_id, None, now)
 }
 
+/// How the reveal delivers the album (D-106).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AlbumDelivery {
+    /// The ZIP fits the channel's upload limit, so the reveal attaches it.
+    Attached,
+    /// The ZIP is too large, so the reveal posts the host's link.
+    Linked(String),
+}
+
+/// The words for one album delivery. The channel post and the reveal DM both
+/// read this one builder, so their texts cannot drift (D-106).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AlbumWords {
+    /// The sentence that the reveal channel carries.
+    post: String,
+    /// The sentence that each reveal DM carries.
+    dm: String,
+}
+
+impl AlbumDelivery {
+    fn words(&self) -> AlbumWords {
+        match self {
+            Self::Attached => AlbumWords {
+                post: "The album is attached to this post.".to_string(),
+                dm: "The album is attached above.".to_string(),
+            },
+            Self::Linked(url) => AlbumWords {
+                post: format!("The album is at {url}"),
+                dm: format!("The album is at {url}"),
+            },
+        }
+    }
+}
+
+/// The album that the host hands to the reveal: the ready ZIP, the channel
+/// upload limit that the adapter reports, and the link that the host supplied
+/// when the ZIP is too large (D-106).
+struct RevealAlbum {
+    zip: Vec<u8>,
+    upload_limit: u64,
+    url: Option<String>,
+}
+
+impl RevealAlbum {
+    /// Attach the album when it fits, post the host's link when it does not,
+    /// and refuse when it is too large and the host gave no link.
+    fn delivery(&self) -> Result<AlbumDelivery, EngineError> {
+        let bytes = self.zip.len() as u64;
+        if bytes <= self.upload_limit {
+            return Ok(AlbumDelivery::Attached);
+        }
+        match self.url.as_deref().map(album_link) {
+            Some(Ok(url)) => Ok(AlbumDelivery::Linked(url)),
+            Some(Err(error)) => Err(error),
+            None => Err(EngineError::AlbumTooLarge {
+                bytes,
+                limit: self.upload_limit,
+            }),
+        }
+    }
+}
+
+/// An album link is one http or https address with no spaces (D-106).
+fn album_link(value: &str) -> Result<String, EngineError> {
+    let url = value.trim();
+    let lower = url.to_ascii_lowercase();
+    let safe = !url.is_empty()
+        && url.len() <= 500
+        && url
+            .chars()
+            .all(|character| !character.is_whitespace() && !character.is_control());
+    if safe && (lower.starts_with("http://") || lower.starts_with("https://")) {
+        Ok(url.to_string())
+    } else {
+        Err(EngineError::AlbumLinkInvalid)
+    }
+}
+
 pub fn reveal_with_channel(
     db: &Db,
     event_id: &str,
     reveal_channel_id: Option<&str>,
+    now: i64,
+) -> Result<RevealOutcome, EngineError> {
+    reveal_with_album(db, event_id, reveal_channel_id, None, now)
+}
+
+/// The reveal that delivers the album (D-106). The host passes the ready ZIP,
+/// the upload limit that the transport adapter reports, and the link that the
+/// host supplied for an album that is too large to attach.
+pub fn reveal_delivering(
+    db: &Db,
+    store: &BlobStore,
+    event_id: &str,
+    reveal_channel_id: &str,
+    upload_limit: u64,
+    album_url: Option<&str>,
+    now: i64,
+) -> Result<RevealOutcome, EngineError> {
+    let zip = reveal_zip(db, store, event_id)?;
+    let album = RevealAlbum {
+        zip,
+        upload_limit,
+        url: album_url.map(str::to_string),
+    };
+    reveal_with_album(db, event_id, Some(reveal_channel_id), Some(album), now)
+}
+
+fn reveal_with_album(
+    db: &Db,
+    event_id: &str,
+    reveal_channel_id: Option<&str>,
+    album: Option<RevealAlbum>,
     now: i64,
 ) -> Result<RevealOutcome, EngineError> {
     let event = load_event(db, event_id)?;
@@ -6386,16 +6609,45 @@ pub fn reveal_with_channel(
         state: current.state,
         expected: "active or paused",
     })?;
+    // D-106: the album is attached when its ZIP fits the server limit. A ZIP
+    // that does not fit needs the host's link, and no link refuses the reveal.
+    let album = album
+        .map(|album| {
+            let delivery = album.delivery()?;
+            Ok::<_, EngineError>((album.zip, delivery))
+        })
+        .transpose()?;
+    let words = album.as_ref().map(|(_, delivery)| delivery.words());
+    let channel_note = match album.as_ref() {
+        Some((_, AlbumDelivery::Linked(_))) => words.as_ref().map(|words| words.post.as_str()),
+        _ => None,
+    };
+    let dm_note = words.as_ref().map(|words| words.dm.as_str());
     let effects = reveal_channel_id
         .filter(|channel_id| !channel_id.trim().is_empty())
         .map(|channel_id| {
-            let mut effects = reveal_messages(&event.name, &tracks, skip_visibility, mode)
-                .into_iter()
-                .map(|content| Effect::Channel {
+            let mut effects = Vec::new();
+            // The album post comes first, so the DM's "attached above" is true
+            // for a reader in the channel.
+            if let Some((zip, AlbumDelivery::Attached)) = &album {
+                effects.push(Effect::ChannelFile {
                     channel_id: channel_id.to_string(),
-                    content,
-                })
-                .collect::<Vec<_>>();
+                    filename: "album.zip".to_string(),
+                    bytes: zip.clone(),
+                    content: words
+                        .as_ref()
+                        .map(|words| words.post.clone())
+                        .unwrap_or_default(),
+                });
+            }
+            effects.extend(
+                reveal_messages(&event.name, &tracks, skip_visibility, mode, channel_note)
+                    .into_iter()
+                    .map(|content| Effect::Channel {
+                        channel_id: channel_id.to_string(),
+                        content,
+                    }),
+            );
             if let Some((recipe, commitment, canonical)) = &seal {
                 effects.push(Effect::ChannelFile {
                     channel_id: channel_id.to_string(),
@@ -6405,11 +6657,9 @@ pub fn reveal_with_channel(
                 });
             }
             for participant in &participants {
-                // A person who left or was removed gets no reveal DM (D-051).
-                if matches!(
-                    participant.membership,
-                    Membership::Left | Membership::Removed
-                ) {
+                // D-107: a person who left still gets the reveal DM, because
+                // they are credited in the album. Only a removal ends it.
+                if participant.membership == Membership::Removed {
                     continue;
                 }
                 let dm = swap_core::RevealDmText::at_reveal(
@@ -6418,6 +6668,7 @@ pub fn reveal_with_channel(
                         channel_id,
                         &tracks,
                         &participant.user_id,
+                        dm_note,
                     )),
                     &revealed,
                 );
@@ -6486,6 +6737,7 @@ fn reveal_messages(
     tracks: &[TrackCredits],
     skips: SkipVisibility,
     mode: Mode,
+    album_note: Option<&str>,
 ) -> Vec<String> {
     const LIMIT: usize = 1_800;
     let event_name = safe_reveal_text(event_name);
@@ -6574,6 +6826,13 @@ fn reveal_messages(
         current.push_str(&line);
     }
     messages.push(current);
+    // D-106: an album that the reveal links instead of attaches states where
+    // it is, in the words of the one album builder.
+    if let Some(note) = album_note {
+        let last = messages.len() - 1;
+        messages[last].push_str("\n\n");
+        messages[last].push_str(note);
+    }
     let mut bounded = Vec::new();
     for message in messages {
         let chars: Vec<char> = message.chars().collect();
@@ -6593,7 +6852,7 @@ fn reveal_messages(
 fn pass_label(mode: Mode, round: u32) -> String {
     match mode {
         Mode::Classic => format!("R{}", round + 2),
-        Mode::Async => format!("Wave {}", round + 1),
+        Mode::Async => format!("Batch {}", round + 1),
     }
 }
 
@@ -6623,6 +6882,7 @@ fn reveal_dm_content(
     reveal_channel_id: &str,
     tracks: &[TrackCredits],
     user_id: &str,
+    album_note: Option<&str>,
 ) -> String {
     const LIMIT: usize = 1_900;
     let event_name = safe_reveal_text(event_name);
@@ -6634,6 +6894,11 @@ fn reveal_dm_content(
             "\n\nEvery track and all credits are in <#{reveal_channel_id}>. A track without a title keeps its code."
         )
     };
+    // D-106: the DM states how the album arrived, in the words of the one
+    // album builder that the channel post also reads.
+    let album_note = album_note
+        .map(|note| format!("\n\n{note}"))
+        .unwrap_or_default();
     let mut content = format!("{event_name} is live — the reveal is here.");
     let mut edited = tracks
         .iter()
@@ -6650,11 +6915,13 @@ fn reveal_dm_content(
             }
         })
         .collect::<Vec<_>>();
-    // Discord reads 2,000 characters. Keep the footer and drop the lines that
-    // do not fit, so the DM stays one message. The album has every title.
+    // Discord reads 2,000 characters. Keep the album note and the footer and
+    // drop the lines that do not fit, so the DM stays one message. The album
+    // has every title.
     const NOTE: &str = "…the rest are in the reveal channel.";
     let mut used = content.chars().count()
         + "\n\nYou edited:\n".chars().count()
+        + album_note.chars().count()
         + footer.chars().count()
         + NOTE.chars().count()
         + 1;
@@ -6674,6 +6941,7 @@ fn reveal_dm_content(
         content.push_str("\n\nYou edited:\n");
         content.push_str(&edited.join("\n"));
     }
+    content.push_str(&album_note);
     content.push_str(&footer);
     content
 }
@@ -6847,6 +7115,7 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
         &credits,
         settings.skip_visibility,
         settings.mode,
+        None,
     );
     Ok(RevealPackage {
         event_name: event.name,
@@ -7122,7 +7391,7 @@ pub fn set_track_title(
                 "reason": if actor_id == "host" {
                     "The host named the track."
                 } else {
-                    "The holder named the track."
+                    "The person editing named the track."
                 }
             }),
         )
@@ -7136,7 +7405,7 @@ pub fn set_track_title(
                 "reason": if actor_id == "host" {
                     "The host named the track."
                 } else {
-                    "The holder named the track."
+                    "The person editing named the track."
                 }
             }),
         )
@@ -8139,7 +8408,7 @@ pub fn decide_expiry_as(
                 .any(|active| active.track_code == assignment.track_code)
             {
                 return Err(EngineError::ExpiryNotEligible(
-                    "the track has an active holder".to_string(),
+                    "the track has a person editing it".to_string(),
                 ));
             }
             let round = AssignmentRepo::list_for_event(&transaction, &assignment.event_id)?
@@ -8346,7 +8615,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: "A second offer expired. The queue paused your offers until the host resumes you.".to_string(),
+                content: crate::copy::offer_expired_paused().to_string(),
             },
             now,
         )?;
@@ -8383,7 +8652,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: format!("Your offer expired. The next offer can come <t:{until}:R>."),
+                content: crate::copy::offer_expired_cooldown(until),
             },
             now,
         )?;
@@ -8437,7 +8706,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: expired_offer_text(&assignment.track_code),
+                content: crate::copy::offer_expired_host_decides(&assignment.track_code),
             },
             now,
         )?;
@@ -9495,6 +9764,7 @@ impl DeadlineReport {
         self.reminders += other.reminders;
         self.decisions += other.decisions;
         self.expired_offers += other.expired_offers;
+        self.missed_edits += other.missed_edits;
     }
 }
 
@@ -9626,6 +9896,77 @@ impl EventTick<'_> {
         Ok(())
     }
 
+    /// Resolve a claimed async turn whose edit deadline passed (MSW-280).
+    /// Seen means seen: the pair is recorded, the turn becomes a claimed skip,
+    /// and the track goes back to the queue for the next holder.
+    fn miss_claimed(
+        &self,
+        assignment: &AssignmentRecord,
+        report: &mut DeadlineReport,
+    ) -> Result<(), EngineError> {
+        SeenRepo::record(
+            self.conn,
+            self.event_id,
+            &assignment.track_code,
+            &assignment.participant_id,
+            &assignment.id,
+            "deadline_missed",
+            self.now,
+        )?;
+        AssignmentRepo::update_status(
+            self.conn,
+            &assignment.id,
+            AssignmentStatus::SkippedAfterClaim,
+            self.now,
+        )?;
+        move_track(
+            self.conn,
+            self.event_id,
+            &assignment.track_code,
+            TrackState::AwaitingHandoff,
+        )?;
+        AuditRepo::insert(
+            self.conn,
+            self.event_id,
+            self.now,
+            "worker",
+            "Claimed deadline missed",
+            None,
+            &serde_json::json!({
+                "assignmentId": assignment.id,
+                "trackCode": assignment.track_code,
+                "participantId": assignment.participant_id,
+            })
+            .to_string(),
+        )?;
+        enqueue_effect(
+            self.conn,
+            self.event_id,
+            &Effect::Dm {
+                user_id: assignment.participant_id.clone(),
+                content: format!(
+                    "The edit deadline for track {} has passed, so your turn is over. You do not need to send a file for it. The track goes on to the next person.",
+                    assignment.track_code
+                ),
+            },
+            self.now,
+        )?;
+        enqueue_effect(
+            self.conn,
+            self.event_id,
+            &Effect::HostAlert {
+                key: assignment.id.clone(),
+                content: format!(
+                    "The edit deadline passed for track {}. The pair counts as seen and the track waits for the person who edits it next.",
+                    assignment.track_code
+                ),
+            },
+            self.now,
+        )?;
+        report.missed_edits += 1;
+        Ok(())
+    }
+
     /// Mark a claimed track overdue at its edit deadline, or send the
     /// progress reminder.
     fn due(
@@ -9649,6 +9990,13 @@ impl EventTick<'_> {
             assignment.claimed_at.unwrap_or(assignment.offered_at)
         };
         if self.now >= due_at {
+            // MSW-280: an async claimed miss ends the turn at the deadline.
+            // The pair counts as seen and the track returns to the pool. The
+            // host hears about it, but no open decision holds the track.
+            if self.settings.mode == Mode::Async && assignment.status == AssignmentStatus::Claimed {
+                self.miss_claimed(assignment, report)?;
+                return Ok(());
+            }
             // An overdue turn stays open. When the host extends it, the moved
             // deadline can pass again and the turn needs a fresh decision
             // (MSW-212). A closed decision never means a resolved turn.
@@ -9923,6 +10271,11 @@ pub struct ParticipantScheduleView {
     pub edited: usize,
     pub days_remaining: i64,
     pub current_offer: Option<ParticipantTurn>,
+    /// MSW-299: the answer to "what now". A paused or cooling person reads the
+    /// state and the way back from `/swap status`.
+    pub readiness: Readiness,
+    pub cooldown_until: Option<i64>,
+    pub strikes: u32,
 }
 
 /// The participant schedule surface. With the default visibility it returns
@@ -9939,9 +10292,8 @@ pub fn participant_schedule(
     now: i64,
 ) -> Result<swap_core::anonymity::Participant<ParticipantScheduleView>, EngineError> {
     let event = load_event(db, event_id)?;
-    if ParticipantRepo::get(db.conn(), event_id, user_id)?.is_none() {
-        return Err(EngineError::ParticipantNotFound(user_id.to_string()));
-    }
+    let member = ParticipantRepo::get(db.conn(), event_id, user_id)?
+        .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
     let settings = parse_settings(&event)?;
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
     let own = assignments
@@ -10005,6 +10357,7 @@ pub fn participant_schedule(
     let days_remaining = EventRepo::reveal_at(db.conn(), event_id)?
         .map(|at| (at - now).max(0) / 86_400)
         .unwrap_or(0);
+    let expiry = ExpiryStateRepo::get(db.conn(), event_id, user_id)?;
     Ok(swap_core::anonymity::Participant::of(
         ParticipantScheduleView {
             open,
@@ -10014,6 +10367,13 @@ pub fn participant_schedule(
             edited,
             days_remaining,
             current_offer,
+            readiness: member.readiness,
+            // A cooldown that has passed is not a wait any more.
+            cooldown_until: expiry
+                .as_ref()
+                .and_then(|state| state.cooldown_until)
+                .filter(|until| *until > now),
+            strikes: expiry.map(|state| state.strikes).unwrap_or(0),
         },
     ))
 }
@@ -10363,7 +10723,13 @@ mod reveal_tests {
             comments: Vec::new(),
             bside_holders: Vec::new(),
         };
-        let content = reveal_dm_content("Reveal", "channel-1", std::slice::from_ref(&track), "u2");
+        let content = reveal_dm_content(
+            "Reveal",
+            "channel-1",
+            std::slice::from_ref(&track),
+            "u2",
+            None,
+        );
         assert!(content.contains("**Midnight Draft**"), "{content}");
         assert!(content.contains("started by Seed"), "{content}");
         assert!(!content.contains("you edited this track"), "{content}");
@@ -10390,7 +10756,7 @@ mod reveal_tests {
             comments: Vec::new(),
             bside_holders: Vec::new(),
         };
-        let content = reveal_dm_content("Reveal", "channel-1", &[track], "u2");
+        let content = reveal_dm_content("Reveal", "channel-1", &[track], "u2", None);
         assert!(content.contains("Track S7F3A"), "{content}");
         assert!(!content.contains("every title"), "{content}");
         assert!(
@@ -10418,7 +10784,7 @@ mod reveal_tests {
                 bside_holders: Vec::new(),
             })
             .collect::<Vec<_>>();
-        let content = reveal_dm_content("Reveal", "channel-1", &tracks, "u2");
+        let content = reveal_dm_content("Reveal", "channel-1", &tracks, "u2", None);
         assert!(content.chars().count() <= 1_900);
         assert!(content.contains("the rest are in the reveal channel."));
         assert!(content.contains("<#channel-1>"));
@@ -10446,6 +10812,7 @@ mod reveal_tests {
             &[track],
             SkipVisibility::default(),
             Mode::Classic,
+            None,
         );
         assert!(messages.len() > 1);
         assert!(
@@ -10489,8 +10856,13 @@ mod reveal_tests {
             }],
             bside_holders: Vec::new(),
         };
-        let messages =
-            reveal_messages("Reveal", &[track], SkipVisibility::default(), Mode::Classic);
+        let messages = reveal_messages(
+            "Reveal",
+            &[track],
+            SkipVisibility::default(),
+            Mode::Classic,
+            None,
+        );
         let text = messages.join("\n");
         assert!(text.contains(
             "**Midnight Draft** (SAAAA)\nStarted by Seed · edited by R2 Editor (stepped in) · 1 skipped turn"
@@ -10536,6 +10908,7 @@ mod reveal_tests {
                 &[skipped_track(skips)],
                 SkipVisibility::default(),
                 Mode::Classic,
+                None,
             )
             .join("\n")
         };
@@ -10553,6 +10926,7 @@ mod reveal_tests {
             &[skipped_track(2)],
             SkipVisibility::HostOnly,
             Mode::Classic,
+            None,
         )
         .join("\n");
         assert!(text.ends_with("Started by Seed · edited by R2 Editor"));
@@ -10566,6 +10940,7 @@ mod reveal_tests {
             &[skipped_track(2)],
             SkipVisibility::PublicNamed,
             Mode::Classic,
+            None,
         )
         .join("\n");
         assert!(
@@ -10609,8 +10984,14 @@ mod reveal_tests {
             comments: Vec::new(),
             bside_holders: vec!["u3".to_string()],
         };
-        let text = reveal_messages("Reveal", &[track], SkipVisibility::default(), Mode::Classic)
-            .join("\n");
+        let text = reveal_messages(
+            "Reveal",
+            &[track],
+            SkipVisibility::default(),
+            Mode::Classic,
+            None,
+        )
+        .join("\n");
         assert!(
             text.contains("Started by Seed · edited by R2 Alice · R3 Bob (B-side) · R4 Cara"),
             "{text}"
@@ -10646,6 +11027,7 @@ mod reveal_tests {
             &[track],
             SkipVisibility::default(),
             Mode::Classic,
+            None,
         )
         .join("\n");
         assert!(!text.contains("@everyone"));
@@ -10864,27 +11246,30 @@ mod pack_caption_tests {
             text.contains("Use a computer with a tracker (free: OpenMPT)."),
             "{text}"
         );
+        assert!(text.contains("Get OpenMPT at openmpt.org."), "{text}");
         assert!(
             text.contains("A tracker is a music app that edits these files."),
             "{text}"
         );
         assert!(
-            text.contains("1. Open the zip and load the template in your tracker."),
+            text.contains("1. Open the zip and load the template in OpenMPT."),
             "{text}"
         );
         assert!(
-            text.contains("2. Make one track and export it as .it."),
+            text.contains("2. Make one or two minutes of music. An unfinished idea is fine."),
             "{text}"
         );
         assert!(
-            text.contains("3. Send that one file here before <t:1764412800:f>."),
+            text.contains(
+                "3. Export it as .it. Send the file here before <t:1764412800:f>, not the zip."
+            ),
             "{text}"
         );
         assert_eq!(text.matches("<t:").count(), 1, "{text}");
     }
 
     #[test]
-    fn a_samples_pack_names_the_export_format_it_accepts() {
+    fn a_samples_pack_says_how_to_load_the_samples_and_send_the_file() {
         let text = pack_caption(
             PackType::SamplesOnly,
             "pack.zip",
@@ -10893,17 +11278,19 @@ mod pack_caption_tests {
             &extensions(&["it", "xm"]),
         );
         assert!(
-            text.contains("1. Open the zip and add the samples to a new track in your tracker."),
+            text.contains(
+                "1. Make a new song in OpenMPT, then load the samples into its instrument list."
+            ),
             "{text}"
         );
         assert!(
-            text.contains("2. Export that track as .it or .xm."),
+            text.contains("3. Export it as .it or .xm. Send the file here before <t:1764412800:f>, not the zip."),
             "{text}"
         );
     }
 
     #[test]
-    fn a_reference_pack_names_the_format_and_forbids_its_audio() {
+    fn a_reference_pack_gets_the_same_three_steps_and_forbids_its_audio() {
         let text = pack_caption(
             PackType::ReferenceTrack,
             "reference.mp3",
@@ -10912,14 +11299,22 @@ mod pack_caption_tests {
             &extensions(&["it"]),
         );
         assert!(
-            text.contains("Make one track in its style and export it as .it."),
+            text.contains("1. Listen to the reference track. Do not use its audio."),
             "{text}"
         );
-        assert!(text.contains("Do not use its audio."), "{text}");
         assert!(
-            text.ends_with("Send that one file here before <t:1764412800:f>."),
+            text.contains(
+                "2. Make one or two minutes of music in its style. An unfinished idea is fine."
+            ),
             "{text}"
         );
+        assert!(
+            text.contains(
+                "3. Export it as .it. Send the file here before <t:1764412800:f>, not the zip."
+            ),
+            "{text}"
+        );
+        assert_eq!(text.matches("\n").count(), 3, "{text}");
     }
 
     #[test]
@@ -10933,7 +11328,7 @@ mod pack_caption_tests {
         );
         assert!(!text.contains("<t:"), "{text}");
         assert!(
-            text.contains("3. Send that one file here. The seed deadline has passed. The host reviews late seeds."),
+            text.contains("3. Export it as .it. Send the file here, not the zip. The seed deadline has passed. The host reviews late seeds."),
             "{text}"
         );
     }

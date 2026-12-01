@@ -42,7 +42,7 @@ impl SettingsLock {
     pub fn when(self) -> Option<&'static str> {
         match self {
             Self::Open => None,
-            Self::RosterLocked => Some("after the roster lock"),
+            Self::RosterLocked => Some("after the participants are fixed"),
             Self::Revealed => Some("after the reveal"),
         }
     }
@@ -166,6 +166,9 @@ pub fn update_event_settings(
     }
 
     let changed_key = |key: &str| changed.iter().any(|(changed, _, _)| *changed == key);
+    if changed_key("round_length") {
+        crate::round_length::require_unlocked(event.state, &current)?;
+    }
     // MSW-114: a length change after the lock moves the deadlines of every
     // round that has not opened, with one audit entry and one announcement.
     let mut length_change = None;
@@ -382,11 +385,14 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
     );
     values.insert(
         "async_expected_songs",
-        count(settings.async_expected_songs, "From the roster"),
+        count(settings.async_expected_songs, "From the participants"),
     );
     values.insert(
         "claim_cap",
-        count(settings.async_claims_per_participant, "From the roster"),
+        count(
+            settings.async_claims_per_participant,
+            "From the participants",
+        ),
     );
     values.insert(
         "release_time",

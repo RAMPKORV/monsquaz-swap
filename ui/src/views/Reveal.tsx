@@ -88,7 +88,7 @@ export function RevealView({
     body: string,
   ) => Promise<void>;
   onRedact: (commentId: string) => Promise<void>;
-  onPublish: () => Promise<PublishResult>;
+  onPublish: (albumLink?: string) => Promise<PublishResult>;
   onAction: (message: string) => void;
   onExport: () => Promise<void>;
   onGoToMission: (blocker: PublishBlocker) => void;
@@ -113,7 +113,7 @@ export function RevealView({
   const [titleDraft, setTitleDraft] = useState("");
   const [commentBody, setCommentBody] = useState("");
   const [commentKind, setCommentKind] = useState("comment");
-  const [commentAuthor, setCommentAuthor] = useState("");
+  const [commentAuthor, setCommentAuthor] = useState(HOST_COMMENT_AUTHOR);
   const [confirmPublishRequested, setConfirmPublish] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
@@ -251,8 +251,8 @@ export function RevealView({
     }
   }
 
-  async function publish() {
-    const result = await onPublish();
+  async function publish(albumLink?: string) {
+    const result = await onPublish(albumLink);
     if (!result.published) {
       setPublishBlocked(result.blocked);
     } else {
@@ -327,8 +327,15 @@ export function RevealView({
           <StatusChip tone={data.published ? "ok" : "warn"} icon="eye-off">
             {data.published ? "Published" : "Not published"}
           </StatusChip>
+          {/* The state stays on screen in both modes: the chip says what the
+              room can read, and the toggle says what the next click does. */}
+          <StatusChip tone={streamSafe ? "ok" : "warn"} icon={streamSafe ? "eye-off" : "monitor"}>
+            {streamSafe ? "Names hidden" : "Names visible"}
+          </StatusChip>
           <span id="stream-safe-help" className="visually-hidden">
-            Hides participant names for screen sharing.
+            {streamSafe
+              ? "Participant names are hidden on this screen."
+              : "Participant names are visible on this screen."}
           </span>
           <Button
             variant="secondary"
@@ -380,8 +387,8 @@ export function RevealView({
         <p className="reveal-safe-note" role="status">
           <Icon name="shield" size={16} />
           {data.published
-            ? " Names are hidden on this screen only. Choose Show names to read the published credits here."
-            : " Names are hidden on this screen only. The published reveal keeps every name and credit. Comment text is shown as written. Publishing stays available."}
+            ? " Names are hidden on this screen only. Titles, track codes, and “Seed owner” stay visible. Choose Show names to read the credits here."
+            : " Names are hidden on this screen only. Titles, track codes, and “Seed owner” stay visible. The published reveal keeps every name and credit. Comment text is shown as written. Publishing stays available."}
         </p>
       ) : data.published ? null : (
         // A published reveal says so in the header; no second notice.
@@ -473,7 +480,7 @@ export function RevealView({
                   <dd>{selected.stats.fillIns}</dd>
                 </div>
                 <div>
-                  <dt>Gaps</dt>
+                  <dt>Empty spots</dt>
                   <dd>{selected.stats.skips}</dd>
                 </div>
                 <div>
@@ -549,7 +556,7 @@ export function RevealView({
                         aria-hidden="true"
                       />
                       <div>
-                        <strong>Gap · no edit</strong>
+                        <strong>Empty spot · no edit</strong>
                         <span>
                           {cycleLabel(mode ?? "Classic", credit.round)} · the pair is anonymous
                         </span>
@@ -564,7 +571,7 @@ export function RevealView({
               <div className="card__header">
                 <h2 id="reveal-credits-title">Credits</h2>
                 <span className="card__meta">
-                  Seed owner and every {mode === "Async" ? "wave" : "round"}
+                  Seed owner and every {mode === "Async" ? "batch" : "round"}
                 </span>
               </div>
               <ol className="reveal-credits" role="list">
@@ -583,7 +590,9 @@ export function RevealView({
                     </strong>
                     <span className="reveal-credits__marks">
                       {credit.fillIn ? <span className="badge badge--info">Fill-in</span> : null}
-                      {credit.status !== "Submitted" ? <span className="badge">Gap</span> : null}
+                      {credit.status !== "Submitted" ? (
+                        <span className="badge">Empty spot</span>
+                      ) : null}
                     </span>
                   </li>
                 ))}
@@ -858,10 +867,12 @@ export function RevealView({
               >
                 Cancel
               </Button>
+              {/* Showing names is passive and reversible, so it warns
+                  instead of taking the danger tone that Publish and Redact
+                  keep. */}
               <Button
-                variant="danger"
+                variant="warn"
                 actionId="show-names"
-                className="dialog__danger-action"
                 readOnlyAllowed
                 onClick={() => {
                   onStreamSafeChange(false);
@@ -888,6 +899,8 @@ export function RevealView({
           posts={data.posts}
           maskPosts={streamSafe}
           pendingLateSeeds={pendingLateSeeds}
+          albumBytes={data.albumBytes ?? null}
+          uploadLimit={data.uploadLimit ?? null}
           onSetTitle={onSetTitle}
           onPublish={publish}
           onClose={() => setConfirmPublish(false)}

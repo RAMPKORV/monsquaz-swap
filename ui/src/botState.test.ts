@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botState } from "./botState";
+import { botState, gatewayFromBotHealth } from "./botState";
 import type { GatewayStatus, WriterStatus } from "./types";
 
 const own: WriterStatus = { state: "own", heartbeatAt: 1_700_000_000, lostLockAt: null };
@@ -125,5 +125,34 @@ describe("botState", () => {
     });
     expect(state.kind).toBe("not-configured");
     expect(state.detail).not.toMatch(/Connected to Discord/i);
+  });
+});
+
+describe("gatewayFromBotHealth", () => {
+  it("reads the polled bot health as the gateway state", () => {
+    expect(
+      gatewayFromBotHealth({
+        status: "Offline",
+        label: "Monsquaz Bot",
+        detail: "Discord did not answer.",
+        lastSeen: null,
+      }),
+    ).toMatchObject({ state: "failed", lastError: "Discord did not answer." });
+    expect(
+      gatewayFromBotHealth({
+        status: "Reconnecting",
+        label: "Monsquaz Bot",
+        detail: "Discord is not answering. Attempt 3.",
+        lastSeen: null,
+      }),
+    ).toMatchObject({ state: "reconnecting", attempt: 3 });
+    expect(
+      gatewayFromBotHealth({
+        status: "Online",
+        label: "Monsquaz Bot",
+        detail: "Connected to Discord.",
+        lastSeen: "just now",
+      }),
+    ).toMatchObject({ state: "online", lastError: null });
   });
 });

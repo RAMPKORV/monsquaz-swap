@@ -1316,7 +1316,7 @@ export async function startFillInList(
   });
 }
 
-export async function revealEvent(): Promise<RevealData> {
+export async function revealEvent(albumLink?: string): Promise<RevealData> {
   if (isDemoMode()) {
     await pause(420);
     if (new URLSearchParams(window.location.search).get("blocked") === "1") {
@@ -1338,7 +1338,7 @@ export async function revealEvent(): Promise<RevealData> {
       tracks: demoRevealTracks,
     };
   }
-  return invoke<RevealData>("host_reveal");
+  return invoke<RevealData>("host_reveal", { albumUrl: albumLink ?? null });
 }
 
 export async function startEvent(acceptEmptyCells = false): Promise<PlanData> {

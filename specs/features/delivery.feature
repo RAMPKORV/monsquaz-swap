@@ -41,6 +41,16 @@ Feature: Claim and submit delivery
     And the participant can leave the event
     And the host sees the skip
 
+  Scenario: A skip from the card asks before it burns the turn
+    Given a participant who claimed a track and sees the track card
+    When the participant presses Skip on the card
+    Then the bot asks for a confirmation
+    And the confirmation says that the turn is burned
+    And the confirmation says that the track goes on to the next person
+    And the confirmation says that work not sent is lost
+    When the participant keeps the track
+    Then the track stays with the participant
+
   Scenario: An expired offer does not mark the pair seen
     Given a participant who does not claim an offer
     When the offer expires
@@ -107,13 +117,13 @@ Feature: Claim and submit delivery
     Then the outbox holds one seed receipt for that participant
     And the participant gets one direct message
 
-  Scenario: A late accepted file gets a final receipt
+  Scenario: A late accepted file gets a receipt that says the track goes on
     Given an overdue track with an open host decision
     And the participant sends a file after the deadline
     When the app stores the file
     Then the bot sends one receipt
     And the receipt states that the file is in
-    And the receipt states that the file was late and is the final version
+    And the receipt states that the file was late and the track goes on
 
 
   Scenario: A swap command gets one ephemeral answer before the DM

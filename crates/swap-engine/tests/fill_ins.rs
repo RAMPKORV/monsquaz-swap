@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 
 use swap_core::{AssignmentStatus, HoleReason, Membership, Readiness, Role, RoundStatus};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, ExpiredPairRecord, ExpiredPairRepo, FillInChainRepo,
-    HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo,
-    PlanAssignmentRecord, PlanRepo, RoundRepo, SeenRepo, TrackRepo,
+    AssignmentRepo, AuditRepo, Db, DeliveryRepo, ExpiredPairRecord, ExpiredPairRepo,
+    FillInChainRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord,
+    ParticipantRepo, PlanAssignmentRecord, PlanRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_discord::FakeDiscord;
 use swap_engine::{
@@ -1127,6 +1127,47 @@ fn a_chain_resumes_after_a_restart() {
     assert_ne!(second, first);
     let chain = FillInChainRepo::list_active(db.conn(), EVENT).unwrap();
     assert_eq!(chain[0].offers, 2);
+}
+
+// scenario: A signup without a seed becomes a fill-in at the lock
+#[test]
+fn an_unseeded_signup_becomes_a_fill_in_and_gets_one_dm() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = Db::open(directory.path().join("swap.db")).unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    seed_event(&db, &store, 4, &EventSettings::default(), 4);
+    // One person signed up and sent no seed before the lock.
+    ParticipantRepo::upsert(
+        db.conn(),
+        &ParticipantRecord {
+            event_id: EVENT.to_string(),
+            user_id: "unseeded".to_string(),
+            display_name: "Unseeded".to_string(),
+            role: Role::Participant,
+            membership: Membership::SignedUp,
+            readiness: Readiness::Ready,
+            timezone: "UTC".to_string(),
+            max_handoffs: 4,
+            created_at: T0,
+            updated_at: T0,
+        },
+    )
+    .unwrap();
+    lock_roster(&db, EVENT, T1).unwrap();
+    let participant = ParticipantRepo::get(db.conn(), EVENT, "unseeded")
+        .unwrap()
+        .unwrap();
+    assert_eq!(participant.role, Role::FillIn);
+    let mut dms = Vec::new();
+    for row in DeliveryRepo::pending(db.conn(), 100).unwrap() {
+        if let Ok(swap_engine::PendingDelivery::Dm { user_id, content }) =
+            swap_engine::PendingDelivery::decode(&row.payload)
+            && user_id == "unseeded"
+        {
+            dms.push(content);
+        }
+    }
+    assert_eq!(dms, vec![swap_engine::copy::fill_in_notice().to_string()]);
 }
 
 // ---- D-063, D-064, D-069, D-070, and MSW-084 -------------------------------

@@ -82,7 +82,7 @@ impl CardDecision {
             Self::Extension {
                 track_code, hours, ..
             } => format!(
-                "The holder of track {track_code} asked for {hours} more {}.",
+                "The person editing track {track_code} asked for {hours} more {}.",
                 if *hours == 1 { "hour" } else { "hours" }
             ),
             Self::Expiry { track_code, .. } => {
@@ -136,11 +136,11 @@ impl CardDecision {
             Self::MissedTurn { .. } => vec![
                 (
                     "6 more hours",
-                    "The deadline moves 6 hours later. The holder can still send a file.",
+                    "The deadline moves 6 hours later. The person editing it can still send a file.",
                 ),
                 (
                     "12 more hours",
-                    "The deadline moves 12 hours later. The holder can still send a file.",
+                    "The deadline moves 12 hours later. The person editing it can still send a file.",
                 ),
                 (
                     "Mark missed",
@@ -154,7 +154,7 @@ impl CardDecision {
                 ),
                 (
                     "Refuse",
-                    "The deadline stays as it is. The holder is told that the answer is no.",
+                    "The deadline stays as it is. The person editing it is told that the answer is no.",
                 ),
             ],
             Self::Expiry { .. } => vec![
@@ -178,12 +178,27 @@ impl CardDecision {
     /// The DM text: the decision as one line and one numbered line for each
     /// consequence.
     pub fn text(&self) -> String {
-        let mut text = format!("Co-host decision. {}", self.line());
-        for (index, (label, consequence)) in self.options().iter().enumerate() {
-            text.push_str(&format!("\n{}. {label}: {consequence}", index + 1));
-        }
-        text
+        card_text("Co-host decision.", &self.line(), &self.options())
     }
+}
+
+/// The numbered layout of every decision card (MSW-281). The co-host card and
+/// the host card call this one function, so the surfaces cannot drift.
+pub fn card_text<S: AsRef<str>, T: AsRef<str>>(
+    header: &str,
+    line: &str,
+    options: &[(S, T)],
+) -> String {
+    let mut text = format!("{header} {line}");
+    for (index, (label, consequence)) in options.iter().enumerate() {
+        text.push_str(&format!(
+            "\n{}. {}: {}",
+            index + 1,
+            label.as_ref(),
+            consequence.as_ref()
+        ));
+    }
+    text
 }
 
 /// The short token that a card button carries. Twelve hex characters stay
@@ -194,22 +209,23 @@ pub fn card_id_of(decision_id: &str, user_id: &str) -> String {
 }
 
 /// The numbered buttons of one card. A card has at most five options, so the
-/// buttons fit one row.
-pub fn buttons(
+/// buttons fit one row. The host card uses the same function (MSW-281).
+pub fn numbered_buttons<S: AsRef<str>, T: AsRef<str>>(
     event_id: &str,
     card_id: &str,
-    decision: &CardDecision,
+    action: swap_discord::Action,
+    options: &[(S, T)],
 ) -> Vec<swap_discord::Button> {
-    use swap_discord::{Action, Button, ButtonStyle, CustomId};
+    use swap_discord::{Button, ButtonStyle, CustomId};
     let mut buttons = Vec::new();
-    for (index, (label, _)) in decision.options().iter().enumerate() {
+    for (index, (label, _)) in options.iter().enumerate() {
         let token = format!("{card_id}-{}", index + 1);
-        let Ok(custom_id) = CustomId::new(event_id, Action::CoHostDecide, Some(token)) else {
+        let Ok(custom_id) = CustomId::new(event_id, action, Some(token)) else {
             continue;
         };
         buttons.push(Button {
             custom_id: custom_id.to_string(),
-            label: format!("{} · {label}", index + 1),
+            label: format!("{} · {}", index + 1, label.as_ref()),
             style: if index == 0 {
                 ButtonStyle::Primary
             } else {
@@ -218,6 +234,19 @@ pub fn buttons(
         });
     }
     buttons
+}
+
+pub fn buttons(
+    event_id: &str,
+    card_id: &str,
+    decision: &CardDecision,
+) -> Vec<swap_discord::Button> {
+    numbered_buttons(
+        event_id,
+        card_id,
+        swap_discord::Action::CoHostDecide,
+        &decision.options(),
+    )
 }
 
 /// Send one card for one decision to every active co-host. A repeat of the
@@ -537,7 +566,7 @@ pub fn summary(
         }
     }
     if cut {
-        content.push_str("\n\nA card holds the buttons that do not fit here. Open the card.");
+        content.push_str("\n\nA card has the buttons that do not fit here. Open the card.");
     }
     Ok(Some(Summary { content, buttons }))
 }

@@ -339,6 +339,7 @@ impl HeadlessApp {
 
     pub fn start_async_event(&self, event_id: &str) -> Result<(), String> {
         swap_engine::start_async_event(&self.db(), event_id, self.now())
+            .map(|_| ())
             .map_err(|error| error.to_string())
     }
 

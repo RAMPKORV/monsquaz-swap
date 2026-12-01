@@ -33,8 +33,10 @@ const SINCE_MARGIN_SECS: i64 = 600;
 /// The answer to a button or command while the bot checks its messages.
 pub const PAUSE_TEXT: &str = "The bot is checking its messages. Try again in a few minutes.";
 
-/// The leave message, a DM so that the check can read it (D-090).
-pub const LEFT_TEXT: &str = "You left the swap. The bot won't message you again.";
+/// The leave message, a DM so that the check can read it (D-090). D-107: it
+/// keeps the start that the check reads, promises the reveal message, and
+/// offers the one press that asks the host for a restore.
+pub const LEFT_TEXT: &str = "You left the swap. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that. Press Ask the host to restore me if you want back in.";
 
 /// The return message after a restore invitation, a DM so that the check
 /// can read it (D-090). The later of a leave and a return wins.

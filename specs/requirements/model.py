@@ -1480,7 +1480,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-041"),
                 _setting("Expiry protection"),
-                _scenario("The default expiry preset is strike and cooldown", "async_queue.feature"),
+                _scenario("The default expiry preset asks the host", "async_queue.feature"),
             ),
             paraphrase="The default expiry preset must be strike and cooldown.",
             formula=world.default_expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
@@ -2824,7 +2824,7 @@ def build_scenarios(world: World) -> list[Scenario]:
     scenarios.append(
         Scenario(
             id="S-EXPIRY-DEFAULT",
-            name="The default expiry preset is strike and cooldown",
+            name="The default expiry preset asks the host",
             feature="specs/features/async_queue.feature",
             precondition=z3.BoolVal(True),
             action=z3.BoolVal(True),

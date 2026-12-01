@@ -422,6 +422,7 @@ fn error(status: StatusCode, message: &str) -> Response<Vec<u8>> {
 mod tests {
     use super::*;
 
+    // scenario: The presenter uses opaque audio URLs
     #[test]
     fn preview_tokens_are_opaque_and_stable() {
         let directory = tempfile::tempdir().unwrap();

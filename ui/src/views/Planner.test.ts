@@ -1,5 +1,28 @@
-import { describe, expect, it } from "vitest";
-import { infeasibleFix, planChip, planLegend, plannerGapCount } from "./Planner";
+import { createElement } from "react";
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { demoPlan } from "../data/demo";
+import type { PlanData } from "../types";
+import { infeasibleFix, planChip, planLegend, plannerGapCount, PlannerView } from "./Planner";
+
+function view(data: PlanData) {
+  const noop = vi.fn();
+  return createElement(PlannerView, {
+    data,
+    onAction: noop,
+    onGeneratePlan: noop,
+    onEditAssignment: vi.fn(async () => {}),
+    onLoadCandidates: vi.fn(async () => []),
+    onLoadFillInReview: vi.fn(async () => ({}) as never),
+    onAssignFillIn: vi.fn(async () => {}),
+    onPassFillIn: vi.fn(async () => {}),
+    onRepairGroups: noop,
+    onStartEvent: noop,
+    onRedactionChange: noop,
+    onLoadHandover: vi.fn(async () => ({}) as never),
+    onExportHandover: vi.fn(async () => true),
+  });
+}
 
 describe("plannerGapCount", () => {
   it("counts the larger of the plan tally and the lock check", () => {
@@ -59,6 +82,30 @@ describe("planLegend", () => {
 
   it("drops the fill-in mark when a fill-in cannot start", () => {
     expect(planLegend(false).join(" ")).not.toContain("shuffle mark");
+  });
+});
+
+describe("the R1 seed band", () => {
+  beforeEach(() => {
+    window.history.pushState({}, "", "/");
+  });
+
+  // scenario: The host planner shows the R1 seed band
+  it("shows one R1 seed owner per track and hides the band from participants", async () => {
+    const data = await demoPlan("default");
+    const host = render(view(data));
+    // One R1 seed row per track, and each cell names the seed owner.
+    expect(screen.getAllByTitle(/^Seeded by /)).toHaveLength(data.matrix.length);
+    // The seed column is R01, and the exchange matrix starts at R02.
+    const headers = screen.getAllByRole("columnheader").map((header) => header.textContent ?? "");
+    expect(headers.some((header) => header.startsWith("R01"))).toBe(true);
+    expect(headers).toContain("R02");
+    host.unmount();
+    // The same band is host-only: the participant preview hides every owner.
+    window.history.pushState({}, "", "/?participant=1");
+    render(view(data));
+    expect(screen.queryAllByTitle(/^Seeded by /)).toHaveLength(0);
+    expect(screen.getAllByText("Seed owner hidden").length).toBeGreaterThan(0);
   });
 });
 

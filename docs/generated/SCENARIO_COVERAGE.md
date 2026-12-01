@@ -2,14 +2,14 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
+Total: 481 scenarios. Mapped: 402. Pending: 79. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
-| `anonymity.feature` | 15 | 9 | 6 | 0 |
+| `anonymity.feature` | 15 | 11 | 4 | 0 |
 | `async_queue.feature` | 47 | 41 | 6 | 0 |
 | `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 35 | 28 | 7 | 0 |
+| `deadlines_and_extensions.feature` | 35 | 30 | 5 | 0 |
 | `delivery.feature` | 21 | 16 | 5 | 0 |
 | `files.feature` | 30 | 23 | 7 | 0 |
 | `fill_ins.feature` | 32 | 30 | 2 | 0 |
@@ -18,9 +18,9 @@ Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
 | `host_ui.feature` | 33 | 30 | 3 | 0 |
 | `join_and_seed.feature` | 63 | 52 | 11 | 0 |
 | `ops.feature` | 95 | 86 | 9 | 0 |
-| `participation.feature` | 14 | 13 | 1 | 0 |
+| `participation.feature` | 14 | 14 | 0 | 0 |
 | `privacy.feature` | 8 | 3 | 5 | 0 |
-| `reveal.feature` | 27 | 19 | 8 | 0 |
+| `reveal.feature` | 27 | 20 | 7 | 0 |
 | `scheduling.feature` | 23 | 18 | 5 | 0 |
 | `security.feature` | 10 | 6 | 4 | 0 |
 | `ux_guidance.feature` | 1 | 1 | 0 | 0 |
@@ -31,8 +31,6 @@ Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
 
 - The host store keeps a readable name (pending)
 - Public progress does not expose a person (pending)
-- The host planner shows the R1 seed band (pending)
-- Stream-safe mode hides the mapping (pending)
 - The host participation disclosure is visible (pending)
 - A small event is not blocked or warned (pending)
 
@@ -51,8 +49,6 @@ Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
 - A moved deadline does not reopen submitted work (pending)
 - A second extension needs the host (pending)
 - A third extension is refused (pending)
-- The deadline decision card offers clear actions (pending)
-- The extension decision card offers clear actions (pending)
 - The host extends a deadline that passed days ago (pending)
 
 ### `delivery.feature`
@@ -122,10 +118,6 @@ Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
 - The host runs a dry run (pending)
 - The event library keeps a past event (pending)
 
-### `participation.feature`
-
-- Open schedule discloses the visible assignments (pending)
-
 ### `privacy.feature`
 
 - Joining records consent (pending)
@@ -138,7 +130,6 @@ Total: 481 scenarios. Mapped: 396. Pending: 85. Exempt: 0.
 
 - Skips show as anonymous gaps by default (pending)
 - The presenter shows the lineage and the audio (pending)
-- The presenter uses opaque audio URLs (pending)
 - The app exports the album package (pending)
 - A large export uses the host choice (pending)
 - The schedule is disclosed at the reveal (pending)

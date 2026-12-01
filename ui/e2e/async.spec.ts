@@ -26,7 +26,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.getByRole("button", { name: "Done" }).click();
 
   // Create the async event.
-  await page.getByRole("button", { name: "1 Setup", exact: true }).click();
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill("Browser Async");
   await page.getByText("Advanced", { exact: true }).click();
   await page.getByRole("radio", { name: /Queue/ }).click();
@@ -103,7 +103,7 @@ test("the host runs an async queue from intake to the reveal", async ({
 
       await page.goto(`${bridge.url}?theme=${theme}&view=plan`);
       await expect(
-        page.getByRole("button", { name: "3 Queue" }),
+        page.getByRole("button", { name: "Queue" }),
       ).toBeVisible();
       await expect(
         page.getByRole("heading", { level: 1, name: "Queue" }),
@@ -142,7 +142,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   });
 
   // Publish the reveal.
-  await page.getByRole("button", { name: "4 Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await page.getByRole("button", { name: "Publish reveal" }).click();
   await page
     .getByRole("dialog")
@@ -161,7 +161,7 @@ test("the host runs an async queue from intake to the reveal", async ({
     path: "../target/e2e/screens/async-queue-1024.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "4 Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Reveal show" }),
   ).toBeVisible();

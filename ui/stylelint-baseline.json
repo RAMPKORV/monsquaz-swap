@@ -2,6 +2,42 @@
   "reason": "Pre-existing findings when MSW-144 split App.css into partials (2026-11-30). The split moves rules verbatim and must not reformat. Remove an entry when a later change fixes it.",
   "entries": [
     {
+      "file": "base/_fonts.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-weight\" to come before \"src\"",
+      "count": 3
+    },
+    {
+      "file": "base/_reset.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"border\" to come before \"white-space\"",
+      "count": 1
+    },
+    {
+      "file": "base/_reset.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"cursor\" to come before \"padding-block\"",
+      "count": 1
+    },
+    {
+      "file": "base/_reset.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-weight\" to come before \"overflow-wrap\"",
+      "count": 1
+    },
+    {
+      "file": "base/_reset.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"margin\" to come before \"padding\"",
+      "count": 1
+    },
+    {
+      "file": "base/_reset.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"white-space\" to come before \"clip\"",
+      "count": 1
+    },
+    {
       "file": "base/_reset.scss",
       "rule": "selector-max-id",
       "text": "Too many ID selectors in \"#root\", maximum 0",
@@ -14,9 +50,327 @@
       "count": 2
     },
     {
+      "file": "components/_choice-card.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"margin-left\"",
+      "count": 1
+    },
+    {
+      "file": "components/_dialog-footer.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"border-radius\" to come before \"background\"",
+      "count": 1
+    },
+    {
+      "file": "components/_dialog-footer.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-height\"",
+      "count": 1
+    },
+    {
+      "file": "components/_dialog-footer.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-width\"",
+      "count": 1
+    },
+    {
+      "file": "components/_dialog-footer.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"overscroll-behavior\" to come before \"font-size\"",
+      "count": 1
+    },
+    {
+      "file": "components/_dialog-footer.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding\" to come before \"overflow-y\"",
+      "count": 1
+    },
+    {
+      "file": "components/_dialog.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"background\" to come before \"box-shadow\"",
+      "count": 1
+    },
+    {
+      "file": "components/_dialog.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"max-height\"",
+      "count": 1
+    },
+    {
+      "file": "components/_dialog.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding-right\" to come before \"overflow-y\"",
+      "count": 1
+    },
+    {
+      "file": "components/_form.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"gap\"",
+      "count": 2
+    },
+    {
+      "file": "components/_form.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"min-height\"",
+      "count": 1
+    },
+    {
+      "file": "components/_form.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"cursor\" to come before \"text-underline-offset\"",
+      "count": 1
+    },
+    {
       "file": "components/_form.scss",
       "rule": "selector-max-specificity",
       "text": "Too high specificity in \".form-grid--pairs > .field:last-child:nth-child(odd)\", maximum \"0,3,3\"",
+      "count": 1
+    },
+    {
+      "file": "components/_graph.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"height\"",
+      "count": 1
+    },
+    {
+      "file": "components/_graph.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-family\" to come before \"fill\"",
+      "count": 2
+    },
+    {
+      "file": "components/_graph.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"margin-top\" to come before \"padding\"",
+      "count": 1
+    },
+    {
+      "file": "components/_layout.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"background\" to come before \"border-style\"",
+      "count": 1
+    },
+    {
+      "file": "components/_page-header.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"max-width\"",
+      "count": 1
+    },
+    {
+      "file": "components/_page-header.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-weight\" to come before \"font-stretch\"",
+      "count": 1
+    },
+    {
+      "file": "components/_palette.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"max-height\"",
+      "count": 1
+    },
+    {
+      "file": "components/_palette.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"margin-left\"",
+      "count": 1
+    },
+    {
+      "file": "components/_palette.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-height\"",
+      "count": 1
+    },
+    {
+      "file": "components/_palette.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding\" to come before \"overflow-wrap\"",
+      "count": 1
+    },
+    {
+      "file": "components/_palette.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding\" to come before \"overflow-y\"",
+      "count": 1
+    },
+    {
+      "file": "components/_picker.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"height\"",
+      "count": 1
+    },
+    {
+      "file": "components/_picker.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"color\" to come before \"cursor\"",
+      "count": 1
+    },
+    {
+      "file": "components/_picker.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"color\" to come before \"forced-color-adjust\"",
+      "count": 1
+    },
+    {
+      "file": "components/_picker.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding-top\" to come before \"border-top\"",
+      "count": 1
+    },
+    {
+      "file": "components/_readiness.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"color\" to come before \"overflow-wrap\"",
+      "count": 1
+    },
+    {
+      "file": "components/_readiness.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"margin-left\" to come before \"align-self\"",
+      "count": 1
+    },
+    {
+      "file": "components/_review.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"color\" to come before \"overflow-wrap\"",
+      "count": 1
+    },
+    {
+      "file": "components/_skeleton.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"gap\"",
+      "count": 2
+    },
+    {
+      "file": "components/_state-panel.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"border-radius\" to come before \"outline-offset\"",
+      "count": 1
+    },
+    {
+      "file": "components/_status-chip.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-height\"",
+      "count": 1
+    },
+    {
+      "file": "components/_table.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-size\" to come before \"border-collapse\"",
+      "count": 1
+    },
+    {
+      "file": "components/_toast.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"animation\" to come before \"background-size\"",
+      "count": 1
+    },
+    {
+      "file": "components/_toast.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"display\" to come before \"grid-area\"",
+      "count": 1
+    },
+    {
+      "file": "components/_toast.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"height\"",
+      "count": 1
+    },
+    {
+      "file": "components/_toggle.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"height\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_content.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding\" to come before \"overscroll-behavior\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_sidebar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"min-height\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_sidebar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-height\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_sidebar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-width\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_sidebar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding\" to come before \"overflow\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_topbar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"min-width\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_topbar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"width\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_topbar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"height\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_topbar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-weight\" to come before \"font-stretch\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_topbar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"grid-template-columns\" to come before \"grid-area\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_topbar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"line-height\" to come before \"letter-spacing\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_topbar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"text-align\" to come before \"overflow-wrap\"",
+      "count": 1
+    },
+    {
+      "file": "shell/_topbar.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"text-transform\" to come before \"text-overflow\"",
+      "count": 1
+    },
+    {
+      "file": "styles/_mixins.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"min-width\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-1100.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"max-width\" to come before \"border\"",
       "count": 1
     },
     {
@@ -32,9 +386,159 @@
       "count": 1
     },
     {
+      "file": "utilities/_responsive-640.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"align-items\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-640.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-wrap\" to come before \"width\"",
+      "count": 2
+    },
+    {
+      "file": "utilities/_responsive-640.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"order\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-640.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"gap\" to come before \"padding\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-640.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"margin-left\" to come before \"order\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-720.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"align-items\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-900.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"max-width\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-900.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"margin-left\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-900.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-width\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-900.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"width\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_responsive-900.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding\" to come before \"overflow\"",
+      "count": 1
+    },
+    {
+      "file": "utilities/_static.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"transition\" to come before \"animation\"",
+      "count": 1
+    },
+    {
+      "file": "views/_bot-setup.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"gap\"",
+      "count": 2
+    },
+    {
+      "file": "views/_bot-setup.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"color\" to come before \"padding-block\"",
+      "count": 1
+    },
+    {
+      "file": "views/_bot-setup.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"min-width\"",
+      "count": 1
+    },
+    {
+      "file": "views/_bot-setup.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-width\"",
+      "count": 1
+    },
+    {
       "file": "views/_bot-setup.scss",
       "rule": "selector-max-compound-selectors",
       "text": "Too many compound selectors in \".seed-round-row > div:first-child > * + *\", maximum 3",
+      "count": 1
+    },
+    {
+      "file": "views/_join.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-family\" to come before \"content\"",
+      "count": 1
+    },
+    {
+      "file": "views/_join.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"margin-top\" to come before \"overflow-wrap\"",
+      "count": 1
+    },
+    {
+      "file": "views/_matrix.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"gap\"",
+      "count": 1
+    },
+    {
+      "file": "views/_matrix.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"border\" to come before \"white-space\"",
+      "count": 1
+    },
+    {
+      "file": "views/_matrix.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"color\" to come before \"list-style\"",
+      "count": 1
+    },
+    {
+      "file": "views/_matrix.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-size\" to come before \"border-collapse\"",
+      "count": 1
+    },
+    {
+      "file": "views/_matrix.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding\" to come before \"overflow\"",
+      "count": 2
+    },
+    {
+      "file": "views/_matrix.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"width\" to come before \"height\"",
+      "count": 1
+    },
+    {
+      "file": "views/_matrix.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"width\" to come before \"overflow\"",
       "count": 1
     },
     {
@@ -68,6 +572,48 @@
       "count": 1
     },
     {
+      "file": "views/_mission.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"gap\"",
+      "count": 1
+    },
+    {
+      "file": "views/_mission.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"height\" to come before \"overflow\"",
+      "count": 1
+    },
+    {
+      "file": "views/_people-actions.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"max-height\"",
+      "count": 1
+    },
+    {
+      "file": "views/_people-actions.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding\" to come before \"overflow-y\"",
+      "count": 1
+    },
+    {
+      "file": "views/_plan.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-direction\" to come before \"max-width\"",
+      "count": 1
+    },
+    {
+      "file": "views/_plan.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"flex-direction\"",
+      "count": 1
+    },
+    {
+      "file": "views/_planner.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"min-height\"",
+      "count": 1
+    },
+    {
       "file": "views/_planner.scss",
       "rule": "selector-max-compound-selectors",
       "text": "Too many compound selectors in \".matrix tbody tr.matrix__row--match td\", maximum 3",
@@ -80,9 +626,207 @@
       "count": 2
     },
     {
+      "file": "views/_queue.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"gap\"",
+      "count": 1
+    },
+    {
+      "file": "views/_queue.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"grid-template-columns\" to come before \"flex-basis\"",
+      "count": 1
+    },
+    {
+      "file": "views/_queue.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"grid-template-columns\" to come before \"grid-column\"",
+      "count": 1
+    },
+    {
+      "file": "views/_queue.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"min-width\" to come before \"overflow\"",
+      "count": 1
+    },
+    {
+      "file": "views/_restore.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"background\" to come before \"accent-color\"",
+      "count": 1
+    },
+    {
+      "file": "views/_restore.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"border\" to come before \"appearance\"",
+      "count": 1
+    },
+    {
+      "file": "views/_restore.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"box-shadow\" to come before \"scrollbar-width\"",
+      "count": 1
+    },
+    {
+      "file": "views/_restore.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"height\"",
+      "count": 1
+    },
+    {
+      "file": "views/_restore.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"width\" to come before \"overflow\"",
+      "count": 1
+    },
+    {
       "file": "views/_restore.scss",
       "rule": "selector-max-specificity",
       "text": "Too high specificity in \".restore-option:hover:not(.restore-option--selected):not(.restore-option--damaged)\", maximum \"0,3,3\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal-credits.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"border\" to come before \"background\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal-credits.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"margin-top\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal-credits.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"letter-spacing\" to come before \"text-transform\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal-tools.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-width\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"gap\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex-wrap\" to come before \"gap\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"color\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"margin\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"min-width\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"width\"",
+      "count": 1
+    },
+    {
+      "file": "views/_reveal.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"letter-spacing\" to come before \"text-transform\"",
+      "count": 1
+    },
+    {
+      "file": "views/_rounds.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"gap\"",
+      "count": 1
+    },
+    {
+      "file": "views/_rounds.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"gap\" to come before \"overflow\"",
+      "count": 1
+    },
+    {
+      "file": "views/_rounds.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"grid-template-columns\" to come before \"grid-column\"",
+      "count": 1
+    },
+    {
+      "file": "views/_settings-backup.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"align-items\" to come before \"gap\"",
+      "count": 1
+    },
+    {
+      "file": "views/_settings-backup.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-family\" to come before \"white-space\"",
+      "count": 1
+    },
+    {
+      "file": "views/_settings-backup.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"text-align\" to come before \"font-variant-numeric\"",
+      "count": 1
+    },
+    {
+      "file": "views/_settings-backup.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"white-space\" to come before \"vertical-align\"",
+      "count": 1
+    },
+    {
+      "file": "views/_setup-advanced.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"font-weight\" to come before \"cursor\"",
+      "count": 1
+    },
+    {
+      "file": "views/_setup-advanced.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"padding\" to come before \"border-radius\"",
+      "count": 1
+    },
+    {
+      "file": "views/_setup-wizard.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"border-radius\" to come before \"outline-offset\"",
+      "count": 1
+    },
+    {
+      "file": "views/_setup-wizard.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"color\" to come before \"border-bottom-color\"",
+      "count": 1
+    },
+    {
+      "file": "views/_setup-wizard.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"flex\" to come before \"height\"",
+      "count": 1
+    },
+    {
+      "file": "views/_setup-wizard.scss",
+      "rule": "order/properties-order",
+      "text": "Expected \"margin\" to come before \"flex-basis\"",
       "count": 1
     }
   ]

@@ -659,16 +659,6 @@ kbd,
   display: none;
 }
 
-.nav-item__index {
-  flex: none;
-  width: 16px;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  text-align: center;
-}
-
 .nav-item__marker {
   display: inline-flex;
 }
@@ -702,7 +692,6 @@ kbd,
 }
 
 .nav-item--active > svg,
-.nav-item--active .nav-item__index,
 .nav-item--active .nav-item__detail {
   color: var(--action-text);
 }
@@ -3432,10 +3421,6 @@ select.input {
   list-style: disc;
 }
 
-.reveal-gate__note {
-  margin: var(--space-1) 0 var(--space-2);
-}
-
 .reveal-blockers {
   margin-top: var(--space-4);
 }
@@ -3907,6 +3892,25 @@ select.input {
   font-size: var(--text-md);
 }
 
+/* One line: the album rows carry which track waits. */
+.reveal-gate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.reveal-gate svg {
+  flex: none;
+  color: var(--warn);
+}
+
 .reveal-names-note .status-chip {
   flex: none;
 }
@@ -3989,6 +3993,25 @@ select.input {
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+}
+
+/* One state per row: the exception takes the colour, the rest stay quiet. */
+.reveal-album__mark {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+}
+
+.reveal-album__mark svg {
+  margin-left: 0;
+}
+
+.reveal-album__mark--ready {
+  color: var(--faint);
+}
+
+.reveal-album__mark--blocked {
+  color: var(--warn);
 }
 
 .reveal-album__title {

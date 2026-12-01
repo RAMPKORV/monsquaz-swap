@@ -342,6 +342,7 @@ pwshot settings-bot-joined-dark-1280 "view=settings&dialog=bot&state=empty&botEr
 pwshot settings-bot-joined-light-1280 "view=settings&dialog=bot&state=empty&botError=joined&theme=light" 1280 900
 
 shot mission-expiry-dark-640 "view=mission&state=expiry" 640 800
+shot mission-expiry-light-640 "view=mission&state=expiry" 640 800
 shot people-populated-dark-640 "view=people" 640 900
 shot people-dense-dark-640 "view=people&state=dense" 640 1200
 pwshot people-menu-dark-1280 "view=people&menu=first" 1280 800
@@ -894,6 +895,8 @@ shot reveal-stream-safe-tools-dark-1280 "view=reveal&section=tools" 1280 800
 shot reveal-stream-safe-tools-light-1280 "view=reveal&theme=light&section=tools" 1280 800
 shot reveal-populated-light-1280 "view=reveal&stream=0" 1280 800
 shot reveal-populated-dark-1024 "view=reveal&stream=0" 1024 700
+shot reveal-populated-dark-640 "view=reveal&stream=0" 640 900
+shot reveal-populated-light-640 "view=reveal&stream=0" 640 900
 shot reveal-empty-dark-1024 "view=reveal&state=empty" 1024 700
 shot reveal-loading-dark-1024 "view=reveal&state=loading" 1024 700
 shot reveal-error-dark-1024 "view=reveal&state=error" 1024 700

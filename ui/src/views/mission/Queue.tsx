@@ -579,33 +579,65 @@ function Actions({
         </>
       );
     case "Expiry": {
-      // Four equal choices, each with what it does (owner decision: no
-      // primary). The choices sit on the card: no extra dialog step.
+      // One proposal first, one warning, one do-nothing at the bottom
+      // (MSW-239). The safe choice keeps the event moving; the pause stops
+      // the person's offers until the host resumes them.
       const name = item.decision?.holderName ?? "this person";
-      const choices: Array<[ExpiryAction, string, string]> = [
-        ["pause", `Pause ${name}`, "No offers until you resume them on Participants."],
-        [
-          "cooldown",
-          `Pause ${name} 24 hours`,
-          `Offers to ${name} start again on ${formatInstant(nowSecs() + 24 * 3600, timezone)}.`,
-        ],
-        ...(item.decision?.canReoffer
-          ? ([["reoffer", "Offer again", `${name} gets ${item.trackCode} again now.`]] as Array<
-              [ExpiryAction, string, string]
-            >)
-          : []),
-        ["ignore", "Dismiss this alert", "Dismiss this alert. The track stays in the queue."],
-      ];
+      const cooldown = {
+        action: "cooldown" as ExpiryAction,
+        label: `Pause ${name} 24 hours`,
+        consequence: `Offers to ${name} start again on ${formatInstant(nowSecs() + 24 * 3600, timezone)}.`,
+      };
+      const reoffer = {
+        action: "reoffer" as ExpiryAction,
+        label: "Offer again",
+        consequence: `${name} gets ${item.trackCode} again now.`,
+      };
+      const lead = item.decision?.canReoffer ? reoffer : cooldown;
       return (
         <ul className="queue__choices" role="list">
-          {choices.map(([action, label, consequence]) => (
-            <li key={action}>
-              <Button variant="secondary" onClick={() => handlers.onDecision(item, action)}>
-                {label}
+          <li>
+            <Button
+              variant={main}
+              onClick={() => handlers.onDecision(item, lead.action)}
+            >
+              {lead.label}
+            </Button>
+            <span className="field-help">{lead.consequence}</span>
+          </li>
+          {lead === reoffer ? (
+            <li>
+              <Button
+                variant="secondary"
+                onClick={() => handlers.onDecision(item, "cooldown")}
+              >
+                {cooldown.label}
               </Button>
-              <span className="field-help">{consequence}</span>
+              <span className="field-help">{cooldown.consequence}</span>
             </li>
-          ))}
+          ) : null}
+          <li>
+            <Button
+              variant="danger"
+              onClick={() => handlers.onDecision(item, "pause")}
+            >
+              Pause {name}
+            </Button>
+            <span className="field-help">
+              No offers until you resume them on Participants.
+            </span>
+          </li>
+          <li>
+            <Button
+              variant="quiet"
+              onClick={() => handlers.onDecision(item, "ignore")}
+            >
+              Dismiss
+            </Button>
+            <span className="field-help">
+              Dismiss this alert. The track stays in the queue.
+            </span>
+          </li>
         </ul>
       );
     }

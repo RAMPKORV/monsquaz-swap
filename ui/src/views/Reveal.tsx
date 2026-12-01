@@ -170,6 +170,10 @@ export function RevealView({
   const blockedTurns = publishBlocked.filter(
     (blocked) => blocked.trackCode !== null,
   ).length;
+  // The album row carries its own state, so the gate above needs one line.
+  const blockedCodes = new Set(
+    publishBlocked.flatMap((blocked) => (blocked.trackCode ? [blocked.trackCode] : [])),
+  );
   const decisionFor = (blocked: PublishBlocker) =>
     decisions.find(
       (decision) =>
@@ -379,27 +383,16 @@ export function RevealView({
       </header>
 
       {!data.published && publishBlocked.length > 0 ? (
-        <div className="warning warning--warn">
-          <Icon name="clock" size={18} />
-          <div>
-            <strong>
-              {blockedTurns > 0
-                ? `${countOf(blockedTurns, "track")} still ${
-                    blockedTurns === 1 ? "needs" : "need"
-                  } a decision.`
-                : mode === "Async"
-                  ? "You can publish when the queue is done."
-                  : "You can publish when every round is done."}
-            </strong>
-            <p className="reveal-gate__note">
-              Publish stays off until each track is resolved. The tracks are
-              listed after the album.
-            </p>
-            <Button variant="secondary" onClick={reviewBlockers}>
-              Review the tracks
-            </Button>
-          </div>
-        </div>
+        <p className="reveal-gate" role="status">
+          <Icon name="clock" size={16} />
+          {blockedTurns > 0
+            ? `${countOf(blockedTurns, "track")} still ${
+                blockedTurns === 1 ? "needs" : "need"
+              } a decision; marked in the album.`
+            : mode === "Async"
+              ? "You can publish when the queue is done."
+              : "You can publish when every round is done."}
+        </p>
       ) : null}
 
       {streamSafe ? (
@@ -433,7 +426,9 @@ export function RevealView({
             </span>
           </div>
           <ol className="reveal-album__list" role="list">
-            {data.album.map((track) => (
+            {data.album.map((track) => {
+              const blocked = blockedCodes.has(track.trackCode);
+              return (
               <li key={track.trackCode}>
                 <button
                   type="button"
@@ -463,10 +458,24 @@ export function RevealView({
                       {countOf(track.stats.edits, "edit")}
                     </span>
                   </span>
-                  <Icon name="arrow-right" size={15} />
+                  {data.published ? (
+                    <Icon name="arrow-right" size={15} />
+                  ) : (
+                    <span
+                      className={`reveal-album__mark reveal-album__mark--${
+                        blocked ? "blocked" : "ready"
+                      }`}
+                    >
+                      <Icon name={blocked ? "alert" : "check"} size={15} />
+                      <span className="visually-hidden">
+                        {blocked ? "Blocked" : "Ready"}
+                      </span>
+                    </span>
+                  )}
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ol>
         </nav>
 

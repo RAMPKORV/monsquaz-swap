@@ -1189,7 +1189,7 @@ describe("App", () => {
     // is set by the change event and proves nothing.
     await screen.findAllByText("New Name");
     expect(screen.getByText("Track title saved.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "1 Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
     await waitFor(() =>
       expect(screen.queryByText("Track title saved.")).toBeNull(),
     );
@@ -1506,7 +1506,22 @@ describe("App", () => {
       screen.queryByText("People", { selector: ".nav-item__label--short" }),
     ).toBeNull();
     expect(
-      screen.getByRole("button", { name: "2 Participants" }),
+      screen.getByRole("button", { name: "Participants" }),
+    ).toBeInTheDocument();
+  });
+
+  it("names the event rail as sections, without numbers", async () => {
+    setUrl("?demo=1&view=mission");
+    render(<App />);
+    const rail = await screen.findByRole("navigation", { name: "Event" });
+    // The header states the round; the rail never counts its own steps.
+    expect(rail.querySelector(".nav-item__index")).toBeNull();
+    for (const label of ["Setup", "Participants", "Schedule", "Reveal"]) {
+      expect(within(rail).getByRole("button", { name: label })).toBeInTheDocument();
+    }
+    // The round lives in the header pill, not in the rail.
+    expect(
+      await screen.findByText("Round 3", { selector: ".nav-item__detail" }),
     ).toBeInTheDocument();
   });
 
@@ -1972,10 +1987,10 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Set up Monsquaz Swap" });
     const steps = [
-      { label: "2 Participants", heading: "Participants" },
-      { label: "3 Schedule", heading: "Schedule planner" },
-      { label: "4 Reveal", heading: "Reveal show" },
-      { label: "1 Setup", heading: "Event setup" },
+      { label: "Participants", heading: "Participants" },
+      { label: "Schedule", heading: "Schedule planner" },
+      { label: "Reveal", heading: "Reveal show" },
+      { label: "Setup", heading: "Event setup" },
     ];
     for (const step of steps) {
       fireEvent.click(screen.getByRole("button", { name: step.label }));
@@ -2045,9 +2060,9 @@ describe("App", () => {
       const { unmount } = render(<App />);
       await screen.findByRole("heading", { level: 1 });
       for (const [label, heading] of [
-        ["2 Participants", "Participants"],
-        ["3 Schedule", "Schedule planner"],
-        ["4 Reveal", "Reveal show"],
+        ["Participants", "Participants"],
+        ["Schedule", "Schedule planner"],
+        ["Reveal", "Reveal show"],
       ]) {
         fireEvent.click(screen.getByRole("button", { name: label }));
         expect(
@@ -3468,8 +3483,28 @@ describe("App", () => {
     expect(rows[0]).not.toHaveTextContent("Mark the turn missed");
   });
 
-  it("offers the other turn choices in one menu per row", async () => {
+  it("marks each album row ready or blocked and keeps the gate to one line", async () => {
     setUrl("?demo=1&view=reveal&stream=0");
+    render(<App />);
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    const album = screen.getByRole("navigation", { name: "Album order" });
+    const rows = within(album).getAllByRole("listitem");
+    for (const row of rows) {
+      expect(within(row).getByText(/^(Ready|Blocked)$/)).toBeInTheDocument();
+    }
+    expect(within(album).getAllByText("Blocked")).toHaveLength(2);
+    // The row marks replace the long paragraph and its button.
+    const gate = document.querySelector(".reveal-gate");
+    expect(gate).not.toBeNull();
+    expect(gate).toHaveTextContent("2 tracks still need a decision");
+    expect(within(gate as HTMLElement).queryByRole("button")).toBeNull();
+    expect(
+      screen.queryByText(/The tracks are listed after the album/),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Review the tracks" })).toBeNull();
+  });
+
+  it("offers the other turn choices in one menu per row", async () => {    setUrl("?demo=1&view=reveal&stream=0");
     render(<App />);
     await screen.findByRole("button", { name: /Show names|Hide names/ });
     const list = document.getElementById("publish-blockers");
@@ -4142,7 +4177,7 @@ describe("async queue", () => {
   });
 
   // scenario: The host decides an expired offer on the Next step card
-  it("routes an expiry decision to the four host actions", async () => {
+  it("routes an expiry decision to the host actions", async () => {
     setUrl("?demo=1&state=expiry&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
@@ -4156,12 +4191,9 @@ describe("async queue", () => {
       ["Dismiss this alert", "Dismiss this alert. The track stays in the queue."],
     ] as const;
     for (const [name, consequence] of choices) {
-      const button = within(card).getByRole("button", { name });
-      // Four equal choices: one weight, no primary.
-      expect(button).toHaveClass("button--secondary");
+      expect(within(card).getByRole("button", { name })).toBeInTheDocument();
       expect(within(card).getByText(consequence)).toBeInTheDocument();
     }
-    expect(card.querySelector(".button--primary")).toBeNull();
     expect(within(card).queryByText(/not seen/)).toBeNull();
     expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
     fireEvent.click(

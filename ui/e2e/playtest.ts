@@ -143,7 +143,7 @@ export async function createClassicEvent(
   page: Page,
   name: string,
 ): Promise<void> {
-  await page.getByRole("button", { name: "1 Setup", exact: true }).click();
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill(name);
   await page.getByRole("button", { name: "Use the defaults" }).click();
   await page.getByRole("button", { name: "Create event" }).click();

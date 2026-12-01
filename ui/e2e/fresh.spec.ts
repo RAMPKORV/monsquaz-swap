@@ -12,10 +12,10 @@ test("a fresh install reaches every event screen without an error", async ({
   ).toBeVisible();
 
   const steps = [
-    ["2 Participants", "Participants"],
-    ["3 Schedule", "Schedule planner"],
-    ["4 Reveal", "Reveal show"],
-    ["1 Setup", "Event setup"],
+    ["Participants", "Participants"],
+    ["Schedule", "Schedule planner"],
+    ["Reveal", "Reveal show"],
+    ["Setup", "Event setup"],
   ];
   for (const [step, heading] of steps) {
     await page.getByRole("button", { name: step, exact: true }).click();

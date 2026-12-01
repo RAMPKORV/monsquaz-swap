@@ -32,6 +32,23 @@
   font-size: var(--text-md);
 }
 
+/* One line: the album rows carry which track waits. */
+.reveal-gate {
+  @include mx.cluster(8px);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.reveal-gate svg {
+  flex: none;
+  color: var(--warn);
+}
+
 .reveal-names-note .status-chip {
   flex: none;
 }
@@ -111,6 +128,25 @@
   width: 24px;
 
   @include mx.faint-mono-time;
+}
+
+/* One state per row: the exception takes the colour, the rest stay quiet. */
+.reveal-album__mark {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+}
+
+.reveal-album__mark svg {
+  margin-left: 0;
+}
+
+.reveal-album__mark--ready {
+  color: var(--faint);
+}
+
+.reveal-album__mark--blocked {
+  color: var(--warn);
 }
 
 .reveal-album__title {

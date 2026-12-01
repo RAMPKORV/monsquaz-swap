@@ -131,7 +131,7 @@ describe("queue rows", () => {
 
 describe("expiry next step", () => {
   // scenario: The host decides an expired offer on the Next step card
-  it("shows four equal choices with consequences and one close action", () => {
+  it("shows the three host choices with consequences and one close action", () => {
     const h = handlers();
     render(<Queue items={[expiry("1", "Kwame", 1)]} handlers={h} empty={null} />);
     const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
@@ -141,7 +141,7 @@ describe("expiry next step", () => {
       ["Offer again", "Kwame gets T1 again now."],
       ["Dismiss this alert", "Dismiss this alert. The track stays in the queue."],
     ] as const) {
-      expect(within(card).getByRole("button", { name })).toHaveClass("button--secondary");
+      expect(within(card).getByRole("button", { name })).toBeInTheDocument();
       expect(within(card).getByText(consequence)).toBeInTheDocument();
     }
     expect(card.querySelector(".button--primary")).toBeNull();
@@ -421,6 +421,112 @@ describe("one card per turn", () => {
     render(<Queue items={items} handlers={h} empty={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Appoint a fill-in" }));
     expect(h.onAppointFillIn).toHaveBeenCalledWith(items[0]);
+  });
+});
+
+describe("one primary per decision card", () => {
+  function choices(card: HTMLElement): HTMLButtonElement[] {
+    return Array.from(
+      card.querySelectorAll<HTMLButtonElement>(".queue__choices button"),
+    );
+  }
+  function primaries(card: HTMLElement): HTMLButtonElement[] {
+    return choices(card).filter((button) =>
+      button.classList.contains("button--primary"),
+    );
+  }
+
+  it("gives an expiry one primary, one warning, and one way to do nothing", () => {
+    render(
+      <Queue items={[expiry("1", "Kwame", 1, true)]} handlers={handlers()} empty={null} />,
+    );
+    const card = screen.getByRole("region", {
+      name: "Kwame did not claim track T1",
+    });
+    expect(primaries(card).map((button) => button.textContent)).toEqual([
+      "Offer again",
+    ]);
+    expect(
+      within(card).getByRole("button", { name: "Pause Kwame" }),
+    ).toHaveClass("button--danger");
+    // One do-nothing, at the bottom. "Cancel" never sits beside "Close".
+    const last = choices(card)[choices(card).length - 1]!;
+    expect(last).toHaveTextContent("Close");
+    expect(last).toHaveClass("button--quiet");
+    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(
+      within(card).queryByRole("button", { name: "Keep waiting" }),
+    ).toBeNull();
+  });
+
+  it("puts the primary on the safe choice when the track cannot be offered again", () => {
+    render(
+      <Queue
+        items={[expiry("3", "Noor", 1, false)]}
+        handlers={handlers()}
+        empty={null}
+      />,
+    );
+    const card = screen.getByRole("region", {
+      name: "Noor did not claim track T3",
+    });
+    expect(primaries(card)).toHaveLength(1);
+    expect(primaries(card)[0]!.textContent).toContain("Pause Noor 24 h");
+    expect(within(card).queryByRole("button", { name: "Offer again" })).toBeNull();
+  });
+
+  it("never shows two primaries on a decision card", () => {
+    const items: QueueItem[] = [
+      {
+        id: "deadline",
+        kind: "Deadline",
+        title: "A deadline",
+        summary: "A deadline",
+        consequence: "",
+        at: 0,
+        decision: {
+          id: "deadline",
+          kind: "Deadline",
+          title: "",
+          detail: "",
+          due: "",
+          actionLabel: "Review",
+          trackCode: "T9",
+          roundNo: 2,
+          holderName: "Tove",
+          holderId: "p-tove",
+        },
+      },
+      {
+        id: "extension",
+        kind: "Extension",
+        title: "An extension",
+        summary: "An extension",
+        consequence: "",
+        at: 0,
+        decision: {
+          id: "extension",
+          kind: "Extension",
+          title: "",
+          detail: "",
+          due: "",
+          actionLabel: "Review",
+          trackCode: "T8",
+          roundNo: 2,
+          holderName: "Priya",
+          requestedHours: 6,
+        },
+      },
+      expiry("4", "Sofia", 1, true),
+    ];
+    for (const item of items) {
+      const { unmount } = render(
+        <Queue items={[item]} handlers={handlers()} empty={null} />,
+      );
+      const card = screen.getByRole("region", { name: item.title });
+      expect(primaries(card).length).toBeLessThanOrEqual(1);
+      unmount();
+    }
   });
 });
 

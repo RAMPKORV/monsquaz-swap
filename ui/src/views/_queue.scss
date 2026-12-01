@@ -1,5 +1,7 @@
 /* ------------------------------------------------------ mission queue */
 
+@use "../styles/mixins" as mx;
+
 .queue {
   display: flex;
   min-width: 0;
@@ -64,10 +66,7 @@
 }
 
 .queue__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  @include mx.row(8px);
   margin-top: 12px;
 }
 
@@ -213,10 +212,7 @@
 }
 
 .next-call__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
+  @include mx.row(4px 12px);
 }
 
 /* "Also waiting" hangs under its Next call as one block. */

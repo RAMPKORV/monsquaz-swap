@@ -70,10 +70,7 @@
 
 
 .backup-write-block {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  @include mx.row(8px);
   color: var(--warn);
 }
 

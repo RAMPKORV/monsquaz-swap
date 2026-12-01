@@ -2517,7 +2517,7 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.host_reveal_action,
             postcondition=z3.And(world.reveal_published, world.host_reveal_action),
             rules=("R-REVEAL-HOST-TRIGGER",),
-            pending=True,
+            pending=False,
         )
     )
     scenarios.append(
@@ -2535,7 +2535,7 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.release_stream_finished,
             postcondition=z3.Not(world.reveal_published),
             rules=("R-REVEAL-AFTER-HOST",),
-            pending=True,
+            pending=False,
         )
     )
     scenarios.append(

@@ -1,5 +1,5 @@
 use swap_core::{
-    AssignmentStatus, EventState, Membership, Readiness, Role, TrackState, album_order,
+    AssignmentStatus, EventState, Membership, Readiness, Role, RoundStatus, TrackState, album_order,
 };
 use swap_db::{
     AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo,
@@ -12,14 +12,14 @@ use swap_engine::{
     add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, claim,
     create_event, create_event_with_secret, dispatch, dispatch_async_release, dispatch_async_wave,
     dispatch_pending, edit_plan_assignment, event_status, expire_offer, fill_in_candidates,
-    generate_schedule, join_with_seed, late_seed_feasibility, leave_event, lock_roster,
-    move_round_deadline, next_async_release, open_round, open_seed_round, participant_schedule,
-    pending_late_seeds, plan_edit_candidates, plan_lock_check, redact_track_comment,
-    reject_late_seed, reveal, reveal_package, reveal_with_channel, reveal_zip,
-    set_participant_ready, set_track_title, set_track_title_for_user,
-    set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
-    start_event_accepting_gaps, start_event_with_channel, submit, tick_deadlines, upload_pack,
-    verify_commitment,
+    generate_schedule, join_with_seed, late_seed_feasibility, leave_event, list_availability,
+    lock_roster, move_round_deadline, next_async_release, open_round, open_seed_round,
+    participant_schedule, pending_late_seeds, plan_edit_candidates, plan_lock_check,
+    redact_track_comment, reject_late_seed, reopen_seed_round, reveal, reveal_package,
+    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
+    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
+    start_event, start_event_accepting_gaps, start_event_with_channel, submit, tick_deadlines,
+    upload_pack, verify_commitment,
 };
 use swap_files::{BlobStore, FileError, FileKind, PrepareError, sha256_hex};
 
@@ -494,6 +494,7 @@ fn a_failed_preparation_does_not_store_a_seed() {
     );
 }
 
+// scenario: The host triggers the reveal
 #[tokio::test]
 async fn the_classic_loop_reaches_a_reveal() {
     let fixture = Fixture::new(4, 0);
@@ -1288,6 +1289,7 @@ fn rounds_open_in_order_and_only_once() {
     ));
 }
 
+// scenario: A participant view hides the owner
 #[test]
 fn an_assignment_is_visible_without_an_owner_or_title() {
     let fixture = Fixture::new(3, 0);
@@ -1300,6 +1302,57 @@ fn an_assignment_is_visible_without_an_owner_or_title() {
     assert_eq!(assignment.round, 0);
     assert_eq!(assignment.status, AssignmentStatus::Offered);
     assert!(!assignments.is_empty());
+
+    // The holder views a track that another person seeded, and that the host
+    // has already named and commented on.
+    let (viewer, _, track_code) = round[0].clone();
+    let owner = TrackRepo::get(fixture.db.conn(), EVENT, &track_code)
+        .unwrap()
+        .unwrap()
+        .owner_id;
+    assert_ne!(owner, viewer, "no own track");
+    set_track_title(&fixture.db, EVENT, &track_code, "Hidden Draft", "host", T5).unwrap();
+    add_track_comment(
+        &fixture.db,
+        EVENT,
+        &track_code,
+        swap_engine::HOST_COMMENT_AUTHOR,
+        "comment",
+        "Hidden note",
+        T5,
+    )
+    .unwrap();
+
+    let view = participant_schedule(&fixture.db, EVENT, &viewer, T5).unwrap();
+    assert!(!view.open);
+    assert!(view.full.is_none());
+    assert_eq!(view.own.len(), 1);
+    assert_eq!(
+        view.own[0].track_code, track_code,
+        "the opaque code and the assignment are the whole view"
+    );
+    assert_eq!(view.own[0].status, AssignmentStatus::Offered);
+
+    // The host package proves that the owner, the title, and the comment exist.
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == track_code)
+        .unwrap();
+    assert_eq!(track.seed_owner_id, owner);
+    assert_eq!(track.title.as_deref(), Some("Hidden Draft"));
+    assert_eq!(track.comments.len(), 1);
+
+    // The participant view carries none of them.
+    let shown = format!("{view:?}");
+    let owner_name = ParticipantRepo::get(fixture.db.conn(), EVENT, &owner)
+        .unwrap()
+        .unwrap()
+        .display_name;
+    assert!(!shown.contains(&owner_name), "{shown}");
+    assert!(!shown.contains("Hidden Draft"), "{shown}");
+    assert!(!shown.contains("Hidden note"), "{shown}");
 }
 
 #[tokio::test]
@@ -1344,6 +1397,7 @@ async fn the_outbox_delivers_offers_and_claimed_files() {
 }
 
 // scenario: A crash before a send does not lose the effect
+// scenario: The host restarts during an active event
 #[tokio::test]
 async fn a_restart_preserves_the_event_and_pending_outbox() {
     use swap_discord::FakeDiscord;
@@ -1351,7 +1405,7 @@ async fn a_restart_preserves_the_event_and_pending_outbox() {
     let directory = tempfile::tempdir().unwrap();
     let database = directory.path().join("event.db");
     let store = BlobStore::new(directory.path().join("blobs"));
-    {
+    let (claimed_user, claimed_track) = {
         let db = Db::open(&database).unwrap();
         open_test_event(&db, &store, EventSettings::default());
         for index in 0..3 {
@@ -1360,13 +1414,18 @@ async fn a_restart_preserves_the_event_and_pending_outbox() {
         lock_roster(&db, EVENT, T1).unwrap();
         generate_schedule(&db, EVENT, T2).unwrap();
         start_event(&db, EVENT, T3).unwrap();
-        open_round(&db, EVENT, 0, T4).unwrap();
-        assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 6);
+        let opened = offers(&open_round(&db, EVENT, 0, T4).unwrap().effects);
+        // A claim commits a seen pair and one more effect before the restart.
+        let (claimed_user, claimed_id, claimed_track) = opened[0].clone();
+        claim(&db, &store, EVENT, &claimed_id, &claimed_user, T4).unwrap();
+        assert!(SeenRepo::has(db.conn(), EVENT, &claimed_track, &claimed_user).unwrap());
+        assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 7);
         assert_eq!(
             EventRepo::get(db.conn(), EVENT).unwrap().unwrap().state,
             EventState::Active
         );
-    }
+        (claimed_user, claimed_track)
+    };
 
     let db = Db::open(&database).unwrap();
     let integrity: String = db
@@ -1378,14 +1437,18 @@ async fn a_restart_preserves_the_event_and_pending_outbox() {
         EventRepo::get(db.conn(), EVENT).unwrap().unwrap().state,
         EventState::Active
     );
-    assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 6);
+    assert!(
+        SeenRepo::has(db.conn(), EVENT, &claimed_track, &claimed_user).unwrap(),
+        "the seen ledger is unchanged"
+    );
+    assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 7);
     let recovered = DeliveryRepo::pending(db.conn(), 100).unwrap();
-    assert_eq!(recovered.len(), 6);
+    assert_eq!(recovered.len(), 7);
     let discord = FakeDiscord::new();
     let report = dispatch_pending(&db, &store, &discord, T5, 100)
         .await
         .unwrap();
-    assert_eq!(report.sent, 6);
+    assert_eq!(report.sent, 7);
     assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 0);
     for row in &recovered {
         let row = DeliveryRepo::get(db.conn(), &row.id).unwrap().unwrap();
@@ -1399,7 +1462,14 @@ async fn a_restart_preserves_the_event_and_pending_outbox() {
         .await
         .unwrap();
     assert_eq!(report.sent, 0);
+    // The start DMs and the offers are private messages; the claimed track is
+    // the one file.
     assert_eq!(discord.sent_dms().len(), 6);
+    assert_eq!(discord.sent_files().len(), 1);
+    assert_eq!(
+        discord.sent_files()[0].file.filename,
+        format!("{claimed_track}.it")
+    );
 }
 
 // scenario: A submission is stored before the CDN URL expires
@@ -3964,6 +4034,7 @@ fn the_previous_submitter_can_name_the_final_track() {
     ));
 }
 
+// scenario: A classic claimed deadline miss counts as seen
 #[test]
 fn a_missed_deadline_decision_records_seen_and_returns_the_track() {
     use swap_engine::{decide_deadline, open_decisions, tick_deadlines};
@@ -3985,6 +4056,30 @@ fn a_missed_deadline_decision_records_seen_and_returns_the_track() {
         &assignment_id,
         &user_id,
         T4,
+    )
+    .unwrap();
+    // The other turn resolves normally, so the event can report its gaps.
+    let (other_user, other_id, _) = offers[1].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &other_id,
+        &other_user,
+        T4,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &other_user,
+            filename: "edit.it",
+            bytes: &seed_bytes(151),
+        },
+        T4 + 1,
     )
     .unwrap();
     let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
@@ -4027,6 +4122,18 @@ fn a_missed_deadline_decision_records_seen_and_returns_the_track() {
         .expect("the missed-turn DM is queued");
     assert!(!missed.contains("pool"), "{missed}");
     assert!(missed.contains("goes on to the next person"), "{missed}");
+
+    // The reveal is the app's gap report: the missed edit stays a named gap.
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == track_code)
+        .unwrap();
+    assert_eq!(track.stats.skips, 1, "the missed edit is a reported gap");
+    assert!(track.credits.iter().any(|entry| {
+        entry.status == AssignmentStatus::SkippedAfterClaim && entry.display_name == "No edit"
+    }));
 }
 
 #[test]
@@ -5195,6 +5302,7 @@ fn flexible_participation_keeps_earliest_rounds_and_reports_gaps() {
     );
 }
 // scenario: The host confirms the empty cells before the lock
+// scenario: A claim cap below the plan is not silent
 
 /// MSW-217: a gap names the round and the track, and the default lock refuses
 /// it. The host can accept the empty cells with one explicit confirmation.
@@ -5212,7 +5320,19 @@ fn a_gap_names_its_cells_and_the_host_can_accept_them() {
     participant.max_handoffs = 2;
     ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
     lock_roster(&fixture.db, EVENT, T1).unwrap();
-    generate_schedule(&fixture.db, EVENT, T2).unwrap();
+    let schedule = generate_schedule(&fixture.db, EVENT, T2).unwrap();
+    // The planner removes cells to honour the cap instead of failing in
+    // silence: the plan carries two gaps and the capped person keeps two turns.
+    assert_eq!(schedule.gaps, 2);
+    assert_eq!(
+        schedule
+            .assignments
+            .iter()
+            .filter(|assignment| assignment.participant_id == user(0))
+            .count(),
+        2,
+        "the cap of two claims holds"
+    );
 
     let block = plan_lock_check(&fixture.db, EVENT)
         .unwrap()
@@ -7821,4 +7941,936 @@ fn a_pack_flagged_host_import_needs_the_pack_override() {
     assert_eq!(outcome.version, 2);
     let files = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code).unwrap();
     assert_eq!(files.last().unwrap().source, "host_import");
+}
+
+// ---------------------------------------------------------------------------
+// MSW-190 batch A: classic scenarios that a test proves now.
+// ---------------------------------------------------------------------------
+
+// scenario: A claimed offer delivers one file
+#[test]
+fn a_claimed_offer_delivers_one_opaque_file() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+
+    let claimed = claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+
+    assert_eq!(claimed.effects.len(), 1, "one claim sends one file");
+    let Effect::TrackFile {
+        user_id: to,
+        filename,
+        ..
+    } = &claimed.effects[0]
+    else {
+        panic!("expected the track file");
+    };
+    assert_eq!(to, &user_id);
+    // The name is the track code and the current extension. It carries no
+    // holder name and no version number.
+    assert_eq!(filename, &format!("{track_code}.it"));
+    assert_eq!(claimed.filename, *filename);
+    assert!(!filename.contains(&user_id));
+    assert!(!filename.contains("User"));
+
+    // The app records the delivery time on the turn and in the seen ledger.
+    let assignment = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(assignment.status, AssignmentStatus::Claimed);
+    assert_eq!(assignment.claimed_at, Some(T5));
+    let seen = SeenRepo::list_for_participant(fixture.db.conn(), EVENT, &user_id).unwrap();
+    let pair = seen
+        .iter()
+        .find(|pair| pair.track_code == track_code)
+        .expect("the claim is a seen pair");
+    assert_eq!(pair.first_seen_at, T5);
+}
+
+// scenario: The host locks the roster
+#[test]
+fn the_roster_lock_activates_seeds_and_makes_signups_fill_ins() {
+    let fixture = Fixture::new(8, 2);
+    let lock = lock_roster(&fixture.db, EVENT, T1).unwrap();
+    assert_eq!(lock.active, 8);
+    assert_eq!(lock.fill_ins, 2);
+
+    for index in 0..8 {
+        let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(index))
+            .unwrap()
+            .unwrap();
+        assert_eq!(participant.membership, Membership::Active, "{index}");
+        assert_eq!(participant.role, Role::Participant, "{index}");
+    }
+    for index in 8..10 {
+        let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(index))
+            .unwrap()
+            .unwrap();
+        assert_eq!(participant.membership, Membership::Active, "{index}");
+        assert_eq!(participant.role, Role::FillIn, "{index}");
+    }
+    assert_eq!(
+        RoundRepo::get(fixture.db.conn(), EVENT, 1)
+            .unwrap()
+            .unwrap()
+            .status,
+        RoundStatus::Closed
+    );
+
+    // No new seed is accepted until the host reopens Round 1.
+    let late_bytes = seed_bytes(200);
+    let late = JoinRequest {
+        event_id: EVENT,
+        user_id: "user-late",
+        display_name: "Late",
+        timezone: "UTC",
+        max_handoffs: 20,
+        filename: "seed.it",
+        bytes: &late_bytes,
+    };
+    let refused =
+        join_with_seed(&fixture.db, &fixture.store, &PassthroughPreparer, &late, T2).unwrap_err();
+    assert!(matches!(refused, EngineError::WrongEventState { .. }));
+    assert!(
+        ParticipantRepo::get(fixture.db.conn(), EVENT, "user-late")
+            .unwrap()
+            .is_none()
+    );
+
+    reopen_seed_round(&fixture.db, EVENT, T2 + 1_000_000, T2).unwrap();
+    assert_eq!(
+        RoundRepo::get(fixture.db.conn(), EVENT, 1)
+            .unwrap()
+            .unwrap()
+            .status,
+        RoundStatus::Open
+    );
+    join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &late,
+        T2 + 1,
+    )
+    .unwrap();
+    assert!(
+        ParticipantRepo::get(fixture.db.conn(), EVENT, "user-late")
+            .unwrap()
+            .is_some()
+    );
+}
+
+// scenario: A reveal without the host action is refused
+#[tokio::test]
+async fn a_reveal_waits_for_the_host_action() {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    for (index, (user_id, assignment_id, _)) in offers.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(60 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+    }
+    // Every assignment is resolved, and the release stream ends. No host
+    // action follows.
+    let reveal_at = EventRepo::reveal_at(fixture.db.conn(), EVENT)
+        .unwrap()
+        .unwrap();
+    tick_deadlines(&fixture.db, reveal_at + 1).unwrap();
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, reveal_at + 1, 100)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::Active,
+        "the event does not advance on its own"
+    );
+    assert!(!reveal_package(&fixture.db, EVENT).unwrap().published);
+    assert!(
+        discord.channel_messages().is_empty(),
+        "the reveal channel stays empty"
+    );
+    assert!(discord.channel_files().is_empty());
+    assert!(
+        !AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .any(|entry| entry.action == "Event revealed")
+    );
+}
+
+// scenario: Skips stay private
+#[test]
+fn skips_stay_private() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (skipper, assignment_id, skipped_track) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &skipper,
+        T5,
+    )
+    .unwrap();
+    let skipped = skip(&fixture.db, EVENT, &skipper, T6).unwrap();
+    assert_eq!(skipped.status, AssignmentStatus::SkippedAfterClaim);
+
+    // Another participant's own view never carries the skip.
+    let other = participant_schedule(&fixture.db, EVENT, &offers[1].0, T6).unwrap();
+    assert!(!other.open);
+    let shown = format!("{other:?}");
+    assert!(!shown.contains(&skipped_track), "{shown}");
+
+    // The host reads the skip from the turn row and from the host package.
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::SkippedAfterClaim
+    );
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == skipped_track)
+        .unwrap();
+    assert_eq!(track.stats.skips, 1);
+    assert!(track.credits.iter().any(|entry| {
+        entry.status == AssignmentStatus::SkippedAfterClaim && entry.display_name == "No edit"
+    }));
+
+    // The default reveal shows an anonymous gap.
+    let post = package.posts.join("\n");
+    let start = post.find(&format!("({skipped_track})")).unwrap();
+    let end = post[start..]
+        .find("\n**")
+        .map_or(post.len(), |offset| start + offset);
+    let line = &post[start..end];
+    assert!(line.contains("1 skipped turn"), "{line}");
+    let skipper_name = ParticipantRepo::get(fixture.db.conn(), EVENT, &skipper)
+        .unwrap()
+        .unwrap()
+        .display_name;
+    assert!(!line.contains(&skipper_name), "{line}");
+}
+
+// scenario: Comments are host and reveal only
+#[tokio::test]
+async fn a_comment_is_host_and_reveal_only() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let first_round = fixture.open(0);
+    for (index, (user_id, assignment_id, _)) in first_round.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(160 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+    }
+    let (author, _, track_code) = first_round[0].clone();
+    add_track_comment(
+        &fixture.db,
+        EVENT,
+        &track_code,
+        &author,
+        "comment",
+        "The secret bassline.",
+        T6 + 1,
+    )
+    .unwrap();
+
+    // The next holder receives the file and never the comment.
+    let second_round = fixture.open_at(1, T6 + 10);
+    let (next_user, next_id, _) = second_round
+        .iter()
+        .find(|(_, _, code)| code == &track_code)
+        .cloned()
+        .unwrap();
+    assert_ne!(next_user, author);
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, T6 + 11, 100)
+        .await
+        .unwrap();
+    for dm in discord.sent_dms() {
+        if dm.user_id.0 == next_user {
+            assert!(
+                !dm.message.content.contains("The secret bassline."),
+                "{}",
+                dm.message.content
+            );
+        }
+    }
+    let claimed = claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &next_id,
+        &next_user,
+        T6 + 20,
+    )
+    .unwrap();
+    let Effect::TrackFile { caption, .. } = &claimed.effects[0] else {
+        panic!("expected the track file");
+    };
+    assert!(caption.contains(&track_code), "{caption}");
+    assert!(!caption.contains("The secret bassline."), "{caption}");
+
+    // The host reads it, and the reveal publishes it.
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == track_code)
+        .unwrap();
+    assert_eq!(track.comments.len(), 1);
+    assert!(
+        package.posts.join("\n").contains("The secret bassline."),
+        "{:?}",
+        package.posts
+    );
+}
+
+// scenario: A participant skips after claiming
+#[test]
+fn a_claim_then_skip_returns_the_track_and_lets_the_person_leave() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    let versions_before = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code)
+        .unwrap()
+        .len();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+
+    let skipped = skip(&fixture.db, EVENT, &user_id, T6).unwrap();
+    assert_eq!(skipped.status, AssignmentStatus::SkippedAfterClaim);
+    // The track returns unchanged.
+    assert_eq!(
+        TrackRepo::get(fixture.db.conn(), EVENT, &track_code)
+            .unwrap()
+            .unwrap()
+            .state,
+        TrackState::AwaitingHandoff
+    );
+    assert_eq!(
+        FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code)
+            .unwrap()
+            .len(),
+        versions_before
+    );
+    // The pair is seen, and the host sees the skip.
+    assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track_code, &user_id).unwrap());
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::SkippedAfterClaim
+    );
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    assert_eq!(
+        package
+            .album
+            .iter()
+            .find(|track| track.track_code == track_code)
+            .unwrap()
+            .stats
+            .skips,
+        1
+    );
+
+    // The participant can still leave the event.
+    leave_event(
+        &fixture.db,
+        EVENT,
+        &user_id,
+        LeaveActor::Participant,
+        T6 + 1,
+    )
+    .unwrap();
+    assert_eq!(
+        ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
+            .unwrap()
+            .unwrap()
+            .membership,
+        Membership::Left
+    );
+}
+
+// scenario: The host opens the next round
+#[test]
+fn the_host_opens_the_next_round_for_every_planned_participant() {
+    let fixture = Fixture::new(4, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let first_round = fixture.open(0);
+    for (index, (user_id, assignment_id, _)) in first_round.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(180 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+    }
+
+    let next = open_round(&fixture.db, EVENT, 1, T6 + 10).unwrap();
+    assert_eq!(next.round, 1);
+    assert_eq!(next.offers, 4, "one offer for each planned participant");
+    let opened = offers(&next.effects);
+    let mut users: Vec<String> = opened.iter().map(|(user, _, _)| user.clone()).collect();
+    users.sort();
+    users.dedup();
+    assert_eq!(users.len(), 4, "{opened:?}");
+
+    // No other round opens behind it.
+    let blocked = open_round(&fixture.db, EVENT, 2, T6 + 11).unwrap_err();
+    assert!(matches!(
+        blocked,
+        EngineError::RoundNotResolved { round: 1 }
+    ));
+
+    // The audit log records the round.
+    let entry = AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|entry| entry.action == "Round opened" && entry.subject.as_deref() == Some("R3"))
+        .expect("the round is in the audit log");
+    assert!(entry.detail_json.contains("\"round\":3"), "{entry:?}");
+}
+
+// scenario: A guild member joins by submitting a seed
+#[test]
+fn a_guild_member_joins_by_sending_a_seed() {
+    let fixture = Fixture::new(0, 0);
+    let bytes = seed_bytes(7);
+    let outcome = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            display_name: "User 0",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &bytes,
+        },
+        T0,
+    )
+    .unwrap();
+    assert!(!outcome.held);
+    assert!(!outcome.replaced);
+
+    // The member is seeded, and the track belongs to them.
+    let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(0))
+        .unwrap()
+        .unwrap();
+    assert_eq!(participant.membership, Membership::Seeded);
+    let track = TrackRepo::get(fixture.db.conn(), EVENT, &outcome.track_code)
+        .unwrap()
+        .expect("the seed is a track");
+    assert_eq!(track.owner_id, user(0));
+
+    // The receipt names the track and how to replace the seed.
+    let receipt = match &outcome.effects[0] {
+        Effect::Dm { content, .. } => content.clone(),
+        other => panic!("expected the receipt, got {other:?}"),
+    };
+    assert!(receipt.contains(&outcome.track_code), "{receipt}");
+    assert!(receipt.contains("To replace it"), "{receipt}");
+
+    // Another participant never sees the seed.
+    join(&fixture.db, &fixture.store, 1);
+    let view = participant_schedule(&fixture.db, EVENT, &user(1), T0).unwrap();
+    assert!(view.own.is_empty());
+    let shown = format!("{view:?}");
+    assert!(!shown.contains(&outcome.track_code), "{shown}");
+}
+
+// scenario: Signup collects scheduling inputs
+#[test]
+fn a_signup_records_the_scheduling_inputs() {
+    let fixture = Fixture::new(0, 0);
+    signup(
+        &fixture.db,
+        EVENT,
+        &user(0),
+        "Ada",
+        "Europe/Stockholm",
+        3,
+        T0,
+    )
+    .unwrap();
+    let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(0))
+        .unwrap()
+        .unwrap();
+    assert_eq!(participant.display_name, "Ada");
+    assert_eq!(participant.timezone, "Europe/Stockholm");
+    assert_eq!(participant.max_handoffs, 3);
+    assert_eq!(participant.membership, Membership::SignedUp);
+
+    // A second signup updates the same row instead of adding one.
+    signup(
+        &fixture.db,
+        EVENT,
+        &user(0),
+        "Ada L",
+        "America/New_York",
+        5,
+        T0 + 1,
+    )
+    .unwrap();
+    let updated = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(0))
+        .unwrap()
+        .unwrap();
+    assert_eq!(updated.display_name, "Ada L");
+    assert_eq!(updated.timezone, "America/New_York");
+    assert_eq!(updated.max_handoffs, 5);
+    assert_eq!(
+        ParticipantRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+// scenario: A failed command does not change state
+#[test]
+fn a_failed_command_leaves_the_turn_and_the_outbox_unchanged() {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    let state_before = TrackRepo::get(fixture.db.conn(), EVENT, &track_code)
+        .unwrap()
+        .unwrap()
+        .state;
+    let pending_before = DeliveryRepo::count_pending(fixture.db.conn()).unwrap();
+    let seen_before = SeenRepo::list_for_participant(fixture.db.conn(), EVENT, &user_id)
+        .unwrap()
+        .len();
+
+    // A claim changes the turn and enqueues one effect. The last write fails.
+    fixture
+        .db
+        .conn()
+        .execute_batch(
+            "CREATE TRIGGER inject_delivery_failure BEFORE INSERT ON deliveries
+             BEGIN SELECT RAISE(ABORT, 'injected delivery failure'); END;",
+        )
+        .unwrap();
+    let failed = claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    );
+    assert!(failed.is_err(), "the command fails before it commits");
+
+    // Nothing moved: the turn, the track, the seen ledger, and the outbox.
+    let assignment = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(assignment.status, AssignmentStatus::Offered);
+    assert_eq!(assignment.claimed_at, None);
+    assert_eq!(
+        TrackRepo::get(fixture.db.conn(), EVENT, &track_code)
+            .unwrap()
+            .unwrap()
+            .state,
+        state_before
+    );
+    assert!(!SeenRepo::has(fixture.db.conn(), EVENT, &track_code, &user_id).unwrap());
+    assert_eq!(
+        SeenRepo::list_for_participant(fixture.db.conn(), EVENT, &user_id)
+            .unwrap()
+            .len(),
+        seen_before
+    );
+    assert_eq!(
+        DeliveryRepo::count_pending(fixture.db.conn()).unwrap(),
+        pending_before
+    );
+
+    // The same command works once the fault is gone.
+    fixture
+        .db
+        .conn()
+        .execute_batch("DROP TRIGGER inject_delivery_failure")
+        .unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track_code, &user_id).unwrap());
+}
+
+// scenario: The host records an away range
+#[test]
+fn the_host_records_an_away_range() {
+    let fixture = Fixture::new(2, 0);
+    // The range is given and stored as UTC epoch seconds.
+    let range = add_availability(&fixture.db, EVENT, &user(0), T2, T3, Some("trip"), T1).unwrap();
+    assert_eq!(range.starts_at, T2);
+    assert_eq!(range.ends_at, T3);
+    assert_eq!(range.kind, "away");
+
+    let stored = list_availability(&fixture.db, EVENT).unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].participant_id, user(0));
+    assert_eq!(stored[0].starts_at, T2);
+    assert_eq!(stored[0].ends_at, T3);
+    assert_eq!(stored[0].note.as_deref(), Some("trip"));
+
+    // One audit entry, with the participant as the subject.
+    let entry = AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|entry| entry.action == "Availability added")
+        .expect("the range is in the audit log");
+    assert_eq!(entry.subject.as_deref(), Some(user(0).as_str()));
+    assert!(entry.detail_json.contains("\"startsAt\""), "{entry:?}");
+
+    // The host people row reads the range next to the participant.
+    let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(0))
+        .unwrap()
+        .unwrap();
+    assert_eq!(participant.display_name, "User 0");
+    assert_eq!(
+        stored
+            .iter()
+            .filter(|row| row.participant_id == participant.user_id)
+            .count(),
+        1
+    );
+}
+
+// scenario: Credits show the full history
+#[test]
+fn the_credits_show_the_seed_three_edits_and_the_fill_in() {
+    let fixture = Fixture::new(4, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+
+    let seeded = TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|track| track.owner_id == user(0))
+        .expect("user 0 seeded one track");
+
+    // The planned holder of the seeded track drops it, and a fill-in covers it.
+    let first_round = fixture.open(0);
+    let (dropped, _, _) = first_round
+        .iter()
+        .find(|(_, _, code)| code == &seeded.code)
+        .cloned()
+        .unwrap();
+    skip(&fixture.db, EVENT, &dropped, T4).unwrap();
+    ParticipantRepo::upsert(
+        fixture.db.conn(),
+        &swap_db::ParticipantRecord {
+            event_id: EVENT.to_string(),
+            user_id: "user-fill".to_string(),
+            display_name: "Fill In".to_string(),
+            role: Role::FillIn,
+            membership: Membership::Active,
+            readiness: Readiness::Ready,
+            timezone: "Europe/Stockholm".to_string(),
+            max_handoffs: 20,
+            created_at: T4,
+            updated_at: T4,
+        },
+    )
+    .unwrap();
+    let fill_turn = assign_fill_in(
+        &fixture.db,
+        EVENT,
+        &seeded.code,
+        2,
+        "user-fill",
+        None,
+        T4 + 10,
+    )
+    .unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &fill_turn.assignment_id,
+        "user-fill",
+        T4 + 20,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: "user-fill",
+            filename: "edit.it",
+            bytes: &seed_bytes(190),
+        },
+        T4 + 30,
+    )
+    .unwrap();
+
+    for (index, (user_id, assignment_id, code)) in first_round.iter().enumerate() {
+        if code == &seeded.code {
+            continue;
+        }
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(170 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+    }
+    // Two more exchange rounds: three edits in all after the seed.
+    for round in 1..3 {
+        let offers = fixture.open_at(round, T6 + 100);
+        for (index, (user_id, assignment_id, _)) in offers.iter().enumerate() {
+            claim(
+                &fixture.db,
+                &fixture.store,
+                EVENT,
+                assignment_id,
+                user_id,
+                T6 + 200,
+            )
+            .unwrap();
+            submit(
+                &fixture.db,
+                &fixture.store,
+                &PassthroughPreparer,
+                &SubmitRequest {
+                    event_id: EVENT,
+                    user_id,
+                    filename: "edit.it",
+                    bytes: &seed_bytes(200 + index as u8),
+                },
+                T6 + 300,
+            )
+            .unwrap();
+        }
+    }
+
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == seeded.code)
+        .unwrap();
+    assert_eq!(track.seed_owner_name, "User 0");
+    let edits: Vec<_> = track
+        .credits
+        .iter()
+        .filter(|entry| entry.status == AssignmentStatus::Submitted)
+        .collect();
+    assert_eq!(edits.len(), 3, "{:?}", track.credits);
+    assert_eq!(edits.iter().filter(|entry| entry.fill_in).count(), 1);
+    assert_eq!(
+        edits.iter().map(|entry| entry.round).collect::<Vec<_>>(),
+        vec![0, 1, 2],
+        "each edit carries its round"
+    );
+
+    // The public post lists the editors in round order, with the step-in, and
+    // no round numbers.
+    let post = package.posts.join("\n");
+    let listed = edits
+        .iter()
+        .map(|entry| {
+            if entry.fill_in {
+                format!("{} (stepped in)", entry.display_name)
+            } else {
+                entry.display_name.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    assert!(post.contains(&format!("edited by {listed}")), "{post}");
+    assert!(!post.contains("R02"), "{post}");
+    assert!(!post.to_lowercase().contains("round"), "{post}");
+}
+
+// scenario: The host records a comment before the reveal
+#[test]
+fn the_host_adds_and_redacts_a_comment_before_the_reveal() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(210),
+        },
+        T6,
+    )
+    .unwrap();
+
+    // The host records the participant's answer on the track.
+    let comment = add_track_comment(
+        &fixture.db,
+        EVENT,
+        &track_code,
+        &user_id,
+        "questionnaire",
+        "I used the seed melody.",
+        T6 + 1,
+    )
+    .unwrap();
+    assert_eq!(comment.participant_id, user_id);
+    let author_name = ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
+        .unwrap()
+        .unwrap()
+        .display_name;
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == track_code)
+        .unwrap();
+    assert_eq!(track.comments.len(), 1);
+    assert_eq!(track.comments[0].author_name, author_name);
+    assert!(package.posts.join("\n").contains("I used the seed melody."));
+
+    // The host redacts it, and the presenter no longer shows it.
+    redact_track_comment(&fixture.db, &comment.id, T6 + 2).unwrap();
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == track_code)
+        .unwrap();
+    assert!(track.comments.is_empty());
+    assert!(!package.posts.join("\n").contains("I used the seed melody."));
+    assert!(matches!(
+        redact_track_comment(&fixture.db, &comment.id, T6 + 3),
+        Err(EngineError::CommentAlreadyRedacted)
+    ));
 }

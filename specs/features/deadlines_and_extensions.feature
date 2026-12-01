@@ -103,7 +103,6 @@ Feature: Deadlines, reminders, and extensions
     Then the app refuses the request
     And the app offers Skip or a host decision
 
-  @pending
   Scenario: A classic claimed deadline miss counts as seen
     Given a participant in a classic event who claimed a track and did not submit
     When the deadline passes and the host marks the turn missed

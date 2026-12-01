@@ -3,7 +3,6 @@ Feature: Claim and submit delivery
   The bot is transport.
   The local store is the system of record.
 
-  @pending
   Scenario: A claimed offer delivers one file
     Given a participant with an offer for track S7F3A
     When the participant claims the offer
@@ -34,7 +33,6 @@ Feature: Claim and submit delivery
     And the bot sends the file there
     And the host sees the delivery failure and the fallback
 
-  @pending
   Scenario: A participant skips after claiming
     Given a participant who claimed a track
     When the participant taps Skip
@@ -74,7 +72,6 @@ Feature: Claim and submit delivery
     And the receipt states the current version and the next expected action
     And the receipt does not name another participant
 
-  @pending
   Scenario: The host opens the next round
     Given a classic event with every assignment resolved
     When the host opens the next round

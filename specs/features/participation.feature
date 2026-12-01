@@ -29,7 +29,6 @@ Feature: Participation, availability, and schedule visibility
     And the planner reports the gap
     And strict participation refuses the plan and asks for flexible participation
 
-  @pending
   Scenario: The host records an away range
     Given a participant on the roster
     When the host adds an away range with a start time, an end time, and a note
@@ -51,7 +50,6 @@ Feature: Participation, availability, and schedule visibility
     And the join instructions say that everyone can see who edits which track code in each round
     And the join instructions say that owners and titles stay hidden until the reveal
 
-  @pending
   Scenario: A claim cap below the plan is not silent
     Given a participant with a claim cap
     When the planner removes cells to honor the cap

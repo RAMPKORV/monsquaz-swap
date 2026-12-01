@@ -10,14 +10,15 @@
 //! the counts, and the next deadline. It does not show the seed owner, a
 //! track title, a participant name, a track code, or the assignment matrix.
 
-use swap_core::{EventState, Membership, Readiness, RoundStatus};
+use swap_core::{EventState, RoundStatus};
 use swap_db::{
-    AuditRepo, Connection, Db, DbError, EventRepo, MetaRepo, ParticipantRepo, PlanRepo, RoundRepo,
-    TrackRepo,
+    AssignmentRepo, AuditRepo, Connection, Db, DbError, EventRepo, ExpiryStateRepo, MetaRepo,
+    ParticipantRepo, PlanRepo, RoundRepo, TrackRepo,
 };
 
 use crate::delivery::{PendingDelivery, enqueue_pending};
 use crate::engine::{EngineError, load_event, parse_settings};
+use crate::settings::Mode;
 
 /// One edit per this many seconds when several changes land together.
 pub const STATUS_POST_DEBOUNCE_SECS: i64 = 5;
@@ -193,30 +194,30 @@ fn render(
         )));
     }
     let participants = ParticipantRepo::list_for_event(conn, &event.id)?;
-    let joined = participants
+    let joined = crate::counts::joined(&participants);
+    // MSW-285: Ready means no track held now, the same rule the roster shows.
+    let active = AssignmentRepo::list_active(conn, &event.id)?;
+    let holders = crate::counts::holding_ids(&active);
+    let late: std::collections::HashSet<&str> = active
         .iter()
-        .filter(|participant| {
-            matches!(
-                participant.membership,
-                Membership::SignedUp | Membership::Seeded | Membership::Active
-            )
-        })
-        .count();
-    let ready = participants
-        .iter()
-        .filter(|participant| {
-            participant.readiness == Readiness::Ready
-                && !matches!(
-                    participant.membership,
-                    Membership::Left | Membership::Removed
-                )
-        })
-        .count();
+        .filter(|assignment| assignment.status == swap_core::AssignmentStatus::Overdue)
+        .map(|assignment| assignment.participant_id.as_str())
+        .collect();
+    let expiry_states = ExpiryStateRepo::list_for_event(conn, &event.id)?;
+    let strikes = crate::counts::strikes(&expiry_states);
+    let counts = crate::counts::roster_counts(&participants, &holders, &late, &strikes);
+    let ready = counts.ready;
     let seeds = TrackRepo::list_for_event(conn, &event.id)?.len();
     let plan = PlanRepo::latest(conn, &event.id)?;
-    let total = plan
-        .map(|plan| plan.rounds + 1)
-        .or_else(|| settings.rounds.map(|rounds| rounds + 1))
+    let total = (settings.mode == Mode::Classic)
+        .then(|| {
+            crate::counts::total_rounds(
+                plan.map(|plan| plan.rounds),
+                !rounds.is_empty(),
+                seeds,
+                settings.rounds,
+            )
+        })
         .filter(|rounds| *rounds > 0);
 
     let open = rounds
@@ -267,7 +268,7 @@ fn render(
     );
 
     Ok(Some(format!(
-        "**{name}**\n{phase}\nJoined {joined} · Seeds in {seeds} · Ready {ready}\n{deadline_line}\nNames stay hidden until the reveal."
+        "**{name}**\n{phase}\nJoined {joined} · Seeds in {seeds} of {joined} · Ready {ready}\n{deadline_line}\nNames stay hidden until the reveal."
     )))
 }
 
@@ -484,9 +485,10 @@ mod tests {
 
         let text = status_post_text(&fixture.db, EVENT, T1).unwrap().unwrap();
         assert!(text.contains("**Test Swap**"), "{text}");
-        assert!(text.contains("Round 1 of 4 · seed round"), "{text}");
+        // One seed allows no exchange round, so the seed round is the length.
+        assert!(text.contains("Round 1 of 1 · seed round"), "{text}");
         assert!(text.contains("Joined 3"), "{text}");
-        assert!(text.contains("Seeds in 1"), "{text}");
+        assert!(text.contains("Seeds in 1 of 3"), "{text}");
         assert!(text.contains("Ready 3"), "{text}");
         assert!(text.contains("<t:"), "{text}");
         assert!(text.contains("<t:212000:R>"), "{text}");

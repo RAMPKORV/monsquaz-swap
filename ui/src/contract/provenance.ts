@@ -305,6 +305,13 @@ export const fields: readonly FieldSpec[] = [
     file: "views/Reveal.tsx",
   },
   {
+    id: "album-link",
+    provenance: "KEEP",
+    control: "text",
+    source: "The host pastes the album link only when the ZIP is too large for the channel.",
+    file: "PublishDialog.tsx",
+  },
+  {
     id: "comment-kind",
     provenance: "PICK",
     control: "choice",

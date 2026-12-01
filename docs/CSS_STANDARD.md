@@ -230,6 +230,25 @@ rule above the tokens. A parameterless mixin repeats the declarations in place
 and keeps the cascade. `truncate` and `faint-mono-time` are mixins for that
 reason.
 
+## Duplication report
+
+`node scripts/scss-duplicates.mjs` reads the compiled stylesheet. It lists the
+declaration blocks that two or more rules repeat, and the rules that hold one
+declaration. It also lists the near duplicates where one value differs.
+
+The report tracks the cascade for each duplicate block:
+
+- **adjacent**: the rules are neighbours. One rule can replace them.
+- **merge**: no rule between the two occurrences sets the same property family.
+  A merge at the first occurrence keeps the result.
+- **extend**: no rule before the last occurrence sets the same family. A
+  placeholder at the top of the cascade keeps the result.
+- **split**: a rule between the occurrences sets the same family. A merge can
+  change the result, so the block stays where it is.
+
+A property family is a property and its shorthand, such as `margin` and
+`margin-top`. The report errs toward "split", which is safe.
+
 ## Variants with `@each`
 
 Use `@each` over a map for a finite set of tone, size, or status variants.
@@ -482,6 +501,7 @@ pnpm --dir ui build
 pnpm --dir ui test:scss
 scripts/design-check.sh
 pnpm --dir ui lint:scss
+node scripts/scss-duplicates.mjs   # the duplicate report; --json for a diff
 node scripts/lint-scss.mjs --update   # after a reviewed debt fix
 SCSS_PARITY_UPDATE=1 pnpm --dir ui test:scss   # after an intended CSS change
 ```

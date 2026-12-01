@@ -3043,6 +3043,7 @@ impl<'a> CaseRunner<'a> {
                         self.audit_text(content, phase);
                     }
                 }
+                Effect::CoHostInvite { .. } => {}
             }
         }
     }

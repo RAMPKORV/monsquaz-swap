@@ -8,14 +8,14 @@ use swap_core::{
     album_order, choose_async_offers, round_hole_reason,
 };
 use swap_db::{
-    AssignmentRecord, AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, Connection,
-    Db, DbError, DeadlineRepo, EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord,
-    ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo, FillInChainRepo,
-    HostDecisionRecord, HostDecisionRepo, LateSeedRecord, LateSeedRepo, MetaRepo, OutageHoldRecord,
-    OutageHoldRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord,
-    PlanRecord, PlanRepo, ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo, SeenRepo,
-    TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo,
-    Transaction, TransactionBehavior,
+    AssignmentRecord, AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, CoHostRepo,
+    Connection, Db, DbError, DeadlineRepo, EventRecord, EventRepo, EventRoundRecord,
+    ExpiredPairRecord, ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo,
+    FillInChainRepo, HostDecisionRecord, HostDecisionRepo, LateSeedRecord, LateSeedRepo, MetaRepo,
+    OutageHoldRecord, OutageHoldRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo,
+    PlanAssignmentRecord, PlanRecord, PlanRepo, ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo,
+    SeenRepo, TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord,
+    TrackTitleRepo, Transaction, TransactionBehavior,
 };
 use swap_files::{
     BlobStore, FileError, MODULE_EXTENSIONS, PolicyOverrides, StoredBlob, ValidatedFile,
@@ -216,6 +216,10 @@ pub enum EngineError {
     PendingAssignments { count: usize, ids: Vec<String> },
     #[error("the reveal package could not be built: {0}")]
     RevealZip(String),
+    #[error("you are no longer a co-host")]
+    CoHostRevoked,
+    #[error("{0}")]
+    PersonCannotJoin(String),
     #[error("the attachment was already processed")]
     AttachmentAlreadyProcessed,
     #[error("That file is already the current version.")]
@@ -1786,7 +1790,18 @@ pub fn accept_late_seed(
     late_seed_id: &str,
     now: i64,
 ) -> Result<LateSeedRecord, EngineError> {
+    accept_late_seed_as(db, event_id, late_seed_id, now, &crate::cohost::Actor::Host)
+}
+
+pub fn accept_late_seed_as(
+    db: &Db,
+    event_id: &str,
+    late_seed_id: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<LateSeedRecord, EngineError> {
     let transaction = begin(db)?;
+    require_actor(&transaction, event_id, actor, now)?;
     // Read the event in the write transaction: a reveal or a pause can land
     // while the host dialog is open.
     let event = EventRepo::get(&transaction, event_id)?
@@ -1870,11 +1885,19 @@ pub fn accept_late_seed(
         &transaction,
         event_id,
         now,
-        "Host",
+        &actor.label(),
         "Late seed accepted",
         Some(&seed.track_code),
-        &serde_json::json!({ "lateSeedId": late_seed_id, "userId": seed.user_id }).to_string(),
+        &with_actor(
+            serde_json::json!({ "lateSeedId": late_seed_id, "userId": seed.user_id }),
+            actor,
+        ),
     )?;
+    let lead = if actor.is_cohost() {
+        "Your late seed for track"
+    } else {
+        "The host accepted your late seed for track"
+    };
     enqueue_effect(
         &transaction,
         event_id,
@@ -1886,15 +1909,13 @@ pub fn accept_late_seed(
                 feasibility.track_min_editors,
             ) {
                 (true, Some(claims), Some(editors)) => format!(
-                    "The host accepted your late seed for track {}. You're in. You can claim {}. Your track needs {}.",
+                    "{} {}. You're in. You can claim {}. Your track needs {}.",
+                    lead,
                     seed.track_code,
                     plural(claims, "track"),
                     plural(editors, "editor"),
                 ),
-                _ => format!(
-                    "The host accepted your late seed for track {}. You're in.",
-                    seed.track_code
-                ),
+                _ => format!("{} {}. You're in.", lead, seed.track_code),
             },
         },
         now,
@@ -1910,12 +1931,31 @@ pub fn reject_late_seed(
     reason: &str,
     now: i64,
 ) -> Result<(), EngineError> {
+    reject_late_seed_as(
+        db,
+        event_id,
+        late_seed_id,
+        reason,
+        now,
+        &crate::cohost::Actor::Host,
+    )
+}
+
+pub fn reject_late_seed_as(
+    db: &Db,
+    event_id: &str,
+    late_seed_id: &str,
+    reason: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<(), EngineError> {
     let event = load_event(db, event_id)?;
     let async_active = takes_async_late_seeds(&event, &parse_settings(&event)?);
     if !async_active {
         require_state(&event, EventState::Signup, "late seed reject", "signup")?;
     }
     let transaction = begin(db)?;
+    require_actor(&transaction, event_id, actor, now)?;
     let seed = LateSeedRepo::get(&transaction, event_id, late_seed_id)?
         .ok_or_else(|| EngineError::LateSeedNotFound(late_seed_id.to_string()))?;
     if seed.status != "pending" {
@@ -1926,10 +1966,13 @@ pub fn reject_late_seed(
         &transaction,
         event_id,
         now,
-        "Host",
+        &actor.label(),
         "Late seed rejected",
         Some(&seed.track_code),
-        &serde_json::json!({ "lateSeedId": late_seed_id, "reason": reason }).to_string(),
+        &with_actor(
+            serde_json::json!({ "lateSeedId": late_seed_id, "reason": reason }),
+            actor,
+        ),
     )?;
     enqueue_effect(
         &transaction,
@@ -1937,7 +1980,12 @@ pub fn reject_late_seed(
         &Effect::Dm {
             user_id: seed.user_id.clone(),
             content: if async_active {
-                "The host could not add your seed. You do not need to do anything more.".to_string()
+                if actor.is_cohost() {
+                    "Your seed was not added. You do not need to do anything more.".to_string()
+                } else {
+                    "The host could not add your seed. You do not need to do anything more."
+                        .to_string()
+                }
             } else {
                 crate::copy::SEED_NOT_ADDED.to_string()
             },
@@ -4266,6 +4314,16 @@ pub fn open_round(
     round: u32,
     now: i64,
 ) -> Result<OpenRoundOutcome, EngineError> {
+    open_round_as(db, event_id, round, now, &crate::cohost::Actor::Host)
+}
+
+pub fn open_round_as(
+    db: &Db,
+    event_id: &str,
+    round: u32,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<OpenRoundOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(&event, EventState::Active, "round open", "active")?;
     let plan = PlanRepo::latest(db.conn(), event_id)?.ok_or(EngineError::NoPlan)?;
@@ -4372,6 +4430,7 @@ pub fn open_round(
 
     let mut effects = Vec::with_capacity(for_round.len());
     let transaction = begin(db)?;
+    require_actor(&transaction, event_id, actor, now)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::Active {
@@ -4446,6 +4505,7 @@ pub fn open_round(
                 planned_assignment,
                 reason,
                 now,
+                actor,
             )?;
             // D-051: the planned turn of a person who left stays a gap with no
             // assignment row. Every other hole records a row, so the fill-in
@@ -4481,15 +4541,17 @@ pub fn open_round(
                 &transaction,
                 event_id,
                 now,
-                "Host",
+                &actor.label(),
                 "Planned turn skipped",
                 Some(&format!("R{round_no}")),
-                &serde_json::json!({
-                    "round": round_no,
-                    "trackCode": planned_assignment.track_code,
-                    "reason": reason,
-                })
-                .to_string(),
+                &with_actor(
+                    serde_json::json!({
+                        "round": round_no,
+                        "trackCode": planned_assignment.track_code,
+                        "reason": reason,
+                    }),
+                    actor,
+                ),
             )?;
             enqueue_effect(
                 &transaction,
@@ -4551,16 +4613,18 @@ pub fn open_round(
         &transaction,
         event_id,
         now,
-        "Host",
+        &actor.label(),
         "Round opened",
         Some(&format!("R{round_no}")),
-        &serde_json::json!({
-            "round": round_no,
-            "final": final_round,
-            "deadlineAt": deadline_at,
-            "offers": effects.len(),
-        })
-        .to_string(),
+        &with_actor(
+            serde_json::json!({
+                "round": round_no,
+                "final": final_round,
+                "deadlineAt": deadline_at,
+                "offers": effects.len(),
+            }),
+            actor,
+        ),
     )?;
     commit(transaction)?;
     status_post::refresh_quietly(db, event_id, None, now);
@@ -4614,6 +4678,7 @@ fn audit_planned_turn_skipped(
     planned: &PlanAssignmentRecord,
     reason: HoleReason,
     now: i64,
+    actor: &crate::cohost::Actor,
 ) -> Result<(), EngineError> {
     let reason_text = match reason {
         HoleReason::Left => "the participant left",
@@ -4625,16 +4690,18 @@ fn audit_planned_turn_skipped(
         conn,
         event_id,
         now,
-        "Host",
+        &actor.label(),
         "Planned turn skipped",
         Some(&format!("R{round_no}")),
-        &serde_json::json!({
-            "round": round_no,
-            "trackCode": planned.track_code,
-            "reasonCode": reason.code(),
-            "reason": reason_text,
-        })
-        .to_string(),
+        &with_actor(
+            serde_json::json!({
+                "round": round_no,
+                "trackCode": planned.track_code,
+                "reasonCode": reason.code(),
+                "reason": reason_text,
+            }),
+            actor,
+        ),
     )?;
     Ok(())
 }
@@ -4774,12 +4841,33 @@ pub fn move_round_deadline(
     reason: &str,
     now: i64,
 ) -> Result<MoveDeadlineOutcome, EngineError> {
+    move_round_deadline_as(
+        db,
+        event_id,
+        round_no,
+        new_deadline,
+        reason,
+        now,
+        &crate::cohost::Actor::Host,
+    )
+}
+
+pub fn move_round_deadline_as(
+    db: &Db,
+    event_id: &str,
+    round_no: u32,
+    new_deadline: i64,
+    reason: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<MoveDeadlineOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(&event, EventState::Active, "round deadline move", "active")?;
     if round_no < 2 {
         return Err(EngineError::RoundNotOpen { round: round_no });
     }
     let transaction = begin(db)?;
+    require_actor(&transaction, event_id, actor, now)?;
     let round = RoundRepo::get(&transaction, event_id, round_no)?
         .ok_or(EngineError::RoundNotOpen { round: round_no })?;
     if round.status != RoundStatus::Open {
@@ -4841,10 +4929,17 @@ pub fn move_round_deadline(
         moved += 1;
         effects.push(Effect::Dm {
             user_id: assignment.participant_id.clone(),
-            content: format!(
-                "The host moved the deadline for Round {round_no}. Your track {} is now due <t:{due_at}:f>. Send the file here before then.",
-                assignment.track_code
-            ),
+            content: if actor.is_cohost() {
+                format!(
+                    "The deadline for Round {round_no} moved. Your track {} is now due <t:{due_at}:f>. Send the file here before then.",
+                    assignment.track_code
+                )
+            } else {
+                format!(
+                    "The host moved the deadline for Round {round_no}. Your track {} is now due <t:{due_at}:f>. Send the file here before then.",
+                    assignment.track_code
+                )
+            },
         });
     }
     for effect in &effects {
@@ -4854,17 +4949,19 @@ pub fn move_round_deadline(
         &transaction,
         event_id,
         now,
-        "Host",
+        &actor.label(),
         "Round deadline moved",
         Some(&format!("R{round_no}")),
-        &serde_json::json!({
-            "round": round_no,
-            "oldDeadlineAt": old_deadline,
-            "newDeadlineAt": new_deadline,
-            "moved": moved,
-            "reason": reason,
-        })
-        .to_string(),
+        &with_actor(
+            serde_json::json!({
+                "round": round_no,
+                "oldDeadlineAt": old_deadline,
+                "newDeadlineAt": new_deadline,
+                "moved": moved,
+                "reason": reason,
+            }),
+            actor,
+        ),
     )?;
     commit(transaction)?;
     Ok(MoveDeadlineOutcome {
@@ -7106,12 +7203,33 @@ pub fn decide_deadline(
     reason: &str,
     now: i64,
 ) -> Result<DeadlineDecisionOutcome, EngineError> {
+    decide_deadline_as(
+        db,
+        assignment_id,
+        action,
+        hours,
+        reason,
+        now,
+        &crate::cohost::Actor::Host,
+    )
+}
+
+pub fn decide_deadline_as(
+    db: &Db,
+    assignment_id: &str,
+    action: &str,
+    hours: i64,
+    reason: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<DeadlineDecisionOutcome, EngineError> {
     let transaction = begin(db)?;
     let assignment = AssignmentRepo::get(&transaction, assignment_id)?
         .ok_or_else(|| EngineError::AssignmentNotFound(assignment_id.to_string()))?;
     let event = EventRepo::get(&transaction, &assignment.event_id)?
         .ok_or_else(|| EngineError::EventNotFound(assignment.event_id.clone()))?;
     require_open_event(&event, "deadline decision")?;
+    require_actor(&transaction, &assignment.event_id, actor, now)?;
     if !matches!(
         assignment.status,
         AssignmentStatus::Claimed | AssignmentStatus::Overdue
@@ -7188,25 +7306,36 @@ pub fn decide_deadline(
                 &transaction,
                 &assignment.event_id,
                 now,
-                "Host",
+                &actor.label(),
                 "Deadline extended",
                 None,
-                &serde_json::json!({
-                    "hours": hours,
-                    "assignmentId": assignment_id,
-                    "changes": [{ "label": "Due date", "before": due_at, "after": new_due }],
-                })
-                .to_string(),
+                &with_actor(
+                    serde_json::json!({
+                        "hours": hours,
+                        "assignmentId": assignment_id,
+                        "changes": [{ "label": "Due date", "before": due_at, "after": new_due }],
+                    }),
+                    actor,
+                ),
             )?;
+            let unit = if hours == 1 { "hour" } else { "hours" };
             enqueue_effect(
                 &transaction,
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: format!(
-                        "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
-                        assignment.track_code
-                    ),
+                    content: if actor.is_cohost() {
+                        // MSW-117: the participant never learns who decided.
+                        format!(
+                            "You got {hours} more {unit} for track {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
+                            assignment.track_code
+                        )
+                    } else {
+                        format!(
+                            "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
+                            assignment.track_code
+                        )
+                    },
                 },
                 now,
             )?;
@@ -7249,24 +7378,33 @@ pub fn decide_deadline(
                 &transaction,
                 &assignment.event_id,
                 now,
-                "Host",
+                &actor.label(),
                 "Turn marked missed",
                 None,
-                &serde_json::json!({
-                    "assignmentId": assignment_id,
-                    "changes": [{ "label": "Turn status", "before": "Open", "after": "Missed" }],
-                })
-                .to_string(),
+                &with_actor(
+                    serde_json::json!({
+                        "assignmentId": assignment_id,
+                        "changes": [{ "label": "Turn status", "before": "Open", "after": "Missed" }],
+                    }),
+                    actor,
+                ),
             )?;
             enqueue_effect(
                 &transaction,
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: format!(
-                        "The host marked your turn on track {} as missed. You do not need to send a file for it. The track goes on to the next person.",
-                        assignment.track_code
-                    ),
+                    content: if actor.is_cohost() {
+                        format!(
+                            "Your turn on track {} was marked missed. You do not need to send a file for it. The track goes on to the next person.",
+                            assignment.track_code
+                        )
+                    } else {
+                        format!(
+                            "The host marked your turn on track {} as missed. You do not need to send a file for it. The track goes on to the next person.",
+                            assignment.track_code
+                        )
+                    },
                 },
                 now,
             )?;
@@ -7281,10 +7419,10 @@ pub fn decide_deadline(
                 &transaction,
                 &assignment.event_id,
                 now,
-                "Host",
+                &actor.label(),
                 "Deadline kept open",
                 None,
-                &serde_json::json!({ "assignmentId": assignment_id }).to_string(),
+                &with_actor(serde_json::json!({ "assignmentId": assignment_id }), actor),
             )?;
             commit(transaction)?;
             Ok(DeadlineDecisionOutcome {
@@ -8184,7 +8322,14 @@ pub(crate) fn pass_stranded_round(
             settings,
             now,
         )? {
-            crate::fill_in_chain::pass_in(conn, event_id, &turn.track_code, turn.round, now)?;
+            crate::fill_in_chain::pass_in(
+                conn,
+                event_id,
+                &turn.track_code,
+                turn.round,
+                now,
+                &crate::cohost::Actor::Host,
+            )?;
         } else {
             return Err(EngineError::TurnUnresolved {
                 round: turn.round,
@@ -9036,6 +9181,34 @@ pub(crate) fn begin(db: &Db) -> Result<Transaction<'_>, EngineError> {
         Transaction::new_unchecked(db.conn(), TransactionBehavior::Immediate)
             .map_err(DbError::from)?,
     )
+}
+
+/// Re-check the role inside the write transaction (MSW-117). A revoke that
+/// lands while a card is on screen wins over the button press.
+pub(crate) fn require_actor(
+    conn: &Connection,
+    event_id: &str,
+    actor: &crate::cohost::Actor,
+    now: i64,
+) -> Result<(), EngineError> {
+    if let crate::cohost::Actor::CoHost(user_id) = actor
+        && !CoHostRepo::is_active(conn, event_id, user_id, now)?
+    {
+        return Err(EngineError::CoHostRevoked);
+    }
+    Ok(())
+}
+
+/// Add the actor and role to an audit detail object. The host rows keep the
+/// same shape, so a reader never guesses the role from the action text.
+pub(crate) fn with_actor(mut detail: serde_json::Value, actor: &crate::cohost::Actor) -> String {
+    if let (Some(object), Some(extra)) = (detail.as_object_mut(), actor.audit_fields().as_object())
+    {
+        for (key, value) in extra.clone() {
+            object.insert(key, value);
+        }
+    }
+    detail.to_string()
 }
 
 pub(crate) fn commit(transaction: Transaction<'_>) -> Result<(), EngineError> {

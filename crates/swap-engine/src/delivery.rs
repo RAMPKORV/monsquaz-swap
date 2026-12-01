@@ -148,6 +148,12 @@ pub enum PendingDelivery {
         user_id: String,
         event_id: String,
     },
+    /// The co-host invite (MSW-117): one DM with Accept and Decline button.
+    CoHostInvite {
+        user_id: String,
+        event_id: String,
+        expires_at: i64,
+    },
 }
 
 /// The Meta key that holds the message id of one person's track card.
@@ -219,6 +225,15 @@ impl PendingDelivery {
                 key: key.clone(),
                 content: content.clone(),
             },
+            Effect::CoHostInvite {
+                user_id,
+                event_id,
+                expires_at,
+            } => Self::CoHostInvite {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                expires_at: *expires_at,
+            },
             Effect::Prompt {
                 user_id,
                 event_id,
@@ -277,7 +292,8 @@ impl PendingDelivery {
             | Self::RevealDm { user_id, .. }
             | Self::TrackCard { user_id, .. }
             | Self::Left { user_id, .. }
-            | Self::Removed { user_id, .. } => Some(user_id),
+            | Self::Removed { user_id, .. }
+            | Self::CoHostInvite { user_id, .. } => Some(user_id),
             Self::Channel { .. }
             | Self::ChannelFile { .. }
             | Self::StatusPost { .. }
@@ -297,6 +313,7 @@ impl PendingDelivery {
             Self::Restore { .. } => "restore",
             Self::Left { .. } => "left",
             Self::Removed { .. } => "removed",
+            Self::CoHostInvite { .. } => "cohost_invite",
             Self::ClaimReminder { .. } => "claim_reminder",
             Self::ChannelFile { .. } => "channel_file",
             Self::RevealDm { .. } => "reveal_dm",
@@ -366,6 +383,13 @@ impl PendingDelivery {
             Self::Removed { user_id, event_id } => {
                 format!("removed:{event_id}:{user_id}:{now}")
             }
+            // One invite DM per person and expiry. A re-invite after a revoke
+            // carries a new expiry and is a new message.
+            Self::CoHostInvite {
+                user_id,
+                event_id,
+                expires_at,
+            } => format!("cohost_invite:{event_id}:{user_id}:{expires_at}"),
             Self::RevealDm {
                 user_id, event_id, ..
             } => format!("reveal_dm:{event_id}:{user_id}"),
@@ -392,7 +416,7 @@ impl PendingDelivery {
         Ok(bytes)
     }
 
-    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, DeliveryError> {
+    pub fn decode(bytes: &[u8]) -> Result<Self, DeliveryError> {
         let (version, body) = bytes
             .split_first()
             .ok_or_else(|| DeliveryError::Codec("empty payload".to_string()))?;
@@ -752,6 +776,14 @@ impl DeliveryWorker {
             | PendingDelivery::RevealDm { content, .. } => named(content),
             PendingDelivery::Left { .. } => named(crate::restore_recovery::LEFT_TEXT),
             PendingDelivery::Removed { .. } => named(crate::leave::REMOVED_TEXT),
+            PendingDelivery::CoHostInvite {
+                event_id,
+                expires_at,
+                ..
+            } => {
+                buttons = crate::cohost::invite_buttons(event_id);
+                named(&crate::cohost::invite_text(*expires_at))
+            }
             PendingDelivery::ButtonDm {
                 content,
                 buttons: stored,
@@ -1565,6 +1597,22 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::CoHostInvite {
+            user_id,
+            event_id,
+            expires_at,
+        } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    selects: Vec::new(),
+                    nonce: nonce.clone(),
+                    content: crate::cohost::invite_text(*expires_at),
+                    buttons: crate::cohost::invite_buttons(event_id),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::ButtonDm {
             user_id,
             content,
@@ -1690,7 +1738,8 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::RevealDm { user_id, .. }
         | PendingDelivery::TrackCard { user_id, .. }
         | PendingDelivery::Left { user_id, .. }
-        | PendingDelivery::Removed { user_id, .. } => Some(user_id),
+        | PendingDelivery::Removed { user_id, .. }
+        | PendingDelivery::CoHostInvite { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
         | PendingDelivery::StatusPost { .. }

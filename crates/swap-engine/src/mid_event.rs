@@ -5,12 +5,14 @@
 //! window sends nothing. Every sent nudge writes one audit entry, and the
 //! state and the outbox row commit together.
 
-use swap_core::AssignmentStatus;
-use swap_db::{AssignmentRecord, AssignmentRepo, AuditRepo, ParticipantRepo};
+use swap_core::{AssignmentStatus, EventState, Membership, Readiness, Role};
+use swap_db::{
+    AssignmentRecord, AssignmentRepo, AuditRepo, ParticipantRecord, ParticipantRepo, PlanRepo,
+};
 
 use crate::delivery::enqueue_effect;
 use crate::effects::Effect;
-use crate::engine::{EngineError, begin, commit};
+use crate::engine::{EngineError, begin, commit, load_event, plan_lock_check};
 
 /// One nudge for each turn in this window. A turn is one assignment.
 pub const NUDGE_WINDOW_SECS: i64 = 6 * 60 * 60;
@@ -205,7 +207,18 @@ pub fn nudge(
     user_id: &str,
     now: i64,
 ) -> Result<NudgeOutcome, EngineError> {
+    nudge_as(db, event_id, user_id, now, &crate::cohost::Actor::Host)
+}
+
+pub fn nudge_as(
+    db: &swap_db::Db,
+    event_id: &str,
+    user_id: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<NudgeOutcome, EngineError> {
     let transaction = begin(db)?;
+    crate::engine::require_actor(&transaction, event_id, actor, now)?;
     let state = nudge_state(&transaction, event_id, user_id, now)?;
     if !state.allowed {
         commit(transaction)?;
@@ -226,17 +239,19 @@ pub fn nudge(
         &transaction,
         event_id,
         now,
-        "Host",
+        &actor.label(),
         "Nudge sent",
         Some(&assignment.track_code),
-        &serde_json::json!({
-            "assignmentId": assignment.id,
-            "userId": user_id,
-            "round": assignment.round + 2,
-            "trackCode": assignment.track_code,
-            "reason": "The host sent one nudge for this turn.",
-        })
-        .to_string(),
+        &crate::engine::with_actor(
+            serde_json::json!({
+                "assignmentId": assignment.id,
+                "userId": user_id,
+                "round": assignment.round + 2,
+                "trackCode": assignment.track_code,
+                "reason": "A host sent one nudge for this turn.",
+            }),
+            actor,
+        ),
     )?;
     commit(transaction)?;
     Ok(NudgeOutcome {
@@ -244,6 +259,111 @@ pub fn nudge(
         reason: None,
         last_at: Some(now),
     })
+}
+
+/// Add one person for the rounds that have not opened (MSW-246, MSW-117).
+/// The host app and a co-host use the same command. The timezone is the event
+/// zone, because the app already knows it (D-077).
+pub fn add_person_as(
+    db: &swap_db::Db,
+    event_id: &str,
+    user_id: &str,
+    display_name: &str,
+    timezone: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<(), EngineError> {
+    let event = load_event(db, event_id)?;
+    if !matches!(
+        event.state,
+        EventState::ScheduleReview | EventState::Active | EventState::Paused
+    ) {
+        return Err(EngineError::PersonCannotJoin(
+            "The roster is closed in this event state.".to_string(),
+        ));
+    }
+    let name = display_name.trim().to_string();
+    if name.is_empty() {
+        return Err(EngineError::PersonCannotJoin(
+            "The person needs a name.".to_string(),
+        ));
+    }
+    if ParticipantRepo::get(db.conn(), event_id, user_id)?.is_some() {
+        return Err(EngineError::PersonCannotJoin(format!(
+            "{name} is already in this event."
+        )));
+    }
+    let transaction = begin(db)?;
+    crate::engine::require_actor(&transaction, event_id, actor, now)?;
+    ParticipantRepo::upsert(
+        &transaction,
+        &ParticipantRecord {
+            event_id: event_id.to_string(),
+            user_id: user_id.to_string(),
+            display_name: name.clone(),
+            role: Role::FillIn,
+            membership: Membership::Active,
+            readiness: Readiness::Ready,
+            timezone: timezone.to_string(),
+            max_handoffs: 20,
+            created_at: now,
+            updated_at: now,
+        },
+    )?;
+    if let Some(block) = plan_lock_check(db, event_id)? {
+        return Err(EngineError::PersonCannotJoin(format!(
+            "The current plan cannot take {name}. {block}"
+        )));
+    }
+    let voided = if event.state == EventState::ScheduleReview {
+        match PlanRepo::latest(&transaction, event_id)? {
+            Some(plan) => PlanRepo::void(&transaction, event_id, plan.version, now)?,
+            None => false,
+        }
+    } else {
+        false
+    };
+    let start_round = AssignmentRepo::list_for_event(&transaction, event_id)?
+        .iter()
+        .map(|assignment| assignment.round + 2)
+        .max()
+        .unwrap_or(2);
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        &actor.label(),
+        "Participant added",
+        Some(&name),
+        &crate::engine::with_actor(
+            serde_json::json!({
+                "userId": user_id,
+                "startRound": start_round,
+                "draftVoided": voided,
+                "reason": "A host added a person for the rounds that have not opened.",
+            }),
+            actor,
+        ),
+    )?;
+    if voided {
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            &actor.label(),
+            "Draft schedule invalidated",
+            Some(&name),
+            &crate::engine::with_actor(
+                serde_json::json!({
+                    "participantId": user_id,
+                    "reason": "a host added a person to the roster",
+                }),
+                actor,
+            ),
+        )?;
+    }
+    commit(transaction)?;
+    Ok(())
 }
 
 /// Nudge every person who needs it. Returns how many DMs were queued.

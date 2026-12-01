@@ -512,13 +512,32 @@ pub fn pass_fill_in_unchanged(
     round_no: u32,
     now: i64,
 ) -> Result<(), EngineError> {
+    pass_fill_in_unchanged_as(
+        db,
+        event_id,
+        track_code,
+        round_no,
+        now,
+        &crate::cohost::Actor::Host,
+    )
+}
+
+pub fn pass_fill_in_unchanged_as(
+    db: &Db,
+    event_id: &str,
+    track_code: &str,
+    round_no: u32,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<(), EngineError> {
     let event = load_event(db, event_id)?;
     require_open_event(&event, "fill-in pass")?;
     if round_no < 2 {
         return Err(EngineError::RoundNotOpen { round: round_no });
     }
     let transaction = begin(db)?;
-    pass_in(&transaction, event_id, track_code, round_no, now)?;
+    crate::engine::require_actor(&transaction, event_id, actor, now)?;
+    pass_in(&transaction, event_id, track_code, round_no, now, actor)?;
     commit(transaction)?;
     Ok(())
 }
@@ -532,6 +551,7 @@ pub(crate) fn pass_in(
     track_code: &str,
     round_no: u32,
     now: i64,
+    actor: &crate::cohost::Actor,
 ) -> Result<(), EngineError> {
     open_round_deadline(conn, event_id, round_no)?;
     let index = round_no - 2;
@@ -560,10 +580,10 @@ pub(crate) fn pass_in(
         conn,
         event_id,
         now,
-        "Host",
+        &actor.label(),
         "Fill-in passed unchanged",
         Some(track_code),
-        &serde_json::json!({ "round": round_no }).to_string(),
+        &crate::engine::with_actor(serde_json::json!({ "round": round_no }), actor),
     )?;
     Ok(())
 }

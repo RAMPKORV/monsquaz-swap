@@ -2587,6 +2587,44 @@ impl InboundService {
         Ok(())
     }
 
+    /// Accept or decline one co-host invite (MSW-117). The engine re-checks
+    /// the invite, so an expired invite cannot be accepted.
+    async fn cohost_answer(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        accept: bool,
+    ) -> Result<(), String> {
+        let outcome = {
+            let db = self.lock();
+            if accept {
+                crate::cohost::accept_cohost_invite(&db, event_id, user_id, self.now())
+            } else {
+                crate::cohost::decline_cohost_invite(&db, event_id, user_id, self.now())
+            }
+        };
+        let content = match outcome {
+            Ok(()) if accept => {
+                "You are a co-host. You can open rounds and make the day-to-day decisions. The host can revoke this role at any time."
+            }
+            Ok(()) => "You declined. Nothing in the event changed.",
+            Err(crate::cohost::CoHostError::InviteExpired) => {
+                "This invite expired after seven days. Ask the host to invite you again."
+            }
+            Err(crate::cohost::CoHostError::AlreadyCoHost) => "You are already a co-host.",
+            Err(crate::cohost::CoHostError::NoInvite) => {
+                "This invite is closed. Ask the host to invite you again."
+            }
+            Err(error) => {
+                eprintln!("co-host answer failed: {error}");
+                "The answer was not saved. Ask the host."
+            }
+        };
+        self.reply(interaction, content, Vec::new()).await;
+        Ok(())
+    }
+
     async fn reply(&self, interaction: &InteractionRef, content: &str, buttons: Vec<Button>) {
         if let Err(error) = self
             .discord
@@ -2874,6 +2912,15 @@ impl InboundService {
                         &user_id.0,
                         custom_id.event_id(),
                         custom_id.action() == Action::ConfirmRestore,
+                    )
+                    .await
+                }
+                Action::CoHostAccept | Action::CoHostDecline => {
+                    self.cohost_answer(
+                        &interaction,
+                        &user_id.0,
+                        custom_id.event_id(),
+                        custom_id.action() == Action::CoHostAccept,
                     )
                     .await
                 }

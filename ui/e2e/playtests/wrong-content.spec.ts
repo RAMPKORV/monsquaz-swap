@@ -34,7 +34,7 @@ test("a wrong file content is refused and the track is not submitted", async ({
   await waitDm(
     bridge,
     "jonas",
-    /The file was rejected\. Check the file and try again\./,
+    /The bot does not know that file type\. Export the track from your tracker again and send the new file\./,
   );
 
   const assignment = await waitAssignment(bridge, "jonas", "Claimed");

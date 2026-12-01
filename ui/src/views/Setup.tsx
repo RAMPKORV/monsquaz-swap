@@ -1782,8 +1782,7 @@ function FilesStep({
             <option>None</option>
           </select>
         </Field>
-        {draft.packType === "Module template + samples" ||
-        draft.packType === "Samples only" ? (
+        {draft.packType === "Module template + samples" || draft.packType === "Samples only" ? (
           <div className="field">
             <Toggle
               checked={draft.packRequired}

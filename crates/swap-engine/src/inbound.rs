@@ -1320,9 +1320,9 @@ impl InboundService {
         // The pack DM owns the one seed ask, so the join DM must not repeat it.
         // This keeps the pack and its ask ahead of any seed receipt.
         let pack_ask = self.enqueue_pack_after_join(&event.id, user_id, self.now())?;
-        // The swap starts when the open seed round closes, so the join DM can
-        // name that instant instead of "when signups close".
-        let start = {
+        // The join DM names the seed deadline of the open seed round. The host
+        // closes joining, so the DM does not promise a start time.
+        let seed_due = {
             let db = self.lock();
             RoundRepo::get(db.conn(), &event.id, 1)
                 .map_err(|error| error.to_string())?
@@ -1341,19 +1341,7 @@ impl InboundService {
         } else {
             crate::delivery::change_limit_line(maximum)
         };
-        let content = if pack_ask {
-            format!(
-                "You're in. Your starter pack arrives in this chat. The swap starts when the host closes joining. {cap}\nThe pack asks for your seed (the first track you make): {seed}.\n{}\n{}",
-                crate::copy::join_rules(),
-                crate::copy::second_account_rule()
-            )
-        } else {
-            format!(
-                "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {cap}\n{}\n{}",
-                crate::copy::join_rules(),
-                crate::copy::second_account_rule()
-            )
-        };
+        let content = crate::copy::join_invite(&seed, &cap, seed_due, pack_ask);
         let content = crate::copy::name_event(&event.name, &content);
         if let Ok(message_id) = self
             .discord

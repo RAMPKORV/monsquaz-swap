@@ -47,15 +47,17 @@ pub(crate) fn no_more_extensions(track_code: &str, due_at: i64, now: i64) -> Str
     }
 }
 
-/// The join DM (MSW-251, D-087). When a pack is on its way, the pack carries
-/// the one seed ask: the join DM names the seed format and size and nothing
-/// asks twice. Without a pack, the join DM asks, names the tracker, and gives
-/// the deadline that the swap starts.
-pub fn join_invite(seed: &str, cap: &str, start: Option<i64>, pack: bool) -> String {
+/// The join DM (MSW-251, D-087, D-104). When a pack is on its way, the pack
+/// carries the one seed ask: the join DM names the seed format and size and
+/// nothing asks twice. Without a pack, the join DM asks, names the tracker, and
+/// gives the seed deadline. `seed_due` is the deadline of the open seed round.
+/// The bot never promises a start time: the host closes joining (invariant 5).
+/// Every arm ends with the three rules and the second-account rule.
+pub fn join_invite(seed: &str, cap: &str, seed_due: Option<i64>, pack: bool) -> String {
     let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org.";
-    match (pack, start) {
+    let ask = match (pack, seed_due) {
         (true, Some(at)) => format!(
-            "You're in. Your starter pack arrives in this chat. The swap starts <t:{at}:f>. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+            "You're in. Your starter pack arrives in this chat. Seeds are due <t:{at}:f>. The swap starts when the host closes joining. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
         ),
         (true, None) => format!(
             "You're in. Your starter pack arrives in this chat. The swap starts when the host closes joining. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
@@ -66,7 +68,8 @@ pub fn join_invite(seed: &str, cap: &str, start: Option<i64>, pack: bool) -> Str
         (false, None) => format!(
             "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {tracker} {cap}"
         ),
-    }
+    };
+    format!("{ask}\n{}\n{}", join_rules(), second_account_rule())
 }
 
 /// The answer when the host does not take a seed.
@@ -170,10 +173,15 @@ pub fn format_list(allowed: &[String]) -> String {
 /// (MSW-200). The participant never reads a generic "not allowed". The bot
 /// sends the message, so participant copy never names the host app.
 pub fn seed_refused_too_large(size: u64, limit: u64) -> String {
+    let limit = megabytes(limit);
+    let mut size = megabytes(size);
+    // A file a few bytes above the limit rounds to the limit. "20 MB ... up to
+    // 20 MB" reads as a wrong refusal, so the sentence says which side it is on.
+    if size == limit {
+        size = format!("a little more than {limit}");
+    }
     format!(
-        "That file is {}. This event takes up to {}. Send a smaller file, or ask the host to raise the limit.",
-        megabytes(size),
-        megabytes(limit)
+        "That file is {size}. This event takes up to {limit}. Send a smaller file, or ask the host to raise the limit."
     )
 }
 
@@ -286,6 +294,16 @@ mod tests {
             "No more extensions for track S7F3A. The edit deadline has passed. Send what you have here."
         );
         assert!(!text.contains("<t:"));
+    }
+
+    #[test]
+    fn a_size_that_rounds_to_the_limit_does_not_read_as_equal_to_it() {
+        // One byte over: "That file is 20 MB. This event takes up to 20 MB."
+        // reads as a wrong refusal.
+        assert_eq!(
+            seed_refused_too_large(20 * 1024 * 1024 + 1, 20 * 1024 * 1024),
+            "That file is a little more than 20 MB. This event takes up to 20 MB. Send a smaller file, or ask the host to raise the limit."
+        );
     }
 
     #[test]
@@ -450,7 +468,14 @@ mod tests {
             Some(1_764_412_800),
             true,
         );
-        assert!(text.contains("The swap starts <t:1764412800:f>."), "{text}");
+        assert!(
+            text.contains(
+                "Seeds are due <t:1764412800:f>. The swap starts when the host closes joining."
+            ),
+            "{text}"
+        );
+        assert!(text.ends_with(second_account_rule()), "{text}");
+        assert!(text.contains(join_rules()), "{text}");
         assert!(
             text.contains("Your seed is one track you made (.it, up to 8 MB)."),
             "{text}"

@@ -640,7 +640,8 @@ pub struct HostCard {
     pub buttons: Vec<Button>,
 }
 
-/// The card line: the turn that passed its deadline, its round, and the holder.
+/// The card line: the turn that passed its deadline, its round, and the person
+/// editing it.
 pub fn host_turn_line(track_code: &str, person: &str, round_no: u32) -> String {
     format!(
         "Track {track_code} passed its deadline in round {round_no}. {person} can still send a file."
@@ -653,9 +654,8 @@ pub fn host_turn_options(person: &str, track_code: &str, round_no: u32) -> Vec<(
     vec![
         (
             "6 more hours".to_string(),
-            format!(
-                "The deadline moves 6 hours later. The person editing it can still send a file."
-            ),
+            "The deadline moves 6 hours later. The person editing it can still send a file."
+                .to_string(),
         ),
         (
             "Mark missed".to_string(),

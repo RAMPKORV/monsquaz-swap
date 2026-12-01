@@ -984,6 +984,33 @@ async fn the_join_asks_nothing_and_offers_one_limit_change() {
     let picker = last_answer(&discord);
     assert_eq!(picker_values(&picker), ["4"]);
 }
+// The join DM is one message: the seed deadline, who starts the swap, and the
+// three rules (D-104). The bot does not promise a start time, because the host
+// closes joining (invariant 5: no silent auto-advance).
+#[tokio::test]
+async fn the_join_dm_names_the_seed_deadline_and_the_three_rules() {
+    let (service, discord, _db, _directory) = service(signup_open());
+    command(&service, "user-09", SlashCommand::Join).await;
+    let join = last_dm_message(&discord, "user-09").content;
+    let due = T0 + 1_000_000;
+    assert!(
+        join.contains(&format!(
+            "Seeds are due <t:{due}:f>. The swap starts when the host closes joining."
+        )),
+        "{join}"
+    );
+    assert!(!join.contains("The swap starts <t:"), "{join}");
+    assert!(
+        join.contains("The pack tells you what to make and how to send it."),
+        "{join}"
+    );
+    assert!(join.contains(swap_engine::copy::join_rules()), "{join}");
+    assert!(
+        join.contains(swap_engine::copy::second_account_rule()),
+        "{join}"
+    );
+}
+
 // scenario: The lower limit picker lists every cap up to the maximum
 // scenario: The join bounds follow the editing rounds
 

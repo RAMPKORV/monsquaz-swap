@@ -2083,7 +2083,9 @@ export default function App() {
                 <p className="banner__meta">
                   {foreignLock ? (
                     <>
-                      {ownerName ? `${ownerName} was` : "The other computer was"}{" "}
+                      {ownerName
+                        ? `Computer ${ownerName} was`
+                        : "The other computer was"}{" "}
                       last seen{" "}
                       {botLock?.heartbeatAt
                         ? formatInstant(botLock.heartbeatAt, settings?.timezone)

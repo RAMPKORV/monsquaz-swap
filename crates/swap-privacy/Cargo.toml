@@ -22,3 +22,6 @@ zip = { version = "9.8", default-features = false, features = ["deflate-flate2-z
 [dev-dependencies]
 swap-engine = { path = "../swap-engine" }
 tempfile = "3"
+
+[lints]
+workspace = true

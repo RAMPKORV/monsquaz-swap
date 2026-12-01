@@ -1,0 +1,66 @@
+# cargo-deny policy (D-082, MSW-145).
+#
+# `cargo deny check advisories licenses bans sources` is blocking in the
+# `audit` workflow. A new licence, a yanked crate, or an advisory fails the
+# job; the fix is an upgrade or an entry here with a reason.
+#
+# Every licence below is in `Cargo.lock` today. A dual-licensed crate is listed
+# with the alternative this project chooses.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+# A yanked crate stays usable while the replacement is not released, but it is
+# reported.
+yanked = "warn"
+# `cargo-deny` raises an unmaintained advisory as an error, where `cargo audit`
+# reports it as a warning (see audit.toml). These three are notices, not
+# vulnerabilities, and each has no fixed release yet. Reviewed 2026-12-01.
+ignore = [
+  # Bincode 2.0.1: format crate in swap-engine. Reviewed 2026-12-01; remove
+  # when the event log moves to a maintained encoder (MSW-140).
+  "RUSTSEC-2025-0141",
+  # chrono 0.4: date and time arithmetic in swap-engine. Reviewed 2026-12-01;
+  # remove when the time types move to `jiff` or `time`.
+  "RUSTSEC-2026-0543",
+  # chrono-tz 0.10: IANA zone lookup for the event timezone. Reviewed
+  # 2026-12-01; remove with the chrono replacement above.
+  "RUSTSEC-2026-0555",
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# Reason for each entry: the crate is a build or runtime dependency of the
+# desktop app, and the licence permits redistribution in a closed or open
+# binary. MIT and Apache-2.0 cover the tree; the rest are permissive.
+allow = [
+  "0BSD",                            # permissive, no attribution.
+  "Apache-2.0",                      # permissive, patent grant.
+  "Apache-2.0 WITH LLVM-exception",  # permissive, used by the compiler-builtins path.
+  "BSD-2-Clause",                    # permissive.
+  "BSD-3-Clause",                    # permissive, no endorsement.
+  "BSL-1.0",                         # permissive, Boost.
+  "CC0-1.0",                         # public domain dedication.
+  "CDLA-Permissive-2.0",             # permissive data licence, no share-alike.
+  "ISC",                             # permissive, equivalent to MIT.
+  "MIT",                             # the project licence.
+  "MIT-0",                           # permissive, no attribution.
+  "MPL-2.0",                         # file-level copyleft; the crate is used unmodified.
+  "Unicode-3.0",                     # permissive, Unicode data tables.
+  "Unlicense",                       # public domain dedication.
+  "Zlib",                            # permissive.
+]
+
+[bans]
+# A Tauri tree carries several versions of the same crate (gtk, windows, and
+# their bindings). Duplicates are reviewed during an upgrade, not blocked here.
+multiple-versions = "allow"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

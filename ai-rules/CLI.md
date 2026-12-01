@@ -24,6 +24,7 @@ pnpm --dir ui test:watch
 ## Verify
 
 ```bash
+scripts/lint.sh --check
 scripts/check.sh
 scripts/design-check.sh
 node --test scripts/tests/

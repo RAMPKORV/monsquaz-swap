@@ -3,7 +3,8 @@
 This document owns the lint tools, their scope, their blocking status, and the
 suppression process. It encodes D-083 and the tooling parts of D-082. The
 tool configs, the `scripts/lint.sh` entry point, the CI job, and the staged
-hook land in MSW-146. The Rust gate lands in MSW-145. The Stylelint gate lands
+hook land in MSW-146. The Rust gate lands in MSW-145, with `scripts/lint.sh
+--check` covering fmt, Clippy, and the UI lint. The Stylelint gate lands
 in MSW-144.
 
 The rules are normative now. A new finding is a review finding even before the
@@ -286,7 +287,7 @@ tool in the config "for later".
 | Issue | Scope |
 |---|---|
 | MSW-144 | SCSS split, Stylelint, the compiled design gate, spacing batches |
-| MSW-145 | Rust workspace lints, Clippy pedantic cleanup, cargo-deny, rustdoc, typos |
+| MSW-145 | Rust workspace lints, Clippy pedantic cleanup, cargo-deny, rustdoc, typos, `scripts/lint.sh --check` |
 | MSW-146 | ESLint, Prettier, Ruff, ShellCheck, actionlint, zizmor, gitleaks, lychee, markdownlint, knip, mypy, CodeQL, `scripts/lint.sh`, CI job, hook, Dependabot pip |
 
 Order:

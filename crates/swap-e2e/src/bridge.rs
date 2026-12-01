@@ -54,6 +54,9 @@ pub async fn run() -> Result<(), String> {
     let app = HeadlessApp::start().await?;
     // The bridge is a single-run test process. The host commands read these
     // two variables on every call. No other thread reads them.
+    // D-082: this process-wide environment write is the crate's only
+    // unsafe block; the allow stays here instead of the whole crate.
+    #[allow(unsafe_code)]
     unsafe {
         std::env::set_var("MSW_E2E", "1");
         std::env::set_var("MSW_E2E_CLOCK", app.workspace.clock());

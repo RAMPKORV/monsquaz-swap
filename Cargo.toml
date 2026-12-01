@@ -10,6 +10,74 @@ license = "MIT"
 rust-version = "1.90"
 authors = ["Patrik Weibull"]
 
+# D-082 / MSW-145: one lint policy for the whole workspace. A crate opts in
+# with `[lints] workspace = true`. Every lint that is not denied here is a
+# documented decision in the `clippy` table below, with the reason on the line.
+[workspace.lints.rust]
+unsafe_code = "deny"
+# `cfg(kani)` (bounded proofs) and `cfg(loom)` (interleaving tests) are set by
+# their own harnesses, not by cargo.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[workspace.lints.clippy]
+# D-082: the full pedantic group, warnings denied in CI. Nursery stays off:
+# D-082 accepts "no nursery instability" on a moving-stable toolchain.
+pedantic = { level = "warn", priority = -1 }
+
+# The reviewed allow list. Every entry is a decision that the lint is wrong for
+# this codebase today, not a default. MSW-145 keeps the group on, so a new lint
+# from a toolchain bump shows up here as a warning and is either fixed or
+# allowed with a reason. `clippy::unwrap_used` is not denied: 1,268 `unwrap()`
+# calls outside tests fail it today and the rewrite belongs to MSW-140.
+assert_is_empty = "allow"                                     # assert_eq!(x.len(), 0) states the expected count in the conformance tests.
+assigning_clones = "allow"                                    # the explicit clone marks the ownership boundary in the request paths.
+bool_to_int_with_if = "allow"                                 # the 0/1 literal states the value that each branch encodes.
+case_sensitive_file_extension_comparisons = "allow"           # a `.MOD` suffix is not a module; the comparison must be exact.
+cast_lossless = "allow"                                       # the remaining casts are in const or macro context where From is not callable.
+cast_possible_truncation = "allow"                            # IDs and sample counts are bounded by the domain and carry a range check.
+cast_possible_wrap = "allow"                                  # lane and time values are held wider than the target; the bound is checked.
+cast_precision_loss = "allow"                                 # the f64 is for display only and is never compared.
+cast_sign_loss = "allow"                                      # the cast sits at the SQLite i64 or wire u64 boundary with a check.
+default_trait_access = "allow"                                # the concrete type name is clearer than Default::default() in settings code.
+doc_markdown = "allow"                                        # backticking every product term fights the STE prose and the glossary.
+format_collect = "allow"                                      # the fold states the separator handling that a collect would hide.
+format_push_string = "allow"                                  # SQL and report builders append literals; push_str is the plain form.
+if_not_else = "allow"                                         # the negated condition is the branch that continues.
+ignored_unit_patterns = "allow"                               # `_ =` names the unit result of a select arm, where the value means nothing.
+implicit_clone = "allow"                                      # the explicit .clone() shows that a copy happens.
+items_after_statements = "allow"                              # the helper sits next to its only use, inside the function.
+manual_assert_eq = "allow"                                    # assert! with a message states the invariant that broke.
+manual_let_else = "allow"                                     # the if-let form sets a fallback, not only an early return.
+map_unwrap_or = "allow"                                       # the match or if-let shows the control flow that a closure hides.
+match_same_arms = "allow"                                     # sharing an arm hides which domain case maps where.
+match_wildcard_for_single_variants = "allow"                  # the wildcard stays open to new variants of the external enum.
+missing_errors_doc = "allow"                                  # the public API is documented in STE prose; a # Errors pass is its own issue.
+missing_fields_in_debug = "allow"                             # the Debug line redacts the token and omits the limit; this is a handle, not a log record.
+missing_panics_doc = "allow"                                  # a panic here is a bug, not part of the contract, and must not be relied on.
+must_use_candidate = "allow"                                  # must_use is added where dropping the value is a real bug, not on every getter.
+needless_continue = "allow"                                   # the continue marks the end of the case on purpose.
+needless_pass_by_value = "allow"                              # request structs are taken by value; the caller gives up ownership.
+needless_raw_string_hashes = "allow"                          # SQL literals keep their hashes so a quote inside them stays inert.
+option_option = "allow"                                       # Some(None) means present and empty, which differs from a missing value.
+redundant_closure_for_method_calls = "allow"                  # the closure reads better where the method is a trait impl or needs a type.
+return_self_not_must_use = "allow"                            # the builder is consumed immediately at the end of the chain.
+semicolon_if_nothing_returned = "allow"                       # the final-expression form matches the surrounding blocks.
+similar_names = "allow"                                       # claim/claims and seed/seeds are close on purpose; they are the domain words.
+single_char_pattern = "allow"                                 # the &str pattern keeps the call uniform with its multi-char neighbours.
+single_match_else = "allow"                                   # if/else reads better than match with one pattern.
+struct_excessive_bools = "allow"                              # the event settings struct carries one field per setting by contract.
+struct_field_names = "allow"                                  # the `step` field inside `Step` names the step number and nothing else.
+too_many_lines = "allow"                                      # engine.rs and host.rs exceed the limit by design until MSW-140 splits them.
+trivially_copy_pass_by_ref = "allow"                          # the reference keeps the port signatures uniform.
+uninlined_format_args = "allow"                               # the named form reads better where the argument is a long expression.
+unnested_or_patterns = "allow"                                # the nested pattern shows the group that an alternative belongs to.
+unreadable_literal = "allow"                                  # timestamps and hash prefixes are grouped for the reader, not with underscores.
+unnecessary_wraps = "allow"                                   # the Result keeps the call site uniform with the port it implements.
+unused_async = "allow"                                        # the async keyword keeps the port signature that every impl shares.
+unused_async_trait_impl = "allow"                             # the trait method is async; the impl keeps the keyword.
+unused_self = "allow"                                         # the method belongs to the type so that the call site finds it.
+used_underscore_binding = "allow"                             # the underscore marks a field that only the log line reads.
+
 [profile.release]
 codegen-units = 1
 lto = true

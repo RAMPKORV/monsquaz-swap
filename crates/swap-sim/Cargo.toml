@@ -27,3 +27,6 @@ path = "src/bin/endgame-matrix.rs"
 [[bin]]
 name = "emit-trace"
 path = "src/bin/emit-trace.rs"
+
+[lints]
+workspace = true

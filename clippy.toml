@@ -1,0 +1,12 @@
+# Clippy settings for the workspace (D-082, MSW-145).
+#
+# `msrv` is the `rust-version` of `[workspace.package]`. Clippy does not
+# suggest a standard-library item that is newer than this.
+msrv = "1.90"
+
+# A test asserts on inputs that the test itself built. `unwrap` and `expect`
+# there state the expected shape and give a line number when it breaks. This
+# does not loosen the product code: `clippy::unwrap_used` is a restriction
+# lint that is not enabled, and the allow list in `Cargo.toml` says why.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

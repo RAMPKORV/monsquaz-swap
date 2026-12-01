@@ -20,6 +20,9 @@ pub fn configure() {
         return;
     }
     // Safety: called once at startup, before any thread reads the environment.
+    // D-082: this process-wide environment write is the crate's only
+    // unsafe block; the allow stays here instead of the whole crate.
+    #[allow(unsafe_code)]
     unsafe {
         let wanted = if std::env::var("MONSQUAZ_WEBKIT").as_deref() == Ok("dmabuf") {
             "0"

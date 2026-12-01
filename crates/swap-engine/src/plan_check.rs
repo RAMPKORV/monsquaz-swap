@@ -67,7 +67,7 @@ impl std::fmt::Display for PlanBlock {
                 };
                 write!(
                     f,
-                    " Tracks {} can go only to {people}. Use fewer rounds or change the roster, then generate the schedule again.",
+                    " Tracks {} can go only to {people}. Use fewer rounds or change the participants, then generate the schedule again.",
                     self.tracks.join(", ")
                 )
             }
@@ -233,9 +233,9 @@ fn describe(reject: PlanReject) -> (usize, &'static str) {
         PlanReject::MissingTrack { round, .. } => (round, "the round leaves a track out"),
         PlanReject::UnknownParticipant { round, .. } | PlanReject::UnknownTrack { round, .. } => (
             round,
-            "the plan names a person or a track outside the roster",
+            "the plan names a person or a track outside the event",
         ),
-        _ => (0, "the plan does not match the roster"),
+        _ => (0, "the plan does not match the event"),
     }
 }
 

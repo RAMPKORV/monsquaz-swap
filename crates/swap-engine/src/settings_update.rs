@@ -42,7 +42,7 @@ impl SettingsLock {
     pub fn when(self) -> Option<&'static str> {
         match self {
             Self::Open => None,
-            Self::RosterLocked => Some("after the roster lock"),
+            Self::RosterLocked => Some("after the participants are fixed"),
             Self::Revealed => Some("after the reveal"),
         }
     }
@@ -382,11 +382,14 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
     );
     values.insert(
         "async_expected_songs",
-        count(settings.async_expected_songs, "From the roster"),
+        count(settings.async_expected_songs, "From the participants"),
     );
     values.insert(
         "claim_cap",
-        count(settings.async_claims_per_participant, "From the roster"),
+        count(
+            settings.async_claims_per_participant,
+            "From the participants",
+        ),
     );
     values.insert(
         "release_time",

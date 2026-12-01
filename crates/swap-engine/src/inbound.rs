@@ -3809,7 +3809,7 @@ fn title_message(error: &EngineError) -> String {
             "Use a title between 1 and 80 characters.".to_string()
         }
         EngineError::NotTitleHolder => {
-            "Only the final holder, the previous submitter, or the host can name the track."
+            "Only the person who last edited it, the person who submitted it, or the host can name the track."
                 .to_string()
         }
         EngineError::TitleTrackChoice(_) => {

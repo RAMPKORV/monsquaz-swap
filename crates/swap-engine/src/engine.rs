@@ -85,7 +85,7 @@ pub enum EngineError {
     AlreadySeeded,
     #[error("the participant left the event")]
     ParticipantLeft,
-    #[error("participant {0} is not in the event; pick a participant from the roster")]
+    #[error("participant {0} is not in the event; pick a participant from the event")]
     ParticipantNotInEvent(String),
     #[error("an account cannot be linked to itself; pick another account")]
     LinkSameAccount,
@@ -262,7 +262,7 @@ pub enum EngineError {
     EmptyTitle,
     #[error("the track title is longer than 80 characters")]
     TitleTooLong,
-    #[error("only the latest holder or the host can name this track")]
+    #[error("only the person who last edited the track or the host can name it")]
     NotTitleHolder,
     #[error("more than one track waits for a title: {0:?}")]
     TitleTrackChoice(Vec<String>),
@@ -1581,13 +1581,18 @@ pub fn join_with_seed(
 
 pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Signup, "roster lock", "signup")?;
+    require_state(
+        &event,
+        EventState::Signup,
+        "lock the participants",
+        "signup",
+    )?;
     let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::Signup {
         return Err(EngineError::WrongEventState {
-            action: "roster lock",
+            action: "lock the participants",
             state: current.state,
             expected: "signup",
         });
@@ -1654,9 +1659,9 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
         now,
         "Host",
         if settings.mode == Mode::Async {
-            "Seed intake closed and roster locked"
+            "Seed intake closed and participants fixed"
         } else {
-            "Seed round closed and roster locked"
+            "Seed round closed and participants fixed"
         },
         None,
         &serde_json::json!({ "active": active, "fillIns": fill_ins }).to_string(),
@@ -2884,7 +2889,7 @@ fn seen_conflict(
                 return Some(crate::plan_check::PlanBlock {
                     round_no: round + 2,
                     reason: format!(
-                        "track {} needs {rounds} different holders, but only {} people can still take it. Use fewer rounds or add a fill-in",
+                        "track {} needs {rounds} different people, but only {} can still take it. Use fewer rounds or add a fill-in",
                         track.code,
                         eligible[index].len()
                     ),
@@ -4072,8 +4077,8 @@ fn dispatch_release_wave(
             event_id,
             now,
             "worker",
-            "Async release wave",
-            Some(&format!("Wave {wave}")),
+            "Async release batch",
+            Some(&format!("Batch {}", wave)),
             &serde_json::json!({ "wave": wave, "offers": outcome.offers }).to_string(),
         )?;
         Ok(outcome)
@@ -4112,8 +4117,8 @@ fn record_failed_wave(
         event_id,
         now,
         "worker",
-        "Async release wave failed",
-        Some(&format!("Wave {wave}")),
+        "Async release batch failed",
+        Some(&format!("Batch {}", wave)),
         &serde_json::json!({ "wave": wave, "error": error.to_string() }).to_string(),
     )?;
     commit(transaction)
@@ -4513,7 +4518,7 @@ fn dispatch_async_wave_in(
                     event_id,
                     now,
                     "worker",
-                    "Async gap skipped",
+                    "Async empty spot skipped",
                     Some(&choice.track.0),
                     &serde_json::json!({
                         "round": round,
@@ -4563,15 +4568,15 @@ fn dispatch_async_wave_in(
         event_id,
         now,
         actor,
-        "Async wave dispatched",
+        "Async batch sent",
         None,
         &serde_json::json!({
             "offers": effects.len(),
             "round": round,
             "reason": if actor == "Host" {
-                "The host dispatched a wave of async offers."
+                "The host sent a batch of async offers."
             } else {
-                "The bot dispatched a wave of async offers."
+                "The bot sent a batch of async offers."
             },
             "skips": skips.iter().map(|skip| serde_json::json!({
                 "participantId": skip.participant_id,
@@ -4860,9 +4865,9 @@ pub fn open_round_as(
                         event_id, round_no, planned_assignment.track_code
                     ),
                     content: if linked_own {
-                        "A planned turn is a gap because a linked account seeded the track. Open the host app to fill the slot.".to_string()
+                        "A planned turn is an empty spot because a linked account seeded the track. Open the host app to fill the slot.".to_string()
                     } else {
-                        "A planned turn is a gap because the person already saw the track. Open the host app to fill the slot.".to_string()
+                        "A planned turn is an empty spot because the person already saw the track. Open the host app to fill the slot.".to_string()
                     },
                 },
                 now,
@@ -6593,7 +6598,7 @@ fn reveal_messages(
 fn pass_label(mode: Mode, round: u32) -> String {
     match mode {
         Mode::Classic => format!("R{}", round + 2),
-        Mode::Async => format!("Wave {}", round + 1),
+        Mode::Async => format!("Batch {}", round + 1),
     }
 }
 
@@ -7122,7 +7127,7 @@ pub fn set_track_title(
                 "reason": if actor_id == "host" {
                     "The host named the track."
                 } else {
-                    "The holder named the track."
+                    "The person editing named the track."
                 }
             }),
         )
@@ -7136,7 +7141,7 @@ pub fn set_track_title(
                 "reason": if actor_id == "host" {
                     "The host named the track."
                 } else {
-                    "The holder named the track."
+                    "The person editing named the track."
                 }
             }),
         )
@@ -8139,7 +8144,7 @@ pub fn decide_expiry_as(
                 .any(|active| active.track_code == assignment.track_code)
             {
                 return Err(EngineError::ExpiryNotEligible(
-                    "the track has an active holder".to_string(),
+                    "the track has a person editing it".to_string(),
                 ));
             }
             let round = AssignmentRepo::list_for_event(&transaction, &assignment.event_id)?

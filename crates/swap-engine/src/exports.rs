@@ -322,10 +322,10 @@ fn runbook_steps(
         },
         RunbookStep {
             number: 3,
-            title: "Roster lock and schedule".to_string(),
+            title: "Lock the participants and schedule".to_string(),
             when: "After the seed round closes and before R2 opens.".to_string(),
             bot: "Posts the schedule commitment. Then posts that the event has started.".to_string(),
-            host: "Read the warnings. Lock the roster. Commit the schedule. Keep the commitment message.".to_string(),
+            host: "Read the warnings. Lock the participants. Commit the schedule. Keep the commitment message.".to_string(),
         },
     ];
     if settings.mode == Mode::Classic && exchange_rounds > 0 {
@@ -345,7 +345,7 @@ fn runbook_steps(
                 title: format!("R{round} exchange round"),
                 when: deadline,
                 bot: format!(
-                    "Sends one offer DM to each holder. The claim window is {}. A claim reminder follows {}. At the deadline it sends the host a decision card, not a round change.",
+                    "Sends one offer DM for each turn. The claim window is {}. A claim reminder follows {}. At the deadline it sends the host a decision card, not a round change.",
                     duration_with_seconds(settings.claim_window_secs),
                     settings
                         .claim_reminder_secs
@@ -358,14 +358,14 @@ fn runbook_steps(
     } else {
         steps.push(RunbookStep {
             number: steps.len() as u32 + 1,
-            title: "Release waves".to_string(),
+            title: "Release batches".to_string(),
             when: settings
                 .async_release_time
                 .clone()
                 .map(|time| format!("Every day at {time} in the host time zone."))
-                .unwrap_or_else(|| "On each release wave.".to_string()),
+                .unwrap_or_else(|| "On each release batch.".to_string()),
             bot: format!(
-                "Sends one offer DM to each holder. The claim window is {}. A claim reminder follows {}. The second wave starts {} after the first offers.",
+                "Sends one offer DM for each turn. The claim window is {}. A claim reminder follows {}. The second batch starts {} after the first offers.",
                 duration_with_seconds(settings.claim_window_secs),
                 settings
                     .claim_reminder_secs
@@ -373,7 +373,7 @@ fn runbook_steps(
                     .unwrap_or_else(|| "never".to_string()),
                 duration_with_seconds(settings.async_wave_offset_secs)
             ),
-            host: "Run the waves. Help anyone who did not receive an offer. Answer each deadline decision. Do not auto-advance.".to_string(),
+            host: "Run the batches. Help anyone who did not receive an offer. Answer each deadline decision. Do not auto-advance.".to_string(),
         });
     }
     steps.push(RunbookStep {
@@ -434,7 +434,7 @@ fn runbook_recovery(settings: &EventSettings) -> Vec<RunbookRecovery> {
             ),
         ),
         row(
-            "A holder skips",
+            "A person editing skips",
             format!(
                 "The track returns unchanged. Fill-in flow: {}. Never give the same track to the same person twice.",
                 fill_in_label(settings)
@@ -458,7 +458,7 @@ fn runbook_recovery(settings: &EventSettings) -> Vec<RunbookRecovery> {
         ),
         row(
             "The data is lost",
-            "Open Settings, then Backups and restore. Check the backup first. The restore check holds every send until it ends.".to_string(),
+            "Open Settings, then Backups and restore. Check the backup first. The restore check blocks every send until it ends.".to_string(),
         ),
         row(
             "A final audio file is missing",
@@ -624,7 +624,7 @@ pub fn runbook_markdown(runbook: &Runbook) -> String {
         ));
     }
     text.push_str(
-        "\nThe app writes this runbook with the album export. It never holds a bot token.\n",
+        "\nThe app writes this runbook with the album export. It never contains a bot token.\n",
     );
     text
 }
@@ -755,7 +755,7 @@ before the reveal. You can open it on a shared screen.</p>
 <h2>Recovery</h2>
 <table><tbody>
 {recovery}</tbody></table>
-<footer>Built from the local event database. It never holds a bot token.</footer>
+<footer>Built from the local event database. It never contains a bot token.</footer>
 </body>
 </html>
 ",
@@ -1070,10 +1070,14 @@ fn keepsake_markdown(
     credits: Option<&HashMap<String, TrackCredit>>,
 ) -> String {
     let mut text = format!("# Keepsake — {event_name}\n\n");
-    text.push_str("This folder is your personal copy of the event. It holds your own turns.\n");
+    text.push_str("This folder is your personal copy of the event. It contains your own turns.\n");
     text.push_str(&format!("Built: {}.\n\n", utc_iso(now)));
     text.push_str("## Your turns\n\n");
-    let turn_word = if mode == Mode::Async { "Wave" } else { "Round" };
+    let turn_word = if mode == Mode::Async {
+        "Batch"
+    } else {
+        "Round"
+    };
     text.push_str(&format!(
         "| {turn_word} | Track | Your file | Your version |\n|---|---|---|---|\n"
     ));

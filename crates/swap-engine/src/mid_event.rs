@@ -356,7 +356,7 @@ pub fn add_person_as(
         EventState::ScheduleReview | EventState::Active | EventState::Paused
     ) {
         return Err(EngineError::PersonCannotJoin(
-            "The roster is closed in this event state.".to_string(),
+            "The participants are fixed in this event state.".to_string(),
         ));
     }
     let name = display_name.trim().to_string();
@@ -437,7 +437,7 @@ pub fn add_person_as(
             &crate::engine::with_actor(
                 serde_json::json!({
                     "participantId": user_id,
-                    "reason": "a host added a person to the roster",
+                    "reason": "a host added a person to the event",
                 }),
                 actor,
             ),

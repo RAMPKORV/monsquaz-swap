@@ -497,7 +497,7 @@ fn the_runbook_lists_the_async_waves() {
     let markdown = runbook_markdown(&data);
     assert_eq!(data.mode, "Async");
     assert!(markdown.contains("Every day at 19:00"));
-    assert!(markdown.contains("Release waves"));
+    assert!(markdown.contains("Release batches"));
 }
 
 #[test]

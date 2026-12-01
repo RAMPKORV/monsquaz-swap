@@ -2061,9 +2061,11 @@ export default function App() {
           tabIndex={-1}
           aria-busy={busyRegion === view ? true : undefined}
         >
+          {/* One banner on every view (MSW-271). It reuses the pause banner's
+              8px stack, the only banner with the text rhythm the gate wants. */}
           {readOnly ? (
             <section
-              className="banner banner--warn"
+              className="banner banner--warn pause-banner"
               role="status"
               aria-labelledby="read-only-title"
               data-testid="read-only-banner"
@@ -2073,18 +2075,15 @@ export default function App() {
                 <p>
                   <strong id="read-only-title">
                     {foreignLock
-                      ? "Another computer owns this event"
-                      : "This copy is older than the other computer's"}
-                  </strong>
-                </p>
-                <p>
-                  You can read everything here, but this computer cannot
-                  change the settings, the rounds, the schedule, the people,
-                  or restore a backup.
-                </p>
-                <p className="banner__meta">
+                      ? "Another computer owns this event."
+                      : "This copy is older than the other computer's."}
+                  </strong>{" "}
+                  You can read everything here, but this computer cannot change
+                  the settings, the rounds, the schedule, the people, or
+                  restore a backup.
                   {foreignLock ? (
                     <>
+                      {" "}
                       {ownerName
                         ? `Computer ${ownerName} was`
                         : "The other computer was"}{" "}
@@ -2109,16 +2108,18 @@ export default function App() {
                 <div className="banner__actions">
                   {newerCopy?.backupId ? (
                     <Button
-                      variant={foreignLock ? "secondary" : "primary"}
+                      variant="secondary"
                       disabled={reloadBusy}
                       onClick={() => void handleReloadFromOwner()}
                     >
-                      {reloadBusy ? "Reloading…" : "Reload from the other computer's copy"}
+                      {reloadBusy
+                        ? "Reloading…"
+                        : "Reload from the other computer's copy"}
                     </Button>
                   ) : null}
                   <Button
                     id="read-only-takeover"
-                    variant={foreignLock ? "primary" : "secondary"}
+                    variant="secondary"
                     onClick={() => setTakeoverOpen(true)}
                   >
                     Take over

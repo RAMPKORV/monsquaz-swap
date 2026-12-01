@@ -2,7 +2,7 @@
   /* The step strip gets its own row, so no label is cut in half (MSW-236). */
   .sidebar {
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
 
   .sidebar__top {
@@ -38,7 +38,7 @@
   }
 
   .content {
-    padding: 12px 12px 0;
+    padding: var(--space-3) var(--space-3) 0;
   }
 
   /* At the narrowest width the event steps wrap in two rows. A sideways
@@ -50,7 +50,7 @@
   .sidebar__scroll .nav {
     width: auto;
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
 
   .page-header h1 {
@@ -68,7 +68,7 @@
   }
 
   .next-action {
-    padding: 12px;
+    padding: var(--space-3);
   }
 
   .next-action__actions {
@@ -83,7 +83,7 @@
 
   .decision {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .decision__side {
@@ -145,12 +145,12 @@
   }
 
   .people-table tr {
-    padding: 8px;
+    padding: var(--space-2);
     border-bottom: 1px solid var(--line);
   }
 
   .people-table td {
-    padding: 4px 0;
+    padding: var(--space-1) 0;
     border: 0;
   }
 
@@ -160,13 +160,13 @@
 
   .people-table .cell-label {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--space-1);
     color: var(--faint);
     font-size: var(--text-xs);
   }
 
   .people-table .person-cell {
-    margin-bottom: 4px;
+    margin-bottom: var(--space-1);
   }
 
   /* A stacked row is a two-column card: the person and the menu share the
@@ -206,8 +206,8 @@
   }
 
   .first-run {
-    padding: 8px;
-    gap: 8px;
+    padding: var(--space-2);
+    gap: var(--space-2);
   }
 
   /* Keep the first-run action above the fold at 640×400. The live step keeps
@@ -218,19 +218,19 @@
   }
 
   .setup-steps {
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .view:has(.first-run) .page-header {
-    padding-bottom: 8px;
+    padding-bottom: var(--space-2);
   }
 
   .first-run__action {
-    padding-top: 8px;
+    padding-top: var(--space-2);
   }
 
   .toast {
-    margin: 0 8px 8px;
+    margin: 0 var(--space-2) var(--space-2);
   }
 
   .matrix {

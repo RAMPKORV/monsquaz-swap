@@ -7,7 +7,7 @@
 // them in the cascade (docs/CSS_STANDARD.md, "BEM and selectors").
 .card {
   min-width: 0;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -43,7 +43,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 
   h2 {
     font-size: var(--text-lg);
@@ -52,7 +52,7 @@
 }
 
 .card__subtitle {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--muted);
   font-size: var(--text-sm);
   text-wrap: pretty;
@@ -67,8 +67,8 @@
 .banner {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   color: var(--muted);
@@ -87,7 +87,7 @@
 
 .banner__meta {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--faint);
   font-size: var(--text-xs);
 }

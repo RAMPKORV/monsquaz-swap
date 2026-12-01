@@ -19,11 +19,11 @@
 
   .rounds__list {
     grid-template-columns: 72px minmax(0, 1fr);
-    column-gap: 8px;
+    column-gap: var(--space-2);
   }
 
   .round-row {
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
 
   .round-row__counts {

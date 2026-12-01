@@ -6,7 +6,7 @@
 .rounds__list {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr) auto;
-  column-gap: 12px;
+  column-gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -18,7 +18,7 @@
   grid-template-columns: subgrid;
   align-items: center;
   min-height: 30px;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -89,7 +89,7 @@
 .round-bar {
   display: flex;
   overflow: hidden;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: stretch;
   height: 10px;
 }

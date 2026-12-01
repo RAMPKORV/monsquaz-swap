@@ -52,7 +52,7 @@
 }
 
 .audit-detail__reason {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   color: var(--text);
   font-size: var(--text-md);
 }
@@ -60,14 +60,14 @@
 .audit-detail {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
+  gap: var(--space-2) var(--space-4);
   margin: 0;
 }
 
 .audit-detail div {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .audit-detail dt {
@@ -83,11 +83,11 @@
 }
 
 .audit-detail__changes {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 .audit-detail__changes h3 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   font-size: var(--text-sm);
 }
 

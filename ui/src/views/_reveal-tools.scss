@@ -3,7 +3,7 @@
 .reveal-tools {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .reveal-tool {
@@ -31,7 +31,7 @@
 
 .reveal-tool__row {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* Author and Kind: each label sits above its select. Both fields share the

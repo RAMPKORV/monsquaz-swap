@@ -1,7 +1,7 @@
 @use "../styles/mixins" as mx;
 
 .reveal-header h1 {
-  margin: 4px 0 8px;
+  margin: var(--space-1) 0 var(--space-2);
   font-size: var(--text-3xl);
   line-height: 1.1;
 }
@@ -15,7 +15,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: nowrap;
   justify-content: flex-end;
 }
@@ -26,7 +26,7 @@
 .reveal-names-note {
   @include mx.cluster(8px);
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface-2);
@@ -56,18 +56,18 @@
 .reveal-layout {
   display: grid;
   grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
-  gap: 24px;
+  gap: var(--space-5);
   align-items: start;
 }
 
 .reveal-album {
   position: sticky;
   top: 16px;
-  padding: 12px;
+  padding: var(--space-3);
 }
 
 .reveal-album .card__header {
-  padding: 0 4px 8px;
+  padding: 0 var(--space-1) var(--space-2);
 }
 
 .reveal-album .card__header h2 {
@@ -83,9 +83,9 @@
 .reveal-album__list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
-  padding: 0 4px 0 0;
+  padding: 0 var(--space-1) 0 0;
   list-style: none;
   scrollbar-gutter: stable;
 }
@@ -93,7 +93,7 @@
 .reveal-album__item {
   @include mx.cluster(8px);
   width: 100%;
-  padding: 8px;
+  padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -127,7 +127,7 @@
 .reveal-album__title {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   flex: 1;
 }
@@ -154,7 +154,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 24px;
+  gap: var(--space-5);
 }
 
 .reveal-track-head > div:first-child {
@@ -162,7 +162,7 @@
 }
 
 .reveal-track-head h2 {
-  margin: 4px 0 4px;
+  margin: var(--space-1) 0 var(--space-1);
   font-size: var(--text-2xl);
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -178,7 +178,7 @@
 .reveal-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(52px, auto));
-  gap: 12px;
+  gap: var(--space-3);
   margin: 0;
   flex: none;
 }
@@ -200,14 +200,14 @@
 .reveal-audio-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .reveal-audio {
   position: relative;
 
   @include mx.stack(8px);
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-2);

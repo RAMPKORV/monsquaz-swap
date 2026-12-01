@@ -3,20 +3,20 @@
 .choice-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 4px 0 8px;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2);
 }
 
 .chip {
   min-height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--field-line);
   border-radius: var(--radius-sm);
   background: transparent;
@@ -41,8 +41,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: var(--text-sm);
@@ -51,7 +51,7 @@
 .fact-row > span:first-child {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text);
 }
 
@@ -69,7 +69,7 @@
 
 .review-grid > div {
   @include mx.stack(4px);
-  padding: 8px;
+  padding: var(--space-2);
   border-top: 1px solid var(--line);
 }
 

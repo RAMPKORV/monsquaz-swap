@@ -2,7 +2,7 @@
 
 .person-expiry {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 /* ---------------------------------------- backups, bot status, restore */
@@ -60,7 +60,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .bot-lock .link-button {
@@ -80,7 +80,7 @@
 
 .backup-write-block svg {
   flex: none;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .backup-card .card__subtitle,
@@ -95,8 +95,8 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0 4px;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-1);
 }
 
 .backup-history__head h3 {
@@ -124,7 +124,7 @@
 .backup-history__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
+  gap: var(--space-4);
   align-items: center;
   padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
@@ -151,7 +151,7 @@
 
 .backup-history__empty,
 .backup-history__note {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   color: var(--faint);
   font-size: var(--text-xs);
   line-height: 1.45;

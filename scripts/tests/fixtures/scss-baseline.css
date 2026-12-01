@@ -265,7 +265,7 @@ textarea {
 
 summary {
   min-height: 24px;
-  padding-block: 4px;
+  padding-block: var(--space-1);
   cursor: pointer;
 }
 
@@ -286,7 +286,7 @@ summary {
   top: -100px;
   left: 12px;
   z-index: 100;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--action);
   color: var(--action-ink);
@@ -363,7 +363,7 @@ summary {
   gap: 8px;
   min-width: 0;
   height: 100%;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   border-right: 1px solid var(--line);
   color: var(--text);
 }
@@ -404,8 +404,8 @@ summary {
   display: flex;
   min-width: 0;
   align-items: baseline;
-  gap: 8px;
-  padding: 0 16px 0 24px;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) 0 var(--space-5);
 }
 
 .topbar__event strong {
@@ -420,16 +420,16 @@ summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   white-space: nowrap;
 }
 
 .command-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: transparent;
@@ -446,7 +446,7 @@ summary {
 
 kbd,
 .command-trigger kbd {
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -497,8 +497,8 @@ kbd,
   display: flex;
   width: 296px;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--space-3);
+  padding: var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -510,13 +510,13 @@ kbd,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .popover__facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 16px;
+  gap: var(--space-1) var(--space-4);
   font-size: var(--text-sm);
 }
 
@@ -539,8 +539,8 @@ kbd,
 .popover__foot {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  padding-top: 12px;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
@@ -549,9 +549,9 @@ kbd,
   grid-area: nav;
   min-height: 0;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
   overflow: hidden;
-  padding: 16px 8px;
+  padding: var(--space-4) var(--space-2);
   border-right: 1px solid var(--line);
   background: var(--bg);
 }
@@ -598,12 +598,12 @@ kbd,
 
 .nav--footer {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
 .nav__eyebrow {
-  padding: 8px 8px 4px;
+  padding: var(--space-2) var(--space-2) var(--space-1);
 }
 
 .nav-item {
@@ -613,7 +613,7 @@ kbd,
   gap: 8px;
   width: 100%;
   min-height: 36px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -700,8 +700,8 @@ kbd,
 .view {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-bottom: 48px;
+  gap: var(--space-4);
+  padding-bottom: var(--space-7);
 }
 
 /* ----------------------------------------------------------- page header */
@@ -710,8 +710,8 @@ kbd,
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 24px;
-  padding-bottom: 16px;
+  gap: var(--space-5);
+  padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--line);
 }
 
@@ -720,7 +720,7 @@ kbd,
   min-width: 0;
   max-width: 76ch;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .page-header h1 {
@@ -743,7 +743,7 @@ kbd,
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* --------------------------------------------------------------- buttons */
@@ -751,9 +751,9 @@ kbd,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 36px;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: var(--text-md);
@@ -796,7 +796,7 @@ kbd,
 
 .button--quiet {
   min-height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   background: transparent;
   color: var(--text);
 }
@@ -825,8 +825,8 @@ kbd,
   min-height: 24px;
   flex: none;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
   border: 1px solid currentColor;
   border-radius: var(--radius-pill);
   color: var(--muted);
@@ -876,7 +876,7 @@ kbd,
 
 button.status-chip {
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   cursor: pointer;
 }
 
@@ -887,7 +887,7 @@ button.status-chip:hover {
 /* ----------------------------------------------------------------- cards */
 .card {
   min-width: 0;
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -923,7 +923,7 @@ button.status-chip:hover {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .card__header h2 {
   font-size: var(--text-lg);
@@ -931,7 +931,7 @@ button.status-chip:hover {
 }
 
 .card__subtitle {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--muted);
   font-size: var(--text-sm);
   text-wrap: pretty;
@@ -946,8 +946,8 @@ button.status-chip:hover {
 .banner {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   color: var(--muted);
@@ -965,7 +965,7 @@ button.status-chip:hover {
 
 .banner__meta {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--faint);
   font-size: var(--text-xs);
 }
@@ -1023,7 +1023,7 @@ button.status-chip:hover {
 .planner-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr);
-  gap: 24px;
+  gap: var(--space-5);
   align-items: start;
 }
 
@@ -1041,7 +1041,7 @@ button.status-chip:hover {
   position: relative;
   overflow: hidden;
   height: 4px;
-  margin-top: 12px;
+  margin-top: var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--surface-3);
 }
@@ -1062,9 +1062,9 @@ button.status-chip:hover {
 .decision {
   display: grid;
   grid-template-columns: 76px minmax(0, 1fr) auto;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: start;
-  padding: 8px 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -1084,7 +1084,7 @@ button.status-chip:hover {
 .decision__kind {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--danger);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -1107,20 +1107,20 @@ button.status-chip:hover {
 .decision__copy p,
 .note-card p,
 .setup-steps p {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--muted);
   font-size: var(--text-sm);
 }
 
 /* The readiness action is a pair with the sentence above it. */
 .setup-steps p + .link-button {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .decision__side {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: flex-end;
 }
 
@@ -1133,8 +1133,8 @@ button.status-chip:hover {
 .activity {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
-  gap: 8px;
-  padding: 8px 0;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
   font-size: var(--text-sm);
   line-height: 1.4;
@@ -1163,8 +1163,8 @@ button.status-chip:hover {
 .facts__row {
   display: grid;
   grid-template-columns: minmax(76px, 0.8fr) minmax(0, 1.2fr);
-  gap: 8px;
-  padding: 4px 0;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--line);
   font-size: var(--text-sm);
 }
@@ -1180,8 +1180,8 @@ button.status-chip:hover {
 
 .note-card {
   display: flex;
-  gap: 8px;
-  padding: 8px 0 8px 12px;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-2) var(--space-3);
   border-left: 2px solid var(--action-text);
   color: var(--muted);
 }
@@ -1198,8 +1198,8 @@ button.status-chip:hover {
 .first-run {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px;
+  gap: var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -1214,8 +1214,8 @@ button.status-chip:hover {
 .setup-steps li {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 0 16px;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
   border-left: 1px solid var(--line);
 }
 
@@ -1247,7 +1247,7 @@ button.status-chip:hover {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-top: 16px;
+  padding-top: var(--space-4);
   border-top: 1px solid var(--line);
 }
 
@@ -1267,9 +1267,9 @@ button.status-chip:hover {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 220px;
-  padding: 32px 24px;
+  padding: var(--space-6) var(--space-5);
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   text-align: center;
@@ -1305,8 +1305,8 @@ button.status-chip:hover {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .state-panel--error .state-panel__icon {
@@ -1320,7 +1320,7 @@ button.status-chip:hover {
 }
 
 .error-code code {
-  padding: 4px 4px;
+  padding: var(--space-1);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   color: var(--text);
@@ -1330,7 +1330,7 @@ button.status-chip:hover {
   display: inline-flex;
   min-height: 24px;
   align-items: center;
-  margin-left: 8px;
+  margin-left: var(--space-2);
   padding: 0;
   border: 0;
   background: transparent;
@@ -1356,7 +1356,7 @@ button.status-chip:hover {
 .view > form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .settings-header-actions {
@@ -1370,7 +1370,7 @@ button.status-chip:hover {
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
   align-items: stretch;
 }
 .settings-grid > .card:first-child,
@@ -1411,7 +1411,7 @@ button.status-chip:hover {
 .input {
   width: 100%;
   min-height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--field-line);
   border-radius: var(--radius-sm);
   background: var(--field);
@@ -1463,7 +1463,7 @@ select.input {
 .connection-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   /* A row in the card, not a card inside the card. */
   padding: 0;
@@ -1496,8 +1496,8 @@ select.input {
 .bot-storage {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
-  padding-top: 12px;
+  gap: var(--space-3) var(--space-4);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
@@ -1515,7 +1515,7 @@ select.input {
 .channel-map__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
+  gap: var(--space-4);
   align-items: baseline;
   padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
@@ -1526,7 +1526,7 @@ select.input {
   min-width: 0;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   text-align: right;
@@ -1535,7 +1535,7 @@ select.input {
 .bot-token-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .bot-token-row .input,
@@ -1557,7 +1557,7 @@ select.input {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 4px 8px;
+  gap: var(--space-1) var(--space-2);
 }
 
 .bot-test .bot-links {
@@ -1571,20 +1571,20 @@ select.input {
 }
 
 .bot-guide summary {
-  padding-block: 4px;
+  padding-block: var(--space-1);
   color: var(--text);
   cursor: pointer;
 }
 
 .bot-guide ol {
-  margin: 8px 0 0;
-  padding-left: 16px;
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
   list-style: decimal;
 }
 
 .bot-invite-url {
   display: block;
-  padding: 8px 8px;
+  padding: var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--field);
@@ -1598,8 +1598,8 @@ select.input {
 .bot-saved-map {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 12px;
-  padding: 8px;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -1618,15 +1618,15 @@ select.input {
   grid-column: 1/-1;
   flex-direction: row;
   align-items: flex-start;
-  gap: 4px 8px;
+  gap: var(--space-1) var(--space-2);
 }
 
 .bot-identity {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -1643,15 +1643,15 @@ select.input {
   flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
   margin-left: auto;
 }
 
 .bot-mapping {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 4px;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
 }
 
 .bot-mapping > .field:first-child {
@@ -1667,8 +1667,8 @@ select.input {
 .bot-fallback {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
+  gap: var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--warn);
   border-radius: var(--radius-sm);
   background: var(--warn-soft);
@@ -1677,7 +1677,7 @@ select.input {
 }
 
 .bot-fallback input {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   accent-color: var(--action);
 }
 
@@ -1687,19 +1687,19 @@ select.input {
 }
 
 .bot-test {
-  padding-top: 12px;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
 .field-error {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   color: var(--danger);
   font-size: var(--text-sm);
 }
 
 .field-error code {
-  margin-left: 4px;
-  padding: 4px 4px;
+  margin-left: var(--space-1);
+  padding: var(--space-1);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   color: var(--muted);
@@ -1712,8 +1712,8 @@ select.input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding-top: 12px;
+  gap: var(--space-4);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
@@ -1722,7 +1722,7 @@ select.input {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--ok);
   font-size: var(--text-sm);
 }
@@ -1741,8 +1741,8 @@ select.input {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--space-3);
+  padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -1754,14 +1754,14 @@ select.input {
 }
 
 .bot-wait__title {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   font-size: var(--text-sm);
 }
 
 .bot-wait__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .bot-notice > svg,
@@ -1774,7 +1774,7 @@ select.input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
 }
@@ -1825,15 +1825,15 @@ select.input {
 .theme-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .theme-option,
 .choice-card {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
+  gap: var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--field-line);
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1879,7 +1879,7 @@ select.input {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -1901,7 +1901,7 @@ select.input {
 }
 
 .input--search {
-  padding-left: 32px;
+  padding-left: var(--space-6);
 }
 
 .select-wrap {
@@ -1910,7 +1910,7 @@ select.input {
 
 .filter-count {
   flex: none;
-  padding-right: 4px;
+  padding-right: var(--space-1);
   color: var(--faint);
   font-size: var(--text-xs);
   white-space: nowrap;
@@ -1958,7 +1958,7 @@ select.input {
 
 .audit-table th,
 .people-table th {
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 0;
   color: var(--faint);
   font-size: var(--text-xs);
@@ -1969,7 +1969,7 @@ select.input {
 
 .audit-table td,
 .people-table td {
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   vertical-align: middle;
@@ -2043,7 +2043,7 @@ select.input {
 }
 
 .audit-detail__reason {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   color: var(--text);
   font-size: var(--text-md);
 }
@@ -2051,14 +2051,14 @@ select.input {
 .audit-detail {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
+  gap: var(--space-2) var(--space-4);
   margin: 0;
 }
 
 .audit-detail div {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .audit-detail dt {
@@ -2074,16 +2074,16 @@ select.input {
 }
 
 .audit-detail__changes {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 .audit-detail__changes h3 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   font-size: var(--text-sm);
 }
 
 .lock-holes {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   padding-left: 20px;
   color: var(--text);
   font-size: var(--text-sm);
@@ -2103,7 +2103,7 @@ select.input {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-left: 1px solid var(--line);
   border-radius: 0;
@@ -2143,7 +2143,7 @@ select.input {
 .summary-fact {
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .summary-fact--highlight .summary-fact__value {
@@ -2221,8 +2221,8 @@ select.input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 8px 12px;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -2263,8 +2263,8 @@ select.input {
 .infeasible-panel {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--space-3);
+  padding: var(--space-3);
   border: 1px solid var(--danger);
   border-left: 3px solid var(--danger);
   border-radius: var(--radius-sm);
@@ -2277,7 +2277,7 @@ select.input {
 }
 
 .infeasible-panel p {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--muted);
   font-size: var(--text-md);
 }
@@ -2286,7 +2286,7 @@ select.input {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   margin-left: auto;
 }
 
@@ -2295,7 +2295,7 @@ select.input {
   max-width: 230px;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .infeasible-panel__action-copy .field-help {
@@ -2312,11 +2312,11 @@ select.input {
 
 .matrix-card > .card__header,
 .graph-card > .card__header {
-  padding: 16px;
+  padding: var(--space-4);
 }
 
 .matrix-card > .seed-band {
-  margin: 0 16px 16px;
+  margin: 0 var(--space-4) var(--space-4);
 }
 
 .matrix-scroll {
@@ -2336,7 +2336,7 @@ select.input {
 }
 
 .matrix-scroll::-webkit-scrollbar-thumb {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--line-strong);
 }
 
@@ -2355,7 +2355,7 @@ select.input {
 .matrix th,
 .matrix td {
   overflow: hidden;
-  padding: 8px 8px 8px 4px;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-1);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   text-align: left;
@@ -2400,7 +2400,7 @@ select.input {
 }
 
 .matrix tbody th small {
-  margin-left: 4px;
+  margin-left: var(--space-1);
   color: var(--faint);
   font-size: var(--text-xs);
   font-weight: 400;
@@ -2420,7 +2420,7 @@ select.input {
   overflow: hidden;
   width: 100%;
   min-height: 24px;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   text-overflow: ellipsis;
   white-space: nowrap;
   border: 0;
@@ -2439,7 +2439,7 @@ select.input {
 
 .matrix-edit--fill-in {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: center;
   color: var(--warn);
   text-decoration-color: var(--warn);
@@ -2508,7 +2508,7 @@ select.input {
 }
 
 .graph-card {
-  padding-bottom: 12px;
+  padding-bottom: var(--space-3);
 }
 
 .graph-card > .card__header {
@@ -2516,7 +2516,7 @@ select.input {
 }
 
 .graph-wrap {
-  padding: 8px 12px 0;
+  padding: var(--space-2) var(--space-3) 0;
 }
 
 .plan-graph {
@@ -2563,8 +2563,8 @@ select.input {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 12px;
-  margin-top: 8px;
+  padding: 0 var(--space-3);
+  margin-top: var(--space-2);
   color: var(--faint);
   font-size: var(--text-xs);
 }
@@ -2577,8 +2577,8 @@ select.input {
 }
 
 .empty-graph {
-  margin-top: 4px;
-  padding: 16px 12px;
+  margin-top: var(--space-1);
+  padding: var(--space-4) var(--space-3);
   color: var(--faint);
   font-size: var(--text-md);
 }
@@ -2591,8 +2591,8 @@ select.input {
 .group-list li {
   display: grid;
   grid-template-columns: minmax(70px, auto) minmax(0, 1fr);
-  gap: 4px 12px;
-  padding: 8px 0;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -2621,7 +2621,7 @@ select.input {
 }
 
 .group-list__tracks p {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--muted);
   line-height: 1.4;
 }
@@ -2630,19 +2630,19 @@ select.input {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .group-filter {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 8px 0;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
 }
 
 .group-filter .chip {
   min-height: 28px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   font-size: var(--text-xs);
 }
 
@@ -2654,7 +2654,7 @@ select.input {
 }
 
 .group-rotation-summary {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 
 .warning-jump {
@@ -2686,21 +2686,21 @@ select.input {
 }
 
 .phase-list {
-  padding-top: 8px;
+  padding-top: var(--space-2);
   border-top: 1px solid var(--line);
 }
 
 .phase-list ol {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 8px 0;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
 }
 
 .phase-list li {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--muted);
   font-size: var(--text-xs);
 }
@@ -2716,8 +2716,8 @@ select.input {
 .plan-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .plan-actions .button {
@@ -2741,7 +2741,7 @@ select.input {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px;
+  padding: var(--space-2);
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -2790,8 +2790,8 @@ select.input {
 .wizard-grid {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin-top: 16px;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
 }
 
 /* The wizard actions stick to the scroller's bottom while the page moves.
@@ -2813,11 +2813,11 @@ select.input {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   /* A solid footer across the card's full width, so a scrolled field never
      shows through at the edges. */
   margin: var(--space-5) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--line);
   border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--surface);
@@ -2831,20 +2831,20 @@ select.input {
 .choice-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 4px 0 8px;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2);
 }
 
 .chip {
   min-height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--field-line);
   border-radius: var(--radius-sm);
   background: transparent;
@@ -2869,8 +2869,8 @@ select.input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: var(--text-sm);
@@ -2879,7 +2879,7 @@ select.input {
 .fact-row > span:first-child {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--text);
 }
 
@@ -2900,7 +2900,7 @@ select.input {
   min-width: 0;
   flex-direction: column;
   gap: 4px;
-  padding: 8px;
+  padding: var(--space-2);
   border-top: 1px solid var(--line);
 }
 
@@ -2964,7 +2964,7 @@ select.input {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   padding: var(--space-3) 8px;
 }
 
@@ -3016,15 +3016,15 @@ select.input {
 .warning {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px 0 8px 8px;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
   border-left: 2px solid var(--line-strong);
   color: var(--muted);
   font-size: var(--text-sm);
 }
 
 .warning + .warning {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .warning strong {
@@ -3073,7 +3073,7 @@ select.input {
   z-index: 80;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: var(--space-4);
   background: var(--scrim);
 }
 
@@ -3093,19 +3093,19 @@ select.input {
   flex: none;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 16px 8px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
 }
 
 .dialog__meta {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--faint);
   font-size: var(--text-sm);
 }
 
 .dialog__label {
   display: block;
-  margin: 12px 0 8px;
+  margin: var(--space-3) 0 var(--space-2);
   font-size: var(--text-md);
   font-weight: 600;
 }
@@ -3113,9 +3113,9 @@ select.input {
 .target-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
+  gap: var(--space-2) var(--space-3);
   margin: 0;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-2);
@@ -3133,7 +3133,7 @@ select.input {
 }
 
 .target-summary dd {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -3144,22 +3144,22 @@ select.input {
 .eligible-list,
 .chain-preview {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .eligible-list {
   max-height: 220px;
   overflow-y: auto;
-  padding-right: 4px;
+  padding-right: var(--space-1);
 }
 
 .eligible-person {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 12px;
+  gap: var(--space-1) var(--space-3);
   width: 100%;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -3186,7 +3186,7 @@ select.input {
 .eligible-person__title {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .eligible-person__selected-mark {
@@ -3261,7 +3261,7 @@ select.input {
 }
 
 .input-with-icon .input {
-  padding-left: 32px;
+  padding-left: var(--space-6);
 }
 
 .fill-in-override,
@@ -3295,28 +3295,28 @@ select.input {
 
 .fill-in-override[open] summary,
 .eligible-ineligible[open] summary {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 
 .eligible-ineligible ul {
   display: grid;
-  gap: 8px;
-  margin: 8px 0 0;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .eligible-ineligible li {
   display: grid;
-  gap: 4px;
-  padding: 8px;
+  gap: var(--space-1);
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 
 .ordered-picker {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3327,15 +3327,15 @@ select.input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 
 .chain-preview ol {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3345,8 +3345,8 @@ select.input {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
@@ -3365,14 +3365,14 @@ select.input {
 }
 
 .chain-preview h3 {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   font-size: var(--text-sm);
 }
 
 .time-choice {
   display: grid;
-  gap: 8px;
-  margin: 4px 0 0;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
   padding: 0;
   border: 0;
 }
@@ -3380,8 +3380,8 @@ select.input {
 .time-choice__option {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
+  gap: var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -3393,13 +3393,13 @@ select.input {
 }
 
 .time-choice__option input {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   accent-color: var(--action);
 }
 
 .time-choice__option .field-help {
   display: block;
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
 }
 
 .fill-in-empty {
@@ -3430,18 +3430,18 @@ select.input {
 }
 
 .dialog__error {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--danger);
   font-size: var(--text-md);
 }
 
 .dialog__danger-action {
-  margin-right: 12px;
+  margin-right: var(--space-3);
 }
 
 .dialog__blocked {
-  margin-top: 12px;
-  padding: 8px 12px;
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--danger) 8%, transparent);
@@ -3571,7 +3571,7 @@ select.input {
 
 .dialog-list {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   padding-left: 18px;
   list-style: disc;
@@ -3584,7 +3584,7 @@ select.input {
   flex-direction: column;
   gap: var(--space-3);
   overflow-y: auto;
-  padding: 0 16px 12px;
+  padding: 0 var(--space-4) var(--space-3);
   color: var(--muted);
   font-size: var(--text-md);
   overscroll-behavior: contain;
@@ -3605,7 +3605,7 @@ select.input {
 }
 
 .dialog__warning code {
-  padding: 4px 4px;
+  padding: var(--space-1);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   color: var(--text);
@@ -3617,8 +3617,8 @@ select.input {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 8px 16px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--line);
   background: var(--surface-2);
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
@@ -3632,7 +3632,7 @@ select.input {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* The destructive action sits apart from the primary, at the start. */
@@ -3644,7 +3644,7 @@ select.input {
 .dialog__more {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   margin-right: auto;
   color: var(--faint);
   font-size: var(--text-sm);
@@ -3683,10 +3683,10 @@ select.input {
   justify-self: end;
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   max-width: min(420px, 100vw - 32px);
-  margin: 0 16px 12px;
-  padding: 8px;
+  margin: 0 var(--space-4) var(--space-3);
+  padding: var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -3743,6 +3743,7 @@ select.input {
   border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--skeleton) 0%, var(--skeleton-shine) 45%, var(--skeleton) 100%);
   background-size: 220% 100%;
+  /* unslop-anything-ignore reduced-motion: the global block in utilities/_motion.scss stops every animation when the system asks for less motion. */
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
@@ -3753,16 +3754,16 @@ select.input {
 .skeleton-stack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .skeleton-row {
   display: grid;
   grid-template-columns: 100px 70px 130px 80px minmax(0, 1fr) 60px;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: center;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 
@@ -3773,18 +3774,19 @@ select.input {
 .skeleton-filter {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 150px 90px;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
 }
 
 .skeleton-header-row {
   display: grid;
   grid-template-columns: 100px 70px 130px 80px minmax(0, 1fr) 60px;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line-strong);
 }
 
+/* unslop-anything-ignore reduced-motion: the global block in utilities/_motion.scss stops every animation when the system asks for less motion. */
 @keyframes shimmer {
   from {
     background-position: 120% 0;
@@ -3806,7 +3808,7 @@ select.input {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
   color: var(--faint);
 }
@@ -3830,7 +3832,7 @@ select.input {
   max-height: 320px;
   flex-direction: column;
   overflow-y: auto;
-  padding: 4px;
+  padding: var(--space-1);
 }
 
 .palette__item {
@@ -3840,7 +3842,7 @@ select.input {
   width: 100%;
   min-height: 32px;
   overflow-wrap: anywhere;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -3883,7 +3885,7 @@ select.input {
   }
 }
 .palette__empty {
-  padding: 12px;
+  padding: var(--space-3);
   color: var(--faint);
   font-size: var(--text-md);
 }
@@ -3907,7 +3909,7 @@ select.input {
 
 /* Reveal show */
 .reveal-header h1 {
-  margin: 4px 0 8px;
+  margin: var(--space-1) 0 var(--space-2);
   font-size: var(--text-3xl);
   line-height: 1.1;
 }
@@ -3921,7 +3923,7 @@ select.input {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: nowrap;
   justify-content: flex-end;
 }
@@ -3934,7 +3936,7 @@ select.input {
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface-2);
@@ -3964,18 +3966,18 @@ select.input {
 .reveal-layout {
   display: grid;
   grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
-  gap: 24px;
+  gap: var(--space-5);
   align-items: start;
 }
 
 .reveal-album {
   position: sticky;
   top: 16px;
-  padding: 12px;
+  padding: var(--space-3);
 }
 
 .reveal-album .card__header {
-  padding: 0 4px 8px;
+  padding: 0 var(--space-1) var(--space-2);
 }
 
 .reveal-album .card__header h2 {
@@ -3992,9 +3994,9 @@ select.input {
 .reveal-album__list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
-  padding: 0 4px 0 0;
+  padding: 0 var(--space-1) 0 0;
   list-style: none;
   scrollbar-gutter: stable;
 }
@@ -4004,7 +4006,7 @@ select.input {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px;
+  padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -4039,7 +4041,7 @@ select.input {
 .reveal-album__title {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   flex: 1;
 }
@@ -4075,7 +4077,7 @@ select.input {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 24px;
+  gap: var(--space-5);
 }
 
 .reveal-track-head > div:first-child {
@@ -4083,7 +4085,7 @@ select.input {
 }
 
 .reveal-track-head h2 {
-  margin: 4px 0 4px;
+  margin: var(--space-1) 0 var(--space-1);
   font-size: var(--text-2xl);
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -4099,7 +4101,7 @@ select.input {
 .reveal-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(52px, auto));
-  gap: 12px;
+  gap: var(--space-3);
   margin: 0;
   flex: none;
 }
@@ -4121,7 +4123,7 @@ select.input {
 .reveal-audio-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .reveal-audio {
@@ -4130,7 +4132,7 @@ select.input {
   min-width: 0;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-2);
@@ -4165,15 +4167,15 @@ select.input {
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 8px 0 8px 4px;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-2) var(--space-1);
   border-top: 1px solid var(--line);
 }
 
 .reveal-lineage__dot {
   width: 8px;
   height: 8px;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   flex: none;
   border-radius: var(--radius-pill);
   background: var(--action-text);
@@ -4199,8 +4201,8 @@ select.input {
   display: grid;
   grid-template-columns: 82px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 8px 0;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
   font-size: var(--text-md);
   overflow-wrap: anywhere;
@@ -4220,13 +4222,13 @@ select.input {
 .reveal-credits__marks {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   color: var(--muted);
@@ -4243,8 +4245,8 @@ select.input {
 .reveal-comments li {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 0;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -4261,7 +4263,7 @@ select.input {
 .reveal-tools {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .reveal-tool {
@@ -4295,7 +4297,7 @@ select.input {
 
 .reveal-tool__row {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* Author and Kind: each label sits above its select. Both fields share the
@@ -4354,7 +4356,7 @@ select.input {
 .join-steps {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   padding: 0;
   list-style: none;
   counter-reset: join-step;
@@ -4363,7 +4365,7 @@ select.input {
 .join-steps li {
   position: relative;
   display: block;
-  padding-left: 24px;
+  padding-left: var(--space-5);
   counter-increment: join-step;
 }
 
@@ -4381,7 +4383,7 @@ select.input {
   display: block;
   overflow-wrap: anywhere;
   margin-top: var(--space-1);
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--field);
@@ -4399,7 +4401,7 @@ select.input {
 }
 
 .join-steps code + p {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .join-formats {
@@ -4414,7 +4416,7 @@ select.input {
 .join-formats > ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4422,7 +4424,7 @@ select.input {
 
 .join-formats code {
   display: inline-block;
-  padding: 4px 4px;
+  padding: var(--space-1);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
@@ -4447,11 +4449,11 @@ select.input {
 }
 
 .join-fallback {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .join-preview {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .join-preview summary {
@@ -4461,8 +4463,8 @@ select.input {
 }
 
 .join-preview pre {
-  margin: 8px 0 0;
-  padding: 8px;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -4475,14 +4477,14 @@ select.input {
 }
 
 .join-fallback p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   color: var(--muted);
   font-size: var(--text-md);
 }
 
 .join-fallback pre {
   margin: 0;
-  padding: 8px;
+  padding: var(--space-2);
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -4498,8 +4500,8 @@ select.input {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -4511,7 +4513,7 @@ select.input {
 .advanced-settings {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  padding: 12px;
+  padding: var(--space-3);
 }
 
 .advanced-settings > summary {
@@ -4532,7 +4534,7 @@ select.input {
 }
 
 .advanced-settings .form-grid {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .field-help--danger {
@@ -4594,7 +4596,7 @@ select.input {
 }
 
 .seed-round-row--field > .button {
-  margin-top: 24px;
+  margin-top: var(--space-5);
 }
 
 .seed-round-card .card__subtitle {
@@ -4603,8 +4605,8 @@ select.input {
 
 .away-list {
   display: grid;
-  gap: 8px;
-  margin: 0 0 12px;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
   padding: 0;
   list-style: none;
 }
@@ -4613,8 +4615,8 @@ select.input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 8px;
+  gap: var(--space-3);
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   font-size: var(--text-md);
@@ -4629,7 +4631,7 @@ select.input {
   align-items: center;
   justify-content: center;
   min-width: 32px;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border: 1px dashed var(--warn);
   border-radius: var(--radius-sm);
   background: transparent;
@@ -4665,7 +4667,7 @@ select.input {
 }
 
 .privacy-line--warn {
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--warn);
   border-radius: var(--radius-sm);
   background: var(--warn-soft, transparent);
@@ -4688,26 +4690,26 @@ select.input {
 }
 @media (max-height: 760px) {
   .view {
-    gap: 8px;
+    gap: var(--space-2);
   }
   .wizard-step {
-    padding: 8px 8px;
+    padding: var(--space-2);
   }
   .wizard-card {
-    padding-top: 12px;
+    padding-top: var(--space-3);
   }
   /* Short windows tighten the frame, never the label rhythm: a group gap
      stays 12 px (text-rhythm). */
   .wizard-grid {
-    gap: 12px;
-    margin-top: 12px;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
   }
   .form-grid {
-    gap: 12px 16px;
+    gap: var(--space-3) var(--space-4);
   }
   .wizard-actions {
-    margin-top: 8px;
-    padding-top: 8px;
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
   }
 }
 /* ------------------------------------------------------ mission queue */
@@ -4721,8 +4723,8 @@ select.input {
 .queue--quiet {
   flex-direction: row;
   align-items: flex-start;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--space-3);
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -4753,7 +4755,7 @@ select.input {
 
 .queue__consequence {
   max-width: 76ch;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--muted);
   font-size: var(--text-md);
   text-wrap: pretty;
@@ -4763,7 +4765,7 @@ select.input {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -4779,7 +4781,7 @@ select.input {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 /* Expiry choices: equal buttons in one column, each with its consequence. */
@@ -4845,10 +4847,10 @@ select.input {
 .queue-row {
   display: grid;
   grid-template-columns: 24px 88px minmax(0, 1fr) auto auto;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   min-height: 36px;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -4864,7 +4866,7 @@ select.input {
 .queue-row__kind {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -4907,7 +4909,7 @@ select.input {
    the taller pill the top bar uses. */
 .queue-row__open {
   min-height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   font-family: inherit;
 }
 
@@ -4916,7 +4918,7 @@ select.input {
 }
 
 .queue .next-call {
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-left: 3px solid var(--action-text);
   border-radius: var(--radius-sm);
@@ -4937,7 +4939,7 @@ select.input {
 }
 
 .queue .queue__more {
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
   border-top: 0;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
@@ -4948,7 +4950,7 @@ select.input {
 .rounds__list {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr) auto;
-  column-gap: 12px;
+  column-gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4960,7 +4962,7 @@ select.input {
   grid-template-columns: subgrid;
   align-items: center;
   min-height: 30px;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -5033,7 +5035,7 @@ select.input {
 .round-bar {
   display: flex;
   overflow: hidden;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: stretch;
   height: 10px;
 }
@@ -5093,7 +5095,7 @@ select.input {
   justify-content: center;
   min-width: 32px;
   min-height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   /* An idle trigger still reads as a button. */
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -5118,7 +5120,7 @@ select.input {
   max-height: min(320px, 100vh - 24px);
   flex-direction: column;
   overflow-y: auto;
-  padding: 4px;
+  padding: var(--space-1);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -5130,7 +5132,7 @@ select.input {
   align-items: center;
   gap: 8px;
   min-height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -5191,7 +5193,7 @@ select.input {
   }
   .channel-map__row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+    gap: var(--space-1);
   }
   .channel-map__value {
     align-items: flex-start;
@@ -5234,7 +5236,7 @@ select.input {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .plan-summary .summary-fact {
-    padding: 8px 8px;
+    padding: var(--space-2);
   }
   .plan-summary--participant {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -5272,7 +5274,7 @@ select.input {
   }
   .reveal-layout {
     grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
-    gap: 16px;
+    gap: var(--space-4);
   }
   .reveal-track-head {
     flex-direction: column;
@@ -5295,11 +5297,11 @@ select.input {
     width: 100%;
   }
   .audit-table tr {
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
     border-bottom: 1px solid var(--line);
   }
   .audit-table td {
-    padding: 4px 0;
+    padding: var(--space-1) 0;
     border: 0;
     max-width: none;
   }
@@ -5308,7 +5310,7 @@ select.input {
   }
   .audit-table .cell-label {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--space-1);
     color: var(--faint);
     font-size: var(--text-xs);
   }
@@ -5327,25 +5329,25 @@ select.input {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
   .brand {
-    padding: 0 12px;
+    padding: 0 var(--space-3);
   }
   .brand__wordmark {
     display: none;
   }
   .topbar__event {
-    padding: 0 12px;
+    padding: 0 var(--space-3);
   }
   .topbar__actions {
-    gap: 4px;
-    padding: 0 8px;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
   }
   .sidebar {
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--space-2);
     overflow: hidden;
-    padding: 4px 12px;
+    padding: var(--space-1) var(--space-3);
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
@@ -5404,11 +5406,11 @@ select.input {
     height: 2px;
   }
   .content {
-    padding: 16px 16px 0;
+    padding: var(--space-4) var(--space-4) 0;
   }
   .page-header {
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .page-header__actions {
     justify-content: flex-start;
@@ -5422,7 +5424,7 @@ select.input {
   }
   .timeline {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 8px;
+    row-gap: var(--space-2);
   }
   .timeline::before {
     display: none;
@@ -5448,7 +5450,7 @@ select.input {
   }
   .setup-steps {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    gap: var(--space-3);
   }
   .setup-steps li {
     padding: 0;
@@ -5496,10 +5498,10 @@ select.input {
   }
   .rounds__list {
     grid-template-columns: 72px minmax(0, 1fr);
-    column-gap: 8px;
+    column-gap: var(--space-2);
   }
   .round-row {
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
   .round-row__counts {
     grid-column: 2;
@@ -5510,7 +5512,7 @@ select.input {
   /* The step strip gets its own row, so no label is cut in half (MSW-236). */
   .sidebar {
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
   .sidebar__top {
     order: 0;
@@ -5538,7 +5540,7 @@ select.input {
     display: none;
   }
   .content {
-    padding: 12px 12px 0;
+    padding: var(--space-3) var(--space-3) 0;
   }
   /* At the narrowest width the event steps wrap in two rows. A sideways
      scroller cut the last word of a step ("3 Sch"), so nothing is hidden. */
@@ -5548,7 +5550,7 @@ select.input {
   .sidebar__scroll .nav {
     width: auto;
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
   .page-header h1 {
     font-size: var(--text-xl);
@@ -5562,7 +5564,7 @@ select.input {
     flex-direction: column;
   }
   .next-action {
-    padding: 12px;
+    padding: var(--space-3);
   }
   .next-action__actions {
     flex-direction: column;
@@ -5574,7 +5576,7 @@ select.input {
   }
   .decision {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+    gap: var(--space-1);
   }
   .decision__side {
     flex-direction: row;
@@ -5623,11 +5625,11 @@ select.input {
     width: 100%;
   }
   .people-table tr {
-    padding: 8px;
+    padding: var(--space-2);
     border-bottom: 1px solid var(--line);
   }
   .people-table td {
-    padding: 4px 0;
+    padding: var(--space-1) 0;
     border: 0;
   }
   .people-table tr:last-child {
@@ -5635,12 +5637,12 @@ select.input {
   }
   .people-table .cell-label {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--space-1);
     color: var(--faint);
     font-size: var(--text-xs);
   }
   .people-table .person-cell {
-    margin-bottom: 4px;
+    margin-bottom: var(--space-1);
   }
   /* A stacked row is a two-column card: the person and the menu share the
      header line, the facts sit in two columns below, Tracks included. */
@@ -5673,8 +5675,8 @@ select.input {
     align-items: flex-start;
   }
   .first-run {
-    padding: 8px;
-    gap: 8px;
+    padding: var(--space-2);
+    gap: var(--space-2);
   }
   /* Keep the first-run action above the fold at 640×400. The live step keeps
      its copy; the other steps keep their titles, and the note under the
@@ -5683,16 +5685,16 @@ select.input {
     display: none;
   }
   .setup-steps {
-    gap: 4px;
+    gap: var(--space-1);
   }
   .view:has(.first-run) .page-header {
-    padding-bottom: 8px;
+    padding-bottom: var(--space-2);
   }
   .first-run__action {
-    padding-top: 8px;
+    padding-top: var(--space-2);
   }
   .toast {
-    margin: 0 8px 8px;
+    margin: 0 var(--space-2) var(--space-2);
   }
   .matrix {
     min-width: 640px;
@@ -5700,7 +5702,7 @@ select.input {
 }
 .person-expiry {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 /* ---------------------------------------- backups, bot status, restore */
@@ -5757,7 +5759,7 @@ select.input {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .bot-lock .link-button {
@@ -5779,7 +5781,7 @@ select.input {
 
 .backup-write-block svg {
   flex: none;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .backup-card .card__subtitle,
@@ -5793,8 +5795,8 @@ select.input {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0 4px;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-1);
 }
 
 .backup-history__head h3 {
@@ -5822,7 +5824,7 @@ select.input {
 .backup-history__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
+  gap: var(--space-4);
   align-items: center;
   padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
@@ -5850,7 +5852,7 @@ select.input {
 
 .backup-history__empty,
 .backup-history__note {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   color: var(--faint);
   font-size: var(--text-xs);
   line-height: 1.45;
@@ -5868,7 +5870,7 @@ select.input {
 .restore-options {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   border: 0;
@@ -5877,8 +5879,8 @@ select.input {
 .restore-option {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 4px;
+  gap: var(--space-2);
+  padding: var(--space-1);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
 }
@@ -5912,7 +5914,7 @@ select.input {
   width: 14px;
   height: 14px;
   flex: none;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   appearance: none;
   border: 2px solid var(--field-line);
   border-radius: 50%;
@@ -5938,8 +5940,8 @@ select.input {
 .restore-option__damaged {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-left: 8px;
+  gap: var(--space-1);
+  margin-left: var(--space-2);
   color: var(--danger);
   font-weight: 600;
 }
@@ -5970,7 +5972,7 @@ select.input {
 }
 .restore-events {
   margin: 0;
-  padding-left: 16px;
+  padding-left: var(--space-4);
   list-style: disc;
 }
 
@@ -5985,7 +5987,7 @@ select.input {
 }
 
 .dialog__step-title {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 650;
@@ -6025,7 +6027,7 @@ select.input {
   overflow: hidden;
   width: min(100%, 320px);
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--line);
 }
 
@@ -6035,6 +6037,7 @@ select.input {
   width: 38%;
   border-radius: inherit;
   background: var(--warn);
+  /* unslop-anything-ignore reduced-motion: the global block in utilities/_motion.scss stops every animation when the system asks for less motion. */
   animation: restore-check-sweep 1.6s ease-in-out infinite;
 }
 
@@ -6051,12 +6054,12 @@ select.input {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   margin-top: var(--space-2);
 }
 
 .dialog__body--scroll-cue {
-  padding-bottom: 48px;
+  padding-bottom: var(--space-7);
   scroll-padding-bottom: 48px;
   scrollbar-gutter: stable;
   scrollbar-color: var(--line-strong) transparent;
@@ -6070,7 +6073,7 @@ select.input {
 }
 
 .dialog__body--scroll-cue::-webkit-scrollbar-thumb {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--line-strong);
 }
 
@@ -6085,7 +6088,7 @@ select.input {
 @media (max-width: 640px) {
   .backup-history__row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+    gap: var(--space-1);
   }
   .backup-history__time {
     text-align: left;
@@ -6102,9 +6105,9 @@ select.input {
 .infeasible-panel__reasons {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 8px 0 0;
-  padding-left: 16px;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -6148,9 +6151,9 @@ select.input {
 .handover-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px 16px;
-  margin: 0 0 12px;
-  padding: 12px;
+  gap: var(--space-3) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-2);
@@ -6168,7 +6171,7 @@ select.input {
 }
 
 .handover-summary dd {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;

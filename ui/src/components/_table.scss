@@ -40,7 +40,7 @@
 
 .audit-table th,
 .people-table th {
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 0;
   color: var(--faint);
   font-size: var(--text-xs);
@@ -51,7 +51,7 @@
 
 .audit-table td,
 .people-table td {
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   vertical-align: middle;

@@ -9,8 +9,8 @@
 .queue--quiet {
   flex-direction: row;
   align-items: flex-start;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--space-3);
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -41,7 +41,7 @@
 
 .queue__consequence {
   max-width: 76ch;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   color: var(--muted);
   font-size: var(--text-md);
   text-wrap: pretty;
@@ -51,7 +51,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 
   @include mx.faint-mono-time;
   font-weight: 500;
@@ -63,7 +63,7 @@
 
 .queue__actions {
   @include mx.row(8px);
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 /* Expiry choices: equal buttons in one column, each with its consequence. */
@@ -129,10 +129,10 @@
 .queue-row {
   display: grid;
   grid-template-columns: 24px 88px minmax(0, 1fr) auto auto;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   min-height: 36px;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -148,7 +148,7 @@
 .queue-row__kind {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -189,7 +189,7 @@
    the taller pill the top bar uses. */
 .queue-row__open {
   min-height: 24px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   font-family: inherit;
 }
 
@@ -198,7 +198,7 @@
 }
 
 .queue .next-call {
-  padding: 16px;
+  padding: var(--space-4);
   border: 1px solid var(--line);
   border-left: 3px solid var(--action-text);
   border-radius: var(--radius-sm);
@@ -216,7 +216,7 @@
 }
 
 .queue .queue__more {
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
   border-top: 0;
   border-top-left-radius: 0;
   border-top-right-radius: 0;

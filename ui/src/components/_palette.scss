@@ -11,7 +11,7 @@
 
 .palette__search {
   @include mx.cluster(8px);
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
   color: var(--faint);
 }
@@ -35,7 +35,7 @@
   max-height: 320px;
   flex-direction: column;
   overflow-y: auto;
-  padding: 4px;
+  padding: var(--space-1);
 }
 
 .palette__item {
@@ -43,7 +43,7 @@
   width: 100%;
   min-height: 32px;
   overflow-wrap: anywhere;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -87,7 +87,7 @@
 }
 
 .palette__empty {
-  padding: 12px;
+  padding: var(--space-3);
   color: var(--faint);
   font-size: var(--text-md);
 }

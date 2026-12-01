@@ -1,7 +1,7 @@
 @use "../styles/mixins" as mx;
 
 .graph-card {
-  padding-bottom: 12px;
+  padding-bottom: var(--space-3);
 }
 
 .graph-card > .card__header {
@@ -9,7 +9,7 @@
 }
 
 .graph-wrap {
-  padding: 8px 12px 0;
+  padding: var(--space-2) var(--space-3) 0;
 }
 
 .plan-graph {
@@ -54,8 +54,8 @@
 
 .graph-legend {
   @include mx.cluster(8px);
-  padding: 0 12px;
-  margin-top: 8px;
+  padding: 0 var(--space-3);
+  margin-top: var(--space-2);
   color: var(--faint);
   font-size: var(--text-xs);
 }
@@ -68,8 +68,8 @@
 }
 
 .empty-graph {
-  margin-top: 4px;
-  padding: 16px 12px;
+  margin-top: var(--space-1);
+  padding: var(--space-4) var(--space-3);
   color: var(--faint);
   font-size: var(--text-md);
 }

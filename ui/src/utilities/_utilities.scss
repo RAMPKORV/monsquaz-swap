@@ -6,9 +6,9 @@
 .infeasible-panel__reasons {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 8px 0 0;
-  padding-left: 16px;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
   color: var(--muted);
   font-size: var(--text-sm);
 }

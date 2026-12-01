@@ -4,7 +4,7 @@
 
 .filter-bar {
   @include mx.cluster(8px);
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -26,7 +26,7 @@
 }
 
 .input--search {
-  padding-left: 32px;
+  padding-left: var(--space-6);
 }
 
 .select-wrap {
@@ -35,7 +35,7 @@
 
 .filter-count {
   flex: none;
-  padding-right: 4px;
+  padding-right: var(--space-1);
   color: var(--faint);
   font-size: var(--text-xs);
   white-space: nowrap;

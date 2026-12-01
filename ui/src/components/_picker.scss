@@ -61,7 +61,7 @@
 }
 
 .input-with-icon .input {
-  padding-left: 32px;
+  padding-left: var(--space-6);
 }
 
 .fill-in-override,
@@ -93,28 +93,28 @@
 
 .fill-in-override[open] summary,
 .eligible-ineligible[open] summary {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 
 .eligible-ineligible ul {
   display: grid;
-  gap: 8px;
-  margin: 8px 0 0;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .eligible-ineligible li {
   display: grid;
-  gap: 4px;
-  padding: 8px;
+  gap: var(--space-1);
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 
 .ordered-picker {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -125,15 +125,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 
 .chain-preview ol {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -143,8 +143,8 @@
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
@@ -163,14 +163,14 @@
 }
 
 .chain-preview h3 {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   font-size: var(--text-sm);
 }
 
 .time-choice {
   display: grid;
-  gap: 8px;
-  margin: 4px 0 0;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
   padding: 0;
   border: 0;
 }
@@ -178,8 +178,8 @@
 .time-choice__option {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
+  gap: var(--space-2);
+  padding: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -191,12 +191,12 @@
 }
 
 .time-choice__option input {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   accent-color: var(--action);
 }
 
 .time-choice__option .field-help {
   display: block;
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
 }
 

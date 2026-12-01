@@ -43,7 +43,7 @@ fn track(event_id: &str, code: &str, owner_id: &str) -> TrackRecord {
         event_id: event_id.to_string(),
         code: code.to_string(),
         owner_id: owner_id.to_string(),
-        state: TrackState::Pool,
+        state: TrackState::AwaitingHandoff,
         created_at: 1_000,
     }
 }
@@ -766,4 +766,66 @@ fn an_identity_replacement_drops_the_alt_account_link() {
             .is_empty(),
         "the old account id does not stay behind"
     );
+}
+
+/// MSW-181: a database that stores the old text `pool` still opens, and the
+/// migration rewrites the row to the new text.
+#[test]
+fn migration_twenty_five_renames_the_stored_pool_state() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    for (index, sql) in migrations::MIGRATIONS.iter().take(24).enumerate() {
+        connection.execute_batch(sql).unwrap();
+        connection
+            .pragma_update(None, "user_version", index as i64 + 1)
+            .unwrap();
+    }
+    connection
+        .execute_batch(
+            "INSERT INTO events (id, name, state, seed, settings_json, created_at, updated_at)
+             VALUES ('evt-1', 'Old Swap', 'active', 42, '{}', 1, 1);
+             INSERT INTO tracks (event_id, code, owner_id, state, created_at)
+             VALUES ('evt-1', 'T01', 'alice', 'pool', 1),
+                    ('evt-1', 'T02', 'bob', 'seeded', 1);",
+        )
+        .unwrap();
+
+    // The codec reads the old text before any migration runs.
+    let old = TrackRepo::get(&connection, "evt-1", "T01")
+        .unwrap()
+        .expect("the old row");
+    assert_eq!(old.state, TrackState::AwaitingHandoff);
+
+    migrations::migrate(&mut connection).unwrap();
+
+    assert_eq!(stored_state(&connection, "T01"), "awaiting_handoff");
+    assert_eq!(stored_state(&connection, "T02"), "seeded");
+}
+
+#[test]
+fn a_track_state_writes_the_new_text() {
+    let db = Db::open_in_memory().unwrap();
+    seed_event(&db);
+    ParticipantRepo::upsert(
+        db.conn(),
+        &participant(
+            "evt-1",
+            "bob",
+            Role::Participant,
+            Membership::Active,
+            Readiness::Ready,
+        ),
+    )
+    .unwrap();
+    TrackRepo::insert(db.conn(), &track("evt-1", "T02", "bob")).unwrap();
+    assert_eq!(stored_state(db.conn(), "T02"), "awaiting_handoff");
+}
+
+fn stored_state(connection: &Connection, code: &str) -> String {
+    connection
+        .query_row(
+            "SELECT state FROM tracks WHERE event_id = 'evt-1' AND code = ?1",
+            [code],
+            |row| row.get(0),
+        )
+        .unwrap()
 }

@@ -21,6 +21,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Round** | In classic mode, one synchronized handoff cycle. `R1` is the seed round; `R2..RN` are exchange rounds. A file version is `v1..vN`, where `v1` is the seed. `R#` never means a file version. |
 | **Phase** | A run of rounds with fixed group membership/pools. |
 | **Handoff** | One participant's turn with one track, as the engine holds it. |
+| **Awaiting handoff** | The track state of a track that has no holder and waits for its next handoff. The name was `Pool` before MSW-181; the state is not a pool. |
 | **Assignment** | The schedule cell that names the track, the round, and the holder. |
 | **Offer** | A claim-first notification with a track code and deadline; no file yet. |
 | **Claim** | The participant actively accepts the offer; the file is sent and the pair becomes "seen". |
@@ -145,8 +146,8 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 - Classic "mark missed": the host marks an overdue turn missed. The pair is
   recorded as seen. The track passes unchanged into the next round, or a
   fill-in covers the turn. The DM says the track goes on to the next person
-  (MSW-121). The engine still names the track state Pool; a rename of that
-  state is an open question.
+  (MSW-121). The engine names that track state `AwaitingHandoff` (MSW-181);
+  the state is not a pool.
 - The host can pass a stranded or overdue track unchanged. The turn resolves
   like a submission: a claimed pair is recorded as seen, the track keeps no
   holder, and the next round can open when every turn is resolved (MSW-243).

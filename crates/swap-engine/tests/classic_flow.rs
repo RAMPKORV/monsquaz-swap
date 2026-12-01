@@ -875,7 +875,7 @@ fn an_expiry_returns_the_track_and_blocks_a_late_claim() {
     let track = TrackRepo::get(fixture.db.conn(), EVENT, track_code)
         .unwrap()
         .unwrap();
-    assert_eq!(track.state, TrackState::Pool);
+    assert_eq!(track.state, TrackState::AwaitingHandoff);
     let late = claim(
         &fixture.db,
         &fixture.store,
@@ -4013,7 +4013,7 @@ fn a_missed_deadline_decision_records_seen_and_returns_the_track() {
             .unwrap()
             .unwrap()
             .state,
-        TrackState::Pool
+        TrackState::AwaitingHandoff
     );
     assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track_code, &user_id).unwrap());
     assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());

@@ -49,7 +49,7 @@ fn track(event_id: &str, code: &str, owner_id: &str) -> TrackRecord {
         event_id: event_id.to_string(),
         code: code.to_string(),
         owner_id: owner_id.to_string(),
-        state: TrackState::Pool,
+        state: TrackState::AwaitingHandoff,
         created_at: T0,
     }
 }

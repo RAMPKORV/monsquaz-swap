@@ -239,7 +239,7 @@ pub fn leave_event(
 /// The host removes someone mid-event. The removal uses the leave mechanics
 /// without the confirm, and it adds one host reason:
 ///
-/// * a held or offered turn is **revoked**. The track returns to the pool
+/// * a held or offered turn is **revoked**. The track awaits its next handoff
 ///   unchanged and starts the fill-in flow for its slot, so the round keeps
 ///   going and the cell becomes a hole. A revocation writes no seen row: the
 ///   person did not receive the track, and the removal itself never marks a
@@ -317,7 +317,7 @@ pub fn remove_event(
             &transaction,
             event_id,
             &assignment.track_code,
-            TrackState::Pool,
+            TrackState::AwaitingHandoff,
         )?;
         crate::fill_in_chain::on_slot_stranded(&transaction, &assignment, now)?;
         revoked = Some(SkippedTurn {

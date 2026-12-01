@@ -638,8 +638,8 @@ pub(crate) fn passable(
 
 /// A missed deadline is unresolved until the host decides. Passing the track
 /// is that decision, so the turn becomes resolved like a submission: the pair
-/// counts as seen, the assignment leaves the active set, and the track returns
-/// to the pool.
+/// counts as seen, the assignment leaves the active set, and the track awaits
+/// its next handoff.
 fn resolve_overdue_holder(
     conn: &Connection,
     event_id: &str,
@@ -667,7 +667,7 @@ fn resolve_overdue_holder(
         )?;
     }
     AssignmentRepo::update_status(conn, &overdue.id, AssignmentStatus::SkippedAfterClaim, now)?;
-    move_track(conn, event_id, track_code, TrackState::Pool)?;
+    move_track(conn, event_id, track_code, TrackState::AwaitingHandoff)?;
     for kind in ["overdue", "extension"] {
         if let Some(decision) = HostDecisionRepo::open_for_assignment(conn, &overdue.id, kind)? {
             HostDecisionRepo::close(

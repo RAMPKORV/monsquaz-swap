@@ -5,8 +5,8 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row(var(--space-3) 0);
 }
 
 .seed-round-row .field {

@@ -42,8 +42,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row;
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -69,8 +69,7 @@
 
 .review-grid > div {
   @include mx.stack(4px);
-  padding: var(--space-2);
-  border-top: 1px solid var(--line);
+  @include mx.divided-row(var(--space-2));
 }
 
 .review-grid > div:nth-child(2n) {

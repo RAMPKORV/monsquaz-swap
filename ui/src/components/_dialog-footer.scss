@@ -64,15 +64,12 @@
 }
 
 .reveal-blockers .publish-blockers {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  @include mx.reset-list;
 }
 
 .publish-blocker {
   @include mx.row(var(--space-2));
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--line);
+  @include mx.divided-row;
 }
 
 .publish-blocker:first-child {
@@ -210,8 +207,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row(var(--space-2) var(--space-4));
   background: var(--surface-2);
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 }

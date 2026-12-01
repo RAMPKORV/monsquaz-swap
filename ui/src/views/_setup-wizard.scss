@@ -91,8 +91,8 @@
   /* A solid footer across the card's full width, so a scrolled field never
      shows through at the edges. */
   margin: var(--space-5) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row(var(--space-3) var(--space-4));
   border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--surface);
 }

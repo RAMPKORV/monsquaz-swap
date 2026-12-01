@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 /* The page header already draws the line above a state panel. */
 .page-header + .state-panel {
   border-top: 0;
@@ -10,8 +12,8 @@
   justify-content: center;
   gap: var(--space-2);
   min-height: 220px;
-  padding: var(--space-6) var(--space-5);
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row(var(--space-6) var(--space-5));
   border-bottom: 1px solid var(--line);
   text-align: center;
 }

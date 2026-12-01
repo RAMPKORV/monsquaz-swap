@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 /* The fallback is its own setting row under Token storage and Server. */
 .connection-fallback {
   padding-top: var(--space-3);
@@ -36,8 +38,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4);
   align-items: baseline;
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row(var(--space-3) 0);
 }
 
 .channel-map__value {

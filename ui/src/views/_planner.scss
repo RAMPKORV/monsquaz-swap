@@ -1,3 +1,5 @@
+@use "../styles/mixins" as mx;
+
 .group-list {
   display: flex;
   flex-direction: column;
@@ -7,8 +9,8 @@
   display: grid;
   grid-template-columns: minmax(70px, auto) minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row;
 }
 
 .group-list__meta {

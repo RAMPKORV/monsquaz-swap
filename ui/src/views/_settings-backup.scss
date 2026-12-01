@@ -114,9 +114,8 @@
 .backup-history__list {
   display: flex;
   flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+
+  @include mx.reset-list;
 }
 
 /* Copy, time, and the row action share one line; the action column keeps
@@ -126,8 +125,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4);
   align-items: center;
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
+
+  @include mx.divided-row(var(--space-3) 0);
 }
 
 

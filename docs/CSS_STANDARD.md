@@ -36,8 +36,7 @@ ui/src/
   styles/
     _tokens.scss               :root and [data-theme="light"] only
     _breakpoints.scss          SCSS map; no CSS output
-    _mixins.scss               focus, control, stack, media
-    _placeholders.scss         %visually-hidden, %truncate, %reset-list
+    _mixins.scss               the shared declaration patterns
   base/
     _fonts.scss
     _reset.scss
@@ -175,26 +174,23 @@ Token groups:
 MSW-099 owns the final token names and values. Use the names that it lands.
 This document does not define a second set.
 
-## Mixins and placeholders
+## Mixins
 
-Use a mixin when the pattern takes a parameter or appears inside a media query.
-A pattern with no parameter can also use a mixin when its block must stay in
-place in the cascade. Use a placeholder only when the block is genuinely shared
-and the cascade does not depend on its position.
+A mixin emits declarations in place. Use one when the pattern takes a
+parameter, or when its block must keep its place in the cascade.
 
-| Name | Kind | Purpose |
-|---|---|---|
-| `focus-ring($offset)` | mixin | the one visible focus style |
-| `control($height)` | mixin | shared button and field box |
-| `stack($gap)` | mixin | vertical flex with a token gap |
-| `cluster($gap)` | mixin | horizontal flex with a token gap |
-| `row($gap)` | mixin | horizontal flex that wraps, with a token gap |
-| `truncate` | mixin | one-line ellipsis |
-| `faint-mono-time` | mixin | faint monospaced timestamp or machine value |
-| `media($name)` | mixin | one approved breakpoint |
-| `%visually-hidden` | placeholder | screen-reader-only text |
-| `%truncate` | placeholder | unused; see below |
-| `%reset-list` | placeholder | list reset |
+| Name | Purpose |
+|---|---|
+| `focus-ring($offset)` | the one visible focus style |
+| `control($height)` | shared button and field box |
+| `stack($gap)` | vertical flex with a token gap |
+| `cluster($gap)` | horizontal flex with a token gap |
+| `row($gap)` | horizontal flex that wraps, with a token gap |
+| `truncate` | one-line ellipsis |
+| `faint-mono-time` | faint monospaced timestamp or machine value |
+| `reset-list` | a list with no marker, margin, or padding |
+| `divided-row($padding)` | a row and the line above it |
+| `media($name)` | one approved breakpoint |
 
 ```scss
 @use "../mixins" as mx;
@@ -220,15 +216,31 @@ Rules:
 - `@extend` is allowed only for a placeholder. Do not extend a concrete
   selector.
 - `@extend` cannot cross a media query. Use a mixin for a responsive pattern.
-- A placeholder name starts with `%`. A class name starts with `.`.
 - Do not create a mixin for one declaration. Use the declaration.
+- Name a mixin for the pattern, not for its first caller.
 
-`%truncate` and `%visually-hidden` have no user. `App.scss` uses the
-placeholders partial first, so the block of an extended placeholder lands at
-the top of the cascade. `@extend %truncate` would therefore move every truncate
-rule above the tokens. A parameterless mixin repeats the declarations in place
-and keeps the cascade. `truncate` and `faint-mono-time` are mixins for that
-reason.
+## Placeholders for shared blocks
+
+This stylesheet holds no placeholder and no `@extend`. The MSW-255 refactor
+removed the placeholder file. It measured the cascade cost first and found the
+mechanism unusable here.
+
+A placeholder emits its block where the partial that holds it loads. That
+partial loaded first, so `@extend` moved every user to the top of the cascade.
+`scripts/scss-duplicates.mjs` reports the cost:
+
+| Context | Duplicate blocks | Safe at the top |
+|---|---|---|
+| root | 59 | 0 |
+| media query | 14 | not allowed |
+
+Each of the 59 root blocks has a rule above it that sets the same property
+family. A move to the top would let that rule win. Sass rejects `@extend`
+across a media query. A placeholder that no rule extends emits nothing and is
+dead code.
+
+`truncate` and `visually-hidden` repeat in a mixin and in a class. `reset-list`
+repeats in a mixin. One source each.
 
 ## Duplication report
 

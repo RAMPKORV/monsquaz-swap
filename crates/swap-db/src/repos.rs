@@ -1722,6 +1722,39 @@ impl AuditRepo {
         rows.into_iter().map(AuditRecord::try_from).collect()
     }
 
+    /// One page of the log, newest first. `before_id` continues an older
+    /// page; the log never materialises in full just to show its top (MSW-261).
+    pub fn page(
+        conn: &Connection,
+        event_id: &str,
+        limit: usize,
+        before_id: Option<i64>,
+    ) -> Result<Vec<AuditRecord>, DbError> {
+        let limit = limit.clamp(1, 1000);
+        let mut statement = conn.prepare(
+            "SELECT id, event_id, at, actor, action, subject, detail_json,
+                    prev_hash, hash
+             FROM audit_log
+             WHERE event_id = ?1 AND (?2 IS NULL OR id < ?2)
+             ORDER BY id DESC LIMIT ?3",
+        )?;
+        let rows = statement
+            .query_map(params![event_id, before_id, limit as i64], row_to_raw_audit)?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter().map(AuditRecord::try_from).collect()
+    }
+
+    /// The number of entries in the event log, so a page can say how much is
+    /// older without loading any row.
+    pub fn count(conn: &Connection, event_id: &str) -> Result<usize, DbError> {
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM audit_log WHERE event_id = ?1",
+            params![event_id],
+            |row| row.get(0),
+        )?;
+        Ok(count as usize)
+    }
+
     pub fn last_hash(conn: &Connection, event_id: &str) -> Result<Option<String>, DbError> {
         Ok(conn
             .query_row(

@@ -651,7 +651,18 @@ impl E2eHost {
                 fs::write(&path, bytes).map_err(|error| error.to_string())?;
                 Ok(Value::String(path))
             }
-            "host_audit_log" => to_value(audit_log(db, &self.settings)?),
+            "host_audit_log" => {
+                let limit = args
+                    .get("limit")
+                    .and_then(Value::as_u64)
+                    .map(|limit| limit as usize)
+                    .unwrap_or(AUDIT_PAGE_SIZE);
+                let before_id = args
+                    .get("beforeId")
+                    .or_else(|| args.get("before_id"))
+                    .and_then(Value::as_i64);
+                to_value(audit_page(db, &self.settings, limit, before_id)?)
+            }
             other => Err(format!("the E2E bridge does not implement {other}")),
         }
     }

@@ -97,13 +97,13 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     return card("Joining has not opened", "Open the seed round to start intake.", null);
   }
   if (event.phase === "paused") {
-    // A paused event takes no seed. The roster is not locked; the clock waits.
+    // A paused event takes no seed. The participants are not fixed; the clock waits.
     return card("Joining is closed", "The event is paused.", null);
   }
   if (event.phase !== "seed-round") {
     return card(
       "Joining is closed",
-      "The roster is locked. Nobody can join now.",
+      "The participants are fixed. Nobody can join now.",
       null,
     );
   }
@@ -170,7 +170,7 @@ export function missionPhaseLine(
         : `Async seed intake closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     }
     if (overview) {
-      return `Queue · wave ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
+      return `Queue · batch ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
     }
     return "Queue";
   }
@@ -290,7 +290,7 @@ export function quietLine(
       return `Nothing needs you. Seed intake closes ${instant(event.seedDeadlineAt)}.`;
     }
     return overview
-      ? `Nothing needs you. Wave ${overview.nextWave} releases ${instant(overview.nextReleaseAt)}.`
+      ? `Nothing needs you. Batch ${overview.nextWave} releases ${instant(overview.nextReleaseAt)}.`
       : "Nothing needs you. The queue is open.";
   }
   switch (event.phase) {

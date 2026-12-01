@@ -692,8 +692,8 @@ export function demoHandoverFile(sheet: HandoverSheet, format: "csv" | "html"): 
     "Round",
     "Track",
     "Title",
-    "Holder",
-    "Planned holder",
+    "Person editing now",
+    "Planned person",
     "Status",
     "Fill-in",
     "Deadline",
@@ -739,7 +739,7 @@ th, td { border-bottom: 1px solid #ccc; padding: 0.35rem 0.5rem; text-align: lef
 </head>
 <body>
 <h1>${sheet.header.eventName}</h1>
-<p>${sheet.header.rows} rows · ${sheet.header.gaps} empty cells · ${sheet.header.fillIns} fill-ins · schedule v${sheet.header.scheduleVersion}</p>
+<p>${sheet.header.rows} rows · ${sheet.header.gaps} empty spots · ${sheet.header.fillIns} fill-ins · schedule v${sheet.header.scheduleVersion}</p>
 <table>
 <thead><tr>${head}</tr></thead>
 <tbody>

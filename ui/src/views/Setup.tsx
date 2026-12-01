@@ -159,12 +159,12 @@ function shapeSummary(draft: EventDraft): string {
   const editing = draft.rounds;
   const cap = draft.asyncClaimsPerParticipant ?? editing;
   if (draft.mode === "Async") {
-    return cap ? `Queue · cap ${cap}` : "Queue · cap from the seeded roster";
+    return cap ? `Queue · cap ${cap}` : "Queue · cap from the seeded tracks";
   }
   if (editing === null) {
     return cap
       ? `Rounds follow the seeded track count · cap ${cap}`
-      : "Rounds follow the seeded track count · cap from the roster";
+      : "Rounds follow the seeded track count · cap from the participants";
   }
   return `${countOf(editing + 1, "round")} · ${countOf(editing, "editing round")}${
     cap ? ` · cap ${cap}` : ""
@@ -417,7 +417,7 @@ export function SetupView({
     draft.mode === "Async"
       ? stepEntries(editing).map((entry) =>
           entry.id === "groups"
-            ? { ...entry, label: "Queue", detail: "Claims, waves, late seeds" }
+            ? { ...entry, label: "Queue", detail: "Claims, batches, late seeds" }
             : entry,
         )
       : stepEntries(editing);
@@ -605,7 +605,7 @@ export function SetupView({
                       ? "Give the event a name. The defaults work for most groups. Open Advanced to change the shape."
                       : "Check what will happen, then create the event."
                     : step === 2 && draft.mode === "Async"
-                      ? "The queue has one list for everyone. Claims, release waves, and late seeds are set in Basics. There are no groups."
+                      ? "The queue has one list for everyone. Claims, release batches, and late seeds are set in Basics. There are no groups."
                       : stepIntro(step, editing)}
                 </p>
               </div>
@@ -820,7 +820,7 @@ function LockedSetup({
                 What you can still change
               </h2>
               <p className="card__subtitle">
-                These settings keep the plan, the people, and the stored files as they are.
+                These settings keep the plan, the participants, and the stored files as they are.
               </p>
             </div>
           </div>
@@ -1179,7 +1179,7 @@ function BasicsFields({
         <fieldset className="choice-field">
           <legend className="field-label">Fill-ins</legend>
           <p className="field-help">
-            A fill-in covers a stranded track. The bot checks eligibility again before each offer.
+            A fill-in covers a track that no one can take. The bot checks eligibility again before each offer.
           </p>
           <div className="form-grid form-grid--pairs">
             <Field
@@ -1331,7 +1331,7 @@ function BasicsFields({
             help={
               draft.mode === "Async"
                 ? "Hours to edit and submit after the person claims a track."
-                : "Hours from when the round opens. The whole round shares one deadline, and every holder sees it."
+                : "Hours from when the round opens. The whole round shares one deadline, and everyone editing sees it."
             }
           >
             <div className="number-control">
@@ -1395,7 +1395,7 @@ function BasicsFields({
               }
               aria-invalid={expectedTracksError ? true : undefined}
               value={draft.asyncExpectedSongs ?? ""}
-              placeholder="From the seeded roster"
+              placeholder="From the seeded tracks"
               onChange={(event) =>
                 update("asyncExpectedSongs", event.target.value ? Number(event.target.value) : null)
               }
@@ -1432,7 +1432,7 @@ function BasicsFields({
               }
               aria-invalid={claimCapError ? true : undefined}
               value={draft.asyncClaimsPerParticipant ?? ""}
-              placeholder="From the roster"
+              placeholder="From the participants"
               onChange={(event) =>
                 update(
                   "asyncClaimsPerParticipant",
@@ -1450,7 +1450,7 @@ function BasicsFields({
             label="Release time"
             htmlFor="async-release"
             helpId="async-release-help"
-            help={`The first daily wave starts at this time in ${zone}. The second wave follows two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
+            help={`The first daily batch starts at this time in ${zone}. The second batch follows two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
           >
             {/* A text field keeps the 24-hour form that every other host
                 time uses; the browser time control shows AM/PM in some
@@ -1543,7 +1543,7 @@ function BasicsFields({
             label="Claim reminder"
             htmlFor="async-claim-reminder"
             helpId="async-claim-reminder-help"
-            help={`The bot sends one reminder to the current holder before the claim window ends. Choose 6 or 12 hours after the offer, or enter a custom time.`}
+            help={`The bot sends one reminder to the person editing before the claim window ends. Choose 6 or 12 hours after the offer, or enter a custom time.`}
           >
             <select
               id="async-claim-reminder"
@@ -1842,8 +1842,8 @@ function GroupsStep({
             draft.groupMode === "Manual"
               ? "Set the group count and size yourself. Soft bounds are 5 to 12 people."
               : draft.groupMode === "Single group"
-                ? "Single group uses the full roster. Choose Manual to override the shape."
-                : "The planner sets the group count and size from the locked roster. Choose Manual to override."
+                ? "Single group uses everyone. Choose Manual to override the shape."
+                : "The planner sets the group count and size from the participants. Choose Manual to override."
           }
         >
           <select
@@ -1854,7 +1854,7 @@ function GroupsStep({
             value={draft.groupMode}
             onChange={(event) => update("groupMode", event.target.value as EventDraft["groupMode"])}
           >
-            <option value="Lookup">From the locked roster</option>
+            <option value="Lookup">From the participants</option>
             <option value="Single group">Single group</option>
             <option value="Manual">Manual</option>
           </select>
@@ -1886,7 +1886,7 @@ function GroupsStep({
               ? "Between 1 and 4 groups."
               : draft.groupMode === "Single group"
                 ? "Fixed at one group."
-                : "Set from the locked roster."
+                : "Set from the participants."
           }
           helpId="group-count-help"
         >
@@ -1903,7 +1903,7 @@ function GroupsStep({
             max={4}
             disabled={draft.groupMode !== "Manual"}
             value={draft.groupMode === "Manual" ? draft.groupCount : ""}
-            placeholder={draft.groupMode === "Single group" ? "1" : "From roster"}
+            placeholder={draft.groupMode === "Single group" ? "1" : "From the participants"}
             onChange={(event) => update("groupCount", Number(event.target.value) || 1)}
           />
           {groupCountError ? (
@@ -1920,8 +1920,8 @@ function GroupsStep({
             draft.groupMode === "Manual"
               ? "Between 2 and 20 people. Soft bounds are 5 to 12."
               : draft.groupMode === "Single group"
-                ? "The full roster."
-                : "Set from the locked roster."
+                ? "All people."
+                : "Set from the participants."
           }
         >
           <input
@@ -1937,7 +1937,7 @@ function GroupsStep({
             max={20}
             disabled={draft.groupMode !== "Manual"}
             value={draft.groupMode === "Manual" ? draft.groupSize : ""}
-            placeholder={draft.groupMode === "Single group" ? "All people" : "From roster"}
+            placeholder={draft.groupMode === "Single group" ? "All people" : "From the participants"}
             onChange={(event) => update("groupSize", Number(event.target.value) || 2)}
           />
           {groupSizeError ? (
@@ -1968,7 +1968,7 @@ function GroupsStep({
           >
             <option value="K rounds">
               {cadenceRounds === null
-                ? "Every few rounds, set when the roster locks"
+                ? "Every few rounds, set when the participants are fixed"
                 : `Every ${cadenceRounds === 1 ? "round" : `${cadenceRounds} rounds`}`}
             </option>
             <option value="Calendar">On a calendar date</option>
@@ -2208,7 +2208,7 @@ function CreateReviewStep({
               : draft.mode === "Async"
                 ? "No rounds. A shared queue."
                 : editing === null
-                  ? "One per other track, set when the roster locks"
+                  ? "One per other track, set when the participants are fixed"
                   : countOf(editing + 1, "round")
           }
         />
@@ -2231,7 +2231,7 @@ function CreateReviewStep({
             claimCapError
               ? claimCapError
               : cap === null
-                ? "Set from the seeded roster"
+                ? "Set from the seeded tracks"
                 : claimCapSentence({
                     cap,
                     people: data.event?.participants ?? null,
@@ -2389,7 +2389,7 @@ function ReviewStep({
                         (derivedRounds !== null && draft.rounds === null
                           ? ` · from ${derivedRounds + 1} tracks`
                           : "")
-                      : "One per seeded track, set when the roster locks") +
+                      : "One per seeded track, set when the participants are fixed") +
                     (shownRounds && shownRounds > 20 && draft.handoffPolicy === "Strict"
                       ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
                       : "")
@@ -2437,7 +2437,7 @@ function ReviewStep({
               value={
                 expectedTracksError ??
                 (draft.asyncExpectedSongs === null
-                  ? "From the seeded roster"
+                  ? "From the seeded tracks"
                   : countOf(draft.asyncExpectedSongs, "expected track"))
               }
             />
@@ -2451,7 +2451,7 @@ function ReviewStep({
                       people: data.event?.participants ?? null,
                       tracks: draft.asyncExpectedSongs ?? data.event?.tracks ?? null,
                     })
-                  : "From the seeded roster")
+                  : "From the seeded tracks")
               }
             />
             <ReviewRow
@@ -2459,7 +2459,7 @@ function ReviewStep({
               value={
                 releaseInvalid
                   ? RELEASE_FAILURE
-                  : `${draft.asyncReleaseTime} ${timezone || draft.hostTimezone}, two waves`
+                  : `${draft.asyncReleaseTime} ${timezone || draft.hostTimezone}, two batches`
               }
             />
             <ReviewRow
@@ -2544,7 +2544,7 @@ function ReviewStep({
               groupCountError ??
               groupSizeError ??
               (draft.groupMode === "Lookup"
-                ? "From the locked roster"
+                ? "From the participants"
                 : draft.groupMode === "Single group"
                   ? "Single group"
                   : `${draft.groupCount} groups of ${draft.groupSize}`)

@@ -242,8 +242,8 @@
           "canReoffer": false,
           "deadline": null,
           "decisionId": null,
-          "detail": "A person without a seed can take an empty track after the roster locks. You can wait or invite another seed.",
-          "due": "Before roster lock",
+          "detail": "A person without a seed can take an empty track after the participants are fixed. You can wait or invite another seed.",
+          "due": "Before the participants are fixed",
           "dueAt": null,
           "extensionsUsed": null,
           "holderId": null,
@@ -349,7 +349,7 @@
         {
           "caption": "Not locked",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "next"
         },
         {

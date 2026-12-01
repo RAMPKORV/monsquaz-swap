@@ -236,7 +236,7 @@
           "subject": "Plan v1"
         },
         {
-          "action": "Seed round closed and roster locked",
+          "action": "Seed round closed and participants fixed",
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "atSeconds": 1795456800,
@@ -253,7 +253,7 @@
             }
           ],
           "id": "audit-4",
-          "reason": "The host closed the seed round and locked the roster.",
+          "reason": "The host closed the seed round and fixed the participants.",
           "subject": "Seed round"
         },
         {
@@ -1153,7 +1153,7 @@
         {
           "caption": "26 active",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "done"
         },
         {
@@ -4080,6 +4080,7 @@
             {
               "createdAt": 1794924000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "cd552fd4fe2a2c14f6f60d4228f68290",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -4092,6 +4093,7 @@
             {
               "createdAt": 1795656600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "87942fedbbfb0e4d36656159ec557794",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -4104,6 +4106,7 @@
             {
               "createdAt": 1795829400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "f429da902760183ada0b14c3583f0b18",
               "finalVersion": false,
               "holderId": "284019376607414596",
@@ -4116,6 +4119,7 @@
             {
               "createdAt": 1796002200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "13162fbc405949db0c7bcbadc6ff65ac",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -4128,6 +4132,7 @@
             {
               "createdAt": 1796175000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "7fabda5eabbe53c875a70b84020cd068",
               "finalVersion": true,
               "holderId": "284019376615333727",
@@ -4193,6 +4198,7 @@
             {
               "createdAt": 1794895200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "39eada77698f3601ff94323d4cc5a0a4",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -4205,6 +4211,7 @@
             {
               "createdAt": 1795662000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a6808519d4f43fee52d88c3a9ca5a5b0",
               "finalVersion": false,
               "holderId": "284019376607414596",
@@ -4217,6 +4224,7 @@
             {
               "createdAt": 1795834800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "c56cda45eded718f775e092707da60ec",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -4229,6 +4237,7 @@
             {
               "createdAt": 1796007600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "320284e859527b7c28e6104e8f7f7650",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -4241,6 +4250,7 @@
             {
               "createdAt": 1796180400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4891b0c52b58472cac777ea7f965e2ba",
               "finalVersion": false,
               "holderId": "284019376647010251",
@@ -4253,6 +4263,7 @@
             {
               "createdAt": 1796317200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "dbfc0622bff33d3f63ae49712c66e478",
               "finalVersion": true,
               "holderId": "284019376623252858",
@@ -4318,6 +4329,7 @@
             {
               "createdAt": 1794945600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "6f665b80548e3352af1ab3d25c5e5b3a",
               "finalVersion": false,
               "holderId": "284019376607414596",
@@ -4330,6 +4342,7 @@
             {
               "createdAt": 1795624200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "02d0b0dde9292965be031a8a5e2b5784",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -4342,6 +4355,7 @@
             {
               "createdAt": 1795797000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "fae85b4ed8ec6ee0f5fcb690a358133a",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -4354,6 +4368,7 @@
             {
               "createdAt": 1795969800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "8e52b0ac6d8764f3bb7a4671e4a0ab68",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -4366,6 +4381,7 @@
             {
               "createdAt": 1796142600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "21bd060a02225b06ff859d5321764eba",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -4378,6 +4394,7 @@
             {
               "createdAt": 1796304600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "b5275b6796bd511901a4418c5d962cfc",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -4443,6 +4460,7 @@
             {
               "createdAt": 1794880800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e3e45bb1d02ff7c4d1100d0091eb481a",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -4455,6 +4473,7 @@
             {
               "createdAt": 1795653900,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "774eb10f64caedd71ad65a51bc84cfc8",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -4467,6 +4486,7 @@
             {
               "createdAt": 1795826700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "2536681d21e9eba7fe795880e3d840b4",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -4479,6 +4499,7 @@
             {
               "createdAt": 1795999500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "91cc12bf8d4ef59482388383d4cf72ca",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -4491,6 +4512,7 @@
             {
               "createdAt": 1796172300,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4c0b12d84b1fd7cd63487bb21472aa44",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -4503,6 +4525,7 @@
             {
               "createdAt": 1796314500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "b8a0bd7ab684e1ba1f3d0f059dd88cae",
               "finalVersion": true,
               "holderId": "284019376591576334",
@@ -4561,6 +4584,7 @@
             {
               "createdAt": 1794938400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "d78d12a6cf7e135b8dadcd6f91c9d6bc",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -4573,6 +4597,7 @@
             {
               "createdAt": 1795667400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4422bd493ae31d48cec6eb649747ee6a",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -4585,6 +4610,7 @@
             {
               "createdAt": 1795840200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "fe61bd61f8b3ff8199134f773833bf9c",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -4597,6 +4623,7 @@
             {
               "createdAt": 1796013000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "6af768046419096e55ccd7985e9b2326",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -4609,6 +4636,7 @@
             {
               "createdAt": 1796185800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "89e3bd307d123b0f28d1a9ba54bd74d4",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -4674,6 +4702,7 @@
             {
               "createdAt": 1794981600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "f67967d2e87744fc2975c0192d3b02ba",
               "finalVersion": false,
               "holderId": "284019376647010251",
@@ -4686,6 +4715,7 @@
             {
               "createdAt": 1795648500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "9f469b670b3b06fe01013fad9e8b5066",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -4698,6 +4728,7 @@
             {
               "createdAt": 1795821300,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "32b0f0c49fd5fd1164446961c4617d24",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -4710,6 +4741,7 @@
             {
               "createdAt": 1795994100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "7871f0abe2051ad8840da6437d7b8176",
               "finalVersion": false,
               "holderId": "284019376615333727",
@@ -4722,6 +4754,7 @@
             {
               "createdAt": 1796166900,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "0bdc460976a010eb6a2f5c6d7583ded0",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -4734,6 +4767,7 @@
             {
               "createdAt": 1796312700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "eceff0dd5da6df4a90f14c6f8a9cd9c6",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -4799,6 +4833,7 @@
             {
               "createdAt": 1794996000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "805a463af241d55db0f4f02da377ad64",
               "finalVersion": false,
               "holderId": "284019376662848513",
@@ -4811,6 +4846,7 @@
             {
               "createdAt": 1795637700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "c61b46223470f3245e4afd38995d79d6",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -4823,6 +4859,7 @@
             {
               "createdAt": 1795810500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "59859b7fc90be937838f14cdab0b6a88",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -4835,6 +4872,7 @@
             {
               "createdAt": 1795983300,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "03f3f07a666356667b2ee764d9cb1656",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -4847,6 +4885,7 @@
             {
               "createdAt": 1796156100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "975e45d7fafe4c79881b04fc634422e4",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -4859,6 +4898,7 @@
             {
               "createdAt": 1796309100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "240cf6557aaa5b9121764cbd46aeec8c",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -4917,6 +4957,7 @@
             {
               "createdAt": 1794931200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "90a2a0f7e60f657ecc1f29244813893a",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -4929,6 +4970,7 @@
             {
               "createdAt": 1795618800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "fd384b9a51746f6b6780695a24380b7c",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -4941,6 +4983,7 @@
             {
               "createdAt": 1795791600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "69cdf63cbcd97958f9a016dfee608a8e",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -4953,6 +4996,7 @@
             {
               "createdAt": 1795964400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "71b64bcbcd1633dd611dc8555127c364",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -4965,6 +5009,7 @@
             {
               "createdAt": 1796137200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "de4bf66e387b3dcacdc5962d63eabb6a",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -5023,6 +5068,7 @@
             {
               "createdAt": 1794902400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4ae1a110a3e047b7c454703d7774f7e4",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -5035,6 +5081,7 @@
             {
               "createdAt": 1795626900,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "b7774bb30f4551a42bbbca3e9164d2d6",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -5047,6 +5094,7 @@
             {
               "createdAt": 1795799700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "88ba4b68d5d2aaf90ea7927e9be2311c",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -5059,6 +5107,7 @@
             {
               "createdAt": 1795972500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "f54ff60b4137b4e6fb777fa5d0ce58aa",
               "finalVersion": false,
               "holderId": "284019376662848513",
@@ -5071,6 +5120,7 @@
             {
               "createdAt": 1796145300,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5347d869b1768068e40f77244148795a",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -5129,6 +5179,7 @@
             {
               "createdAt": 1794888000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e6b22dc74611767b5dfaf1a236e9d1d0",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -5141,6 +5192,7 @@
             {
               "createdAt": 1795651200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "7a1c8324daac6c8e68e89a03739b043a",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -5153,6 +5205,7 @@
             {
               "createdAt": 1795824000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "0d86d8826f4762a150327d1cfb23aaec",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -5165,6 +5218,7 @@
             {
               "createdAt": 1795996800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a0f12de003e258b4f1ff26492212268a",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -5177,6 +5231,7 @@
             {
               "createdAt": 1796169600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "345b833d987d4ec7e6e90e660fef2a40",
               "finalVersion": true,
               "holderId": "284019376662848513",
@@ -5235,6 +5290,7 @@
             {
               "createdAt": 1794859200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "c7c5d89b2d1844da7c3e63631dca002a",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -5247,6 +5303,7 @@
             {
               "createdAt": 1795635000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5b302df8c1b33aed652ebab4bfed94c4",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -5259,6 +5316,7 @@
             {
               "createdAt": 1795807800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "b7f52d7d0c9ecfd0f2940fde8d77af2a",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -5271,6 +5329,7 @@
             {
               "createdAt": 1795980600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4b5f82daa139c5e3dadb966d20f69f40",
               "finalVersion": true,
               "holderId": "284019376607414596",
@@ -5329,6 +5388,7 @@
             {
               "createdAt": 1794952800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "c2a1e40f14a9628382b187a61aee192c",
               "finalVersion": false,
               "holderId": "284019376615333727",
@@ -5341,6 +5401,7 @@
             {
               "createdAt": 1795629600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "2f378eb1800e6c70a90d6ff82717d16a",
               "finalVersion": false,
               "holderId": "284019376631171989",
@@ -5353,6 +5414,7 @@
             {
               "createdAt": 1795975200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e9768eca3ddf4ea95b26748d671431ac",
               "finalVersion": false,
               "holderId": "284019376639091120",
@@ -5365,6 +5427,7 @@
             {
               "createdAt": 1796148000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "560c396ca944589642895ababa36f22e",
               "finalVersion": true,
               "holderId": "284019376607414596",
@@ -5423,6 +5486,7 @@
             {
               "createdAt": 1794909600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "104b398567153acf59dafcfa41293554",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -5435,6 +5499,7 @@
             {
               "createdAt": 1795643100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "7ce0e427d27a44bcccc75ba4cd8dfeba",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -5447,6 +5512,7 @@
             {
               "createdAt": 1795815900,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "371fe440904b26f59715208f4e5ae124",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -5459,6 +5525,7 @@
             {
               "createdAt": 1795988700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a3b58ee2fbb030e28c89ce1c09dc5b16",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -5471,6 +5538,7 @@
             {
               "createdAt": 1796161500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5df48efbb981131bb11db7945903440c",
               "finalVersion": true,
               "holderId": "284019376623252858",
@@ -5536,6 +5604,7 @@
             {
               "createdAt": 1794960000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "ca8a399e24e61d08ed956039bfa8f7ea",
               "finalVersion": false,
               "holderId": "284019376623252858",
@@ -5548,6 +5617,7 @@
             {
               "createdAt": 1795640400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a9fcc30b9159403aecaddc0b95dfe5ae",
               "finalVersion": false,
               "holderId": "284019376615333727",
@@ -5560,6 +5630,7 @@
             {
               "createdAt": 1795813200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "3d67186925f4364d137153d9c222c044",
               "finalVersion": false,
               "holderId": "284019376631171989",
@@ -5572,6 +5643,7 @@
             {
               "createdAt": 1795986000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "832818506823541401fffb137a6af37e",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -5584,6 +5656,7 @@
             {
               "createdAt": 1796158800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "16926dadfcbe4a27fc4b861ee3f42f00",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -5596,6 +5669,7 @@
             {
               "createdAt": 1796310000,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5c536d953eed67ee1634996a820522be",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -5654,6 +5728,7 @@
             {
               "createdAt": 1794974400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "efbdc2f2d3885e0133cfd855d9a76324",
               "finalVersion": false,
               "holderId": "284019376639091120",
@@ -5666,6 +5741,7 @@
             {
               "createdAt": 1795659300,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "357ec2da15b77bc89202b1775a98cfce",
               "finalVersion": false,
               "holderId": "284019376623252858",
@@ -5678,6 +5754,7 @@
             {
               "createdAt": 1795832100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "c8e91837aa5271db8febafa22e4cab78",
               "finalVersion": false,
               "holderId": "284019376615333727",
@@ -5690,6 +5767,7 @@
             {
               "createdAt": 1796004900,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "0eaa181eec818fa28bd5b86b6b4edfae",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -5702,6 +5780,7 @@
             {
               "createdAt": 1796177700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a2146d7c811c85b58fcc836384654ca4",
               "finalVersion": true,
               "holderId": "284019376631171989",
@@ -5767,6 +5846,7 @@
             {
               "createdAt": 1794967200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "2ec31dfa00c894cdbb36e7ec3833bd34",
               "finalVersion": false,
               "holderId": "284019376631171989",
@@ -5779,6 +5859,7 @@
             {
               "createdAt": 1795632300,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "9b58c89c6c2d9ebac4d4d0b6140577ea",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -5791,6 +5872,7 @@
             {
               "createdAt": 1795805100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "07ee733ed792a8a7a1be36a20b860bc4",
               "finalVersion": false,
               "holderId": "284019376623252858",
@@ -5803,6 +5885,7 @@
             {
               "createdAt": 1795977900,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "74841de142f7b2948cfebaf8f78c6f0e",
               "finalVersion": false,
               "holderId": "284019376647010251",
@@ -5815,6 +5898,7 @@
             {
               "createdAt": 1796150700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e119c883ae5cbc81f101bbb15bf4d28c",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -5827,6 +5911,7 @@
             {
               "createdAt": 1796307300,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4daf732619c1c66e68753271678f76da",
               "finalVersion": true,
               "holderId": "284019376615333727",
@@ -5885,6 +5970,7 @@
             {
               "createdAt": 1794988800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "ba451dc88526d05be61d5a5b06f2ab4c",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -5897,6 +5983,7 @@
             {
               "createdAt": 1795670100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "26dac86af08bda48b751dae6d9c278b6",
               "finalVersion": false,
               "holderId": "284019376639091120",
@@ -5909,6 +5996,7 @@
             {
               "createdAt": 1795842900,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "9370730d5bf0e4353ff55b8b321562a4",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -5921,6 +6009,7 @@
             {
               "createdAt": 1796015700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "00061dafc755ee2235ba9b51d76429ca",
               "finalVersion": false,
               "holderId": "284019376631171989",
@@ -5933,6 +6022,7 @@
             {
               "createdAt": 1796188500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a8d35143ea19b024691134adbc1a761a",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -5998,6 +6088,7 @@
             {
               "createdAt": 1794866400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "3c3da6a17eb4a63726d3f2eed2b93598",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -6010,6 +6101,7 @@
             {
               "createdAt": 1795664700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "cfa7fbff134f9c4a9b3663335bf2146a",
               "finalVersion": false,
               "holderId": "284019376662848513",
@@ -6022,6 +6114,7 @@
             {
               "createdAt": 1795837500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "6312515ca7ea925d08e35c67c738c054",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -6034,6 +6127,7 @@
             {
               "createdAt": 1796010300,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5b29fbcd97add7d8d145ead91b1e5b2a",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -6046,6 +6140,7 @@
             {
               "createdAt": 1796183100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "ee94512b2c48cdeb72218fa1f859f948",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -6058,6 +6153,7 @@
             {
               "createdAt": 1796318100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "81fea688c0e3c3fe13a99a86a77fa41a",
               "finalVersion": true,
               "holderId": "284019376528223286",
@@ -6123,6 +6219,7 @@
             {
               "createdAt": 1794916800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "1568fbe6557eba11578580888cfa40ac",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -6135,6 +6232,7 @@
             {
               "createdAt": 1795645800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "0d80a6574541ff8c55dfb1100e7101fa",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -6147,6 +6245,7 @@
             {
               "createdAt": 1795818600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a0eafbb4d9dcf59f02ef78bc2417f9e8",
               "finalVersion": false,
               "holderId": "284019376662848513",
@@ -6159,6 +6258,7 @@
             {
               "createdAt": 1795991400,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "7131352f5d518e949d332c7c15e84978",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -6171,6 +6271,7 @@
             {
               "createdAt": 1796164200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "049b8a8cf1ec84a7d0fdb9563ea1cffc",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -6183,6 +6284,7 @@
             {
               "createdAt": 1796311800,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "9805dfea86877abacc5321951d7f9510",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -6248,6 +6350,7 @@
             {
               "createdAt": 1794873600,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "2b7035481b2270cd6bf3c2e27052da94",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -6260,6 +6363,7 @@
             {
               "createdAt": 1795621500,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "2387dfb90ae5b648136ea4d774a861f0",
               "finalVersion": false,
               "holderId": "284019376647010251",
@@ -6272,6 +6376,7 @@
             {
               "createdAt": 1795794300,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "b6f235169f80ac5b565bc611bd60333c",
               "finalVersion": false,
               "holderId": "284019376639091120",
@@ -6284,6 +6389,7 @@
             {
               "createdAt": 1795967100,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "4a5c8a74341ba26e02483d20dbd7a3e8",
               "finalVersion": false,
               "holderId": "284019376623252858",
@@ -6296,6 +6402,7 @@
             {
               "createdAt": 1796139900,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "ddc6dfd1c8b698812afad14a48010c04",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -6308,6 +6415,7 @@
             {
               "createdAt": 1796303700,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "d5de8a42b879ddfc04b3a599eaa70268",
               "finalVersion": true,
               "holderId": "284019376607414596",
@@ -6323,7 +6431,8 @@
       "eventName": "Winter Tracker Marathon",
       "eventState": "Active",
       "posts": [
-        "Winter Tracker Marathon — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep · edited by Sofía, Remy, Priya, Ada\n**SV76T6** (SV76T6)\nStarted by Sofía · edited by Remy, Priya, Noor, Elif, Bruno\n**S98FMF** (S98FMF)\nStarted by Remy · edited by Priya, Noor, Tomáš, Zeynep, Jonas\n**SUDJCA** (SUDJCA)\nStarted by Lena K · edited by Jonas, Mateus, Ilya, Hana, Tomáš\n**SZCHAD** (SZCHAD)\nStarted by Hana · edited by Kwame, Ilya, Jonas, Lena K\n**SKZX55** (SKZX55)\nStarted by Elif · edited by Aiko, Farah, Ada, Jonas, Priya\n**SEGV99** (SEGV99)\nStarted by Gustav · edited by Hana, Lena K, Kwame, Priya, Noor\n**S37GD2** (S37GD2)\nStarted by Tomáš · edited by Noor, Sofía, Zeynep, Ilya\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya · edited by Mateus, Jonas, Gustav, Sofía\n**SP6SB8** (SP6SB8)\nStarted by Kwame · edited by Lena K, Hana, Mateus, Gustav\n**SCZ7MH** (SCZ7MH)\nStarted by Noor · edited by Tomáš, Zeynep, Remy · 1 skipped turn\n**SBXSS7** (SBXSS7)\nStarted by Ada · edited by Chiara, Dmitri, Remy · 1 skipped turn\n**SG9DBL** (SG9DBL)\nStarted by Priya · edited by Zeynep, Tomáš, Sofía, Bruno\n**SEQENQ** (SEQENQ)\nStarted by Bruno · edited by Ada, Chiara, Aiko, Mateus, Kwame\n**SUS8PW** (SUS8PW)\nStarted by Dmitri · edited by Bruno, Ada, Farah, Chiara\n**SCRMCZ** (SCRMCZ)\nStarted by Chiara · edited by Farah, Bruno, Elif, Tomáš, Ada\n**SZLTRR** (SZLTRR)\nStarted by Farah · edited by Dmitri, Aiko, Chiara, Noor\n**SXPNS2** (SXPNS2)\nStarted by Mateus · edited by Gustav, Kwame, Lena K, Farah, Aiko\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by Ilya, Gustav, Hana, Aiko, Mateus\n**S3HP9J** (S3HP9J)\nStarted by Aiko · edited by Elif, Dmitri, Bruno, Kwame, Remy"
+        "Winter Tracker Marathon — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep · edited by R2 Sofía · R3 Remy · R4 Priya · R5 Ada\n**SV76T6** (SV76T6)\nStarted by Sofía · edited by R2 Remy · R3 Priya · R4 Noor · R5 Elif · R6 Bruno\n**S98FMF** (S98FMF)\nStarted by Remy · edited by R2 Priya · R3 Noor · R4 Tomáš · R5 Zeynep · R6 Jonas\n**SUDJCA** (SUDJCA)\nStarted by Lena K · edited by R2 Jonas · R3 Mateus · R4 Ilya · R5 Hana · R6 Tomáš\n**SZCHAD** (SZCHAD)\nStarted by Hana · edited by R2 Kwame · R3 Ilya · R4 Jonas · R5 Lena K\n**SKZX55** (SKZX55)\nStarted by Elif · edited by R2 Aiko · R3 Farah · R4 Ada · R5 Jonas · R6 Priya\n**SEGV99** (SEGV99)\nStarted by Gustav · edited by R2 Hana · R3 Lena K · R4 Kwame · R5 Priya · R6 Noor\n**S37GD2** (S37GD2)\nStarted by Tomáš · edited by R2 Noor · R3 Sofía · R4 Zeynep · R5 Ilya\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya · edited by R2 Mateus · R3 Jonas · R4 Gustav · R5 Sofía\n**SP6SB8** (SP6SB8)\nStarted by Kwame · edited by R2 Lena K · R3 Hana · R4 Mateus · R5 Gustav\n**SCZ7MH** (SCZ7MH)\nStarted by Noor · edited by R2 Tomáš · R3 Zeynep · R4 Remy · 1 skipped turn\n**SBXSS7** (SBXSS7)\nStarted by Ada · edited by R2 Chiara · R4 Dmitri · R5 Remy · 1 skipped turn\n**SG9DBL** (SG9DBL)\nStarted by Priya · edited by R2 Zeynep · R3 Tomáš · R4 Sofía · R5 Bruno\n**SEQENQ** (SEQENQ)\nStarted by Bruno · edited by R2 Ada · R3 Chiara · R4 Aiko · R5 Mateus · R6 Kwame\n**SUS8PW** (SUS8PW)\nStarted by Dmitri · edited by R2 Bruno · R3 Ada · R4 Farah · R5 Chiara\n**SCRMCZ** (SCRMCZ)\nStarted by Chiara · edited by R2 Farah · R3 Bruno · R4 Elif · R5 Tomáš · R6 Ada\n**SZLTRR** (SZLTRR)\nStarted by Farah · edited by R2 Dmitri · R3 Aiko · R4 Chiara · R5 Noor\n**SXPNS2** (SXPNS2)\nStarted by Mateus · edited by R2 Gustav · R3 Kwame · R4 Lena K · R5 Farah · R6 Aiko",
+        "Winter Tracker Marathon — reveal (continued)\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by R2 Ilya · R3 Gustav · R4 Hana · R5 Aiko · R6 Mateus\n**S3HP9J** (S3HP9J)\nStarted by Aiko · edited by R2 Elif · R3 Dmitri · R4 Bruno · R5 Kwame · R6 Remy"
       ],
       "publishBlockers": [
         {
@@ -6484,7 +6593,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the roster lock",
+      "lockedWhen": "after the participants are fixed",
       "minExchangeRounds": 10,
       "notice": null,
       "roundLengthFromRound": 7,

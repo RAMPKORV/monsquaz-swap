@@ -42,7 +42,7 @@ export function CommandPalette({
       { id: "mission", label: "Go to mission control", hint: "Overview", icon: "compass", run: () => onNavigate("mission") },
       { id: "help", label: "Open help", hint: "How this app works", icon: "help", aliases: ["help", "guide", "glossary", "terms"], run: onOpenHelp },
       { id: "setup", label: "Go to event setup", hint: "Event tools", icon: "plus", run: () => onNavigate("setup") },
-      { id: "people", label: "Go to participants", hint: "Event tools", icon: "users", aliases: ["people", "roster"], run: () => onNavigate("people") },
+      { id: "people", label: "Go to participants", hint: "Event tools", icon: "users", aliases: ["people", "everyone", "participants"], run: () => onNavigate("people") },
       {
         id: "plan",
         label: mode === "Async" ? "Go to queue" : "Go to schedule planner",
@@ -50,7 +50,7 @@ export function CommandPalette({
         icon: "shuffle",
         aliases:
           mode === "Async"
-            ? ["queue", "waves", "release"]
+            ? ["queue", "batches", "release"]
             : ["schedule", "planner", "matrix"],
         run: () => onNavigate("plan"),
       },

@@ -1,6 +1,6 @@
 {
   "fillInCandidates": {},
-  "note": "Every expected seed is in. The round waits for the roster lock.",
+  "note": "Every expected seed is in. The round waits for the participants to be fixed.",
   "now": 1795197600,
   "state": "join-seeded",
   "views": {
@@ -311,7 +311,7 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Close joining",
-        "detail": "All seeds are in. Close joining locks the roster and builds the schedule.",
+        "detail": "All seeds are in. Close joining locks the participants and builds the schedule.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
         "title": "Close joining",
@@ -739,7 +739,7 @@
         {
           "caption": "Not locked",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "current"
         },
         {
@@ -1167,6 +1167,7 @@
             {
               "createdAt": 1795021200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "c7b2f6c864d98f37da1f33ce857e818c",
               "finalVersion": true,
               "holderId": "284019376583657203",
@@ -1196,6 +1197,7 @@
             {
               "createdAt": 1794949200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "3448a16ad03e99242f57cc85f12c5948",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -1225,6 +1227,7 @@
             {
               "createdAt": 1794913200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "ee87a1838e0f7b5d356015f0c7cce274",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -1254,6 +1257,7 @@
             {
               "createdAt": 1795057200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "5b1d4c25f974854a14f21ca3be599338",
               "finalVersion": true,
               "holderId": "284019376599495465",
@@ -1283,6 +1287,7 @@
             {
               "createdAt": 1795039200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "7a09a152126db6ebcecac56f39feff4c",
               "finalVersion": true,
               "holderId": "284019376591576334",
@@ -1312,6 +1317,7 @@
             {
               "createdAt": 1794967200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "e69f4bf47dd2c0d8df38cd833ce64130",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -1341,6 +1347,7 @@
             {
               "createdAt": 1794931200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "a0de4c0d3ba3a3111930ccaa59006404",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -1370,6 +1377,7 @@
             {
               "createdAt": 1794859200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "0d73f6afa708acfeb84686694e12a810",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -1399,6 +1407,7 @@
             {
               "createdAt": 1794985200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "2c604bdbc001de9ff04e98fffc3626ec",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -1428,6 +1437,7 @@
             {
               "createdAt": 1794877200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "98f5f67e2b66e88c63d0e5c3f96cb498",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -1457,6 +1467,7 @@
             {
               "createdAt": 1795003200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "df5e16a690aed6fc21db1373531e0fe2",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -1486,6 +1497,7 @@
             {
               "createdAt": 1794895200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "72c86c042549cd0f383b2356261f8c78",
               "finalVersion": true,
               "holderId": "284019376528223286",

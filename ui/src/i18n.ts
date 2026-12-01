@@ -39,7 +39,7 @@ export const messages = {
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",
     copyFallback: "Select this text and copy it:",
-    closed: "The roster is locked. Nobody can join now.",
+    closed: "The participants are fixed. Nobody can join now.",
     closedDetail: "Nobody can join now. These are the formats this event used.",
     open: "Joining is open",
     preview: "Draft preview",
@@ -72,7 +72,7 @@ export const messages = {
       definition: "The host action that publishes the titles, the credits, and the album.",
     },
     hole: {
-      label: "Empty cell",
+      label: "Empty spot",
       definition: "A turn with no person. The host can appoint a fill-in.",
     },
     fillIn: {
@@ -82,6 +82,10 @@ export const messages = {
     queue: {
       label: "Queue",
       definition: "The async list of tracks that wait for a person to claim them.",
+    },
+    batch: {
+      label: "Batch",
+      definition: "One group of offers that the bot sends. An async event sends two batches on a release day.",
     },
   },
   planner: {
@@ -101,15 +105,15 @@ export const messages = {
    */
   copy: {
     lock: {
-      message: "Close joining locks the roster and builds the schedule.",
+      message: "Close joining locks the participants and builds the schedule.",
       label: "Close joining",
-      change: "locks the roster and builds the schedule",
+      change: "locks the participants and builds the schedule",
     },
     waitSeeds: {
       message: "Nothing needs you. The seed round is open.",
     },
     start: {
-      message: "The roster is locked. Start the event when the schedule is ready.",
+      message: "The participants are fixed. Start the event when the schedule is ready.",
       label: "Start the event",
       change: "starts the event and opens the first round",
     },
@@ -146,9 +150,9 @@ export const messages = {
     createEvent: "creates the event and opens its setup",
     saveEventSettings: "saves these settings for the current event",
     startAnotherEvent: "creates a new event from these values",
-    openSeedRound: "opens the seed round for the roster",
+    openSeedRound: "opens the seed round for the participants",
     extendSeedDeadline: "moves the seed deadline",
-    moveRoundDeadline: "moves the deadline for every holder",
+    moveRoundDeadline: "moves the deadline for everyone editing",
     markTurnMissed: "ends this turn and records a missed turn",
     offerFillIn: "offers the track to one person",
     startFillInList: "offers the track down your list",

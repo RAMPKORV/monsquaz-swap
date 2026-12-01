@@ -123,7 +123,7 @@ describe("engine fixtures", () => {
     const lines = demoHandoverFile(sheet, "csv").trim().split("\r\n");
     expect(lines).toHaveLength(sheet.rows.length + 1);
     expect(lines[0]).toBe(
-      "Round,Track,Title,Holder,Planned holder,Status,Fill-in,Deadline,File SHA-256,Versions",
+      "Round,Track,Title,Person editing now,Planned person,Status,Fill-in,Deadline,File SHA-256,Versions",
     );
     expect(lines[1]!.split(",")[1]).toBe(sheet.rows[0]!.trackCode);
     const page = demoHandoverFile(sheet, "html");

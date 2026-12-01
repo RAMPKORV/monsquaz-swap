@@ -473,7 +473,7 @@ export function RevealView({
                   <dd>{selected.stats.fillIns}</dd>
                 </div>
                 <div>
-                  <dt>Gaps</dt>
+                  <dt>Empty spots</dt>
                   <dd>{selected.stats.skips}</dd>
                 </div>
                 <div>
@@ -549,7 +549,7 @@ export function RevealView({
                         aria-hidden="true"
                       />
                       <div>
-                        <strong>Gap · no edit</strong>
+                        <strong>Empty spot · no edit</strong>
                         <span>
                           {cycleLabel(mode ?? "Classic", credit.round)} · the pair is anonymous
                         </span>
@@ -564,7 +564,7 @@ export function RevealView({
               <div className="card__header">
                 <h2 id="reveal-credits-title">Credits</h2>
                 <span className="card__meta">
-                  Seed owner and every {mode === "Async" ? "wave" : "round"}
+                  Seed owner and every {mode === "Async" ? "batch" : "round"}
                 </span>
               </div>
               <ol className="reveal-credits" role="list">
@@ -583,7 +583,7 @@ export function RevealView({
                     </strong>
                     <span className="reveal-credits__marks">
                       {credit.fillIn ? <span className="badge badge--info">Fill-in</span> : null}
-                      {credit.status !== "Submitted" ? <span className="badge">Gap</span> : null}
+                      {credit.status !== "Submitted" ? <span className="badge">Empty spot</span> : null}
                     </span>
                   </li>
                 ))}

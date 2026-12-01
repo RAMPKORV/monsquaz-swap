@@ -1,6 +1,6 @@
 {
   "fillInCandidates": {},
-  "note": "The roster is locked and the draft schedule waits for review.",
+  "note": "The participants are fixed and the draft schedule waits for review.",
   "now": 1795460400,
   "state": "schedule-review",
   "views": {
@@ -24,7 +24,7 @@
           "subject": "Plan v1"
         },
         {
-          "action": "Seed round closed and roster locked",
+          "action": "Seed round closed and participants fixed",
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "atSeconds": 1795456800,
@@ -41,7 +41,7 @@
             }
           ],
           "id": "audit-4",
-          "reason": "The host closed the seed round and locked the roster.",
+          "reason": "The host closed the seed round and fixed the participants.",
           "subject": "Seed round"
         },
         {
@@ -246,7 +246,7 @@
           "subject": "Plan v1"
         },
         {
-          "action": "Seed round closed and roster locked",
+          "action": "Seed round closed and participants fixed",
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "id": "activity-4",
@@ -791,7 +791,7 @@
         {
           "caption": "14 active",
           "id": "roster",
-          "label": "Roster",
+          "label": "Participants",
           "state": "done"
         },
         {
@@ -2599,6 +2599,7 @@
             {
               "createdAt": 1795021200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "50c973e57ea47765a24ef01364cc7784",
               "finalVersion": true,
               "holderId": "284019376583657203",
@@ -2628,6 +2629,7 @@
             {
               "createdAt": 1794949200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "968a73ccc0d3952ce62a447d73ac96e4",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -2657,6 +2659,7 @@
             {
               "createdAt": 1794913200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "29f4c92a556e8b3f1e7e82a3f7966754",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -2686,6 +2689,7 @@
             {
               "createdAt": 1795057200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "6fb5c911979da906b290c0f3dfc2d0bc",
               "finalVersion": true,
               "holderId": "284019376599495465",
@@ -2715,6 +2719,7 @@
             {
               "createdAt": 1795039200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "03201e6f2c389f1982f9496035a13884",
               "finalVersion": true,
               "holderId": "284019376591576334",
@@ -2744,6 +2749,7 @@
             {
               "createdAt": 1794967200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "48e11e566e67bce033a937b65c6f50b4",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -2773,6 +2779,7 @@
             {
               "createdAt": 1794931200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "dc4b73b40302b2f3fc5deb5efc18c334",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -2802,6 +2809,7 @@
             {
               "createdAt": 1794859200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "58b1c9748ee131ea0772af6a4b97f74c",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -2831,6 +2839,7 @@
             {
               "createdAt": 1794985200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "ec1c1ed2237c27fd926dfd6d2e961ad4",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -2860,6 +2869,7 @@
             {
               "createdAt": 1794877200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "8eb755820e85042f89f698403061a7dc",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -2889,6 +2899,7 @@
             {
               "createdAt": 1795003200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "fb4d002479ea0e1c313e368f022693d6",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -2918,6 +2929,7 @@
             {
               "createdAt": 1794895200,
               "extension": "mptm",
+              "extraMaterial": false,
               "fileId": "b58c003d37baf055433b473e7a146fe4",
               "finalVersion": true,
               "holderId": "284019376528223286",
@@ -3044,7 +3056,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the roster lock",
+      "lockedWhen": "after the participants are fixed",
       "minExchangeRounds": 11,
       "notice": null,
       "roundLengthFromRound": 2,

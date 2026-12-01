@@ -291,7 +291,7 @@ export function SettingsView({
                   <span className="field-label">Announcement channel</span>
                   <span className="field-help">
                     {mode === "Async"
-                      ? "Wave releases, deadlines, and a record that the schedule did not change."
+                      ? "Batch releases, deadlines, and a record that the schedule did not change."
                       : "Round openings, deadlines, and a record that the schedule did not change."}
                   </span>
                 </div>
@@ -432,7 +432,7 @@ export function SettingsView({
                     releases: next,
                   })
                 }
-                label={mode === "Async" ? "Wave releases" : "Round releases"}
+                label={mode === "Async" ? "Batch releases" : "Round releases"}
                 description="Tell me when new tracks go out."
               />
             </div>

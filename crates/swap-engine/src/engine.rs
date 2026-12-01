@@ -1479,6 +1479,16 @@ pub fn join_with_seed(
             Some(&code),
             &serde_json::json!({ "userId": request.user_id, "lateSeedId": late_id }).to_string(),
         )?;
+        crate::cohost_card::open_cards(
+            &transaction,
+            request.event_id,
+            &late_id,
+            &crate::cohost_card::CardDecision::LateSeed {
+                late_seed_id: late_id.clone(),
+                track_code: code.clone(),
+            },
+            now,
+        )?;
         enqueue_effect(&transaction, request.event_id, &receipt, now)?;
         commit(transaction)?;
         status_post::refresh_quietly(db, request.event_id, None, now);
@@ -4862,6 +4872,16 @@ pub fn open_round_as(
             actor,
         ),
     )?;
+    crate::cohost_card::open_cards(
+        &transaction,
+        event_id,
+        &format!("{event_id}:round:{round_no}"),
+        &crate::cohost_card::CardDecision::RoundOpen {
+            round_no,
+            due_at: Some(deadline_at),
+        },
+        now,
+    )?;
     commit(transaction)?;
     status_post::refresh_quietly(db, event_id, None, now);
 
@@ -7314,6 +7334,18 @@ pub fn request_extension(
         None,
         &serde_json::json!({ "hours": hours, "assignmentId": assignment.id }).to_string(),
     )?;
+    crate::cohost_card::open_cards(
+        &transaction,
+        event_id,
+        &decision_id,
+        &crate::cohost_card::CardDecision::Extension {
+            decision_id: decision_id.clone(),
+            assignment_id: assignment.id.clone(),
+            track_code: assignment.track_code.clone(),
+            hours,
+        },
+        now,
+    )?;
     enqueue_effect(
         &transaction,
         event_id,
@@ -7352,6 +7384,26 @@ pub fn decide_extension(
     reason: &str,
     now: i64,
 ) -> Result<ExtensionOutcome, EngineError> {
+    decide_extension_as(
+        db,
+        decision_id,
+        approve,
+        reason,
+        now,
+        &crate::cohost::Actor::Host,
+    )
+}
+
+/// The audited form (MSW-266). A co-host approves or refuses an extension
+/// request through the same executor as every other decision.
+pub fn decide_extension_as(
+    db: &Db,
+    decision_id: &str,
+    approve: bool,
+    reason: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<ExtensionOutcome, EngineError> {
     let transaction = begin(db)?;
     let decision = HostDecisionRepo::get(&transaction, decision_id)?
         .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
@@ -7364,6 +7416,7 @@ pub fn decide_extension(
     let event = EventRepo::get(&transaction, &decision.event_id)?
         .ok_or_else(|| EngineError::EventNotFound(decision.event_id.clone()))?;
     require_open_event(&event, "extension decision")?;
+    require_actor(&transaction, &decision.event_id, actor, now)?;
     let assignment_id = decision
         .assignment_id
         .clone()
@@ -7386,11 +7439,13 @@ pub fn decide_extension(
                 &transaction,
                 &decision.event_id,
                 now,
-                "Host",
+                &actor.label(),
                 "Extension refused",
                 None,
-                &serde_json::json!({ "reason": "extension limit", "assignmentId": assignment_id })
-                    .to_string(),
+                &with_actor(
+                    serde_json::json!({ "reason": "extension limit", "assignmentId": assignment_id }),
+                    actor,
+                ),
             )?;
             enqueue_effect(
                 &transaction,
@@ -7424,20 +7479,30 @@ pub fn decide_extension(
             &transaction,
             &decision.event_id,
             now,
-            "Host",
+            &actor.label(),
             "Extension approved",
             None,
-            &serde_json::json!({ "hours": hours, "assignmentId": assignment_id }).to_string(),
+            &with_actor(
+                serde_json::json!({ "hours": hours, "assignmentId": assignment_id }),
+                actor,
+            ),
         )?;
         enqueue_effect(
             &transaction,
             &decision.event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: format!(
-                    "The host approved your extension for track {}. New deadline: <t:{new_due}:f>. Send the file here before then.",
-                    assignment.track_code
-                ),
+                content: if actor.is_cohost() {
+                    format!(
+                        "You got {hours} more hours for track {}. New deadline: <t:{new_due}:f>. Send the file here before then.",
+                        assignment.track_code
+                    )
+                } else {
+                    format!(
+                        "The host approved your extension for track {}. New deadline: <t:{new_due}:f>. Send the file here before then.",
+                        assignment.track_code
+                    )
+                },
             },
             now,
         )?;
@@ -7453,17 +7518,24 @@ pub fn decide_extension(
         &transaction,
         &decision.event_id,
         now,
-        "Host",
+        &actor.label(),
         "Extension refused",
         None,
-        &serde_json::json!({ "assignmentId": assignment_id }).to_string(),
+        &with_actor(serde_json::json!({ "assignmentId": assignment_id }), actor),
     )?;
     enqueue_effect(
         &transaction,
         &decision.event_id,
         &Effect::Dm {
             user_id: assignment.participant_id.clone(),
-            content: if due_at > now {
+            content: if actor.is_cohost() {
+                if due_at > now {
+                    format!("You got no more time. Your deadline stays <t:{due_at}:f>.")
+                } else {
+                    "You got no more time. The edit deadline has passed. Send your file here now."
+                        .to_string()
+                }
+            } else if due_at > now {
                 format!("The host said no to more time. Your deadline stays <t:{due_at}:f>.")
             } else {
                 "The host said no to more time. The edit deadline has passed. Send your file here now."
@@ -7734,6 +7806,18 @@ pub fn decide_expiry(
     action: &str,
     now: i64,
 ) -> Result<ExpiryDecisionOutcome, EngineError> {
+    decide_expiry_as(db, decision_id, action, now, &crate::cohost::Actor::Host)
+}
+
+/// The audited form (MSW-266). A co-host decides an expired offer through the
+/// same executor as every other decision.
+pub fn decide_expiry_as(
+    db: &Db,
+    decision_id: &str,
+    action: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<ExpiryDecisionOutcome, EngineError> {
     let transaction = begin(db)?;
     let decision = HostDecisionRepo::get(&transaction, decision_id)?
         .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
@@ -7752,6 +7836,7 @@ pub fn decide_expiry(
     let event = EventRepo::get(&transaction, &assignment.event_id)?
         .ok_or_else(|| EngineError::EventNotFound(assignment.event_id.clone()))?;
     require_open_event(&event, "expiry decision")?;
+    require_actor(&transaction, &assignment.event_id, actor, now)?;
     let settings = parse_settings(&event)?;
     let mut participant = ParticipantRepo::get(
         &transaction,
@@ -7792,9 +7877,11 @@ pub fn decide_expiry(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: format!(
-                        "The host paused offers to you. Next offer earliest <t:{until}:R>."
-                    ),
+                    content: if actor.is_cohost() {
+                        format!("Your offers are paused. Next offer earliest <t:{until}:R>.")
+                    } else {
+                        format!("The host paused offers to you. Next offer earliest <t:{until}:R>.")
+                    },
                 },
                 now,
             )?;
@@ -7823,8 +7910,13 @@ pub fn decide_expiry(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: "The host paused your offers. Ask the host to resume you when you are ready."
-                        .to_string(),
+                    content: if actor.is_cohost() {
+                        "Your offers are paused. Ask the host to resume you when you are ready."
+                            .to_string()
+                    } else {
+                        "The host paused your offers. Ask the host to resume you when you are ready."
+                            .to_string()
+                    },
                 },
                 now,
             )?;
@@ -7924,7 +8016,7 @@ pub fn decide_expiry(
                 &transaction,
                 &assignment.event_id,
                 now,
-                "Host",
+                &actor.label(),
                 "Expired pair re-offered",
                 Some(&assignment.track_code),
                 &serde_json::json!({
@@ -7938,7 +8030,7 @@ pub fn decide_expiry(
                 &transaction,
                 &assignment.event_id,
                 now,
-                "Host",
+                &actor.label(),
                 "Expiry decided",
                 Some(&assignment.participant_id),
                 &serde_json::json!({
@@ -8118,10 +8210,11 @@ pub(crate) fn apply_expiry_policy(
     }
     if host_review || settings.reoffer_after_expiry == ReofferAfterExpiry::HostDecides {
         if HostDecisionRepo::open_for_assignment(conn, &assignment.id, "expiry")?.is_none() {
+            let decision_id = format!("{}:expiry", assignment.id);
             HostDecisionRepo::insert(
                 conn,
                 &HostDecisionRecord {
-                    id: format!("{}:expiry", assignment.id),
+                    id: decision_id.clone(),
                     event_id: event_id.to_string(),
                     assignment_id: Some(assignment.id.clone()),
                     kind: "expiry".to_string(),
@@ -8144,6 +8237,17 @@ pub(crate) fn apply_expiry_policy(
                         "An offer for track {} expired. The host decides the next step.",
                         assignment.track_code
                     ),
+                },
+                now,
+            )?;
+            crate::cohost_card::open_cards(
+                conn,
+                event_id,
+                &decision_id,
+                &crate::cohost_card::CardDecision::Expiry {
+                    decision_id: decision_id.clone(),
+                    assignment_id: assignment.id.clone(),
+                    track_code: assignment.track_code.clone(),
                 },
                 now,
             )?;
@@ -9136,10 +9240,11 @@ impl EventTick<'_> {
                 if HostDecisionRepo::open_for_assignment(self.conn, &assignment.id, "overdue")?
                     .is_none()
                 {
+                    let decision_id = format!("{}:overdue:{}", assignment.id, self.now);
                     HostDecisionRepo::insert(
                         self.conn,
                         &HostDecisionRecord {
-                            id: format!("{}:overdue:{}", assignment.id, self.now),
+                            id: decision_id.clone(),
                             event_id: self.event_id.to_string(),
                             assignment_id: Some(assignment.id.clone()),
                             kind: "overdue".to_string(),
@@ -9165,6 +9270,17 @@ impl EventTick<'_> {
                         &Effect::HostAlert {
                             key: assignment.id.clone(),
                             content: "A track deadline needs a host decision.".to_string(),
+                        },
+                        self.now,
+                    )?;
+                    crate::cohost_card::open_cards(
+                        self.conn,
+                        self.event_id,
+                        &decision_id,
+                        &crate::cohost_card::CardDecision::MissedTurn {
+                            decision_id: decision_id.clone(),
+                            assignment_id: assignment.id.clone(),
+                            track_code: assignment.track_code.clone(),
                         },
                         self.now,
                     )?;

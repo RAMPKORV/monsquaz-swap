@@ -759,6 +759,26 @@ CREATE TABLE co_hosts (
 CREATE INDEX co_hosts_active ON co_hosts(event_id, status);
 "#,
     r#"
+-- Migration 026: one decision card per co-host (MSW-266). The row is the
+-- dedupe record and the card state: open, decided, refused, or closed. The
+-- custom id carries the short card id, so a press never needs a long token.
+CREATE TABLE cohost_cards (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    decision_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    card_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    status TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (event_id, decision_id, user_id)
+) STRICT;
+
+CREATE UNIQUE INDEX cohost_cards_card_id ON cohost_cards(event_id, card_id);
+CREATE INDEX cohost_cards_open ON cohost_cards(event_id, user_id, status);
+"#,
+    r#"
 -- Migration 025: the track state Pool is now AwaitingHandoff (MSW-181). A
 -- missed track goes to the next holder, so the state does not mean a pool.
 -- The codec also reads the old text; this migration rewrites the stored rows.

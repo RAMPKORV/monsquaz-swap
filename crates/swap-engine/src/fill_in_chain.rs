@@ -492,11 +492,25 @@ fn open_decision(
         conn,
         event_id,
         &Effect::HostAlert {
-            key: decision_id,
+            key: decision_id.clone(),
             content: "A track with no holder needs your decision.".to_string(),
         },
         now,
     )?;
+    if let Some((track_code, round_no)) = &track_code {
+        crate::cohost_card::open_cards(
+            conn,
+            event_id,
+            &decision_id,
+            &crate::cohost_card::CardDecision::StrandedHole {
+                decision_id: decision_id.clone(),
+                assignment_id: assignment_id.to_string(),
+                track_code: track_code.clone(),
+                round_no: *round_no,
+            },
+            now,
+        )?;
+    }
     Ok(())
 }
 

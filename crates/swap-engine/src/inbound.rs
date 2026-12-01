@@ -2621,6 +2621,121 @@ impl InboundService {
         Ok(())
     }
 
+    /// One press on a co-host decision card (MSW-266). The answer edits the
+    /// card in place: it becomes the receipt or the refusal, without buttons.
+    async fn cohost_card_press(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        token: Option<&str>,
+    ) -> Result<(), String> {
+        let Some(token) = token else {
+            self.reply(
+                interaction,
+                "That button belongs to a card that no longer works. Ask for /swap needs.",
+                Vec::new(),
+            )
+            .await;
+            return Ok(());
+        };
+        let now = self.now();
+        let answer = {
+            let db = self.lock();
+            crate::cohost_card::press(&db, event_id, user_id, token, now)
+        };
+        match answer {
+            Ok(answer) => {
+                self.answer(interaction, answer.content(), Vec::new(), Vec::new())
+                    .await;
+                // The decision queued the participant DM; wake the outbox.
+                self.wake.notify_one();
+                Ok(())
+            }
+            Err(crate::cohost::CoHostError::CardNotFound) => {
+                self.reply(
+                    interaction,
+                    "That card is closed. Ask for /swap needs to see what waits.",
+                    Vec::new(),
+                )
+                .await;
+                Ok(())
+            }
+            Err(error) => {
+                self.reply(interaction, &error.to_string(), Vec::new())
+                    .await;
+                Ok(())
+            }
+        }
+    }
+
+    /// `/swap needs`: one DM with the open co-host decisions and the same
+    /// buttons. The first call sends it; later calls edit that same DM.
+    async fn handle_needs(&self, user_id: &str) -> Result<(), String> {
+        let now = self.now();
+        let event = {
+            let db = self.lock();
+            match EventRepo::open_for_user(db.conn(), user_id).map_err(|error| error.to_string())? {
+                Some(event) => Some(event),
+                None => swap_db::CoHostRepo::active_event_for(db.conn(), user_id, now)
+                    .map_err(|error| error.to_string())?,
+            }
+        };
+        let Some(event) = event else {
+            self.notify(user_id, "There is no open swap event for you.")
+                .await;
+            return Ok(());
+        };
+        let summary = {
+            let db = self.lock();
+            crate::cohost_card::summary(&db, &event.id, user_id, now)
+                .map_err(|error| error.to_string())?
+        };
+        let Some(summary) = summary else {
+            self.notify(
+                user_id,
+                "Only a co-host can ask for the decisions. The host runs this swap.",
+            )
+            .await;
+            return Ok(());
+        };
+        let message = OutboundMessage {
+            selects: Vec::new(),
+            nonce: None,
+            content: crate::copy::name_event(&event.name, &summary.content),
+            buttons: summary.buttons,
+        };
+        let key = format!("cohost.needs.{}.{user_id}", event.id);
+        let previous = {
+            let db = self.lock();
+            MetaRepo::get(db.conn(), &key).map_err(|error| error.to_string())?
+        };
+        if let Some(message_id) = previous
+            && self
+                .discord
+                .edit_dm(
+                    &DiscordUserId::new(user_id),
+                    &MessageId::new(message_id),
+                    message.clone(),
+                )
+                .await
+                .is_ok()
+        {
+            return Ok(());
+        }
+        if let Ok(message_id) = self
+            .discord
+            .send_dm(&DiscordUserId::new(user_id), message)
+            .await
+        {
+            let db = self.lock();
+            if let Err(error) = MetaRepo::set(db.conn(), &key, &message_id.0) {
+                eprintln!("co-host summary message seed failed: {error}");
+            }
+        }
+        Ok(())
+    }
+
     async fn reply(&self, interaction: &InteractionRef, content: &str, buttons: Vec<Button>) {
         if let Err(error) = self
             .discord
@@ -2920,6 +3035,15 @@ impl InboundService {
                     )
                     .await
                 }
+                Action::CoHostDecide => {
+                    self.cohost_card_press(
+                        &interaction,
+                        &user_id.0,
+                        custom_id.event_id(),
+                        custom_id.token(),
+                    )
+                    .await
+                }
                 _ if self.left_gate(&interaction, &user_id.0).await? => Ok(()),
                 Action::OfferHelp => {
                     // Private answer. The offer itself stays one line.
@@ -3193,6 +3317,7 @@ impl InboundService {
                         .await
                     }
                     swap_discord::SlashCommand::Status => self.handle_status(&user_id.0).await,
+                    swap_discord::SlashCommand::Needs => self.handle_needs(&user_id.0).await,
                     swap_discord::SlashCommand::StepIn => {
                         self.notify(&user_id.0, STEP_IN_TEXT).await;
                         Ok(())

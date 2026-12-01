@@ -7,6 +7,7 @@
 
 pub mod clock;
 pub mod cohost;
+pub mod cohost_card;
 pub mod copy;
 pub mod delivery;
 pub mod effects;
@@ -60,19 +61,19 @@ pub use engine::{
     SeedOpenOutcome, SkipOutcome, StartOutcome, SubmissionSource, SubmitOutcome, SubmitRequest,
     TrackCredits, UnresolvedTurn, VerifyOutcome, accept_late_seed, add_availability,
     add_track_comment, async_coverage, async_release_wall_times, claim, create_event,
-    create_event_in, create_event_with_secret, decide_deadline, decide_expiry, decide_extension,
-    dispatch_async_release, dispatch_async_wave, edit_plan_assignment, event_status, expire_offer,
-    extend_after_outage, extend_seed_deadline, generate_schedule, host_passed_slots,
-    import_for_participant, join_with_seed, late_seed_feasibility, left_holes, list_availability,
-    lock_roster, move_round_deadline, next_async_release, open_decisions, open_round,
-    open_seed_round, outage_held_tracks, participant_schedule, pause_event, paused_since,
-    pending_late_seeds, plan_edit_candidates, post_join_message, record_online, recover_outage,
-    redact_track_comment, reject_late_seed, rejoin_note, remove_availability, reopen_seed_round,
-    repair_group_schedule, request_extension, resume_event, reveal, reveal_package,
-    reveal_with_channel, reveal_zip, rewind_track, round_holes, send_outage_note,
-    set_participant_ready, set_track_title, set_track_title_for_user,
-    set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
-    start_event_accepting_gaps, start_event_with_channel, submit, submit_attachment,
+    create_event_in, create_event_with_secret, decide_deadline, decide_expiry, decide_expiry_as,
+    decide_extension, decide_extension_as, dispatch_async_release, dispatch_async_wave,
+    edit_plan_assignment, event_status, expire_offer, extend_after_outage, extend_seed_deadline,
+    generate_schedule, host_passed_slots, import_for_participant, join_with_seed,
+    late_seed_feasibility, left_holes, list_availability, lock_roster, move_round_deadline,
+    next_async_release, open_decisions, open_round, open_seed_round, outage_held_tracks,
+    participant_schedule, pause_event, paused_since, pending_late_seeds, plan_edit_candidates,
+    post_join_message, record_online, recover_outage, redact_track_comment, reject_late_seed,
+    rejoin_note, remove_availability, reopen_seed_round, repair_group_schedule, request_extension,
+    resume_event, reveal, reveal_package, reveal_with_channel, reveal_zip, rewind_track,
+    round_holes, send_outage_note, set_participant_ready, set_track_title,
+    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
+    start_event, start_event_accepting_gaps, start_event_with_channel, submit, submit_attachment,
     submit_for_participant, tick_deadlines, titles_waiting, unresolved_turns,
     unresolved_turns_for_rounds, upload_pack, verify_commitment,
 };

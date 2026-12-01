@@ -21,6 +21,7 @@ pub const SWAP_SUBCOMMANDS: &[(&str, &str)] = &[
     ("stepin", "How stepping in works."),
     ("title", "Name the track you finished."),
     ("verify", "Get the schedule check file after the reveal."),
+    ("needs", "Show the decisions that wait for a co-host."),
 ];
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -1137,7 +1138,7 @@ mod tests {
 
     #[test]
     fn the_command_set_covers_every_contract_subcommand() {
-        assert_eq!(SWAP_SUBCOMMANDS.len(), 12);
+        assert_eq!(SWAP_SUBCOMMANDS.len(), 13);
         let description = |wanted: &str| {
             SWAP_SUBCOMMANDS
                 .iter()
@@ -1152,6 +1153,10 @@ mod tests {
             Some("Show your tracks and deadlines.")
         );
         assert_eq!(description("stepin"), Some("How stepping in works."));
+        assert_eq!(
+            description("needs"),
+            Some("Show the decisions that wait for a co-host.")
+        );
         assert!(
             SWAP_SUBCOMMANDS
                 .iter()

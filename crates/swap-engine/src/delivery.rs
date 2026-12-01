@@ -154,6 +154,13 @@ pub enum PendingDelivery {
         event_id: String,
         expires_at: i64,
     },
+    /// One co-host decision card (MSW-266). The worker reads the card row at
+    /// send time, so a decision that closed first sends nothing.
+    CoHostCard {
+        user_id: String,
+        event_id: String,
+        decision_id: String,
+    },
 }
 
 /// The Meta key that holds the message id of one person's track card.
@@ -293,7 +300,8 @@ impl PendingDelivery {
             | Self::TrackCard { user_id, .. }
             | Self::Left { user_id, .. }
             | Self::Removed { user_id, .. }
-            | Self::CoHostInvite { user_id, .. } => Some(user_id),
+            | Self::CoHostInvite { user_id, .. }
+            | Self::CoHostCard { user_id, .. } => Some(user_id),
             Self::Channel { .. }
             | Self::ChannelFile { .. }
             | Self::StatusPost { .. }
@@ -314,6 +322,7 @@ impl PendingDelivery {
             Self::Left { .. } => "left",
             Self::Removed { .. } => "removed",
             Self::CoHostInvite { .. } => "cohost_invite",
+            Self::CoHostCard { .. } => "cohost_card",
             Self::ClaimReminder { .. } => "claim_reminder",
             Self::ChannelFile { .. } => "channel_file",
             Self::RevealDm { .. } => "reveal_dm",
@@ -390,6 +399,13 @@ impl PendingDelivery {
                 event_id,
                 expires_at,
             } => format!("cohost_invite:{event_id}:{user_id}:{expires_at}"),
+            // One card per decision per co-host. The decision id is the key,
+            // so a second open of the same decision sends nothing.
+            Self::CoHostCard {
+                user_id,
+                event_id,
+                decision_id,
+            } => format!("cohost_card:{event_id}:{decision_id}:{user_id}"),
             Self::RevealDm {
                 user_id, event_id, ..
             } => format!("reveal_dm:{event_id}:{user_id}"),
@@ -838,6 +854,7 @@ impl DeliveryWorker {
             PendingDelivery::Channel { .. }
             | PendingDelivery::ChannelFile { .. }
             | PendingDelivery::StatusPost { .. }
+            | PendingDelivery::CoHostCard { .. }
             | PendingDelivery::HostAlert { .. } => {
                 return Ok(false);
             }
@@ -974,6 +991,32 @@ impl DeliveryWorker {
                             Ok(Some(message_id))
                         }
                         Err(error) => Err(error),
+                    }
+                }
+                PendingDelivery::CoHostCard {
+                    user_id,
+                    event_id,
+                    decision_id,
+                } => {
+                    let prepared = {
+                        let db = db_guard(self);
+                        cohost_card_message(db.conn(), event_id, decision_id, user_id, now)
+                    };
+                    match prepared {
+                        Ok(Some((content, buttons))) => discord
+                            .send_dm(
+                                &DiscordUserId::new(user_id.clone()),
+                                OutboundMessage {
+                                    selects: Vec::new(),
+                                    nonce: Some(delivery_nonce(&row.id)),
+                                    content,
+                                    buttons,
+                                },
+                            )
+                            .await
+                            .map(Some),
+                        Ok(None) => Ok(None),
+                        Err(error) => Err(DiscordError::Other(error.to_string())),
                     }
                 }
                 _ => {
@@ -1365,6 +1408,49 @@ pub async fn dispatch_pending(
             }
             continue;
         }
+        if let PendingDelivery::CoHostCard {
+            user_id,
+            event_id,
+            decision_id,
+        } = &delivery
+        {
+            let prepared = cohost_card_message(db.conn(), event_id, decision_id, user_id, now)?;
+            let result = match prepared {
+                Some((content, buttons)) => discord
+                    .send_dm(
+                        &DiscordUserId::new(user_id.clone()),
+                        OutboundMessage {
+                            selects: Vec::new(),
+                            nonce: Some(nonce.clone()),
+                            content,
+                            buttons,
+                        },
+                    )
+                    .await
+                    .map(Some),
+                None => Ok(None),
+            };
+            match result {
+                Ok(_) => {
+                    DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
+                    report.sent += 1;
+                }
+                Err(error) if permanent(&error) => {
+                    DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
+                    report.failed += 1;
+                }
+                Err(error) if retries_spent(&row, now) => {
+                    DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
+                    report.failed += 1;
+                }
+                Err(error) => {
+                    let next = next_attempt_at(&row, now);
+                    DeliveryRepo::mark_retry(db.conn(), &row.id, now, &error.to_string(), next)?;
+                    report.retried += 1;
+                }
+            }
+            continue;
+        }
         let event_name = event_name(db.conn(), &row.event_id);
         match deliver(
             store,
@@ -1431,6 +1517,35 @@ async fn send_status_post(
         )
         .await?;
     Ok((message_id, recreated))
+}
+
+/// The text and buttons of one co-host card, read now. `None` when the card
+/// is gone or closed, so the worker sends nothing and the row still clears.
+fn cohost_card_message(
+    conn: &Connection,
+    event_id: &str,
+    decision_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<Option<(String, Vec<Button>)>, DeliveryError> {
+    let Some(card) = swap_db::CoHostCardRepo::get(conn, event_id, decision_id, user_id)? else {
+        return Ok(None);
+    };
+    if card.status != "open" {
+        return Ok(None);
+    }
+    let decision: crate::cohost_card::CardDecision = serde_json::from_str(&card.payload_json)
+        .map_err(|error| DeliveryError::Codec(error.to_string()))?;
+    if !decision.is_open(conn, event_id)? {
+        // The decision closed before its turn in the outbox. Close the card
+        // record too, so the summary never lists it.
+        swap_db::CoHostCardRepo::set_status(conn, event_id, decision_id, user_id, "closed", now)?;
+        return Ok(None);
+    }
+    Ok(Some((
+        decision.text(),
+        crate::cohost_card::buttons(event_id, &card.card_id, &decision),
+    )))
 }
 
 async fn deliver(
@@ -1677,6 +1792,9 @@ async fn deliver(
         PendingDelivery::HostAlert { .. } => Err(DiscordError::Other(
             "host alerts must use the delivery worker".to_string(),
         )),
+        PendingDelivery::CoHostCard { .. } => Err(DiscordError::Other(
+            "co-host cards must use the delivery worker".to_string(),
+        )),
         PendingDelivery::StatusPost { .. } => Err(DiscordError::Other(
             "the status post must use the delivery worker".to_string(),
         )),
@@ -1764,7 +1882,8 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::TrackCard { user_id, .. }
         | PendingDelivery::Left { user_id, .. }
         | PendingDelivery::Removed { user_id, .. }
-        | PendingDelivery::CoHostInvite { user_id, .. } => Some(user_id),
+        | PendingDelivery::CoHostInvite { user_id, .. }
+        | PendingDelivery::CoHostCard { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
         | PendingDelivery::StatusPost { .. }

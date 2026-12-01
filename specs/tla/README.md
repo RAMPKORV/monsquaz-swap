@@ -24,6 +24,12 @@ The models describe the event rules, not the implementation. See
   exchange rounds, one round per phase.
 - `SwapScheduleMutation.tla` and `.cfg`: the grouped 6 × 6 bound for the
   schedule mutation set.
+- `SwapGroupLevel.tla`: the nested group level (MSW-071). Each phase places the
+  ring, and a person takes a track only from that ring. It checks no own track,
+  a complete matching, the nested ring rule, and no repeat across phases.
+- `SwapGroupLevelPR.tla` and `.cfg`: 6 participants × 6 tracks, 2 rings of 3,
+  2 phases.
+- `SwapGroupLevelMutation.cfg`: the PR bound for the nested-level mutation set.
 - `SwapRotation.tla`: the three rotation modes on a small finite world
   (MSW-160). Each round is one phase. It checks no repeat, no own track, one
   track per person, the group rule, and that a re-split keeps each person

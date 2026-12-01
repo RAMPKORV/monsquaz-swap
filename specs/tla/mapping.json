@@ -182,6 +182,30 @@
       ]
     },
     {
+      "name": "SwapGroupLevel",
+      "spec": "specs/tla/SwapGroupLevel.tla",
+      "configs": ["specs/tla/SwapGroupLevelPR.cfg", "specs/tla/SwapGroupLevelMutation.cfg"],
+      "actions": ["Assign"],
+      "covers": [
+        {
+          "path": "crates/swap-core/src/groups.rs",
+          "functions": ["nested_group_schedule", "recommend_groups", "level_conflict", "GroupLevel", "LevelMovement"]
+        },
+        {
+          "path": "crates/swap-engine/src/settings.rs",
+          "functions": ["EventSettings::levels", "EventSettings::validate"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["generate_schedule_internal"]
+        },
+        {
+          "path": "crates/swap-engine/src/plan_check.rs",
+          "functions": ["check_before_lock (level-shaped conflict, MSW-071)"]
+        }
+      ]
+    },
+    {
       "name": "SwapReveal",
       "spec": "specs/tla/SwapReveal.tla",
       "configs": ["specs/tla/SwapRevealPR.cfg", "specs/tla/SwapRevealNightly.cfg", "specs/tla/SwapRevealMutation.cfg", "specs/tla/SwapRevealOpenMutation.cfg"],

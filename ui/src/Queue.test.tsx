@@ -139,18 +139,23 @@ describe("expiry next step", () => {
       ["Pause Kwame", "No offers until you resume them on Participants."],
       ["Pause Kwame 24 hours", /^Offers to Kwame start again on /],
       ["Offer again", "Kwame gets T1 again now."],
-      ["Dismiss this alert", "Dismiss this alert. The track stays in the queue."],
+      ["Dismiss", "Dismiss this alert. The track stays in the queue."],
     ] as const) {
       expect(within(card).getByRole("button", { name })).toBeInTheDocument();
       expect(within(card).getByText(consequence)).toBeInTheDocument();
     }
-    expect(card.querySelector(".button--primary")).toBeNull();
+    // When the host can re-offer, that is the one primary; otherwise none.
+    expect(
+      [...card.querySelectorAll(".button--primary")].map((button) =>
+        button.textContent?.trim(),
+      ),
+    ).toEqual(["Offer again"]);
     // One dismiss action: Dismiss already closes the card. No second Cancel.
     expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
     expect(
       within(card).queryByText("Dismiss this card. The decision stays in the queue."),
     ).toBeNull();
-    fireEvent.click(within(card).getByRole("button", { name: "Dismiss this alert" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
     expect(h.onDecision).toHaveBeenCalledTimes(1);
     expect(h.onDecision).toHaveBeenCalledWith(
       expect.objectContaining({ id: "1" }),
@@ -451,7 +456,7 @@ describe("one primary per decision card", () => {
     ).toHaveClass("button--danger");
     // One do-nothing, at the bottom. "Cancel" never sits beside "Close".
     const last = choices(card)[choices(card).length - 1]!;
-    expect(last).toHaveTextContent("Close");
+    expect(last).toHaveTextContent("Dismiss");
     expect(last).toHaveClass("button--quiet");
     expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
     expect(

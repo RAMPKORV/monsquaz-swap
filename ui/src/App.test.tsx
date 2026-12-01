@@ -4188,7 +4188,7 @@ describe("async queue", () => {
       ["Pause Kwame", "No offers until you resume them on Participants."],
       ["Pause Kwame 24 hours", /^Offers to Kwame start again on /],
       ["Offer again", "Kwame gets SV76T6 again now."],
-      ["Dismiss this alert", "Dismiss this alert. The track stays in the queue."],
+      ["Dismiss", "Dismiss this alert. The track stays in the queue."],
     ] as const;
     for (const [name, consequence] of choices) {
       expect(within(card).getByRole("button", { name })).toBeInTheDocument();
@@ -4197,7 +4197,7 @@ describe("async queue", () => {
     expect(within(card).queryByText(/not seen/)).toBeNull();
     expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
     fireEvent.click(
-      within(card).getByRole("button", { name: "Dismiss this alert" }),
+      within(card).getByRole("button", { name: "Dismiss" }),
     );
     expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
   });

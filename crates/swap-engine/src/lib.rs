@@ -88,7 +88,7 @@ pub use leave::{
     RESTORE_REQUEST_SECS, RemoveOutcome, RemoveReason, RestoreAnswer, SkippedTurn, answer_restore,
     leave_confirm_expired, leave_confirm_token, leave_event, remove_event, request_restore,
 };
-pub use links::{LinkOutcome, link_accounts, unlink_accounts};
+pub use links::{link_accounts, unlink_accounts};
 pub use mid_event::{
     NUDGE_WINDOW_SECS, NudgeOutcome, NudgeState, nudge, nudge_needing, nudge_state,
 };

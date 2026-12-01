@@ -118,12 +118,6 @@ pub enum PendingDelivery {
         user_id: String,
         event_id: String,
     },
-    /// The one message to a removed person (D-058, MSW-116). It is the only
-    /// DM that a removed person can get.
-    Removed {
-        user_id: String,
-        event_id: String,
-    },
     /// The reveal DM (MSW-224): one per participant, with their credits and
     /// where the album is. Its key is stable per person and event.
     RevealDm {
@@ -146,6 +140,13 @@ pub enum PendingDelivery {
         event_id: String,
         channel_id: String,
         content: String,
+    },
+    /// The one message to a removed person (D-058, MSW-116). It is the only
+    /// DM that a removed person can get. It is last, because the payload
+    /// encodes the variant index.
+    Removed {
+        user_id: String,
+        event_id: String,
     },
 }
 

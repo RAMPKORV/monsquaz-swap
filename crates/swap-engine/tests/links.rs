@@ -603,6 +603,9 @@ fn linking_the_same_account_twice_is_refused_and_names_the_fix() {
     let error = link_accounts(&fixture.db, EVENT, &user(0), &user(2), T4 + 3).unwrap_err();
     assert!(matches!(error, EngineError::LinkAlreadyLinked(_)));
     assert!(error.to_string().contains("unlink"));
+    let error = link_accounts(&fixture.db, EVENT, &user(2), &user(1), T4 + 4).unwrap_err();
+    assert!(matches!(error, EngineError::LinkAccountBusy(_)));
+    assert!(error.to_string().contains("unlink"));
 }
 
 #[test]

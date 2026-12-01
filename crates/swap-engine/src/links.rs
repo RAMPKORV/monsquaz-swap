@@ -22,16 +22,6 @@ use swap_db::{AuditRepo, Db, EventRepo, LinkRepo, ParticipantRepo, SeenRepo, Tra
 
 use crate::engine::{EngineError, begin, commit};
 
-/// Why a link or an unlink was refused. Every text names the reason and the
-/// next step for the host.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LinkOutcome {
-    /// The participant that the host picked.
-    pub participant_id: String,
-    /// The second account that is now linked.
-    pub linked_id: String,
-}
-
 /// Link a second account to a participant. Both accounts must be in the
 /// roster, because the host picks both from the roster and types no id.
 pub fn link_accounts(
@@ -40,7 +30,7 @@ pub fn link_accounts(
     participant_id: &str,
     linked_id: &str,
     now: i64,
-) -> Result<LinkOutcome, EngineError> {
+) -> Result<(), EngineError> {
     if participant_id == linked_id {
         return Err(EngineError::LinkSameAccount);
     }
@@ -96,10 +86,7 @@ pub fn link_accounts(
         .to_string(),
     )?;
     commit(transaction)?;
-    Ok(LinkOutcome {
-        participant_id: participant_id.to_string(),
-        linked_id: linked_id.to_string(),
-    })
+    Ok(())
 }
 
 /// Unlink the second account of a participant. The seen ledger is untouched,

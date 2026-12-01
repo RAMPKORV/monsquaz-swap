@@ -6,6 +6,7 @@ describe("join card with an open schedule", () => {
   // The open schedule shows who edits which track code in each round. It
   // never shows seed owners, titles, or comments before the reveal (D-045).
   // scenario: An open schedule shows assignments only
+  // scenario: Open schedule discloses the visible assignments
   it("discloses the open schedule with what it shows and hides", () => {
     const { container } = render(
       <JoinInstructions formats={["it"]} maxMib={20} openSchedule />,

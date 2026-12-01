@@ -61,6 +61,22 @@ beforeEach(() => {
   });
 });
 
+describe("the reveal presenter in stream-safe mode", () => {
+  // scenario: Stream-safe mode hides the mapping
+  it("hides the seed owner and contributor names until the host confirms", async () => {
+    window.history.pushState({}, "", "/?demo=1&view=reveal");
+    render(<App />);
+    const toggle = await screen.findByRole("button", { name: "Show names" });
+    expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
+    expect(screen.queryByText(/Zeynep/)).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(
+      await screen.findByRole("dialog", { name: "Show names on screen?" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
+  });
+});
+
 describe("mission control before the reveal", () => {
   // scenario: Mission control leads to the channel settings before the reveal
   it("opens the channel settings when the reveal channel is not mapped", async () => {

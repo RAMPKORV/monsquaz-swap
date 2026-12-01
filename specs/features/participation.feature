@@ -43,7 +43,6 @@ Feature: Participation, availability, and schedule visibility
     And the participant does not see the full matrix
     And the participant does not see group names or the seed band
 
-  @pending
   Scenario: Open schedule discloses the visible assignments
     Given a host who chooses an open schedule
     Then the setup review shows a warning

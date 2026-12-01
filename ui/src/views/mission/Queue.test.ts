@@ -277,6 +277,67 @@ describe("buildQueue", () => {
     expect(expiry?.consequence).toBe("Pause or re-offer.");
   });
 
+  // scenario: The deadline decision card offers clear actions
+  it("offers extend, mark missed, and keep waiting on a deadline card", () => {
+    const items = build(
+      mission([
+        decision({
+          id: "deadline",
+          kind: "Deadline",
+          title: "Tove's deadline passed",
+          holderName: "Tove",
+          assignmentId: "assignment-1",
+        }),
+      ]),
+    );
+    const onMarkMissed = vi.fn();
+    const handlers = { onMarkMissed } as unknown as QueueHandlers;
+    render(createElement(Queue, { items, handlers, empty: null }));
+    expect(
+      screen.getByRole("button", { name: "Extend 6 hours" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark missed" }));
+    expect(onMarkMissed).toHaveBeenCalledWith(items[0]);
+    // The card names the person and the consequence before the confirm.
+    expect(
+      screen.getByText(
+        "Tove never gets this track again. It moves on without them.",
+      ),
+    ).toBeInTheDocument();
+    // Dismiss keeps waiting: the deadline does not change.
+    expect(
+      screen.getByText(
+        "Dismiss this card. The deadline does not change.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  // scenario: The extension decision card offers clear actions
+  it("offers approve and refuse on an extension card", () => {
+    const items = build(
+      mission([
+        decision({
+          id: "extension",
+          kind: "Extension",
+          title: "Tove asks for 6 more hours",
+          holderName: "Tove",
+          requestedHours: 6,
+          newDeadline: "Fri 27 Nov · 18:00",
+        }),
+      ]),
+    );
+    const onDecision = vi.fn();
+    const handlers = { onDecision } as unknown as QueueHandlers;
+    render(createElement(Queue, { items, handlers, empty: null }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve 6 hours" }));
+    expect(onDecision).toHaveBeenCalledWith(items[0], "approve");
+    fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
+    expect(onDecision).toHaveBeenCalledWith(items[0], "refuse");
+    expect(
+      screen.getByText(/The deadline moves to Fri 27 Nov · 18:00/),
+    ).toBeInTheDocument();
+  });
+
   it("dedupes a gap by track and round, not by track alone", () => {
     const decisionItem = decision({
       id: "fill-in",

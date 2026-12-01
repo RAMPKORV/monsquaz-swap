@@ -111,7 +111,6 @@ Feature: Deadlines, reminders, and extensions
     And the bot tells the participant that the track goes on to the next person
     And the app reports the missed edit in the gap report
 
-  @pending
   Scenario: The deadline decision card offers clear actions
     Given a deadline decision card for a participant
     When the host opens the deadline decision card
@@ -123,7 +122,6 @@ Feature: Deadlines, reminders, and extensions
     And marking the turn missed asks the host to confirm
     And the confirmation names the participant and the consequence
 
-  @pending
   Scenario: The extension decision card offers clear actions
     Given an extension request decision card for a participant
     Then the host can approve the request

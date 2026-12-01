@@ -50,7 +50,6 @@ Feature: Anonymity until reveal
     And the participant does not see titles or comments
     And the join card disclosed the open schedule
 
-  @pending
   Scenario: The host planner shows the R1 seed band
     Given a locked roster with seed owners
     When the host opens the schedule planner
@@ -73,7 +72,6 @@ Feature: Anonymity until reveal
     When the reveal runs
     Then the skip appears as an anonymous gap by default
 
-  @pending
   Scenario: Stream-safe mode hides the mapping
     Given the host opens the reveal presenter
     When stream-safe mode is on

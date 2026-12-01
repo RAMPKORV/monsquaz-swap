@@ -65,7 +65,6 @@ Feature: Reveal and album
     And the presenter shows the credits
     And the presenter hides the mapping in stream-safe mode
 
-  @pending
   Scenario: The presenter uses opaque audio URLs
     Given a track with a module seed and a final version
     When the host opens the presenter

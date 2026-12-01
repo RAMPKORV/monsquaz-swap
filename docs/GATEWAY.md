@@ -177,11 +177,15 @@ still confirm the dedupe (MSW-044).
 The dispatcher calls the deadline tick at startup and every 30 seconds. The
 tick reads active events. A claimed assignment whose `due_at` has passed becomes
 `Overdue`. The track stays in custody. The tick creates one open host decision
-and one durable host alert. The host extends, marks the turn missed, or keeps
-waiting. The tick never moves a track or marks a turn missed. The worker reuses
-one private alert thread. It drops an alert when the decision is no longer open.
-If no alert channel is configured, it records a skipped alert and keeps the
-decision in mission control.
+and one durable host alert. The worker sends the decision as a card: the turn,
+the holder, and four numbered buttons (6 more hours, Mark missed, Keep waiting,
+Reassign). Reassign ends the turn and opens the fill-in decision, so the track
+waits for the new editor that the host picks in the app. The tick never moves a
+track or marks a turn missed. The worker reuses one private alert thread. It
+drops an alert when the decision is no longer open. The card press must come
+from that thread, which is the host check (MSW-281). If no alert channel is
+configured, it records a skipped alert and keeps the decision in mission
+control.
 
 Reminders follow the 50, 80, and 95 percent ladder and the deadline prompt. A
 reminder row on the assignment prevents a duplicate. A non-urgent reminder waits
@@ -194,9 +198,9 @@ entry and a direct message.
 
 ## Deferred work
 
-- The swap command has no host subcommand. Hosts act in the host app. Host
-  buttons in Discord need a host check first, because Discord command
-  permissions do not apply per subcommand.
+- The swap command has no host subcommand. Hosts act in the host app. A host
+  button in Discord is bound to the private alert thread; a press from any
+  other channel does nothing.
 - The settings screen has no dedicated host-alert channel. The worker creates a
   private thread under the announcement channel and adds no participant. The
   host must be a thread member to read the alert. Keep the announcement channel

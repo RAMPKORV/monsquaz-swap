@@ -628,22 +628,153 @@ pub fn skip_receipt(track_code: &str, next_offer: bool) -> String {
     }
 }
 
+/// The one host deadline card (MSW-281). The host alert thread gets the same
+/// numbered layout as a co-host DM, so the two surfaces cannot drift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostCard {
+    pub content: String,
+    pub buttons: Vec<Button>,
+}
+
+/// The card line: the turn that passed its deadline, its round, and the holder.
+pub fn host_turn_line(track_code: &str, holder: &str, round_no: u32) -> String {
+    format!("Track {track_code} passed its deadline in round {round_no}. {holder} holds the turn.")
+}
+
+/// The four host actions for one overdue turn. Reassign names the person and
+/// the round, because those are the two values that the host must know.
+pub fn host_turn_options(holder: &str, track_code: &str, round_no: u32) -> Vec<(String, String)> {
+    vec![
+        (
+            "6 more hours".to_string(),
+            format!("The deadline moves 6 hours later. {holder} can still send a file."),
+        ),
+        (
+            "Mark missed".to_string(),
+            format!(
+                "The turn ends. {holder} never gets track {track_code} again, and the track goes on with no edit."
+            ),
+        ),
+        (
+            "Keep waiting".to_string(),
+            "Nothing changes. The decision stays open.".to_string(),
+        ),
+        (
+            "Reassign".to_string(),
+            format!(
+                "{holder}'s turn ends and track {track_code} waits for a new editor in round {round_no}. Pick the person in the host app."
+            ),
+        ),
+    ]
+}
+
+/// The card of one overdue turn, read at send time so it names the holder.
+pub fn host_turn_card(
+    conn: &Connection,
+    assignment: &swap_db::AssignmentRecord,
+) -> Result<HostCard, DeliveryError> {
+    let holder = ParticipantRepo::get(conn, &assignment.event_id, &assignment.participant_id)?
+        .map(|participant| participant.display_name)
+        .unwrap_or_else(|| "The holder".to_string());
+    let round_no = assignment.round + 2;
+    let options = host_turn_options(&holder, &assignment.track_code, round_no);
+    let content = crate::cohost_card::card_text(
+        "Host decision.",
+        &host_turn_line(&assignment.track_code, &holder, round_no),
+        &options,
+    );
+    let buttons = crate::cohost_card::numbered_buttons(
+        &assignment.event_id,
+        &assignment.id,
+        Action::HostDecide,
+        &options,
+    );
+    Ok(HostCard { content, buttons })
+}
+
+/// The card for one host alert, or `None` when the alert is a plain line. Only
+/// an overdue turn gets the four actions (MSW-281).
+fn host_card_for(
+    conn: &Connection,
+    event_id: &str,
+    key: &str,
+) -> Result<Option<HostCard>, DeliveryError> {
+    let Some(decision) = HostDecisionRepo::open_for_key(conn, event_id, key)? else {
+        return Ok(None);
+    };
+    if decision.kind != "overdue" {
+        return Ok(None);
+    }
+    let Some(assignment_id) = decision.assignment_id else {
+        return Ok(None);
+    };
+    let Some(assignment) = AssignmentRepo::get(conn, &assignment_id)? else {
+        return Ok(None);
+    };
+    Ok(Some(host_turn_card(conn, &assignment)?))
+}
+
+/// Run one press on a host deadline card. The host check is the press channel:
+/// the card exists only in the bot's private alert thread (MSW-281, D-086).
+pub fn press_host_card(
+    db: &Db,
+    event_id: &str,
+    alert_channel: Option<&str>,
+    channel_id: Option<&str>,
+    token: &str,
+    now: i64,
+) -> Result<String, String> {
+    let Some(alert_channel) = alert_channel else {
+        return Err("The host decides this in the host app.".to_string());
+    };
+    let thread = MetaRepo::get(db.conn(), &format!("host_alert_thread:{alert_channel}"))
+        .map_err(|error| error.to_string())?;
+    if thread.as_deref() != channel_id {
+        return Err("This button is not in the host alert thread.".to_string());
+    }
+    let Some((assignment_id, option)) = token.rsplit_once('-') else {
+        return Err("That button belongs to a card that no longer works.".to_string());
+    };
+    let option: u8 = option
+        .parse()
+        .map_err(|_| "That button belongs to a card that no longer works.".to_string())?;
+    let decision = HostDecisionRepo::open_for_assignment(db.conn(), assignment_id, "overdue")
+        .map_err(|error| error.to_string())?;
+    if decision.is_none_or(|decision| decision.event_id != event_id) {
+        return Err("The host already decided this. Nothing changed.".to_string());
+    }
+    let actor = crate::cohost::Actor::Host;
+    let reason = "the host decided the deadline in the alert thread";
+    let answer = match option {
+        1 => crate::engine::decide_deadline_as(db, assignment_id, "extend", 6, reason, now, &actor)
+            .map(|_| "Done. The deadline moved.".to_string()),
+        2 => crate::engine::decide_deadline_as(db, assignment_id, "missed", 0, reason, now, &actor)
+            .map(|_| "Done. The turn is marked missed.".to_string()),
+        3 => crate::engine::decide_deadline_as(db, assignment_id, "wait", 0, reason, now, &actor)
+            .map(|_| "Done. The decision stays open.".to_string()),
+        4 => crate::mid_event::reassign_turn(db, event_id, assignment_id, now)
+            .map(|()| "Done. The track waits for a new editor.".to_string()),
+        _ => return Err("That button belongs to an older card.".to_string()),
+    };
+    answer.map_err(|error| error.to_string())
+}
+
 /// The receipt for a submission. Restore recovery reads it back (D-090): a
 /// new form needs a parser case and a row in its caption history test.
 ///
-/// A late file is final for this track, so the receipt must not offer a
-/// deadline that has already passed.
-pub fn receipt_content(track_code: &str, due_at: Option<i64>, late: bool) -> String {
+/// The receipt names the version that the app stored (MSW-281). A late file is
+/// not the final version: the track still travels (MSW-283).
+pub fn receipt_content(track_code: &str, version: u32, due_at: Option<i64>, late: bool) -> String {
     if late {
         return format!(
-            "Track {track_code}. Your file is in; it was late, so this is the final version."
+            "Received version {version} of track {track_code}. Your file is in. It arrived late; the track goes on to the next person."
         );
     }
     match due_at {
         Some(due) => format!(
-            "Got your edit of track {track_code}. You can send a newer file before <t:{due}:f>."
+            "Received version {version} of track {track_code}. You can send a newer file before <t:{due}:f>."
         ),
-        None => format!("Got your edit of track {track_code}."),
+        None => format!("Received version {version} of track {track_code}."),
     }
 }
 
@@ -956,6 +1087,12 @@ impl DeliveryWorker {
     ) -> Result<SendStep, DeliveryError> {
         match delivery {
             PendingDelivery::HostAlert { key, content } => {
+                let card = if key.starts_with(NOTICE_PREFIX) {
+                    None
+                } else {
+                    let db = db_guard(self);
+                    host_card_for(db.conn(), &row.event_id, key)?
+                };
                 let open = if key.starts_with(NOTICE_PREFIX) {
                     Some(())
                 } else {
@@ -981,7 +1118,7 @@ impl DeliveryWorker {
                     return Ok(SendStep::Done);
                 }
                 Ok(SendStep::Send(
-                    self.send_host_alert(discord, content, Some(delivery_nonce(&row.id)))
+                    self.send_host_alert(discord, content, card, Some(delivery_nonce(&row.id)))
                         .await
                         .map(|()| None),
                 ))
@@ -1308,13 +1445,15 @@ impl DeliveryWorker {
     }
 
     pub async fn notify_host(&self, discord: &dyn DiscordPort, content: &str) {
-        let _ = self.send_host_alert(discord, content, None).await;
+        let _ = self.send_host_alert(discord, content, None, None).await;
     }
 
+    /// Send one line, or one decision card, to the private host alert thread.
     async fn send_host_alert(
         &self,
         discord: &dyn DiscordPort,
         content: &str,
+        card: Option<HostCard>,
         nonce: Option<String>,
     ) -> Result<(), DiscordError> {
         let Some(channel) = &self.alert_channel else {
@@ -1345,14 +1484,18 @@ impl DeliveryWorker {
                 thread
             }
         };
+        let (content, buttons) = match card {
+            Some(card) => (card.content, card.buttons),
+            None => (content.to_string(), Vec::new()),
+        };
         let result = discord
             .send_channel_message(
                 &thread,
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce,
-                    buttons: Vec::new(),
-                    content: content.to_string(),
+                    buttons,
+                    content,
                 },
             )
             .await;
@@ -2101,24 +2244,153 @@ mod tests {
         );
     }
 
+    // scenario: A late accepted file gets a receipt that says the track goes on
     #[test]
-    fn a_late_receipt_is_final_and_names_no_past_deadline() {
-        let text = receipt_content("S7F3A", Some(10), true);
+    fn a_late_receipt_names_the_version_and_the_next_holder() {
+        // MSW-283: the track still travels, so the receipt must not say it is
+        // the final version. It names the version and where the track goes.
+        let text = receipt_content("S7F3A", 3, Some(10), true);
         assert_eq!(
             text,
-            "Track S7F3A. Your file is in; it was late, so this is the final version."
+            "Received version 3 of track S7F3A. Your file is in. It arrived late; the track goes on to the next person."
         );
         assert!(!text.contains("<t:"), "{text}");
+        assert!(!text.contains("final"), "{text}");
     }
 
     #[test]
-    fn an_on_time_receipt_offers_one_future_deadline() {
-        let text = receipt_content("S7F3A", Some(1_764_412_800), false);
+    fn an_on_time_receipt_names_the_version_and_one_future_deadline() {
+        let text = receipt_content("S7F3A", 2, Some(1_764_412_800), false);
         assert_eq!(
             text,
-            "Got your edit of track S7F3A. You can send a newer file before <t:1764412800:f>."
+            "Received version 2 of track S7F3A. You can send a newer file before <t:1764412800:f>."
         );
         assert_eq!(text.matches("<t:").count(), 1);
+        let alone = receipt_content("S7F3A", 1, None, false);
+        assert_eq!(alone, "Received version 1 of track S7F3A.");
+    }
+
+    /// One overdue turn in round 3, held by Mira.
+    fn host_turn(db: &Db) -> swap_db::AssignmentRecord {
+        swap_db::ParticipantRepo::upsert(
+            db.conn(),
+            &swap_db::ParticipantRecord {
+                event_id: "evt-1".to_string(),
+                user_id: "u-mira".to_string(),
+                display_name: "Mira".to_string(),
+                role: swap_core::Role::Participant,
+                membership: swap_core::Membership::Active,
+                readiness: swap_core::Readiness::Ready,
+                timezone: "UTC".to_string(),
+                max_handoffs: 20,
+                created_at: 1,
+                updated_at: 1,
+            },
+        )
+        .unwrap();
+        swap_db::ParticipantRepo::upsert(
+            db.conn(),
+            &swap_db::ParticipantRecord {
+                event_id: "evt-1".to_string(),
+                user_id: "u-seed".to_string(),
+                display_name: "Seed owner".to_string(),
+                role: swap_core::Role::Participant,
+                membership: swap_core::Membership::Active,
+                readiness: swap_core::Readiness::Ready,
+                timezone: "UTC".to_string(),
+                max_handoffs: 20,
+                created_at: 1,
+                updated_at: 1,
+            },
+        )
+        .unwrap();
+        swap_db::TrackRepo::insert(
+            db.conn(),
+            &swap_db::TrackRecord {
+                event_id: "evt-1".to_string(),
+                code: "S7F3A".to_string(),
+                owner_id: "u-seed".to_string(),
+                state: swap_core::TrackState::InCustody,
+                created_at: 1,
+            },
+        )
+        .unwrap();
+        swap_db::AssignmentRepo::insert(
+            db.conn(),
+            &swap_db::AssignmentRecord {
+                id: "a0123456789abcdef".to_string(),
+                event_id: "evt-1".to_string(),
+                track_code: "S7F3A".to_string(),
+                participant_id: "u-mira".to_string(),
+                round: 1,
+                status: swap_core::AssignmentStatus::Overdue,
+                offered_at: 1,
+                claimed_at: Some(2),
+                due_at: Some(10),
+                submitted_at: None,
+                created_at: 1,
+                updated_at: 1,
+                extension_secs: 0,
+                claim_deadline_at: None,
+                late_by_host: false,
+            },
+        )
+        .unwrap();
+        swap_db::AssignmentRepo::get(db.conn(), "a0123456789abcdef")
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn the_host_card_has_four_actions_and_reassign_names_the_person() {
+        let db = database();
+        let assignment = host_turn(&db);
+        let card = host_turn_card(db.conn(), &assignment).unwrap();
+        assert_eq!(card.buttons.len(), 4, "{}", card.content);
+        let labels: Vec<&str> = card.buttons.iter().map(|b| b.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "1 · 6 more hours",
+                "2 · Mark missed",
+                "3 · Keep waiting",
+                "4 · Reassign"
+            ]
+        );
+        for button in &card.buttons {
+            let id = swap_discord::CustomId::parse(&button.custom_id).unwrap();
+            assert_eq!(id.action(), Action::HostDecide);
+            assert_eq!(id.event_id(), "evt-1");
+        }
+        // The reassign action names the person and the round.
+        let reassign = card
+            .content
+            .lines()
+            .find(|line| line.contains("Reassign"))
+            .unwrap();
+        assert!(reassign.contains("Mira"), "{reassign}");
+        assert!(reassign.contains("round 3"), "{reassign}");
+        // The card names the turn and never the event name.
+        assert!(card.content.contains("S7F3A"), "{}", card.content);
+        assert!(
+            card.content.starts_with("Host decision. "),
+            "{}",
+            card.content
+        );
+    }
+
+    #[test]
+    fn every_host_card_option_uses_the_cohost_layout() {
+        // One layout for both surfaces (MSW-281), so they cannot drift.
+        let db = database();
+        let assignment = host_turn(&db);
+        let card = host_turn_card(db.conn(), &assignment).unwrap();
+        let expected = crate::cohost_card::card_text(
+            "Host decision.",
+            &host_turn_line("S7F3A", "Mira", 3),
+            &host_turn_options("Mira", "S7F3A", 3),
+        );
+        assert_eq!(card.content, expected);
     }
 
     #[test]
@@ -2335,6 +2607,77 @@ mod worker_alerts {
         db
     }
 
+    /// One overdue turn in round 3, held by Mira.
+    fn host_turn(db: &Db) -> swap_db::AssignmentRecord {
+        swap_db::ParticipantRepo::upsert(
+            db.conn(),
+            &swap_db::ParticipantRecord {
+                event_id: "evt-1".to_string(),
+                user_id: "u-mira".to_string(),
+                display_name: "Mira".to_string(),
+                role: swap_core::Role::Participant,
+                membership: swap_core::Membership::Active,
+                readiness: swap_core::Readiness::Ready,
+                timezone: "UTC".to_string(),
+                max_handoffs: 20,
+                created_at: 1,
+                updated_at: 1,
+            },
+        )
+        .unwrap();
+        swap_db::ParticipantRepo::upsert(
+            db.conn(),
+            &swap_db::ParticipantRecord {
+                event_id: "evt-1".to_string(),
+                user_id: "u-seed".to_string(),
+                display_name: "Seed owner".to_string(),
+                role: swap_core::Role::Participant,
+                membership: swap_core::Membership::Active,
+                readiness: swap_core::Readiness::Ready,
+                timezone: "UTC".to_string(),
+                max_handoffs: 20,
+                created_at: 1,
+                updated_at: 1,
+            },
+        )
+        .unwrap();
+        swap_db::TrackRepo::insert(
+            db.conn(),
+            &swap_db::TrackRecord {
+                event_id: "evt-1".to_string(),
+                code: "S7F3A".to_string(),
+                owner_id: "u-seed".to_string(),
+                state: swap_core::TrackState::InCustody,
+                created_at: 1,
+            },
+        )
+        .unwrap();
+        swap_db::AssignmentRepo::insert(
+            db.conn(),
+            &swap_db::AssignmentRecord {
+                id: "a0123456789abcdef".to_string(),
+                event_id: "evt-1".to_string(),
+                track_code: "S7F3A".to_string(),
+                participant_id: "u-mira".to_string(),
+                round: 1,
+                status: swap_core::AssignmentStatus::Overdue,
+                offered_at: 1,
+                claimed_at: Some(2),
+                due_at: Some(10),
+                submitted_at: None,
+                created_at: 1,
+                updated_at: 1,
+                extension_secs: 0,
+                claim_deadline_at: None,
+                late_by_host: false,
+            },
+        )
+        .unwrap();
+        swap_db::AssignmentRepo::get(db.conn(), "a0123456789abcdef")
+            .unwrap()
+            .unwrap()
+    }
+
     #[tokio::test]
     async fn a_host_alert_is_delivered_to_the_private_alert_thread() {
         let directory = tempdir().unwrap();
@@ -2382,6 +2725,47 @@ mod worker_alerts {
             DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
             0
         );
+    }
+
+    #[tokio::test]
+    async fn a_deadline_host_alert_is_a_four_action_card() {
+        let directory = tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("blobs"));
+        let db = database();
+        let assignment = host_turn(&db);
+        HostDecisionRepo::insert(
+            db.conn(),
+            &swap_db::HostDecisionRecord {
+                id: "a0123456789abcdef:overdue:10".to_string(),
+                event_id: "evt-1".to_string(),
+                assignment_id: Some(assignment.id.clone()),
+                kind: "overdue".to_string(),
+                status: "open".to_string(),
+                requested_hours: None,
+                created_at: 10,
+                decided_at: None,
+                reason: None,
+            },
+        )
+        .unwrap();
+        enqueue_pending(
+            db.conn(),
+            "evt-1",
+            &PendingDelivery::HostAlert {
+                key: assignment.id.clone(),
+                content: "A track deadline needs a host decision.".to_string(),
+            },
+            10,
+        )
+        .unwrap();
+        let db = Arc::new(Mutex::new(db));
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db, store).with_alert_channel("alerts");
+        worker.drain(&discord, 20, 10).await.unwrap();
+        let sent = &discord.channel_messages()[0].message;
+        assert_eq!(sent.buttons.len(), 4, "{}", sent.content);
+        assert!(sent.content.contains("Reassign"), "{}", sent.content);
+        assert!(sent.content.contains("Mira"), "{}", sent.content);
     }
 
     #[tokio::test]

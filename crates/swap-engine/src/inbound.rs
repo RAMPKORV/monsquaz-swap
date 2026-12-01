@@ -69,6 +69,9 @@ pub struct InboundService {
     backfill_warned: Arc<AtomicBool>,
     gateway_down: Arc<AtomicBool>,
     fallback_channel: Option<DiscordChannelId>,
+    /// The mapped alert channel. A host card press must come from the private
+    /// thread under it (MSW-281).
+    alert_channel: Option<String>,
     startup_done: Arc<AtomicBool>,
 }
 
@@ -110,6 +113,7 @@ impl InboundService {
             backfill_warned: Arc::new(AtomicBool::new(false)),
             gateway_down: Arc::new(AtomicBool::new(false)),
             fallback_channel: None,
+            alert_channel: None,
             startup_done: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -285,6 +289,7 @@ impl InboundService {
 
     pub fn with_alert_channel(mut self, channel_id: Option<String>) -> Self {
         if let Some(channel_id) = channel_id.filter(|value| !value.trim().is_empty()) {
+            self.alert_channel = Some(channel_id.clone());
             self.worker = self.worker.with_alert_channel(channel_id);
         }
         self
@@ -2679,6 +2684,50 @@ impl InboundService {
         }
     }
 
+    /// One press on a host deadline card (MSW-281). The card exists only in
+    /// the bot's private alert thread, so the press channel is the host check.
+    async fn host_card_press(
+        &self,
+        interaction: &InteractionRef,
+        event_id: &str,
+        token: Option<&str>,
+    ) -> Result<(), String> {
+        let Some(token) = token else {
+            self.reply(
+                interaction,
+                "That button belongs to a card that no longer works.",
+                Vec::new(),
+            )
+            .await;
+            return Ok(());
+        };
+        let now = self.now();
+        let answer = {
+            let db = self.lock();
+            crate::delivery::press_host_card(
+                &db,
+                event_id,
+                self.alert_channel.as_deref(),
+                interaction.channel_id(),
+                token,
+                now,
+            )
+        };
+        match answer {
+            Ok(content) => {
+                self.answer(interaction, &content, Vec::new(), Vec::new())
+                    .await;
+                // A decision may queue a participant DM; wake the outbox.
+                self.wake.notify_one();
+                Ok(())
+            }
+            Err(text) => {
+                self.reply(interaction, &text, Vec::new()).await;
+                Ok(())
+            }
+        }
+    }
+
     /// `/swap needs`: one DM with the open co-host decisions and the same
     /// buttons. The first call sends it; later calls edit that same DM.
     async fn handle_needs(&self, user_id: &str) -> Result<(), String> {
@@ -3062,6 +3111,10 @@ impl InboundService {
                         custom_id.token(),
                     )
                     .await
+                }
+                Action::HostDecide => {
+                    self.host_card_press(&interaction, custom_id.event_id(), custom_id.token())
+                        .await
                 }
                 _ if self.left_gate(&interaction, &user_id.0).await? => Ok(()),
                 Action::OfferHelp => {

@@ -261,6 +261,32 @@ pub fn nudge_as(
     })
 }
 
+/// End one overdue turn and open its slot for a new editor (MSW-281). The host
+/// card says "Reassign": the track does not pass unchanged, it waits for the
+/// person that the host picks in the app.
+pub fn reassign_turn(
+    db: &swap_db::Db,
+    event_id: &str,
+    assignment_id: &str,
+    now: i64,
+) -> Result<(), EngineError> {
+    crate::engine::decide_deadline_as(
+        db,
+        assignment_id,
+        "missed",
+        0,
+        "the host reassigned the turn",
+        now,
+        &crate::cohost::Actor::Host,
+    )?;
+    let assignment = AssignmentRepo::get(db.conn(), assignment_id)?
+        .ok_or_else(|| EngineError::AssignmentNotFound(assignment_id.to_string()))?;
+    let transaction = begin(db)?;
+    crate::fill_in_chain::reassign_after_miss(&transaction, event_id, &assignment, now)?;
+    commit(transaction)?;
+    Ok(())
+}
+
 /// The phase that the welcome names (MSW-260): the round that is open, or the
 /// state between rounds. A person added before the start reads that it has not
 /// started, because it has not.

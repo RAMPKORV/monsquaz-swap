@@ -201,7 +201,7 @@ impl Default for EventSettings {
             async_late_seeds: None,
             host_timezone: None,
             claim_reminder_secs: Some(12 * 60 * 60),
-            expiry_protection: ExpiryProtection::StrikeCooldown,
+            expiry_protection: ExpiryProtection::HostReview,
             reoffer_after_expiry: ReofferAfterExpiry::Never,
             quiet_hours_start: 22,
             quiet_hours_end: 8,
@@ -709,7 +709,7 @@ mod tests {
         assert_eq!(settings.fill_in_claim_window_secs, 21_600);
         assert_eq!(settings.fill_in_flow, FillInFlow::HostAppoints);
         assert_eq!(settings.claim_reminder_secs, Some(43_200));
-        assert_eq!(settings.expiry_protection, ExpiryProtection::StrikeCooldown);
+        assert_eq!(settings.expiry_protection, ExpiryProtection::HostReview);
         assert_eq!(settings.reoffer_after_expiry, ReofferAfterExpiry::Never);
         assert_eq!(settings.host_timezone, None);
     }
@@ -747,11 +747,12 @@ mod tests {
         );
     }
 
-    // scenario: The default expiry preset is strike and cooldown
+    /// MSW-283: no automatic pause by default. The automatic pause is an
+    /// explicit setting only. The scenario rewording waits for the owner.
     #[test]
-    fn the_default_expiry_preset_is_strike_and_cooldown() {
+    fn the_default_expiry_preset_opens_a_host_decision() {
         let settings = EventSettings::default();
-        assert_eq!(settings.expiry_protection, ExpiryProtection::StrikeCooldown);
+        assert_eq!(settings.expiry_protection, ExpiryProtection::HostReview);
         assert_eq!(settings.reoffer_after_expiry, ReofferAfterExpiry::Never);
     }
 

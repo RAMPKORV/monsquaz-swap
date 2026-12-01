@@ -107,13 +107,13 @@ Feature: Claim and submit delivery
     Then the outbox holds one seed receipt for that participant
     And the participant gets one direct message
 
-  Scenario: A late accepted file gets a final receipt
+  Scenario: A late accepted file gets a receipt that says the track goes on
     Given an overdue track with an open host decision
     And the participant sends a file after the deadline
     When the app stores the file
     Then the bot sends one receipt
     And the receipt states that the file is in
-    And the receipt states that the file was late and is the final version
+    And the receipt states that the file was late and the track goes on
 
 
   Scenario: A swap command gets one ephemeral answer before the DM

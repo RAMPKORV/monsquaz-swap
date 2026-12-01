@@ -222,8 +222,6 @@ async fn an_on_time_file_processed_after_the_deadline_is_accepted() {
     assert_eq!(versions(&db, &track_code), 2);
     assert_eq!(open_decisions(&db, "overdue"), 0);
 }
-// scenario: A late accepted file gets a final receipt
-
 // scenario: A late file with no host decision is refused one time
 #[tokio::test]
 async fn a_late_file_is_terminal_and_notified_once() {
@@ -676,7 +674,7 @@ async fn a_reconnect_backfills_dms_sent_during_the_gap() {
     assert_eq!(versions(&db, &track_code), 2);
     service.drain_pending().await.unwrap();
     assert_eq!(
-        dms_containing(&discord, &user_id, "Got your edit of track"),
+        dms_containing(&discord, &user_id, "Received version 2 of track"),
         1
     );
 }

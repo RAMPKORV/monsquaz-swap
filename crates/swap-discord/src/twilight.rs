@@ -538,9 +538,12 @@ fn map_interaction(
     else {
         return Vec::new();
     };
-    let interaction_ref =
+    let mut interaction_ref =
         InteractionRef::new(interaction.id.get().to_string(), interaction.token.clone())
             .with_attachment_size_limit(interaction.attachment_size_limit);
+    if let Some(channel) = interaction.channel.as_ref() {
+        interaction_ref = interaction_ref.with_channel_id(channel.id.get().to_string());
+    }
     let guild_id = interaction
         .guild_id
         .map(|id| DiscordGuildId::new(id.get().to_string()));

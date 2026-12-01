@@ -259,7 +259,7 @@ Rules:
 | Claim window | 24 hours | 1–48 hours | Yes |
 | Claim reminder | 12 hours after offer (async only) | 6h; 12h; none; custom. The reminder must be before the end of the claim window. A classic event keeps no reminder | No |
 | Ready gate | On | On; off | Yes |
-| Expiry protection | Strike + cooldown: the first expiry starts a 24-hour cooldown, the second expiry pauses the participant | Strike + cooldown; cooldown only; host review; none | No |
+| Expiry protection | Host review: the expiry opens a host decision. The app pauses no one by itself | Host review; strike + cooldown (the app starts a cooldown at the first expiry and pauses at the second, with no host decision); cooldown only; none | No |
 | Same-track re-offer after expiry | Never | Never; after cooldown; last resort; host | No |
 | Release windows | Two waves, two hours apart | Two waves (fixed; D-025) | No |
 | Release time | 18:00 in the host IANA zone | Any HH:MM in the host IANA zone; changeable | No |
@@ -278,12 +278,13 @@ Rules:
   states the remaining time and a Discord timestamp.
 - The app refuses a claim reminder at or after the end of the claim window.
 - The expiry presets (D-041):
-  - **Strike + cooldown** (default): the first expiry starts a 24-hour
-    cooldown. The second expiry pauses the participant and alerts the host.
+  - **Strike + cooldown**: the first expiry starts a 24-hour cooldown. The
+    second expiry pauses the participant and alerts the host. This is the only
+    preset that pauses without a host decision.
   - **Cooldown only**: every expiry starts a 24-hour cooldown. The app does not
     pause the participant.
-  - **Host review**: the expiry opens a host decision. The app sets no automatic
-    cooldown or pause.
+  - **Host review** (default): the expiry opens a host decision. The app sets
+    no automatic cooldown or pause.
   - **None**: the expiry has no automatic effect.
 - An expired offer never marks the pair seen.
 - A resume clears the participant's expiry strikes and cooldown.
@@ -476,4 +477,4 @@ action for each section.
 | 2 | Windows SmartScreen copy | Document + checksum | Before beta |
 | 3 | Pack delivery channel | DM + pinned post | Before pack implementation |
 | 4 | Async content tags | Optional later; no participant groups | After v1 |
-| 5 | Expiry strike defaults | Closed by D-041: strike + cooldown preset; strikes reset on resume | Closed |
+| 5 | Expiry strike defaults | Closed by D-041: strikes reset on resume. The default preset is host review (MSW-283) | Closed |

@@ -99,9 +99,10 @@ Feature: Async per-person queue
     When the host creates a new event with the zone America/New_York
     Then the next release uses the new zone
 
-  Scenario: The default expiry preset is strike and cooldown
+  Scenario: The default expiry preset asks the host
     Given a new async event with default settings
-    Then the expiry protection preset is strike and cooldown
+    Then the expiry protection preset asks the host
+    And the participant is not paused
 
   Scenario: The expiry cooldown is 24 hours
     Given a participant with a first expired offer

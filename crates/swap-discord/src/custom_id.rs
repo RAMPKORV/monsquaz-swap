@@ -46,6 +46,9 @@ pub enum Action {
     /// Run one option of a co-host decision card (MSW-266). The token is
     /// `<card id>-<option>`.
     CoHostDecide,
+    /// Run one option of a host decision card in the host alert thread
+    /// (MSW-281). The token is `<assignment id>-<option>`.
+    HostDecide,
 }
 
 impl Action {
@@ -81,6 +84,7 @@ impl Action {
             Self::CoHostAccept => "cohost_ok",
             Self::CoHostDecline => "cohost_no",
             Self::CoHostDecide => "cohost_go",
+            Self::HostDecide => "host_go",
         }
     }
 
@@ -116,6 +120,7 @@ impl Action {
             "cohost_ok" => Self::CoHostAccept,
             "cohost_no" => Self::CoHostDecline,
             "cohost_go" => Self::CoHostDecide,
+            "host_go" => Self::HostDecide,
             _ => return None,
         })
     }
@@ -337,7 +342,7 @@ mod tests {
         fn every_action_round_trips(
             event in "[A-Za-z0-9_-]{1,32}",
             token in proptest::option::of("[A-Za-z0-9_-]{1,32}"),
-            action_index in 0usize..30,
+            action_index in 0usize..31,
         ) {
             let actions = [
                 Action::Join,
@@ -370,6 +375,7 @@ mod tests {
                 Action::CoHostAccept,
                 Action::CoHostDecline,
                 Action::CoHostDecide,
+                Action::HostDecide,
             ];
             let id = CustomId::new(event, actions[action_index], token).unwrap();
             let parsed = CustomId::parse(&id.to_string()).unwrap();

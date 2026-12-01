@@ -66,8 +66,28 @@ capture() {
   git worktree remove --force "$tree"
 }
 
-capture base "$base_ref" 4371
-capture head "$head_ref" 4372
+# Two concurrent runs must not fight over a fixed port: a listener left by one
+# run made the other capture the wrong tree and read as a product change.
+free_port() {
+  local port="$1"
+  while ss -ltn 2>/dev/null | grep -q ":$port "; do
+    port=$((port + 1))
+  done
+  echo "$port"
+}
+BASE_PORT="$(free_port "${PIXEL_BASE_PORT:-4371}")"
+HEAD_PORT="$(free_port "$((BASE_PORT + 1))")"
+
+# A capture that cannot run is not a pixel difference: it must not be reported
+# as one, or a crashed preview reads as a product regression.
+if ! capture base "$base_ref" "$BASE_PORT"; then
+  echo "pixel-diff: the base capture failed; this is not a pixel difference" >&2
+  exit 3
+fi
+if ! capture head "$head_ref" "$HEAD_PORT"; then
+  echo "pixel-diff: the head capture failed; this is not a pixel difference" >&2
+  exit 3
+fi
 
 changed=0
 missing=0

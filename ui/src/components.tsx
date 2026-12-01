@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { reportProblem } from "./report";
 import { localZone, parseZonedField } from "./format";
+import { assertAction } from "./contract/actions";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
@@ -15,10 +16,7 @@ type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 export const ReadOnlyContext = createContext<string | null>(null);
 
 /** The one description list of a control: its own help and the read-only reason. */
-export function describedByOf(
-  reason: string | null,
-  describedBy?: string,
-): string | undefined {
+export function describedByOf(reason: string | null, describedBy?: string): string | undefined {
   return [describedBy, reason].filter(Boolean).join(" ") || undefined;
 }
 
@@ -27,6 +25,10 @@ type ButtonProps = {
   id?: string;
   variant?: ButtonVariant;
   icon?: IconName;
+  /** The registered action id. It stamps `data-action` and fails when unknown. */
+  actionId?: string;
+  /** The scripted-flow step that this button completes (MSW-141). */
+  flowStep?: string;
   onClick?: () => void;
   disabled?: boolean;
   type?: "button" | "submit";
@@ -42,6 +44,8 @@ export function Button({
   id,
   variant = "secondary",
   icon,
+  actionId,
+  flowStep,
   onClick,
   disabled,
   type = "button",
@@ -56,6 +60,8 @@ export function Button({
     <button
       id={id}
       type={type}
+      data-action={actionId ? assertAction(actionId) : undefined}
+      data-flow-step={flowStep}
       className={`button button--${variant} ${className}`.trim()}
       onClick={onClick}
       disabled={disabled || readOnlyReason !== null}
@@ -621,6 +627,7 @@ export function Field({
  */
 export function ZonedDateTimeInput({
   id,
+  fieldId,
   value,
   zone,
   onChange,
@@ -629,6 +636,8 @@ export function ZonedDateTimeInput({
   ariaLabel,
 }: {
   id: string;
+  /** The `data-field` id that names the provenance entry (MSW-141). */
+  fieldId?: string;
   value: string;
   zone?: string;
   onChange: (value: string) => void;
@@ -648,6 +657,7 @@ export function ZonedDateTimeInput({
       <span className="zoned-input__row">
         <input
           id={id}
+          data-field={fieldId}
           className="input"
           type="text"
           inputMode="text"

@@ -92,17 +92,12 @@ export function RevealView({
   onExport: () => Promise<void>;
   onGoToMission: (blocker: PublishBlocker) => void;
   decisions?: Decision[];
-  onDecision?: (
-    decision: Decision,
-    action: "extend" | "missed" | "wait",
-  ) => void;
+  onDecision?: (decision: Decision, action: "extend" | "missed" | "wait") => void;
   mode?: EventSummary["mode"];
 }) {
   const [selectedCode, setSelectedCode] = useState(
     () =>
-      new URLSearchParams(window.location.search).get("track") ??
-      data.album[0]?.trackCode ??
-      "",
+      new URLSearchParams(window.location.search).get("track") ?? data.album[0]?.trackCode ?? "",
   );
   const [confirmStreamOff, setConfirmStreamOff] = useState(false);
   // The engine refuses a reveal while a round is open or still to come. The
@@ -129,17 +124,13 @@ export function RevealView({
     }
     const track =
       data.album.find(
-        (item) =>
-          item.trackCode ===
-          new URLSearchParams(window.location.search).get("track"),
+        (item) => item.trackCode === new URLSearchParams(window.location.search).get("track"),
       ) ?? data.album[0];
     return track?.comments[0] ?? null;
   });
   const [busy, setBusy] = useState(false);
 
-  const selected =
-    data.album.find((track) => track.trackCode === selectedCode) ??
-    data.album[0];
+  const selected = data.album.find((track) => track.trackCode === selectedCode) ?? data.album[0];
   const people = useParticipants(data);
   const trackPeople = useMemo(() => {
     if (!selected) {
@@ -157,19 +148,17 @@ export function RevealView({
         found.set(comment.participantId, comment.authorName);
       }
     }
-    return Array.from(found, ([id, name]) => ({ id, name })).sort(
-      (left, right) => left.name.localeCompare(right.name),
+    return Array.from(found, ([id, name]) => ({ id, name })).sort((left, right) =>
+      left.name.localeCompare(right.name),
     );
   }, [selected]);
   // The host is a separate choice, so a host note does not add a second
   // "host" option to the list.
-  const commentChoices = (
-    trackPeople.length > 0 ? trackPeople : people
-  ).filter((person) => person.id !== HOST_COMMENT_AUTHOR);
+  const commentChoices = (trackPeople.length > 0 ? trackPeople : people).filter(
+    (person) => person.id !== HOST_COMMENT_AUTHOR,
+  );
   const previewOnly = !data.published;
-  const blockedTurns = publishBlocked.filter(
-    (blocked) => blocked.trackCode !== null,
-  ).length;
+  const blockedTurns = publishBlocked.filter((blocked) => blocked.trackCode !== null).length;
   // The album row carries its own state, so the gate above needs one line.
   const blockedCodes = new Set(
     publishBlocked.flatMap((blocked) => (blocked.trackCode ? [blocked.trackCode] : [])),
@@ -177,8 +166,7 @@ export function RevealView({
   const decisionFor = (blocked: PublishBlocker) =>
     decisions.find(
       (decision) =>
-        decision.trackCode === blocked.trackCode &&
-        decision.roundNo === blocked.roundNo,
+        decision.trackCode === blocked.trackCode && decision.roundNo === blocked.roundNo,
     );
 
   useEffect(() => {
@@ -208,8 +196,7 @@ export function RevealView({
       return "Seed owner";
     }
     const credit = selected?.credits.find(
-      (entry) =>
-        entry.participantId === participantId && entry.status === "Submitted",
+      (entry) => entry.participantId === participantId && entry.status === "Submitted",
     );
     if (credit) {
       return `${cycleLabel(mode ?? "Classic", credit.round)} editor`;
@@ -223,8 +210,7 @@ export function RevealView({
               id.length > 0 &&
               id !== selected?.seedOwnerId &&
               !selected?.credits.some(
-                (entry) =>
-                  entry.participantId === id && entry.status === "Submitted",
+                (entry) => entry.participantId === id && entry.status === "Submitted",
               ),
           ) ?? [],
       ),
@@ -254,12 +240,7 @@ export function RevealView({
     }
     setBusy(true);
     try {
-      await onAddComment(
-        selected.trackCode,
-        commentAuthor,
-        commentKind,
-        commentBody,
-      );
+      await onAddComment(selected.trackCode, commentAuthor, commentKind, commentBody);
       setCommentBody("");
       onAction("Comment added to the reveal package.");
     } catch {
@@ -316,6 +297,7 @@ export function RevealView({
             action={
               <Button
                 variant="primary"
+                actionId="open-event-setup"
                 onClick={() => onAction("Open event setup")}
               >
                 Open event setup
@@ -361,16 +343,13 @@ export function RevealView({
           >
             {streamSafe ? "Show names" : "Hide names"}
           </Button>
-          <Button
-            variant="secondary"
-            icon="download"
-            onClick={onExport}
-          >
+          <Button variant="secondary" icon="download" onClick={onExport}>
             Export ZIP
           </Button>
           {!data.published ? (
             <Button
               variant="primary"
+              actionId="publish-reveal"
               icon="play"
               onClick={() => setConfirmPublish(true)}
               disabled={publishBlocked.length > 0}
@@ -415,65 +394,55 @@ export function RevealView({
 
       <div className="reveal-layout">
         <p className="visually-hidden" role="status">
-          Showing {selected?.title ?? "Untitled track"}, position{" "}
-          {selected?.position ?? 1} of {data.album.length}.
+          Showing {selected?.title ?? "Untitled track"}, position {selected?.position ?? 1} of{" "}
+          {data.album.length}.
         </p>
         <nav className="card reveal-album" aria-label="Album order">
           <div className="card__header">
             <h2>Album</h2>
-            <span className="card__meta">
-              {countOf(data.album.length, "track")}
-            </span>
+            <span className="card__meta">{countOf(data.album.length, "track")}</span>
           </div>
           <ol className="reveal-album__list" role="list">
             {data.album.map((track) => {
               const blocked = blockedCodes.has(track.trackCode);
               return (
-              <li key={track.trackCode}>
-                <button
-                  type="button"
-                  className={`reveal-album__item${
-                    track.trackCode === selected?.trackCode
-                      ? " reveal-album__item--current"
-                      : ""
-                  }`}
-                  aria-current={
-                    track.trackCode === selected?.trackCode ? "true" : undefined
-                  }
-                  title={track.title ?? "Untitled track"}
-                  onClick={() => setSelectedCode(track.trackCode)}
-                >
-                  <span className="reveal-album__position">
-                    {String(track.position).padStart(2, "0")}
-                  </span>
-                  <span className="reveal-album__title">
-                    {/* An untitled track keeps its code, so two seeds never
-                        read the same in the album list (MSW-262). */}
-                    <strong>
-                      {track.title ?? `Untitled · ${track.trackCode}`}
-                    </strong>
-                    <span>
-                      {streamSafe ? "Seed owner" : track.seedOwnerName} ·{" "}
-                      {track.title ? `${track.trackCode} · ` : ""}
-                      {countOf(track.stats.edits, "edit")}
+                <li key={track.trackCode}>
+                  <button
+                    type="button"
+                    className={`reveal-album__item${
+                      track.trackCode === selected?.trackCode ? " reveal-album__item--current" : ""
+                    }`}
+                    aria-current={track.trackCode === selected?.trackCode ? "true" : undefined}
+                    title={track.title ?? "Untitled track"}
+                    onClick={() => setSelectedCode(track.trackCode)}
+                  >
+                    <span className="reveal-album__position">
+                      {String(track.position).padStart(2, "0")}
                     </span>
-                  </span>
-                  {data.published ? (
-                    <Icon name="arrow-right" size={15} />
-                  ) : (
-                    <span
-                      className={`reveal-album__mark reveal-album__mark--${
-                        blocked ? "blocked" : "ready"
-                      }`}
-                    >
-                      <Icon name={blocked ? "alert" : "check"} size={15} />
-                      <span className="visually-hidden">
-                        {blocked ? "Blocked" : "Ready"}
+                    <span className="reveal-album__title">
+                      {/* An untitled track keeps its code, so two seeds never
+                        read the same in the album list (MSW-262). */}
+                      <strong>{track.title ?? `Untitled · ${track.trackCode}`}</strong>
+                      <span>
+                        {streamSafe ? "Seed owner" : track.seedOwnerName} ·{" "}
+                        {track.title ? `${track.trackCode} · ` : ""}
+                        {countOf(track.stats.edits, "edit")}
                       </span>
                     </span>
-                  )}
-                </button>
-              </li>
+                    {data.published ? (
+                      <Icon name="arrow-right" size={15} />
+                    ) : (
+                      <span
+                        className={`reveal-album__mark reveal-album__mark--${
+                          blocked ? "blocked" : "ready"
+                        }`}
+                      >
+                        <Icon name={blocked ? "alert" : "check"} size={15} />
+                        <span className="visually-hidden">{blocked ? "Blocked" : "Ready"}</span>
+                      </span>
+                    )}
+                  </button>
+                </li>
               );
             })}
           </ol>
@@ -486,9 +455,7 @@ export function RevealView({
                 <p className="eyebrow">
                   Track {selected.position} of {data.album.length}
                 </p>
-                <h2 id="reveal-track-title">
-                  {selected.title ?? "Untitled track"}
-                </h2>
+                <h2 id="reveal-track-title">{selected.title ?? "Untitled track"}</h2>
                 <p className="reveal-track-code">
                   {selected.trackCode} · seeded by{" "}
                   {roleFor(selected.seedOwnerId, selected.seedOwnerName)}
@@ -544,9 +511,7 @@ export function RevealView({
             <section className="card" aria-labelledby="reveal-lineage-title">
               <div className="card__header">
                 <h2 id="reveal-lineage-title">Versions</h2>
-                <span className="card__meta">
-                  {countOf(selected.versions.length, "version")}
-                </span>
+                <span className="card__meta">{countOf(selected.versions.length, "version")}</span>
               </div>
               <ol className="reveal-lineage" role="list">
                 {selected.versions.map((version) => (
@@ -554,18 +519,17 @@ export function RevealView({
                     <span className="reveal-lineage__dot" aria-hidden="true" />
                     <div>
                       <strong>
-                        {version.role === "seed" ? "Seed" : "Edit"} · v
-                        {version.version}
+                        {version.role === "seed" ? "Seed" : "Edit"} · v{version.version}
                       </strong>
                       <span>
                         {roleFor(version.holderId, version.holderName)}
-                        {version.round !== null ? ` · ${cycleLabel(mode ?? "Classic", version.round)}` : ""}
+                        {version.round !== null
+                          ? ` · ${cycleLabel(mode ?? "Classic", version.round)}`
+                          : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
                     </div>
-                    <span className="reveal-lineage__kind">
-                      .{version.extension}
-                    </span>
+                    <span className="reveal-lineage__kind">.{version.extension}</span>
                   </li>
                 ))}
                 {selected.credits
@@ -578,7 +542,9 @@ export function RevealView({
                       />
                       <div>
                         <strong>Gap · no edit</strong>
-                        <span>{cycleLabel(mode ?? "Classic", credit.round)} · the pair is anonymous</span>
+                        <span>
+                          {cycleLabel(mode ?? "Classic", credit.round)} · the pair is anonymous
+                        </span>
                       </div>
                       <span className="reveal-lineage__kind">No file</span>
                     </li>
@@ -596,9 +562,7 @@ export function RevealView({
               <ol className="reveal-credits" role="list">
                 <li className="reveal-credits__seed">
                   <span>Seed</span>
-                  <strong>
-                    {roleFor(selected.seedOwnerId, selected.seedOwnerName)}
-                  </strong>
+                  <strong>{roleFor(selected.seedOwnerId, selected.seedOwnerName)}</strong>
                   <span className="badge">Original track</span>
                 </li>
                 {selected.credits.map((credit, index) => (
@@ -610,12 +574,8 @@ export function RevealView({
                         : "No edit"}
                     </strong>
                     <span className="reveal-credits__marks">
-                      {credit.fillIn ? (
-                        <span className="badge badge--info">Fill-in</span>
-                      ) : null}
-                      {credit.status !== "Submitted" ? (
-                        <span className="badge">Gap</span>
-                      ) : null}
+                      {credit.fillIn ? <span className="badge badge--info">Fill-in</span> : null}
+                      {credit.status !== "Submitted" ? <span className="badge">Gap</span> : null}
                     </span>
                   </li>
                 ))}
@@ -627,26 +587,18 @@ export function RevealView({
                 <h2 id="reveal-comments-title" tabIndex={-1}>
                   Comments and answers
                 </h2>
-                <span className="card__meta">
-                  {countOf(selected.comments.length, "comment")}
-                </span>
+                <span className="card__meta">{countOf(selected.comments.length, "comment")}</span>
               </div>
               {selected.comments.length === 0 ? (
-                <p className="muted">
-                  No comments or questionnaire answers for this track.
-                </p>
+                <p className="muted">No comments or questionnaire answers for this track.</p>
               ) : (
                 <ul className="reveal-comments" role="list">
                   {selected.comments.map((comment) => (
                     <li key={comment.id}>
                       <div>
-                        <strong>
-                          {roleFor(comment.participantId, comment.authorName)}
-                        </strong>
+                        <strong>{roleFor(comment.participantId, comment.authorName)}</strong>
                         <span className="badge">
-                          {comment.kind === "questionnaire"
-                            ? "Questionnaire"
-                            : "Comment"}
+                          {comment.kind === "questionnaire" ? "Questionnaire" : "Comment"}
                         </span>
                       </div>
                       <p>{comment.body}</p>
@@ -687,6 +639,7 @@ export function RevealView({
                     <div className="reveal-tool__row">
                       <input
                         id="reveal-title"
+                        data-field="reveal-title"
                         className="input"
                         value={titleDraft}
                         maxLength={80}
@@ -703,8 +656,7 @@ export function RevealView({
                       </Button>
                     </div>
                     <span id="reveal-title-limit" className="reveal-tool__hint">
-                      Up to 80 characters. The host can change this until the
-                      reveal.
+                      Up to 80 characters. The host can change this until the reveal.
                     </span>
                   </form>
                   <form
@@ -721,18 +673,15 @@ export function RevealView({
                           <label htmlFor="comment-author">Author</label>
                           <select
                             id="comment-author"
+                            data-field="comment-author"
                             className="input"
                             value={commentAuthor}
-                            onChange={(event) =>
-                              setCommentAuthor(event.target.value)
-                            }
+                            onChange={(event) => setCommentAuthor(event.target.value)}
                           >
                             <option value="" disabled>
                               Choose a person
                             </option>
-                            <option value={HOST_COMMENT_AUTHOR}>
-                              Host (you)
-                            </option>
+                            <option value={HOST_COMMENT_AUTHOR}>Host (you)</option>
                             {commentChoices.map((person) => (
                               <option key={person.id} value={person.id}>
                                 {roleFor(person.id, person.name)}
@@ -744,22 +693,20 @@ export function RevealView({
                           <label htmlFor="comment-kind">Kind</label>
                           <select
                             id="comment-kind"
+                            data-field="comment-kind"
                             className="input"
                             value={commentKind}
-                            onChange={(event) =>
-                              setCommentKind(event.target.value)
-                            }
+                            onChange={(event) => setCommentKind(event.target.value)}
                           >
                             <option value="comment">Comment</option>
-                            <option value="questionnaire">
-                              Questionnaire answer
-                            </option>
+                            <option value="questionnaire">Questionnaire answer</option>
                           </select>
                         </div>
                       </div>
                       <label htmlFor="reveal-comment">Comment or answer</label>
                       <textarea
                         id="reveal-comment"
+                        data-field="reveal-comment"
                         className="input"
                         rows={3}
                         maxLength={1000}
@@ -769,16 +716,12 @@ export function RevealView({
                         onChange={(event) => setCommentBody(event.target.value)}
                       />
                       <span id="reveal-comment-limit" className="reveal-tool__hint">
-                        Up to 1,000 characters. Redact it before the reveal if it
-                        must not appear.
+                        Up to 1,000 characters. Redact it before the reveal if it must not appear.
                       </span>
                       <Button
                         variant="secondary"
                         type="submit"
-                        disabled={
-                          commentBody.trim().length === 0 ||
-                          commentAuthor.length === 0
-                        }
+                        disabled={commentBody.trim().length === 0 || commentAuthor.length === 0}
                       >
                         Add comment
                       </Button>
@@ -811,47 +754,43 @@ export function RevealView({
             {publishBlocked
               .filter((blocked) => blocked.trackCode)
               .map((blocked) => {
-              const decision = decisionFor(blocked);
-              return (
-                <li key={blocked.message} className="publish-blocker">
-                  <span className="publish-blocker__text">
-                    {shortBlocker(blocked.message)}
-                  </span>
-                  {blocked.trackCode ? (
-                    <span className="publish-blocker__actions">
-                      <Button
-                        variant="quiet"
-                        onClick={() => onGoToMission(blocked)}
-                      >
-                        Fix this turn
-                      </Button>
-                      {decision ? (
-                        <select
-                          className="input publish-blocker__menu"
-                          aria-label={`More actions for ${blocked.trackCode}`}
-                          value=""
-                          onChange={(event) => {
-                            const action = event.target.value;
-                            if (action === "missed") {
-                              setMissTarget(decision);
-                            } else if (action === "extend" || action === "wait") {
-                              onDecision?.(decision, action);
-                            }
-                          }}
-                        >
-                          <option value="" disabled>
-                            More actions
-                          </option>
-                          <option value="extend">Extend 6 hours</option>
-                          <option value="missed">Mark missed…</option>
-                          <option value="wait">Keep waiting</option>
-                        </select>
-                      ) : null}
-                    </span>
-                  ) : null}
-                </li>
-              );
-            })}
+                const decision = decisionFor(blocked);
+                return (
+                  <li key={blocked.message} className="publish-blocker">
+                    <span className="publish-blocker__text">{shortBlocker(blocked.message)}</span>
+                    {blocked.trackCode ? (
+                      <span className="publish-blocker__actions">
+                        <Button variant="quiet" onClick={() => onGoToMission(blocked)}>
+                          Fix this turn
+                        </Button>
+                        {decision ? (
+                          <select
+                            data-field="blocker-action"
+                            className="input publish-blocker__menu"
+                            aria-label={`More actions for ${blocked.trackCode}`}
+                            value=""
+                            onChange={(event) => {
+                              const action = event.target.value;
+                              if (action === "missed") {
+                                setMissTarget(decision);
+                              } else if (action === "extend" || action === "wait") {
+                                onDecision?.(decision, action);
+                              }
+                            }}
+                          >
+                            <option value="" disabled>
+                              More actions
+                            </option>
+                            <option value="extend">Extend 6 hours</option>
+                            <option value="missed">Mark missed…</option>
+                            <option value="wait">Keep waiting</option>
+                          </select>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
           </ul>
           {publishBlocked
             .filter((blocked) => !blocked.trackCode)
@@ -873,15 +812,12 @@ export function RevealView({
           onClose={() => setMissTarget(null)}
           footer={
             <>
-              <Button
-                id="reveal-miss-cancel"
-                variant="quiet"
-                onClick={() => setMissTarget(null)}
-              >
+              <Button id="reveal-miss-cancel" variant="quiet" onClick={() => setMissTarget(null)}>
                 Keep waiting
               </Button>
               <Button
                 variant="danger"
+                actionId="mark-turn-missed"
                 onClick={() => {
                   const decision = missTarget;
                   setMissTarget(null);
@@ -894,8 +830,7 @@ export function RevealView({
           }
         >
           <p>
-            Missed turn: {missTarget.holderName ?? "this person"} never gets
-            this track again;{" "}
+            Missed turn: {missTarget.holderName ?? "this person"} never gets this track again;{" "}
             {mode === "Async"
               ? "it goes back to the queue."
               : "it moves on unchanged or to a fill-in."}{" "}
@@ -920,6 +855,7 @@ export function RevealView({
               </Button>
               <Button
                 variant="danger"
+                actionId="show-names"
                 className="dialog__danger-action"
                 onClick={() => {
                   onStreamSafeChange(false);
@@ -960,15 +896,12 @@ export function RevealView({
           onClose={() => setRedactTarget(null)}
           footer={
             <>
-              <Button
-                id="redact-cancel"
-                variant="secondary"
-                onClick={() => setRedactTarget(null)}
-              >
+              <Button id="redact-cancel" variant="secondary" onClick={() => setRedactTarget(null)}>
                 Cancel
               </Button>
               <Button
                 variant="danger"
+                actionId="redact-comment"
                 className="dialog__danger-action"
                 onClick={() => void confirmRedact()}
               >
@@ -978,8 +911,8 @@ export function RevealView({
           }
         >
           <p>
-            The comment will not appear in the reveal, the presenter, or the
-            album package. This cannot be undone.
+            The comment will not appear in the reveal, the presenter, or the album package. This
+            cannot be undone.
           </p>
           <p className="dialog__meta">“{redactTarget.body}”</p>
         </Dialog>
@@ -1012,9 +945,7 @@ function AudioPlayer({
         </span>
       </div>
       {audio && !audio.available ? (
-        <p className="muted">
-          Install openmpt123 (or use the bundled copy) for preview.
-        </p>
+        <p className="muted">Install openmpt123 (or use the bundled copy) for preview.</p>
       ) : url ? (
         <>
           <audio
@@ -1030,8 +961,7 @@ function AudioPlayer({
           </span>
           {failed ? (
             <span className="reveal-audio__error" role="alert">
-              Audio preview needs openmpt123. The album export has the full
-              files.
+              Audio preview needs openmpt123. The album export has the full files.
             </span>
           ) : null}
         </>

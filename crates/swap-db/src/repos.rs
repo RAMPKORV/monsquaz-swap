@@ -1888,6 +1888,14 @@ impl PrivacyRepo {
             "DELETE FROM seed_refusals WHERE event_id = ?1 AND user_id = ?2",
             params![event_id, old_id],
         )?;
+        // An alt-account link names two Discord accounts of one person. The
+        // link goes with the person, so the old account id does not stay
+        // behind (MSW-116).
+        conn.execute(
+            "DELETE FROM alt_links
+             WHERE event_id = ?1 AND (participant_id = ?2 OR linked_id = ?2)",
+            params![event_id, old_id],
+        )?;
         // Chain lists hold JSON strings; replace the quoted id exactly.
         let old_json = serde_json::to_string(old_id)?;
         let new_json = serde_json::to_string(new_id)?;

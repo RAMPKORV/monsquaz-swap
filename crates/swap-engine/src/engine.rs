@@ -218,6 +218,12 @@ pub enum EngineError {
     PendingAssignments { count: usize, ids: Vec<String> },
     #[error("the reveal package could not be built: {0}")]
     RevealZip(String),
+    #[error(
+        "the album is too large to attach: its ZIP is {bytes} bytes and this server accepts {limit} bytes. Add an album link, then publish again"
+    )]
+    AlbumTooLarge { bytes: u64, limit: u64 },
+    #[error("the album link must start with http:// or https://")]
+    AlbumLinkInvalid,
     #[error("you are no longer a co-host")]
     CoHostRevoked,
     #[error("{0}")]
@@ -6318,10 +6324,119 @@ pub fn reveal(db: &Db, event_id: &str, now: i64) -> Result<RevealOutcome, Engine
     reveal_with_channel(db, event_id, None, now)
 }
 
+/// How the reveal delivers the album (D-106).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AlbumDelivery {
+    /// The ZIP fits the channel's upload limit, so the reveal attaches it.
+    Attached,
+    /// The ZIP is too large, so the reveal posts the host's link.
+    Linked(String),
+}
+
+/// The words for one album delivery. The channel post and the reveal DM both
+/// read this one builder, so their texts cannot drift (D-106).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AlbumWords {
+    /// The sentence that the reveal channel carries.
+    post: String,
+    /// The sentence that each reveal DM carries.
+    dm: String,
+}
+
+impl AlbumDelivery {
+    fn words(&self) -> AlbumWords {
+        match self {
+            Self::Attached => AlbumWords {
+                post: "The album is attached to this post.".to_string(),
+                dm: "The album is attached above.".to_string(),
+            },
+            Self::Linked(url) => AlbumWords {
+                post: format!("The album is at {url}"),
+                dm: format!("The album is at {url}"),
+            },
+        }
+    }
+}
+
+/// The album that the host hands to the reveal: the ready ZIP, the channel
+/// upload limit that the adapter reports, and the link that the host supplied
+/// when the ZIP is too large (D-106).
+struct RevealAlbum {
+    zip: Vec<u8>,
+    upload_limit: u64,
+    url: Option<String>,
+}
+
+impl RevealAlbum {
+    /// Attach the album when it fits, post the host's link when it does not,
+    /// and refuse when it is too large and the host gave no link.
+    fn delivery(&self) -> Result<AlbumDelivery, EngineError> {
+        let bytes = self.zip.len() as u64;
+        if bytes <= self.upload_limit {
+            return Ok(AlbumDelivery::Attached);
+        }
+        match self.url.as_deref().map(album_link) {
+            Some(Ok(url)) => Ok(AlbumDelivery::Linked(url)),
+            Some(Err(error)) => Err(error),
+            None => Err(EngineError::AlbumTooLarge {
+                bytes,
+                limit: self.upload_limit,
+            }),
+        }
+    }
+}
+
+/// An album link is one http or https address with no spaces (D-106).
+fn album_link(value: &str) -> Result<String, EngineError> {
+    let url = value.trim();
+    let lower = url.to_ascii_lowercase();
+    let safe = !url.is_empty()
+        && url.len() <= 500
+        && url
+            .chars()
+            .all(|character| !character.is_whitespace() && !character.is_control());
+    if safe && (lower.starts_with("http://") || lower.starts_with("https://")) {
+        Ok(url.to_string())
+    } else {
+        Err(EngineError::AlbumLinkInvalid)
+    }
+}
+
 pub fn reveal_with_channel(
     db: &Db,
     event_id: &str,
     reveal_channel_id: Option<&str>,
+    now: i64,
+) -> Result<RevealOutcome, EngineError> {
+    reveal_with_album(db, event_id, reveal_channel_id, None, now)
+}
+
+/// The reveal that delivers the album (D-106). The host passes the ready ZIP,
+/// the upload limit that the transport adapter reports, and the link that the
+/// host supplied for an album that is too large to attach.
+pub fn reveal_delivering(
+    db: &Db,
+    store: &BlobStore,
+    event_id: &str,
+    reveal_channel_id: &str,
+    upload_limit: u64,
+    album_url: Option<&str>,
+    now: i64,
+) -> Result<RevealOutcome, EngineError> {
+    let zip = reveal_zip(db, store, event_id)?;
+    let album = RevealAlbum {
+        zip,
+        upload_limit,
+        url: album_url.map(str::to_string),
+    };
+    reveal_with_album(db, event_id, Some(reveal_channel_id), Some(album), now)
+}
+
+fn reveal_with_album(
+    db: &Db,
+    event_id: &str,
+    reveal_channel_id: Option<&str>,
+    album: Option<RevealAlbum>,
     now: i64,
 ) -> Result<RevealOutcome, EngineError> {
     let event = load_event(db, event_id)?;
@@ -6475,16 +6590,45 @@ pub fn reveal_with_channel(
         state: current.state,
         expected: "active or paused",
     })?;
+    // D-106: the album is attached when its ZIP fits the server limit. A ZIP
+    // that does not fit needs the host's link, and no link refuses the reveal.
+    let album = album
+        .map(|album| {
+            let delivery = album.delivery()?;
+            Ok::<_, EngineError>((album.zip, delivery))
+        })
+        .transpose()?;
+    let words = album.as_ref().map(|(_, delivery)| delivery.words());
+    let channel_note = match album.as_ref() {
+        Some((_, AlbumDelivery::Linked(_))) => words.as_ref().map(|words| words.post.as_str()),
+        _ => None,
+    };
+    let dm_note = words.as_ref().map(|words| words.dm.as_str());
     let effects = reveal_channel_id
         .filter(|channel_id| !channel_id.trim().is_empty())
         .map(|channel_id| {
-            let mut effects = reveal_messages(&event.name, &tracks, skip_visibility, mode)
-                .into_iter()
-                .map(|content| Effect::Channel {
+            let mut effects = Vec::new();
+            // The album post comes first, so the DM's "attached above" is true
+            // for a reader in the channel.
+            if let Some((zip, AlbumDelivery::Attached)) = &album {
+                effects.push(Effect::ChannelFile {
                     channel_id: channel_id.to_string(),
-                    content,
-                })
-                .collect::<Vec<_>>();
+                    filename: "album.zip".to_string(),
+                    bytes: zip.clone(),
+                    content: words
+                        .as_ref()
+                        .map(|words| words.post.clone())
+                        .unwrap_or_default(),
+                });
+            }
+            effects.extend(
+                reveal_messages(&event.name, &tracks, skip_visibility, mode, channel_note)
+                    .into_iter()
+                    .map(|content| Effect::Channel {
+                        channel_id: channel_id.to_string(),
+                        content,
+                    }),
+            );
             if let Some((recipe, commitment, canonical)) = &seal {
                 effects.push(Effect::ChannelFile {
                     channel_id: channel_id.to_string(),
@@ -6507,6 +6651,7 @@ pub fn reveal_with_channel(
                         channel_id,
                         &tracks,
                         &participant.user_id,
+                        dm_note,
                     )),
                     &revealed,
                 );
@@ -6575,6 +6720,7 @@ fn reveal_messages(
     tracks: &[TrackCredits],
     skips: SkipVisibility,
     mode: Mode,
+    album_note: Option<&str>,
 ) -> Vec<String> {
     const LIMIT: usize = 1_800;
     let event_name = safe_reveal_text(event_name);
@@ -6663,6 +6809,13 @@ fn reveal_messages(
         current.push_str(&line);
     }
     messages.push(current);
+    // D-106: an album that the reveal links instead of attaches states where
+    // it is, in the words of the one album builder.
+    if let Some(note) = album_note {
+        let last = messages.len() - 1;
+        messages[last].push_str("\n\n");
+        messages[last].push_str(note);
+    }
     let mut bounded = Vec::new();
     for message in messages {
         let chars: Vec<char> = message.chars().collect();
@@ -6712,6 +6865,7 @@ fn reveal_dm_content(
     reveal_channel_id: &str,
     tracks: &[TrackCredits],
     user_id: &str,
+    album_note: Option<&str>,
 ) -> String {
     const LIMIT: usize = 1_900;
     let event_name = safe_reveal_text(event_name);
@@ -6723,6 +6877,11 @@ fn reveal_dm_content(
             "\n\nEvery track and all credits are in <#{reveal_channel_id}>. A track without a title keeps its code."
         )
     };
+    // D-106: the DM states how the album arrived, in the words of the one
+    // album builder that the channel post also reads.
+    let album_note = album_note
+        .map(|note| format!("\n\n{note}"))
+        .unwrap_or_default();
     let mut content = format!("{event_name} is live — the reveal is here.");
     let mut edited = tracks
         .iter()
@@ -6739,11 +6898,13 @@ fn reveal_dm_content(
             }
         })
         .collect::<Vec<_>>();
-    // Discord reads 2,000 characters. Keep the footer and drop the lines that
-    // do not fit, so the DM stays one message. The album has every title.
+    // Discord reads 2,000 characters. Keep the album note and the footer and
+    // drop the lines that do not fit, so the DM stays one message. The album
+    // has every title.
     const NOTE: &str = "…the rest are in the reveal channel.";
     let mut used = content.chars().count()
         + "\n\nYou edited:\n".chars().count()
+        + album_note.chars().count()
         + footer.chars().count()
         + NOTE.chars().count()
         + 1;
@@ -6763,6 +6924,7 @@ fn reveal_dm_content(
         content.push_str("\n\nYou edited:\n");
         content.push_str(&edited.join("\n"));
     }
+    content.push_str(&album_note);
     content.push_str(&footer);
     content
 }
@@ -6936,6 +7098,7 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
         &credits,
         settings.skip_visibility,
         settings.mode,
+        None,
     );
     Ok(RevealPackage {
         event_name: event.name,
@@ -10531,7 +10694,13 @@ mod reveal_tests {
             comments: Vec::new(),
             bside_holders: Vec::new(),
         };
-        let content = reveal_dm_content("Reveal", "channel-1", std::slice::from_ref(&track), "u2");
+        let content = reveal_dm_content(
+            "Reveal",
+            "channel-1",
+            std::slice::from_ref(&track),
+            "u2",
+            None,
+        );
         assert!(content.contains("**Midnight Draft**"), "{content}");
         assert!(content.contains("started by Seed"), "{content}");
         assert!(!content.contains("you edited this track"), "{content}");
@@ -10558,7 +10727,7 @@ mod reveal_tests {
             comments: Vec::new(),
             bside_holders: Vec::new(),
         };
-        let content = reveal_dm_content("Reveal", "channel-1", &[track], "u2");
+        let content = reveal_dm_content("Reveal", "channel-1", &[track], "u2", None);
         assert!(content.contains("Track S7F3A"), "{content}");
         assert!(!content.contains("every title"), "{content}");
         assert!(
@@ -10586,7 +10755,7 @@ mod reveal_tests {
                 bside_holders: Vec::new(),
             })
             .collect::<Vec<_>>();
-        let content = reveal_dm_content("Reveal", "channel-1", &tracks, "u2");
+        let content = reveal_dm_content("Reveal", "channel-1", &tracks, "u2", None);
         assert!(content.chars().count() <= 1_900);
         assert!(content.contains("the rest are in the reveal channel."));
         assert!(content.contains("<#channel-1>"));
@@ -10614,6 +10783,7 @@ mod reveal_tests {
             &[track],
             SkipVisibility::default(),
             Mode::Classic,
+            None,
         );
         assert!(messages.len() > 1);
         assert!(
@@ -10657,8 +10827,13 @@ mod reveal_tests {
             }],
             bside_holders: Vec::new(),
         };
-        let messages =
-            reveal_messages("Reveal", &[track], SkipVisibility::default(), Mode::Classic);
+        let messages = reveal_messages(
+            "Reveal",
+            &[track],
+            SkipVisibility::default(),
+            Mode::Classic,
+            None,
+        );
         let text = messages.join("\n");
         assert!(text.contains(
             "**Midnight Draft** (SAAAA)\nStarted by Seed · edited by R2 Editor (stepped in) · 1 skipped turn"
@@ -10704,6 +10879,7 @@ mod reveal_tests {
                 &[skipped_track(skips)],
                 SkipVisibility::default(),
                 Mode::Classic,
+                None,
             )
             .join("\n")
         };
@@ -10721,6 +10897,7 @@ mod reveal_tests {
             &[skipped_track(2)],
             SkipVisibility::HostOnly,
             Mode::Classic,
+            None,
         )
         .join("\n");
         assert!(text.ends_with("Started by Seed · edited by R2 Editor"));
@@ -10734,6 +10911,7 @@ mod reveal_tests {
             &[skipped_track(2)],
             SkipVisibility::PublicNamed,
             Mode::Classic,
+            None,
         )
         .join("\n");
         assert!(
@@ -10777,8 +10955,14 @@ mod reveal_tests {
             comments: Vec::new(),
             bside_holders: vec!["u3".to_string()],
         };
-        let text = reveal_messages("Reveal", &[track], SkipVisibility::default(), Mode::Classic)
-            .join("\n");
+        let text = reveal_messages(
+            "Reveal",
+            &[track],
+            SkipVisibility::default(),
+            Mode::Classic,
+            None,
+        )
+        .join("\n");
         assert!(
             text.contains("Started by Seed · edited by R2 Alice · R3 Bob (B-side) · R4 Cara"),
             "{text}"
@@ -10814,6 +10998,7 @@ mod reveal_tests {
             &[track],
             SkipVisibility::default(),
             Mode::Classic,
+            None,
         )
         .join("\n");
         assert!(!text.contains("@everyone"));

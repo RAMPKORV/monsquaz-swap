@@ -751,6 +751,7 @@ export function BackupCard({
                   id="check-bot-lock"
                   variant="secondary"
                   icon="refresh"
+                  readOnlyAllowed
                   disabled={busy}
                   onClick={handleCheckLock}
                 >
@@ -760,6 +761,7 @@ export function BackupCard({
                   <button
                     id="takeover-open"
                     type="button"
+                    data-read-only-allowed="true"
                     className="link-button link-button--danger"
                     disabled={busy}
                     onClick={() => setDialog("takeover")}
@@ -802,6 +804,7 @@ export function BackupCard({
           <Button
             variant="secondary"
             icon="folder"
+            readOnlyAllowed
             disabled={busy || loading}
             onClick={handleRevealFolder}
           >
@@ -823,6 +826,7 @@ export function BackupCard({
             id="backup-retry-button"
             variant="primary"
             icon="refresh"
+            readOnlyAllowed
             disabled={busy || loading}
             onClick={() => {
               setFocusTarget("backup-retry-button");
@@ -1029,6 +1033,7 @@ export function BackupCard({
           action="Take over"
           busyText="The app moves the bot to this computer. Wait."
           returnFocusId="backups-title"
+          allowedWhileReadOnly
           onClose={() => setDialog(null)}
           onSuccess={() => {
             setNotice("This computer now runs the bot.");
@@ -1313,6 +1318,7 @@ function RestoreCheckPanel({
             id="restore-check-again"
             variant="secondary"
             icon="refresh"
+            readOnlyAllowed
             disabled={busy}
             onClick={onCheckAgain}
           >
@@ -1482,6 +1488,7 @@ function TypedConfirm({
   onClose,
   onSuccess,
   onConfirm,
+  allowedWhileReadOnly = false,
 }: {
   title: string;
   word: string;
@@ -1492,6 +1499,8 @@ function TypedConfirm({
   onClose: () => void;
   onSuccess: () => void;
   onConfirm: (word: string) => Promise<void>;
+  /** The takeover itself is how a read-only host changes anything. */
+  allowedWhileReadOnly?: boolean;
 }) {
   const [typed, setTyped] = useState(
     isDemoMode() &&
@@ -1546,10 +1555,20 @@ function TypedConfirm({
       busy={busy}
       footer={
         <>
-          <Button variant="secondary" disabled={busy} onClick={requestClose}>
+          <Button
+            variant="secondary"
+            readOnlyAllowed
+            disabled={busy}
+            onClick={requestClose}
+          >
             Cancel
           </Button>
-          <Button variant="danger" disabled={busy || !matches} onClick={submit}>
+          <Button
+            variant="danger"
+            readOnlyAllowed={allowedWhileReadOnly}
+            disabled={busy || !matches}
+            onClick={submit}
+          >
             {action}
           </Button>
         </>

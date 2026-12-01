@@ -533,6 +533,7 @@ export function PlannerView({
             <Button
               variant="secondary"
               icon="download"
+              readOnlyAllowed
               onClick={() => setHandoverOpen(true)}
             >
               Handover sheet
@@ -540,6 +541,7 @@ export function PlannerView({
             <Button
               variant="secondary"
               icon={viewAsParticipant ? "eye-off" : "users"}
+              readOnlyAllowed
               onClick={() => setViewAsParticipant(!viewAsParticipant)}
             >
               {viewAsParticipant

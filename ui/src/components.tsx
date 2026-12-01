@@ -37,6 +37,11 @@ type ButtonProps = {
   describedBy?: string;
   pressed?: boolean;
   ariaDisabled?: boolean;
+  /**
+   * The control only reads, exports, or acts on the read-only state itself,
+   * so it stays usable while another computer owns the event (MSW-271).
+   */
+  readOnlyAllowed?: boolean;
 };
 
 export function Button({
@@ -54,8 +59,10 @@ export function Button({
   describedBy,
   pressed,
   ariaDisabled,
+  readOnlyAllowed = false,
 }: ButtonProps) {
   const readOnlyReason = useContext(ReadOnlyContext);
+  const readOnly = readOnlyReason !== null && !readOnlyAllowed;
   return (
     <button
       id={id}
@@ -64,9 +71,12 @@ export function Button({
       data-flow-step={flowStep}
       className={`button button--${variant} ${className}`.trim()}
       onClick={onClick}
-      disabled={disabled || readOnlyReason !== null}
+      disabled={disabled || readOnly}
+      data-read-only-allowed={readOnlyAllowed && readOnlyReason !== null ? "true" : undefined}
       aria-label={ariaLabel}
-      aria-describedby={describedByOf(readOnlyReason, describedBy)}
+      aria-describedby={
+        readOnly ? describedByOf(readOnlyReason, describedBy) : describedBy
+      }
       aria-pressed={pressed}
       aria-disabled={ariaDisabled || undefined}
     >

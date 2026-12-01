@@ -385,7 +385,12 @@ export function MissionControlView({
                   Pause the event
                 </Button>
               ) : null}
-              <Button variant="secondary" icon="download" onClick={() => setHandoverOpen(true)}>
+              <Button
+                variant="secondary"
+                icon="download"
+                readOnlyAllowed
+                onClick={() => setHandoverOpen(true)}
+              >
                 Handover sheet
               </Button>
             </div>

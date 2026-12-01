@@ -290,10 +290,10 @@ export default function App() {
   );
   const [reloadBusy, setReloadBusy] = useState(false);
   const readOnlyGate = useRef<HTMLFieldSetElement | null>(null);
-  // A disabled fieldset turns every form control off and keeps the event
-  // readable. The reason goes on each control too, so a screen-reader user
-  // meets it at the control and not only in the banner (MSW-271). The one
-  // pass also covers the controls that a view renders as plain HTML.
+  // Turn every control that changes the event off, and name the reason on it,
+  // so a screen-reader user meets the reason at the control and not only in
+  // the banner (MSW-271). A control marked `data-read-only-allowed` only reads or exports,
+  // so it stays usable: the host still looks at and exports their own event.
   useEffect(() => {
     const gate = readOnlyGate.current;
     if (!gate || !readOnly) {
@@ -301,12 +301,19 @@ export default function App() {
     }
     const reason = "read-only-reason";
     const controls =
-      "button, input, select, textarea, a[href], [role='button'], [role='switch'], summary";
-    const mark = (node: Element) => {
-      if (!node.matches(controls)) {
+      "button, input, select, textarea, [role='button'], [role='switch'], summary";
+    const turnOff = (node: Element) => {
+      if (!node.matches(controls) || node.closest("[data-read-only-allowed]")) {
         return;
       }
-      const element = node as HTMLElement;
+      const element = node as HTMLElement & { disabled?: boolean };
+      if ("disabled" in element && !element.disabled) {
+        element.disabled = true;
+        element.dataset.readOnlyDisabled = "true";
+      } else if (!("disabled" in element)) {
+        element.setAttribute("aria-disabled", "true");
+        element.dataset.readOnlyDisabled = "aria";
+      }
       const current = element.getAttribute("aria-describedby") ?? "";
       if (current.split(/\s+/).includes(reason)) {
         return;
@@ -318,23 +325,44 @@ export default function App() {
       );
     };
     for (const node of gate.querySelectorAll(controls)) {
-      mark(node);
+      turnOff(node);
     }
     const observer = new MutationObserver((records) => {
       for (const record of records) {
+        // A view that clears its own disabled state must not re-enable a
+        // control while another computer owns the event.
+        if (record.type === "attributes" && record.target instanceof Element) {
+          turnOff(record.target);
+          continue;
+        }
         for (const node of record.addedNodes) {
           if (node instanceof Element) {
-            mark(node);
+            turnOff(node);
             for (const child of node.querySelectorAll(controls)) {
-              mark(child);
+              turnOff(child);
             }
           }
         }
       }
     });
-    observer.observe(gate, { childList: true, subtree: true });
+    observer.observe(gate, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled"],
+    });
     return () => {
       observer.disconnect();
+      for (const element of gate.querySelectorAll<HTMLElement>(
+        "[data-read-only-disabled]",
+      )) {
+        if (element.dataset.readOnlyDisabled === "aria") {
+          element.removeAttribute("aria-disabled");
+        } else if ("disabled" in element) {
+          (element as HTMLButtonElement).disabled = false;
+        }
+        delete element.dataset.readOnlyDisabled;
+      }
       for (const element of gate.querySelectorAll<HTMLElement>(
         "[data-read-only-describedby]",
       )) {
@@ -2012,6 +2040,7 @@ export default function App() {
             <div>
               <Button
                 variant="secondary"
+                readOnlyAllowed
                 disabled={busyRegion === "audit"}
                 onClick={() => void loadOlderAudit()}
               >
@@ -2244,7 +2273,6 @@ export default function App() {
           >
             <fieldset
               ref={readOnlyGate}
-              disabled={readOnly}
               aria-describedby={readOnly ? "read-only-reason" : undefined}
             >
               {content}

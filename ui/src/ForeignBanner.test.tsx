@@ -2,6 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
+import { loadAuditLog } from "./data/client";
+import type { AuditEntry } from "./types";
+
+vi.mock("./data/client", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./data/client")>();
+  return { ...original, loadAuditLog: vi.fn(original.loadAuditLog) };
+});
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
   isPermissionGranted: vi.fn().mockResolvedValue(true),
@@ -46,7 +53,8 @@ describe("a copy that another computer owns", () => {
     await screen.findByTestId("read-only-banner");
     // Nothing is inert: a screen reader still meets the page.
     expect(document.querySelector("#main [inert]")).toBeNull();
-    expect(document.querySelector("#main fieldset")).toHaveAttribute("disabled");
+    // The gate disables controls one by one, so reads stay usable.
+    expect(document.querySelector("#main fieldset")).not.toBeNull();
     expect(
       await screen.findByRole("heading", { level: 1, name: "Participants" }),
     ).toBeInTheDocument();
@@ -57,6 +65,12 @@ describe("a copy that another computer owns", () => {
     expect(
       screen.getByRole("status", { name: /Another computer owns this event/ }),
     ).toBeInTheDocument();
+    // A control that changes the event is off, with the reason on it. The
+    // export beside it only reads, so it still works.
+    const addPerson = screen.getByRole("button", { name: "Add a person" });
+    expect(addPerson).toBeDisabled();
+    expect(addPerson).toHaveAccessibleDescription(/read-only because another computer owns it/);
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeEnabled();
     // A control that a view renders as plain HTML names the reason too.
     const rowAction = screen.getByRole("button", { name: "Actions for Noor" });
     expect(rowAction).toBeDisabled();
@@ -107,5 +121,62 @@ describe("a copy that another computer owns", () => {
         name: "Reload from the other computer's copy",
       }),
     ).toBeInTheDocument();
+  });
+});
+
+function auditEntry(id: string, atSeconds: number, action: string): AuditEntry {
+  return {
+    id,
+    at: "Tue 1 Dec",
+    atSeconds,
+    actor: "Host",
+    action,
+    subject: "",
+    reason: "",
+    changes: [],
+    details: [],
+    code: "MSW-AUDIT",
+  };
+}
+
+describe("a read-only host still reads and exports", () => {
+  it("pages the audit log and exports the CSV while another computer owns the event", async () => {
+    const newer = auditEntry("2", 200, "Round opened");
+    const older = auditEntry("1", 100, "Event created");
+    const pages = [
+      { entries: [newer], hasMore: true, total: 2, nextBeforeId: 2 },
+      { entries: [older], hasMore: false, total: 2, nextBeforeId: null },
+    ];
+    vi.mocked(loadAuditLog).mockImplementation(async () => pages.shift() ?? pages[0]);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    const create = vi.fn(() => "blob:audit");
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    setUrl("?demo=1&backup=foreign&view=audit");
+    render(<App />);
+    await screen.findByTestId("read-only-banner");
+
+    // The export is a read: it is on while the event is read-only.
+    const exportButton = await screen.findByRole("button", {
+      name: "Export CSV",
+    });
+    expect(exportButton).toBeEnabled();
+    fireEvent.click(exportButton);
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(create).toHaveBeenCalled();
+
+    // Older pages load on request, and the list grows.
+    const loadOlder = await screen.findByRole("button", {
+      name: "Load older",
+    });
+    expect(loadOlder).toBeEnabled();
+    fireEvent.click(loadOlder);
+    expect((await screen.findAllByText("Event created")).length).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Load older" })).not.toBeInTheDocument(),
+    );
+    click.mockRestore();
   });
 });

@@ -82,6 +82,7 @@ export function HandoverSheetDialog({
           <Button
             id="handover-close"
             variant="secondary"
+            readOnlyAllowed
             onClick={onClose}
             disabled={busy}
           >
@@ -90,6 +91,7 @@ export function HandoverSheetDialog({
           <Button
             variant="secondary"
             icon="download"
+            readOnlyAllowed
             onClick={() => void save("csv")}
             disabled={!sheet || busy}
           >
@@ -98,6 +100,7 @@ export function HandoverSheetDialog({
           <Button
             variant="primary"
             icon="file"
+            readOnlyAllowed
             onClick={() => void save("html")}
             disabled={!sheet || busy}
           >

@@ -5757,7 +5757,7 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
 
 /// Skip one active assignment inside the caller's transaction. An offer that
 /// is not claimed is not seen. A claimed or overdue track is seen, with the
-/// assignment id. The track returns to the pool unchanged, and the fill-in
+/// assignment id. The track awaits its next handoff unchanged, and the fill-in
 /// flow starts for the stranded slot. A skip and a leave (D-051) share this.
 pub(crate) fn skip_in(
     conn: &Connection,
@@ -5791,7 +5791,12 @@ pub(crate) fn skip_in(
             now,
         )?;
     }
-    move_track(conn, event_id, &assignment.track_code, TrackState::Pool)?;
+    move_track(
+        conn,
+        event_id,
+        &assignment.track_code,
+        TrackState::AwaitingHandoff,
+    )?;
     crate::fill_in_chain::on_slot_stranded(conn, assignment, now)?;
     Ok(status)
 }
@@ -5824,7 +5829,7 @@ pub fn expire_offer(
         &transaction,
         event_id,
         &assignment.track_code,
-        TrackState::Pool,
+        TrackState::AwaitingHandoff,
     )?;
     let settings = parse_settings(&event)?;
     apply_expiry_policy(&transaction, &assignment, &settings, now)?;
@@ -7368,7 +7373,7 @@ pub fn decide_deadline_as(
                 &transaction,
                 &assignment.event_id,
                 &assignment.track_code,
-                TrackState::Pool,
+                TrackState::AwaitingHandoff,
             )?;
             crate::fill_in_chain::on_slot_stranded(&transaction, &assignment, now)?;
             if let Some(decision) = decision {
@@ -8704,7 +8709,7 @@ impl EventTick<'_> {
                 self.conn,
                 self.event_id,
                 &assignment.track_code,
-                TrackState::Pool,
+                TrackState::AwaitingHandoff,
             )?;
             let mut detail = serde_json::json!({
                 "assignmentId": assignment.id,
@@ -9432,8 +9437,8 @@ pub(crate) fn move_track(
         }
         let next = if track.state.can_transition_to(target) {
             target
-        } else if track.state.can_transition_to(TrackState::Pool) {
-            TrackState::Pool
+        } else if track.state.can_transition_to(TrackState::AwaitingHandoff) {
+            TrackState::AwaitingHandoff
         } else {
             return Err(EngineError::TrackPath(track_code.to_string()));
         };

@@ -250,7 +250,7 @@ fn removing_an_offered_holder_writes_no_seen_row_and_the_round_still_opens() {
             .unwrap()
             .unwrap()
             .state,
-        TrackState::Pool,
+        TrackState::AwaitingHandoff,
         "the track returns unchanged"
     );
     assert_eq!(fixture.membership(&removed), Membership::Removed);
@@ -382,7 +382,7 @@ fn removing_a_claimed_holder_keeps_only_the_claim_row() {
             .unwrap()
             .unwrap()
             .state,
-        TrackState::Pool
+        TrackState::AwaitingHandoff
     );
 }
 

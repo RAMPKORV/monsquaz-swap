@@ -758,6 +758,12 @@ CREATE TABLE co_hosts (
 
 CREATE INDEX co_hosts_active ON co_hosts(event_id, status);
 "#,
+    r#"
+-- Migration 025: the track state Pool is now AwaitingHandoff (MSW-181). A
+-- missed track goes to the next holder, so the state does not mean a pool.
+-- The codec also reads the old text; this migration rewrites the stored rows.
+UPDATE tracks SET state = 'awaiting_handoff' WHERE state = 'pool';
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

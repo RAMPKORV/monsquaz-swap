@@ -213,7 +213,7 @@ fn a_leave_skips_a_claimed_track_as_seen_and_returns_it_unchanged() {
             .unwrap()
             .unwrap()
             .state,
-        TrackState::Pool
+        TrackState::AwaitingHandoff
     );
     assert_eq!(
         FileRepo::list_for_track(fixture.db.conn(), EVENT, &track)

@@ -154,11 +154,17 @@ impl Participant {
 }
 
 /// The custody lifecycle of one track lineage.
+///
+/// `AwaitingHandoff` means the track has no holder and waits for its next
+/// handoff. It is not a pool: classic passes the track to the next holder.
+/// The variant was named `Pool` before MSW-181. `alias` reads the old stored
+/// text `pool`; migration 025 rewrites the stored rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrackState {
     Seeded,
-    Pool,
+    #[serde(alias = "pool")]
+    AwaitingHandoff,
     Offered,
     InCustody,
     Submitted,
@@ -170,16 +176,16 @@ impl TrackState {
     pub fn can_transition_to(self, next: Self) -> bool {
         matches!(
             (self, next),
-            (Self::Seeded, Self::Pool)
-                | (Self::Pool, Self::Offered)
-                | (Self::Pool, Self::Retired)
+            (Self::Seeded, Self::AwaitingHandoff)
+                | (Self::AwaitingHandoff, Self::Offered)
+                | (Self::AwaitingHandoff, Self::Retired)
                 | (Self::Offered, Self::InCustody)
-                | (Self::Offered, Self::Pool)
+                | (Self::Offered, Self::AwaitingHandoff)
                 | (Self::Offered, Self::Retired)
                 | (Self::InCustody, Self::Submitted)
-                | (Self::InCustody, Self::Pool)
+                | (Self::InCustody, Self::AwaitingHandoff)
                 | (Self::InCustody, Self::Retired)
-                | (Self::Submitted, Self::Pool)
+                | (Self::Submitted, Self::AwaitingHandoff)
                 | (Self::Submitted, Self::Final)
                 | (Self::Submitted, Self::Retired)
                 | (Self::Final, Self::Retired)
@@ -478,7 +484,7 @@ mod tests {
     fn track_follows_custody() {
         let mut track = Track::new();
         for next in [
-            TrackState::Pool,
+            TrackState::AwaitingHandoff,
             TrackState::Offered,
             TrackState::InCustody,
             TrackState::Submitted,
@@ -601,7 +607,7 @@ mod tests {
 
         let track_states = [
             TrackState::Seeded,
-            TrackState::Pool,
+            TrackState::AwaitingHandoff,
             TrackState::Offered,
             TrackState::InCustody,
             TrackState::Submitted,
@@ -611,9 +617,9 @@ mod tests {
         for state in track_states {
             assert_eq!(state.is_terminal(), state == TrackState::Retired);
         }
-        assert!(TrackState::Seeded.can_transition_to(TrackState::Pool));
+        assert!(TrackState::Seeded.can_transition_to(TrackState::AwaitingHandoff));
         assert!(!TrackState::Seeded.can_transition_to(TrackState::Final));
-        assert!(!TrackState::Retired.can_transition_to(TrackState::Pool));
+        assert!(!TrackState::Retired.can_transition_to(TrackState::AwaitingHandoff));
     }
 
     fn any_action() -> impl Strategy<Value = u8> {

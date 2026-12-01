@@ -372,6 +372,12 @@ shot setup-refused-light-1280 "view=setup&state=seed-setup&setupProblem=1" 1280 
 shot setup-refused-light-1024 "view=setup&state=seed-setup&setupProblem=1" 1024 700
 shot setup-refused-light-640 "view=setup&state=seed-setup&setupProblem=1" 640 1400
 shot setup-revealed-dark-1280 "view=setup&state=published" 1280 800
+# The locked plan, before the reveal: the round length and quiet hours stay
+# editable, and every other setting is read-only.
+shot setup-locked-dark-1280 "view=setup" 1280 800
+shot setup-locked-light-1280 "view=setup&theme=light" 1280 800
+shot setup-locked-dark-1024 "view=setup" 1024 700
+shot setup-locked-dark-640 "view=setup" 640 900
 shot setup-review-light-1280 "view=setup&state=seed-setup&step=review" 1280 800
 shot setup-review-dark-640 "view=setup&state=seed-setup&step=review" 640 900
 shot mission-seed-past-dark-1280 "view=mission&state=seed-setup&seedPast=1" 1280 800
@@ -409,9 +415,9 @@ pwshot setup-new-custom-dark-1280 "view=setup&state=empty" 1280 800 "" '[["click
 pwshot setup-new-custom-light-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small (4–6 people)"],["text","Advanced"],["fill","Editing rounds","2"]]'
 pwshot setup-new-advanced-dark-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"]]'
 pwshot setup-new-advanced-light-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"]]'
-pwshot setup-new-review-dark-1280 "view=setup&state=empty" 1280 800 "" '[["fill","Event name","Winter Swap"],["click","Use the defaults"]]'
-pwshot setup-new-review-light-1280 "view=setup&state=empty" 1280 800 "" '[["fill","Event name","Winter Swap"],["click","Use the defaults"]]'
-pwshot setup-new-review-dark-1024 "view=setup&state=empty" 1024 700 "" '[["fill","Event name","Winter Swap"],["click","Use the defaults"]]'
+pwshot setup-new-review-dark-1280 "view=setup&state=empty" 1280 800 "" '[["fill","Event name","Winter Swap"],["click","Review settings"]]'
+pwshot setup-new-review-light-1280 "view=setup&state=empty" 1280 800 "" '[["fill","Event name","Winter Swap"],["click","Review settings"]]'
+pwshot setup-new-review-dark-1024 "view=setup&state=empty" 1024 700 "" '[["fill","Event name","Winter Swap"],["click","Review settings"]]'
 pwshot setup-new-blocked-dark-1280 "view=setup&state=empty&setupProblem=1" 1280 800 "" '[["fill","Event name","Winter Swap"]]'
 pwshot setup-new-blocked-light-1280 "view=setup&state=empty&setupProblem=1" 1280 800 "" '[["fill","Event name","Winter Swap"]]'
 shot setup-loading-dark-1280 "view=setup&state=loading" 1280 800
@@ -1065,6 +1071,8 @@ assert_text people-delivery-risk "view=people&risk=1" "participants did not get 
 assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-async-basics "view=setup&state=async" "Claim reminder"
+assert_text setup-locked "view=setup" "What you can still change"
+assert_text setup-locked "view=setup" "Locked settings"
 # MSW-233: the capture asserts the real label of every control that copy names.
 assert_text settings-restore-list "view=settings&dialog=restore" ">Cancel<"
 assert_text settings-restore-list "view=settings&dialog=restore" ">Check backup<"

@@ -326,6 +326,17 @@
       "contrast": true
     },
     {
+      "id": "setup-locked",
+      "query": "demo=1&static=1&view=setup",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "setup-locked-light",
+      "query": "demo=1&static=1&view=setup&theme=light",
+      "contrast": true
+    },
+    {
       "id": "setup-review",
       "query": "demo=1&static=1&view=setup&state=seed-setup&step=review",
       "contrast": true

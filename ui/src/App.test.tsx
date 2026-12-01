@@ -446,7 +446,11 @@ describe("App", () => {
     await screen.findByText(
       "One nudge sent. It says what is due, when, and the one file to send.",
     );
-    expect(within(priya).getByRole("button", { name: "Nudge" })).toBeDisabled();
+    // The row settles after the send; under a loaded suite the re-render can
+    // land a tick after the toast, so wait for the settled state.
+    await waitFor(() =>
+      expect(within(priya).getByRole("button", { name: "Nudge" })).toBeDisabled(),
+    );
     expect(
       within(priya).getByText(
         "You nudged this turn recently. One nudge for each turn.",

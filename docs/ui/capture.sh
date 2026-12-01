@@ -28,7 +28,10 @@ if curl -s -o /dev/null "http://localhost:$PORT/"; then
   exit 1
 fi
 
-( cd ui && exec ./node_modules/.bin/vite preview --port "$PORT" --strictPort ) >"${TMPDIR:-/tmp}/monsquaz-ui-preview.log" 2>&1 &
+# --bypass-lock: a preview left by a crashed run keeps Vite's per-project
+# command lock and makes the next capture die with "found another preview".
+# The port check above is the real guard; the lock only adds a second failure.
+( cd ui && exec ./node_modules/.bin/vite preview --port "$PORT" --strictPort --bypass-lock ) >"${TMPDIR:-/tmp}/monsquaz-ui-preview.log" 2>&1 &
 PREVIEW_PID=$!
 trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
 

@@ -5,7 +5,7 @@
   }
 
   .queue-row {
-    grid-template-columns: 24px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .queue-row__kind,

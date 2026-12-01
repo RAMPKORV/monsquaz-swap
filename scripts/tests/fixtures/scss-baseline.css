@@ -4846,7 +4846,10 @@ select.input {
 
 .queue-row {
   display: grid;
-  grid-template-columns: 24px 88px minmax(0, 1fr) auto auto;
+  /* No index child is rendered, so the first track is the kind: an empty
+     24px column used to push every later cell one track to the left and the
+     kind into a cell narrower than its text. */
+  grid-template-columns: 88px minmax(0, 1fr) auto auto;
   gap: 8px;
   align-items: center;
   min-height: 36px;
@@ -4858,18 +4861,18 @@ select.input {
   border-top: 0;
 }
 
-.queue-row__index {
-  color: var(--faint);
-  font-size: var(--text-xs);
-}
-
 .queue-row__kind {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
+  /* A long kind ("Extension") must ellipsize, not run under the summary. */
+  min-width: 0;
+  overflow: hidden;
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .queue-row__kind svg {
@@ -5487,7 +5490,7 @@ select.input {
     flex-direction: column;
   }
   .queue-row {
-    grid-template-columns: 24px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .queue-row__kind,
   .queue-row__time {

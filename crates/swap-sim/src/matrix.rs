@@ -94,23 +94,6 @@ impl Shape {
         }
     }
 
-    pub fn short_name(self) -> &'static str {
-        match self {
-            Shape::ClassicStrict => "strict",
-            Shape::ClassicFlexible => "flex",
-            Shape::ClassicStrictGroups => "strict-grp",
-            Shape::ClassicFlexibleGroups => "flex-grp",
-            Shape::ClassicStrictCapped => "strict-cap",
-            Shape::ClassicFlexibleCap => "flex-cap",
-            Shape::ClassicFlexibleAway => "flex-away",
-            Shape::ClassicReminders => "reminders",
-            Shape::ClassicChurn => "churn",
-            Shape::ClassicAutoChain => "auto-chain",
-            Shape::AsyncWaves => "async",
-            Shape::AsyncClaimWindow => "async-window",
-        }
-    }
-
     pub fn is_async(self) -> bool {
         matches!(self, Shape::AsyncWaves | Shape::AsyncClaimWindow)
     }

@@ -54,11 +54,6 @@ impl CaseResult {
         self.detail = detail.into();
         self
     }
-
-    pub fn with_screenshot(mut self, path: impl Into<String>) -> Self {
-        self.screenshots.push(path.into());
-        self
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -112,11 +112,6 @@ impl E2eHost {
         serde_json::to_value(&self.settings).map_err(|error| error.to_string())
     }
 
-    pub fn replace_settings(&mut self, settings: SettingsDto) -> Result<(), String> {
-        self.settings = settings;
-        self.persist()
-    }
-
     pub fn configure_bot(
         &mut self,
         mapping: BotMapping<'_>,

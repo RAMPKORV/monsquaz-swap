@@ -87,12 +87,6 @@ impl Default for GatewayHealth {
     }
 }
 
-impl GatewayHealth {
-    pub fn is_online(&self) -> bool {
-        self.state == GatewayState::Online
-    }
-}
-
 pub trait HealthSink: Send + Sync {
     fn publish(&self, health: GatewayHealth);
 }

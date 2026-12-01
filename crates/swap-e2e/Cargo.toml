@@ -43,3 +43,8 @@ twilight-model = "0.18"
 
 [lints]
 workspace = true
+
+# `monsquaz-swap` is optional and enabled by the `bridge` feature alone, so the
+# source never names `dep:monsquaz-swap` outside `Cargo.toml`.
+[package.metadata.cargo-machete]
+ignored = ["monsquaz-swap"]

@@ -154,12 +154,6 @@ impl FilePolicy {
         self
     }
 
-    pub fn allow_extension(&mut self, extension: &str) -> &mut Self {
-        self.allowed_extensions
-            .insert(extension.trim_start_matches('.').to_ascii_lowercase());
-        self
-    }
-
     pub fn is_extension_allowed(&self, extension: &str) -> bool {
         self.allowed_extensions.contains(extension)
     }

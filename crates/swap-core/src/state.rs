@@ -90,6 +90,9 @@ impl Membership {
                 | (Self::Active, Self::Left)
                 | (Self::Active, Self::Removed)
                 | (Self::Left, Self::Active)
+                // MSW-284: the host can undo a mistaken removal. Only the
+                // host path starts this transition, and it is audited.
+                | (Self::Removed, Self::Active)
         )
     }
 
@@ -602,7 +605,8 @@ mod tests {
         assert!(Membership::SignedUp.can_transition_to(Membership::Seeded));
         assert!(!Membership::SignedUp.can_transition_to(Membership::Active));
         assert!(Membership::Left.can_transition_to(Membership::Active));
-        assert!(!Membership::Removed.can_transition_to(Membership::Active));
+        // MSW-284: a mistaken removal is undone by an audited host restore.
+        assert!(Membership::Removed.can_transition_to(Membership::Active));
         assert!(!Membership::Removed.can_transition_to(Membership::SignedUp));
 
         let track_states = [

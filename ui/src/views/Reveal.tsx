@@ -521,13 +521,19 @@ export function RevealView({
                     <span className="reveal-lineage__dot" aria-hidden="true" />
                     <div>
                       <strong>
-                        {version.role === "seed" ? "Seed" : "Edit"} · v{version.version}
+                        {version.extraMaterial
+                          ? "Extra material"
+                          : version.role === "seed"
+                            ? "Seed"
+                            : "Edit"}{" "}
+                        · v{version.version}
                       </strong>
                       <span>
                         {roleFor(version.holderId, version.holderName)}
                         {version.round !== null
                           ? ` · ${cycleLabel(mode ?? "Classic", version.round)}`
                           : ""}
+                        {version.extraMaterial ? " · kept as a B-side" : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
                     </div>

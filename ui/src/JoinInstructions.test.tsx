@@ -62,4 +62,14 @@ describe("join card with an open schedule", () => {
       screen.getAllByText(/If the bot does not answer within a minute/i)[0],
     ).toBeVisible();
   });
+
+  // MSW-284: the join card names the host link for a second account.
+  it("says that a second account must be linked by the host", () => {
+    render(<JoinInstructions formats={["it"]} maxMib={20} />);
+    expect(
+      screen.getByText(
+        "A second account counts as you only after the host links it. Ask the host before you join with another account.",
+      ),
+    ).toBeVisible();
+  });
 });

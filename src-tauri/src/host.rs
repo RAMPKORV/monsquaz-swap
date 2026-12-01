@@ -404,6 +404,8 @@ pub struct RevealShowVersionDto {
     created_at: i64,
     playable: bool,
     final_version: bool,
+    /// True for a version that a rewind kept as credited extra material (D-053).
+    extra_material: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -4555,6 +4557,7 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
                         created_at: version.created_at,
                         playable: version.playable,
                         final_version: version.final_version,
+                        extra_material: version.extra_material,
                     })
                     .collect(),
                 stats: RevealShowStatsDto {
@@ -7068,6 +7071,7 @@ mod tests {
             created_at: 1_700_000_000,
             playable: true,
             final_version: false,
+            extra_material: false,
         };
         let json = serde_json::to_value(&dto).unwrap();
         let object = json.as_object().unwrap();

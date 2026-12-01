@@ -167,6 +167,7 @@ export function JoinInstructions({
           <p className="field-help">
             {mode === "Async" ? messages.join.asyncNext : messages.join.next}
           </p>
+          <p className="field-help">{messages.join.samePerson}</p>
         </>
       ) : null}
       {/* The formats stay as the record of what people could send, even when

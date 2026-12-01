@@ -32,7 +32,7 @@ Feature: Reveal and album
     Then the credits show the seed owner
     And the credits mark each fill-in turn with "stepped in"
     And the credits show the round for each edit
-    And the public reveal post lists the editors in round order without round numbers
+    And the public reveal post lists each pass in round order with its round label
 
   Scenario: Comments are published with attribution
     Given comments and questionnaire answers for a track

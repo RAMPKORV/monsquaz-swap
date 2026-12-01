@@ -34,6 +34,11 @@ pub const LEAVE_WARNING: &str = "Leave the swap? A track you hold moves on uncha
 /// audit log.
 pub const REMOVED_TEXT: &str = "The host removed you from this swap. Your seed and any edit you sent stay in the album. You will get no more messages about it.";
 
+/// The one message that a restored person gets (MSW-284). It is plain, and it
+/// says that the history stays.
+pub const RESTORED_TEXT: &str =
+    "The host restored you to the swap. Your past credits stay, and new turns can reach you again.";
+
 /// Why the host removed a person. The code is host-facing: the removed person
 /// reads `REMOVED_TEXT`, not the code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -392,6 +397,62 @@ pub fn remove_event(
         revoked,
         cancelled_deliveries: cancelled.len(),
     })
+}
+
+/// The host undoes a mistaken removal (MSW-284). The person returns to the
+/// active roster with the same role, readiness, credits, and seen rows. The
+/// restore never deletes a seen row, so the person can never receive a track
+/// that they have already seen. The bot sends one plain message, and the
+/// person is told once.
+pub fn restore_removed(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<(), EngineError> {
+    let transaction = begin(db)?;
+    let event = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if matches!(event.state, EventState::Reveal | EventState::Archived) {
+        return Err(EngineError::WrongEventState {
+            action: "restore a removed participant",
+            state: event.state,
+            expected: "draft, signup, schedule review, active, or paused",
+        });
+    }
+    let mut participant = ParticipantRepo::get(&transaction, event_id, user_id)?
+        .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
+    if participant.membership != Membership::Removed {
+        return Err(EngineError::ParticipantNotRemoved);
+    }
+    participant.membership = participant.membership.transition_to(Membership::Active)?;
+    participant.updated_at = now;
+    ParticipantRepo::upsert(&transaction, &participant)?;
+    // The person is active again, so the outbox accepts this one message.
+    enqueue_pending(
+        &transaction,
+        event_id,
+        &PendingDelivery::Dm {
+            user_id: user_id.to_string(),
+            content: RESTORED_TEXT.to_string(),
+        },
+        now,
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Participant restored",
+        Some(&participant.display_name),
+        &serde_json::json!({
+            "participantId": user_id,
+            "before": "removed",
+        })
+        .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(())
 }
 
 /// The host asks a person who left to come back. The bot sends one DM with

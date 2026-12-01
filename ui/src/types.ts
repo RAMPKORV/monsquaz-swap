@@ -863,6 +863,8 @@ export type RevealVersion = {
   createdAt: number;
   playable: boolean;
   finalVersion: boolean;
+  /** True for a version a rewind kept as credited extra material (a B-side). */
+  extraMaterial: boolean;
 };
 
 export type RevealStats = {

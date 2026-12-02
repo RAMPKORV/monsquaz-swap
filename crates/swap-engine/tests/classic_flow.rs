@@ -9349,3 +9349,71 @@ fn the_host_adds_and_redacts_a_comment_before_the_reveal() {
         Err(EngineError::CommentAlreadyRedacted)
     ));
 }
+
+// A queue event in schedule review takes a host-added seed. The person is an
+// active participant, so the queue can offer them work when it starts.
+#[test]
+fn a_queue_event_takes_a_host_seed_before_the_start() {
+    let fixture = Fixture::with_settings(
+        3,
+        0,
+        EventSettings {
+            mode: Mode::Async,
+            ..EventSettings::default()
+        },
+    );
+    fixture.lock_roster_only();
+    let event = EventRepo::get(fixture.db.conn(), EVENT).unwrap().unwrap();
+    assert_eq!(event.state, EventState::ScheduleReview);
+    let user_id = user(7);
+    let outcome = swap_engine::add_seeded_person_as(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            display_name: "Host Added",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(77),
+        },
+        T2,
+    )
+    .unwrap();
+    let person = ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(person.membership, Membership::Active);
+    assert_eq!(person.role, Role::Participant);
+    assert!(
+        TrackRepo::get(fixture.db.conn(), EVENT, &outcome.track_code)
+            .unwrap()
+            .is_some()
+    );
+}
+
+// A classic event in schedule review refuses a new seed.
+#[test]
+fn a_classic_event_refuses_a_host_seed_after_close() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_roster_only();
+    let user_id = user(7);
+    let refused = swap_engine::add_seeded_person_as(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            display_name: "Host Added",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(78),
+        },
+        T2,
+    );
+    assert!(matches!(refused, Err(EngineError::WrongEventState { .. })));
+}

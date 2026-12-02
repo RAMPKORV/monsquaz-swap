@@ -664,6 +664,13 @@ shot settings-block-dialog-light-1280 "view=settings&dialog=block" 1280 800
 shot settings-block-dialog-in-event-dark-1280 "view=settings&dialog=block&paste=284019376512385024" 1280 900
 shot settings-block-dialog-in-event-light-1280 "view=settings&dialog=block&paste=284019376512385024" 1280 900
 shot settings-full-light-1280x2000 "view=settings&theme=light" 1280 2000
+shot settings-bot-search-dark-1280 "view=settings&dialog=bot&botPicker=1" 1280 800
+shot settings-bot-search-dark-1024 "view=settings&dialog=bot&botPicker=1" 1024 700
+shot settings-bot-search-light-1280 "view=settings&dialog=bot&botPicker=1&theme=light" 1280 800
+shot settings-block-search-dark-1280 "view=settings&dialog=block" 1280 800
+shot settings-block-search-dark-1024 "view=settings&dialog=block" 1024 700
+shot people-add-person-dark-1024 "view=people&dialog=add-person&person=1184276030002" 1024 700
+shot people-add-person-light-1280 "view=people&dialog=add-person&person=1184276030002&theme=light" 1280 800
 shot settings-bot-dialog-dark-1280 "view=settings&dialog=bot" 1280 800
 shot settings-bot-dialog-light-1280 "view=settings&dialog=bot&theme=light" 1280 800
 shot settings-bot-dialog-dark-1024 "view=settings&dialog=bot" 1024 700

@@ -2687,6 +2687,27 @@ describe("App", () => {
     expect(await screen.findByText(/this changes nothing here/i)).toBeInTheDocument();
   });
 
+  it("opens the replace-key path when Discord rejected the key", async () => {
+    setUrl("?demo=1&view=settings&state=offline");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    const dialog = await screen.findByRole("dialog", { name: "Connect the Discord bot" });
+    expect(within(dialog).getByLabelText("Bot key (a long password you copy)")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/You do not need to paste it again/i)).toBeNull();
+  });
+
+  it("keeps the command palette closed in a read-only event", async () => {
+    setUrl("?demo=1&view=mission&backup=foreign");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const trigger = document.querySelector<HTMLButtonElement>(".command-trigger");
+    expect(trigger).not.toBeNull();
+    expect(trigger).toBeDisabled();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("combobox", { name: "Search commands" })).toBeNull();
+  });
+
   it("validates a bot token and maps channels", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });

@@ -948,14 +948,29 @@ impl InboundService {
                 return Ok(());
             }
         }
-        // D-110: a blocked person's file gets no answer, whatever event is
-        // open. It is marked done, so a backfill does not fetch it either.
-        if self.blocked_anywhere(user_id)? {
-            self.mark_processed(user_id, message_id, &attachment.id)?;
-            self.update_cursor(user_id, channel_id, message_id)?;
-            return Ok(());
-        }
 
+        // D-110: a blocked person with no event of their own to send to gets
+        // no answer at all, whatever the file. A person who is in another
+        // event still sends its file normally; the event's own check below
+        // decides.
+        {
+            let db = self.lock();
+            let no_event = EventRepo::active_for_user(db.conn(), user_id)
+                .map_err(|error| error.to_string())?
+                .is_none()
+                && EventRepo::open_for_user(db.conn(), user_id)
+                    .map_err(|error| error.to_string())?
+                    .is_none();
+            if no_event
+                && crate::blocks::is_blocked_anywhere(db.conn(), user_id)
+                    .map_err(|error| error.to_string())?
+            {
+                drop(db);
+                self.mark_processed(user_id, message_id, &attachment.id)?;
+                self.update_cursor(user_id, channel_id, message_id)?;
+                return Ok(());
+            }
+        }
         if let Some(left) = self.left_event(user_id)? {
             // D-110: a blocked person's file gets no answer at all. D-051: a
             // person who left gets one direct answer, and nothing else.
@@ -1072,6 +1087,15 @@ impl InboundService {
                 return Ok(());
             }
         };
+
+        // D-110: a file for an event that blocks this person gets no answer.
+        // It is marked done, so a backfill does not fetch it either. A file
+        // for another event is handled as usual.
+        if self.blocked_in(&event.id, user_id)? {
+            self.mark_processed(user_id, message_id, &attachment.id)?;
+            self.update_cursor(user_id, channel_id, message_id)?;
+            return Ok(());
+        }
         let assignment = {
             let db = self.lock();
             AssignmentRepo::latest_for_participant(db.conn(), &event.id, user_id)
@@ -2546,6 +2570,24 @@ impl InboundService {
         crate::blocks::is_blocked(db.conn(), &event.id, user_id).map_err(|error| error.to_string())
     }
 
+    /// True when the join this person could make is blocked. The open
+    /// signup event decides: a block in another event must not keep the
+    /// person out of this one (D-110). With no signup event open, any block
+    /// on an event that is still open answers the join too.
+    fn blocked_from_join(&self, user_id: &str) -> Result<bool, String> {
+        if self.blocked_from_signup(user_id)? {
+            return Ok(true);
+        }
+        let db = self.lock();
+        if EventRepo::signup_event(db.conn())
+            .map_err(|error| error.to_string())?
+            .is_some()
+        {
+            return Ok(false);
+        }
+        crate::blocks::is_blocked_anywhere(db.conn(), user_id).map_err(|error| error.to_string())
+    }
+
     fn blocked_anywhere(&self, user_id: &str) -> Result<bool, String> {
         let db = self.lock();
         crate::blocks::is_blocked_anywhere(db.conn(), user_id).map_err(|error| error.to_string())
@@ -3548,10 +3590,7 @@ impl InboundService {
                 }
                 // D-110: a block for the open signup event answers the join
                 // with the neutral reply, and nothing else happens.
-                if command == swap_discord::SlashCommand::Join
-                    && (self.blocked_from_signup(&user_id.0)?
-                        || self.blocked_anywhere(&user_id.0)?)
-                {
+                if command == swap_discord::SlashCommand::Join && self.blocked_from_join(&user_id.0)? {
                     self.reply(&interaction, crate::blocks::BLOCKED_TEXT, Vec::new())
                         .await;
                     return Ok(());

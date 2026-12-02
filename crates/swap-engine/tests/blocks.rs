@@ -636,3 +636,33 @@ fn a_moved_seed_deadline_is_announced_to_everyone_who_joined() {
     let text = String::from_utf8_lossy(&move_rows[0].payload).into_owned();
     assert!(text.contains(&format!("<t:{new_deadline}:f>")), "{text}");
 }
+
+// A block for one event must not keep the person out of another event: the
+// join of an event that does not block them proceeds (D-110).
+#[tokio::test]
+async fn a_block_in_one_event_does_not_answer_the_join_of_another() {
+    let fixture = Fixture::running();
+    let banned = user(1);
+    fixture.ban(&banned, false, false);
+    // A second event in signup that does not block the person.
+    new_event(&fixture.db, &fixture.store, OTHER);
+    // The host's current event is the one that takes joins.
+    MetaRepo::set(fixture.db.conn(), "host.current_event", OTHER).unwrap();
+    let (service, discord) = service(&fixture);
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-other", "token"),
+            user_id: DiscordUserId::new(&banned),
+            guild_id: None,
+            author_name: Some("Name".to_string()),
+            command: SlashCommand::Join,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let answers = discord.ephemeral_replies();
+    assert!(
+        answers.iter().all(|answer| answer.reply.content != BLOCKED_TEXT),
+        "the join of another event must not be refused: {answers:?}"
+    );
+}

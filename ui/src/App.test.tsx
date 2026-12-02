@@ -1403,10 +1403,9 @@ describe("App", () => {
     expect(card.textContent).not.toContain("Run this in the server");
     expect(card.textContent).not.toContain("/swap join");
     expect(within(card).queryByRole("button", { name: "Copy join instructions" })).toBeNull();
-    // The round is still open, so the host can still close it.
-    const next = screen.getByRole("region", { name: /still need a seed/ });
-    expect(within(next).getByRole("button", { name: "Close joining" })).toHaveClass(
-      "button--primary",
+    // Closing stays a deliberate, secondary step beside the card.
+    expect(screen.getByRole("button", { name: "Close joining" })).toHaveClass(
+      "button--secondary",
     );
   });
   // scenario: A closed join card shows no join step
@@ -1420,10 +1419,17 @@ describe("App", () => {
         name: "Night Shift Vol. 2",
       });
       const text = document.body.textContent ?? "";
-      const open = state === "join-empty" || state === "join-offline";
+      // Every seed in still accepts one more person until the host closes,
+      // so the card keeps the command and the copy action.
+      const open =
+        state === "join-empty" || state === "join-offline" || state === "join-seeded";
       if (open) {
-        // An open join shows the command; the seed card's chip says Open.
-        expect(text, state).toContain("Run this in the server");
+        // A join that accepts people offers the copy action; the steps and
+        // the command print only while a seed is still missing.
+        expect(text, state).toContain("Copy join instructions");
+        if (state !== "join-seeded") {
+          expect(text, state).toContain("Run this in the server");
+        }
       } else {
         expect(text, state).not.toContain("Joining is open");
         expect(text, state).not.toContain("Make one track");
@@ -1452,9 +1458,11 @@ describe("App", () => {
     card = (await screen.findByRole("heading", { name: "Invite participants" })).closest(
       "section",
     )!;
-    expect(card.textContent).toContain("Every expected seed is in");
+    expect(card.textContent).toContain("Every expected seed is in. Joining stays open until you close it.");
     expect(card.textContent).not.toContain("Joining is open");
-    expect(within(card).queryByRole("button", { name: "Copy join instructions" })).toBeNull();
+    // Joining still accepts one more person, so the card still offers the
+    // command and the copy action.
+    expect(within(card).getByRole("button", { name: "Copy join instructions" })).toBeVisible();
   });
 
   it("puts the welcome-back card first with the re-join list and its message", async () => {
@@ -1474,20 +1482,19 @@ describe("App", () => {
   });
   // scenario: The join phase closes joining from its primary action
 
-  it("closes joining from the join phase after one confirmation", async () => {
+  it("invites first and closes joining after one confirmation", async () => {
     setUrl("?demo=1&state=join-phase&view=mission");
     render(<App />);
-    const next = await screen.findByRole("region", { name: /still need a seed/ });
-    const close = within(next).getByRole("button", { name: "Close joining" });
-    expect(close).toHaveClass("button--primary");
-    expect(document.querySelectorAll(".button--primary")).toHaveLength(1);
-    // The phase owns the close; the copy action stays secondary.
+    // While people still need a seed, the action a host needs is the invite.
     const card = (await screen.findByRole("heading", { name: "Invite participants" })).closest(
       "section",
     )!;
-    expect(within(card).getByRole("button", { name: "Copy join instructions" })).toHaveClass(
-      "button--secondary",
-    );
+    const post = within(card).getByRole("button", { name: "Post the join message" });
+    expect(post).toHaveClass("button--primary");
+    expect(document.querySelectorAll(".button--primary")).toHaveLength(1);
+    // Closing early stays possible, as a deliberate step beside the card.
+    const close = screen.getByRole("button", { name: "Close joining" });
+    expect(close).toHaveClass("button--secondary");
     // The instructions print while joining is open.
     expect(card.textContent).toContain("Run this in the server");
     fireEvent.click(close);

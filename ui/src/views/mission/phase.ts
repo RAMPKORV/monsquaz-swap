@@ -122,10 +122,13 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     );
   }
   if (allSeedsIn(event)) {
+    // Every seed is in, but joining stays open until the host closes it: a
+    // seventh person can still join, so the card must not say otherwise
+    // (cold-start review, cycle 5).
     return card(
       "Every seed is in",
-      "Every expected seed is in.",
-      null,
+      "Every expected seed is in. Joining stays open until you close it.",
+      messages.join.seedLabel,
     );
   }
   return card("Joining is open", null, messages.join.seedLabel);

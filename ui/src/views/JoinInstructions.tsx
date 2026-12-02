@@ -23,6 +23,7 @@ export function JoinInstructions({
   open = true,
   botOnline = false,
   onPost,
+  primary = false,
 }: {
   formats: string[];
   maxMib: number;
@@ -52,6 +53,8 @@ export function JoinInstructions({
   open?: boolean;
   /** True when the gateway answers, so retrying would join twice. */
   botOnline?: boolean;
+  /** True while this card owns the page's one primary action. */
+  primary?: boolean;
   /**
    * MSW-240: post this exact text to the announcement channel through the
    * outbox. Absent when the host cannot post now.
@@ -189,7 +192,7 @@ export function JoinInstructions({
         {!open || !onPost ? null : (
           <Button
             id="post-join-message"
-            variant="secondary"
+            variant={primary ? "primary" : "secondary"}
             icon="mail"
             disabled={preview || status === "posting" || status === "posted"}
             describedBy="post-join-help"

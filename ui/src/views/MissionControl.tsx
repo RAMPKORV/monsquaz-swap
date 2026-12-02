@@ -217,8 +217,14 @@ export function MissionControlView({
   // The join phase owns one primary: close joining, after one confirmation.
   // "Copy join instructions" stays in the join card as a secondary action.
   // The chip and this button read the same state (MSW-252).
-  const canClose = event.seedRoundOpen && event.seeded >= 2 && data.lateSeeds.length === 0;
-  const joinPrimary: QueueHandlers["joinPrimary"] = !canCloseJoin(event)
+  // Inviting comes first. Closing joining is the primary only when every
+  // expected seed is in; before that the join card's "Post the join message"
+  // is the action a host needs. Closing early stays possible, and the confirm
+  // names what the missing seeds become (cold-start review, cycle 5).
+  const everySeedIn = allSeedsIn(event);
+  const canClose = event.seedRoundOpen && everySeedIn && data.lateSeeds.length === 0;
+  const joinPrimary: QueueHandlers["joinPrimary"] =
+    !canCloseJoin(event) || !everySeedIn
     ? null
     : {
         label: "Close joining",
@@ -231,7 +237,9 @@ export function MissionControlView({
             ? "late-seed-help"
             : "seed-minimum-help",
       };
-  const queuePrimary = true;
+  // The join card owns the page's one primary while people can still join;
+  // the queue's phase step stays secondary (cold-start review, cycle 5).
+  const queuePrimary = !(event.stage === "Join phase" && join.open && !everySeedIn);
   // MSW-162: one index of every open decision. The phase's next step joins it
   // as a row, unless a join card already owns the same control.
   const quiet = quietLine(event, zone, data.asyncOverview);
@@ -496,7 +504,10 @@ export function MissionControlView({
           note={join.note}
           open={join.open}
           botOnline={bot.kind === "online"}
-          printSteps={join.open}
+          // When every seed is in, the card keeps the command and the post
+          // action but drops the seed steps: that ask is done.
+          printSteps={join.open && !everySeedIn}
+          primary={join.open && !everySeedIn}
           onPost={
             event.stage === "Join phase" && bot.kind === "online" ? onPostJoinMessage : undefined
           }
@@ -1222,6 +1233,9 @@ function SeedRoundCard({
   const asyncMode = event.mode === "Async";
   // The card reads its own phase: intake can close before the host does.
   const seedClosed = event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
+  // People who joined but did not send a seed. They become fill-ins when the
+  // participants are fixed, so the close dialog names them.
+  const missingSeeds = Math.max(0, event.participants - event.fillIns - event.seeded);
   // The chip reads the same state as the join card and the next step.
   const seedState = !event.seedRoundOpen
     ? "Not open"
@@ -1444,13 +1458,10 @@ function SeedRoundCard({
                   icon="lock"
                   onClick={() => setConfirmClose(true)}
                   disabled={busy || event.seeded < 2 || lateSeeds.length > 0}
-                  describedBy={
-                    lateSeeds.length > 0
-                      ? "late-seed-help"
-                      : event.seeded < 2
-                        ? "seed-minimum-help"
-                        : undefined
-                  }
+                  // Only a reason that is on the page: the old ids lived in
+                  // Setup, so the button was disabled with no explanation
+                  // (cold-start review, cycle 5).
+                  describedBy={lateSeeds.length > 0 ? "late-seed-help" : undefined}
                 >
                   Close joining
                 </Button>
@@ -1531,9 +1542,12 @@ function SeedRoundCard({
           }
         >
           <p>
-            Seed intake stops and the participants are fixed. {event.seeded} participants seeded a
-            track. New people cannot join after this. The host can reopen the seed round before the
-            schedule starts.
+            Seed intake stops and the participants are fixed. {event.seeded} of {event.participants}{" "}
+            people seeded a track. New people cannot join after this.
+            {missingSeeds > 0
+              ? ` ${missingSeeds === 1 ? "One person without a seed becomes a fill-in" : `${missingSeeds} people without a seed become fill-ins`}, and the plan has an empty spot for each one.`
+              : ""}{" "}
+            The host can reopen the seed round before the schedule starts.
           </p>
         </Dialog>
       ) : null}

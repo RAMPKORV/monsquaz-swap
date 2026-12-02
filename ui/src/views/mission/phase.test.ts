@@ -217,17 +217,21 @@ describe("join card phase", () => {
     expect(card.note).toBeNull();
   });
 
+  // Every seed in is a hint, not a gate: the bot still accepts a joining
+  // person until the host closes, so the card stays open (cold-start review).
+  it("keeps the card open when every expected seed is in", () => {
+    const card = joinCard({ ...joining, seeded: 12 });
+    expect(card.open).toBe(true);
+    expect(card.meta).toBe("Every seed is in");
+    expect(card.note).toBe("Every expected seed is in. Joining stays open until you close it.");
+  });
+
   // Every closed state, with the phrase each one must never show.
   const closed: Array<[string, Partial<EventSummary>, string]> = [
     [
       "the seed deadline passed",
       { seedDeadlineAt: now - 3 * 3600 },
       "Seed intake is closed",
-    ],
-    [
-      "every expected seed is in",
-      { seeded: 12 },
-      "Every expected seed is in",
     ],
     ["the participants are fixed", { phase: "seed-complete", seedRoundOpen: false }, "participants are fixed"],
     ["the seed round has not opened", { phase: "setup", seedRoundOpen: false }, "not opened"],

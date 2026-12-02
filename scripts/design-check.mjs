@@ -372,7 +372,15 @@ const { collectFindings } = await import(
 const browser = await runStep(
   "browser",
   "launch chromium",
-  () => chromium.launch({ headless: true, timeout: launchTimeout }),
+  () =>
+    chromium.launch({
+      headless: true,
+      timeout: launchTimeout,
+      // A local Chromium can be used when the bundled one cannot open the
+      // app's modules (CHROMIUM_PATH, as docs/ui/capture.sh reads it). CI
+      // sets nothing.
+      executablePath: process.env.CHROMIUM_PATH || undefined,
+    }),
   launchTimeout + 5_000,
 ).catch((error) => {
   clearTimeout(watchdog);

@@ -405,6 +405,7 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
           dueAt: fixture.now - 3_600,
           lateAddedByHost: false,
         },
+        submitted: null,
         nudge: { allowed: true, reason: null, lastAt: null },
       };
     }
@@ -412,7 +413,12 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
   if (new URLSearchParams(window.location.search).get("turn") === "none") {
     // Review-only state for MSW-201: a person with no held turn.
     if (people.rows[0]) {
-      people.rows[0] = { ...people.rows[0], holding: null, late: false };
+      people.rows[0] = {
+        ...people.rows[0],
+        holding: null,
+        submitted: null,
+        late: false,
+      };
     }
   }
   if (new URLSearchParams(window.location.search).get("risk") === "1") {

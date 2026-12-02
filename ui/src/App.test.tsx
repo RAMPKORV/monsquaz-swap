@@ -498,7 +498,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     const priya = screen.getByRole("row", { name: /Priya/ });
-    expect(within(priya).getByText("a track")).toBeInTheDocument();
+    expect(within(priya).getAllByText("a track").length).toBeGreaterThan(0);
     expect(within(priya).queryByText("SUENNZ")).toBeNull();
     expect(screen.getByText(/Track codes are hidden for screen sharing/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show codes" }));

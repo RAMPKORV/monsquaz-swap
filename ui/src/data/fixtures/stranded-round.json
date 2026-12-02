@@ -670,6 +670,7 @@
           "role": "Participant",
           "seedTrack": "SCZ7MH",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Europe/Stockholm"
         },
         {
@@ -697,6 +698,7 @@
           "role": "Participant",
           "seedTrack": "SXPNS2",
           "status": "Ready",
+          "submitted": null,
           "timezone": "America/Sao_Paulo"
         },
         {
@@ -724,6 +726,7 @@
           "role": "Participant",
           "seedTrack": "S3HP9J",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Asia/Tokyo"
         }
       ]

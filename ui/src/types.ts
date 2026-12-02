@@ -604,6 +604,14 @@ export type PersonRow = {
     dueAt: number | null;
     lateAddedByHost: boolean;
   } | null;
+  /** A turn the person submitted, before the track moves on. */
+  submitted?: {
+    trackCode: string;
+    roundNo: number;
+    state: string;
+    dueAt: number | null;
+    lateAddedByHost: boolean;
+  } | null;
   /** The track the person holds now, when one exists. */
   holding?: {
     trackCode: string;

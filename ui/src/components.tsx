@@ -447,6 +447,10 @@ export function Dialog({
       closeRef.current;
     initial?.focus();
     function onKey(event: KeyboardEvent) {
+      // A nested listbox that handled Escape keeps the dialog open.
+      if (event.defaultPrevented) {
+        return;
+      }
       if (event.key === "Escape") {
         if (!closeDisabledRef.current) {
           onCloseRef.current();

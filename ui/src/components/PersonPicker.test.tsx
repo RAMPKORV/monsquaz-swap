@@ -32,6 +32,20 @@ describe("PersonPicker", () => {
     expect(onChange).toHaveBeenCalledWith(mira);
   });
 
+  it("closes the list on Escape without choosing", async () => {
+    vi.mocked(searchBotMembers).mockResolvedValue({ members: [mira], truncated: false });
+    const onChange = vi.fn();
+    render(
+      <PersonPicker id="person" label="Person" value="" selected={null} onChange={onChange} />,
+    );
+    const input = screen.getByRole("combobox", { name: "Person" });
+    fireEvent.change(input, { target: { value: "Mi" } });
+    await screen.findByRole("option", { name: /Mira/ });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("keeps a duplicate person visible and disabled with the reason", async () => {
     vi.mocked(searchBotMembers).mockResolvedValue({ members: [mira], truncated: false });
     render(

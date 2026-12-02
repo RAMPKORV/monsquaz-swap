@@ -836,6 +836,7 @@
           "role": "Participant",
           "seedTrack": "SCZ7MH",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Europe/Stockholm"
         },
         {
@@ -863,6 +864,7 @@
           "role": "Participant",
           "seedTrack": "SXPNS2",
           "status": "Ready",
+          "submitted": null,
           "timezone": "America/Sao_Paulo"
         },
         {
@@ -890,6 +892,7 @@
           "role": "Participant",
           "seedTrack": "S3HP9J",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Asia/Tokyo"
         },
         {
@@ -917,6 +920,7 @@
           "role": "Participant",
           "seedTrack": "SUDJCA",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Europe/Warsaw"
         },
         {
@@ -944,6 +948,7 @@
           "role": "Participant",
           "seedTrack": "SP6SB8",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Africa/Accra"
         },
         {
@@ -971,6 +976,7 @@
           "role": "Participant",
           "seedTrack": "SV76T6",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Europe/Madrid"
         },
         {
@@ -998,6 +1004,7 @@
           "role": "Participant",
           "seedTrack": "SA5BPJ",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Europe/Berlin"
         },
         {
@@ -1025,6 +1032,7 @@
           "role": "Participant",
           "seedTrack": "SG9DBL",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Asia/Kolkata"
         },
         {
@@ -1052,6 +1060,7 @@
           "role": "Participant",
           "seedTrack": "SHCB7Z",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Europe/Stockholm"
         },
         {
@@ -1079,6 +1088,7 @@
           "role": "Participant",
           "seedTrack": "SUENNZ",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Europe/Istanbul"
         },
         {
@@ -1106,6 +1116,7 @@
           "role": "Participant",
           "seedTrack": "S37GD2",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Europe/Prague"
         },
         {
@@ -1133,6 +1144,7 @@
           "role": "Participant",
           "seedTrack": "SZCHAD",
           "status": "Ready",
+          "submitted": null,
           "timezone": "Asia/Seoul"
         }
       ]

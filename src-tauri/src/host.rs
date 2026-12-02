@@ -815,6 +815,8 @@ struct PersonRowDto {
     holding: Option<HoldingDto>,
     /// An open offer that the person has not claimed yet.
     offer: Option<HoldingDto>,
+    /// A turn the person submitted, before the track moves on.
+    submitted: Option<HoldingDto>,
     /// MSW-246: whether the host can nudge this person now, and why not.
     nudge: NudgeDto,
     /// MSW-116: the other account of this person, when a link is open.
@@ -2557,6 +2559,8 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         ExpiryStateRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let active =
         AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let all_assignments =
+        AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let overdue: Vec<&str> = active
         .iter()
         .filter(|assignment| assignment.status == AssignmentStatus::Overdue)
@@ -2601,6 +2605,39 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                         }
                     })
                     .next(),
+                submitted: all_assignments
+                    .iter()
+                    .filter(|assignment| assignment.participant_id == participant.user_id)
+                    .filter(|assignment| assignment.status == AssignmentStatus::Submitted)
+                    // A submitted file can be replaced only while the track
+                    // is still in the participant's hands.
+                    .filter(|assignment| {
+                        tracks.iter().any(|track| {
+                            track.code == assignment.track_code
+                                && matches!(
+                                    track.state,
+                                    swap_core::TrackState::InCustody
+                                        | swap_core::TrackState::Submitted
+                                )
+                        })
+                    })
+                    .max_by_key(|assignment| (assignment.round, assignment.created_at))
+                    .map(|assignment| {
+                        let turn = swap_core::anonymity::Participant::of(swap_core::HeldTurn {
+                            track_code: assignment.track_code.clone(),
+                            round_no: assignment.round + 2,
+                            status: assignment.status,
+                            due_at: assignment.due_at,
+                            late_added_by_host: assignment.late_by_host,
+                        });
+                        HoldingDto {
+                            track_code: turn.track_code.clone(),
+                            round_no: turn.round_no,
+                            state: assignment_state_label(turn.status).to_string(),
+                            due_at: turn.due_at,
+                            late_added_by_host: turn.late_added_by_host,
+                        }
+                    }),
                 holding: active
                     .iter()
                     .filter(|assignment| assignment.participant_id == participant.user_id)
@@ -7540,6 +7577,24 @@ mod tests {
             .find(|row| row.id == holder.participant_id)
             .expect("the participant row");
         assert!(row.holding.is_none(), "a submitted turn is not held");
+        assert!(row.submitted.is_some(), "a submitted turn is replaceable");
+
+        // The host may replace the file while the track is still in hand.
+        let mut replacement = b"IMPM".to_vec();
+        replacement.resize(80, 201);
+        let replacement_path = directory.join("replacement.it");
+        fs::write(&replacement_path, &replacement).unwrap();
+        let replaced = add_file_for_participant(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            "evt-host-add",
+            &holder.participant_id,
+            replacement_path.to_str().unwrap(),
+            due_at + 550,
+        )
+        .unwrap();
+        assert_eq!(replaced.version, 3);
 
         // A person with no turn is refused with a plain reason.
         let reason = add_file_for_participant(

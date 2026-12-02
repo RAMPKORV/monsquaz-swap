@@ -1099,6 +1099,23 @@ export function PeopleView({
                           </div>
                         ) : null}
                       </div>
+                    ) : row.submitted ? (
+                      <div>
+                        <span>
+                          {hideCodes ? (
+                            <span className="muted">a track</span>
+                          ) : (
+                            <code className="track-code">{row.submitted.trackCode}</code>
+                          )}{" "}
+                          ·{" "}
+                          {data.event?.mode === "Async"
+                            ? `Batch ${Math.max(1, row.submitted.roundNo - 1)}`
+                            : `Round ${row.submitted.roundNo}`}
+                        </span>
+                        <div className="field-help">
+                          Submitted. You can replace the file until the track moves.
+                        </div>
+                      </div>
                     ) : (
                       <span className="muted">No turn now</span>
                     )}
@@ -1716,7 +1733,10 @@ export function PeopleView({
           title="Add a person"
           onClose={() => {
             setAddOpen(false);
+            setPicked(null);
+            setAddCheck(null);
             setSeedPath(null);
+            setAddError(null);
           }}
           footer={
             <>
@@ -1732,7 +1752,12 @@ export function PeopleView({
                   setAdding(true);
                   setAddError(null);
                   onAddPerson(picked.id, picked.name, seedPath ?? undefined)
-                    .then(() => setAddOpen(false))
+                    .then(() => {
+                      setAddOpen(false);
+                      setPicked(null);
+                      setAddCheck(null);
+                      setSeedPath(null);
+                    })
                     .catch((error: unknown) => {
                       setAddError(
                         error instanceof Error
@@ -1857,8 +1882,11 @@ export function addPersonLead(event: PeopleData["event"]): string {
       return "The person joins now. A seed file is optional.";
     case "Schedule review":
       return "The person joins as a fill-in.";
-    case "Active":
     case "Paused":
+      return event.seedRoundOpen
+        ? "The person is signed up. Joining is paused, not closed."
+        : "The person joins as a fill-in who can take a track that no one else can.";
+    case "Active":
       return "The person joins as a fill-in who can take a track that no one else can.";
     default:
       return "The person cannot join now.";
@@ -2080,11 +2108,11 @@ function RowActions({
   ];
   // The host picks only the file: the person and the turn are known.
   const addFileItem = {
-    label: "Add their file…",
+    label: row.submitted && !row.holding ? "Replace their file…" : "Add their file…",
     icon: "file" as const,
     run: onAddFile,
-    disabled: !row.holding,
-    hint: row.holding ? null : "No turn to add a file to",
+    disabled: !(row.holding || row.submitted),
+    hint: row.holding || row.submitted ? null : "No turn to add a file to",
   };
   type MenuItem = {
     label: string;

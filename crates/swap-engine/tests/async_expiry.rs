@@ -596,6 +596,25 @@ async fn the_claim_reminder_fires_once_with_the_remaining_time() {
             .all(|content| content.matches("<t:").count() == 1)
     );
     assert!(prompts.iter().all(|content| !content.contains("(due ")));
+    // The reminder says "Press Claim or Skip"; the buttons must be there.
+    let buttons: Vec<Vec<String>> = discord
+        .sent_dms()
+        .into_iter()
+        .filter(|dm| dm.message.content.contains("still unclaimed"))
+        .map(|dm| {
+            dm.message
+                .buttons
+                .iter()
+                .map(|button| button.label.clone())
+                .collect()
+        })
+        .collect();
+    assert!(
+        buttons
+            .iter()
+            .all(|labels| labels == &["Claim", "Skip", "What happens?", "Leave event"]),
+        "{buttons:?}"
+    );
 }
 
 // scenario: A claim cancels the claim reminder

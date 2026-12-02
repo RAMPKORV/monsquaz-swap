@@ -583,15 +583,25 @@ pub fn offer_content(due_at: i64) -> String {
 
 /// The derived maximum and the one place that changes it (D-077, MSW-251). The
 /// join DM and the welcome for a person a host adds read the same sentence.
-pub fn change_limit_line(maximum: u32) -> String {
-    format!("You will edit up to {maximum} tracks. Change that any time with /swap status.")
+pub fn change_limit_line(maximum: u32, can_change: bool) -> String {
+    if can_change {
+        format!("You will edit up to {maximum} tracks. You can change that until joining closes.")
+    } else {
+        format!("You will edit up to {maximum} tracks. The host sets this number.")
+    }
 }
 
 /// The welcome for a person a host adds mid-event (MSW-260). The swap is
 /// already running, so the first DM is not an offer for a track that nobody
 /// explained. They have no seed of their own, so nothing asks them for one.
 /// `phase` names the open round or the state between rounds.
-pub fn fill_in_welcome(event_name: &str, maximum: u32, phase: &str, pack: bool) -> String {
+pub fn fill_in_welcome(
+    event_name: &str,
+    maximum: u32,
+    phase: &str,
+    pack: bool,
+    open_schedule: bool,
+) -> String {
     let pack_line = if pack {
         " Your starter pack arrives in this chat."
     } else {
@@ -602,8 +612,8 @@ pub fn fill_in_welcome(event_name: &str, maximum: u32, phase: &str, pack: bool) 
         &format!(
             "You're in. {phase}{pack_line} {}\n{}\n{}\n{}",
             crate::copy::fill_in_notice(),
-            change_limit_line(maximum),
-            crate::copy::join_rules(),
+            change_limit_line(maximum, false),
+            crate::copy::join_rules(open_schedule),
             crate::copy::second_account_rule()
         ),
     )
@@ -808,8 +818,10 @@ pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> 
     // answers "That offer ended" instead of burning a newer track.
     let skip = CustomId::new(event_id, Action::Skip, Some(assignment_id.to_string()))
         .or_else(|_| CustomId::new(event_id, Action::Skip, None));
-    // The explanation is a private answer, not a paragraph in the offer.
-    let help = CustomId::new(event_id, Action::OfferHelp, None);
+    // The explanation is a private answer, and it names the same offer, so
+    // an old offer answers "That offer ended" instead of explaining a live one.
+    let help = CustomId::new(event_id, Action::OfferHelp, Some(assignment_id.to_string()))
+        .or_else(|_| CustomId::new(event_id, Action::OfferHelp, None));
     let mut buttons = Vec::new();
     for (custom_id, label, style) in [
         (claim, "Claim", ButtonStyle::Primary),
@@ -978,9 +990,20 @@ impl DeliveryWorker {
                     .await?;
                 return Ok(true);
             }
-            PendingDelivery::Prompt { content, .. }
-            | PendingDelivery::ClaimReminder { content, .. }
-            | PendingDelivery::RevealDm { content, .. } => named(content),
+            PendingDelivery::ClaimReminder {
+                event_id,
+                assignment_id,
+                content,
+                ..
+            } => {
+                // The reminder says "Press Claim or Skip"; those buttons must
+                // be in this message, not only in the original offer.
+                buttons = offer_buttons(event_id, assignment_id);
+                named(content)
+            }
+            PendingDelivery::Prompt { content, .. } | PendingDelivery::RevealDm { content, .. } => {
+                named(content)
+            }
             PendingDelivery::Left { event_id, .. } => {
                 buttons = restore_ask_button(event_id);
                 named(crate::restore_recovery::LEFT_TEXT)
@@ -1907,10 +1930,22 @@ async fn deliver(
             user_id,
             event_id,
             content,
-        }
-        | PendingDelivery::ClaimReminder {
+        } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    selects: Vec::new(),
+                    nonce: nonce.clone(),
+                    content: named(content),
+                    buttons: leave_button(event_id),
+                },
+            )
+            .await
+            .map(Some),
+        PendingDelivery::ClaimReminder {
             user_id,
             event_id,
+            assignment_id,
             content,
             ..
         } => discord
@@ -1920,7 +1955,7 @@ async fn deliver(
                     selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: named(content),
-                    buttons: leave_button(event_id),
+                    buttons: offer_buttons(event_id, assignment_id),
                 },
             )
             .await

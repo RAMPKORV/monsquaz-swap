@@ -60,34 +60,54 @@ pub const NAME_RULE: &str =
 /// gives the seed deadline. `seed_due` is the deadline of the open seed round.
 /// The bot never promises a start time: the host closes joining (invariant 5).
 /// Every arm ends with the three rules and the second-account rule.
-pub fn join_invite(seed: &str, cap: &str, seed_due: Option<i64>, pack: bool) -> String {
+pub fn join_invite(
+    seed: &str,
+    cap: &str,
+    seed_due: Option<i64>,
+    pack: bool,
+    open_schedule: bool,
+    seed_due_passed: bool,
+) -> String {
     let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org.";
-    let ask = match (pack, seed_due) {
-        (true, Some(at)) => format!(
-            "You're in. Your starter pack arrives in this chat. Seeds are due <t:{at}:f>. The swap starts when the host closes joining. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+    let ask = match (pack, seed_due, seed_due_passed) {
+        (true, Some(at), false) => format!(
+            "You're in. Your starter pack arrives in this chat. Seeds are due <t:{at}:f>. The host closes joining, builds the schedule, and opens Round 2. Your first offer arrives here. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
         ),
-        (true, None) => format!(
-            "You're in. Your starter pack arrives in this chat. The swap starts when the host closes joining. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+        (true, Some(_), true) => format!(
+            "You're in. The seed deadline passed. A seed you send now waits for the host. The host closes joining, builds the schedule, and opens Round 2. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
         ),
-        (false, Some(at)) => format!(
+        (true, None, _) => format!(
+            "You're in. Your starter pack arrives in this chat. The host closes joining, builds the schedule, and opens Round 2. Your first offer arrives here. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+        ),
+        (false, Some(at), false) => format!(
             "You're in. Send one track file in this DM before <t:{at}:f>. That file is your seed. It must be {seed}. {tracker} {cap}\n{NAME_RULE}"
         ),
-        (false, None) => format!(
+        (false, Some(_), true) => format!(
+            "You're in. The seed deadline passed. Send one track file in this DM; the host decides whether to add it. It must be {seed}. {tracker} {cap}\n{NAME_RULE}"
+        ),
+        (false, None, _) => format!(
             "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {tracker} {cap}\n{NAME_RULE}"
         ),
     };
-    format!("{ask}\n{}\n{}", join_rules(), second_account_rule())
+    format!(
+        "{ask}\n{}\n{}",
+        join_rules(open_schedule),
+        second_account_rule()
+    )
 }
 
 /// The answer when the host does not take a seed.
-pub(crate) const SEED_NOT_ADDED: &str =
-    "The host could not add your seed. You can still get a track to edit later. It arrives here.";
+pub(crate) const SEED_NOT_ADDED: &str = "The host could not add your seed. You are not in this swap. Ask the host if you think this is a mistake.";
 
 /// The three rules that every join-shaped DM states (D-104): the join DM, the
 /// welcome of a person the host adds, and the late-seed receipt. One short
 /// block, three sentences. It names nothing that the host can see.
-pub fn join_rules() -> &'static str {
-    "Three rules: your name stays secret until the reveal. You never get the track you seeded. Your name appears in the credits at the end."
+pub fn join_rules(open_schedule: bool) -> &'static str {
+    if open_schedule {
+        "Three rules: seed owners, titles, and comments stay secret until the reveal. The open schedule shows which participant edits each track. You never get the track you seeded, and your name appears in the credits at the end."
+    } else {
+        "Three rules: your name stays secret until the reveal. You never get the track you seeded. Your name appears in the credits at the end."
+    }
 }
 
 /// The second-account rule in every join-shaped DM (MSW-302). The join card in
@@ -326,7 +346,7 @@ mod tests {
     // scenario: The join DM states the three rules
     #[test]
     fn the_join_rules_name_secrecy_no_own_track_and_the_credit() {
-        let rules = join_rules();
+        let rules = join_rules(false);
         assert!(
             rules.contains("your name stays secret until the reveal"),
             "{rules}"
@@ -474,15 +494,17 @@ mod tests {
             "You will edit up to 3 tracks. Change that any time with /swap status.",
             Some(1_764_412_800),
             true,
+            false,
+            false,
         );
         assert!(
             text.contains(
-                "Seeds are due <t:1764412800:f>. The swap starts when the host closes joining."
+                "Seeds are due <t:1764412800:f>. The host closes joining, builds the schedule, and opens Round 2."
             ),
             "{text}"
         );
         assert!(text.ends_with(second_account_rule()), "{text}");
-        assert!(text.contains(join_rules()), "{text}");
+        assert!(text.contains(join_rules(false)), "{text}");
         assert!(
             text.contains("Your seed is one track you made (.it, up to 8 MB)."),
             "{text}"
@@ -497,9 +519,23 @@ mod tests {
     fn a_join_without_a_pack_states_the_name_rule_and_a_join_with_a_pack_leaves_it_to_the_pack() {
         let rule = "Do not write your name in the file.";
         for seed_due in [Some(1_764_412_800), None] {
-            let asks = join_invite("one track you made (.it, up to 8 MB)", "", seed_due, false);
+            let asks = join_invite(
+                "one track you made (.it, up to 8 MB)",
+                "",
+                seed_due,
+                false,
+                false,
+                false,
+            );
             assert_eq!(asks.matches(rule).count(), 1, "{asks}");
-            let pack = join_invite("one track you made (.it, up to 8 MB)", "", seed_due, true);
+            let pack = join_invite(
+                "one track you made (.it, up to 8 MB)",
+                "",
+                seed_due,
+                true,
+                false,
+                false,
+            );
             assert!(!pack.contains(rule), "{pack}");
         }
     }
@@ -511,6 +547,8 @@ mod tests {
             "You will edit up to 3 tracks.",
             Some(1_764_412_800),
             false,
+            false,
+            false,
         );
         assert!(
             text.contains("Send one track file in this DM before <t:1764412800:f>."),
@@ -521,11 +559,31 @@ mod tests {
     }
 
     #[test]
+    fn a_join_after_the_deadline_says_the_seed_waits_for_the_host() {
+        let text = join_invite(
+            "one tracker module (up to 8 MB)",
+            "You will edit up to 3 tracks.",
+            Some(1_764_412_800),
+            false,
+            false,
+            true,
+        );
+        assert!(text.contains("The seed deadline passed."), "{text}");
+        assert!(!text.contains("before <t:1764412800:f>"), "{text}");
+        assert!(
+            text.contains("the host decides whether to add it"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn a_join_before_the_deadline_opens_says_when_the_swap_starts() {
         let text = join_invite(
             "one tracker module (up to 8 MB)",
             "You will edit up to 3 tracks.",
             None,
+            false,
+            false,
             false,
         );
         assert!(!text.contains("<t:"), "{text}");

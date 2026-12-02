@@ -691,7 +691,7 @@ impl InboundService {
         let max_handoffs = participant
             .as_ref()
             .map(|participant| participant.max_handoffs)
-            .unwrap_or(20);
+            .unwrap_or_else(|| maximum_tracks(&settings));
         let db = self.db.clone();
         let store = self.store.clone();
         let preparer = self.preparer.clone();
@@ -1367,18 +1367,18 @@ impl InboundService {
         let cap = if !picks {
             "The host sets how many tracks you claim. A claim is one track you take when it is offered.".to_string()
         } else {
-            crate::delivery::change_limit_line(maximum)
+            crate::delivery::change_limit_line(maximum, true)
         };
-        let content = crate::copy::join_invite(&seed, &cap, seed_due, pack_ask);
-        // The open schedule changes what "secret" means: every participant
-        // sees who edits each track. Say it here, where the person joins.
-        let content = if settings.schedule_visibility.as_deref() == Some("Open") {
-            format!(
-                "{content}\nOpen schedule: every participant can see who edits which track. Seed owners, titles, and comments stay hidden until the reveal."
-            )
-        } else {
-            content
-        };
+        let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
+        let seed_due_passed = seed_due.is_some_and(|at| at < self.now());
+        let content = crate::copy::join_invite(
+            &seed,
+            &cap,
+            seed_due,
+            pack_ask,
+            open_schedule,
+            seed_due_passed,
+        );
         let content = crate::copy::name_event(&event.name, &content);
         if let Ok(message_id) = self
             .discord
@@ -2065,7 +2065,7 @@ impl InboundService {
                 let content = if paused {
                     "You're back. Your next offer arrives here."
                 } else {
-                    "Paused. You get no new offers. Press Resume on your track card when you are ready."
+                    "Paused. You get no new offers. Your current track and its deadline do not change. Press Resume on your track card when you are ready."
                 };
                 self.reply(interaction, content, Vec::new()).await;
                 self.refresh_track_card(event_id, user_id).await;
@@ -2282,12 +2282,12 @@ impl InboundService {
                     .map_err(|error| error.to_string())?
                     .map(|deadline| deadline.extension_count < crate::engine::MAX_EXTENSIONS)
                     .unwrap_or(true);
-                let title = title.unwrap_or_else(|| "untitled".to_string());
+                let label = match title {
+                    Some(title) => format!("Your track: {title}"),
+                    None => format!("Your track {}", assignment.track_code),
+                };
                 Ok(Some((
-                    crate::copy::name_event(
-                        &event_name,
-                        &format!("Your track: {title}. Due <t:{due_at}:f>"),
-                    ),
+                    crate::copy::name_event(&event_name, &format!("{label}. Due <t:{due_at}:f>")),
                     crate::preferences::track_card_buttons(
                         event_id,
                         &assignment.id,
@@ -2391,8 +2391,26 @@ impl InboundService {
             EventRepo::open_for_user(db.conn(), user_id).map_err(|error| error.to_string())?
         };
         let Some(event) = event else {
-            self.notify(user_id, "There is no open swap event for you.")
+            // A late seed waits for the host before the person has a
+            // participant row, so the open-event lookup misses them.
+            let pending = {
+                let db = self.lock();
+                swap_db::LateSeedRepo::pending_for_user(db.conn(), user_id)
+                    .map_err(|error| error.to_string())?
+            };
+            if let Some(seed) = pending {
+                self.notify(
+                    user_id,
+                    &format!(
+                        "Your seed for track {} is held for host approval. You get a message here when the host decides.",
+                        seed.track_code
+                    ),
+                )
                 .await;
+            } else {
+                self.notify(user_id, "There is no open swap event for you.")
+                    .await;
+            }
             return Ok(());
         };
         let view = {
@@ -2419,6 +2437,10 @@ impl InboundService {
                 Some(match owned {
                     Some(track) => format!("Your seed is in for track {}. ", track.code),
                     None => match round.and_then(|round| round.deadline_at) {
+                        Some(at) if at <= self.now() => {
+                            "The seed deadline passed. A seed you send now waits for the host. "
+                                .to_string()
+                        }
                         Some(at) => {
                             format!("Send one track file in this DM before <t:{at}:f>. ")
                         }
@@ -3362,6 +3384,12 @@ impl InboundService {
                     Ok(())
                 }
                 Action::OfferHelp => {
+                    if let Some(assignment_id) = custom_id.token()
+                        && !self.offer_is_open(custom_id.event_id(), &user_id.0, assignment_id)?
+                    {
+                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                        return Ok(());
+                    }
                     // Private answer. The offer itself stays one line.
                     self.reply(&interaction, OFFER_EXPLANATION, Vec::new())
                         .await;
@@ -3737,7 +3765,7 @@ impl InboundService {
                                         .and_then(|turn| turn.claim_deadline_at.or(turn.due_at))
                                 };
                                 let mut content =
-                                    "Paused. You get no new offers. Press Resume on your track card when you are ready."
+                                    "Paused. You get no new offers. Your current track and its deadline do not change. Press Resume on your track card when you are ready."
                                         .to_string();
                                 if let Some(due) = open_until {
                                     content.push_str(&format!(
@@ -3958,8 +3986,7 @@ const SEED_SETTINGS_BLOCKED: &str =
 
 /// A closed seed round is terminal. Sending the file again can never work, so
 /// the sentence names the fact and the one change that can reopen the round.
-const SEED_ROUND_CLOSED: &str =
-    "The seed round has closed, so your seed was not stored. The host can reopen it.";
+const SEED_ROUND_CLOSED: &str = "The seed deadline passed or the host closed the round, so the replacement was not stored. Ask the host to extend the deadline or reopen the round.";
 
 const SEED_ROUND_NOT_OPEN: &str =
     "The seed round is not open, so your seed was not stored. The host can open it.";
@@ -4649,7 +4676,7 @@ mod tests {
         }
         assert_eq!(
             join_message(&EngineError::SeedRoundClosed, &settings),
-            "The seed round has closed, so your seed was not stored. The host can reopen it."
+            "The seed deadline passed or the host closed the round, so the replacement was not stored. Ask the host to extend the deadline or reopen the round."
         );
         assert_eq!(
             join_message(&EngineError::SeedRoundNotOpen, &settings),

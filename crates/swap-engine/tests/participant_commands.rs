@@ -254,6 +254,22 @@ async fn the_offer_explains_itself_in_a_private_answer() {
 }
 
 #[tokio::test]
+async fn an_old_offer_help_answers_the_state_first() {
+    let fixture = started();
+    let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &user_id, SlashCommand::Claim).await;
+    let help =
+        swap_discord::CustomId::new(EVENT, swap_discord::Action::OfferHelp, Some(assignment_id))
+            .unwrap();
+    press(&service, &user_id, &help.to_string()).await;
+    assert_eq!(
+        last_reply(&discord).content,
+        "That offer ended; nothing changed."
+    );
+}
+
+#[tokio::test]
 async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
     let fixture = started();
     let (user_id, _assignment_id, _) = open(&fixture.db, 0)[0].clone();
@@ -296,7 +312,7 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
     let cards: Vec<_> = restarted_discord
         .sent_dms()
         .into_iter()
-        .filter(|sent| sent.user_id.0 == user_id && sent.message.content.contains("Your track:"))
+        .filter(|sent| sent.user_id.0 == user_id && sent.message.content.contains("Your track"))
         .collect();
     assert_eq!(cards.len(), 1);
     assert_eq!(
@@ -325,7 +341,7 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
         third_discord
             .sent_dms()
             .iter()
-            .all(|sent| !sent.message.content.contains("Your track:")),
+            .all(|sent| !sent.message.content.contains("Your track")),
         "the card arrived twice"
     );
 }
@@ -338,7 +354,11 @@ async fn a_claim_sends_a_track_card_with_every_control() {
     let (user_id, assignment_id, track_code) = open(&fixture.db, 0)[0].clone();
     let (service, discord, db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Claim).await;
-    let card = dm_starting(&discord, &user_id, "Your track: untitled. Due <t:");
+    let card = dm_starting(
+        &discord,
+        &user_id,
+        &format!("Your track {track_code}. Due <t:"),
+    );
     assert_eq!(
         labels(&card.buttons),
         ["Extend", "Pause", "Skip", "Leave", "Title", "Step in"]
@@ -358,7 +378,11 @@ async fn a_claim_sends_a_track_card_with_every_control() {
     let confirm = button(&ask.buttons, "Confirm").custom_id.clone();
     press(&service, &user_id, &confirm).await;
     assert_eq!(due_of(&db, &assignment_id), due_before + 6 * 3_600);
-    let extended = dm_starting(&discord, &user_id, "Your track: untitled. Due <t:");
+    let extended = dm_starting(
+        &discord,
+        &user_id,
+        &format!("Your track {track_code}. Due <t:"),
+    );
     assert!(
         extended
             .content
@@ -370,9 +394,7 @@ async fn a_claim_sends_a_track_card_with_every_control() {
         discord
             .sent_dms()
             .iter()
-            .filter(
-                |sent| sent.user_id.0 == user_id && sent.message.content.contains("Your track:")
-            )
+            .filter(|sent| sent.user_id.0 == user_id && sent.message.content.contains("Your track"))
             .count(),
         1,
         "the card is edited in place"
@@ -386,7 +408,7 @@ async fn a_skip_on_the_card_asks_first_and_keeps_the_turn_on_cancel() {
     let (user_id, assignment_id, track) = open(&fixture.db, 0)[0].clone();
     let (service, discord, db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Claim).await;
-    let card = dm_starting(&discord, &user_id, "Your track: untitled. Due <t:");
+    let card = dm_starting(&discord, &user_id, &format!("Your track {track}. Due <t:"));
     let skip = button(&card.buttons, "Skip").custom_id.clone();
     press(&service, &user_id, &skip).await;
     let ask = last_reply(&discord);
@@ -804,6 +826,47 @@ async fn status_in_signup_names_the_seed_and_the_deadline() {
     assert!(text.contains("No track is yours now."), "{text}");
 }
 
+// TODO(scenario): The status names a held late seed (participant review, proposal pending approval)
+#[tokio::test]
+async fn status_names_a_held_late_seed() {
+    let fixture = signup_open_with(EventSettings {
+        rounds: Some(4),
+        ..EventSettings::default()
+    });
+    // A seed after the deadline is held for the host and creates no
+    // participant row, so the status command must look for the held seed.
+    join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            display_name: "User 0",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(0),
+        },
+        T0 + 1_100_000,
+    )
+    .unwrap();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &user(0), SlashCommand::Status).await;
+    let held = discord
+        .sent_dms()
+        .into_iter()
+        .find(|sent| {
+            sent.user_id.0 == user(0) && sent.message.content.contains("held for host approval")
+        })
+        .expect("the status names the held seed");
+    assert!(
+        held.message.content.contains("track"),
+        "{}",
+        held.message.content
+    );
+}
+
 // ---------------------------------------------------------------------------
 // D-086: no command takes an option. Buttons, steps, and one-field modals
 // carry every choice.
@@ -999,7 +1062,7 @@ async fn the_join_asks_nothing_and_offers_one_limit_change() {
     );
     assert!(
         join.content
-            .contains("You will edit up to 4 tracks. Change that any time with /swap status."),
+            .contains("You will edit up to 4 tracks. You can change that until joining closes."),
         "{}",
         join.content
     );
@@ -1041,7 +1104,7 @@ async fn the_join_dm_names_the_seed_deadline_and_the_three_rules() {
     let due = T0 + 1_000_000;
     assert!(
         join.contains(&format!(
-            "Seeds are due <t:{due}:f>. The swap starts when the host closes joining."
+            "Seeds are due <t:{due}:f>. The host closes joining, builds the schedule, and opens Round 2."
         )),
         "{join}"
     );
@@ -1050,7 +1113,10 @@ async fn the_join_dm_names_the_seed_deadline_and_the_three_rules() {
         join.contains("The pack tells you what to make and how to send it."),
         "{join}"
     );
-    assert!(join.contains(swap_engine::copy::join_rules()), "{join}");
+    assert!(
+        join.contains(swap_engine::copy::join_rules(false)),
+        "{join}"
+    );
     assert!(
         join.contains(swap_engine::copy::second_account_rule()),
         "{join}"
@@ -1070,8 +1136,9 @@ async fn the_join_names_the_same_bounds_as_the_picker() {
         command(&service, "user-09", SlashCommand::Join).await;
         let join = last_dm_message(&discord, "user-09");
         assert!(
-            join.content
-                .contains("You will edit up to 4 tracks. Change that any time with /swap status."),
+            join.content.contains(
+                "You will edit up to 4 tracks. You can change that until joining closes."
+            ),
             "{}",
             join.content
         );
@@ -1097,8 +1164,9 @@ async fn the_join_names_the_same_bounds_as_the_picker() {
         command(&service, "user-09", SlashCommand::Join).await;
         let join = last_dm_message(&discord, "user-09");
         assert!(
-            join.content
-                .contains("You will edit up to 12 tracks. Change that any time with /swap status."),
+            join.content.contains(
+                "You will edit up to 12 tracks. You can change that until joining closes."
+            ),
             "{}",
             join.content
         );
@@ -1512,7 +1580,7 @@ async fn the_join_dm_discloses_the_open_schedule() {
     let join = dm_starting(&discord, "user-09", "Test Swap: You're in").content;
     assert!(
         join.contains(
-            "Open schedule: every participant can see who edits which track. Seed owners, titles, and comments stay hidden until the reveal."
+            "Three rules: seed owners, titles, and comments stay secret until the reveal. The open schedule shows which participant edits each track."
         ),
         "{join}"
     );

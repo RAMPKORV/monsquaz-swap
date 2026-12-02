@@ -806,6 +806,10 @@ async fn one_channel_holds_the_announcement_and_the_reveal() {
     let opened = open_seed_round(&db, EVENT, T0 + 1_000_000, Some("one-channel"), T0).unwrap();
     let announcement = seed_post(&opened.effects);
     assert!(announcement.contains("Round 1 is open"));
+    assert!(
+        announcement.contains("Run /swap join in this server."),
+        "{announcement}"
+    );
     for index in 0..4 {
         join(&db, &store, index);
     }
@@ -5063,7 +5067,10 @@ fn a_no_pack_event_opens_without_a_pack_and_refuses_one() {
         EventState::Signup
     );
     let post = seed_post(&opened.effects);
-    assert!(post.contains("Make one track and send it"), "{post}");
+    assert!(
+        post.contains("Run /swap join in this server. Then make one track and send it"),
+        "{post}"
+    );
     assert!(!post.contains("starter pack"), "{post}");
     join(&db, &store, 0);
     join(&db, &store, 1);
@@ -5097,7 +5104,7 @@ async fn a_reference_track_event_asks_for_the_style_not_the_audio() {
     let opened = open_seed_round(&db, EVENT, T0 + 100_000, Some("seed-channel"), T0).unwrap();
     let post = seed_post(&opened.effects);
     assert!(
-        post.contains("in the style of the reference track"),
+        post.contains("Make one track in its style and send it"),
         "{post}"
     );
     assert!(post.contains("Do not use its audio"), "{post}");

@@ -636,6 +636,8 @@ fn a_moved_seed_deadline_is_announced_to_everyone_who_joined() {
     }
     let text = String::from_utf8_lossy(&move_rows[0].payload).into_owned();
     assert!(text.contains(&format!("<t:{new_deadline}:f>")), "{text}");
+    // A person whose seed is already in is not asked to send it again.
+    assert!(text.contains("Your seed is in"), "{text}");
 }
 
 // A block for one event must not keep the person out of another event: the

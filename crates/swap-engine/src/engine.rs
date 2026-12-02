@@ -1046,9 +1046,16 @@ fn pack_steps(pack_type: PackType, filename: &str, extensions: &[String], send: 
             "Starter pack {filename}. {tracker}\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. {length}\n3. Export it as {formats}. {send}\n{name_rule}"
         ),
         PackType::None => send.to_string(),
-        PackType::TemplateSamples => format!(
-            "Starter pack {filename}. {tracker}\n1. Open the zip and load the template in OpenMPT.\n2. {length}\n3. Export it as {formats}. {send}\n{name_rule}"
-        ),
+        PackType::TemplateSamples => {
+            let template = if pack_extension(filename) == "zip" {
+                "Open the zip and load the template in OpenMPT."
+            } else {
+                "Load the template module in OpenMPT."
+            };
+            format!(
+                "Starter pack {filename}. {tracker}\n1. {template}\n2. {length}\n3. Export it as {formats}. {send}\n{name_rule}"
+            )
+        }
     }
 }
 
@@ -1166,16 +1173,16 @@ pub fn open_seed_round(
             .unwrap_or_default();
         let instruction = match (settings.pack_type(), pack.is_some()) {
             (PackType::None, _) | (_, false) => {
-                "Make one track and send it to the bot in a direct message"
+                "Run /swap join in this server. Then make one track and send it to the bot in a direct message"
             }
             (PackType::TemplateSamples, true) => {
-                "Make one track from the starter pack and send it to the bot in a direct message"
+                "Run /swap join in this server. The bot sends your starter pack in a DM. Make one track from the pack and send it to the bot in a direct message"
             }
             (PackType::SamplesOnly, true) => {
-                "Make one track with the starter pack samples and send it to the bot in a direct message"
+                "Run /swap join in this server. The bot sends the starter samples in a DM. Make one track with them and send it to the bot in a direct message"
             }
             (PackType::ReferenceTrack, true) => {
-                "Make one track in the style of the reference track and send it to the bot in a direct message"
+                "Run /swap join in this server. The bot sends the reference track in a DM. Make one track in its style and send it to the bot in a direct message"
             }
         };
         let audio_line = if settings.pack_type() == PackType::ReferenceTrack && pack.is_some() {
@@ -1249,14 +1256,24 @@ pub fn extend_seed_deadline(
             Membership::SignedUp | Membership::Seeded | Membership::Active
         ) && participant.role == Role::Participant
     }) {
+        let seeded = matches!(
+            participant.membership,
+            Membership::Seeded | Membership::Active
+        );
         enqueue_effect(
             &transaction,
             event_id,
             &Effect::Dm {
                 user_id: participant.user_id.clone(),
-                content: format!(
-                    "The seed deadline moved. The swap starts when the host closes joining. Send your seed before <t:{deadline_at}:f>."
-                ),
+                content: if seeded {
+                    format!(
+                        "The seed deadline moved to <t:{deadline_at}:f>. Your seed is in; you can send a new file before then."
+                    )
+                } else {
+                    format!(
+                        "The seed deadline moved. Send one track file in this DM before <t:{deadline_at}:f>."
+                    )
+                },
             },
             now,
         )?;
@@ -1623,22 +1640,18 @@ pub fn join_with_seed_from(
         "The host sets how many tracks you claim. A claim is one track you take when it is offered."
             .to_string()
     } else {
-        crate::delivery::change_limit_line(request.max_handoffs)
+        crate::delivery::change_limit_line(request.max_handoffs, true)
     };
     let replace_due = seed_deadline
         .map(|at| format!(" before <t:{at}:f>"))
         .unwrap_or_else(|| " before the seed deadline".to_string());
-    let open_line = if settings.schedule_visibility.as_deref() == Some("Open") {
-        "\nOpen schedule: every participant can see who edits which track. Seed owners, titles, and comments stay hidden until the reveal."
-    } else {
-        ""
-    };
+    let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: format!(
-            "Seed received for track {code}. To replace it, send a new file here{replace_due}.\n{cap}\n{}\n{open_line}\n{}\n{}",
+            "Seed received for track {code}. To replace it, send a new file here{replace_due}.\nThe host closes joining, then you get a track to edit.\n{cap}\n{}\n{}\n{}",
             crate::copy::NAME_RULE,
-            crate::copy::join_rules(),
+            crate::copy::join_rules(open_schedule),
             crate::copy::second_account_rule()
         ),
     };
@@ -1973,7 +1986,8 @@ pub fn accept_late_seed_as(
     // while the host dialog is open.
     let event = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
-    let async_active = takes_async_late_seeds(&event, &parse_settings(&event)?);
+    let settings = parse_settings(&event)?;
+    let async_active = takes_async_late_seeds(&event, &settings);
     if !async_active {
         require_state(&event, EventState::Signup, "late seed accept", "signup")?;
         let round =
@@ -2081,14 +2095,18 @@ pub fn accept_late_seed_as(
                     seed.track_code,
                     plural(claims, "track"),
                     plural(editors, "editor"),
-                    crate::copy::join_rules(),
+                    crate::copy::join_rules(
+                        settings.schedule_visibility.as_deref() == Some("Open")
+                    ),
                     crate::copy::second_account_rule(),
                 ),
                 _ => format!(
                     "{} {}. You're in.\n{}\n{}",
                     lead,
                     seed.track_code,
-                    crate::copy::join_rules(),
+                    crate::copy::join_rules(
+                        settings.schedule_visibility.as_deref() == Some("Open")
+                    ),
                     crate::copy::second_account_rule(),
                 ),
             },
@@ -8494,11 +8512,9 @@ pub fn decide_expiry_as(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: if actor.is_cohost() {
-                        format!("Your offers are paused. Next offer earliest <t:{until}:R>.")
-                    } else {
-                        format!("The host paused offers to you. Next offer earliest <t:{until}:R>.")
-                    },
+                    content: format!(
+                        "Your offers are on cooldown. Next offer earliest <t:{until}:R>."
+                    ),
                 },
                 now,
             )?;
@@ -8527,13 +8543,8 @@ pub fn decide_expiry_as(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: if actor.is_cohost() {
-                        "Your offers are paused. Ask the host to resume you when you are ready."
-                            .to_string()
-                    } else {
-                        "The host paused your offers. Ask the host to resume you when you are ready."
-                            .to_string()
-                    },
+                    content: "Your offers are paused. Type /swap resume when you are ready."
+                        .to_string(),
                 },
                 now,
             )?;
@@ -11532,6 +11543,22 @@ mod pack_caption_tests {
     }
 
     // scenario: The pack message tells a person to keep their name out of the file
+    #[test]
+    fn a_bare_template_module_is_loaded_not_unzipped() {
+        let ask = pack_caption(
+            PackType::TemplateSamples,
+            "template.it",
+            2_000,
+            1_000,
+            &extensions(&["it"]),
+        );
+        assert!(
+            ask.contains("1. Load the template module in OpenMPT."),
+            "{ask}"
+        );
+        assert!(!ask.contains("Open the zip"), "{ask}");
+    }
+
     #[test]
     fn every_pack_message_ends_with_the_name_rule() {
         for pack_type in [

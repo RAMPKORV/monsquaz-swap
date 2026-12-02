@@ -3922,6 +3922,26 @@ impl LateSeedRepo {
             .optional()?)
     }
 
+    /// The held seed of one person, across events. A late seed has no
+    /// participant row, so `/swap status` cannot find the event another way.
+    pub fn pending_for_user(
+        conn: &Connection,
+        user_id: &str,
+    ) -> Result<Option<LateSeedRecord>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT id, event_id, user_id, display_name, timezone, max_handoffs, track_code,
+                        filename, sha256, original_sha256, size, extension, storage_path,
+                        original_storage_path, audio_verified, scrub_summary_json, status,
+                        created_at, decided_at
+                 FROM late_seeds WHERE user_id = ?1 AND status = 'pending'
+                 ORDER BY created_at DESC, id DESC LIMIT 1",
+                params![user_id],
+                row_to_late_seed,
+            )
+            .optional()?)
+    }
+
     pub fn list_pending(conn: &Connection, event_id: &str) -> Result<Vec<LateSeedRecord>, DbError> {
         let mut statement = conn.prepare(
             "SELECT id, event_id, user_id, display_name, timezone, max_handoffs, track_code,

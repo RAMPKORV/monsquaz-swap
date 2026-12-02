@@ -264,7 +264,13 @@ fn render(
     });
     let deadline_line = deadline.map_or_else(
         || "No deadline yet.".to_string(),
-        |deadline| format!("Next deadline <t:{deadline}:R>."),
+        |deadline| {
+            if deadline <= now {
+                "The deadline passed.".to_string()
+            } else {
+                format!("Next deadline <t:{deadline}:R>.")
+            }
+        },
     );
 
     Ok(Some(format!(

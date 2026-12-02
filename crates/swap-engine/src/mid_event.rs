@@ -334,6 +334,7 @@ pub fn welcome_fill_in(
         crate::preferences::maximum_tracks(&settings),
         &phase_text(event.state, open.as_ref()),
         pack.is_some(),
+        settings.schedule_visibility.as_deref() == Some("Open"),
     );
     enqueue_pending(
         conn,
@@ -660,7 +661,7 @@ mod tests {
         let text = &dms[0];
         assert!(text.starts_with("Welcome Swap: "), "{text}");
         assert!(
-            text.contains("You will edit up to 4 tracks. Change that any time with /swap status."),
+            text.contains("You will edit up to 4 tracks. The host sets this number."),
             "{text}"
         );
         assert!(text.contains("You are a fill-in."), "{text}");
@@ -769,6 +770,7 @@ mod tests {
             4,
             "The swap has already started: Round 2 is open.",
             true,
+            false,
         );
         for banned in ["time button", "handoff", "assignment", "roster"] {
             assert!(!text.to_lowercase().contains(banned), "{banned}: {text}");

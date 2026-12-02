@@ -536,7 +536,9 @@ export function RevealView({
               </div>
               {/* One note for the section, never one per box: a box with
                   nothing in it reads as a broken player. */}
-              {!audio && !previewUrl(seedVersion?.fileId ?? "") ? (
+              {(seedVersion || finalVersion) &&
+              !audio &&
+              !previewUrl((seedVersion ?? finalVersion)!.fileId) ? (
                 <p className="muted">
                   Audio previews need an event with a rendered file. The album export has every full
                   file.

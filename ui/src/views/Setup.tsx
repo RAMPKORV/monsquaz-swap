@@ -699,9 +699,22 @@ export function SetupView({
                   same row, so a short window never separates the two (MSW-278). */}
               <div className="wizard-actions__submit">
                 {blocker ? (
-                  <p className="field-help" id="wizard-blocker">
-                    {blocker}
-                  </p>
+                  <div className="wizard-actions__blocker">
+                    <p className="field-help" id="wizard-blocker">
+                      {blocker}
+                    </p>
+                    {isLast && !editing && readiness?.botConfigured === false ? (
+                      // The way out sits beside the dead button, not only in
+                      // the readiness list below the fold (cold-start review,
+                      // cycle 5).
+                      <Button
+                        variant="secondary"
+                        onClick={() => onAction("Connect the bot")}
+                      >
+                        Connect the bot
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
                 {isLast ? (
                   <Button

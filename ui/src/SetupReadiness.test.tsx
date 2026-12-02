@@ -74,6 +74,13 @@ describe("Setup Review readiness", () => {
       "Connect the bot before you create the event.",
     );
     expect(create).not.toHaveAccessibleDescription(/pack/i);
+
+    // The way out sits beside the dead button, not only below the fold.
+    const beside = within(create.closest(".wizard-actions__submit") as HTMLElement).getByRole(
+      "button",
+      { name: "Connect the bot" },
+    );
+    expect(beside).toBeInTheDocument();
   });
   // scenario: The setup review blocks an event without a server and channels
 

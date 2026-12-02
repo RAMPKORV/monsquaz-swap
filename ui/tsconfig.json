@@ -11,6 +11,10 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
+    /* The app uses DOM types only. An implicit @types scan pulled
+       @types/node into the build, and on the Windows runner pnpm's hard links
+       exposed a store path that TypeScript could not resolve (TS6231). */
+    "types": [],
     "noEmit": true,
     "jsx": "react-jsx",
 

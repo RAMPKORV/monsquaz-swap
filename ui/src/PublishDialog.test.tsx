@@ -110,3 +110,17 @@ describe("the publish dialog gate claims", () => {
     expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeDisabled();
   });
 });
+
+describe("the post preview", () => {
+  // Visual and cold-start reviews, cycle 5: the host read **asterisks** and
+  // thought they would post. The preview now draws the post as Discord does.
+  it("draws bold text instead of the asterisks, and keeps the raw text", () => {
+    renderDialog({
+      posts: ["**Track one** (S4K2M)", "Seeded by Ari. Edited by Noor."],
+    });
+    expect(screen.getByText("Track one")).toBeInTheDocument();
+    expect(screen.queryByText("**Track one**")).not.toBeInTheDocument();
+    // One press away, the exact text stays readable for checking.
+    expect(screen.getAllByText("Show as text")).toHaveLength(2);
+  });
+});

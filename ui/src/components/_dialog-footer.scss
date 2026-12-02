@@ -211,3 +211,32 @@
 
 /* The footer buttons wrap as one group, so the primary never sits alone
    under the secondaries (MSW-249). */
+
+/* The reveal post, drawn as Discord draws it: text, not a code dump. */
+.reveal-publish__rendered {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+
+  p {
+    margin: 0 0 var(--space-1);
+    color: var(--text);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+
+  p:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.reveal-publish__raw {
+  margin-top: var(--space-1);
+
+  summary {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+}

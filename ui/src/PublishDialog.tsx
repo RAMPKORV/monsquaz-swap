@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Button, Dialog, Field } from "./components";
 import { countOf } from "./i18n";
 import type { PublishBlocker, RevealAlbumTrack } from "./types";
@@ -8,6 +9,29 @@ import { lateSeedWait } from "./views/mission/lateSeeds";
 export interface PublishResult {
   published: boolean;
   blocked: PublishBlocker[];
+}
+
+/**
+ * A Discord message as the reader sees it: paragraph breaks stay, and
+ * `**bold**` becomes strong text. That is the whole markup that the reveal
+ * post uses, so a small renderer is enough and no new dependency enters.
+ */
+export function renderDiscordPost(post: string): ReactNode[] {
+  return post
+    .split("\n")
+    .map((line, index) => (
+      <p key={index}>
+        {line
+          .split(/(\*\*[^*]+\*\*)/g)
+          .map((part, position) =>
+            part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+              <strong key={position}>{part.slice(2, -2)}</strong>
+            ) : (
+              part
+            ),
+          )}
+      </p>
+    ));
 }
 
 /** One http or https address, with no space (D-106). */
@@ -265,9 +289,16 @@ export function PublishDialog({
             </p>
           ) : (
             posts!.map((post, index) => (
-              <pre key={index} tabIndex={0}>
-                {post}
-              </pre>
+              // The preview draws the post as Discord draws it: **bold** is
+              // bold, so the host never thinks the asterisks will show. The
+              // raw text is one press away under "Show as text".
+              <div className="reveal-publish__post-message" key={index}>
+                <div className="reveal-publish__rendered">{renderDiscordPost(post)}</div>
+                <details className="reveal-publish__raw">
+                  <summary>Show as text</summary>
+                  <pre tabIndex={0}>{post}</pre>
+                </details>
+              </div>
             ))
           )}
         </div>

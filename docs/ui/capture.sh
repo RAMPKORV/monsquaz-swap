@@ -662,9 +662,6 @@ shot settings-block-dialog-in-event-dark-1280 "view=settings&dialog=block&paste=
 shot settings-block-dialog-in-event-light-1280 "view=settings&dialog=block&paste=284019376512385024" 1280 900
 shot settings-full-light-1280x2000 "view=settings&theme=light" 1280 2000
 shot settings-bot-dialog-dark-1280 "view=settings&dialog=bot" 1280 800
-shot settings-bot-content-intent-dark-1280 "view=settings&dialog=bot&botContent=off" 1280 800
-shot settings-bot-content-intent-light-1280 "view=settings&dialog=bot&botContent=off&theme=light" 1280 800
-shot settings-bot-content-intent-dark-1024 "view=settings&dialog=bot&botContent=off" 1024 700
 shot settings-bot-dialog-light-1280 "view=settings&dialog=bot&theme=light" 1280 800
 shot settings-bot-dialog-dark-1024 "view=settings&dialog=bot" 1024 700
 shot settings-bot-dialog-dark-640 "view=settings&dialog=bot" 640 900

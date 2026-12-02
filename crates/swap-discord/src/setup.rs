@@ -36,9 +36,6 @@ pub struct ApplicationInfo {
     pub owner: Option<MemberSummary>,
     /// "Server Members Intent" on the Bot page. The member picker needs it.
     pub members_intent: bool,
-    /// "Message Content Intent" on the Bot page. Without it the bot receives
-    /// DM text as empty, so it can answer a button but not read a message.
-    pub message_content_intent: bool,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]

@@ -31,7 +31,6 @@ function settings(owner: string): HostSettings {
     botOwnerId: owner ? "1" : "",
     botOwnerName: owner,
     botMembersIntent: true,
-    botMessageContentIntent: true,
     tokenStorage: "keychain",
     guildId: "10",
     guildName: "Night Shift",
@@ -110,22 +109,6 @@ describe("BotSetupDialog test message", () => {
     expect(within(dialog).getByText("#swap-announcements")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Paste a new key" }));
     expect(within(dialog).getByLabelText("Bot key (a long password you copy)")).toBeInTheDocument();
-  });
-
-  // TODO(scenario): "The bot says when it cannot read message text" waits for
-  // the approved Gherkin.
-  it("warns when Discord does not let the bot read message text", () => {
-    const dialog = open("Robin", {
-      ...settings("Robin"),
-      botMessageContentIntent: false,
-    });
-    expect(within(dialog).getByText(/The bot cannot read message text/i)).toBeInTheDocument();
-    // The one portal link is already in the dialog, below the warning.
-    expect(
-      within(dialog).getAllByRole("button", {
-        name: "Open the Discord Developer Portal",
-      }),
-    ).toHaveLength(1);
   });
 
   it("sends to the bot owner without a recipient", async () => {
@@ -233,10 +216,10 @@ describe("BotSetupDialog channel mapping", () => {
     const guide = within(dialog).getByText("How to create a bot key").closest("details");
     expect(guide).not.toBeNull();
     expect((guide as HTMLDetailsElement).open).toBe(true);
-    // Four steps: create, name, copy the key, and turn on Message Content
-    // Intent, without which the bot receives no message text (MSW-257).
-    expect(guide!.querySelectorAll("li")).toHaveLength(4);
-    expect(guide!.textContent).toContain("Message Content Intent");
+    // Three steps: create, name, and copy the key. The bot reads DMs, so
+    // Message Content Intent is not needed (MSW-257).
+    expect(guide!.querySelectorAll("li")).toHaveLength(3);
+    expect(guide!.textContent).not.toContain("Message Content Intent");
     expect(
       within(dialog).getByText(
         "Discord calls this a token. Like a key to your group. Only you see it.",

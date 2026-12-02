@@ -7,11 +7,9 @@ direct message.
 ## Steps
 
 1. The host creates a bot in the Discord Developer Portal.
-2. The host turns on **Message Content Intent** on the Bot tab. Without it the
-   bot connects and receives no message text, so every direct message is empty.
-   The app shows a warning when this intent is off, even when the gateway is
-   connected. Turn on **Server Members Intent** too when the host wants the
-   member picker.
+2. The bot reads direct messages and slash commands. **Message Content Intent**
+   is not needed for this bot. Turn on **Server Members Intent** only when the
+   host wants the member picker.
 3. The host pastes the bot token in **Settings** and selects **Validate token**.
 4. The app calls `GET /users/@me` and shows the bot name and id.
 5. The host selects **Open invite** and adds the bot to the server.

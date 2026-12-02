@@ -76,17 +76,11 @@ export function botState({
   restored,
   writer,
   gateway,
-  messageContentIntent,
 }: {
   configured: boolean;
   restored: boolean;
   writer?: WriterStatus | "unknown" | null;
   gateway?: GatewayStatus;
-  /**
-   * False only when Discord said the bot lacks "Message Content Intent".
-   * Undefined is an older save the app never read, so it stays quiet.
-   */
-  messageContentIntent?: boolean;
 }): BotState {
   if (!configured) {
     return restored
@@ -164,18 +158,6 @@ export function botState({
     };
   }
   if (gateway?.state === "online") {
-    if (messageContentIntent === false) {
-      // The gateway is up, but the bot reads every DM as empty. "Bot ok"
-      // would be false (cold-start review, cycle 5).
-      return {
-        kind: "online",
-        tone: "warn",
-        pill: "Bot needs setup",
-        chip: "Needs message intent",
-        detail:
-          "The bot is connected, but Discord does not let it read message text. Turn on Message Content Intent in the Discord Developer Portal, then reconnect the bot.",
-      };
-    }
     return {
       kind: "online",
       // A resting state: neutral text with its icon, never green (rule 13).

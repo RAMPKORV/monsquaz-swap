@@ -2916,12 +2916,10 @@ describe("App", () => {
       botOwnerId: "77",
       botOwnerName: "Mira",
       botMembersIntent: true,
-      botMessageContentIntent: true,
     });
     expect(merged.botOwnerId).toBe("77");
     expect(merged.botOwnerName).toBe("Mira");
     expect(merged.botMembersIntent).toBe(true);
-    expect(merged.botMessageContentIntent).toBe(true);
   });
 
   it("reopens the saved connection with the owner", async () => {

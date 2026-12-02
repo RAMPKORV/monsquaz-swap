@@ -569,9 +569,6 @@ pub struct SettingsDto {
     pub(crate) bot_owner_name: String,
     /// "Server Members Intent" at the save. The member picker needs it.
     pub(crate) bot_members_intent: bool,
-    /// "Message Content Intent" at the save. Unknown for an older save, so a
-    /// missing value never warns about a setting the app never read.
-    pub(crate) bot_message_content_intent: Option<bool>,
     pub(crate) token_storage: String,
     pub(crate) guild_id: String,
     pub(crate) guild_name: String,
@@ -598,7 +595,6 @@ impl Default for SettingsDto {
             bot_owner_id: String::new(),
             bot_owner_name: String::new(),
             bot_members_intent: false,
-            bot_message_content_intent: None,
             token_storage: "none".to_string(),
             guild_id: String::new(),
             guild_name: String::new(),
@@ -6639,7 +6635,6 @@ impl SettingsDto {
         self.bot_owner_id = other.bot_owner_id.clone();
         self.bot_owner_name = other.bot_owner_name.clone();
         self.bot_members_intent = other.bot_members_intent;
-        self.bot_message_content_intent = other.bot_message_content_intent;
         self.token_storage = other.token_storage.clone();
         self.guild_id = other.guild_id.clone();
         self.guild_name = other.guild_name.clone();

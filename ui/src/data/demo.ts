@@ -253,11 +253,8 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
   // The gateway comes from the same snapshot the mission card reads, so the
   // pill and the card cannot disagree (MSW-236).
   const health = fixture.views.mission.bot;
-  const contentIntentOff = new URLSearchParams(window.location.search).get("botContent") === "off";
   const settings: HostSettings = {
     ...fixture.views.settings,
-    // The demo bot is fully set up unless a URL asks for the missing intent.
-    botMessageContentIntent: !contentIntentOff,
     gateway: {
       state:
         health.status === "Reconnecting"
@@ -978,7 +975,6 @@ export const demoBotPreview: BotPreview = {
   inviteUrl:
     "https://discord.com/oauth2/authorize?client_id=1184276038192&scope=bot%20applications.commands&permissions=117760",
   membersIntent: false,
-  messageContentIntent: true,
 };
 
 export const demoMembers: MemberOption[] = [

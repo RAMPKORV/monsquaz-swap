@@ -393,17 +393,9 @@ export default function App() {
             : (settings?.botConfigured ?? true),
         restored: botStopped,
         writer: mission ? (mission.writer ?? botLock) : botLock,
-        messageContentIntent: settings?.botMessageContentIntent,
         gateway: mission ? gatewayFromBotHealth(mission.bot) : settings?.gateway,
       }),
-    [
-      settings?.botConfigured,
-      settings?.botMessageContentIntent,
-      settings?.gateway,
-      mission,
-      botLock,
-      botStopped,
-    ],
+    [settings?.botConfigured, settings?.gateway, mission, botLock, botStopped],
   );
   function handleBotStopped() {
     setBotStopped(true);
@@ -2288,7 +2280,6 @@ export function mergeBotSettings(current: HostSettings, next: HostSettings): Hos
     botOwnerId: next.botOwnerId,
     botOwnerName: next.botOwnerName,
     botMembersIntent: next.botMembersIntent,
-    botMessageContentIntent: next.botMessageContentIntent,
     tokenStorage: next.tokenStorage,
     keychainError: false,
     guildId: next.guildId,

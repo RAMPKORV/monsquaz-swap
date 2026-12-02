@@ -167,10 +167,6 @@ export function BotSetupDialog({
   const membersIntent = demo
     ? demoParams.get("botIntent") === "on"
     : (preview?.membersIntent ?? settings.botMembersIntent ?? false);
-  // An older save has no value; do not warn about a fact the app never read.
-  const messageContentIntent = demo
-    ? demoParams.get("botContent") !== "off"
-    : (preview?.messageContentIntent ?? settings.botMessageContentIntent ?? true);
   const [picking, setPicking] = useState(demo && demoParams.get("botPicker") === "1");
   const [members, setMembers] = useState<MemberOption[] | null>(
     demo && demoParams.get("botPicker") === "1" ? demoMembers : null,
@@ -862,10 +858,6 @@ export function BotSetupDialog({
             <li>Open the Discord Developer Portal.</li>
             <li>Select New Application and give it a name.</li>
             <li>Open the Bot tab, select Reset Token, then Copy. Paste the key here.</li>
-            <li>
-              On the same Bot tab, turn on <strong>Message Content Intent</strong>. Without it the
-              bot receives empty messages and cannot read the replies people send it.
-            </li>
           </ol>
         </details>
       </div>
@@ -1127,20 +1119,6 @@ export function BotSetupDialog({
               ))}
             </select>
           </Field>
-        </div>
-      ) : null}
-
-      {saved && !editing && !mappingOpen && !messageContentIntent ? (
-        // The gateway can be online while Discord sends every DM as empty.
-        // The host sees the fix before a participant goes unanswered.
-        <div className="warning warning--warn" role="status">
-          <Icon name="alert" size={18} />
-          <div>
-            <p>
-              <strong>The bot cannot read message text.</strong> Turn on Message Content Intent on
-              the Bot page in the Discord Developer Portal, then reconnect the bot.
-            </p>
-          </div>
         </div>
       ) : null}
 

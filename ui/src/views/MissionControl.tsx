@@ -239,7 +239,12 @@ export function MissionControlView({
         };
   // The join card owns the page's one primary while people can still join;
   // the queue's phase step stays secondary (cold-start review, cycle 5).
-  const queuePrimary = !(event.stage === "Join phase" && join.open && !everySeedIn);
+  // Resume owns the primary while paused; the join card owns it while people
+  // can still join; otherwise the queue's next step does.
+  const queuePrimary = !(
+    (event.stage === "Join phase" && join.open && !everySeedIn) ||
+    event.stage === "Paused"
+  );
   // MSW-162: one index of every open decision. The phase's next step joins it
   // as a row, unless a join card already owns the same control.
   const quiet = quietLine(event, zone, data.asyncOverview);
@@ -438,7 +443,10 @@ export function MissionControlView({
             <div className="banner__actions">
               <Button
                 id="resume-event"
-                variant="secondary"
+                actionId="resume-event"
+                // While paused, resuming is the action the page asks for: the
+                // one primary (approved in cycle 5).
+                variant="primary"
                 icon="play"
                 disabled={pauseBusy}
                 describedBy="pause-resume-help"
@@ -1245,7 +1253,13 @@ function SeedRoundCard({
       : allSeedsIn(event)
         ? "Every seed is in"
         : "Open";
-  const seedTone = !event.seedRoundOpen ? "info" : seedClosed ? "warn" : "ok";
+  // Open and every-seed-in are resting states: neutral. Only a late seed
+  // that waits for the host is worth a warning tone.
+  const seedTone = !event.seedRoundOpen
+    ? "muted"
+    : seedClosed || lateSeeds.length > 0
+      ? "warn"
+      : "muted";
   const lateSeedNames = lateSeeds
     .map((seed) => `${seed.displayName} (${seed.trackCode})`)
     .join(", ");

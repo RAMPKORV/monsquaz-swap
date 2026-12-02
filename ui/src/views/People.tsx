@@ -24,6 +24,7 @@ import {
 import {
   STATUS_FILTERS,
   STATUS_LEGEND,
+  type ShownStatus,
   matchesStatus,
   shownStatus,
   statusCounts,
@@ -51,6 +52,12 @@ export function shownClaimCap(
   event: PeopleData["event"],
 ): number {
   return Math.min(row.maxHandoffs, claimCapLimit(event));
+}
+
+/** The People status in the shared chip tones: Ready rests neutral. */
+export function chipTone(status: ShownStatus): "muted" | "info" | "warn" {
+  const tone = statusTone(status);
+  return tone === "neutral" ? "muted" : tone;
 }
 
 export function PeopleView({
@@ -882,7 +889,7 @@ export function PeopleView({
                   </td>
                   <td>
                     <span className="cell-label">Status</span>
-                    <StatusChip plain tone={statusTone(shownStatus(row))}>
+                    <StatusChip plain tone={chipTone(shownStatus(row))}>
                       {shownStatus(row)}
                     </StatusChip>
                     {row.blocked ? (

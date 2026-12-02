@@ -17,8 +17,7 @@ describe("lengthSummary", () => {
     expect(lengthSummary(6, 3, "Classic")).toMatchObject({
       headline: "6 seeds so far → 4 rounds",
       rounds: "R01 seeds · R02–R04 editing",
-      detail:
-        "You capped editing rounds at 3, so each participant edits 3 of the 5 other tracks.",
+      detail: "You capped editing rounds at 3, so each participant edits 3 of the 5 other tracks.",
       warning: null,
       exchangeRounds: 3,
     });

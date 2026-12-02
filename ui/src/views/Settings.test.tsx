@@ -4,12 +4,7 @@ import { SettingsView } from "./Settings";
 import { botState } from "../botState";
 import type { BackupStatus, HostSettings } from "../types";
 import { demoSettings } from "../data/demo";
-import {
-  backupNow,
-  isDemoMode,
-  loadBackupStatus,
-  loadExportReadiness,
-} from "../data/client";
+import { backupNow, isDemoMode, loadBackupStatus, loadExportReadiness } from "../data/client";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("../data/client", () => ({
@@ -112,16 +107,12 @@ describe("delete event data", () => {
   it("shows the control only when the host command exists", () => {
     vi.mocked(isDemoMode).mockReturnValue(true);
     const { unmount } = renderSettings();
-    expect(
-      screen.queryByRole("button", { name: "Delete event data" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete event data" })).not.toBeInTheDocument();
     unmount();
 
     vi.mocked(isDemoMode).mockReturnValue(false);
     renderSettings();
-    expect(
-      screen.getByRole("button", { name: "Delete event data" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete event data" })).toBeInTheDocument();
   });
 
   it("names every deleted thing and that the delete cannot be undone", () => {
@@ -135,9 +126,7 @@ describe("delete event data", () => {
     expect(dialog).toHaveTextContent("local recovery copies");
     expect(dialog).toHaveTextContent("Backups that you exported stay");
     expect(dialog).toHaveTextContent("You cannot undo this");
-    expect(
-      screen.getByRole("button", { name: "Export a backup first" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export a backup first" })).toBeInTheDocument();
   });
 
   it("shows the reason and the action when the delete is blocked", async () => {
@@ -146,9 +135,7 @@ describe("delete event data", () => {
     );
     renderSettings();
     fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Delete event data" })[1],
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete event data" })[1]);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The event has an open round. Finish the round, then delete the event.",
@@ -164,9 +151,7 @@ describe("delete event data", () => {
     const onRestored = vi.fn();
     renderSettings({ onRestored });
     fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Delete event data" })[1],
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete event data" })[1]);
 
     await waitFor(() => expect(onRestored).toHaveBeenCalled());
     expect(invoke).toHaveBeenCalledWith("host_delete_event");
@@ -175,9 +160,7 @@ describe("delete event data", () => {
   it("exports a backup before the delete on request", async () => {
     renderSettings();
     fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Export a backup first" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Export a backup first" }));
 
     await waitFor(() => expect(backupNow).toHaveBeenCalled());
     expect(

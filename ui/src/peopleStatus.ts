@@ -66,11 +66,13 @@ export const STATUS_LEGEND: Record<ShownStatus, string> = {
 };
 
 /** The chip tone for each shown status. One place, so the table never drifts. */
-export type PeopleTone = "ok" | "info" | "warn" | "muted";
+export type PeopleTone = "neutral" | "info" | "warn" | "muted";
 
 export function statusTone(status: ShownStatus): PeopleTone {
+  // "Ready" is a resting state, not an action: neutral text, no green
+  // (visual review, cycle 5; design rule 13 amended).
   if (status === "Ready") {
-    return "ok";
+    return "neutral";
   }
   if (status === "Editing") {
     return "info";

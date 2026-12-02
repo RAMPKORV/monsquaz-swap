@@ -127,7 +127,8 @@ describe("participant status model", () => {
     for (const person of roster) {
       const line = screen.getByText(person.displayName).closest("tr")!;
       const chip = within(line).getByText(shownStatus(person)).closest(".status-chip")!;
-      expect(chip).toHaveClass(`status-chip--${statusTone(shownStatus(person))}`);
+      const tone = statusTone(shownStatus(person));
+      expect(chip).toHaveClass(`status-chip--${tone === "neutral" ? "muted" : tone}`);
     }
   });
 

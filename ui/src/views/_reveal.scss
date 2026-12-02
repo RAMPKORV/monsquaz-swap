@@ -57,7 +57,6 @@
   flex: none;
 }
 
-
 .button[aria-pressed="true"] {
   border-color: var(--action-text);
   box-shadow: inset 0 0 0 1px var(--action-text); // token-exempt: an inset selection ring, not elevation
@@ -263,4 +262,3 @@
 
   @include mx.faint-mono-time;
 }
-

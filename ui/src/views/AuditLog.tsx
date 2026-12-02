@@ -1,13 +1,6 @@
 import { useMemo, useState } from "react";
 import type { AuditEntry } from "../types";
-import {
-  Button,
-  Dialog,
-  EmptyState,
-  NoEventState,
-  PageHeader,
-  Skeleton,
-} from "../components";
+import { Button, Dialog, EmptyState, NoEventState, PageHeader, Skeleton } from "../components";
 import { Icon } from "../icons";
 import { roundWords } from "../format";
 
@@ -35,10 +28,7 @@ export function AuditLogView({
   const [focusedRow, setFocusedRow] = useState(0);
 
   const ordered = useMemo(
-    () =>
-      [...entries].sort(
-        (left, right) => (right.atSeconds ?? 0) - (left.atSeconds ?? 0),
-      ),
+    () => [...entries].sort((left, right) => (right.atSeconds ?? 0) - (left.atSeconds ?? 0)),
     [entries],
   );
 
@@ -53,13 +43,7 @@ export function AuditLogView({
       const matchesAction = action === "all" || entry.action === action;
       const matchesQuery =
         needle.length === 0 ||
-        [
-          entry.actor,
-          entry.action,
-          roundWords(entry.subject),
-          roundWords(entry.reason),
-          entry.code,
-        ]
+        [entry.actor, entry.action, roundWords(entry.subject), roundWords(entry.reason), entry.code]
           .join(" ")
           .toLowerCase()
           .includes(needle);
@@ -156,9 +140,7 @@ export function AuditLogView({
             </div>
             <p className="filter-count" role="status">
               {filtered.length} of {total} entries
-              {total > entries.length
-                ? ` · loaded ${entries.length}`
-                : ""}
+              {total > entries.length ? ` · loaded ${entries.length}` : ""}
             </p>
           </section>
 
@@ -182,20 +164,12 @@ export function AuditLogView({
             />
           ) : (
             <div
-              className={`table-card ${
-                filtered.length > 16 ? "table-card--bounded" : ""
-              }`}
+              className={`table-card ${filtered.length > 16 ? "table-card--bounded" : ""}`}
               tabIndex={filtered.length > 16 ? 0 : undefined}
-              aria-label={
-                filtered.length > 16
-                  ? "Audit log, scroll for more entries"
-                  : undefined
-              }
+              aria-label={filtered.length > 16 ? "Audit log, scroll for more entries" : undefined}
             >
               <table className="audit-table">
-                <caption className="visually-hidden">
-                  Audit log entries, newest first
-                </caption>
+                <caption className="visually-hidden">Audit log entries, newest first</caption>
                 <thead>
                   <tr>
                     <th scope="col">Time</th>
@@ -229,10 +203,7 @@ export function AuditLogView({
                         if (step === 0) {
                           return;
                         }
-                        const next = Math.min(
-                          Math.max(index + step, 0),
-                          filtered.length - 1,
-                        );
+                        const next = Math.min(Math.max(index + step, 0), filtered.length - 1);
                         if (next === index) {
                           return;
                         }
@@ -265,9 +236,7 @@ export function AuditLogView({
                         <span className="cell-label">Action</span>
                         <code className="action-code">{entry.action}</code>
                       </td>
-                      <td
-                        className={entry.subject ? undefined : "cell-empty"}
-                      >
+                      <td className={entry.subject ? undefined : "cell-empty"}>
                         {entry.subject ? (
                           <>
                             <span className="cell-label">Subject</span>
@@ -312,11 +281,7 @@ export function AuditLogView({
           title={`${openEntry.action} · ${openEntry.code}`}
           onClose={() => setOpenEntry(null)}
           footer={
-            <Button
-              variant="secondary"
-              readOnlyAllowed
-              onClick={() => setOpenEntry(null)}
-            >
+            <Button variant="secondary" readOnlyAllowed onClick={() => setOpenEntry(null)}>
               Close
             </Button>
           }
@@ -395,12 +360,7 @@ export function AuditLogView({
 
 export function AuditLogSkeleton() {
   return (
-    <div
-      className="view"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading audit log"
-    >
+    <div className="view" role="status" aria-busy="true" aria-label="Loading audit log">
       <span className="visually-hidden">Loading audit log</span>
       <div className="page-header">
         <div className="page-header__copy">

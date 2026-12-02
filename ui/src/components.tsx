@@ -93,7 +93,8 @@ export function statusIcon(tone: StatusTone): IconName {
       ? "alert"
       : tone === "info"
         ? "clock"
-        : "minus";
+        : // A neutral state is a fact, not an absence: a dot, not a minus.
+          "dot";
 }
 
 /** Status uses the triple: icon, text, and color. Never color alone. */

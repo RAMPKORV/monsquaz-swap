@@ -164,7 +164,8 @@ export function botState({
   if (gateway?.state === "online") {
     return {
       kind: "online",
-      tone: "ok",
+      // A resting state: neutral text with its icon, never green (rule 13).
+      tone: "muted",
       pill: "Bot ok",
       chip: "Connected",
       detail: `Connected to Discord.${gateway.attempt > 0 ? ` Connected after ${gateway.attempt} ${gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`,

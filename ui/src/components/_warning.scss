@@ -1,11 +1,17 @@
+// One drawing for every warning: a bordered box with a tinted background and
+// a tone bar at its start (approved in cycle 5). The five older drawings are
+// gone, so a host learns this pattern once.
 .warning {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-hairline) solid var(--line-strong);
   border-left: var(--border-thin) solid var(--line-strong);
-  color: var(--muted);
-  font-size: var(--text-sm);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--text-md);
 }
 
 .warning + .warning {
@@ -36,6 +42,8 @@ $warning-tones: (
 
 @each $name, $color in $warning-tones {
   .warning--#{$name} {
+    border-color: color-mix(in srgb, #{$color} 40%, transparent);
+    background: color-mix(in srgb, #{$color} 8%, transparent);
     border-left-color: $color;
   }
 

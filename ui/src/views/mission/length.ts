@@ -51,9 +51,7 @@ export function lengthSummary(
   const total = counts?.totalRounds ?? (seeds > 0 ? exchange + 1 : 0);
   const others = countOf(possible, "other track");
   const headline =
-    seeds === 0
-      ? "No seeds yet"
-      : `${countOf(seeds, "seed")} so far → ${countOf(total, "round")}`;
+    seeds === 0 ? "No seeds yet" : `${countOf(seeds, "seed")} so far → ${countOf(total, "round")}`;
   let detail: string;
   if (seeds < 2) {
     detail = "Editing rounds start when two seeds are in.";

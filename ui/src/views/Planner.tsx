@@ -5,14 +5,17 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import type {
-  FillInReview,
-  HandoverSheet,
-  PlanData,
-  PlanEditCandidate,
-} from "../types";
+import type { FillInReview, HandoverSheet, PlanData, PlanEditCandidate } from "../types";
 import { HandoverSheetDialog } from "../HandoverSheet";
-import { Button, Dialog, EmptyState, NoEventState, PageHeader, Skeleton, StatusChip } from "../components";
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  NoEventState,
+  PageHeader,
+  Skeleton,
+  StatusChip,
+} from "../components";
 import type { StatusTone } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
@@ -37,7 +40,7 @@ export function planChip(input: {
   if (committed) {
     return holeCount > 0
       ? { label: `Locked · ${holeCount} empty spots`, tone: "warn" }
-      : { label: "Locked", tone: "ok" };
+      : { label: "Locked", tone: "muted" };
   }
   return holeCount > 0
     ? { label: `Draft · ${holeCount} empty spots`, tone: "warn" }
@@ -66,7 +69,6 @@ export function infeasibleFix(detail: string): { label: string; detail: string }
     detail: "Change the setting named in the notice.",
   };
 }
-
 
 /**
  * What each mark in the matrix means. R01 shows the seed owner, so no host
@@ -128,14 +130,8 @@ export function PlannerView({
     participantId: string,
     expectedVersion: number,
   ) => Promise<void>;
-  onLoadCandidates: (
-    round: number,
-    trackCode: string,
-  ) => Promise<PlanEditCandidate[]>;
-  onLoadFillInReview: (
-    trackCode: string,
-    roundNo: number,
-  ) => Promise<FillInReview>;
+  onLoadCandidates: (round: number, trackCode: string) => Promise<PlanEditCandidate[]>;
+  onLoadFillInReview: (trackCode: string, roundNo: number) => Promise<FillInReview>;
   onAssignFillIn: (
     trackCode: string,
     roundNo: number,
@@ -156,9 +152,7 @@ export function PlannerView({
   onExportHandover: (format: "csv" | "html") => Promise<boolean>;
 }) {
   const [handoverOpen, setHandoverOpen] = useState(
-    () =>
-      new URLSearchParams(window.location.search).get("dialog") ===
-      "handover",
+    () => new URLSearchParams(window.location.search).get("dialog") === "handover",
   );
   const [viewAsParticipant, setViewAsParticipant] = useState(
     () => new URLSearchParams(window.location.search).get("participant") === "1",
@@ -199,17 +193,13 @@ export function PlannerView({
             holderName: cell.participantName,
             holderState: cell.assignmentState,
             deadlineAt:
-              data.event?.round === cell.round + 2
-                ? data.event.roundDeadlineAt ?? null
-                : null,
+              data.event?.round === cell.round + 2 ? (data.event.roundDeadlineAt ?? null) : null,
           };
         }
       }
     }
     for (const track of data.matrix) {
-      const cell = track.cells.find(
-        (entry) => entry.fillInAvailable && entry.participantId === "",
-      );
+      const cell = track.cells.find((entry) => entry.fillInAvailable && entry.participantId === "");
       if (cell) {
         return {
           trackCode: cell.trackCode,
@@ -217,9 +207,7 @@ export function PlannerView({
           holderName: null,
           holderState: null,
           deadlineAt:
-            data.event?.round === cell.round + 2
-              ? data.event.roundDeadlineAt ?? null
-              : null,
+            data.event?.round === cell.round + 2 ? (data.event.roundDeadlineAt ?? null) : null,
         };
       }
     }
@@ -240,9 +228,7 @@ export function PlannerView({
   const eligible = useMemo(
     () =>
       viewAsParticipant
-        ? data.graph.edges.filter(
-            (edge) => edge.participantName === viewer?.participantName,
-          )
+        ? data.graph.edges.filter((edge) => edge.participantName === viewer?.participantName)
         : data.graph.edges,
     [data.graph.edges, viewAsParticipant, viewer],
   );
@@ -250,8 +236,7 @@ export function PlannerView({
   // A fill-in can exist only in a running event. In a draft the cell action
   // is the plan edit.
   const canFillIn =
-    !viewAsParticipant &&
-    (data.event?.stage === "Active" || data.event?.stage === "Paused");
+    !viewAsParticipant && (data.event?.stage === "Active" || data.event?.stage === "Paused");
   const editTrack = editCell
     ? data.matrix.find((track) => track.trackCode === editCell.trackCode)
     : undefined;
@@ -262,8 +247,8 @@ export function PlannerView({
   const [editCandidatesLoading, setEditCandidatesLoading] = useState(false);
   const matrixScrollRef = useRef<HTMLDivElement>(null);
   const [matrixOverflow, setMatrixOverflow] = useState(false);
-  const [selectedGroup, setSelectedGroup] = useState<string | null>(
-    () => new URLSearchParams(window.location.search).get("group"),
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get("group"),
   );
 
   useEffect(() => {
@@ -284,8 +269,7 @@ export function PlannerView({
           setEditCandidates(candidates);
           if (
             candidates.length > 0 &&
-            new URLSearchParams(window.location.search).get("candidate") ===
-              "first"
+            new URLSearchParams(window.location.search).get("candidate") === "first"
           ) {
             setEditCandidate(candidates[0].participantId);
           }
@@ -293,9 +277,7 @@ export function PlannerView({
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setEditError(
-            error instanceof Error ? error.message : String(error),
-          );
+          setEditError(error instanceof Error ? error.message : String(error));
         }
       })
       .finally(() => {
@@ -312,18 +294,14 @@ export function PlannerView({
     (candidate) => candidate.participantId === editCandidate,
   );
   const noSwap = !editCandidatesLoading && editCandidates.length === 0;
-  const matrixRounds = data.matrix.reduce(
-    (most, track) => Math.max(most, track.cells.length),
-    0,
-  );
+  const matrixRounds = data.matrix.reduce((most, track) => Math.max(most, track.cells.length), 0);
 
   useEffect(() => {
     const element = matrixScrollRef.current;
     if (!element) {
       return;
     }
-    const measure = () =>
-      setMatrixOverflow(element.scrollWidth > element.clientWidth + 1);
+    const measure = () => setMatrixOverflow(element.scrollWidth > element.clientWidth + 1);
     measure();
     if (typeof ResizeObserver === "undefined") {
       return;
@@ -340,9 +318,7 @@ export function PlannerView({
   }, [viewAsParticipant]);
 
   useEffect(() => {
-    if (
-      new URLSearchParams(window.location.search).get("focus") === "cell"
-    ) {
+    if (new URLSearchParams(window.location.search).get("focus") === "cell") {
       document.querySelector<HTMLButtonElement>('[data-matrix-cell][tabindex="0"]')?.focus();
     }
   }, []);
@@ -413,9 +389,7 @@ export function PlannerView({
   // fill-ins. Arrows skip read-only cells in their direction.
   const interactiveCell = (trackIndex: number, roundIndex: number) => {
     const cell = data.matrix[trackIndex]?.cells[roundIndex];
-    return Boolean(
-      cell && !viewAsParticipant && ((canFillIn && cell.fillInAvailable) || canEdit),
-    );
+    return Boolean(cell && !viewAsParticipant && ((canFillIn && cell.fillInAvailable) || canEdit));
   };
   const firstCell = (() => {
     for (let track = 0; track < data.matrix.length; track += 1) {
@@ -475,9 +449,7 @@ export function PlannerView({
   };
 
   const visibleWarnings = infeasible ? [] : data.warnings;
-  const warningNeedsAction = visibleWarnings.some(
-    (warning) => warning.severity !== "info",
-  );
+  const warningNeedsAction = visibleWarnings.some((warning) => warning.severity !== "info");
   // MSW-217: the server names every empty cell. The Lock schedule button stays
   // disabled until the host fills or confirms them.
   const holes = data.lockCheck?.holes ?? [];
@@ -504,9 +476,7 @@ export function PlannerView({
     committed: data.committed,
     holeCount,
   });
-  const fix = infeasible
-    ? infeasibleFix(data.warnings[0]?.detail ?? "")
-    : null;
+  const fix = infeasible ? infeasibleFix(data.warnings[0]?.detail ?? "") : null;
 
   return (
     <div className="view">
@@ -523,13 +493,10 @@ export function PlannerView({
           <div className="header-actions">
             {!viewAsParticipant && visibleWarnings.length > 0 ? (
               <StatusChip tone={warningNeedsAction ? "warn" : "info"}>
-                {visibleWarnings.length}{" "}
-                {plural(visibleWarnings.length, "warning", "warnings")}
+                {visibleWarnings.length} {plural(visibleWarnings.length, "warning", "warnings")}
               </StatusChip>
             ) : null}
-            {viewAsParticipant ? null : (
-              <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
-            )}
+            {viewAsParticipant ? null : <StatusChip tone={chip.tone}>{chip.label}</StatusChip>}
             <Button
               variant="secondary"
               icon="download"
@@ -544,9 +511,7 @@ export function PlannerView({
               readOnlyAllowed
               onClick={() => setViewAsParticipant(!viewAsParticipant)}
             >
-              {viewAsParticipant
-                ? "Exit participant preview"
-                : "Preview one participant's turns"}
+              {viewAsParticipant ? "Exit participant preview" : "Preview one participant's turns"}
             </Button>
           </div>
         }
@@ -556,9 +521,8 @@ export function PlannerView({
         <div className="banner banner--info" role="status">
           <Icon name="eye-off" size={20} />
           <div>
-            <strong>Participant preview.</strong> This is not the participant
-            app. Only this sample participant's assignments are visible. The
-            participant app also shows dates.
+            <strong>Participant preview.</strong> This is not the participant app. Only this sample
+            participant's assignments are visible. The participant app also shows dates.
             <span className="banner__meta">
               Sample participant: {viewer ? viewer.participantName : "none"}.
             </span>
@@ -566,11 +530,7 @@ export function PlannerView({
         </div>
       ) : null}
 
-      <div
-        className={`plan-summary${
-          viewAsParticipant ? " plan-summary--participant" : ""
-        }`}
-      >
+      <div className={`plan-summary${viewAsParticipant ? " plan-summary--participant" : ""}`}>
         <SummaryFact
           label={`Rounds: 1 seed and ${data.exchangeRounds} editing`}
           value={String(data.totalRounds)}
@@ -587,9 +547,7 @@ export function PlannerView({
           <Icon name="alert" size={20} />
           <div>
             <strong>
-              {holeCount === 1
-                ? "1 assignment is empty."
-                : `${holeCount} assignments are empty.`}
+              {holeCount === 1 ? "1 assignment is empty." : `${holeCount} assignments are empty.`}
             </strong>{" "}
             {data.handoffPolicy === "Flexible"
               ? "A lower claim cap or a turn no one can take can leave an empty spot."
@@ -623,51 +581,36 @@ export function PlannerView({
               {lockBlocked ? (
                 holeCount > 0 ? (
                   <>
-                    <strong>Lock schedule is unavailable.</strong> {holeSummary}{" "}
-                    Fill the empty spots, or lock with empty spots and confirm
-                    what stays empty.
+                    <strong>Lock schedule is unavailable.</strong> {holeSummary} Fill the empty
+                    spots, or lock with empty spots and confirm what stays empty.
                   </>
                 ) : (
                   <>
-                    <strong>Lock schedule is unavailable.</strong>{" "}
-                    {data.lockCheck?.message} Fix the plan before you lock.
+                    <strong>Lock schedule is unavailable.</strong> {data.lockCheck?.message} Fix the
+                    plan before you lock.
                   </>
                 )
               ) : (
                 <>
-                  Locking posts a short checksum in the announcement channel.
-                  The dialog explains what participants compare.
+                  Locking posts a short checksum in the announcement channel. The dialog explains
+                  what participants compare.
                 </>
               )}
             </span>
           </div>
           <div className="plan-actions">
             {data.warnings.some(
-              (warning) =>
-                warning.id === "group-size-small" ||
-                warning.id === "group-size-unequal",
+              (warning) => warning.id === "group-size-small" || warning.id === "group-size-unequal",
             ) ? (
-              <Button
-                variant="secondary"
-                icon="users"
-                onClick={onRepairGroups}
-              >
+              <Button variant="secondary" icon="users" onClick={onRepairGroups}>
                 Repair groups…
               </Button>
             ) : null}
-            <Button
-              variant="secondary"
-              icon="refresh"
-              onClick={() => setConfirmReplace(true)}
-            >
+            <Button variant="secondary" icon="refresh" onClick={() => setConfirmReplace(true)}>
               Replace draft…
             </Button>
             {holeCount > 0 ? (
-              <Button
-                variant="secondary"
-                icon="lock"
-                onClick={() => setConfirmGapsLock(true)}
-              >
+              <Button variant="secondary" icon="lock" onClick={() => setConfirmGapsLock(true)}>
                 Lock with empty spots…
               </Button>
             ) : null}
@@ -690,11 +633,7 @@ export function PlannerView({
             title="No plan committed yet"
             detail="Generate a draft, inspect the matrix and graph, then lock the schedule. Locking posts a public fingerprint of the schedule. No music file is shared."
             action={
-              <Button
-                variant="primary"
-                icon="shuffle"
-                onClick={onGeneratePlan}
-              >
+              <Button variant="primary" icon="shuffle" onClick={onGeneratePlan}>
                 Generate plan
               </Button>
             }
@@ -726,27 +665,18 @@ export function PlannerView({
           <div className="infeasible-panel__actions">
             {fix ? (
               <div className="infeasible-panel__action-copy">
-                <Button
-                  variant="primary"
-                  icon="settings"
-                  onClick={() => onAction(fix.label)}
-                >
+                <Button variant="primary" icon="settings" onClick={() => onAction(fix.label)}>
                   {fix.label}
                 </Button>
                 <span className="field-help">{fix.detail}</span>
               </div>
             ) : null}
             <div className="infeasible-panel__action-copy">
-              <Button
-                variant="secondary"
-                icon="refresh"
-                onClick={() => setConfirmRebuild(true)}
-              >
+              <Button variant="secondary" icon="refresh" onClick={() => setConfirmRebuild(true)}>
                 Rebuild draft…
               </Button>
               <span className="field-help">
-                Rebuilds from everyone. Earlier rounds can change. The
-                no-repeat rule still applies.
+                Rebuilds from everyone. Earlier rounds can change. The no-repeat rule still applies.
               </span>
             </div>
           </div>
@@ -767,232 +697,266 @@ export function PlannerView({
                 detail="The matrix fills in when the plan can place every turn."
               />
             ) : (
-            <section className="card matrix-card" aria-labelledby="matrix-title">
-              <div className="card__header">
-                <div>
-                  <div className="matrix-heading">
-                    <h2 id="matrix-title">Assignment matrix</h2>
-                    <span
-                      className="matrix-filter-status"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      {!viewAsParticipant && selectedGroup
-                        ? `Highlighting Group ${selectedGroup} · ${selectedGroupCount} tracks. Other tracks stay visible.`
-                        : ""}
-                    </span>
-                  </div>
-                  <p className="card__subtitle">
-                    {viewAsParticipant
-                      ? "Only the sample participant's assignments are visible."
-                      : "Every track gets one turn in each round."}
-                  </p>
-                  {!viewAsParticipant ? (
-                    // The matrix is the first object on the page, so the
-                    // legend waits behind a disclosure (visual review,
-                    // cycle 5). Every mark is plain in the cells too.
-                    <details className="matrix-legend-disclosure">
-                      <summary>What the marks mean</summary>
-                      <ul className="matrix-legend" aria-label="Matrix marks">
-                        {planLegend(canFillIn).map((line) => (
-                          <li key={line}>{line}</li>
-                        ))}
-                        {phaseSummary ? <li>{phaseSummary}</li> : null}
-                      </ul>
-                    </details>
-                  ) : null}
-                  {canEdit ? (
-                    <p className="field-help matrix-edit-help">
-                      Select a cell to change who edits it. The two assignments in
-                      that round swap, and the planner validates the result.
+              <section className="card matrix-card" aria-labelledby="matrix-title">
+                <div className="card__header">
+                  <div>
+                    <div className="matrix-heading">
+                      <h2 id="matrix-title">Assignment matrix</h2>
+                      <span className="matrix-filter-status" role="status" aria-live="polite">
+                        {!viewAsParticipant && selectedGroup
+                          ? `Highlighting Group ${selectedGroup} · ${selectedGroupCount} tracks. Other tracks stay visible.`
+                          : ""}
+                      </span>
+                    </div>
+                    <p className="card__subtitle">
+                      {viewAsParticipant
+                        ? "Only the sample participant's assignments are visible."
+                        : "Every track gets one turn in each round."}
                     </p>
-                  ) : null}
-                  {!viewAsParticipant && data.groups.length > 0 ? (
-                    <>
-                      <div
-                        className="group-filter"
-                        role="group"
-                        aria-label="Highlight tracks by owner group"
-                      >
-                        <button
-                          type="button"
-                          className="chip"
-                          aria-pressed={selectedGroup === null}
-                          onClick={() => setSelectedGroup(null)}
+                    {!viewAsParticipant ? (
+                      // The matrix is the first object on the page, so the
+                      // legend waits behind a disclosure (visual review,
+                      // cycle 5). Every mark is plain in the cells too.
+                      <details className="matrix-legend-disclosure">
+                        <summary>What the marks mean</summary>
+                        <ul className="matrix-legend" aria-label="Matrix marks">
+                          {planLegend(canFillIn).map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                          {phaseSummary ? <li>{phaseSummary}</li> : null}
+                        </ul>
+                      </details>
+                    ) : null}
+                    {canEdit ? (
+                      <p className="field-help matrix-edit-help">
+                        Select a cell to change who edits it. The two assignments in that round
+                        swap, and the planner validates the result.
+                      </p>
+                    ) : null}
+                    {!viewAsParticipant && data.groups.length > 0 ? (
+                      <>
+                        <div
+                          className="group-filter"
+                          role="group"
+                          aria-label="Highlight tracks by owner group"
                         >
-                          Every group
-                        </button>
-                        {data.groups.map((group) => (
                           <button
-                            key={group.name}
                             type="button"
                             className="chip"
-                            aria-pressed={selectedGroup === group.name}
-                            onClick={() => setSelectedGroup(group.name)}
+                            aria-pressed={selectedGroup === null}
+                            onClick={() => setSelectedGroup(null)}
                           >
-                            Group {group.name}
+                            Every group
                           </button>
-                        ))}
-                      </div>
-                    </>
-                  ) : null}
-                  {canEdit ? (
-                    <p id="matrix-scroll-help" className="visually-hidden">
-                      Scroll both axes. Tab to the first assignment cell. Use
-                      the arrow keys to move between cells. Press Enter to edit
-                      the focused cell.
-                    </p>
-                  ) : viewAsParticipant ? (
-                    <p
-                      id="matrix-scroll-help-readonly"
-                      className="visually-hidden"
-                    >
-                      Scroll both axes. This preview shows only the sample
-                      participant's assignments.
-                    </p>
-                  ) : (
-                    <p
-                      id="matrix-scroll-help-locked"
-                      className="visually-hidden"
-                    >
-                      Scroll both axes. This schedule is locked. The
-                      assignments are read-only.
-                    </p>
-                  )}
+                          {data.groups.map((group) => (
+                            <button
+                              key={group.name}
+                              type="button"
+                              className="chip"
+                              aria-pressed={selectedGroup === group.name}
+                              onClick={() => setSelectedGroup(group.name)}
+                            >
+                              Group {group.name}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : null}
+                    {canEdit ? (
+                      <p id="matrix-scroll-help" className="visually-hidden">
+                        Scroll both axes. Tab to the first assignment cell. Use the arrow keys to
+                        move between cells. Press Enter to edit the focused cell.
+                      </p>
+                    ) : viewAsParticipant ? (
+                      <p id="matrix-scroll-help-readonly" className="visually-hidden">
+                        Scroll both axes. This preview shows only the sample participant's
+                        assignments.
+                      </p>
+                    ) : (
+                      <p id="matrix-scroll-help-locked" className="visually-hidden">
+                        Scroll both axes. This schedule is locked. The assignments are read-only.
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-              {matrixOverflow ? (
-                <p className="matrix-scroll-cue" role="status">
-                  More rounds to the right. Scroll sideways.
-                </p>
-              ) : null}
-              <div
-                ref={matrixScrollRef}
-                className="matrix-scroll"
-                tabIndex={0}
-                role="group"
-                aria-labelledby="matrix-title"
-                aria-describedby={
-                  canEdit
-                    ? "matrix-scroll-help"
-                    : viewAsParticipant
-                      ? "matrix-scroll-help-readonly"
-                      : "matrix-scroll-help-locked"
-                }
-                onKeyDown={(event) => {
-                  if (
-                    tabStop &&
-                    event.target === event.currentTarget &&
-                    ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
-                      event.key,
-                    )
-                  ) {
-                    event.preventDefault();
-                    focusCell(tabStop);
+                {matrixOverflow ? (
+                  <p className="matrix-scroll-cue" role="status">
+                    More rounds to the right. Scroll sideways.
+                  </p>
+                ) : null}
+                <div
+                  ref={matrixScrollRef}
+                  className="matrix-scroll"
+                  tabIndex={0}
+                  role="group"
+                  aria-labelledby="matrix-title"
+                  aria-describedby={
+                    canEdit
+                      ? "matrix-scroll-help"
+                      : viewAsParticipant
+                        ? "matrix-scroll-help-readonly"
+                        : "matrix-scroll-help-locked"
                   }
-                }}
-              >
-                <table className="matrix">
-                  <caption className="visually-hidden">
-                    Track by round assignment matrix
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Track</th>
-                      <th scope="col" className="matrix__seed-col">
-                        R01<span className="visually-hidden"> seeds</span>
-                        <span className="matrix__seed-tag" aria-hidden="true">
-                          Seed
-                        </span>
-                      </th>
-                      {Array.from({ length: matrixRounds }, (_, index) => (
-                        <th scope="col" key={index}>{roundLabel(index + 2)}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.matrix.map((track, trackIndex) => (
-                      <tr
-                        key={track.trackCode}
-                        className={
-                          !viewAsParticipant &&
-                          selectedGroup &&
-                          track.ownerGroup === selectedGroup
-                            ? "matrix__row--match"
-                            : undefined
-                        }
-                      >
-                        <th scope="row">
-                          <code>{track.trackCode}</code>
-                          {viewAsParticipant || !track.ownerGroup ? null : (
-                            <small
-                              className="matrix__group-name"
-                              title={`Group ${track.ownerGroup}`}
-                            >
-                              Group {track.ownerGroup}
-                            </small>
-                          )}
+                  onKeyDown={(event) => {
+                    if (
+                      tabStop &&
+                      event.target === event.currentTarget &&
+                      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)
+                    ) {
+                      event.preventDefault();
+                      focusCell(tabStop);
+                    }
+                  }}
+                >
+                  <table className="matrix">
+                    <caption className="visually-hidden">Track by round assignment matrix</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Track</th>
+                        <th scope="col" className="matrix__seed-col">
+                          R01<span className="visually-hidden"> seeds</span>
+                          <span className="matrix__seed-tag" aria-hidden="true">
+                            Seed
+                          </span>
                         </th>
-                        <td className="matrix__seed-cell">
-                          {viewAsParticipant ? (
-                            <span className="matrix-blank">
-                              <span aria-hidden="true">—</span>
-                              <span className="visually-hidden">
-                                Seed owner hidden
+                        {Array.from({ length: matrixRounds }, (_, index) => (
+                          <th scope="col" key={index}>
+                            {roundLabel(index + 2)}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.matrix.map((track, trackIndex) => (
+                        <tr
+                          key={track.trackCode}
+                          className={
+                            !viewAsParticipant &&
+                            selectedGroup &&
+                            track.ownerGroup === selectedGroup
+                              ? "matrix__row--match"
+                              : undefined
+                          }
+                        >
+                          <th scope="row">
+                            <code>{track.trackCode}</code>
+                            {viewAsParticipant || !track.ownerGroup ? null : (
+                              <small
+                                className="matrix__group-name"
+                                title={`Group ${track.ownerGroup}`}
+                              >
+                                Group {track.ownerGroup}
+                              </small>
+                            )}
+                          </th>
+                          <td className="matrix__seed-cell">
+                            {viewAsParticipant ? (
+                              <span className="matrix-blank">
+                                <span aria-hidden="true">—</span>
+                                <span className="visually-hidden">Seed owner hidden</span>
                               </span>
-                            </span>
-                          ) : (
-                            <span
-                              className="matrix__seed-owner"
-                              title={`Seeded by ${seedOwnerName(data, track.trackCode)}`}
-                            >
-                              {shortName(seedOwnerName(data, track.trackCode))}
-                            </span>
-                          )}
-                        </td>
-                        {track.cells.map((cell, roundIndex) => {
-                          const mine = cell.participantId === viewer?.participantId;
-                          return (
-                            <td key={cell.round}>
-                              {viewAsParticipant ? (
-                                mine ? (
-                                  <span className="matrix-you">You</span>
-                                ) : (
-                                  <span className="matrix-blank">
-                                    <span aria-hidden="true">—</span>
-                                    <span className="visually-hidden">No assignment</span>
-                                  </span>
-                                )
-                              ) : cell.participantId === "" ? (
-                                canFillIn && cell.fillInAvailable ? (
+                            ) : (
+                              <span
+                                className="matrix__seed-owner"
+                                title={`Seeded by ${seedOwnerName(data, track.trackCode)}`}
+                              >
+                                {shortName(seedOwnerName(data, track.trackCode))}
+                              </span>
+                            )}
+                          </td>
+                          {track.cells.map((cell, roundIndex) => {
+                            const mine = cell.participantId === viewer?.participantId;
+                            return (
+                              <td key={cell.round}>
+                                {viewAsParticipant ? (
+                                  mine ? (
+                                    <span className="matrix-you">You</span>
+                                  ) : (
+                                    <span className="matrix-blank">
+                                      <span aria-hidden="true">—</span>
+                                      <span className="visually-hidden">No assignment</span>
+                                    </span>
+                                  )
+                                ) : cell.participantId === "" ? (
+                                  canFillIn && cell.fillInAvailable ? (
+                                    <button
+                                      type="button"
+                                      className="matrix-gap matrix-gap--action"
+                                      aria-haspopup="dialog"
+                                      {...cellProps(trackIndex, roundIndex)}
+                                      aria-label={`Empty spot: assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}`}
+                                      onClick={() =>
+                                        setFillInTarget({
+                                          trackCode: cell.trackCode,
+                                          roundNo: cell.round + 2,
+                                          holderName: null,
+                                          holderState: null,
+                                          deadlineAt:
+                                            data.event?.round === cell.round + 2
+                                              ? (data.event.roundDeadlineAt ?? null)
+                                              : null,
+                                        })
+                                      }
+                                    >
+                                      Empty spot
+                                    </button>
+                                  ) : canEdit ? (
+                                    <button
+                                      type="button"
+                                      className="matrix-edit matrix-gap--action"
+                                      aria-haspopup="dialog"
+                                      {...cellProps(trackIndex, roundIndex)}
+                                      aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, empty spot with no person`}
+                                      onClick={() =>
+                                        setEditCell({
+                                          round: cell.round,
+                                          trackCode: cell.trackCode,
+                                        })
+                                      }
+                                    >
+                                      <span className="matrix-gap">Empty spot</span>
+                                    </button>
+                                  ) : (
+                                    <span className="matrix-gap" aria-label="Empty spot: no person">
+                                      Empty spot
+                                    </span>
+                                  )
+                                ) : canFillIn && cell.fillInAvailable ? (
                                   <button
                                     type="button"
-                                    className="matrix-gap matrix-gap--action"
+                                    className="matrix-edit matrix-edit--fill-in"
                                     aria-haspopup="dialog"
                                     {...cellProps(trackIndex, roundIndex)}
-                                    aria-label={`Empty spot: assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}`}
+                                    aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}, person ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
                                     onClick={() =>
                                       setFillInTarget({
                                         trackCode: cell.trackCode,
                                         roundNo: cell.round + 2,
-                                        holderName: null,
-                                        holderState: null,
+                                        holderName: cell.participantName,
+                                        holderState: cell.assignmentState,
                                         deadlineAt:
                                           data.event?.round === cell.round + 2
-                                            ? data.event.roundDeadlineAt ?? null
+                                            ? (data.event.roundDeadlineAt ?? null)
                                             : null,
                                       })
                                     }
                                   >
-                                    Empty spot
+                                    <Icon name="shuffle" size={12} />
+                                    {shortName(cell.participantName)}
+                                    <span className="visually-hidden">
+                                      {" "}
+                                      (no one can take it ·{" "}
+                                      {cell.assignmentState ?? "needs someone"})
+                                    </span>
                                   </button>
                                 ) : canEdit ? (
                                   <button
                                     type="button"
-                                    className="matrix-edit matrix-gap--action"
+                                    className="matrix-edit"
                                     aria-haspopup="dialog"
                                     {...cellProps(trackIndex, roundIndex)}
-                                    aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, empty spot with no person`}
+                                    aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, edited by ${cell.participantName}`}
+                                    title={cell.participantName}
                                     onClick={() =>
                                       setEditCell({
                                         round: cell.round,
@@ -1000,84 +964,36 @@ export function PlannerView({
                                       })
                                     }
                                   >
-                                    <span className="matrix-gap">Empty spot</span>
+                                    {shortName(cell.participantName)}
+                                    {shortName(cell.participantName) ===
+                                    cell.participantName ? null : (
+                                      <span className="visually-hidden">
+                                        {" "}
+                                        ({cell.participantName})
+                                      </span>
+                                    )}
                                   </button>
                                 ) : (
-                                  <span className="matrix-gap" aria-label="Empty spot: no person">
-                                    Empty spot
+                                  <span title={cell.participantName}>
+                                    {shortName(cell.participantName)}
+                                    {shortName(cell.participantName) ===
+                                    cell.participantName ? null : (
+                                      <span className="visually-hidden">
+                                        {" "}
+                                        ({cell.participantName})
+                                      </span>
+                                    )}
                                   </span>
-                                )
-                              ) : canFillIn && cell.fillInAvailable ? (
-                                <button
-                                  type="button"
-                                  className="matrix-edit matrix-edit--fill-in"
-                                  aria-haspopup="dialog"
-                                  {...cellProps(trackIndex, roundIndex)}
-                                  aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}, person ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
-                                  onClick={() =>
-                                    setFillInTarget({
-                                      trackCode: cell.trackCode,
-                                      roundNo: cell.round + 2,
-                                      holderName: cell.participantName,
-                                      holderState: cell.assignmentState,
-                                      deadlineAt:
-                                        data.event?.round === cell.round + 2
-                                          ? data.event.roundDeadlineAt ?? null
-                                          : null,
-                                    })
-                                  }
-                                >
-                                  <Icon name="shuffle" size={12} />
-                                  {shortName(cell.participantName)}
-                                  <span className="visually-hidden">
-                                    {" "}
-                                    (no one can take it ·{" "}
-                                    {cell.assignmentState ?? "needs someone"})
-                                  </span>
-                                </button>
-                              ) : canEdit ? (
-                                <button
-                                  type="button"
-                                  className="matrix-edit"
-                                  aria-haspopup="dialog"
-                                  {...cellProps(trackIndex, roundIndex)}
-                                  aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, edited by ${cell.participantName}`}
-                                  title={cell.participantName}
-                                  onClick={() =>
-                                    setEditCell({
-                                      round: cell.round,
-                                      trackCode: cell.trackCode,
-                                    })
-                                  }
-                                >
-                                  {shortName(cell.participantName)}
-                                  {shortName(cell.participantName) === cell.participantName ? null : (
-                                    <span className="visually-hidden">
-                                      {" "}
-                                      ({cell.participantName})
-                                    </span>
-                                  )}
-                                </button>
-                              ) : (
-                                <span title={cell.participantName}>
-                                  {shortName(cell.participantName)}
-                                  {shortName(cell.participantName) === cell.participantName ? null : (
-                                    <span className="visually-hidden">
-                                      {" "}
-                                      ({cell.participantName})
-                                    </span>
-                                  )}
-                                </span>
-                              )}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             )}
 
             <section className="card graph-card" aria-labelledby="graph-title">
@@ -1095,90 +1011,73 @@ export function PlannerView({
                   </p>
                 </div>
               </div>
-              <PlanGraph
-                data={data}
-                edges={eligible}
-                participantView={viewAsParticipant}
-              />
+              <PlanGraph data={data} edges={eligible} participantView={viewAsParticipant} />
             </section>
           </div>
 
           {!viewAsParticipant ? (
             <aside className="planner-aside" aria-label="Planner details">
-            {!viewAsParticipant ? (
-              <section className="card groups-card" aria-labelledby="groups-title">
-                <div className="card__header">
-                  <h2 id="groups-title">Groups</h2>
-                  <span className="card__meta">
-                    {countOf(data.groups.length, "group")}
-                  </span>
-                </div>
-                {data.phases.length > 0 ? (
-                  <section className="phase-list" aria-labelledby="phases-title">
-                    <h3 id="phases-title">Rotation</h3>
-                    <ol>
-                      {data.phases.map((phase) => (
-                        <li key={phase.index}>
-                          <span>
-                            Phase {phase.index + 1} · {roundLabel(phase.startRound + 2)}
-                            {phase.rounds > 1
-                              ? `–${roundLabel(phase.startRound + phase.rounds + 1)}`
-                              : ""}
-                          </span>
-                          <span
-                            className={
-                              phase.globalPool
-                                ? "phase-list__pool"
-                                : "phase-list__local"
-                            }
-                          >
-                            {phase.globalPool
-                              ? "Any group"
-                              : "Inside the seed group"}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                    <p className="field-help">
-                      A phase is a run of rounds with one rule for where a
-                      track can go. In phase 1, a track stays inside the group
-                      that seeded it.{" "}
-                      {data.event?.rotation === "Track pools"
-                        ? "Each later phase moves each track pool one group forward."
-                        : data.event?.rotation === "Merge/re-split"
-                          ? "Later phases merge the groups and split them again. Each person keeps their own track in their group."
-                          : "Each later phase moves each person one group forward."}{" "}
-                      No one gets the same track twice.
-                    </p>
-                  </section>
-                ) : null}
-                <ul className="group-list">
-                  {data.groups.map((group) => (
-                    <li key={group.name}>
-                      <span className="group-list__name">Group {group.name}</span>
-                      <span className="group-list__meta">
-                        {countOf(group.size, "person", "people")},{" "}
-                        {countOf(group.tracks, "track")}
-                      </span>
-                      <span
-                        className="group-list__people"
-                        title={group.participants.join(", ")}
-                      >
-                        {group.participants.join(", ")}
-                      </span>
-                      <details className="group-list__tracks">
-                        <summary>Track codes</summary>
-                        <p>{group.trackCodes.join(", ")}</p>
-                      </details>
-                    </li>
-                  ))}
-                </ul>
-                <p className="field-help">
-                  Participants never see group names or membership.
-                </p>
-              </section>
-            ) : null}
-
+              {!viewAsParticipant ? (
+                <section className="card groups-card" aria-labelledby="groups-title">
+                  <div className="card__header">
+                    <h2 id="groups-title">Groups</h2>
+                    <span className="card__meta">{countOf(data.groups.length, "group")}</span>
+                  </div>
+                  {data.phases.length > 0 ? (
+                    <section className="phase-list" aria-labelledby="phases-title">
+                      <h3 id="phases-title">Rotation</h3>
+                      <ol>
+                        {data.phases.map((phase) => (
+                          <li key={phase.index}>
+                            <span>
+                              Phase {phase.index + 1} · {roundLabel(phase.startRound + 2)}
+                              {phase.rounds > 1
+                                ? `–${roundLabel(phase.startRound + phase.rounds + 1)}`
+                                : ""}
+                            </span>
+                            <span
+                              className={
+                                phase.globalPool ? "phase-list__pool" : "phase-list__local"
+                              }
+                            >
+                              {phase.globalPool ? "Any group" : "Inside the seed group"}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                      <p className="field-help">
+                        A phase is a run of rounds with one rule for where a track can go. In phase
+                        1, a track stays inside the group that seeded it.{" "}
+                        {data.event?.rotation === "Track pools"
+                          ? "Each later phase moves each track pool one group forward."
+                          : data.event?.rotation === "Merge/re-split"
+                            ? "Later phases merge the groups and split them again. Each person keeps their own track in their group."
+                            : "Each later phase moves each person one group forward."}{" "}
+                        No one gets the same track twice.
+                      </p>
+                    </section>
+                  ) : null}
+                  <ul className="group-list">
+                    {data.groups.map((group) => (
+                      <li key={group.name}>
+                        <span className="group-list__name">Group {group.name}</span>
+                        <span className="group-list__meta">
+                          {countOf(group.size, "person", "people")},{" "}
+                          {countOf(group.tracks, "track")}
+                        </span>
+                        <span className="group-list__people" title={group.participants.join(", ")}>
+                          {group.participants.join(", ")}
+                        </span>
+                        <details className="group-list__tracks">
+                          <summary>Track codes</summary>
+                          <p>{group.trackCodes.join(", ")}</p>
+                        </details>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="field-help">Participants never see group names or membership.</p>
+                </section>
+              ) : null}
             </aside>
           ) : null}
         </div>
@@ -1257,11 +1156,7 @@ export function PlannerView({
                     );
                     setEditCell(null);
                   } catch (error) {
-                    setEditError(
-                      error instanceof Error
-                        ? error.message
-                        : String(error),
-                    );
+                    setEditError(error instanceof Error ? error.message : String(error));
                   } finally {
                     setEditBusy(false);
                   }
@@ -1275,10 +1170,9 @@ export function PlannerView({
           {editTarget ? (
             <>
               <p>
-                Track <code>{editCell.trackCode}</code> in Round{" "}
-                {editCell.round + 2} is edited by{" "}
-                <strong>{editTarget.participantName}</strong>. Choose a new
-                person. The two people swap tracks in this round.
+                Track <code>{editCell.trackCode}</code> in Round {editCell.round + 2} is edited by{" "}
+                <strong>{editTarget.participantName}</strong>. Choose a new person. The two people
+                swap tracks in this round.
               </p>
               {editCandidatesLoading ? (
                 <p className="dialog__meta" role="status">
@@ -1286,9 +1180,9 @@ export function PlannerView({
                 </p>
               ) : editCandidates.length === 0 ? (
                 <p className="dialog__meta" id="edit-no-swap-help">
-                  No person in this round can take this track without breaking a
-                  rule. Close this dialog to keep the person who edits it, or replace
-                  the draft to change the structure.
+                  No person in this round can take this track without breaking a rule. Close this
+                  dialog to keep the person who edits it, or replace the draft to change the
+                  structure.
                 </p>
               ) : (
                 <label className="field">
@@ -1297,16 +1191,11 @@ export function PlannerView({
                     id="edit-holder"
                     className="input"
                     value={editCandidate}
-                    onChange={(event) =>
-                      setEditCandidate(event.target.value)
-                    }
+                    onChange={(event) => setEditCandidate(event.target.value)}
                   >
                     <option value="">Choose a person</option>
                     {editCandidates.map((candidate) => (
-                      <option
-                        key={candidate.participantId}
-                        value={candidate.participantId}
-                      >
+                      <option key={candidate.participantId} value={candidate.participantId}>
                         {candidate.participantName}
                       </option>
                     ))}
@@ -1320,16 +1209,14 @@ export function PlannerView({
               ) : null}
               {editCandidateInfo ? (
                 <p className="dialog__meta" aria-live="polite">
-                  After the swap: {editCandidateInfo.participantName} takes{" "}
-                  {editCell.trackCode}; {editTarget.participantName} takes{" "}
-                  {editCandidateInfo.currentTrack}.
+                  After the swap: {editCandidateInfo.participantName} takes {editCell.trackCode};{" "}
+                  {editTarget.participantName} takes {editCandidateInfo.currentTrack}.
                 </p>
               ) : null}
               <p className="dialog__meta">
-                The planner blocks an own track, the same track twice, or two
-                people on one track. The change creates plan v
-                {data.version + 1}, a new commitment, and an audit entry. No
-                offers are sent and no one is marked as seen.
+                The planner blocks an own track, the same track twice, or two people on one track.
+                The change creates plan v{data.version + 1}, a new commitment, and an audit entry.
+                No offers are sent and no one is marked as seen.
               </p>
               {editBusy ? (
                 <p className="visually-hidden" role="status">
@@ -1356,10 +1243,7 @@ export function PlannerView({
           onClose={() => setConfirmReplace(false)}
           footer={
             <>
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmReplace(false)}
-              >
+              <Button variant="secondary" onClick={() => setConfirmReplace(false)}>
                 Cancel
               </Button>
               <Button
@@ -1376,9 +1260,8 @@ export function PlannerView({
           }
         >
           <p>
-            The current draft is discarded. The new draft uses the same people
-            and rules with a new seed, so the matrix can change. Review it
-            before you lock.
+            The current draft is discarded. The new draft uses the same people and rules with a new
+            seed, so the matrix can change. Review it before you lock.
           </p>
         </Dialog>
       ) : null}
@@ -1389,10 +1272,7 @@ export function PlannerView({
           onClose={() => setConfirmRebuild(false)}
           footer={
             <>
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmRebuild(false)}
-              >
+              <Button variant="secondary" onClick={() => setConfirmRebuild(false)}>
                 Cancel
               </Button>
               <Button
@@ -1409,13 +1289,12 @@ export function PlannerView({
           }
         >
           <p>
-            The current draft is discarded. The new draft uses everyone
-            and a new seed, so earlier rounds can change. Review the matrix
-            before you lock it.
+            The current draft is discarded. The new draft uses everyone and a new seed, so earlier
+            rounds can change. Review the matrix before you lock it.
           </p>
           <p className="field-help">
-            The no-repeat and no-own-track rules still apply. No offers are sent
-            and no one is marked as having seen a track.
+            The no-repeat and no-own-track rules still apply. No offers are sent and no one is
+            marked as having seen a track.
           </p>
         </Dialog>
       ) : null}
@@ -1443,9 +1322,9 @@ export function PlannerView({
           }
         >
           <p>
-            The bot posts a short checksum in the announcement channel.
-            Participants compare the checksum to confirm that the schedule did
-            not change. A new schedule version has a new checksum.
+            The bot posts a short checksum in the announcement channel. Participants compare the
+            checksum to confirm that the schedule did not change. A new schedule version has a new
+            checksum.
           </p>
           <p className="field-help">
             No music file is posted.{" "}
@@ -1462,10 +1341,7 @@ export function PlannerView({
           onClose={() => setConfirmGapsLock(false)}
           footer={
             <>
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmGapsLock(false)}
-              >
+              <Button variant="secondary" onClick={() => setConfirmGapsLock(false)}>
                 Cancel
               </Button>
               <Button
@@ -1476,8 +1352,7 @@ export function PlannerView({
                   onStartEvent(true);
                 }}
               >
-                Lock with {holeCount}{" "}
-                {holeCount === 1 ? "empty spot" : "empty spots"}
+                Lock with {holeCount} {holeCount === 1 ? "empty spot" : "empty spots"}
               </Button>
             </>
           }
@@ -1496,9 +1371,8 @@ export function PlannerView({
             ))}
           </ul>
           <p className="field-help">
-            Fill the spots with a manual edit, or replace the draft, to give
-            every cell a person. The audit log records the empty spots that you
-            confirm.
+            Fill the spots with a manual edit, or replace the draft, to give every cell a person.
+            The audit log records the empty spots that you confirm.
           </p>
         </Dialog>
       ) : null}
@@ -1524,18 +1398,11 @@ export function PlannerView({
             if (!onStartFillInList) {
               throw new Error("The ordered list is not available.");
             }
-            await onStartFillInList(
-              fillInTarget.trackCode,
-              fillInTarget.roundNo,
-              participantIds,
-            );
+            await onStartFillInList(fillInTarget.trackCode, fillInTarget.roundNo, participantIds);
           }}
           onClose={() => setFillInTarget(null)}
           onPassUnchanged={async () => {
-            await onPassFillIn(
-              fillInTarget.trackCode,
-              fillInTarget.roundNo,
-            );
+            await onPassFillIn(fillInTarget.trackCode, fillInTarget.roundNo);
           }}
         />
       ) : null}
@@ -1567,10 +1434,7 @@ function PlanWarnings({
       </div>
       <div className="warnings">
         {warnings.map((warning) => (
-          <div
-            className={`warning warning--${warning.severity}`}
-            key={warning.id}
-          >
+          <div className={`warning warning--${warning.severity}`} key={warning.id}>
             <Icon
               name={
                 warning.severity === "danger"
@@ -1660,8 +1524,8 @@ function PlanGraph({
       >
         <title id="graph-figure-title">Round {data.graph.round + 2} assignment graph</title>
         <desc id="graph-figure-desc">
-          Tracks on the left connect to the participants who edit them in this round.
-          The graph does not show owners or group membership.{" "}
+          Tracks on the left connect to the participants who edit them in this round. The graph does
+          not show owners or group membership.{" "}
           {participantView
             ? "The matrix above shows only the sample participant's assignments."
             : "The assignment matrix above lists every track and person pair."}
@@ -1675,12 +1539,7 @@ function PlanGraph({
               y2={personY.get(edge.participantName) ?? 0}
               className={`graph-edge ${participantView ? "graph-edge--you" : ""}`}
             />
-            <circle
-              cx="154"
-              cy={trackY.get(edge.trackCode) ?? 0}
-              r="2.5"
-              className="graph-node"
-            />
+            <circle cx="154" cy={trackY.get(edge.trackCode) ?? 0} r="2.5" className="graph-node" />
             <circle
               cx="516"
               cy={personY.get(edge.participantName) ?? 0}
@@ -1690,7 +1549,13 @@ function PlanGraph({
           </g>
         ))}
         {tracks.map((track) => (
-          <text key={track} x="144" y={(trackY.get(track) ?? 0) + 4} textAnchor="end" className="graph-label">
+          <text
+            key={track}
+            x="144"
+            y={(trackY.get(track) ?? 0) + 4}
+            textAnchor="end"
+            className="graph-label"
+          >
             {track}
           </text>
         ))}
@@ -1710,8 +1575,7 @@ function PlanGraph({
         <line x1="516" y1="26" x2="516" y2={height - 18} className="graph-rail" />
       </svg>
       <p className="graph-legend">
-        <span className="graph-legend__line" /> The graph does not name a track
-        owner.
+        <span className="graph-legend__line" /> The graph does not name a track owner.
       </p>
     </div>
   );
@@ -1726,10 +1590,7 @@ function shortName(name: string): string {
 }
 
 function seedOwnerName(data: PlanData, trackCode: string): string {
-  return (
-    data.seedOwners.find((owner) => owner.trackCode === trackCode)?.ownerName ??
-    "—"
-  );
+  return data.seedOwners.find((owner) => owner.trackCode === trackCode)?.ownerName ?? "—";
 }
 
 export function PlannerSkeleton() {

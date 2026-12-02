@@ -62,28 +62,13 @@ export function JoinInstructions({
   onPost?: (content: string) => Promise<boolean>;
 }) {
   const showSteps = printSteps && open;
-  const [status, setStatus] = useState<
-    "idle" | "copied" | "failed" | "posting" | "posted"
-  >("idle");
+  const [status, setStatus] = useState<"idle" | "copied" | "failed" | "posting" | "posted">("idle");
   const [showPreview, setShowPreview] = useState(false);
   const timer = useRef<number | null>(null);
-  const exampleOverride = new URLSearchParams(window.location.search).get(
-    "joinTimezone",
-  );
-  const zone =
-    exampleOverride?.trim() ||
-    exampleTimezone?.trim() ||
-    localZone();
+  const exampleOverride = new URLSearchParams(window.location.search).get("joinTimezone");
+  const zone = exampleOverride?.trim() || exampleTimezone?.trim() || localZone();
   const text = [
-    joinInstructions(
-      zone,
-      formats,
-      maxMib,
-      mode,
-      exchangeRounds,
-      handoffPolicy,
-      botOnline,
-    ),
+    joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy, botOnline),
     openSchedule
       ? "Open schedule: everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
       : "",
@@ -92,12 +77,7 @@ export function JoinInstructions({
     .join("\n\n");
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const state =
-    meta ??
-    (preview
-      ? messages.join.preview
-      : closed
-        ? messages.join.closed
-        : messages.join.open);
+    meta ?? (preview ? messages.join.preview : closed ? messages.join.closed : messages.join.open);
 
   useEffect(() => {
     return () => {
@@ -137,9 +117,8 @@ export function JoinInstructions({
       <p>{detail}</p>
       {showOpenBanner ? (
         <div className="banner banner--warn" role="status">
-          This event uses an open schedule. Everyone can see who edits which
-          track in each round. Seed owners, titles, and comments stay hidden
-          until the reveal.
+          This event uses an open schedule. Everyone can see who edits which track in each round.
+          Seed owners, titles, and comments stay hidden until the reveal.
         </div>
       ) : null}
       {note ? (
@@ -210,19 +189,12 @@ export function JoinInstructions({
           </Button>
         )}
         {!open ? null : (
-          <Button
-            variant="secondary"
-            icon="copy"
-            disabled={preview}
-            onClick={() => void copy()}
-          >
+          <Button variant="secondary" icon="copy" disabled={preview} onClick={() => void copy()}>
             {messages.join.copy}
           </Button>
         )}
         <span
-          className={`join-copied${
-            status === "failed" ? " join-copied--error" : ""
-          }`}
+          className={`join-copied${status === "failed" ? " join-copied--error" : ""}`}
           role="status"
         >
           {status === "copied"

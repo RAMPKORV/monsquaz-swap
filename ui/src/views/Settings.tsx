@@ -1,21 +1,8 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type {
-  AudioStatus,
-  EventSummary,
-  HostSettings,
-  WriterStatus,
-} from "../types";
+import type { AudioStatus, EventSummary, HostSettings, WriterStatus } from "../types";
 import type { BotState } from "../botState";
-import {
-  Button,
-  Dialog,
-  Field,
-  PageHeader,
-  Skeleton,
-  StatusChip,
-  Toggle,
-} from "../components";
+import { Button, Dialog, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
 import { ExportsCard } from "../components/ExportsCard";
@@ -82,10 +69,7 @@ export function SettingsView({
   const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
   const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
   const [deleteWarning, setDeleteWarning] = useState<string | null>(null);
-  function update<K extends keyof HostSettings>(
-    key: K,
-    value: HostSettings[K],
-  ) {
+  function update<K extends keyof HostSettings>(key: K, value: HostSettings[K]) {
     onSettings({ ...settings, [key]: value });
   }
 
@@ -119,9 +103,7 @@ export function SettingsView({
     setDeleteBusy(true);
     setDeleteProblem(null);
     try {
-      const result = await invoke<{ warning: string | null }>(
-        "host_delete_event",
-      );
+      const result = await invoke<{ warning: string | null }>("host_delete_event");
       setDeleteOpen(false);
       setDeleteWarning(result.warning);
       onRestored();
@@ -173,10 +155,7 @@ export function SettingsView({
           }
         />
 
-        <p
-          className={`save-state ${dirty ? "save-state--warn" : ""}`}
-          role="status"
-        >
+        <p className={`save-state ${dirty ? "save-state--warn" : ""}`} role="status">
           <Icon name={dirty ? "alert" : "check"} size={16} />
           {dirty
             ? "Unsaved changes. Save before you quit the app."
@@ -186,17 +165,11 @@ export function SettingsView({
         </p>
 
         <div className="settings-grid">
-          <section
-            className="card"
-            aria-labelledby="connection-title"
-            data-bot-state={bot.kind}
-          >
+          <section className="card" aria-labelledby="connection-title" data-bot-state={bot.kind}>
             <div className="card__header">
               <div>
                 <h2 id="connection-title">Discord connection</h2>
-                <p className="card__subtitle">
-                  The bot runs with your own key.
-                </p>
+                <p className="card__subtitle">The bot runs with your own key.</p>
               </div>
               <StatusChip tone={connectionTone}>{connectionLabel}</StatusChip>
             </div>
@@ -239,8 +212,8 @@ export function SettingsView({
               ) : null}
               {settings.keychainError ? (
                 <span className="field-error" role="alert">
-                  The OS keychain is locked. Unlock it before you send messages
-                  or remove the connection.
+                  The OS keychain is locked. Unlock it before you send messages or remove the
+                  connection.
                 </span>
               ) : null}
               <div>
@@ -270,13 +243,12 @@ export function SettingsView({
               <div>
                 <h2 id="channels-title">Channels</h2>
                 <p className="card__subtitle">
-                  Public posts show progress and the reveal. Files never travel
-                  through a public channel.
+                  Public posts show progress and the reveal. Files never travel through a public
+                  channel.
                 </p>
                 {settings.botConfigured ? null : (
                   <p className="card__subtitle">
-                    The server and channels are available after you connect the
-                    bot.
+                    The server and channels are available after you connect the bot.
                   </p>
                 )}
               </div>
@@ -305,22 +277,17 @@ export function SettingsView({
               <div className="channel-map__row">
                 <div>
                   <span className="field-label">Reveal channel</span>
-                  <span className="field-help">
-                    The album, credits, comments, and keepsakes.
-                  </span>
+                  <span className="field-help">The album, credits, comments, and keepsakes.</span>
                 </div>
                 <span className="channel-map__value">
-                  {settings.revealChannelName
-                    ? `#${settings.revealChannelName}`
-                    : "Not selected"}
+                  {settings.revealChannelName ? `#${settings.revealChannelName}` : "Not selected"}
                 </span>
               </div>
               <div className="channel-map__row">
                 <div>
                   <span className="field-label">Host channel</span>
                   <span className="field-help">
-                    Private channel for host alerts. Optional; the bot status
-                    message goes here.
+                    Private channel for host alerts. Optional; the bot status message goes here.
                   </span>
                 </div>
                 <span className="channel-map__value">
@@ -337,8 +304,8 @@ export function SettingsView({
               <div>
                 <h2 id="schedule-title">Schedule and storage</h2>
                 <p className="card__subtitle">
-                  Defaults for new events. Each event can change its own
-                  schedule before the event starts.
+                  Defaults for new events. Each event can change its own schedule before the event
+                  starts.
                 </p>
               </div>
             </div>
@@ -379,12 +346,7 @@ export function SettingsView({
                     max={3650}
                     value={settings.retentionDays}
                     aria-describedby="retention-help"
-                    onChange={(event) =>
-                      update(
-                        "retentionDays",
-                        Number(event.target.value) || 1,
-                      )
-                    }
+                    onChange={(event) => update("retentionDays", Number(event.target.value) || 1)}
                   />
                   <span aria-hidden="true">days</span>
                 </div>
@@ -397,8 +359,7 @@ export function SettingsView({
               <div>
                 <h2 id="notifications-title">Notifications</h2>
                 <p className="card__subtitle">
-                  Desktop notices while the app runs in the tray. Discord
-                  messages are separate.
+                  Desktop notices while the app runs in the tray. Discord messages are separate.
                 </p>
               </div>
             </div>
@@ -437,11 +398,7 @@ export function SettingsView({
                 description="Tell me when new tracks go out."
               />
             </div>
-            <Button
-              variant="secondary"
-              icon="mail"
-              onClick={onTestNotification}
-            >
+            <Button variant="secondary" icon="mail" onClick={onTestNotification}>
               Send test notification
             </Button>
           </section>
@@ -450,16 +407,10 @@ export function SettingsView({
             <div className="card__header">
               <div>
                 <h2 id="appearance-title">Appearance</h2>
-                <p className="card__subtitle">
-                  Choose how the app looks.
-                </p>
+                <p className="card__subtitle">Choose how the app looks.</p>
               </div>
             </div>
-            <div
-              className="theme-options"
-              role="radiogroup"
-              aria-labelledby="appearance-title"
-            >
+            <div className="theme-options" role="radiogroup" aria-labelledby="appearance-title">
               {themes.map((theme) => (
                 <label
                   key={theme.value}
@@ -493,11 +444,7 @@ export function SettingsView({
                     <small>{theme.detail}</small>
                   </span>
                   {settings.theme === theme.value ? (
-                    <Icon
-                      name="check"
-                      size={16}
-                      className="theme-option__check"
-                    />
+                    <Icon name="check" size={16} className="theme-option__check" />
                   ) : null}
                 </label>
               ))}
@@ -509,11 +456,9 @@ export function SettingsView({
               <div className="card__header">
                 <div>
                   <h2 id="audio-title">Audio previews</h2>
-                  <p className="card__subtitle">
-                    Preview and the A/B audio check use openmpt123.
-                  </p>
+                  <p className="card__subtitle">Preview and the A/B audio check use openmpt123.</p>
                 </div>
-                <StatusChip tone={audio.available ? "ok" : "warn"}>
+                <StatusChip tone={audio.available ? "muted" : "warn"}>
                   {audio.available
                     ? audio.origin === "bundled"
                       ? "Bundled"
@@ -529,8 +474,8 @@ export function SettingsView({
               </p>
               {!audio.available ? (
                 <p className="muted">
-                  Module delivery still works. The A/B audio check is recorded
-                  as unverified for each module.
+                  Module delivery still works. The A/B audio check is recorded as unverified for
+                  each module.
                 </p>
               ) : null}
             </section>
@@ -568,9 +513,8 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Delete event data</span>
                   <span className="field-help">
-                    Deletes the event database, every stored track version, the
-                    previews, and the app's local recovery copies. You cannot
-                    undo this.
+                    Deletes the event database, every stored track version, the previews, and the
+                    app's local recovery copies. You cannot undo this.
                   </span>
                 </div>
                 <Button
@@ -594,7 +538,6 @@ export function SettingsView({
             </section>
           ) : null}
         </div>
-
       </form>
 
       {deleteOpen ? (
@@ -616,27 +559,18 @@ export function SettingsView({
               >
                 Cancel
               </Button>
-              <Button
-                variant="secondary"
-                disabled={deleteBusy || exporting}
-                onClick={exportFirst}
-              >
+              <Button variant="secondary" disabled={deleteBusy || exporting} onClick={exportFirst}>
                 {exporting ? "Saving the backup…" : "Export a backup first"}
               </Button>
-              <Button
-                variant="danger"
-                disabled={deleteBusy || exporting}
-                onClick={deleteEventData}
-              >
+              <Button variant="danger" disabled={deleteBusy || exporting} onClick={deleteEventData}>
                 {deleteBusy ? "Deleting…" : "Delete event data"}
               </Button>
             </>
           }
         >
           <p>
-            This deletes the event database, every stored track version, the
-            previews, and the app's local recovery copies. Backups that you
-            exported stay. You cannot undo this.
+            This deletes the event database, every stored track version, the previews, and the app's
+            local recovery copies. Backups that you exported stay. You cannot undo this.
           </p>
           {deleteNotice ? (
             <p className="save-state" role="status">
@@ -650,19 +584,13 @@ export function SettingsView({
           ) : null}
         </Dialog>
       ) : null}
-
     </div>
   );
 }
 
 export function SettingsSkeleton() {
   return (
-    <div
-      className="view"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading settings"
-    >
+    <div className="view" role="status" aria-busy="true" aria-label="Loading settings">
       <span className="visually-hidden">Loading settings</span>
       <div className="page-header">
         <div className="page-header__copy">

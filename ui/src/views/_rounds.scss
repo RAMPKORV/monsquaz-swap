@@ -116,11 +116,7 @@
 
 .round-cell--gap {
   border: var(--border-hairline) solid var(--line-strong);
-  background: repeating-linear-gradient(
-    135deg,
-    var(--surface-3) 0 3px,
-    var(--surface) 3px 6px
-  );
+  background: repeating-linear-gradient(135deg, var(--surface-3) 0 3px, var(--surface) 3px 6px);
 }
 
 .round-cell--planned {
@@ -136,4 +132,3 @@
 .facts__zone svg {
   flex: none;
 }
-

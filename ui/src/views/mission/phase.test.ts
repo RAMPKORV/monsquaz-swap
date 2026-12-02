@@ -63,15 +63,15 @@ describe("mission phase line", () => {
     expect(missionPhaseLine(event({ phase: "paused", stage: "Paused" }))).toBe(
       "Paused · no deadline runs",
     );
-    expect(
-      missionPhaseLine(event({ mode: "Async", phase: "paused", stage: "Paused" })),
-    ).toBe("Paused · no deadline runs");
+    expect(missionPhaseLine(event({ mode: "Async", phase: "paused", stage: "Paused" }))).toBe(
+      "Paused · no deadline runs",
+    );
     expect(quietLine(event({ phase: "paused", stage: "Paused" }))).toBe(
       "Nothing needs you. The event is paused.",
     );
-    expect(
-      quietLine(event({ mode: "Async", phase: "paused", stage: "Paused" })),
-    ).toBe("Nothing needs you. The event is paused.");
+    expect(quietLine(event({ mode: "Async", phase: "paused", stage: "Paused" }))).toBe(
+      "Nothing needs you. The event is paused.",
+    );
   });
 
   it("uses the explicit phase after the seed round", () => {
@@ -110,12 +110,10 @@ describe("mission phase line", () => {
       seedRoundOpen: true,
       seedDeadlineAt: 1_795_700_000,
     });
-    expect(missionPhaseLine(seed, "Europe/Stockholm")).not.toMatch(
-      /late seed/i,
+    expect(missionPhaseLine(seed, "Europe/Stockholm")).not.toMatch(/late seed/i);
+    expect(missionPhaseLine({ ...seed, lateSeedCount: 1 }, "Europe/Stockholm")).toContain(
+      "1 late seed waits for the host",
     );
-    expect(
-      missionPhaseLine({ ...seed, lateSeedCount: 1 }, "Europe/Stockholm"),
-    ).toContain("1 late seed waits for the host");
   });
 
   it("does not read as not started when all rounds are complete", () => {
@@ -148,9 +146,7 @@ describe("mission phase line", () => {
 
   it("names each track that will stay empty", () => {
     expect(emptyTracksLine([])).toBeNull();
-    expect(emptyTracksLine(["S5D658"])).toBe(
-      "Track S5D658 will stay empty.",
-    );
+    expect(emptyTracksLine(["S5D658"])).toBe("Track S5D658 will stay empty.");
     expect(emptyTracksLine(["S5D658", "S3HP9J"])).toBe(
       "Track S5D658 and Track S3HP9J will stay empty.",
     );
@@ -194,9 +190,7 @@ describe("join card phase", () => {
 
   /** A phrase that sells a join the event no longer offers. */
   const sellsJoin = (text: string) =>
-    /Joining is open|Make one track|before the seed deadline|Copy join instructions/.test(
-      text,
-    );
+    /Joining is open|Make one track|before the seed deadline|Copy join instructions/.test(text);
 
   const joining = event({
     stage: "Join phase",
@@ -228,12 +222,12 @@ describe("join card phase", () => {
 
   // Every closed state, with the phrase each one must never show.
   const closed: Array<[string, Partial<EventSummary>, string]> = [
+    ["the seed deadline passed", { seedDeadlineAt: now - 3 * 3600 }, "Seed intake is closed"],
     [
-      "the seed deadline passed",
-      { seedDeadlineAt: now - 3 * 3600 },
-      "Seed intake is closed",
+      "the participants are fixed",
+      { phase: "seed-complete", seedRoundOpen: false },
+      "participants are fixed",
     ],
-    ["the participants are fixed", { phase: "seed-complete", seedRoundOpen: false }, "participants are fixed"],
     ["the seed round has not opened", { phase: "setup", seedRoundOpen: false }, "not opened"],
     [
       "async intake closed",
@@ -295,14 +289,10 @@ describe("join card phase", () => {
     expect(none.note).toBe("Seed intake is closed.");
 
     const one = joinCard({ ...closed, lateSeedCount: 1 });
-    expect(one.note).toBe(
-      "1 late seed waits for your decision.",
-    );
+    expect(one.note).toBe("1 late seed waits for your decision.");
 
     const two = joinCard({ ...closed, lateSeedCount: 2 });
-    expect(two.note).toBe(
-      "2 late seeds wait for your decision.",
-    );
+    expect(two.note).toBe("2 late seeds wait for your decision.");
   });
 });
 
@@ -344,9 +334,7 @@ describe("gap line", () => {
   };
 
   it("drops the reason count when one reason covers every open pair", () => {
-    expect(gapLine(base as never)).toBe(
-      "80 claims wait for an offer. Not offered yet.",
-    );
+    expect(gapLine(base as never)).toBe("80 claims wait for an offer. Not offered yet.");
   });
 
   it("labels each reason in sentence case", () => {
@@ -359,9 +347,7 @@ describe("gap line", () => {
           { reason: "claim cap", count: 3 },
         ],
       } as never),
-    ).toBe(
-      "3 claims wait for an offer. 5 pairs are still open. Expired: 2 · Claim cap reached: 3",
-    );
+    ).toBe("3 claims wait for an offer. 5 pairs are still open. Expired: 2 · Claim cap reached: 3");
   });
   // scenario: The async queue counts exposed, offered, and possible pairs
 
@@ -379,12 +365,8 @@ describe("gap line", () => {
 describe("seed tracks line", () => {
   it("names the target, or says that none is set", () => {
     // MSW-285: an unset target must not read as 10 of 10.
-    expect(seedTracksLine({ tracks: 10, expectedSongs: null } as never)).toBe(
-      "10 · no target set",
-    );
-    expect(seedTracksLine({ tracks: 10, expectedSongs: 26 } as never)).toBe(
-      "10 of 26",
-    );
+    expect(seedTracksLine({ tracks: 10, expectedSongs: null } as never)).toBe("10 · no target set");
+    expect(seedTracksLine({ tracks: 10, expectedSongs: 26 } as never)).toBe("10 of 26");
   });
 });
 
@@ -413,30 +395,20 @@ describe("late seed count after a decision", () => {
 
   it("names the one late seed with a singular verb", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 1 }));
-    expect(card.note).toBe(
-      "1 late seed waits for your decision.",
-    );
+    expect(card.note).toBe("1 late seed waits for your decision.");
   });
 
   it("names two late seeds with a plural verb", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 2 }));
-    expect(card.note).toBe(
-      "2 late seeds wait for your decision.",
-    );
+    expect(card.note).toBe("2 late seeds wait for your decision.");
   });
 
   it("drops the late seed sentence from the phase line", () => {
     expect(
-      missionPhaseLine(
-        event({ ...closedJoin, lateSeedCount: 0 }),
-        "Europe/Stockholm",
-      ),
+      missionPhaseLine(event({ ...closedJoin, lateSeedCount: 0 }), "Europe/Stockholm"),
     ).toContain("close joining when you are ready");
     expect(
-      missionPhaseLine(
-        event({ ...closedJoin, lateSeedCount: 1 }),
-        "Europe/Stockholm",
-      ),
+      missionPhaseLine(event({ ...closedJoin, lateSeedCount: 1 }), "Europe/Stockholm"),
     ).toContain("1 late seed waits for the host");
   });
 });

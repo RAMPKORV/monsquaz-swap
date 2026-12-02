@@ -147,6 +147,14 @@ export const actions: readonly ActionSpec[] = [
     irreversible: true,
   },
   {
+    id: "resume-event",
+    command: "resumeEvent",
+    view: "mission",
+    offeredIn: "paused",
+    consequenceKey: "actions.resumeEvent",
+    irreversible: false,
+  },
+  {
     id: "extend-turn-deadline",
     command: "decideDeadline",
     view: "mission",

@@ -82,11 +82,7 @@ export type JoinCardCopy = {
  * lock, and when every expected seed is in. A closed card never sells a join.
  */
 export function joinCard(event: EventSummary): JoinCardCopy {
-  const card = (
-    meta: string,
-    note: string | null,
-    seedStep: string | null,
-  ): JoinCardCopy => ({
+  const card = (meta: string, note: string | null, seedStep: string | null): JoinCardCopy => ({
     open: seedStep !== null,
     meta,
     seedStep,
@@ -101,11 +97,7 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     return card("Joining is closed", "The event is paused.", null);
   }
   if (event.phase !== "seed-round") {
-    return card(
-      "Joining is closed",
-      "The participants are fixed. Nobody can join now.",
-      null,
-    );
+    return card("Joining is closed", "The participants are fixed. Nobody can join now.", null);
   }
   if (event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()) {
     // The chip reads the same state as the live close action, so it never
@@ -224,10 +216,7 @@ export function missionPhaseLine(
  * (MSW-240). Every time comes from the same event snapshot as the chips, so
  * the line never disagrees with the header.
  */
-export function timelineLine(
-  event: EventSummary,
-  timezone?: string,
-): string | null {
+export function timelineLine(event: EventSummary, timezone?: string): string | null {
   const instant = (at: number) => formatInstant(at, timezone);
   const parts: string[] = [];
   if (event.phase === "paused") {
@@ -363,14 +352,10 @@ export function pairsLine(overview: AsyncOverview): string {
  */
 export function gapLine(overview: AsyncOverview): string {
   const waiting = overview.waitingClaims;
-  const head = `${waiting} ${
-    waiting === 1 ? "claim waits" : "claims wait"
-  } for an offer.`;
+  const head = `${waiting} ${waiting === 1 ? "claim waits" : "claims wait"} for an offer.`;
   const open =
     overview.gapCount > waiting
-      ? ` ${overview.gapCount} ${
-          overview.gapCount === 1 ? "pair is" : "pairs are"
-        } still open.`
+      ? ` ${overview.gapCount} ${overview.gapCount === 1 ? "pair is" : "pairs are"} still open.`
       : "";
   const label = (reason: string) => gapReasonLabels[reason] ?? reason;
   const [only, ...rest] = overview.gapReasons;

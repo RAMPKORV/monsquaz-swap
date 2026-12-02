@@ -54,7 +54,7 @@ describe("planChip", () => {
     ).toEqual({ label: "Locked · 2 empty spots", tone: "warn" });
   });
 
-  it("stays green when a locked plan has no empty cell", () => {
+  it("stays neutral when a locked plan has no empty cell", () => {
     expect(
       planChip({
         infeasible: false,
@@ -63,7 +63,7 @@ describe("planChip", () => {
         committed: true,
         holeCount: 0,
       }),
-    ).toEqual({ label: "Locked", tone: "ok" });
+    ).toEqual({ label: "Locked", tone: "muted" });
   });
 });
 

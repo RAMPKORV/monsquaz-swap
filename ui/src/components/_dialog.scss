@@ -12,7 +12,9 @@
 .dialog {
   display: flex;
   flex-direction: column;
-  width: min(480px, 100%);
+  /* Wide enough for the bot setup, the publish preview and a restore list;
+     a short dialog still shrinks to its content. */
+  width: min(560px, 100%);
   max-height: calc(100vh - 32px);
   border: var(--border-hairline) solid var(--line-strong);
   border-radius: var(--radius-sm);

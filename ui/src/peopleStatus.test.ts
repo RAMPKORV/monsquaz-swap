@@ -116,7 +116,7 @@ describe("people status", () => {
 
   it("gives every status one tone", () => {
     expect(STATUS_FILTERS.map(statusTone)).toEqual([
-      "ok",
+      "neutral",
       "warn",
       "info",
       "warn",

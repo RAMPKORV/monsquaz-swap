@@ -170,6 +170,7 @@ export const messages = {
     moveRoundDeadline: "moves the deadline for everyone editing",
     markTurnMissed: "ends this turn and records a missed turn",
     extendTurnDeadline: "moves the deadline by the length you choose",
+    resumeEvent: "continues the event, and every held deadline moves by the pause",
     offerFillIn: "offers the track to one person",
     startFillInList: "offers the track down your list",
     passFillIn: "keeps the track unchanged and closes its turn",

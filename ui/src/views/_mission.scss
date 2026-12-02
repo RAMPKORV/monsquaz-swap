@@ -24,15 +24,6 @@
   background: var(--surface-3);
 }
 
-
-
-
-
-
-
-
-
-
 .activity-list,
 .toggle-stack {
   display: flex;
@@ -90,12 +81,6 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
-
-
-
-
-
-
 
 .facts__row {
   display: grid;
@@ -191,7 +176,6 @@
   color: var(--faint);
   font-size: var(--text-sm);
 }
-
 
 /* MSW-113: the pause banner carries the length, the rule, and Resume. */
 .pause-banner {

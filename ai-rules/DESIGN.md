@@ -60,12 +60,17 @@ and a re-run of the gate.
 12. Every visible control has a box of at least 24×24 px. An inline text link
     in a sentence is exempt.
 13. A status shows an icon, text, and color. Use `StatusChip`. Never use color
-    alone.
+    alone. A resting or fixed state (Ready, Connected, Locked, Published, Bot
+    ok, a mode name) is neutral: text color with its icon, no green. Green
+    marks an action, a choice, or a change, so a screen of green means a
+    screen of things to press (amended in cycle 5).
 14. Format every date and time with `ui/src/format.ts`. Show the zone once, in
     the event facts or the status popover.
 15. Visible copy has no snake_case outside `code` and `kbd`, no placeholder
     data, and no `should`, `etc.`, `e.g.`, `i.e.`, or `and/or`.
-16. Brand pink belongs to the mark and the reveal. Green is the action color.
+16. Brand pink belongs to the mark and the reveal. Green is the action color,
+    and it marks the current choice (the pressed chip, the current nav item,
+    the focus ring). It does not mark a resting status (rule 13).
 17. Text keeps the spacing rhythm (`text-rhythm`, locked). See below.
 18. Every class name in TSX has a base rule that styles it as the subject
     (`unstyled-class`, locked). A rule such as `.error-code code` or

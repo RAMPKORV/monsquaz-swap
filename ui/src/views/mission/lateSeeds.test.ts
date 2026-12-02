@@ -18,18 +18,14 @@ describe("late seed copy", () => {
   });
 
   it("uses the singular for one seed", () => {
-    expect(lateSeedCard(1)).toBe(
-      "Accept or decline 1 late seed before you close the round.",
-    );
+    expect(lateSeedCard(1)).toBe("Accept or decline 1 late seed before you close the round.");
     expect(lateSeedWait(1)).toBe(
       "1 late seed waits for you. Accept or decline it in mission control; the reveal publishes without it.",
     );
   });
 
   it("uses the plural for two seeds", () => {
-    expect(lateSeedCard(2)).toBe(
-      "Accept or decline 2 late seeds before you close the round.",
-    );
+    expect(lateSeedCard(2)).toBe("Accept or decline 2 late seeds before you close the round.");
     expect(lateSeedWait(2)).toBe(
       "2 late seeds wait for you. Accept or decline each one in mission control; the reveal publishes without them.",
     );

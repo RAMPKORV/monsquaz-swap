@@ -2,12 +2,7 @@ import { createElement } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Decision, MissionControl, RoundRow } from "../../types";
-import {
-  Queue,
-  buildQueue,
-  outageWindowLine,
-  type QueueHandlers,
-} from "./Queue";
+import { Queue, buildQueue, outageWindowLine, type QueueHandlers } from "./Queue";
 import { botState, type BotState } from "../../botState";
 
 /** The one online state the pill would show. */
@@ -39,10 +34,7 @@ function decision(overrides: Partial<Decision>): Decision {
   };
 }
 
-function mission(
-  decisions: Decision[],
-  rounds: RoundRow[] = [],
-): MissionControl {
+function mission(decisions: Decision[], rounds: RoundRow[] = []): MissionControl {
   return {
     firstRun: false,
     event: {
@@ -117,20 +109,11 @@ describe("buildQueue", () => {
       },
     });
     // The event snapshot may lag the gateway. The pill is the truth.
-    const items = build(
-      { ...base, bot: { ...base.bot!, status: "Online" } },
-      reconnecting,
-    );
-    expect(items.map((item) => item.title)).toEqual([
-      "The bot is reconnecting",
-    ]);
-    expect(items[0]!.consequence).toContain(
-      "The bot cannot send now. Its messages stay queued.",
-    );
+    const items = build({ ...base, bot: { ...base.bot!, status: "Online" } }, reconnecting);
+    expect(items.map((item) => item.title)).toEqual(["The bot is reconnecting"]);
+    expect(items[0]!.consequence).toContain("The bot cannot send now. Its messages stay queued.");
     // And an online gateway shows no bot card, whatever the snapshot says.
-    expect(
-      build({ ...base, bot: { ...base.bot!, status: "Reconnecting" } }),
-    ).toEqual([]);
+    expect(build({ ...base, bot: { ...base.bot!, status: "Reconnecting" } })).toEqual([]);
   });
   // scenario: A late seed explains the extra claim
 
@@ -173,9 +156,7 @@ describe("buildQueue", () => {
     };
     const queue = build(asyncMission);
     expect(queue.map((item) => item.kind)).toEqual(["Late seed", "Late seed"]);
-    expect(queue[0].consequence).toContain(
-      "Accept adds track SLATE and Lou to the queue.",
-    );
+    expect(queue[0].consequence).toContain("Accept adds track SLATE and Lou to the queue.");
     expect(queue[0].consequence).toContain(
       "Lou gets 2 claims: the claim cap of 1 plus one late-join allowance.",
     );
@@ -197,7 +178,6 @@ describe("buildQueue", () => {
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
     expect(onLateSeed).toHaveBeenCalledWith(refused[0], false);
   });
-
 
   // MSW-253: a closing round has no rescue left. The gap cards go away and
   // the next step names the tracks that stay empty.
@@ -242,13 +222,9 @@ describe("buildQueue", () => {
     });
     const handlers = { onPassFillIn: vi.fn() } as unknown as QueueHandlers;
     render(createElement(Queue, { items, handlers, empty: null }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Pass the track unchanged" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Pass the track unchanged" }));
     expect(handlers.onPassFillIn).toHaveBeenCalledWith(items[0]);
-    expect(
-      screen.queryByRole("button", { name: "Appoint a fill-in" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Appoint a fill-in" })).not.toBeInTheDocument();
   });
 
   it("puts an expiry before an extension", () => {
@@ -292,9 +268,7 @@ describe("buildQueue", () => {
   });
 
   it("names the kind of the expanded card, and Next step only for the phase step", () => {
-    const deadline = build(
-      mission([decision({ id: "deadline", kind: "Deadline" })]),
-    );
+    const deadline = build(mission([decision({ id: "deadline", kind: "Deadline" })]));
     const { unmount } = render(
       createElement(Queue, {
         items: deadline,
@@ -302,15 +276,11 @@ describe("buildQueue", () => {
         empty: null,
       }),
     );
-    expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe(
-      "Deadline",
-    );
+    expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe("Deadline");
     // The eyebrow names the kind once: the line beside it does not repeat it.
     expect(document.querySelector(".next-call__head")?.textContent).toBe("Deadline");
     unmount();
-    const expiry = build(
-      mission([decision({ id: "expiry", kind: "Expiry" })]),
-    );
+    const expiry = build(mission([decision({ id: "expiry", kind: "Expiry" })]));
     const second = render(
       createElement(Queue, {
         items: expiry,
@@ -318,9 +288,7 @@ describe("buildQueue", () => {
         empty: null,
       }),
     );
-    expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe(
-      "Expiry",
-    );
+    expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe("Expiry");
     second.unmount();
     const next = buildQueue(mission([]), botOk, {
       nextStep: {
@@ -336,9 +304,7 @@ describe("buildQueue", () => {
         empty: null,
       }),
     );
-    expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe(
-      "Next step",
-    );
+    expect(document.querySelector(".next-call .eyebrow")?.textContent).toBe("Next step");
   });
 
   // scenario: The deadline decision card offers clear actions
@@ -357,22 +323,16 @@ describe("buildQueue", () => {
     const onMarkMissed = vi.fn();
     const handlers = { onMarkMissed } as unknown as QueueHandlers;
     render(createElement(Queue, { items, handlers, empty: null }));
-    expect(
-      screen.getByRole("button", { name: "Extend 6 hours" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Extend 6 hours" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mark missed" }));
     expect(onMarkMissed).toHaveBeenCalledWith(items[0]);
     // The card names the person and the consequence before the confirm.
     expect(
-      screen.getByText(
-        "Tove never gets this track again. It moves on without them.",
-      ),
+      screen.getByText("Tove never gets this track again. It moves on without them."),
     ).toBeInTheDocument();
     // Decide later keeps waiting: the deadline does not change.
     expect(
-      screen.getByText(
-        "The card goes back to the list. The deadline does not change.",
-      ),
+      screen.getByText("The card goes back to the list. The deadline does not change."),
     ).toBeInTheDocument();
   });
 
@@ -400,9 +360,7 @@ describe("buildQueue", () => {
     expect(refuse).toHaveClass("button--secondary");
     fireEvent.click(refuse);
     expect(onDecision).toHaveBeenCalledWith(items[0], "refuse");
-    expect(
-      screen.getByText(/The deadline moves to Fri 27 Nov · 18:00/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/The deadline moves to Fri 27 Nov · 18:00/)).toBeInTheDocument();
   });
 
   it("dedupes a gap by track and round, not by track alone", () => {
@@ -493,29 +451,15 @@ describe("buildQueue", () => {
     const items = build(asyncMission);
     const handlers = {} as unknown as QueueHandlers;
     render(createElement(Queue, { items, handlers, empty: null }));
-    const buttons = screen
-      .getAllByRole("button")
-      .map((button) => button.textContent?.trim());
+    const buttons = screen.getAllByRole("button").map((button) => button.textContent?.trim());
     // The irreversible choice must never read as the default: Accept leads,
     // Decline is a plain secondary.
-    expect(buttons.indexOf("Accept seed")).toBeLessThan(
-      buttons.indexOf("Decline"),
-    );
-    expect(screen.getByRole("button", { name: "Accept seed" })).toHaveClass(
-      "button--primary",
-    );
-    expect(screen.getByRole("button", { name: "Decline" })).toHaveClass(
-      "button--secondary",
-    );
-    expect(screen.getByRole("button", { name: "Decline" })).not.toHaveClass(
-      "button--danger",
-    );
-    expect(
-      screen.getByText(/This cannot be undone\./),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/the claim cap of 4 plus one late-join allowance/),
-    ).toBeInTheDocument();
+    expect(buttons.indexOf("Accept seed")).toBeLessThan(buttons.indexOf("Decline"));
+    expect(screen.getByRole("button", { name: "Accept seed" })).toHaveClass("button--primary");
+    expect(screen.getByRole("button", { name: "Decline" })).toHaveClass("button--secondary");
+    expect(screen.getByRole("button", { name: "Decline" })).not.toHaveClass("button--danger");
+    expect(screen.getByText(/This cannot be undone\./)).toBeInTheDocument();
+    expect(screen.getByText(/the claim cap of 4 plus one late-join allowance/)).toBeInTheDocument();
   });
 
   it("puts the welcome-back card first and extends with one action", () => {
@@ -534,9 +478,7 @@ describe("buildQueue", () => {
     const onDecision = vi.fn();
     const handlers = { onDecision } as unknown as QueueHandlers;
     render(createElement(Queue, { items: queue, handlers, empty: null }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Extend by the outage length" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Extend by the outage length" }));
     expect(onDecision).toHaveBeenCalledWith(queue[0], "extend");
   });
 
@@ -559,9 +501,7 @@ describe("buildQueue", () => {
       ]),
     );
     const outage = queue[0];
-    expect(outage.consequence).toContain(
-      "the bot tells each holder the new deadline",
-    );
+    expect(outage.consequence).toContain("the bot tells each holder the new deadline");
     expect(outageWindowLine(from, to, "Europe/Stockholm")).toBe(
       "Outage window for /swap join: Fri 27 Nov · 17:30 to Fri 27 Nov · 20:30.",
     );
@@ -577,9 +517,7 @@ describe("buildQueue", () => {
       }),
     );
     expect(
-      screen.getByText(
-        /Outage window for \/swap join: Fri 27 Nov · 17:30 to Fri 27 Nov · 20:30\./,
-      ),
+      screen.getByText(/Outage window for \/swap join: Fri 27 Nov · 17:30 to Fri 27 Nov · 20:30\./),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send them the message" }));
     expect(onSendRejoinNote).toHaveBeenCalledWith(outage);

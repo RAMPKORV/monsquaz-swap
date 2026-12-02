@@ -361,14 +361,14 @@ export function RevealView({
           {/* One icon, one meaning: a check for published, a lock for not yet
               public, an eye for names. */}
           <StatusChip
-            tone={data.published ? "ok" : "warn"}
+            tone={data.published ? "muted" : "warn"}
             icon={data.published ? "check" : "lock"}
           >
             {data.published ? "Published" : "Not published"}
           </StatusChip>
           {/* The state stays on screen in both modes: the chip says what the
               room can read, and the toggle says what the next click does. */}
-          <StatusChip tone={streamSafe ? "ok" : "warn"} icon={streamSafe ? "eye-off" : "eye"}>
+          <StatusChip tone={streamSafe ? "muted" : "warn"} icon={streamSafe ? "eye-off" : "eye"}>
             {streamSafe ? "Names hidden" : "Names visible"}
           </StatusChip>
           <span id="stream-safe-help" className="visually-hidden">

@@ -607,7 +607,6 @@ Feature: Joining and seeding
     Then the app records the member as seeded
     And the queue can start with the new track
 
-  @pending
   Scenario: The host cannot add a person who is in another open event
     Given a guild member in another open event
     When the host adds the member to this event

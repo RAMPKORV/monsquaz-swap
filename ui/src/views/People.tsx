@@ -1874,17 +1874,23 @@ export function PeopleView({
 }
 
 /** What an add means in this phase. */
-export function addPersonLead(event: PeopleData["event"]): string {
+export function addPersonLead(event: PeopleData["event"], hasSeed = false): string {
   switch (event?.stage) {
     case "Setup":
-      return "The person is signed up. Joining has not opened yet.";
+      return hasSeed
+        ? "The person is seeded. Joining has not opened yet."
+        : "The person is signed up. Joining has not opened yet.";
     case "Join phase":
-      return "The person joins now. A seed file is optional.";
+      return hasSeed
+        ? "The person joins now with this seed."
+        : "The person joins now. A seed file is optional.";
     case "Schedule review":
       return "The person joins as a fill-in.";
     case "Paused":
       return event.seedRoundOpen
-        ? "The person is signed up. Joining is paused, not closed."
+        ? hasSeed
+          ? "The person is seeded. Joining is paused, not closed."
+          : "The person is signed up. Joining is paused, not closed."
         : "The person joins as a fill-in who can take a track that no one else can.";
     case "Active":
       return "The person joins as a fill-in who can take a track that no one else can.";

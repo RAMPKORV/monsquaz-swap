@@ -1832,8 +1832,11 @@ pub async fn host_claim_for_participant(
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         claim_for_participant(&db, &store, &event.id, &user_id, now_secs())?;
         #[cfg(feature = "live")]
-        app.state::<crate::live_runtime::LiveRuntime>()
-            .refresh_cards(&event.id, std::slice::from_ref(&user_id));
+        {
+            let live = app.state::<crate::live_runtime::LiveRuntime>();
+            live.refresh_cards(&event.id, std::slice::from_ref(&user_id));
+            live.wake();
+        }
         people_data(&db)
     })
     .await
@@ -1980,8 +1983,11 @@ pub async fn host_extend_for_participant(
         swap_engine::delivery::proxy_dm(db.conn(), &event.id, &user_id, &content, now)
             .map_err(|error| error.to_string())?;
         #[cfg(feature = "live")]
-        app.state::<crate::live_runtime::LiveRuntime>()
-            .refresh_cards(&event.id, std::slice::from_ref(&user_id));
+        {
+            let live = app.state::<crate::live_runtime::LiveRuntime>();
+            live.refresh_cards(&event.id, std::slice::from_ref(&user_id));
+            live.wake();
+        }
         people_data(&db)
     })
     .await
@@ -2050,8 +2056,11 @@ pub async fn host_skip_for_participant(
         skip_for_participant(&db, &event.id, &user_id, now_secs())
             .map_err(|error| error.to_string())?;
         #[cfg(feature = "live")]
-        app.state::<crate::live_runtime::LiveRuntime>()
-            .refresh_cards(&event.id, std::slice::from_ref(&user_id));
+        {
+            let live = app.state::<crate::live_runtime::LiveRuntime>();
+            live.refresh_cards(&event.id, std::slice::from_ref(&user_id));
+            live.wake();
+        }
         people_data(&db)
     })
     .await
@@ -10745,6 +10754,36 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: The host cannot add a person who is in another open event
+    #[test]
+    fn a_person_in_another_open_event_is_refused() {
+        let (db, directory) = test_db("other-open-event");
+        let first = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "First".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        add_person(&db, "u-busy", "Mira", "UTC", 500).unwrap();
+        let second = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Second".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        assert_ne!(first.id, second.id);
+        let check = add_person_check(&db, "u-busy", "Mira", "UTC", 501).unwrap();
+        assert!(!check.allowed);
+        assert!(check.reason.unwrap().contains("another open event"));
         fs::remove_dir_all(directory).unwrap();
     }
 

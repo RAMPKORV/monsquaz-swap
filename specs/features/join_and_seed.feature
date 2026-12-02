@@ -613,3 +613,8 @@ Feature: Joining and seeding
     When the host adds the member to this event
     Then the app refuses and names the other event
 
+  Scenario: The host adds a seed for a signed-up person
+    Given a signed-up person
+    When the host adds a seed for the person
+    Then the person becomes seeded
+    And the audit log names the host

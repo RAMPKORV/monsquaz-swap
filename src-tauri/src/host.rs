@@ -10647,6 +10647,52 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    // scenario: The host adds a seed for a signed-up person
+    // A host seed upgrades an existing signed-up person instead of creating a
+    // duplicate row.
+    #[test]
+    fn a_host_seed_upgrades_a_signed_up_person() {
+        let (db, directory) = test_db("draft-seed-upgrade");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Seed upgrade".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id;
+        add_person(&db, "u-new", "Mira", "Europe/Stockholm", 500).unwrap();
+        let store = swap_files::BlobStore::new(directory.join("blobs"));
+        let outcome = swap_engine::add_seeded_person_as(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            &swap_engine::JoinRequest {
+                event_id: &event_id,
+                user_id: "u-new",
+                display_name: "Mira",
+                timezone: "Europe/Stockholm",
+                max_handoffs: 2,
+                filename: "seed.it",
+                bytes: b"IMPMupgraded-seed",
+            },
+            501,
+        )
+        .unwrap();
+        let person = ParticipantRepo::get(db.conn(), &event_id, "u-new")
+            .unwrap()
+            .expect("the person stays in the roster");
+        assert_eq!(person.membership, Membership::Seeded);
+        assert!(
+            TrackRepo::get(db.conn(), &event_id, &outcome.track_code)
+                .unwrap()
+                .is_some()
+        );
+        fs::remove_dir_all(directory).unwrap();
+    }
+
     // scenario: The host adds a person after joining closes
     // A strict plan adds a seedless person as a fill-in, never as a planned
     // participant with no track.

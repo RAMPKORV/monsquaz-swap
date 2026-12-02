@@ -843,6 +843,20 @@ CREATE TABLE hidden_credits (
     PRIMARY KEY (event_id, user_id)
 ) STRICT;
 "#,
+    r#"
+-- Migration 029: one private fallback thread per participant (D-110 follow-up).
+-- A closed DM used to create a new thread for every delivery row; the person
+-- then had several identical threads and the bot could not tell where the
+-- replies belonged. One row per person and event is the durable channel.
+CREATE TABLE fallback_threads (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (event_id, user_id),
+    UNIQUE (thread_id)
+) STRICT;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

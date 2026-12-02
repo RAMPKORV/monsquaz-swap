@@ -117,6 +117,16 @@ pub enum InboundEvent {
         author_handle: Option<String>,
         attachment: DmAttachment,
     },
+    /// A file in the participant's private fallback thread. The engine maps
+    /// the thread to the person and accepts the file only there.
+    ThreadAttachment {
+        user_id: DiscordUserId,
+        channel_id: DiscordChannelId,
+        message_id: MessageId,
+        author_name: Option<String>,
+        author_handle: Option<String>,
+        attachment: DmAttachment,
+    },
     MemberJoin {
         user_id: DiscordUserId,
         guild_id: DiscordGuildId,
@@ -204,6 +214,14 @@ impl fmt::Debug for InboundEvent {
                 author_name,
                 author_handle,
                 attachment,
+            }
+            | Self::ThreadAttachment {
+                user_id,
+                channel_id,
+                message_id,
+                author_name,
+                author_handle,
+                attachment,
             } => formatter
                 .debug_struct("DmAttachment")
                 .field("user_id", user_id)
@@ -230,6 +248,7 @@ impl InboundEvent {
             | Self::SelectMenu { user_id, .. }
             | Self::ModalSubmit { user_id, .. }
             | Self::DmAttachment { user_id, .. }
+            | Self::ThreadAttachment { user_id, .. }
             | Self::MemberJoin { user_id, .. } => user_id,
         }
     }
@@ -241,7 +260,7 @@ impl InboundEvent {
             | Self::SelectMenu { guild_id, .. }
             | Self::ModalSubmit { guild_id, .. } => guild_id.as_ref(),
             Self::MemberJoin { guild_id, .. } => Some(guild_id),
-            Self::DmAttachment { .. } => None,
+            Self::DmAttachment { .. } | Self::ThreadAttachment { .. } => None,
         }
     }
 }

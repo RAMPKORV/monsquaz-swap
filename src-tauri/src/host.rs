@@ -13,8 +13,8 @@ use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundKind, Round
 use swap_db::delete::{EventDeleteError, delete_event};
 use swap_db::{
     AssignmentRepo, AuditRecord, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord,
-    EventRepo, ExpiryStateRepo, FileRepo, LateSeedRepo, LinkRepo, MetaRepo, PackRepo,
-    ParticipantRepo, PlanRepo, RestoreRepo, RoundRepo, SeenRepo, TrackRepo,
+    EventRepo, ExpiryStateRepo, FallbackThreadRepo, FileRepo, LateSeedRepo, LinkRepo, MetaRepo,
+    PackRepo, ParticipantRepo, PlanRepo, RestoreRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
@@ -2262,7 +2262,12 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 .map(|seen| seen.len())
                 .unwrap_or(0),
                 joined_at: participant.created_at,
-                delivery_risk: false,
+                delivery_risk: FallbackThreadRepo::exists(
+                    db.conn(),
+                    &event.id,
+                    &participant.user_id,
+                )
+                .unwrap_or(false),
                 expiry_strikes: expiry.map(|state| state.strikes).unwrap_or(0),
                 cooldown_until: expiry
                     .and_then(|state| state.cooldown_until)

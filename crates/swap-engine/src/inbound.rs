@@ -13,8 +13,9 @@ use tokio::sync::{Notify, mpsc, watch};
 use async_trait::async_trait;
 use swap_core::RoundStatus;
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo, MetaRepo,
-    ProcessedAttachmentRepo, RoundRepo, SeedRefusalRecord, SeedRefusalRepo, TrackRepo,
+    AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo,
+    FallbackThreadRepo, MetaRepo, ProcessedAttachmentRepo, RoundRepo, SeedRefusalRecord,
+    SeedRefusalRepo, TrackRepo,
 };
 use swap_discord::{
     Action, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError,
@@ -918,6 +919,47 @@ impl InboundService {
         drop(db);
         self.wake.notify_one();
         Ok(true)
+    }
+
+    /// A file in a private fallback thread. The thread must belong to the
+    /// author and to an event that is still open; any other guild file is
+    /// ignored before it reaches intake.
+    async fn handle_thread_attachment(
+        &self,
+        user_id: &DiscordUserId,
+        channel_id: &DiscordChannelId,
+        message_id: &str,
+        author: Author<'_>,
+        attachment: &DmAttachment,
+    ) -> Result<(), String> {
+        let mapped = {
+            let db = self.lock();
+            FallbackThreadRepo::participant_for_thread(db.conn(), &channel_id.0)
+                .map_err(|error| error.to_string())?
+        };
+        let Some((event_id, owner)) = mapped else {
+            return Ok(());
+        };
+        if owner != user_id.0 {
+            return Ok(());
+        }
+        let open = {
+            let db = self.lock();
+            EventRepo::get(db.conn(), &event_id).map_err(|error| error.to_string())?
+        };
+        if !open.is_some_and(|event| {
+            matches!(
+                event.state,
+                swap_core::EventState::Signup
+                    | swap_core::EventState::ScheduleReview
+                    | swap_core::EventState::Active
+                    | swap_core::EventState::Paused
+            )
+        }) {
+            return Ok(());
+        }
+        self.handle_attachment(user_id, channel_id, message_id, author, attachment)
+            .await
     }
 
     async fn handle_attachment(
@@ -2683,6 +2725,13 @@ impl InboundService {
                 message_id,
                 attachment,
                 ..
+            }
+            | InboundEvent::ThreadAttachment {
+                user_id,
+                channel_id,
+                message_id,
+                attachment,
+                ..
             } => {
                 self.mark_processed(&user_id.0, &message_id.0, &attachment.id)?;
                 self.update_cursor(&user_id.0, &channel_id.0, &message_id.0)?;
@@ -3327,6 +3376,26 @@ impl InboundService {
                 )
                 .await
             }
+            InboundEvent::ThreadAttachment {
+                user_id,
+                channel_id,
+                message_id,
+                author_name,
+                author_handle,
+                attachment,
+            } => {
+                self.handle_thread_attachment(
+                    &user_id,
+                    &channel_id,
+                    &message_id.0,
+                    Author {
+                        name: author_name.as_deref(),
+                        handle: author_handle.as_deref(),
+                    },
+                    &attachment,
+                )
+                .await
+            }
             InboundEvent::Button {
                 interaction,
                 user_id,
@@ -3830,7 +3899,9 @@ impl InboundHandler for InboundService {
             | InboundEvent::Button { interaction, .. }
             | InboundEvent::SelectMenu { interaction, .. }
             | InboundEvent::ModalSubmit { interaction, .. } => Some(interaction),
-            InboundEvent::DmAttachment { .. } | InboundEvent::MemberJoin { .. } => None,
+            InboundEvent::DmAttachment { .. }
+            | InboundEvent::ThreadAttachment { .. }
+            | InboundEvent::MemberJoin { .. } => None,
         };
         if let Some(interaction) = interaction
             && self.holds(&user_id)

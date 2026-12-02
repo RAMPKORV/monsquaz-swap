@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use swap_core::{AssignmentStatus, Membership};
 use swap_db::{
     AssignmentRepo, AuditRepo, Connection, Db, DbError, DeliveryRecord, DeliveryRepo, DmCursorRepo,
-    EventRepo, HostDecisionRepo, MetaRepo, ParticipantRepo, Transaction, TransactionBehavior,
+    EventRepo, FallbackThreadRepo, HostDecisionRepo, MetaRepo, ParticipantRepo, Transaction,
+    TransactionBehavior,
 };
 use swap_discord::{
     Action, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError, DiscordPort,
@@ -928,22 +929,62 @@ impl DeliveryWorker {
         let Some(user_id) = user_of(delivery) else {
             return Ok(false);
         };
-        let event_name = event_name(db_guard(self).conn(), &row.event_id);
-        let named = |content: &str| crate::copy::name_event(&event_name, content);
-        let thread = match &row.fallback_thread_id {
-            Some(thread) => DiscordChannelId::new(thread.clone()),
+        let (event_name, display_name, stored) = {
+            let db = db_guard(self);
+            let name = event_name(db.conn(), &row.event_id);
+            let display = ParticipantRepo::get(db.conn(), &row.event_id, user_id)
+                .ok()
+                .flatten()
+                .map(|participant| participant.display_name)
+                .unwrap_or_default();
+            let stored = FallbackThreadRepo::get(db.conn(), &row.event_id, user_id)
+                .map_err(|error| DiscordError::Other(error.to_string()))?
+                .map(|record| record.thread_id)
+                .or_else(|| {
+                    DeliveryRepo::fallback_thread_for(db.conn(), &row.event_id, user_id)
+                        .ok()
+                        .flatten()
+                });
+            (name, display, stored)
+        };
+        let (thread, created) = match stored {
+            Some(thread) => (DiscordChannelId::new(thread), false),
             None => {
+                // One thread per person, named so the host can tell them
+                // apart. Every later fallback reuses this row.
+                let label = if display_name.is_empty() {
+                    format!("{event_name} · private")
+                } else {
+                    format!("{event_name} · {display_name}")
+                };
                 let thread = discord
-                    .create_private_thread(
-                        &DiscordChannelId::new(channel.clone()),
-                        "Monsquaz Swap delivery",
-                    )
+                    .create_private_thread(&DiscordChannelId::new(channel.clone()), &label)
                     .await?;
-                DeliveryRepo::set_fallback_thread(db_guard(self).conn(), &row.id, &thread.0)
+                {
+                    let db = db_guard(self);
+                    FallbackThreadRepo::insert(
+                        db.conn(),
+                        &row.event_id,
+                        user_id,
+                        &thread.0,
+                        row.created_at,
+                    )
                     .map_err(|error| DiscordError::Other(error.to_string()))?;
-                thread
+                    DeliveryRepo::set_fallback_thread(db.conn(), &row.id, &thread.0)
+                        .map_err(|error| DiscordError::Other(error.to_string()))?;
+                }
+                (thread, true)
             }
         };
+        // The first message explains the thread; later messages do not repeat
+        // it. The notice rides on the payload so one message does the work.
+        let notice = if created {
+            "Your direct messages are closed, so this private thread carries your swap messages. Send files here. The buttons on each message work here.\n\n"
+        } else {
+            ""
+        };
+        let named =
+            |content: &str| format!("{notice}{}", crate::copy::name_event(&event_name, content));
         discord
             .add_thread_member(&thread, &DiscordUserId::new(user_id.to_string()))
             .await?;
@@ -1067,10 +1108,11 @@ impl DeliveryWorker {
         } = delivery
         {
             let db = db_guard(self);
+            // A card in a thread needs the channel to edit it later.
             MetaRepo::set(
                 db.conn(),
                 &track_card_meta_key(event_id, user_id),
-                &message.0,
+                &format!("{}|{}", thread.0, message.0),
             )
             .map_err(|error| DiscordError::Other(error.to_string()))?;
         }
@@ -3125,6 +3167,38 @@ mod worker_alerts {
     }
 
     #[tokio::test]
+    async fn one_private_thread_carries_every_delivery_for_a_person() {
+        let first = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&first);
+        {
+            let db = db.lock().unwrap();
+            enqueue_pending(db.conn(), "evt-1", &dm("u1", "again"), 11).unwrap();
+        }
+        let discord = FakeDiscord::new();
+        discord.close_dms(DiscordUserId::new("u1"));
+        let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
+        let report = worker.drain(&discord, 20, 10).await.unwrap();
+        assert_eq!(report.sent, 2);
+        assert_eq!(discord.created_threads().len(), 1);
+        let messages = discord.channel_messages();
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        assert!(
+            messages[0]
+                .message
+                .content
+                .contains("direct messages are closed")
+        );
+        assert!(
+            !messages[1]
+                .message
+                .content
+                .contains("direct messages are closed")
+        );
+        let db = db.lock().unwrap();
+        assert!(FallbackThreadRepo::exists(db.conn(), "evt-1", "u1").unwrap());
+    }
+
+    #[tokio::test]
     async fn a_closed_reveal_dm_uses_the_private_thread() {
         let directory = tempdir().unwrap();
         let store = BlobStore::new(directory.path().join("blobs"));
@@ -3153,7 +3227,14 @@ mod worker_alerts {
         assert_eq!(discord.created_threads().len(), 1);
         assert_eq!(discord.thread_members().len(), 1);
         assert_eq!(discord.channel_messages().len(), 1);
-        assert_eq!(discord.channel_messages()[0].message.content, content);
+        assert!(
+            discord.channel_messages()[0]
+                .message
+                .content
+                .ends_with(content),
+            "{}",
+            discord.channel_messages()[0].message.content
+        );
     }
 
     #[test]

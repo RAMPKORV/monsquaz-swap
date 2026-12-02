@@ -431,28 +431,54 @@ impl TwilightSession {
                 self.pending.extend(map_interaction(&interaction));
             }
             Event::MessageCreate(message) => {
-                if message.guild_id.is_none() && !message.author.bot {
+                // Guild files are forwarded too; the engine checks the
+                // fallback-thread map and drops files from any other channel.
+                if !message.author.bot {
                     let user_id = DiscordUserId::new(message.author.id.get().to_string());
                     let channel_id = DiscordChannelId::new(message.channel_id.get().to_string());
                     let message_id = MessageId::new(message.id.get().to_string());
                     for attachment in &message.attachments {
-                        self.pending.push_back(InboundEvent::DmAttachment {
-                            user_id: user_id.clone(),
-                            channel_id: channel_id.clone(),
-                            message_id: message_id.clone(),
-                            author_name: message
-                                .author
-                                .global_name
-                                .clone()
-                                .or_else(|| Some(message.author.name.clone())),
-                            author_handle: Some(message.author.name.clone()),
-                            attachment: DmAttachment {
-                                id: attachment.id.get().to_string(),
-                                filename: attachment.filename.clone(),
-                                size: attachment.size,
-                                url: attachment.url.clone(),
-                            },
-                        });
+                        // A DM is the normal path. A guild file can only be a
+                        // file in a private fallback thread; the engine checks
+                        // the thread map and drops anything else.
+                        let event = if message.guild_id.is_none() {
+                            InboundEvent::DmAttachment {
+                                user_id: user_id.clone(),
+                                channel_id: channel_id.clone(),
+                                message_id: message_id.clone(),
+                                author_name: message
+                                    .author
+                                    .global_name
+                                    .clone()
+                                    .or_else(|| Some(message.author.name.clone())),
+                                author_handle: Some(message.author.name.clone()),
+                                attachment: DmAttachment {
+                                    id: attachment.id.get().to_string(),
+                                    filename: attachment.filename.clone(),
+                                    size: attachment.size,
+                                    url: attachment.url.clone(),
+                                },
+                            }
+                        } else {
+                            InboundEvent::ThreadAttachment {
+                                user_id: user_id.clone(),
+                                channel_id: channel_id.clone(),
+                                message_id: message_id.clone(),
+                                author_name: message
+                                    .author
+                                    .global_name
+                                    .clone()
+                                    .or_else(|| Some(message.author.name.clone())),
+                                author_handle: Some(message.author.name.clone()),
+                                attachment: DmAttachment {
+                                    id: attachment.id.get().to_string(),
+                                    filename: attachment.filename.clone(),
+                                    size: attachment.size,
+                                    url: attachment.url.clone(),
+                                },
+                            }
+                        };
+                        self.pending.push_back(event);
                     }
                 }
             }

@@ -2271,6 +2271,25 @@ impl DeliveryRepo {
         Ok(changed > 0)
     }
 
+    /// The private thread that this participant's earlier fallback used, if
+    /// any. It predates the fallback_threads table on an upgraded database.
+    pub fn fallback_thread_for(
+        conn: &Connection,
+        event_id: &str,
+        recipient_id: &str,
+    ) -> Result<Option<String>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT fallback_thread_id FROM deliveries
+                 WHERE event_id = ?1 AND recipient_id = ?2
+                   AND fallback_thread_id IS NOT NULL AND fallback_thread_id <> ''
+                 ORDER BY updated_at DESC, id DESC LIMIT 1",
+                params![event_id, recipient_id],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     /// Keep the private thread of the fallback, so a retry posts there again.
     pub fn set_fallback_thread(
         conn: &Connection,
@@ -4573,4 +4592,102 @@ fn row_to_version_facts(row: &Row<'_>) -> rusqlite::Result<VersionFactsRecord> {
         instruments_json: row.get(10)?,
         created_at: row.get(11)?,
     })
+}
+
+/// One durable private thread for a participant whose DMs are closed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FallbackThreadRecord {
+    pub event_id: String,
+    pub user_id: String,
+    pub thread_id: String,
+    pub created_at: i64,
+}
+
+pub struct FallbackThreadRepo;
+
+impl FallbackThreadRepo {
+    pub fn get(
+        conn: &Connection,
+        event_id: &str,
+        user_id: &str,
+    ) -> Result<Option<FallbackThreadRecord>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT event_id, user_id, thread_id, created_at
+                 FROM fallback_threads WHERE event_id = ?1 AND user_id = ?2",
+                params![event_id, user_id],
+                |row| {
+                    Ok(FallbackThreadRecord {
+                        event_id: row.get(0)?,
+                        user_id: row.get(1)?,
+                        thread_id: row.get(2)?,
+                        created_at: row.get(3)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn insert(
+        conn: &Connection,
+        event_id: &str,
+        user_id: &str,
+        thread_id: &str,
+        now: i64,
+    ) -> Result<(), DbError> {
+        conn.execute(
+            "INSERT INTO fallback_threads (event_id, user_id, thread_id, created_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(event_id, user_id) DO UPDATE SET thread_id = excluded.thread_id",
+            params![event_id, user_id, thread_id, now],
+        )?;
+        Ok(())
+    }
+
+    /// The participant behind a private fallback thread, for an inbound file.
+    pub fn participant_for_thread(
+        conn: &Connection,
+        thread_id: &str,
+    ) -> Result<Option<(String, String)>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT event_id, user_id FROM fallback_threads WHERE thread_id = ?1",
+                params![thread_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    /// True when this participant has a private thread because a DM bounced.
+    pub fn exists(conn: &Connection, event_id: &str, user_id: &str) -> Result<bool, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT 1 FROM fallback_threads WHERE event_id = ?1 AND user_id = ?2",
+                params![event_id, user_id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    pub fn list_for_event(
+        conn: &Connection,
+        event_id: &str,
+    ) -> Result<Vec<FallbackThreadRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT event_id, user_id, thread_id, created_at
+             FROM fallback_threads WHERE event_id = ?1 ORDER BY created_at, user_id",
+        )?;
+        let rows = statement
+            .query_map(params![event_id], |row| {
+                Ok(FallbackThreadRecord {
+                    event_id: row.get(0)?,
+                    user_id: row.get(1)?,
+                    thread_id: row.get(2)?,
+                    created_at: row.get(3)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
 }

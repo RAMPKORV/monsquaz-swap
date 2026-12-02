@@ -2,9 +2,12 @@
 
 use std::sync::{Arc, Mutex};
 
-use swap_db::{AssignmentRepo, Db, DeadlineRepo, PackRecord, PackRepo, SeenRepo, TrackRepo};
+use swap_db::{
+    AssignmentRepo, Db, DeadlineRepo, FallbackThreadRepo, PackRecord, PackRepo, SeenRepo, TrackRepo,
+};
 use swap_discord::{
-    DiscordUserId, FakeAttachmentFetcher, FakeDiscord, InboundEvent, InteractionRef, SlashCommand,
+    DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher, FakeDiscord,
+    InboundEvent, InteractionRef, MessageId, SlashCommand,
 };
 use swap_engine::{
     Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
@@ -864,6 +867,96 @@ async fn status_names_a_held_late_seed() {
         held.message.content.contains("track"),
         "{}",
         held.message.content
+    );
+}
+
+// TODO(scenario): A file in the fallback thread is accepted (participant review, proposal pending approval)
+#[tokio::test]
+async fn a_file_in_the_fallback_thread_is_accepted() {
+    let fixture = signup_open_with(EventSettings {
+        rounds: Some(4),
+        ..EventSettings::default()
+    });
+    FallbackThreadRepo::insert(fixture.db.conn(), EVENT, &user(0), "thread-1", T0).unwrap();
+    let bytes = seed_bytes(0);
+    let url = "https://cdn.example/thread-seed.it";
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &bytes);
+    let discord = Arc::new(FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord,
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .process(InboundEvent::ThreadAttachment {
+            user_id: DiscordUserId::new(user(0)),
+            channel_id: DiscordChannelId::new("thread-1"),
+            message_id: MessageId::new("m-thread-1"),
+            author_name: Some("User 0".to_string()),
+            author_handle: Some("user0".to_string()),
+            attachment: DmAttachment {
+                id: "a-thread-1".to_string(),
+                filename: "seed.it".to_string(),
+                size: bytes.len() as u64,
+                url: url.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    let db = db.lock().unwrap();
+    let participant = swap_db::ParticipantRepo::get(db.conn(), EVENT, &user(0))
+        .unwrap()
+        .expect("the thread file joins the person");
+    assert_eq!(format!("{:?}", participant.membership), "Seeded");
+}
+
+// TODO(scenario): A guild file outside a fallback thread is ignored (participant review, proposal pending approval)
+#[tokio::test]
+async fn a_guild_file_outside_the_fallback_thread_is_ignored() {
+    let fixture = signup_open_with(EventSettings {
+        rounds: Some(4),
+        ..EventSettings::default()
+    });
+    let bytes = seed_bytes(0);
+    let url = "https://cdn.example/other.it";
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &bytes);
+    let discord = Arc::new(FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord,
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .process(InboundEvent::ThreadAttachment {
+            user_id: DiscordUserId::new(user(0)),
+            channel_id: DiscordChannelId::new("public-channel"),
+            message_id: MessageId::new("m-public"),
+            author_name: Some("User 0".to_string()),
+            author_handle: Some("user0".to_string()),
+            attachment: DmAttachment {
+                id: "a-public".to_string(),
+                filename: "seed.it".to_string(),
+                size: bytes.len() as u64,
+                url: url.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    let db = db.lock().unwrap();
+    assert!(
+        swap_db::ParticipantRepo::get(db.conn(), EVENT, &user(0))
+            .unwrap()
+            .is_none()
     );
 }
 

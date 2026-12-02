@@ -98,7 +98,8 @@ Every scenario must have a test that proves it, or the `@pending` tag.
 - Scenario names must be unique across `specs/features/`.
 
 `node scripts/trace-scenarios.mjs` writes
-`docs/generated/SCENARIO_COVERAGE.md`. The gate fails when:
+`docs/generated/SCENARIO_COVERAGE.md`; `--check` does not write it. The report
+is not committed (D-119). The gate fails when:
 
 - a scenario without `@pending` has no mapping;
 - a `@pending` scenario has a mapping;
@@ -127,5 +128,5 @@ The modeled scope is the fill-in, leave, handoff, and scheduling rules. The
 pilot has 23 formalized scenarios from 22 source scenarios. The other scenarios are outside the
 modeled scope.
 
-The report is `docs/generated/REQUIREMENT_CONSISTENCY.md`. The format and the
+The report is `docs/generated/REQUIREMENT_CONSISTENCY.md` (not committed). The format and the
 review duty are in `ai-rules/skills/formal-verification/SKILL.md`.

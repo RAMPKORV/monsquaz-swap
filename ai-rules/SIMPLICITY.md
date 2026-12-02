@@ -100,9 +100,9 @@ A shortcut is forbidden when it touches any never-cut item above. Fix the code
 instead.
 
 `node scripts/shortcut-debt.mjs` writes `docs/generated/SHORTCUT_DEBT.md`.
-`node scripts/shortcut-debt.mjs --check` fails on a malformed shortcut, a
-missing upgrade trigger, or a stale report. The report lists the file, the
-line, the text, and the tracker key.
+The report is not committed (D-119). `node scripts/shortcut-debt.mjs --check`
+fails on a malformed shortcut or a missing upgrade trigger. The report lists
+the file, the line, the text, and the tracker key.
 
 ## Review
 

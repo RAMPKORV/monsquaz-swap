@@ -49,7 +49,6 @@ def cmd_init(a):
         core.set_config_row(con, "workflow.ceremony_default", rc["workflow"].get("ceremony_default", "standard"))
         core.set_config_row(con, "workflow.wip_limit", rc["workflow"].get("wip_limit", 6))
         core.set_config_row(con, "workflow.score_ttl_days", rc["workflow"].get("score_ttl_days", 14))
-        core.set_config_row(con, "prd.required_sections", json.dumps(core.REQUIRED_SECTIONS))
         if core.get_config_row(con, "plan.graph_version", "") == "":
             core.set_config_row(con, "plan.graph_version", 0)
         con.execute("UPDATE prd_document SET title=? WHERE id=1 AND title='Untitled project'",
@@ -223,7 +222,6 @@ def cmd_status(a):
     con = core.connect()
     try:
         core.ensure_plan(con)
-        doc = core.rowdict(core.one(con, "SELECT * FROM prd_document WHERE id=1"))
         counts = core.all_rows(con, """SELECT s.key, COUNT(i.id) n FROM status s
             LEFT JOIN issue i ON i.status_id=s.id AND i.archived_at IS NULL GROUP BY s.id ORDER BY s.position""")
         blocked = core.one(con, "SELECT COUNT(*) n FROM v_blocked")["n"]
@@ -233,16 +231,14 @@ def cmd_status(a):
         human = core.one(con, "SELECT COUNT(*) n FROM human_request WHERE status IN ('open','asked')")["n"]
         last = core.rowdict(core.one(con, "SELECT * FROM v_last_session"))
         next_rows = core.plan_rows(con, limit=a.limit, ready_only=True)
-        validation, _ = core.prd_validation(con)
     finally:
         con.close()
     if a.json:
-        core.emit({"prd": doc, "prd_validation": validation, "counts": counts, "blocked": blocked,
+        core.emit({"counts": counts, "blocked": blocked,
                    "open_questions": questions, "high_questions": high_q, "open_reviews": reviews,
                    "human_queue": human, "last_session": last, "next": next_rows}, True)
         return
-    print(f"{core.project_name()}  [{doc['status']} PRD v{doc['version']}]" +
-          ("  UNVALIDATED v0.1" if validation == "unvalidated" else ""))
+    print(core.project_name())
     print(f"blocked={blocked}  open questions={questions} ({high_q} high)  open reviews={reviews}  human queue={human}")
     print("status: " + "  ".join(f"{c['key']}={c['n']}" for c in counts))
     if last:
@@ -302,7 +298,7 @@ def cmd_doctor(a):
                 AND priority='must' AND NOT EXISTS (SELECT 1 FROM issue_requirement ir WHERE ir.requirement_id=requirement.id)"""):
             warnings.append(f"must requirement without linked issue: {r['key']}")
         for r in core.all_rows(con, "SELECT id,question FROM prd_question WHERE status='open' AND impact='high'"):
-            warnings.append(f"open high-impact PRD question #{r['id']}: {r['question']}")
+            warnings.append(f"open high-impact question #{r['id']}: {r['question']}")
         for r in core.all_rows(con, "SELECT key FROM assumption WHERE status='open' AND impact='high'"):
             warnings.append(f"open high-impact assumption: {r['key']}")
         stale = core.one(con, "SELECT COUNT(*) n FROM v_stale_scores")["n"]
@@ -320,9 +316,6 @@ def cmd_doctor(a):
         computed = core.get_config_row(con, "plan.computed_version", "-1")
         if plan_version != computed:
             warnings.append("implementation plan is stale (run `project plan --refresh`)")
-        doc = core.one(con, "SELECT status FROM prd_document WHERE id=1")
-        if doc["status"] != "signed_off":
-            warnings.append(f"PRD is {doc['status']}, not signed_off")
         for m in core.all_rows(con, "SELECT key FROM milestone WHERE status='completed' AND length(trim(evidence))=0"):
             errors.append(f"milestone completed without evidence: {m['key']}")
         for m in core.all_rows(con, "SELECT key,review_bar FROM milestone WHERE status='completed'"):
@@ -349,19 +342,6 @@ def cmd_doctor(a):
         # Export drift is checked outside a read transaction.
     finally:
         con.close()
-    if a.prd:
-        con = core.connect()
-        try:
-            blockers, prd_warn = core.prd_blockers(con)
-            doc_status = core.one(con, "SELECT status FROM prd_document WHERE id=1")["status"]
-            validation, _ = core.prd_validation(con)
-        finally:
-            con.close()
-        if doc_status == "signed_off" and validation != "unvalidated":
-            errors.extend(blockers)
-        else:
-            warnings.extend(blockers)
-        warnings.extend(prd_warn)
     if not a.no_export:
         problems = core.check_export()
         if a.strict or getattr(a, "ci", False):
@@ -490,10 +470,6 @@ def cmd_review_add(a):
              a.must_fix or "", a.reviewer or "", a.commit or "", issue_id, milestone_id))
         core.audit(con, "review", cur.lastrowid, "create", "", None,
                    {"scope": a.scope, "subject": a.subject, "round": rnd, "score": a.score}, actor=a.actor)
-        if a.scope == "prd":
-            doc = core.one(con, "SELECT version FROM prd_document WHERE id=1")
-            con.execute("INSERT OR REPLACE INTO review_prd_version(review_id,prd_version) VALUES(?,?)",
-                        (cur.lastrowid, doc["version"]))
         return {"id": cur.lastrowid, "scope": a.scope, "subject": a.subject, "round": rnd,
                 "score": a.score, "bar": bar}
 
@@ -533,8 +509,6 @@ def cmd_review_resolve(a):
                     (a.status, a.commit or row["commit_sha"], a.id))
         core.audit(con, "review", a.id, "resolve", "status", row["status"], a.status,
                    reason=a.reason or "", actor=a.actor)
-        # Do not update the review's recorded PRD version on resolve: a review
-        # written before a revision stays stale by design.
         return {"id": a.id, "status": a.status}
 
     core.emit(core.write(fn), a.json)

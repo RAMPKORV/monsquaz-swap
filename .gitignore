@@ -6,8 +6,9 @@ worktrees/
 *.db-shm
 project/ledger/*.tmp
 
-# generated decision dump; ai-rules/DECISIONS.md is the single decision log
-docs/generated/DECISIONS.md
+# generated reports (D-119): not committed; CI uploads them as artifacts.
+# ai-rules/DECISIONS.md is generated from the tracker and stays committed.
+docs/generated/
 
 # secrets and local config
 .env

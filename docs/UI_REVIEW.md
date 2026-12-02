@@ -118,8 +118,6 @@ Check:
 - no field asks for a value the app knows, an opaque ID, a track code, or a
   round number;
 - the caller's context is carried into the action, not entered again;
-- every field, step, dialog, command, and confirmation has a `REMOVE`,
-  `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP` justification;
 - the host can act where the schedule is visible;
 - a confirmation toast expires by itself, and a warning or an error stays until
   the host dismisses it;
@@ -198,8 +196,10 @@ critical host, participant, settings, and interaction reviews. Fix every
 
 - two consecutive fresh rounds find no `must-fix`;
 - no D-077 or D-079 violation remains;
-- every `should-fix` is fixed or accepted with a recorded reason;
-- the 5-user think-aloud is complete.
+- every `should-fix` is fixed or accepted with a recorded reason.
+
+A think-aloud study is not a gate (D-119). The owner runs one real event with
+the community before the release.
 
 A repeated defect class is a process failure. Do not mark the UI done until the
 stop condition is met.

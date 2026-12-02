@@ -9,8 +9,8 @@ owner of each rule. The standards are normative for code in this repository.
 A conflict resolves in this order:
 
 1. The non-negotiable invariants in `AGENTS.md`.
-2. An accepted project decision in `ai-rules/DECISIONS.md` or the tracker
-   (D-029 and later).
+2. An accepted project decision in the tracker. `ai-rules/DECISIONS.md` is
+   generated from it (D-119).
 3. The standards in this set.
 4. A tool default, a third-party style guide, or a framework convention.
 
@@ -58,11 +58,10 @@ against STE by hand.
 | D-037, D-071, D-076 | formal program, Rust-first proofs, requirement consistency | `FORMAL_METHODS.md` |
 | D-038 | STE lint and Gherkin traceability | `ai-rules/STE.md` |
 
-D-077 and later are tracker decisions. Read them with
-`./bin/project decision show D-081`. The hand-written log in
-`ai-rules/DECISIONS.md` covers D-001 to D-076.
-`project/ledger/current.jsonl` is the committed export. After a tracker write,
-run `./bin/project export` before the merge.
+Every decision is in the tracker. Read one with
+`./bin/project decision show D-081`, or read the generated
+`ai-rules/DECISIONS.md`. `project/ledger/current.jsonl` is the committed
+export. After a tracker write, run `./bin/project export` before the merge.
 
 D-084 names MSW-140 for the structural refactors. The tracker issue MSW-140 is
 the dead-code cleanup, not the split. `RUST_STANDARD.md` records the mismatch.

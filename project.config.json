@@ -5,9 +5,9 @@
   },
   "license": "MIT",
   "paths": {
+    "decisions": "ai-rules/DECISIONS.md",
     "dump": "project/ledger/current.jsonl",
     "features": "specs/generated",
-    "prd": "docs/generated/PRD.md",
     "status": "docs/generated/STATUS.md"
   },
   "project": {

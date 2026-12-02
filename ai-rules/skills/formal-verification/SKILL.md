@@ -67,8 +67,9 @@ scripts/requirements-check.sh --check   # fail when the report is stale
 
 The gate fails on a contradiction, an unsatisfiable scenario, a scenario
 without entailment, an unsatisfiable premise, a rule that is not necessary, a
-coverage gap, a missed known-bad case, a solver `unknown` or timeout, or a
-stale report. The report is `docs/generated/REQUIREMENT_CONSISTENCY.md`.
+coverage gap, a missed known-bad case, or a solver `unknown` or timeout. The
+report is `docs/generated/REQUIREMENT_CONSISTENCY.md`. It is not committed
+(D-119); CI uploads it as an artifact.
 
 ### Read an unsat core
 
@@ -112,7 +113,7 @@ it prints `formal: SKIPPED (no java)`. CI runs the PR models when
 
 Kani, Miri, cargo-fuzz, and Loom are assurance jobs, not TLA+ models. They
 run from `.github/workflows/assurance.yml` (path-filtered on a pull request,
-unconditional nightly). Run them directly:
+full run by hand before a release, D-119). Run them directly:
 
 ```bash
 scripts/miri.sh --all       # undefined behaviour, pinned nightly

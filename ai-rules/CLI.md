@@ -31,9 +31,9 @@ scripts/lint.sh
 scripts/design-check.sh
 node --test scripts/tests/
 node scripts/ste-lint.mjs
-node scripts/trace-scenarios.mjs
+node scripts/trace-scenarios.mjs --check
 node scripts/shortcut-debt.mjs --check
-scripts/requirements-check.sh
+scripts/requirements-check.sh --check
 scripts/formal/check.sh
 node scripts/formal/changed.mjs origin/main
 cargo fmt --all -- --check
@@ -64,13 +64,16 @@ Use it before a Windows release; CI runs it in the Tauri smoke job.
 ./bin/project next
 ./bin/project issue show MSW-###
 ./bin/project issue claim MSW-### --as-agent <name>
-./bin/project worktree new MSW-### --as-agent <name> \
-  --force --reason "D-021: no PRD sign-off gate"
+./bin/project worktree new MSW-### --as-agent <name>
 ./bin/project worktree sync MSW-###
-./bin/project worktree finish MSW-### --yes --as-agent <name> \
-  --force --reason "D-021: no PRD sign-off gate"
-./bin/project export
+./bin/project worktree finish MSW-### --yes --as-agent <name>
+./bin/project decision add --title "..." --decision "..." --by owner
+./bin/project decision export        # regenerate ai-rules/DECISIONS.md
+./bin/project export                 # ledger dump + decision log
 ```
+
+The worktree commands need no `--force`; the tracker has no PRD gate (D-119).
+`--force --reason` only overrides the issue owner.
 
 Worktrees live in `../MonsquazSwap-worktrees/`. Use one worktree per batch or
 issue. Claim 3–6 related issues, create the worktree from the first issue, and
@@ -103,6 +106,17 @@ gh release view v0.2.0
 ```
 
 Read `ai-rules/RELEASES.md` before you release.
+
+Before a release, run the manual CI jobs (D-119). They have no schedule:
+
+```bash
+gh workflow run mutants.yml
+gh workflow run assurance.yml
+gh workflow run formal.yml
+gh workflow run endgame.yml
+gh workflow run audit.yml
+gh run list --limit 10
+```
 
 ## Repository bootstrap
 
@@ -139,11 +153,10 @@ The local tracker is the issue source of truth. Do not enable GitHub Issues.
 | pnpm lockfile error | Run `pnpm install --lockfile-only`. Commit the lockfile. |
 | SmartScreen warning | Expected on unsigned Windows builds. |
 | Tracker database missing | Run `python3 tools/project/cli.py rebuild --yes`. |
-| `PRD is not signed off` | Expected. Pass `--force --reason "D-021: no PRD sign-off gate"`. See `ai-rules/WORKFLOW.md`. |
+| `stale export: ai-rules/DECISIONS.md` | Run `./bin/project decision export`. Do not edit the file by hand. |
 | `ste: fail` | Rewrite the sentence in STE. See `ai-rules/skills/ste-writing/SKILL.md`. |
 | `trace: ... has no test mapping` | Add `// scenario:` above the proving test, or tag the scenario `@pending`. |
 | `requirements: FAILED (the z3-solver Python package is not installed)` | Run `python3 -m pip install -r specs/requirements/requirements.txt`. |
-| `requirements: FAILED (... is stale)` | Run `scripts/requirements-check.sh` and commit the generated report. |
 | `requirements: ... contradiction` | Read the two source links and the unsat core. Fix the natural-language source or the model. Do not weaken the rule. |
 | `requirements: ... solver unknown` | Treat it as a failure. Tighten the query or fix the model. Do not ignore it. |
 | `requirements: ... is not exercised` | Add or strengthen a scenario for the rule. Do not delete the rule. |

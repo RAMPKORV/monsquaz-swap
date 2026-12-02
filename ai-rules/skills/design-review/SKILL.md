@@ -51,8 +51,8 @@ You can run the three waves in parallel. They are independent.
 6. After three rounds with a `must-fix` still open, stop and ask the human.
 
 The UX and copy wave reports simplification findings. A known-value re-entry,
-an opaque ID, a track code, or a round number is a `must-fix`. Prefer `REMOVE`,
-`DERIVE`, `DEFAULT`, `CARRY`, or `PICK` over a new form. A wave that finds no
+an opaque ID, a track code, or a round number is a `must-fix`. Prefer removing,
+deriving, defaulting, carrying, or picking the value over a new form. A wave that finds no
 simplification must state that the flow is already minimal.
 
 The UX and copy wave also checks the UX contract in D-079: field provenance,
@@ -61,9 +61,9 @@ test, and the three flow step bounds. A missing provenance, an unhandled
 primary action, a raw timestamp, or a step regression is a `must-fix`.
 
 One clean round is not enough. Stop after two consecutive fresh rounds with no
-`must-fix` and no D-077/D-079 violation, every `should-fix` fixed or accepted
-with a reason, and the 5-user think-aloud complete. A repeated defect class is
-a process failure.
+`must-fix` and no D-077/D-079 violation, and every `should-fix` fixed or
+accepted with a reason. A repeated defect class is a process failure. There is
+no think-aloud gate (D-119).
 
 ## Human in the loop
 

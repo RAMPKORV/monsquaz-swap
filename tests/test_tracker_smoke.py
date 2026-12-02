@@ -20,12 +20,12 @@ class TrackerSmokeTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         data = json.loads(proc.stdout)
-        self.assertIn("prd", data)
+        self.assertNotIn("prd", data)
         self.assertIn("counts", data)
 
 
 class ReviewGateTest(unittest.TestCase):
-    """The PRD force waiver must not waive the review gate (D-021, D-038)."""
+    """The finish --force owner override must not waive the review gate (D-119)."""
 
     def setUp(self):
         self.con = sqlite3.connect(":memory:")
@@ -42,7 +42,7 @@ class ReviewGateTest(unittest.TestCase):
     def tearDown(self):
         self.con.close()
 
-    def test_prd_force_does_not_waive_the_review(self):
+    def test_finish_force_does_not_waive_the_review(self):
         with self.assertRaisesRegex(core.ProjectError, "resolved review"):
             core.assert_done_allowed(
                 self.con,
@@ -63,10 +63,30 @@ class ReviewGateTest(unittest.TestCase):
         )
 
 
-class ExportConfigTest(unittest.TestCase):
-    def test_the_decision_dump_is_not_exported(self):
-        self.assertNotIn("decisions", core.repo_config().get("paths", {}))
-        self.assertFalse(hasattr(core, "render_decisions"))
+class DecisionLogTest(unittest.TestCase):
+    """ai-rules/DECISIONS.md is generated from the tracker (D-119)."""
+
+    def test_the_log_is_generated_in_code_order(self):
+        self.assertEqual(core.repo_config()["paths"]["decisions"], "ai-rules/DECISIONS.md")
+        con = sqlite3.connect(":memory:")
+        con.row_factory = sqlite3.Row
+        core.apply_schema(con)
+        for code in ("D-010", "D-002", "D-100"):
+            con.execute("INSERT INTO decision(code,title,decision_md) VALUES(?,?,?)",
+                        (code, f"title {code}", "text"))
+        con.execute("UPDATE decision SET status='superseded', superseded_by_id="
+                    "(SELECT id FROM decision WHERE code='D-010') WHERE code='D-002'")
+        text = core.render_decision_log(con)
+        con.close()
+        self.assertTrue(text.startswith("# Decision log\n\n> GENERATED FILE."))
+        self.assertLess(text.index("## D-002"), text.index("## D-010"))
+        self.assertLess(text.index("## D-010"), text.index("## D-100"))
+        self.assertIn("**Status:** superseded; superseded by D-010.", text)
+
+    def test_the_prd_gate_is_gone(self):
+        self.assertNotIn("prd", core.repo_config().get("paths", {}))
+        self.assertFalse(hasattr(core, "prd_blockers"))
+        self.assertFalse(hasattr(core, "render_prd"))
 
 
 if __name__ == "__main__":

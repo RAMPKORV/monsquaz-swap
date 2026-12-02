@@ -38,8 +38,8 @@ def worktrees_dir() -> core.Path:
     return core.workspace_root() / "worktrees"
 
 
-GENERATED_PREFIXES = ("docs/PRD.md", "docs/STATUS.md",
-                      "tests/features/", "project/ledger/")
+GENERATED_PREFIXES = ("ai-rules/DECISIONS.md", "docs/generated/",
+                      "specs/generated/", "project/ledger/")
 
 
 def branch_new_source(main: core.Path, main_branch_name: str, branch: str) -> list[str]:
@@ -71,22 +71,6 @@ def resolve_wt(issue) -> core.Path:
         raise core.ProjectError(f"{issue['key']} has no recorded worktree")
     p = core.Path(raw)
     return p if p.is_absolute() else core.workspace_root() / p
-
-
-def _prd_ok(con, force: bool) -> tuple[bool, str]:
-    doc = core.one(con, "SELECT * FROM prd_document WHERE id=1")
-    validation, note = core.prd_validation(con)
-    if doc["status"] != "signed_off":
-        if not force:
-            raise core.ProjectError("PRD is not signed off; finish the interrogation/sign-off first "
-                                    "(or --force with a reason)")
-        return False, "PRD not signed off"
-    if validation == "unvalidated":
-        if not force:
-            raise core.ProjectError("PRD is v0.1 unvalidated; resolve assumptions and re-sign, "
-                                    "or --force with a reason to accept the risk")
-        return False, "PRD v0.1 unvalidated" + (f": {note}" if note else "")
-    return True, ""
 
 
 def cmd_worktree_new(a):
@@ -145,7 +129,6 @@ def cmd_worktree_new(a):
                 AND status_category='active' AND id<>?""", (a.as_agent, issue["id"]))["n"]
             if n >= limit:
                 raise core.ProjectError(f"WIP limit reached for {a.as_agent}: {n} active issues (limit {limit})")
-        _, warning = _prd_ok(con, a.force)
     finally:
         con.close()
     branch = issue["branch_name"] or core.branch_for(issue["kind"], issue["key"], issue["title"])
@@ -192,8 +175,6 @@ def cmd_worktree_new(a):
                 "status": "implementing" if "status_id" in updates else issue2["status_key"]}
 
     result = core.write(fn)
-    if warning:
-        result["warning"] = warning
     setup = wt / "scripts/worktree-setup.sh"
     if setup.exists() and os.access(setup, os.X_OK) and not a.no_setup:
         env = dict(os.environ, PROJECT_WORKSPACE=str(core.workspace_root()),
@@ -256,11 +237,10 @@ def cmd_worktree_finish(a):
             raise core.ProjectError("issue is already terminal")
         if issue["status_key"] not in ("review", "testing", "merging"):
             raise core.ProjectError("move the issue to review/testing/merging first; "
-                                    "the PRD waiver does not skip the review status")
+                                    "--force does not skip the review status")
         core.assert_done_allowed(con, issue, evidence=a.evidence or "", force=a.force,
                                  reason=a.reason or "", require_merge=False,
                                  waive_review=False)
-        _, prd_warning = _prd_ok(con, a.force)
         details = json.loads(issue["details_json"] or "{}")
         already = details.get("merge_commit", "")
         stored_head = details.get("worktree_head", "")
@@ -420,8 +400,6 @@ def cmd_worktree_finish(a):
     s = _git(["commit", "-m", f"chore: record {issue['key']} completion"], cwd=main, check=False)
     if s.returncode != 0 and _git(["status", "--porcelain"], cwd=main, check=False).stdout.strip():
         raise core.ProjectError("completion commit failed; inspect main (worktree kept)")
-    if prd_warning:
-        result["warning"] = prd_warning
     rm = _git(["worktree", "remove", str(wt), "--force"], cwd=main, check=False)
     br = _git(["branch", "-D", branch], cwd=main, check=False)
     _git(["worktree", "prune"], cwd=main, check=False)

@@ -86,8 +86,6 @@ Rules for messages:
   action, a picker, or a default.
 - No slash command takes an option (D-086). Show every choice as buttons, one
   step at a time. Free text uses a button that opens a modal with one field.
-- Classify every field, step, dialog, command, and confirmation: `REMOVE`,
-  `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP`.
 - Prefer an action on the object (cell, card, row) over a form that describes
   the object again.
 - Confirm only an irreversible action, once, with the consequence. A
@@ -111,8 +109,9 @@ D-079 makes friction a code-level contract.
 - An action-agreement test checks that an action the UI enables succeeds and
   an action the UI disables is refused or absent.
 - Setup to Round 1, fill-in, and reveal have step bounds. A regression fails.
-- Run one 5-user think-aloud before the first real event. Structural checks do
-  not measure comprehension, cognitive load, or trust.
+- Structural checks do not measure comprehension, cognitive load, or trust.
+  The owner runs one real event with the community before the release; that is
+  a release note, not a gate (D-119).
 
 ## Fun without pressure
 
@@ -137,7 +136,8 @@ D-079 makes friction a code-level contract.
 - Would a first-time participant understand "claim" vs "submit"?
 - Does the flow ask for anything the app already knows?
 - Is this the shortest flow that keeps the functionality?
-- Does any field or step fail the `REMOVE`/`DERIVE`/`DEFAULT`/`CARRY`/`PICK`/`KEEP` test?
+- Can a field or step be removed, derived, defaulted, carried from the
+  caller, or picked from a list?
 
 ## UI quality gate
 

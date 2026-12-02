@@ -8,11 +8,12 @@
 //
 // This script scans code comments, validates the form, and writes
 // docs/generated/SHORTCUT_DEBT.md. Documentation and examples are ignored.
+// The report is not committed (D-119); CI uploads it as an artifact.
 //
 // Usage:
-//   node scripts/shortcut-debt.mjs           # write the report
-//   node scripts/shortcut-debt.mjs --check   # validate and require a current report
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+//   node scripts/shortcut-debt.mjs           # validate and write the report
+//   node scripts/shortcut-debt.mjs --check   # validate only
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -147,18 +148,10 @@ function main() {
   const reportPath = join(root, REPORT);
 
   if (!check) {
+    mkdirSync(dirname(reportPath), { recursive: true });
     writeFileSync(reportPath, report);
     console.log(`shortcut-debt: wrote ${REPORT} (${scan.shortcuts.length} shortcut(s) in ${scan.files} files)`);
     return;
-  }
-
-  if (!existsSync(reportPath)) {
-    console.error(`shortcut-debt: missing ${REPORT}; run node scripts/shortcut-debt.mjs`);
-    process.exit(1);
-  }
-  if (readFileSync(reportPath, "utf8") !== report) {
-    console.error(`shortcut-debt: stale ${REPORT}; run node scripts/shortcut-debt.mjs`);
-    process.exit(1);
   }
   console.log(`shortcut-debt: OK (${scan.shortcuts.length} shortcut(s) in ${scan.files} files)`);
 }

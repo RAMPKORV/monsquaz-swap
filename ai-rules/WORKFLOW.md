@@ -1,9 +1,9 @@
 # Workflow
 
 Lean, research-first TDD with one batch or issue per worktree. The tracker is
-the durable memory; chat is not. We keep the scaffold's issue tree, decisions,
-evidence, and append-only ledger, but **not** its PRD/sign-off gates. The
-product contract is hand-written in `docs/`.
+the durable memory; chat is not. It holds the issue tree, the decisions, the
+evidence, and the append-only ledger. It has no PRD gate (D-119). The product
+contract is hand-written in `docs/`.
 
 ## The loop
 
@@ -14,7 +14,7 @@ product contract is hand-written in `docs/`.
 2. **Claim.** `./bin/project issue claim MSW-### --as-agent <name>`.
    Respect the batch WIP limit (6). Claim every issue in the batch.
 3. **Worktree.** `./bin/project worktree new MSW-### --as-agent <name>` for
-   the first issue. See "PRD gate and `--force`" below. Work the other batch issues in that worktree; do not make a
+   the first issue. Work the other batch issues in that worktree; do not make a
    second worktree. Worktrees live in `../MonsquazSwap-worktrees/`, outside the
    repo. Never share a mutable SQLite DB across worktrees.
 4. **Research.** Codebase first, then official docs/web. Record sources and
@@ -40,14 +40,11 @@ product contract is hand-written in `docs/`.
    dependency that the task does not need.
 9. **Refactor.** Remove duplication, keep the domain pure, rerun tests.
 10. **Simplify.** Apply D-077 to every user-facing flow that you add or change.
-   Classify each field, step, dialog, command, and confirmation as `REMOVE`,
-   `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP`. Do not ask for an opaque
-   ID, a track code, a round number, or a value that the app knows. Carry the
-   caller's context into the action. If a human coder would reject the
-   interaction as unnecessary, stop and simplify it before you continue.
-   Apply the UX contract below: field provenance, typed targets, the action
-   registry, and the copy catalog. Record the classification in the PR for
-   each new field or step.
+   Do not ask for an opaque ID, a track code, a round number, or a value that
+   the app knows. Carry the caller's context into the action. If a human coder
+   would reject the interaction as unnecessary, stop and simplify it before
+   you continue. Apply the UX contract below: field provenance, typed targets,
+   the action registry, and the copy catalog.
 11. **Model.** Do this step when the change touches a modeled action, a
     property, or a mapped file. `specs/tla/mapping.json` lists the mapped files.
     Update the TLA+ model or the trace mapping in the same PR. Run
@@ -63,7 +60,8 @@ product contract is hand-written in `docs/`.
 13. **Check.** `scripts/check.sh`. Fix everything; do not weaken tests.
 14. **Merge.** Squash merge the batch from the main checkout with
     `./bin/project worktree finish ...`. Record evidence for every issue.
-15. **Export.** `./bin/project export` and commit the ledger dump with the code.
+15. **Export.** `./bin/project export` and commit the ledger dump and
+    `ai-rules/DECISIONS.md` with the code.
 
 ## Basic sanity pass (every UI change, before review)
 
@@ -180,8 +178,6 @@ host and participant flows.
   in the existing Playwright and manual gate. No axe gate exists yet.
 - Do not build a general React crawler or a hand-maintained task model. Use
   types, props, the registry, action-agreement tests, and scripted flows.
-- Before the first real event, run one 5-user think-aloud. Record the findings
-  and the fixes.
 - Delete the checks when D-075 applies: a reviewer finds the same defect class
   while the checks pass, maintenance exceeds 30 minutes per UI change, or CI
   exceeds 2 minutes.
@@ -189,9 +185,8 @@ host and participant flows.
 The UX review iterates. After each simplification wave, run fresh critical
 host, participant, settings, and interaction audits. Fix every `must-fix` and
 re-capture. Stop only when two consecutive fresh rounds find no `must-fix` and
-no D-077 or D-079 violation, every `should-fix` is fixed or accepted with a
-recorded reason, and the 5-user think-aloud is complete. A repeated defect
-class is a process failure, not a pass.
+no D-077 or D-079 violation, and every `should-fix` is fixed or accepted with
+a recorded reason. A repeated defect class is a process failure, not a pass.
 
 ## Ceremony
 
@@ -204,25 +199,32 @@ class is a process failure, not a pass.
 The default is `light`; raise it deliberately for `full` work. The tracker's
 status gates still exist.
 
-## PRD gate and `--force`
-
-The tracker tool has a PRD sign-off gate. This project does not use it
-(D-021). `tools/project` has no configuration flag that turns the gate off, so
-`worktree new` and `worktree finish` refuse to run without `--force`. Pass
-`--force` with this exact reason:
+## Worktree commands
 
 ```bash
-./bin/project worktree new MSW-### --as-agent <name> \
-  --force --reason "D-021: no PRD sign-off gate"
-./bin/project worktree finish MSW-### --yes --as-agent <name> \
-  --force --reason "D-021: no PRD sign-off gate"
+./bin/project worktree new MSW-### --as-agent <name>
+./bin/project worktree finish MSW-### --yes --as-agent <name>
 ```
 
-`--force` waives the PRD sign-off gate. For `worktree new`, `--force` also
-skips the claim and WIP checks. For `worktree finish`, `--force` does not skip
-the review status, the resolved review, or the evidence check. Before you use
-it, make sure that you claimed the issue and that the issue is in the correct
-status. Do not use `--force` for any other reason.
+`worktree new` checks the claim and the WIP limit. `worktree finish` checks the
+review status, the resolved review, and the evidence. `--force --reason` only
+overrides the issue owner or recreates a lost worktree. It never skips the
+review or the evidence. Do not use `--force` for any other reason.
+
+## Decisions
+
+The tracker is the only decision source (D-119). `ai-rules/DECISIONS.md` is
+generated from it; never edit the file by hand.
+
+```bash
+./bin/project decision add --title "..." --decision "..." --by owner
+./bin/project decision supersede D-### --title "..." --decision "..."
+./bin/project decision amend D-### --by D-### --note "..."   # partial supersession
+./bin/project decision export          # write ai-rules/DECISIONS.md
+```
+
+Each code means one thing. `decision delete D-### --reason ...` removes a junk
+or duplicate code; the ledger keeps the deleted row.
 
 ## Batch PRs
 
@@ -251,8 +253,10 @@ CI is the main wait. Batch related work into one PR.
 - A parent is a container; do not close it automatically when children finish.
 - No issue is `done` without evidence: a test run, merge commit, or explicit
   verification recorded in the tracker.
-- Do not hand-edit `.project/project.db` or generated ledger files. Use the CLI.
-- One writer per issue. If two agents need the same file, split the issue.
+- Do not hand-edit `.project/project.db`, the ledger dump, or
+  `ai-rules/DECISIONS.md`. Use the CLI.
+- One writer per issue and per database. Never share a mutable SQLite DB
+  across worktrees. If two agents need the same file, split the issue.
 
 ## Git
 
@@ -344,7 +348,7 @@ The audit checks the code against:
 - D-077 and D-079 (flow simplification and the UX contract);
 - D-080 (the UI review stop condition);
 - the Rust, CSS, and lint standards (D-081 to D-083), when they land;
-- `docs/generated/SHORTCUT_DEBT.md`;
+- the shortcut report (`node scripts/shortcut-debt.mjs`);
 - `docs/UI_REVIEW.md` and `scripts/formal/check.sh`;
 - `scripts/requirements-check.sh` and `scripts/design-check.sh`.
 
@@ -364,7 +368,7 @@ round and its evidence in the tracker.
 The correctness review stops at one clean round. For `standard` and `full`,
 this loop continues until two consecutive clean rounds. The three-round
 escalation rule above still applies. For UI work, D-080's two fresh UX rounds
-and the think-aloud also apply.
+also apply.
 
 ## Handoff
 

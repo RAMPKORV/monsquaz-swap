@@ -1,12 +1,10 @@
 name: Audit
 
-# MSW-194: RustSec advisories for the dependency tree. Runs weekly, and on a
-# pull request that changes a manifest or a lockfile. No advisory is ignored
+# MSW-194: RustSec advisories for the dependency tree. Runs on a pull request
+# that changes a manifest or a lockfile, and by hand before a release (D-119). No advisory is ignored
 # without an entry in audit.toml whose comment gives the date, the reason, and
 # the condition that removes it.
 on:
-  schedule:
-    - cron: "0 5 * * 1"
   pull_request:
     paths:
       - "Cargo.toml"

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Requirement consistency gate (D-076).
-# Checks z3, runs the known-bad corpus and the model tests, then writes or
-# checks docs/generated/REQUIREMENT_CONSISTENCY.md.
+# Checks z3, runs the known-bad corpus and the model tests, then writes
+# docs/generated/REQUIREMENT_CONSISTENCY.md (not committed; CI uploads it).
 # Usage: scripts/requirements-check.sh [--check]
-#   --check  do not write the report; fail when the report is stale
+#   --check  do not write the report
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

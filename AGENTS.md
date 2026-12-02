@@ -24,38 +24,15 @@ This file is a router. Detailed rules live in `ai-rules/`.
 9. `ai-rules/DESIGN.md` — the deterministic design policy, the Refract gate,
    and how to change a locked rule.
 10. `ai-rules/RELEASES.md` — versioning, tags, GitHub Releases, signing status.
-11. `ai-rules/DECISIONS.md` — the single decision log.
+11. `ai-rules/DECISIONS.md` — the decision log, generated from the tracker.
+    Read D-117, D-118, and D-119 first: they re-decide earlier rules. D-116
+    makes Round 1 a normal round. D-113 and D-114 set what participants see.
 12. `ai-rules/skills/` — the shared agent skills (simplicity, formal
     verification, design review, STE writing).
-13. `project` (`./bin/project`) — the SQLite issue tracker, decisions, evidence,
-    and append-only ledger. It is not the PRD; the PRD is hand-written.
+13. `project` (`./bin/project`) — the SQLite issue tracker, the only decision
+    source, evidence, and append-only ledger. It is not the PRD; the PRD is
+    hand-written.
 14. The issue you are working on, its notes, and linked docs.
-
-## Current state
-
-- Runnable Tauri 2 + Rust + React/TS shell; `swap-core` holds the first hard
-  invariant (`SeenLedger`) and the seeded classic scheduler.
-- `swap-db` owns the SQLite schema, migrations, and repositories. `swap-files`
-  validates intake, scrubs module metadata, A/B renders through openmpt123, and
-  stores content by SHA-256. `swap-discord` defines the transport contract.
-  `swap-engine` runs the classic walking skeleton.
-- Product spec and Gherkin live in `docs/` and `specs/features/`. The formal
-  requirement model is in `specs/requirements/`; the gate is
-  `scripts/requirements-check.sh`. The pilot scope is the fill-in, leave,
-  handoff, and scheduling rules.
-- Tracker is live in `.project/project.db` (never committed); the durable dump
-  is `project/ledger/current.jsonl`.
-- The host UI shell covers mission control, settings, and the audit log, with a
-  tray and a reviewed screenshot matrix. The setup service stores the bot token
-  in the OS keychain, maps channels, and sends a test DM. The live Twilight
-  gateway runs behind a supervisor. `swap-sim` runs deterministic classic
-  events and checks the hard invariants. `swap-privacy` exports participant
-  data and anonymizes deletion with a hash-only audit. The durable delivery
-  loop, startup and periodic dispatch, DM backfill, restart recovery, and
-  private-thread fallback are in place. The classic production loop (join,
-  roster lock, open round, and reveal credits) and gateway health are in place.
-  Deadline automation, the reveal presenter and exports, the async queue,
-  event tools, and remaining UI screens are next.
 
 ## Non-negotiable invariants
 
@@ -76,8 +53,9 @@ This file is a router. Detailed rules live in `ai-rules/`.
 7. **Secrets never leak.** The bot token lives only in the OS keychain and the
    bot process memory; never in the UI, logs, SQLite, or git.
 8. **UTC in the database, local in the UI.** Use explicit IANA timezones.
-9. **One writer per issue and per database.** No shared mutable SQLite DB
-   across worktrees; no hand-editing the DB.
+
+Process rules (one writer per issue and per database, no hand-edited tracker
+DB) are in `ai-rules/WORKFLOW.md`.
 
 ## Commands
 
@@ -87,10 +65,9 @@ This file is a router. Detailed rules live in `ai-rules/`.
 ./bin/project next
 ./bin/project issue show MSW-###
 ./bin/project issue claim MSW-### --as-agent <name>
-./bin/project worktree new MSW-### --as-agent <name> \
-  --force --reason "D-021: no PRD sign-off gate"                 # first batch issue
-./bin/project worktree finish MSW-### --yes --as-agent <name> \
-  --force --reason "D-021: no PRD sign-off gate"                 # from main checkout
+./bin/project worktree new MSW-### --as-agent <name>             # first batch issue
+./bin/project worktree finish MSW-### --yes --as-agent <name>    # from main checkout
+./bin/project decision add --title "..." --decision "..."        # then: decision export
 
 # app
 pnpm install
@@ -100,13 +77,13 @@ pnpm --dir ui test
 pnpm --dir ui build   # before cargo test on a clean checkout
 cargo test --workspace
 cargo run -p swap-sim --bin endgame-matrix -- --smoke   # PR matrix
-cargo run -p swap-sim --bin endgame-matrix -- --full    # nightly matrix
+cargo run -p swap-sim --bin endgame-matrix -- --full    # before a release
 scripts/check.sh
 scripts/app-smoke.sh      # real built app via tauri-driver, clean first launch (Linux)
 scripts/app-smoke.ps1     # the same smoke on Windows (CI: Tauri smoke job)
 scripts/worktree-clean.sh  # list stale worktrees; --yes removes the safe ones
 scripts/design-check.sh   # Refract + contrast + focus + token policy
-scripts/mutants.sh --check         # nightly mutation scope (cargo-mutants 27.1.0)
+scripts/mutants.sh --check         # mutation scope (cargo-mutants 27.1.0)
 scripts/requirements-check.sh     # Z3 requirement consistency gate
 scripts/miri.sh --all             # undefined behaviour (Miri, pinned nightly)
 scripts/kani.sh                   # bounded panic, overflow, bounds proofs
@@ -114,15 +91,15 @@ scripts/kani.sh --mutations       # D-075: one broken variant per harness
 scripts/fuzz.sh --check           # build the fuzz targets; --run fuzzes 60s each
 scripts/loom.sh                   # exhaustive queue interleavings (Loom)
 node scripts/ste-lint.mjs          # STE gate
-node scripts/trace-scenarios.mjs   # Gherkin traceability gate
-node scripts/shortcut-debt.mjs --check  # shortcut form + report gate
+node scripts/trace-scenarios.mjs --check  # Gherkin traceability gate
+node scripts/shortcut-debt.mjs --check    # shortcut form gate
 scripts/formal/check.sh            # TLA+ models (needs java)
 scripts/formal/apalache.sh         # Apalache inductive invariants (pinned download)
 crates/swap-plan-check/verus/conformance.sh  # Verus flat checker (dev-only)
 ```
 
-`worktree new` and `worktree finish` need `--force` because of a PRD sign-off
-gate that this project does not use. See `ai-rules/WORKFLOW.md`.
+The mutation, fuzz, formal, assurance, and full-matrix CI jobs are manual
+(`workflow_dispatch`). Run them before a release (`ai-rules/RELEASES.md`).
 
 Batch 3–6 related issues into one branch, one PR, and one CI run. Claim every
 issue, create the worktree from the first issue, and work the rest in it. The
@@ -131,9 +108,10 @@ PR body lists every issue key. See `ai-rules/WORKFLOW.md`.
 `src-tauri` embeds `ui/dist` at compile time. Run `pnpm --dir ui build` before
 `cargo test --workspace` or `pnpm tauri build` on a clean checkout.
 
-The `project` CLI also supports a subset of the scaffold: issues, decisions,
-evidence, sessions, and the ledger. We do **not** use its PRD/sign-off gates;
-`docs/PRD.md` is hand-written and editable.
+The `project` CLI holds issues, decisions, evidence, sessions, and the ledger.
+It has no PRD gate; `docs/PRD.md` is hand-written and editable.
+`ai-rules/DECISIONS.md` is generated: add the decision to the tracker, then run
+`./bin/project decision export`. Never edit the file by hand.
 
 ## Specification language (ASD-STE100)
 
@@ -162,18 +140,16 @@ states, the review waves, the human checkpoints, and the reject list.
 
 Every host and participant flow passes the simplification gate in D-077. No
 flow may ask for an opaque ID, a track code, a round number, or a value that
-the app already knows. Every field, step, dialog, command, and confirmation has
-a `REMOVE`, `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP` justification. The
-independent review includes a simplification pass.
+the app already knows. The independent review includes a simplification pass.
 
 Host and participant flows also follow the UX contract in D-079: field
 provenance, typed targets, a typed action registry, a copy catalog with Discord
 timestamps, action-agreement tests, and step bounds for the setup, fill-in,
 and reveal flows. Accessibility stays in the existing Playwright and manual gate.
-No axe gate exists yet; add it before you claim it. The campaign runs until two consecutive fresh rounds find no
-must-fix and no D-077 or D-079 violation, every should-fix is fixed or accepted
-with a reason, and the 5-user think-aloud is complete. D-080's two fresh UX
-rounds and the think-aloud also apply. For `standard` and `full` work, the
+No axe gate exists yet; add it before you claim it. The campaign runs until
+two consecutive fresh rounds find no must-fix and no D-077 or D-079 violation,
+and every should-fix is fixed or accepted with a reason (D-080). For
+`standard` and `full` work, the
 refactor and standards loop in `ai-rules/WORKFLOW.md` runs after the
 correctness review and stops after two consecutive clean rounds. `light` work
 gets one standards pass under the always-on rules.
@@ -192,8 +168,8 @@ diff, and reports findings in the SIMPLICITY.md format. The handoff ends with
 `skipped / not checked / risk: ...`.
 
 Every `shortcut:` comment uses `shortcut: <limit>, <when to upgrade>`.
-`node scripts/shortcut-debt.mjs --check` fails on a malformed shortcut, a
-missing trigger, or a stale report.
+`node scripts/shortcut-debt.mjs --check` fails on a malformed shortcut or a
+missing trigger.
 
 ## Definition of done
 
@@ -224,9 +200,7 @@ missing trigger, or a stale report.
   screenshots and review evidence.
 - The worktree and branch are removed after the merge
   (`./bin/project worktree finish`, `git worktree prune`).
-- Every new user-facing field, step, dialog, command, or confirmation has a
-  `REMOVE`/`DERIVE`/`DEFAULT`/`CARRY`/`PICK`/`KEEP` justification in the PR.
-  No flow asks for a value the app already knows. The independent review
+- No flow asks for a value the app already knows. The independent review
   includes the simplification pass.
 - Every user-facing field declares provenance; typed targets, the action
   registry, the copy catalog, the action-agreement test, and the three flow
@@ -238,19 +212,20 @@ missing trigger, or a stale report.
 - `scripts/check.sh` passes.
 - The change follows `ai-rules/SIMPLICITY.md`: no unrequested abstraction,
   wrapper, config, or dependency; non-trivial logic has one small test.
-- No `shortcut:` comment is malformed, and `docs/generated/SHORTCUT_DEBT.md`
-  is current (`node scripts/shortcut-debt.mjs --check`).
+- No `shortcut:` comment is malformed (`node scripts/shortcut-debt.mjs
+  --check`).
 - The handoff states what was skipped, what was not checked, and the remaining
   risk.
 - The tracker has evidence and the issue is closed through the CLI.
-- Docs and decisions are updated where intent changed.
+- Docs and decisions are updated where intent changed. A decision goes into
+  the tracker first; `ai-rules/DECISIONS.md` is regenerated from it.
 
 ## Where things live
 
 | Path | Purpose |
 |---|---|
 | `ai-rules/` | project rules for humans and agents |
-| `ai-rules/DECISIONS.md` | the single decision log (hand-written D-001..D-028, tracker D-029 and later) |
+| `ai-rules/DECISIONS.md` | the decision log, generated from the tracker (`./bin/project decision export`) |
 | `ai-rules/skills/` | shared agent skills; `.claude/skills/` and `.opencode/skills/` symlink here |
 | `ai-rules/CLI.md` | command map, worktree, release, troubleshooting |
 | `design/` | design policy, page matrix, baseline, Refract lock |
@@ -262,8 +237,7 @@ missing trigger, or a stale report.
 | `docs/FORMAL_METHODS.md` | formal verification scope, tools, and maintenance |
 | `specs/tla/` | TLA+ design models; `mapping.json` lists the code each model covers |
 | `specs/requirements/` | finite Z3 requirement model, known-bad corpus, and gate tests |
-| `docs/generated/SCENARIO_COVERAGE.md` | generated scenario-to-test coverage |
-| `docs/generated/REQUIREMENT_CONSISTENCY.md` | generated rule, scenario, contradiction, and coverage report |
+| `docs/generated/` | generated reports (scenario coverage, requirement consistency, shortcut debt, status); not committed, CI uploads them as artifacts |
 | `docs/RESEARCH.md` | evidence and sources behind the design |
 | `docs/ROADMAP.md` | milestones and exit criteria |
 | `specs/features/` | hand-written Gherkin, executable later with cucumber-rs |

@@ -3,11 +3,9 @@ name: Assurance
 # The code-tier checks from D-071 that are too slow for every pull request:
 # Miri, Kani, cargo-fuzz, and Loom (MSW-135). ci.yml calls this workflow for
 # every pull request. Each job is path-filtered, so a skipped job counts as a
-# success in ci-gate. The nightly run is unconditional.
+# success in ci-gate. The full run is manual (D-119): run it before a release.
 on:
   workflow_call:
-  schedule:
-    - cron: "0 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -94,7 +92,7 @@ jobs:
         run: scripts/miri.sh --all
 
   miri-nightly:
-    if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: github.workflow == 'Assurance' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -170,7 +168,7 @@ jobs:
           scripts/kani.sh
 
   kani-nightly:
-    if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: github.workflow == 'Assurance' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -243,7 +241,7 @@ jobs:
         run: scripts/fuzz.sh --check
 
   fuzz-nightly:
-    if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: github.workflow == 'Assurance' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -294,7 +292,7 @@ jobs:
         run: scripts/loom.sh
 
   loom-nightly:
-    if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: github.workflow == 'Assurance' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

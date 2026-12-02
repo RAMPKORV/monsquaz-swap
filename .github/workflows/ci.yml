@@ -55,17 +55,27 @@ jobs:
         run: node --test scripts/tests/
       - name: STE lint
         run: node scripts/ste-lint.mjs
+      # The gates write their reports to docs/generated/, which is not
+      # committed (D-119). The job uploads the reports as an artifact.
       - name: Gherkin traceability
-        run: node scripts/trace-scenarios.mjs --check
+        run: node scripts/trace-scenarios.mjs
       - name: Shortcut debt gate
-        run: node scripts/shortcut-debt.mjs --check
+        run: node scripts/shortcut-debt.mjs
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - name: Install requirement solver
         run: python -m pip install --disable-pip-version-check -r specs/requirements/requirements.txt
       - name: Requirement consistency
-        run: scripts/requirements-check.sh --check
+        run: scripts/requirements-check.sh
+      - name: Upload the generated reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-reports-${{ github.run_id }}
+          path: docs/generated/
+          if-no-files-found: warn
+          retention-days: 30
 
   ui:
     name: UI

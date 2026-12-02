@@ -40,6 +40,22 @@ git push origin main
 `[workspace.package]` version in `Cargo.toml`. `cargo check` refreshes
 `Cargo.lock`.
 
+## Manual CI jobs before a release
+
+The slow CI jobs have no schedule (D-119). Run them on the release commit of
+`main`, before you tag, and wait for each one to pass:
+
+```bash
+gh workflow run mutants.yml      # cargo-mutants on swap-core and the scheduler
+gh workflow run assurance.yml    # Miri --all, all Kani harnesses, fuzzing, Loom
+gh workflow run formal.yml       # TLA+ deep models, Apalache wider roster, Verus
+gh workflow run endgame.yml      # the full endgame matrix (sizes up to 40)
+gh workflow run audit.yml        # cargo audit of the dependency tree
+gh run list --limit 10
+```
+
+A failed job blocks the release. Fix it on `main` and run the job again.
+
 ## Release
 
 ```bash
@@ -171,6 +187,8 @@ show what is lost. The reveal preview panel asks the host to install it.
 ## Required checks before publish
 
 - [ ] `ci-gate` is green on `main`.
+- [ ] The manual jobs in "Manual CI jobs before a release" passed on the
+      release commit.
 - [ ] Tag is on `main`; version matches `package.json`.
 - [ ] Windows NSIS and Linux `.deb`/`.AppImage` are in the draft.
 - [ ] `SHA256SUMS` is present and verifies.
@@ -199,3 +217,9 @@ show what is lost. The reveal preview panel asks the host to install it.
 - [ ] The health check returns `ok`.
 - [ ] The README still says Windows is unsigned.
 - [ ] No secrets or updater keys are in the repository.
+
+## Release notes
+
+The release notes state whether the owner ran one real event with the
+community on this version. That event is the comprehension test for the
+product. It is a note, not a gate (D-119); an agent cannot do it.

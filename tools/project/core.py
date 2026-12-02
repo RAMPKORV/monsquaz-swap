@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """project — canonical project state for a solo developer + AI agents.
 
-One SQLite database holds product intent (PRD, requirements, scenarios,
+One SQLite database holds product intent (requirements, scenarios,
 decisions), work (hierarchical issues, dependencies, reviews, evidence) and an
 append-only event ledger. Every mutation goes through this CLI; the database is
 never edited by hand.
@@ -47,22 +47,6 @@ ISSUE_FIELDS = {
 TERMINAL = {"done", "cancelled", "duplicate"}
 STATUS_ORDER = ["triage", "research", "spec", "ready", "implementing", "review",
                 "testing", "merging", "done"]
-DEFAULT_SECTIONS = [
-    ("problem", "Problem & evidence", 10),
-    ("users", "Users & jobs-to-be-done", 20),
-    ("goals", "Goals, success metrics & kill criteria", 30),
-    ("non_goals", "Non-goals", 40),
-    ("scope", "Scope & first slice", 50),
-    ("requirements", "Requirements", 60),
-    ("constraints", "Constraints", 70),
-    ("risks", "Risks & mitigations", 80),
-    ("decisions", "Decision summary", 90),
-    ("milestones", "Milestones & releases", 100),
-    ("open_questions", "Open questions & assumptions", 110),
-    ("glossary", "Glossary", 120),
-]
-REQUIRED_SECTIONS = ["problem", "users", "goals", "non_goals", "scope",
-                     "requirements", "constraints", "risks", "milestones", "open_questions"]
 GENERATED_MARKER = "<!-- GENERATED FILE — edit project.db via tools/project/cli.py; do not edit by hand. -->"
 
 
@@ -139,7 +123,7 @@ def repo_config() -> dict:
         "project": {"name": name, "slug": name.lower(), "prefix": prefix,
                     "kind": "generic", "description": ""},
         "paths": {
-            "prd": "docs/PRD.md", "status": "docs/STATUS.md",
+            "status": "docs/generated/STATUS.md",
             "features": "tests/features",
             "dump": "project/ledger/current.jsonl",
         },
@@ -605,9 +589,9 @@ def assert_done_allowed(con, issue, evidence: str = "", force: bool = False,
         if details.get("merge_commit") and pm not in ("passed", "skipped"):
             raise ProjectError("done requires the main post-merge check to pass "
                                "(or an explicit --no-check skip); rerun `worktree finish`")
-    # `worktree finish` always passes --force for the PRD gate (D-021). That
-    # flag must not waive the review gate, so finish calls with waive_review
-    # false. The generic `issue done --force` path keeps its explicit override.
+    # `worktree finish --force` only overrides the issue owner. That flag must
+    # not waive the review gate, so finish calls with waive_review false. The
+    # generic `issue done --force` path keeps its explicit override.
     if force and waive_review:
         return
     # Review gate: every standard and full issue (ceremony != light) needs a
@@ -665,214 +649,47 @@ def validate_requirement_statement(statement: str, kind: str = "functional") -> 
     return text
 
 
-def prd_validation(con) -> tuple[str, str]:
-    value = get_config_row(con, "prd.validation", "validated") or "validated"
-    note = get_config_row(con, "prd.validation_note", "")
-    return value, note
-
-
-def ensure_prd_mutable(con, reason: str, actor: str = "agent") -> None:
-    doc = one(con, "SELECT * FROM prd_document WHERE id=1")
-    if doc["status"] != "signed_off":
-        reviewed = one(con, """SELECT 1 FROM review_prd_version rv
-            JOIN review r ON r.id=rv.review_id
-            WHERE r.scope='prd' AND rv.prd_version=? LIMIT 1""", (doc["version"],))
-        if reviewed:
-            con.execute("UPDATE prd_document SET version=version+1, updated_at=datetime('now') WHERE id=1")
-            audit(con, "prd_document", 1, "review_stale", "version", doc["version"],
-                  int(doc["version"]) + 1, reason=reason or "PRD edited after review", actor=actor)
-        return
-    if not reason:
-        raise ProjectError("PRD is signed off; pass --reason to revise it (records a new version)")
-    con.execute("UPDATE prd_document SET status='draft', version=version+1, "
-                "signed_off_at=NULL, signed_off_by='', updated_at=datetime('now') WHERE id=1")
-    con.execute("UPDATE prd_section SET status='draft' WHERE status IN ('review','locked')")
-    audit(con, "prd_document", 1, "revise", "status", "signed_off", "draft",
-          reason=reason, actor=actor)
-
-
-def prd_blockers(con) -> tuple[list[str], list[str]]:
-    blockers, warnings = [], []
-    doc = one(con, "SELECT * FROM prd_document WHERE id=1")
-    sections = {r["key"]: dict(r) for r in con.execute("SELECT * FROM prd_section")}
-    for key in REQUIRED_SECTIONS:
-        s = sections.get(key)
-        if not s:
-            blockers.append(f"missing required PRD section: {key}")
-        else:
-            body = (s["body_md"] or "").strip()
-            if len(body) < 5 or not body:
-                blockers.append(f"PRD section is empty: {key}")
-            elif PLACEHOLDER_RE.search(body):
-                blockers.append(f"PRD section still has a placeholder: {key}")
-    for q in all_rows(con, "SELECT id,question FROM prd_question WHERE status='open' AND impact='high'"):
-        blockers.append(f"open high-impact question #{q['id']}: {q['question']}")
-    for r in all_rows(con, """SELECT r.key,r.title FROM requirement r
-            WHERE r.status IN ('active','proposed') AND r.priority='must'
-            AND NOT EXISTS (SELECT 1 FROM scenario s WHERE s.requirement_id=r.id
-              AND s.status='active' AND length(trim(s.when_md))>0 AND length(trim(s.then_md))>0)"""):
-        blockers.append(f"must requirement without scenario: {r['key']} {r['title']}")
-    for r in all_rows(con, """SELECT r.key FROM requirement r
-            WHERE r.status IN ('active','proposed') AND r.priority='should'
-            AND NOT EXISTS (SELECT 1 FROM scenario s WHERE s.requirement_id=r.id
-              AND s.status='active' AND length(trim(s.when_md))>0 AND length(trim(s.then_md))>0)"""):
-        warnings.append(f"should requirement without scenario: {r['key']}")
-    for r in all_rows(con, """SELECT key,statement,kind FROM requirement
-            WHERE status IN ('active','proposed') AND priority='must'"""):
-        try:
-            validate_requirement_statement(r["statement"], r["kind"])
-        except ProjectError as exc:
-            blockers.append(f"invalid must requirement {r['key']}: {exc}")
-    for r in all_rows(con, """SELECT r.key FROM requirement r
-            WHERE r.status IN ('active','proposed') AND r.priority='must'
-            AND NOT EXISTS (SELECT 1 FROM issue_requirement ir WHERE ir.requirement_id=r.id)"""):
-        warnings.append(f"must requirement without linked issue: {r['key']}")
-    for r in all_rows(con, "SELECT key FROM assumption WHERE status='open' AND impact='high'"):
-        blockers.append(f"open high-impact assumption: {r['key']}")
-    skeleton = get_config_row(con, "project.walking_skeleton_issue", "")
-    if skeleton:
-        row = one(con, "SELECT key,status_key FROM v_issue WHERE key=?", (skeleton,))
-        if not row:
-            blockers.append(f"walking skeleton issue not found: {skeleton}")
-        elif row["status_key"] in TERMINAL:
-            warnings.append(f"walking skeleton issue is already {row['status_key']}: {skeleton}")
-    else:
-        warnings.append("no walking skeleton issue recorded (project.walking_skeleton_issue)")
-    prd_reviews = all_rows(con, """SELECT id,subject,round,status,score,bar,must_fix
-        FROM review WHERE scope='prd' ORDER BY round DESC, id DESC""")
-    latest_prd = {}
-    for r in prd_reviews:
-        latest_prd.setdefault(r["subject"], r)
-    if not latest_prd:
-        blockers.append("no PRD review recorded; run `review add --scope prd ...` then resolve it")
-    for r in latest_prd.values():
-        if r["status"] != "addressed" or r["score"] is None or r["score"] < r["bar"] or (r["must_fix"] or "").strip():
-            blockers.append(f"latest PRD review not passing (#{r['id']} {r['subject']}): "
-                            f"{r['status']} {r['score'] or '?'}/{r['bar']} {r['must_fix']}; "
-                            "resolve it with `review resolve <id> --status addressed --commit <sha>`")
-        bound = one(con, "SELECT prd_version FROM review_prd_version WHERE review_id=?", (r["id"],))
-        if not bound or int(bound["prd_version"]) != int(doc["version"]):
-            blockers.append(f"PRD review #{r['id']} ({r['subject']}) predates the current PRD "
-                            f"version {doc['version']}; add and resolve a fresh review")
-    for r in all_rows(con, "SELECT key,impact,revisit_trigger FROM assumption WHERE status='deferred'"):
-        if not (r["revisit_trigger"] or "").strip():
-            if r["impact"] == "high":
-                blockers.append(f"high-impact deferred assumption without revisit trigger: {r['key']}")
-            else:
-                warnings.append(f"deferred assumption without revisit trigger: {r['key']}")
-    for r in all_rows(con, "SELECT id,question,why FROM prd_question WHERE status='deferred' AND impact='high'"):
-        if not (r["why"] or "").strip():
-            blockers.append(f"high-impact question deferred without a reason/revisit note: #{r['id']} {r['question']}")
-    validation, note = prd_validation(con)
-    if validation == "unvalidated":
-        warnings.append("PRD is v0.1 unvalidated" + (f": {note}" if note else ""))
-    if doc["status"] == "signed_off":
-        draft = all_rows(con, "SELECT key FROM prd_section WHERE status='draft'")
-        if draft:
-            warnings.append("signed-off PRD has draft sections: " + ", ".join(r["key"] for r in draft))
-    return blockers, warnings
-
-
 # -------------------------------------------------------------------- export --
-def render_prd(con) -> str:
-    doc = rowdict(one(con, "SELECT * FROM prd_document WHERE id=1"))
-    sections = all_rows(con, "SELECT * FROM prd_section ORDER BY position,id")
-    reqs = all_rows(con, "SELECT * FROM requirement ORDER BY key")
-    by_parent: dict[int | None, list[dict]] = {}
-    for s in sections:
-        by_parent.setdefault(s["parent_id"], []).append(s)
-    for items in by_parent.values():
-        items.sort(key=lambda s: (s["position"], s["id"]))
-    req_by_section: dict[int | None, list[dict]] = {}
-    for r in reqs:
-        req_by_section.setdefault(r["section_id"], []).append(r)
+DECISION_LOG_HEADER = """# Decision log
 
-    validation, vnote = prd_validation(con)
-    validation_line = ""
-    if validation == "unvalidated":
-        validation_line = " · **Validation:** v0.1 UNVALIDATED" + (f" — {vnote}" if vnote else "")
-    out = [f"# {doc['title']}", "",
-           f"> **Status:** {doc['status']} · **Version:** {doc['version']}"
-           + (f" · **Signed off:** {doc['signed_off_at']} by {doc['signed_off_by']}"
-              if doc["status"] == "signed_off" and doc.get("signed_off_at") else "")
-           + validation_line,
-           ">", f"> {GENERATED_MARKER}", ""]
-    if doc.get("summary"):
-        out += [doc["summary"], ""]
+> GENERATED FILE. Do not edit it by hand. The tracker is the only decision
+> source. Add a decision with `./bin/project decision add`, then run
+> `./bin/project decision export` (or `./bin/project export`) to write this file.
 
-    # Table of contents (all sections, flat with indentation).
-    def walk(parent, depth):
-        for s in by_parent.get(parent, []):
-            out.append("  " * depth + f"- [{s['title']}](#{s['key']})")
-            walk(s["id"], depth + 1)
-    out.append("## Contents")
-    walk(None, 0)
-    out.append("")
+A later decision supersedes an earlier one. A full supersession sets the
+**Status** line. A partial supersession is an **Amended** note under the entry.
+D-117, D-118, and D-119 are the owner's re-decisions after the 2026-12 audit.
+They supersede every earlier entry that conflicts with them, also when the
+entry has no link.
+"""
 
-    counter = [0]
 
-    def section_block(s, depth):
-        nonlocal out
-        counter[0] += 1
-        out.extend(["", f"<a id=\"{s['key']}\"></a>", "",
-                    "#" * min(2 + depth, 6) + f" {s['title']}", ""])
-        body = (s["body_md"] or "").strip()
-        out.append(body if body else "_Not yet written._")
-        section_reqs = req_by_section.get(s["id"], [])
-        if section_reqs:
-            out += ["", f"**Requirements:** {len(section_reqs)}", ""]
-            out += ["| ID | Priority | Status | Statement |", "|---|---|---|---|"]
-            for r in section_reqs:
-                stmt = (r["statement"] or "").replace("|", "\\|").replace("\n", " ")
-                out.append(f"| `{r['key']}` | {r['priority']} | {r['status']} | {stmt} |")
-        for child in by_parent.get(s["id"], []):
-            section_block(child, depth + 1)
+def _decision_number(code: str) -> int:
+    m = re.fullmatch(r"D-(\d+)", code or "")
+    return int(m.group(1)) if m else 10**9
 
-    for s in by_parent.get(None, []):
-        section_block(s, 0)
 
-    # Requirements without a section and the full requirement detail.
-    loose = req_by_section.get(None, [])
-    if loose:
-        out += ["", "## Requirements without a section", ""]
-        for r in loose:
-            out.append(f"- `{r['key']}` — {r['title']}")
-    out += ["", "## Requirement details", ""]
-    features_dir = repo_config().get("paths", {}).get("features", "tests/features")
-    for r in reqs:
-        out += [f"### `{r['key']}` — {r['title']}", "",
-                f"- **Kind:** {r['kind']} · **Priority:** {r['priority']} · **Status:** {r['status']}",
-                f"- **Statement:** {r['statement']}"]
-        if r.get("rationale"):
-            out += [f"- **Rationale:** {r['rationale']}"]
-        issues = all_rows(con, "SELECT i.key,i.title FROM issue_requirement ir JOIN issue i ON i.id=ir.issue_id WHERE ir.requirement_id=? ORDER BY i.key", (r["id"],))
-        if issues:
-            out.append("- **Issues:** " + ", ".join(f"`{i['key']}`" for i in issues))
-        scenarios = all_rows(con, "SELECT key,title,status FROM scenario WHERE requirement_id=? ORDER BY position,id", (r["id"],))
-        if scenarios:
-            out.append(f"- **Acceptance scenarios:** {len(scenarios)} in `{features_dir}/{r['key']}.feature`")
-        else:
-            out.append("- **Acceptance scenarios:** _none yet_")
+def render_decision_log(con) -> str:
+    rows = all_rows(con, "SELECT * FROM decision")
+    rows.sort(key=lambda r: (_decision_number(r["code"]), r["code"]))
+    codes = {r["id"]: r["code"] for r in rows}
+    out = [DECISION_LOG_HEADER.rstrip(), ""]
+    for r in rows:
+        out += [f"## {r['code']} — {r['title']}", ""]
+        status = r["status"]
+        if r["supersedes_id"] in codes:
+            status += f"; supersedes {codes[r['supersedes_id']]}"
+        if r["superseded_by_id"] in codes:
+            status += f"; superseded by {codes[r['superseded_by_id']]}"
+        out.append(f"**Status:** {status}."
+                   + (f" **Decided by:** {r['decided_by']}." if r["decided_by"] else ""))
+        for label, field in (("Context", "context_md"), ("Decision", "decision_md"),
+                             ("Consequences", "consequences_md"),
+                             ("Revisit", "revisit_trigger")):
+            body = (r[field] or "").strip()
+            if body:
+                out += ["", body if body.startswith("**") else f"**{label}:** {body}"]
         out.append("")
-    risks = all_rows(con, "SELECT key,title,likelihood,impact,status,mitigation,trigger,owner FROM risk ORDER BY key")
-    if risks:
-        out += ["", "## Risk register", "", "| ID | L | I | Status | Risk | Mitigation | Trigger | Owner |",
-                "|---|---|---|---|---|---|---|---|"]
-        for r in risks:
-            out.append(f"| `{r['key']}` | {r['likelihood']} | {r['impact']} | {r['status']} | "
-                       f"{r['title']} | {r['mitigation']} | {r['trigger']} | {r['owner']} |")
-    assumptions = all_rows(con, "SELECT key,statement,confidence,impact,status,revisit_trigger FROM assumption ORDER BY key")
-    if assumptions:
-        out += ["", "## Assumptions", "", "| ID | Impact | Confidence | Status | Statement | Revisit trigger |",
-                "|---|---|---|---|---|---|"]
-        for a in assumptions:
-            out.append(f"| `{a['key']}` | {a['impact']} | {a['confidence']} | {a['status']} | "
-                       f"{a['statement']} | {a['revisit_trigger']} |")
-    questions = all_rows(con, "SELECT id,impact,status,question,answer FROM prd_question ORDER BY id")
-    if questions:
-        out += ["", "## Question log", "", "| ID | Impact | Status | Question | Answer |", "|---|---|---|---|---|"]
-        for q in questions:
-            out.append(f"| {q['id']} | {q['impact']} | {q['status']} | {q['question']} | {q['answer']} |")
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -918,14 +735,10 @@ def render_status(con) -> str:
     open_rev = one(con, "SELECT COUNT(*) n FROM review WHERE status='open'")["n"]
     open_h = one(con, "SELECT COUNT(*) n FROM human_request WHERE status IN ('open','asked')")["n"]
     stale = one(con, "SELECT COUNT(*) n FROM v_stale_scores")["n"]
-    doc = rowdict(one(con, "SELECT * FROM prd_document WHERE id=1"))
     last = rowdict(one(con, "SELECT * FROM v_last_session"))
-    validation, vnote = prd_validation(con)
-    vline = " · **UNVALIDATED v0.1**" + (f" — {vnote}" if vnote else "") if validation == "unvalidated" else ""
     out = [f"# Status — {project_name()}", "", f"> {GENERATED_MARKER}", "",
-           f"**PRD:** {doc.get('status','?')} v{doc.get('version','?')}{vline}  ",
            f"**Blocked issues:** {blocked} · **Ready leaves:** {ready}  ",
-           f"**Open PRD questions:** {open_q} ({high_q} high) · **Open reviews:** {open_rev} · **Human queue:** {open_h}  ",
+           f"**Open questions:** {open_q} ({high_q} high) · **Open reviews:** {open_rev} · **Human queue:** {open_h}  ",
            f"**Stale scores:** {stale}", ""]
     out += ["## Issues by status", "", "| Status | Count |", "|---|---|"]
     for c in counts:
@@ -937,7 +750,7 @@ def render_status(con) -> str:
         out.append("| — | — | _nothing ready; run triage/research/spec_ | — | — |")
     qs = all_rows(con, "SELECT id,impact,question FROM prd_question WHERE status='open' ORDER BY CASE impact WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,id LIMIT 10")
     if qs:
-        out += ["", "## Open PRD questions", "", "| ID | Impact | Question |", "|---|---|---|"]
+        out += ["", "## Open questions", "", "| ID | Impact | Question |", "|---|---|---|"]
         for q in qs:
             out.append(f"| {q['id']} | {q['impact']} | {q['question']} |")
     revs = all_rows(con, "SELECT id,scope,subject,round,score,bar FROM review WHERE status='open' ORDER BY id LIMIT 10")
@@ -1015,8 +828,8 @@ def generated_files(paths: list[Path], manifest: Path):
 
 def do_export(write_status: bool = True) -> dict:
     paths_cfg = repo_config().get("paths", {})
-    prd_path = repo_path(paths_cfg.get("prd", "docs/PRD.md"))
-    status_path = repo_path(paths_cfg.get("status", "docs/STATUS.md"))
+    status_path = repo_path(paths_cfg.get("status", "docs/generated/STATUS.md"))
+    decisions_path = repo_path(paths_cfg.get("decisions", "ai-rules/DECISIONS.md"))
     feat_dir = repo_path(paths_cfg.get("features", "tests/features"))
     dump_path = repo_path(paths_cfg.get("dump", "project/ledger/current.jsonl"))
     manifest = feat_dir / ".generated.json"
@@ -1028,10 +841,9 @@ def do_export(write_status: bool = True) -> dict:
     con = connect()
     try:
         con.execute("BEGIN")
-        prd = render_prd(con)
         features = render_features(con)
         status = render_status(con)
-        atomic_write(prd_path, prd, read_only=True)
+        atomic_write(decisions_path, render_decision_log(con))
         if write_status:
             atomic_write(status_path, status, read_only=True)
         feat_dir.mkdir(parents=True, exist_ok=True)
@@ -1063,7 +875,7 @@ def do_export(write_status: bool = True) -> dict:
         atomic_write(dump_path, dump_text, read_only=True)
         atomic_write(dump_path.with_suffix(dump_path.suffix + ".sha256"), dump_hash + "\n", read_only=True)
         con.rollback()
-        return {"prd": str(prd_path), "status": str(status_path),
+        return {"decisions": str(decisions_path), "status": str(status_path),
                 "features": new_rel, "dump": str(dump_path), "dump_sha256": dump_hash}
     finally:
         con.close()
@@ -1074,15 +886,13 @@ def check_export() -> list[str]:
     con = connect()
     problems = []
     try:
-        expected = {
-            repo_path(cfg.get("prd", "docs/PRD.md")): render_prd(con),
-            repo_path(cfg.get("status", "docs/STATUS.md")): render_status(con),
-        }
-        for p, text in expected.items():
-            if not p.exists():
-                problems.append(f"missing export: {p.relative_to(REPO_ROOT)}")
-            elif p.read_text() != text:
-                problems.append(f"stale export: {p.relative_to(REPO_ROOT)} (run `project export`)")
+        # docs/generated/STATUS.md is not committed, so only the decision log
+        # and the ledger dump are compared.
+        p = repo_path(cfg.get("decisions", "ai-rules/DECISIONS.md"))
+        if not p.exists():
+            problems.append(f"missing export: {p.relative_to(REPO_ROOT)}")
+        elif p.read_text() != render_decision_log(con):
+            problems.append(f"stale export: {p.relative_to(REPO_ROOT)} (run `project export`)")
         feat_dir = repo_path(cfg.get("features", "tests/features"))
         expected_features = render_features(con)
         for name, text in expected_features.items():

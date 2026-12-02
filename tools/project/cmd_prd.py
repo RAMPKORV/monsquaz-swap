@@ -1,4 +1,4 @@
-"""PRD, requirements, scenarios, decisions, assumptions, risks and evidence."""
+"""Requirements, scenarios, questions, decisions, assumptions, risks and evidence."""
 from __future__ import annotations
 
 import json
@@ -30,115 +30,10 @@ def _audit_prd(con, entity, entity_id, field, old, new, reason, actor):
     core.audit(con, entity, entity_id, "update", field, old, new, reason=reason, actor=actor)
 
 
-def cmd_prd_init(a):
-    core.require_db()
-
-    def fn(con):
-        cfg = core.repo_config()
-        doc = core.one(con, "SELECT * FROM prd_document WHERE id=1")
-        title = a.title or cfg.get("project", {}).get("name", core.project_name())
-        if doc["title"] not in ("Untitled project", "") and not getattr(a, "force", False):
-            title = doc["title"]
-        if doc["status"] == "signed_off" and title != doc["title"]:
-            raise core.ProjectError("PRD is signed off; use `prd revise --reason ...` before changing the title")
-        con.execute("UPDATE prd_document SET title=?, updated_at=datetime('now') WHERE id=1", (title,))
-        created = []
-        for key, name, pos in core.DEFAULT_SECTIONS:
-            if not core.one(con, "SELECT 1 FROM prd_section WHERE key=?", (key,)):
-                con.execute("INSERT INTO prd_section(key,title,position) VALUES(?,?,?)", (key, name, pos))
-                created.append(key)
-        core.set_config_row(con, "prd.required_sections", json.dumps(core.REQUIRED_SECTIONS))
-        return {"title": title, "created_sections": created}
-
-    core.emit(core.write(fn), a.json)
-
-
-def cmd_prd_show(a):
-    core.require_db()
-    con = core.connect()
-    try:
-        doc = core.rowdict(core.one(con, "SELECT * FROM prd_document WHERE id=1"))
-        sections = core.all_rows(con, "SELECT key,title,status,length(body_md) n,position FROM prd_section ORDER BY position,id")
-        reqs = core.one(con, "SELECT COUNT(*) n FROM requirement")["n"]
-        scenarios = core.one(con, "SELECT COUNT(*) n FROM scenario")["n"]
-        questions = core.one(con, "SELECT COUNT(*) n FROM prd_question WHERE status='open'")["n"]
-        assumptions = core.one(con, "SELECT COUNT(*) n FROM assumption WHERE status='open'")["n"]
-        validation, vnote = core.prd_validation(con)
-    finally:
-        con.close()
-    if a.json:
-        core.emit({"document": doc, "validation": validation, "validation_note": vnote,
-                   "sections": sections, "requirements": reqs,
-                   "scenarios": scenarios, "open_questions": questions,
-                   "open_assumptions": assumptions}, True)
-    else:
-        print(f"{doc['title']}  [{doc['status']} v{doc['version']}]" +
-              ("  UNVALIDATED v0.1" if validation == "unvalidated" else ""))
-        if doc.get("summary"):
-            print(doc["summary"])
-        print(f"requirements={reqs} scenarios={scenarios} open_questions={questions} open_assumptions={assumptions}")
-        core.table(sections, ["position", "key", "status", "n", "title"])
-
-
-def cmd_prd_section_list(a):
-    core.require_db()
-    con = core.connect()
-    try:
-        rows = core.all_rows(con, """SELECT s.key,s.title,s.status,s.position,length(s.body_md) n,
-            (SELECT COUNT(*) FROM requirement r WHERE r.section_id=s.id) requirements
-            FROM prd_section s ORDER BY s.position,s.id""")
-    finally:
-        con.close()
-    core.emit(rows, a.json) if a.json else core.table(rows, ["position", "key", "status", "n", "requirements", "title"])
-
-
-def cmd_prd_section_set(a):
-    core.require_db()
-
-    def fn(con):
-        core.ensure_prd_mutable(con, a.reason or "", a.actor)
-        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", a.key):
-            raise core.ProjectError("PRD section key must be lowercase letters/digits/_/-")
-        body = a.body or ""
-        if a.body_file:
-            body = core.Path(a.body_file).read_text()
-        row = core.one(con, "SELECT * FROM prd_section WHERE key=?", (a.key,))
-        if row:
-            old = dict(row)
-            updates = {}
-            if a.title is not None:
-                updates["title"] = a.title
-            if a.body is not None or a.body_file:
-                updates["body_md"] = body
-            if a.status is not None:
-                updates["status"] = a.status
-            if a.position is not None:
-                updates["position"] = a.position
-            if not updates:
-                raise core.ProjectError("nothing to change")
-            sets = ", ".join(f"{k}=?" for k in updates)
-            con.execute(f"UPDATE prd_section SET {sets}, updated_at=datetime('now') WHERE key=?",
-                        (*updates.values(), a.key))
-            for field, value in updates.items():
-                _audit_prd(con, "prd_section", row["id"], field, old.get(field), value, a.reason or "", a.actor)
-            return {"key": a.key, "changed": sorted(updates)}
-        else:
-            if not a.title:
-                raise core.ProjectError("new section requires --title")
-            cur = con.execute("INSERT INTO prd_section(key,title,body_md,position,status) VALUES(?,?,?,?,?)",
-                              (a.key, a.title, body, a.position or 999, a.status or "draft"))
-            core.audit(con, "prd_section", cur.lastrowid, "create", "", None,
-                       {"key": a.key, "title": a.title}, reason=a.reason or "", actor=a.actor)
-            return {"key": a.key, "created": True}
-
-    core.emit(core.write(fn), a.json)
-
-
 def cmd_requirement_add(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, getattr(a, "reason", "") or "", a.actor)
         area = (a.area or "GEN").upper()
         key = (a.key or "").upper()
         if not key:
@@ -167,7 +62,6 @@ def cmd_requirement_edit(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, a.reason or "", a.actor)
         r = _req(con, a.key)
         old = dict(r)
         updates = {}
@@ -233,7 +127,6 @@ def cmd_scenario_add(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, getattr(a, "reason", "") or "", a.actor)
         r = _req(con, a.requirement)
         m = re.match(r"REQ-([A-Z0-9]+)-(\d+)", r["key"])
         area, num = (m.group(1), m.group(2)) if m else ("GEN", f"{r['id']:03d}")
@@ -264,7 +157,6 @@ def cmd_scenario_edit(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, a.reason or "", a.actor)
         row = core.one(con, "SELECT * FROM scenario WHERE key=?", (a.key,))
         if not row:
             raise core.ProjectError(f"scenario not found: {a.key}")
@@ -317,7 +209,6 @@ def cmd_question_add(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, getattr(a, "reason", "") or "", a.actor)
         cur = con.execute("INSERT INTO prd_question(section_key,question,why,impact) VALUES(?,?,?,?)",
                           (a.section or "", a.question, a.why or "", a.impact))
         core.audit(con, "prd_question", cur.lastrowid, "create", "", None,
@@ -331,7 +222,6 @@ def cmd_question_answer(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, getattr(a, "reason", "") or "", a.actor)
         row = core.one(con, "SELECT * FROM prd_question WHERE id=?", (a.id,))
         if not row:
             raise core.ProjectError(f"question not found: {a.id}")
@@ -349,7 +239,6 @@ def cmd_question_defer(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, a.reason or "", a.actor)
         row = core.one(con, "SELECT * FROM prd_question WHERE id=?", (a.id,))
         if not row:
             raise core.ProjectError(f"question not found: {a.id}")
@@ -382,7 +271,6 @@ def cmd_assumption_add(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, getattr(a, "reason", "") or "", a.actor)
         n = core.one(con, "SELECT COUNT(*) n FROM assumption")["n"] + 1
         key = a.key or f"A-{n:03d}"
         cur = con.execute(
@@ -414,7 +302,6 @@ def cmd_assumption_resolve(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, a.reason or "", a.actor)
         row = core.one(con, "SELECT * FROM assumption WHERE key=?", (a.key,))
         if not row:
             raise core.ProjectError(f"assumption not found: {a.key}")
@@ -434,7 +321,6 @@ def cmd_risk_add(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, getattr(a, "reason", "") or "", a.actor)
         n = core.one(con, "SELECT COUNT(*) n FROM risk")["n"] + 1
         key = a.key or f"R-{n:03d}"
         cur = con.execute(
@@ -463,7 +349,6 @@ def cmd_risk_update(a):
     core.require_db()
 
     def fn(con):
-        core.ensure_prd_mutable(con, a.reason or "", a.actor)
         row = core.one(con, "SELECT * FROM risk WHERE key=?", (a.key,))
         if not row:
             raise core.ProjectError(f"risk not found: {a.key}")
@@ -490,8 +375,11 @@ def cmd_decision_add(a):
     def fn(con):
         code = a.code
         if not code:
-            n = core.one(con, "SELECT COUNT(*) n FROM decision")["n"] + 1
+            codes = [r["code"] for r in con.execute("SELECT code FROM decision")]
+            n = max((core._decision_number(c) for c in codes if core._decision_number(c) < 10**9), default=0) + 1
             code = f"D-{n:03d}"
+        if not re.fullmatch(r"D-\d{3,}", code):
+            raise core.ProjectError(f"decision code must look like D-123, got {code!r}")
         if core.one(con, "SELECT 1 FROM decision WHERE code=?", (code,)):
             raise core.ProjectError(f"decision code already exists: {code}")
         supersedes_id = None
@@ -615,106 +503,63 @@ def cmd_finding_list(a):
     core.emit(rows, a.json) if a.json else core.table(rows, ["id", "confidence", "category", "issue_key", "claim"])
 
 
-def cmd_prd_coverage(a):
+def _decision(con, code):
+    row = core.one(con, "SELECT * FROM decision WHERE code=?", (code,))
+    if not row:
+        raise core.ProjectError(f"decision not found: {code}")
+    return row
+
+
+def cmd_decision_delete(a):
+    """Remove a junk or duplicate decision code. The ledger keeps the full row."""
     core.require_db()
+
+    def fn(con):
+        row = _decision(con, a.code)
+        for col in ("supersedes_id", "superseded_by_id"):
+            for other in core.all_rows(con, f"SELECT id,code,status FROM decision WHERE {col}=?", (row["id"],)):
+                con.execute(f"UPDATE decision SET {col}=NULL WHERE id=?", (other["id"],))
+                core.audit(con, "decision", other["id"], "update", col, row["code"], None,
+                           reason=f"{row['code']} deleted: {a.reason}", actor=a.actor)
+        con.execute("UPDATE assumption SET resolved_by=NULL WHERE resolved_by=?", (row["id"],))
+        con.execute("DELETE FROM decision WHERE id=?", (row["id"],))
+        core.audit(con, "decision", row["id"], "delete", "", dict(row), None,
+                   reason=a.reason, actor=a.actor)
+        return {"deleted": row["code"], "title": row["title"]}
+
+    core.emit(core.write(fn), a.json)
+
+
+def cmd_decision_amend(a):
+    """Record a partial supersession under an earlier decision."""
+    core.require_db()
+
+    def fn(con):
+        row = _decision(con, a.code)
+        by = _decision(con, a.by)
+        note = f"**Amended by {by['code']}:** {a.note.strip()}"
+        new = ((row["consequences_md"] or "").rstrip() + "\n\n" + note).strip()
+        con.execute("UPDATE decision SET consequences_md=? WHERE id=?", (new, row["id"]))
+        core.audit(con, "decision", row["id"], "amend", "consequences_md",
+                   row["consequences_md"], new, reason=f"amended by {by['code']}", actor=a.actor)
+        return {"code": row["code"], "amended_by": by["code"]}
+
+    core.emit(core.write(fn), a.json)
+
+
+def cmd_decision_export(a):
+    """Write the generated decision log (ai-rules/DECISIONS.md)."""
+    core.require_db()
+    path = core.repo_path(core.repo_config().get("paths", {}).get("decisions", "ai-rules/DECISIONS.md"))
     con = core.connect()
     try:
-        blockers, warnings = core.prd_blockers(con)
-        sections = core.all_rows(con, "SELECT key,title,length(body_md) n,status FROM prd_section ORDER BY position")
-        reqs = core.all_rows(con, "SELECT * FROM v_requirement_coverage ORDER BY key")
-        questions = core.all_rows(con, "SELECT id,impact,question FROM v_open_prd_questions")
-        assumptions = core.all_rows(con, "SELECT key,impact,statement FROM assumption WHERE status='open' ORDER BY key")
+        text = core.render_decision_log(con)
     finally:
         con.close()
-    if a.json:
-        core.emit({"blockers": blockers, "warnings": warnings, "sections": sections,
-                   "requirements": reqs, "questions": questions, "assumptions": assumptions}, True)
+    if a.check:
+        if not path.exists() or path.read_text() != text:
+            raise core.ProjectError(f"{path.relative_to(core.REPO_ROOT)} is stale; run `project decision export`")
+        core.emit({"decisions": str(path), "ok": True}, a.json)
         return
-    print(f"PRD coverage: {len(blockers)} blocker(s), {len(warnings)} warning(s)")
-    if blockers:
-        print("\nBLOCKERS")
-        for b in blockers:
-            print(f"  ! {b}")
-    if warnings:
-        print("\nWARNINGS")
-        for w in warnings:
-            print(f"  - {w}")
-    print("\nREQUIREMENTS")
-    core.table(reqs, ["key", "priority", "status", "scenario_count", "issue_count", "missing_scenario", "missing_issue", "title"])
-
-
-def cmd_prd_signoff(a):
-    core.require_db()
-
-    def fn(con):
-        blockers, warnings = core.prd_blockers(con)
-        if blockers and not a.force:
-            raise core.ProjectError("PRD is not ready:\n  - " + "\n  - ".join(blockers)
-                                    + "\nResolve the blockers (for reviews: `review resolve <id> --status addressed --commit <sha>`), "
-                                      "or use --force --note for an explicit unvalidated exception.")
-        if a.force and not a.note:
-            raise core.ProjectError("forced signoff requires --note explaining the exception")
-        doc = core.one(con, "SELECT * FROM prd_document WHERE id=1")
-        version = int(doc["version"])
-        if doc["status"] == "signed_off" and not a.reason:
-            raise core.ProjectError("PRD is already signed off; use --reason to re-sign")
-        con.execute("UPDATE prd_document SET status='signed_off', version=?, signed_off_at=datetime('now'), "
-                    "signed_off_by=?, updated_at=datetime('now') WHERE id=1",
-                    (version, a.by or a.actor))
-        con.execute("UPDATE prd_section SET status='locked' WHERE status NOT IN ('deprecated')")
-        validation = "unvalidated" if a.force else "validated"
-        core.set_config_row(con, "prd.validation", validation)
-        core.set_config_row(con, "prd.validation_note", (a.note or a.reason or "") if a.force else "")
-        core.audit(con, "prd_document", 1, "signoff", "status", doc["status"], "signed_off",
-                   reason=a.note or a.reason or "", actor=a.actor)
-        core.audit(con, "prd_document", 1, "signoff", "validation", None, validation,
-                   reason=a.note or a.reason or "", actor=a.actor)
-        return {"status": "signed_off", "version": version, "validation": validation,
-                "warnings": warnings, "forced": bool(blockers and a.force)}
-
-    result = core.write(fn)
-    core.do_export(write_status=True)
-    result["exported"] = True
-    core.emit(result, a.json)
-
-
-def cmd_prd_revise(a):
-    core.require_db()
-
-    def fn(con):
-        doc = core.one(con, "SELECT * FROM prd_document WHERE id=1")
-        con.execute("UPDATE prd_document SET status='draft', version=version+1, "
-                    "signed_off_at=NULL, signed_off_by='', updated_at=datetime('now') WHERE id=1")
-        con.execute("UPDATE prd_section SET status='draft' WHERE status IN ('review','locked')")
-        core.audit(con, "prd_document", 1, "revise", "status", doc["status"], "draft",
-                   reason=a.reason, actor=a.actor)
-        return {"status": "draft", "version": int(doc["version"]) + 1, "reason": a.reason}
-
-    result = core.write(fn)
-    core.do_export(write_status=True)
-    result["exported"] = True
-    core.emit(result, a.json)
-
-
-def cmd_prd_review(a):
-    core.require_db()
-
-    def fn(con):
-        doc = core.one(con, "SELECT * FROM prd_document WHERE id=1")
-        if doc["status"] == "signed_off":
-            core.ensure_prd_mutable(con, getattr(a, "reason", "") or "", a.actor)
-        con.execute("UPDATE prd_document SET status='review', updated_at=datetime('now') WHERE id=1")
-        con.execute("UPDATE prd_section SET status='review' WHERE status='draft'")
-        core.audit(con, "prd_document", 1, "review", "status", doc["status"], "review", actor=a.actor)
-        return {"status": "review"}
-
-    result = core.write(fn)
-    core.do_export(write_status=True)
-    result["exported"] = True
-    core.emit(result, a.json)
-
-
-def cmd_prd_export(a):
-    core.require_db()
-    result = core.do_export(write_status=True)
-    core.emit(result, a.json)
+    core.atomic_write(path, text)
+    core.emit({"decisions": str(path)}, a.json)

@@ -14,9 +14,10 @@
 //   - two scenarios have the same name;
 //   - a mapping comment is not directly above a test.
 //
-// It writes docs/generated/SCENARIO_COVERAGE.md.
+// It writes docs/generated/SCENARIO_COVERAGE.md. The report is not committed
+// (D-119); CI uploads it as an artifact.
 // Usage: node scripts/trace-scenarios.mjs [--check]   (--check: do not write)
-import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -235,19 +236,15 @@ function main(argv) {
   const result = evaluate({ scenarios, mappings, cucumber, exempt });
   errors.push(...result.errors);
   const report = renderReport(result.rows);
-  if (!check) writeFileSync(join(root, REPORT), report);
+  if (!check) {
+    mkdirSync(dirname(join(root, REPORT)), { recursive: true });
+    writeFileSync(join(root, REPORT), report);
+  }
 
   const count = (status) => result.rows.filter((row) => row.status === status).length;
   console.log(
     `scenarios: ${result.rows.length} total, ${count("mapped")} mapped, ${count("pending")} pending, ${count("exempt")} exempt`,
   );
-  if (check) {
-    if (!existsSync(join(root, REPORT))) {
-      errors.push(`${REPORT} is missing; run node scripts/trace-scenarios.mjs`);
-    } else if (readFileSync(join(root, REPORT), "utf8") !== report) {
-      errors.push(`${REPORT} is stale; run node scripts/trace-scenarios.mjs`);
-    }
-  }
   for (const error of errors) console.error(`trace: ${error}`);
   return errors.length === 0 ? 0 : 1;
 }

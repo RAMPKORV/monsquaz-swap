@@ -1,10 +1,9 @@
 name: Endgame matrix
 
 # The full deterministic event matrix (MSW-129, phase 1). The smoke matrix
-# runs in ci.yml. This job adds the 12, 20, and 40 person cells.
+# runs in ci.yml. This job adds the 12, 20, and 40 person cells. It is manual
+# (D-119): run it before a release. The summary is an artifact, not a commit.
 on:
-  schedule:
-    - cron: "0 5 * * *"
   workflow_dispatch:
 
 permissions:
@@ -36,9 +35,7 @@ jobs:
           shared-key: endgame-rust
           cache-on-failure: true
       - name: Run the full matrix
-        run: cargo run -p swap-sim --bin endgame-matrix -- --full --out target/endgame-matrix --doc docs/generated/ENDGAME_MATRIX.md
-      - name: Require the committed summary to be fresh
-        run: git diff --exit-code -- docs/generated/ENDGAME_MATRIX.md
+        run: cargo run -p swap-sim --bin endgame-matrix -- --full --out target/endgame-matrix --doc target/endgame-matrix/ENDGAME_MATRIX.md
       - name: Upload the matrix report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

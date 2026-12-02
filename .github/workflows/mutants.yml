@@ -1,11 +1,9 @@
 name: Mutants
 
-# Nightly mutation testing for the pure domain and the classic scheduler.
-# This workflow is intentionally separate from ci.yml: a survivor is a test
-# gap for triage, not a pull-request gate. A failed nightly job is the signal.
+# Mutation testing for the pure domain and the classic scheduler. It is manual
+# (D-119): run it before a release. It is separate from ci.yml: a survivor is a
+# test gap for triage, not a pull-request gate.
 on:
-  schedule:
-    - cron: "0 4 * * *"
   workflow_dispatch:
 
 permissions:

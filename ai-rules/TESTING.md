@@ -10,19 +10,19 @@ live.
 |---|---|---|---|
 | Domain unit | `cargo test` in `swap-core` | state machines, invariants, scheduling primitives, scrub rules | every PR |
 | Property | `proptest` | no-repeat, no-own-track, completeness, fairness, determinism | every PR (bounded cases) |
-| Proof | Verus | pure Rust plan and certificate contracts | every PR for proof changes; nightly full |
-| Inductive invariant | Apalache | the claim and delivery invariants hold after every step from every invariant state | every PR with a mapped change; nightly with a wider roster |
+| Proof | Verus | pure Rust plan and certificate contracts | every PR for proof changes; full set by hand before a release |
+| Inductive invariant | Apalache | the claim and delivery invariants hold after every step from every invariant state | every PR with a mapped change; wider roster by hand before a release |
 | DB integration | `rusqlite` in-memory + temp files | migrations, constraints, transactions, ledger projection | every PR |
 | Acceptance | `cucumber-rs` + fake Discord | user journeys and error paths against app services | every PR |
 | Adapter contract | recorded Discord JSON / `wiremock` | Twilight request shapes, custom IDs, rate-limit handling | every PR |
-| Simulation | `swap-sim` + fake clock/FS | long events, churn, groups, async queues, adversarial leaks | nightly + release |
+| Simulation | `swap-sim` + fake clock/FS | long events, churn, groups, async queues, adversarial leaks | manual before a release |
 | UI component | Vitest + Testing Library | views, states, accessibility basics | every PR |
 | E2E engine | `swap-e2e` + local Discord simulator | classic and async journeys through Twilight, SQLite, files, and the scheduler | every PR |
 | E2E browser | Playwright + HTTP bridge | the real React UI with real host commands, state, and Discord transport | every PR + release gate |
-| Undefined behaviour | Miri | dependency and future-unsafe backstop; aliasing and out-of-bounds use in pure and codec code | nightly + path-filtered PR |
-| Bounded safety | Kani | no panic, overflow, or out-of-bounds use inside an explicit input bound | nightly + path-filtered PR |
-| Parser fuzzing | cargo-fuzz | panics, hangs, and memory blowups on hostile module, zip, and ID input | nightly run; PR builds only |
-| Concurrency model | Loom | the inbound queue registry under every thread interleaving | nightly + path-filtered PR |
+| Undefined behaviour | Miri | dependency and future-unsafe backstop; aliasing and out-of-bounds use in pure and codec code | manual before a release + path-filtered PR |
+| Bounded safety | Kani | no panic, overflow, or out-of-bounds use inside an explicit input bound | manual before a release + path-filtered PR |
+| Parser fuzzing | cargo-fuzz | panics, hangs, and memory blowups on hostile module, zip, and ID input | manual run before a release; PR builds only |
+| Concurrency model | Loom | the inbound queue registry under every thread interleaving | manual before a release + path-filtered PR |
 | Live smoke | dedicated test guild | bot-side Discord truth only | manual |
 
 No live Discord bot in pull-request CI. Use the local Discord simulator and
@@ -65,8 +65,8 @@ Mutation testing changes one operator in the code and runs the tests. A mutant
 that no test kills is a survivor. A survivor shows a test gap, not
 automatically a bug.
 
-- The nightly job is `.github/workflows/mutants.yml`. It runs at 04:00 UTC and
-  on manual dispatch.
+- The job is `.github/workflows/mutants.yml`. It has no schedule; run it by
+  hand (`gh workflow run mutants.yml`) before a release (D-119).
 - The job tests `crates/swap-core/src` first. It tests the scheduler module
   `crates/swap-core/src/schedule.rs` after that.
 - The reviewed scope and the exclusions are in `.cargo/mutants.toml`.
@@ -146,7 +146,7 @@ slow. Do not exclude a module to make the job green.
 
 These checks are too slow for every pull request. CI runs them in
 `.github/workflows/assurance.yml`: a pull-request job when the matching path
-changes, and an unconditional nightly job. A skipped job counts as a success
+changes, and a full manual job before a release (D-119). A skipped job counts as a success
 in `ci-gate`.
 
 | Tool | Scope | Bound | Trust boundary |
@@ -185,8 +185,8 @@ is much slower.
   shapes. It asserts the hard invariants at the scripted checkpoints and again
   at the end of the run, and writes a JSON report and a Markdown summary. The
   smoke sizes are 2, 3, 5, and 8. The full sizes add 12, 20, and 40. The
-  nightly job regenerates `docs/generated/ENDGAME_MATRIX.md` and fails when the
-  committed file differs.
+  manual `endgame.yml` job runs the full sizes and uploads the summary as an
+  artifact; the summary is not committed (D-119).
 - Deterministic: virtual clock, seeded RNG streams, counter IDs, canonical JSON.
 - Fake Discord: users, DMs, attachments, rate limits, `50007`, `50278`,
   `40003`, outages, duplicate events, CDN expiry.
@@ -234,7 +234,7 @@ scripts/check.sh
 crates/swap-plan-check/verus/conformance.sh
 cargo test -p swap-acceptance --test cucumber
 node scripts/trace-scenarios.mjs     # writes docs/generated/SCENARIO_COVERAGE.md
-node scripts/shortcut-debt.mjs --check # shortcut form + current report
+node scripts/shortcut-debt.mjs --check # shortcut form
 scripts/requirements-check.sh        # writes docs/generated/REQUIREMENT_CONSISTENCY.md
 scripts/miri.sh --all                # Miri, pinned nightly-2026-11-20
 scripts/kani.sh                      # Kani 0.68.0, bounded harnesses
@@ -269,16 +269,18 @@ when a workflow changes.
   - assurance (`assurance.yml`, called from `ci.yml` and part of `ci-gate`):
     Miri, Kani, the fuzz target build, and Loom when the matching path
     changes; otherwise the job is skipped and counts as success;
-  - audit (`audit.yml`): `cargo audit` weekly and on a pull request
+  - audit (`audit.yml`): `cargo audit` on a pull request
     that changes a manifest or lockfile; only a dated entry in `audit.toml`
     can allow an advisory.
-- **Nightly (`formal.yml`):** the TLA+ nightly models, the Apalache
+- **Manual, before a release (D-119).** These jobs have no schedule. Run them
+  with `gh workflow run <file>` before a release (`ai-rules/RELEASES.md`).
+- **Manual (`formal.yml`):** the TLA+ nightly-bound models, the Apalache
   inductive checks with the wider roster, and the Verus proof set.
-- **Nightly (`assurance.yml`):** Miri `--all`, all Kani harnesses, 120
+- **Manual (`assurance.yml`):** Miri `--all`, all Kani harnesses, 120
   seconds of fuzzing per target with a crash artifact, and the Loom model.
-- **Nightly (`mutants.yml`):** cargo-mutants 27.1.0 on `crates/swap-core/src`
+- **Manual (`mutants.yml`):** cargo-mutants 27.1.0 on `crates/swap-core/src`
   and the scheduler. The job fails on a survivor and uploads `mutants.out/`.
-- **Nightly (`endgame.yml`):** the full deterministic event matrix in
+- **Manual (`endgame.yml`):** the full deterministic event matrix in
   `swap-sim`. The job runs sizes 2, 3, 5, 8, 12, 20, and 40, and uploads the
   JSON and Markdown reports. The pull-request job runs the same shapes at sizes
   2, 3, 5, and 8 through `crates/swap-sim/tests/matrix.rs`.

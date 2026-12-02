@@ -20,7 +20,7 @@ import cmd_worktree  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="project", description="Canonical project state: PRD, issues, plan, evidence.")
+    p = argparse.ArgumentParser(prog="project", description="Canonical project state: issues, decisions, plan, evidence.")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--workspace", help="workspace root (default: auto-detect)")
     p.add_argument("--actor", default=os.environ.get("PROJECT_ACTOR", "agent"), help="actor recorded in the ledger")
@@ -47,15 +47,14 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--strict", action="store_true")
     x.add_argument("--ci", action="store_true",
                    help="fail on stale exports and unresolved reviews (CI gate)")
-    x.add_argument("--prd", action="store_true")
     x.add_argument("--no-export", dest="no_export", action="store_true")
     x.set_defaults(func=cmd_misc.cmd_doctor)
 
-    x = sub.add_parser("export", help="write PRD, features, status and ledger dump")
+    x = sub.add_parser("export", help="write the decision log, features, status and ledger dump")
     x.add_argument("--check", action="store_true")
     x.set_defaults(func=cmd_misc.cmd_export)
 
-    x = sub.add_parser("report", help="export and write docs/STATUS.md")
+    x = sub.add_parser("report", help="export and write docs/generated/STATUS.md")
     x.set_defaults(func=cmd_misc.cmd_report)
 
     x = sub.add_parser("sql", help="read-only SQL query")
@@ -179,21 +178,9 @@ def build_parser() -> argparse.ArgumentParser:
     y.set_defaults(func=cmd_issues.cmd_component_add)
     y = cc.add_parser("list"); y.set_defaults(func=cmd_issues.cmd_component_list)
 
-    # PRD ---------------------------------------------------------------------
-    prd = sub.add_parser("prd", help="PRD, requirements and scenarios")
+    # requirements and scenarios (docs/PRD.md is hand-written; no PRD gate) ---
+    prd = sub.add_parser("prd", help="requirements, scenarios and questions")
     pc = prd.add_subparsers(dest="prd_command", required=True)
-    y = pc.add_parser("init"); y.add_argument("--title"); y.add_argument("--force", action="store_true")
-    y.set_defaults(func=cmd_prd.cmd_prd_init)
-    y = pc.add_parser("show"); y.set_defaults(func=cmd_prd.cmd_prd_show)
-    y = pc.add_parser("coverage"); y.set_defaults(func=cmd_prd.cmd_prd_coverage)
-    y = pc.add_parser("review"); y.add_argument("--reason"); y.set_defaults(func=cmd_prd.cmd_prd_review)
-    y = pc.add_parser("export"); y.set_defaults(func=cmd_prd.cmd_prd_export)
-
-    sec = pc.add_parser("section"); sc = sec.add_subparsers(dest="section_command", required=True)
-    y = sc.add_parser("list"); y.set_defaults(func=cmd_prd.cmd_prd_section_list)
-    y = sc.add_parser("set"); y.add_argument("key"); y.add_argument("--title"); y.add_argument("--body")
-    y.add_argument("--body-file", dest="body_file"); y.add_argument("--status")
-    y.add_argument("--position", type=int); y.add_argument("--reason"); y.set_defaults(func=cmd_prd.cmd_prd_section_set)
 
     req = pc.add_parser("req"); rc = req.add_subparsers(dest="req_command", required=True)
     y = rc.add_parser("add"); y.add_argument("--key"); y.add_argument("--area"); y.add_argument("--title", required=True)
@@ -234,9 +221,6 @@ def build_parser() -> argparse.ArgumentParser:
     y = qc.add_parser("defer"); y.add_argument("id", type=int); y.add_argument("--reason")
     y.set_defaults(func=cmd_prd.cmd_question_defer)
 
-    y = pc.add_parser("signoff"); y.add_argument("--by"); y.add_argument("--note"); y.add_argument("--reason")
-    y.add_argument("--force", action="store_true"); y.set_defaults(func=cmd_prd.cmd_prd_signoff)
-    y = pc.add_parser("revise"); y.add_argument("--reason", required=True); y.set_defaults(func=cmd_prd.cmd_prd_revise)
 
     # assumptions / risks / decisions ---------------------------------------
     a = sub.add_parser("assumption"); ac = a.add_subparsers(dest="assumption_command", required=True)
@@ -277,6 +261,16 @@ def build_parser() -> argparse.ArgumentParser:
     y.add_argument("--revisit"); y.add_argument("--prd-ref", dest="prd_ref")
     y.add_argument("--status", default="accepted", choices=["proposed", "accepted", "superseded", "rejected"])
     y.set_defaults(func=lambda args: _supersede(args))
+    y = dc.add_parser("delete", help="remove a junk or duplicate code; the ledger keeps the row")
+    y.add_argument("code"); y.add_argument("--reason", required=True)
+    y.set_defaults(func=cmd_prd.cmd_decision_delete)
+    y = dc.add_parser("amend", help="record a partial supersession under an earlier decision")
+    y.add_argument("code"); y.add_argument("--by", required=True, help="the newer decision code")
+    y.add_argument("--note", required=True)
+    y.set_defaults(func=cmd_prd.cmd_decision_amend)
+    y = dc.add_parser("export", help="write the generated ai-rules/DECISIONS.md")
+    y.add_argument("--check", action="store_true", help="fail when the file is stale")
+    y.set_defaults(func=cmd_prd.cmd_decision_export)
 
     # evidence ----------------------------------------------------------------
     s = sub.add_parser("source"); sc2 = s.add_subparsers(dest="source_command", required=True)

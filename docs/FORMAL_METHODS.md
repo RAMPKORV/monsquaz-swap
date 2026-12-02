@@ -174,16 +174,16 @@ describes.
 - `ci.yml` calls `.github/workflows/formal.yml` for every pull request, so the
   formal job is part of `ci-gate`. The job runs `scripts/formal/check.sh` only
   when `changed.mjs` reports a mapped change; a skipped job counts as success.
-  The nightly run is unconditional. `changed.mjs` uses `git diff
+  The full run is manual before a release (D-119). `changed.mjs` uses `git diff
   --no-renames`, so a moved or renamed mapped file also runs the gate.
 - `formal.yml` has a `trace-pr` job for a mapped change or a change in the
   trace scope. The scope is the `trace.covers` list in
   `specs/tla/mapping.json`. The job runs `cargo test -p swap-sim --test trace`
   and `scripts/trace-check.sh`. The compile takes about one minute. The replay
-  takes about one second. A skipped job counts as success. The `tla-nightly`
-  job runs the trace replay as the backstop for a direct push.
+  takes about one second. A skipped job counts as success. The manual
+  `tla-nightly` job runs the trace replay as the backstop for a direct push.
 - The PR formal job runs only for `pull_request` events. A direct push to
-  `main` does not run it; the nightly job is the backstop. Add a `push` trigger
+  `main` does not run it; the manual job before a release is the backstop. Add a `push` trigger
   if the release gate must cover direct pushes.
 - The `tla-pr` job also runs `scripts/formal/apalache.sh` after TLC, and
   `tla-nightly` runs `scripts/formal/apalache.sh nightly`. The PR run takes
@@ -193,8 +193,8 @@ describes.
   Otherwise it prints `formal: SKIPPED (no java)`.
 - `ci.yml` calls `.github/workflows/assurance.yml` for every pull request, so
   the Miri, Kani, fuzz-build, and Loom jobs are part of `ci-gate`. Each job is
-  path-filtered; a skipped job counts as success. The nightly run is
-  unconditional. The four checks are not in `scripts/check.sh` because the
+  path-filtered; a skipped job counts as success. The full run is manual
+  before a release (D-119). The four checks are not in `scripts/check.sh` because the
   toolchains and the run time are out of scope for a local quick gate.
 - The "Model" step in `ai-rules/WORKFLOW.md` applies to every change to a
   mapped file. A `full` ceremony issue records the formal evidence.
@@ -295,7 +295,8 @@ models or the tests.
 The assurance sweep is the code tier for tools that check the shipped Rust
 without a model. The gate is `.github/workflows/assurance.yml`. It is called by
 `ci.yml`, so its jobs are part of `ci-gate`. Each job is path-filtered on a pull
-request; a skipped job counts as success. The nightly run is unconditional.
+request; a skipped job counts as success. The full run is manual before a
+release (D-119).
 
 | Check | Scope | Bound | Time |
 |---|---|---|---|

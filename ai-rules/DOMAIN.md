@@ -19,6 +19,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Owner** | The participant who seeded the track. Never assigned their own track. |
 | **Wave** | One async handoff cycle, numbered from 1. User-facing text says **batch** (D-099). Not a release: the daily dispatch is a **release**. |
 | **Round** | In classic mode, one synchronized handoff cycle. `R1` is the seed round; `R2..RN` are exchange rounds. A file version is `v1..vN`, where `v1` is the seed. `R#` never means a file version. |
+| **Round 1 is a normal round** | Owner rule (D-116). Round 1 is not a different kind of step. In every round a person gets an input, makes a track, and sends it back. In Round 1 the input is the host's starter pack (or nothing); in Round 2 and later it is a handover from the round before. Joining happens while Round 1 is open, so "joining" names the signup, not a replacement for Round 1. Do not renumber rounds, do not call Round 1 "not a round", and do not treat the seed as fundamentally unlike an edit: the reveal credits a seed like any other touch. |
 | **Phase** | A run of rounds with fixed group membership/pools. |
 | **Handoff** | One participant's turn with one track, as the engine holds it. |
 | **Awaiting handoff** | The track state of a track that has no holder and waits for its next handoff. The name was `Pool` before MSW-181; the state is not a pool. |

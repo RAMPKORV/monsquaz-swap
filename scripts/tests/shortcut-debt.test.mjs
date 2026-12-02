@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -130,32 +131,26 @@ test("--check fails on a malformed shortcut", (t) => {
   assert.match(result.stderr, /src\/a\.rs:1: missing upgrade trigger/);
 });
 
-test("--check fails on a stale report and passes after a write", (t) => {
+test("--check passes without a committed report (D-119)", (t) => {
   const dir = cliRepo(t);
   writeFile(
     dir,
     "src/a.rs",
     "// shortcut: one event per database, upgrade when two events run (MSW-143)\n",
   );
-  writeFile(dir, "docs/generated/SHORTCUT_DEBT.md", "# stale\n");
 
-  const stale = runCli(dir, "--check");
-  assert.equal(stale.status, 1);
-  assert.match(stale.stderr, /stale docs\/generated\/SHORTCUT_DEBT\.md/);
-
-  const write = runCli(dir);
-  assert.equal(write.status, 0);
-
-  const fresh = runCli(dir, "--check");
-  assert.equal(fresh.status, 0);
-  assert.match(fresh.stdout, /shortcut-debt: OK \(1 shortcut\(s\)/);
+  const result = runCli(dir, "--check");
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /shortcut-debt: OK \(1 shortcut\(s\)/);
+  assert.equal(existsSync(join(dir, "docs/generated/SHORTCUT_DEBT.md")), false);
 });
 
-test("--check fails when the report is missing", (t) => {
+test("a write creates the ignored report folder", (t) => {
   const dir = cliRepo(t);
   writeFile(dir, "src/a.rs", "// shortcut: one host, upgrade when two hosts connect\n");
 
-  const result = runCli(dir, "--check");
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /missing docs\/generated\/SHORTCUT_DEBT\.md/);
+  const result = runCli(dir);
+  assert.equal(result.status, 0);
+  assert.equal(existsSync(join(dir, "docs/generated/SHORTCUT_DEBT.md")), true);
 });
+

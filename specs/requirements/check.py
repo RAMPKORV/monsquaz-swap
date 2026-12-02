@@ -361,7 +361,7 @@ def render_report(
             "",
             "```bash",
             "scripts/requirements-check.sh           # generate the report",
-            "scripts/requirements-check.sh --check   # fail when the report is stale",
+            "scripts/requirements-check.sh --check   # check only; do not write the report",
             "python3 -m unittest discover -s specs/requirements/tests -t . -p 'test_*.py'",
             "```",
             "",
@@ -388,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="do not write the report; fail when the report is stale",
+        help="do not write the report (it is not committed, D-119)",
     )
     args = parser.parse_args(argv)
 
@@ -443,23 +443,7 @@ def main(argv: list[str] | None = None) -> int:
     for unknown in result.unknown_queries:
         failures.append(f"Solver unknown: {unknown}")
 
-    if args.check:
-        current = REPORT_PATH.read_text(encoding="utf-8") if REPORT_PATH.exists() else None
-        if current is None:
-            print(
-                f"requirements: FAILED (the report {REPORT_PATH} is missing; "
-                "run scripts/requirements-check.sh)",
-                file=sys.stderr,
-            )
-            return 2
-        if current != report:
-            print(
-                f"requirements: FAILED (the report {REPORT_PATH} is stale; "
-                "run scripts/requirements-check.sh)",
-                file=sys.stderr,
-            )
-            return 2
-    else:
+    if not args.check:
         REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
         REPORT_PATH.write_text(report, encoding="utf-8")
 

@@ -1,11 +1,9 @@
 name: Formal
 
 # ci.yml calls this workflow for every pull request, so the PR model job is
-# part of ci-gate. The nightly job runs only from this workflow's own triggers.
+# part of ci-gate. The full job is manual (D-119): run it before a release.
 on:
   workflow_call:
-  schedule:
-    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -16,7 +14,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     # MSW-243 adds the SwapClaimFinishPass model, so a cold runner needs more
-    # than the old 15 minutes. The nightly job keeps the wider 40-minute bound.
+    # than the old 15 minutes. The manual full job keeps the wider 40-minute bound.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -59,7 +57,7 @@ jobs:
         run: scripts/formal/apalache.sh
 
   tla-nightly:
-    if: github.workflow == 'Formal' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: github.workflow == 'Formal' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -72,7 +70,7 @@ jobs:
         with:
           path: target/formal
           key: tla-${{ runner.os }}-1.8.0-mirror-df7cef5d
-      - name: TLA+ nightly model
+      - name: TLA+ full model
         run: scripts/formal/check.sh nightly
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -169,7 +167,7 @@ jobs:
         run: crates/swap-plan-check/mutations/run.sh
 
   verus-nightly:
-    if: github.workflow == 'Formal' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: github.workflow == 'Formal' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

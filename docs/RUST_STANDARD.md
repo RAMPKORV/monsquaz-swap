@@ -327,8 +327,8 @@ Rules:
   must pass.
 - Do not add a retry to hide a flaky test. Add the seed, the issue, and the
   quarantine label.
-- `cargo test --workspace` is the minimum. Run the nightly mutation job for a
-  change to `swap-core` or the scheduler.
+- `cargo test --workspace` is the minimum. Run the manual mutation job
+  (`gh workflow run mutants.yml`) for a change to `swap-core` or the scheduler.
 
 ## Unsafe
 

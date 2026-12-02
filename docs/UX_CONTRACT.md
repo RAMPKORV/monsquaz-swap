@@ -93,8 +93,8 @@ census of the fill-in flow. This gap is recorded here, not hidden.
   declares. The scan reads the caller, not the widget.
 - Accessibility stays in the Playwright and manual gate. No axe gate exists
   yet.
-- Comprehension and cognitive load need the 5-user think-aloud. Structural
-  checks cannot measure them.
+- Structural checks cannot measure comprehension and cognitive load. The
+  owner runs one real event with the community before the release (D-119).
 
 ## Where a view had to change
 

@@ -33,9 +33,12 @@ and prints the solver version. The report includes the solver version.
 ## Run
 
 ```bash
-scripts/requirements-check.sh           # generate the report
-scripts/requirements-check.sh --check   # fail when the report is stale
+scripts/requirements-check.sh           # check and write the report
+scripts/requirements-check.sh --check   # check only; do not write the report
 ```
+
+The report `docs/generated/REQUIREMENT_CONSISTENCY.md` is not committed
+(D-119). CI uploads it as an artifact.
 
 The gate fails when:
 
@@ -47,8 +50,7 @@ The gate fails when:
 - a rule is not necessary for any linked scenario;
 - a rule has no scenario or a scenario has no rule;
 - a known-bad case is not detected;
-- a solver query returns `unknown` or times out;
-- the report is stale in `--check` mode.
+- a solver query returns `unknown` or times out.
 
 ## Checks
 

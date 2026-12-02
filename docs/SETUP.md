@@ -8,8 +8,8 @@ direct message.
 
 1. The host creates a bot in the Discord Developer Portal.
 2. The bot reads direct messages and slash commands. **Message Content Intent**
-   is not needed for this bot. Turn on **Server Members Intent** only when the
-   host wants the member picker.
+   is not needed for this bot. **Server Members Intent** is not needed either:
+   the person picker searches members through the REST endpoint.
 3. The host pastes the bot token in **Settings** and selects **Validate token**.
 4. The app calls `GET /users/@me` and shows the bot name and id.
 5. The host selects **Open invite** and adds the bot to the server.
@@ -68,10 +68,10 @@ The default recipient is the bot owner, then the team owner for a team
 application. The app reads the owner from `GET /applications/@me` and stores
 the name and id at the save. **Send to {owner}** sends to that person.
 
-**Send to someone else** shows a server member picker. The app shows the
-picker only when **Server Members Intent** is on. Without the intent, the
-dialog explains the switch and links to the Bot page. The host does not type
-a Discord user id.
+**Send to someone else** opens a search over the server members. The host
+types two letters of a name or username. A pasted user id, mention, or
+profile link is the fallback. Search results stay in memory for the open
+dialog and are not stored. The host does not type a guild id or a token.
 
 ## Host timezone and release
 

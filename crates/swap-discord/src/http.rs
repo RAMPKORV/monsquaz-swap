@@ -883,6 +883,8 @@ fn map_api_code(code: u64) -> DiscordError {
         10013 => DiscordError::UnknownUser,
         10008 => DiscordError::UnknownMessage,
         50007 => DiscordError::DmClosed,
+        50278 => DiscordError::NoMutualGuild,
+        40003 => DiscordError::RateLimited,
         50001 | 50002 | 50013 => DiscordError::MissingAccess,
         code => DiscordError::Other(format!("Discord API error {code}")),
     }

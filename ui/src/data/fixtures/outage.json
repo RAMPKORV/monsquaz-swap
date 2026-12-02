@@ -1344,6 +1344,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1370,6 +1371,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1396,6 +1398,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1422,6 +1425,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1448,6 +1452,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1474,6 +1479,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1500,6 +1506,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1532,6 +1539,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1558,6 +1566,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1584,6 +1593,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1610,6 +1620,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1642,6 +1653,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1657,13 +1669,7 @@
           "displayName": "Remy",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
-          "holding": {
-            "dueAt": 1795867200,
-            "lateAddedByHost": false,
-            "roundNo": 3,
-            "state": "offered",
-            "trackCode": "SCZ7MH"
-          },
+          "holding": null,
           "id": "284019376607414596",
           "joinedAt": 1795111200,
           "late": false,
@@ -1673,6 +1679,13 @@
             "allowed": false,
             "lastAt": null,
             "reason": "They have not claimed the offer yet."
+          },
+          "offer": {
+            "dueAt": 1795867200,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "offered",
+            "trackCode": "SCZ7MH"
           },
           "restoreExpiresAt": null,
           "restorePending": false,
@@ -1700,6 +1713,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",

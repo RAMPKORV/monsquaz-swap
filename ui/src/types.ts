@@ -429,6 +429,20 @@ export type BotPreview = {
 export type MemberOption = {
   id: string;
   name: string;
+  /** The unique @handle, without a discriminator. */
+  username: string;
+  bot: boolean;
+  pending: boolean;
+};
+
+export type MemberSearch = {
+  members: MemberOption[];
+  truncated: boolean;
+};
+
+export type MemberResolution = {
+  person: MemberOption;
+  isMember: boolean;
 };
 
 export type GuildOption = {
@@ -582,6 +596,14 @@ export type PersonRow = {
   cooldownUntil: number | null;
   /** The person holds a track past its deadline. */
   late?: boolean;
+  /** An open offer the person has not claimed yet. */
+  offer?: {
+    trackCode: string;
+    roundNo: number;
+    state: string;
+    dueAt: number | null;
+    lateAddedByHost: boolean;
+  } | null;
   /** The track the person holds now, when one exists. */
   holding?: {
     trackCode: string;

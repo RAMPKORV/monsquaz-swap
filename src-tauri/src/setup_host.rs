@@ -193,6 +193,25 @@ pub struct BotPreviewDto {
 pub struct MemberOptionDto {
     pub id: String,
     pub name: String,
+    /// The unique @handle, without a discriminator.
+    pub username: String,
+    pub bot: bool,
+    pub pending: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberSearchDto {
+    pub members: Vec<MemberOptionDto>,
+    /// True when the server returned the full page; type more letters.
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberResolutionDto {
+    pub person: MemberOptionDto,
+    pub is_member: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -386,6 +405,9 @@ async fn member_options(
         .map(|member| MemberOptionDto {
             id: member.id,
             name: member.name,
+            username: member.username,
+            bot: member.bot,
+            pending: member.pending,
         })
         .collect::<Vec<_>>();
     members.sort_by_key(|member| member.name.to_lowercase());
@@ -710,6 +732,90 @@ pub async fn host_bot_members(
     member_options(directory().as_ref(), &token, &settings.guild_id).await
 }
 
+/// Search the saved server by a name prefix. The token stays in Rust; the
+/// response carries no Discord CDN URL and no guild id.
+#[tauri::command]
+pub async fn host_bot_search_members(
+    app: AppHandle,
+    runtime: State<'_, BotRuntime>,
+    query: String,
+) -> Result<MemberSearchDto, String> {
+    let query = query.trim().to_string();
+    if query.chars().count() < 2 {
+        return Ok(MemberSearchDto {
+            members: Vec::new(),
+            truncated: false,
+        });
+    }
+    let settings = host::read_settings(&app)?;
+    let token = runtime
+        .read_token(&KeychainStore)?
+        .ok_or_else(|| "Save the bot token before you search for a person.".to_string())?;
+    let mut members = directory()
+        .search_members(&token, &settings.guild_id, &query)
+        .await
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|member| !member.bot)
+        .map(|member| MemberOptionDto {
+            id: member.id,
+            name: member.name,
+            username: member.username,
+            bot: member.bot,
+            pending: member.pending,
+        })
+        .collect::<Vec<_>>();
+    members.sort_by_key(|member| member.name.to_lowercase());
+    Ok(MemberSearchDto {
+        truncated: members.len() >= 25,
+        members,
+    })
+}
+
+/// Resolve a pasted user id, mention, or profile link. A member gets the guild
+/// name; a non-member gets the global profile and `isMember = false`.
+#[tauri::command]
+pub async fn host_bot_member(
+    app: AppHandle,
+    runtime: State<'_, BotRuntime>,
+    account: String,
+) -> Result<MemberResolutionDto, String> {
+    let user_id = swap_engine::blocks::parse_discord_user(&account)
+        .ok_or_else(|| "That is not a Discord user id, mention, or profile link.".to_string())?;
+    let settings = host::read_settings(&app)?;
+    let token = runtime
+        .read_token(&KeychainStore)?
+        .ok_or_else(|| "Save the bot token before you choose a person.".to_string())?;
+    let directory = directory();
+    let member = directory.member(&token, &settings.guild_id, &user_id).await;
+    if let Ok(member) = member {
+        return Ok(MemberResolutionDto {
+            person: MemberOptionDto {
+                id: member.id,
+                name: member.name,
+                username: member.username,
+                bot: member.bot,
+                pending: member.pending,
+            },
+            is_member: true,
+        });
+    }
+    let user = directory
+        .user(&token, &user_id)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(MemberResolutionDto {
+        person: MemberOptionDto {
+            id: user.id,
+            name: user.name,
+            username: user.username,
+            bot: user.bot,
+            pending: false,
+        },
+        is_member: false,
+    })
+}
+
 #[tauri::command]
 pub async fn host_bot_test_dm(
     app: AppHandle,
@@ -853,15 +959,24 @@ mod tests {
                     MemberSummary {
                         id: "77".to_string(),
                         name: "Mira".to_string(),
+                        username: "mira".to_string(),
+                        bot: false,
+                        pending: false,
                     },
                     MemberSummary {
                         id: "78".to_string(),
                         name: "Jonas".to_string(),
+                        username: "jonas".to_string(),
+                        bot: false,
+                        pending: false,
                     },
                 ],
                 owner: Some(MemberSummary {
                     id: "77".to_string(),
                     name: "Robin".to_string(),
+                    username: "robin".to_string(),
+                    bot: false,
+                    pending: false,
                 }),
                 members_intent: true,
                 fail_validation: false,
@@ -1065,10 +1180,16 @@ mod tests {
                 MemberOptionDto {
                     id: "78".to_string(),
                     name: "Jonas".to_string(),
+                    username: "jonas".to_string(),
+                    bot: false,
+                    pending: false,
                 },
                 MemberOptionDto {
                     id: "77".to_string(),
                     name: "Mira".to_string(),
+                    username: "mira".to_string(),
+                    bot: false,
+                    pending: false,
                 },
             ]
         );

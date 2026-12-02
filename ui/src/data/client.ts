@@ -23,6 +23,8 @@ import type {
   BotStatus,
   ChannelOption,
   MemberOption,
+  MemberResolution,
+  MemberSearch,
   TestDmResult,
   EventDraft,
   EventSummary,
@@ -356,6 +358,34 @@ export async function previewSavedBot(): Promise<BotPreview> {
   return invoke<BotPreview>("host_bot_preview");
 }
 
+/** Prefix search over the saved server's members. Two letters minimum. */
+export async function searchBotMembers(query: string): Promise<MemberSearch> {
+  if (isDemoMode()) {
+    await pause(160);
+    const needle = query.trim().toLowerCase();
+    const members = demoMembers.filter(
+      (member) =>
+        member.name.toLowerCase().startsWith(needle) ||
+        member.username.toLowerCase().startsWith(needle),
+    );
+    return { members, truncated: false };
+  }
+  return invoke<MemberSearch>("host_bot_search_members", { query });
+}
+
+/** Resolve a pasted id, mention, or profile link. */
+export async function resolveBotMember(account: string): Promise<MemberResolution> {
+  if (isDemoMode()) {
+    await pause(160);
+    const person = demoMembers.find((member) => account.includes(member.id));
+    if (!person) {
+      throw new Error("That is not a Discord user id, mention, or profile link.");
+    }
+    return { person, isMember: true };
+  }
+  return invoke<MemberResolution>("host_bot_member", { account });
+}
+
 export async function loadBotMembers(): Promise<MemberOption[]> {
   if (isDemoMode()) {
     await pause(240);
@@ -544,12 +574,34 @@ export async function checkAddPerson(userId: string, displayName: string): Promi
 }
 
 /** MSW-246: add a person for the rounds that have not opened. */
-export async function addPerson(userId: string, displayName: string): Promise<PeopleData> {
+export async function addPerson(
+  userId: string,
+  displayName: string,
+  seedPath?: string,
+): Promise<PeopleData> {
   if (isDemoMode()) {
     await pause(260);
     return demoAddPerson(userId, displayName);
   }
-  return invoke<PeopleData>("host_add_person", { userId, displayName });
+  return invoke<PeopleData>("host_add_person", { userId, displayName, seedPath });
+}
+
+/** The host claims an open offer for a person who cannot use Discord. */
+export async function claimForParticipant(userId: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoPeople(initialScenario());
+  }
+  return invoke<PeopleData>("host_claim_for_participant", { userId });
+}
+
+/** The host skips a turn for a person who cannot use Discord. */
+export async function skipForParticipant(userId: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoPeople(initialScenario());
+  }
+  return invoke<PeopleData>("host_skip_for_participant", { userId });
 }
 
 /** Start the queue. The start sends the first batch (MSW-279). */

@@ -1295,6 +1295,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1321,6 +1322,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1347,6 +1349,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1379,6 +1382,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1405,6 +1409,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1437,6 +1442,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1452,13 +1458,7 @@
           "displayName": "Ilya",
           "expiryStrikes": 0,
           "handoffsUsed": 4,
-          "holding": {
-            "dueAt": 1796407200,
-            "lateAddedByHost": false,
-            "roundNo": 6,
-            "state": "offered",
-            "trackCode": "SBXSS7"
-          },
+          "holding": null,
           "id": "284019376559899810",
           "joinedAt": 1794902400,
           "late": false,
@@ -1468,6 +1468,13 @@
             "allowed": false,
             "lastAt": null,
             "reason": "They have not claimed the offer yet."
+          },
+          "offer": {
+            "dueAt": 1796407200,
+            "lateAddedByHost": false,
+            "roundNo": 6,
+            "state": "offered",
+            "trackCode": "SBXSS7"
           },
           "restoreExpiresAt": null,
           "restorePending": false,
@@ -1495,6 +1502,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1521,6 +1529,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1553,6 +1562,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1579,6 +1589,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1594,13 +1605,7 @@
           "displayName": "Hana",
           "expiryStrikes": 0,
           "handoffsUsed": 4,
-          "holding": {
-            "dueAt": 1796407200,
-            "lateAddedByHost": false,
-            "roundNo": 6,
-            "state": "offered",
-            "trackCode": "SZLTRR"
-          },
+          "holding": null,
           "id": "284019376599495465",
           "joinedAt": 1794938400,
           "late": false,
@@ -1610,6 +1615,13 @@
             "allowed": false,
             "lastAt": null,
             "reason": "They have not claimed the offer yet."
+          },
+          "offer": {
+            "dueAt": 1796407200,
+            "lateAddedByHost": false,
+            "roundNo": 6,
+            "state": "offered",
+            "trackCode": "SZLTRR"
           },
           "restoreExpiresAt": null,
           "restorePending": false,
@@ -1637,6 +1649,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1663,6 +1676,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1689,6 +1703,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1704,13 +1719,7 @@
           "displayName": "Chiara",
           "expiryStrikes": 0,
           "handoffsUsed": 4,
-          "holding": {
-            "dueAt": 1796407200,
-            "lateAddedByHost": false,
-            "roundNo": 6,
-            "state": "offered",
-            "trackCode": "SG9DBL"
-          },
+          "holding": null,
           "id": "284019376631171989",
           "joinedAt": 1794967200,
           "late": false,
@@ -1720,6 +1729,13 @@
             "allowed": false,
             "lastAt": null,
             "reason": "They have not claimed the offer yet."
+          },
+          "offer": {
+            "dueAt": 1796407200,
+            "lateAddedByHost": false,
+            "roundNo": 6,
+            "state": "offered",
+            "trackCode": "SG9DBL"
           },
           "restoreExpiresAt": null,
           "restorePending": false,
@@ -1753,6 +1769,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1785,6 +1802,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1800,13 +1818,7 @@
           "displayName": "Farah",
           "expiryStrikes": 0,
           "handoffsUsed": 4,
-          "holding": {
-            "dueAt": 1796407200,
-            "lateAddedByHost": false,
-            "roundNo": 6,
-            "state": "offered",
-            "trackCode": "SUENNZ"
-          },
+          "holding": null,
           "id": "284019376654929382",
           "joinedAt": 1794988800,
           "late": false,
@@ -1816,6 +1828,13 @@
             "allowed": false,
             "lastAt": null,
             "reason": "They have not claimed the offer yet."
+          },
+          "offer": {
+            "dueAt": 1796407200,
+            "lateAddedByHost": false,
+            "roundNo": 6,
+            "state": "offered",
+            "trackCode": "SUENNZ"
           },
           "restoreExpiresAt": null,
           "restorePending": false,
@@ -1849,6 +1868,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1875,6 +1895,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",
@@ -1901,6 +1922,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",
@@ -1927,6 +1949,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",
@@ -1953,6 +1976,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",
@@ -1979,6 +2003,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",
@@ -2005,6 +2030,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",

@@ -580,3 +580,39 @@ Feature: Joining and seeding
     Given a person on the block list for every event
     When the host unblocks the person
     Then the person can join a new event
+
+  @pending
+  Scenario: The host adds a person before joining opens
+    Given a draft event
+    When the host adds a guild member without a seed
+    Then the app records the member as signed up
+    And the bot sends one welcome that says joining has not opened
+
+  @pending
+  Scenario: The host adds a person with a seed before joining opens
+    Given a draft event
+    When the host adds a guild member with a seed file
+    Then the app records the member as seeded
+    And the app records the track and the file
+    And the audit log names the host who added them
+
+  @pending
+  Scenario: The host adds a person after joining closes
+    Given a schedule review event
+    When the host adds a guild member without a seed
+    Then the app records the member as a fill-in
+    And the draft schedule stays as it is
+
+  @pending
+  Scenario: The host adds a person to a queue event before it starts
+    Given a queue event in schedule review
+    When the host adds a guild member with a seed file
+    Then the app records the member as seeded
+    And the queue can start with the new track
+
+  @pending
+  Scenario: The host cannot add a person who is in another open event
+    Given a guild member in another open event
+    When the host adds the member to this event
+    Then the app refuses and names the other event
+

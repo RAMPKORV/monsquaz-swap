@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { PersonPicker } from "./PersonPicker";
+import { resolveBotMember, searchBotMembers } from "../data/client";
+
+vi.mock("../data/client", async (original) => ({
+  ...(await original<typeof import("../data/client")>()),
+  searchBotMembers: vi.fn(),
+  resolveBotMember: vi.fn(),
+}));
+
+const mira = {
+  id: "77",
+  name: "Mira",
+  username: "mira",
+  bot: false,
+  pending: false,
+};
+
+describe("PersonPicker", () => {
+  it("searches the server and chooses a person", async () => {
+    vi.mocked(searchBotMembers).mockResolvedValue({ members: [mira], truncated: false });
+    const onChange = vi.fn();
+    render(
+      <PersonPicker id="person" label="Person" value="" selected={null} onChange={onChange} />,
+    );
+    const input = screen.getByRole("combobox", { name: "Person" });
+    fireEvent.change(input, { target: { value: "Mi" } });
+    const option = await screen.findByRole("option", { name: /Mira/ });
+    fireEvent.click(option);
+    expect(onChange).toHaveBeenCalledWith(mira);
+  });
+
+  it("keeps a duplicate person visible and disabled with the reason", async () => {
+    vi.mocked(searchBotMembers).mockResolvedValue({ members: [mira], truncated: false });
+    render(
+      <PersonPicker
+        id="person"
+        label="Person"
+        value=""
+        selected={null}
+        onChange={() => undefined}
+        exclude={new Map([["77", "Already in this event."]])}
+      />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Person" }), {
+      target: { value: "Mi" },
+    });
+    const option = await screen.findByRole("option", { name: /Mira/ });
+    expect(option).toBeDisabled();
+    expect(option).toHaveTextContent("Already in this event.");
+  });
+
+  it("refuses a pasted account outside the server", async () => {
+    vi.mocked(searchBotMembers).mockResolvedValue({ members: [], truncated: false });
+    vi.mocked(resolveBotMember).mockResolvedValue({ person: mira, isMember: false });
+    render(
+      <PersonPicker
+        id="person"
+        label="Person"
+        value=""
+        selected={null}
+        onChange={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByText("Paste a user id, mention, or profile link"));
+    fireEvent.change(screen.getByLabelText("User id, mention, or profile link"), {
+      target: { value: "77" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Check account" }));
+    expect(await screen.findByText(/This person is not in the server/)).toBeInTheDocument();
+  });
+});

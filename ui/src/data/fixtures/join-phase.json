@@ -580,6 +580,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -606,6 +607,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -632,6 +634,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -658,6 +661,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -684,6 +688,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -710,6 +715,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -736,6 +742,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -762,6 +769,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -788,6 +796,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -814,6 +823,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -840,6 +850,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -866,6 +877,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",

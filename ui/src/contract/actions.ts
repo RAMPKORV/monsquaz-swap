@@ -309,7 +309,7 @@ export function guidanceActionId(name: string): string {
 export const pendingPrimaries: readonly { file: string; count: number; reason: string }[] = [
   {
     file: "views/People.tsx",
-    count: 9,
+    count: 10,
     reason: "People joins the pilot with its own flow census.",
   },
   {

@@ -1735,6 +1735,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1761,6 +1762,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1787,6 +1789,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1813,6 +1816,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1839,6 +1843,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1865,6 +1870,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1891,6 +1897,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1917,6 +1924,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1943,6 +1951,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1969,6 +1978,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",

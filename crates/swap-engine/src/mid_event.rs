@@ -365,6 +365,87 @@ pub fn welcome_fill_in(
     Ok(())
 }
 
+/// The welcome for a person the host adds before the roster lock. The seed
+/// ask waits until Round 1 opens, so a Draft add does not promise a round that
+/// is not open.
+pub fn welcome_signed_up(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<(), EngineError> {
+    let event = swap_db::EventRepo::get(conn, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    let settings = crate::engine::parse_settings(&event)?;
+    let round = swap_db::RoundRepo::get(conn, event_id, 1)?;
+    let open = round
+        .as_ref()
+        .is_some_and(|row| row.status == swap_core::RoundStatus::Open);
+    let pack = crate::engine::event_pack(conn, event_id)?;
+    let rules = crate::copy::join_rules(settings.schedule_visibility.as_deref() == Some("Open"));
+    let extensions = settings.track_extensions();
+    let seed = match extensions.as_slice() {
+        [only] => format!("one track you made (.{only})"),
+        _ => format!(
+            "one track you made ({})",
+            crate::copy::format_list(&extensions)
+        ),
+    };
+    let ask = if open {
+        let deadline = round
+            .as_ref()
+            .and_then(|row| row.deadline_at)
+            .map(|at| format!(" before <t:{at}:f>"))
+            .unwrap_or_default();
+        format!(
+            "The host added you to {}. Send one seed file here{deadline}; your seed is {seed}. {}\n{}\n{}",
+            event.name,
+            crate::copy::NAME_RULE,
+            rules,
+            crate::copy::second_account_rule()
+        )
+    } else {
+        format!(
+            "The host added you to {}. Joining has not opened yet. Wait for the host.\n{}\n{}",
+            event.name,
+            rules,
+            crate::copy::second_account_rule()
+        )
+    };
+    enqueue_pending(
+        conn,
+        event_id,
+        &PendingDelivery::Dm {
+            user_id: user_id.to_string(),
+            content: ask,
+        },
+        now,
+    )?;
+    if open && let Some(pack) = pack {
+        enqueue_pending(
+            conn,
+            event_id,
+            &PendingDelivery::Pack {
+                user_id: user_id.to_string(),
+                filename: pack.filename.clone(),
+                sha256: pack.sha256.clone(),
+                caption: crate::engine::pack_caption(
+                    settings.pack_type(),
+                    &pack.filename,
+                    round
+                        .as_ref()
+                        .and_then(|row| row.deadline_at)
+                        .unwrap_or(now),
+                    now,
+                    &extensions,
+                ),
+            },
+            now,
+        )?;
+    }
+    Ok(())
+}
+
 /// Add one person for the rounds that have not opened (MSW-246, MSW-117).
 /// The host app and a co-host use the same command. The timezone is the event
 /// zone, because the app already knows it (D-077).

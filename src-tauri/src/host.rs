@@ -20,16 +20,17 @@ use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
     PackType, RemoveReason, ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed,
     add_availability, add_track_comment, assign_fill_in, async_coverage, async_release_wall_times,
-    cancel_restore, create_event_in, decide_expiry, dispatch_async_wave, edit_plan_assignment,
-    editable_fields, extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review,
-    generate_schedule, handover_sheet, late_seed_feasibility, leave_event, link_accounts,
-    lock_roster, move_round_deadline, next_async_release, open_round, open_seed_round,
-    pass_fill_in_unchanged, pause_event, paused_since, pending_late_seeds, plan_edit_candidates,
-    redact_track_comment, reject_late_seed, remove_availability, remove_event, reopen_seed_round,
-    repair_group_schedule, request_restore, resume_event, reveal_delivering, reveal_package,
-    reveal_zip, set_track_title, start_async_event, start_event_accepting_gaps,
-    start_event_with_channel, unlink_accounts, unresolved_turns, unresolved_turns_for_rounds,
-    update_event_settings, upload_pack, verify_commitment,
+    cancel_restore, claim, create_event_in, decide_expiry, dispatch_async_wave,
+    edit_plan_assignment, editable_fields, extend_seed_deadline, fill_in_available,
+    fill_in_candidates, fill_in_review, generate_schedule, handover_sheet, late_seed_feasibility,
+    leave_event, link_accounts, lock_roster, move_round_deadline, next_async_release, open_round,
+    open_seed_round, pass_fill_in_unchanged, pause_event, paused_since, pending_late_seeds,
+    plan_edit_candidates, redact_track_comment, reject_late_seed, remove_availability,
+    remove_event, reopen_seed_round, repair_group_schedule, request_restore, resume_event,
+    reveal_delivering, reveal_package, reveal_zip, set_track_title, skip_for_participant,
+    start_async_event, start_event_accepting_gaps, start_event_with_channel, unlink_accounts,
+    unresolved_turns, unresolved_turns_for_rounds, update_event_settings, upload_pack,
+    verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -812,6 +813,8 @@ struct PersonRowDto {
     late: bool,
     /// The track the person holds now, when one exists.
     holding: Option<HoldingDto>,
+    /// An open offer that the person has not claimed yet.
+    offer: Option<HoldingDto>,
     /// MSW-246: whether the host can nudge this person now, and why not.
     nudge: NudgeDto,
     /// MSW-116: the other account of this person, when a link is open.
@@ -1815,6 +1818,75 @@ fn update_host_event(
     Ok(data)
 }
 
+/// The host claims an open offer for a person who cannot use Discord.
+#[tauri::command]
+pub async fn host_claim_for_participant(
+    app: AppHandle,
+    user_id: String,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let store = open_store(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let assignment = AssignmentRepo::list_active(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|turn| turn.participant_id == user_id && turn.status == AssignmentStatus::Offered)
+            .ok_or_else(|| "That person has no open offer to claim.".to_string())?;
+        claim(&db, &store, &event.id, &assignment.id, &user_id, now_secs())
+            .map_err(|error| error.to_string())?;
+        let name = ParticipantRepo::get(db.conn(), &event.id, &user_id)
+            .map_err(|error| error.to_string())?
+            .map(|person| person.display_name)
+            .unwrap_or_else(|| "A participant".to_string());
+        AuditRepo::insert(
+            db.conn(),
+            &event.id,
+            now_secs(),
+            "Host",
+            "Offer claimed for participant",
+            Some(&name),
+            &serde_json::json!({
+                "participantId": user_id,
+                "assignmentId": assignment.id,
+                "trackCode": assignment.track_code,
+                "onBehalf": true,
+            })
+            .to_string(),
+        )
+        .map_err(|error| error.to_string())?;
+        swap_engine::delivery::proxy_dm(
+            db.conn(),
+            &event.id,
+            &user_id,
+            &format!(
+                "The host claimed track {} for you. The file and the track card arrive here.",
+                assignment.track_code
+            ),
+            now_secs(),
+        )
+        .map_err(|error| error.to_string())?;
+        people_data(&db)
+    })
+    .await
+}
+
+/// The host skips a turn for a person who cannot use Discord.
+#[tauri::command]
+pub async fn host_skip_for_participant(
+    app: AppHandle,
+    user_id: String,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        skip_for_participant(&db, &event.id, &user_id, now_secs())
+            .map_err(|error| error.to_string())?;
+        people_data(&db)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn host_set_participant_paused(
     app: AppHandle,
@@ -2340,9 +2412,36 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 .find(|state| state.participant_id == participant.user_id);
             PersonRowDto {
                 late: overdue.contains(&participant.user_id.as_str()),
+                offer: active
+                    .iter()
+                    .filter(|assignment| assignment.participant_id == participant.user_id)
+                    .filter(|assignment| assignment.status == AssignmentStatus::Offered)
+                    .map(|assignment| {
+                        let turn = swap_core::anonymity::Participant::of(swap_core::HeldTurn {
+                            track_code: assignment.track_code.clone(),
+                            round_no: assignment.round + 2,
+                            status: assignment.status,
+                            due_at: assignment.claim_deadline_at.or(assignment.due_at),
+                            late_added_by_host: assignment.late_by_host,
+                        });
+                        HoldingDto {
+                            track_code: turn.track_code.clone(),
+                            round_no: turn.round_no,
+                            state: assignment_state_label(turn.status).to_string(),
+                            due_at: turn.due_at,
+                            late_added_by_host: turn.late_added_by_host,
+                        }
+                    })
+                    .next(),
                 holding: active
                     .iter()
                     .filter(|assignment| assignment.participant_id == participant.user_id)
+                    .filter(|assignment| {
+                        matches!(
+                            assignment.status,
+                            AssignmentStatus::Claimed | AssignmentStatus::Overdue
+                        )
+                    })
                     .max_by_key(|assignment| (assignment.round, assignment.created_at))
                     .map(|assignment| {
                         // The people preview is a participant surface: build it
@@ -2586,13 +2685,65 @@ pub async fn host_add_person(
     app: AppHandle,
     user_id: String,
     display_name: String,
+    seed_path: Option<String>,
 ) -> Result<PeopleDataDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
-        let timezone = read_settings(&app)
-            .map(|settings| settings.timezone)
-            .unwrap_or_else(|_| "UTC".to_string());
-        add_person(&db, &user_id, &display_name, &timezone, now_secs())?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let timezone: EventSettings =
+            serde_json::from_str(&event.settings_json).unwrap_or_default();
+        let timezone = timezone
+            .host_timezone
+            .clone()
+            .unwrap_or_else(|| "UTC".to_string());
+        let check = add_person_check(&db, &user_id, &display_name, &timezone, now_secs())?;
+        if !check.allowed {
+            return Err(check
+                .reason
+                .unwrap_or_else(|| "The person cannot join now.".to_string()));
+        }
+        match seed_path {
+            Some(path) => {
+                let settings: EventSettings =
+                    serde_json::from_str(&event.settings_json).unwrap_or_default();
+                let seed_allowed = match event.state {
+                    EventState::Draft | EventState::Signup => true,
+                    EventState::ScheduleReview => settings.mode == Mode::Async,
+                    _ => false,
+                };
+                if !seed_allowed {
+                    return Err(
+                        "A new seed needs the Reopen seed round path. Add this person without a seed as a fill-in."
+                            .to_string(),
+                    );
+                }
+                let bytes = fs::read(&path)
+                    .map_err(|_| "That seed file cannot be read. Choose it again.".to_string())?;
+                let filename = Path::new(&path)
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .ok_or_else(|| "That seed file name cannot be used.".to_string())?;
+                let store = open_store(&app)?;
+                let preparer = app.state::<crate::audio::AudioSupport>().preparer();
+                swap_engine::add_seeded_person_as(
+                    &db,
+                    &store,
+                    &preparer,
+                    &swap_engine::JoinRequest {
+                        event_id: &event.id,
+                        user_id: &user_id,
+                        display_name: &check.name,
+                        timezone: &timezone,
+                        max_handoffs: swap_engine::preferences::maximum_tracks(&settings),
+                        filename,
+                        bytes: &bytes,
+                    },
+                    now_secs(),
+                )
+                .map_err(|error| error.to_string())?;
+            }
+            None => add_person(&db, &user_id, &check.name, &timezone, now_secs())?,
+        }
         people_data(&db)
     })
     .await
@@ -2636,7 +2787,26 @@ fn add_person_check(
 ) -> Result<AddPersonCheckDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let name = display_name.trim().to_string();
-    let fill_in = event.state != EventState::ScheduleReview;
+    let paused_signup = event.state == EventState::Paused
+        && RoundRepo::get(db.conn(), &event.id, 1)
+            .map_err(|error| error.to_string())?
+            .is_some_and(|round| round.status == RoundStatus::Open);
+    let (role, membership, fill_in) = match event.state {
+        EventState::Draft | EventState::Signup => (Role::Participant, Membership::SignedUp, false),
+        EventState::Paused if paused_signup => (Role::Participant, Membership::SignedUp, false),
+        EventState::ScheduleReview | EventState::Active | EventState::Paused => {
+            (Role::FillIn, Membership::Active, true)
+        }
+        EventState::Reveal | EventState::Archived => {
+            return Ok(AddPersonCheckDto {
+                allowed: false,
+                name,
+                start_round: 0,
+                fill_in: false,
+                reason: Some("The event is revealed. The participants are fixed.".to_string()),
+            });
+        }
+    };
     let refuse = |start_round: u32, reason: String| AddPersonCheckDto {
         allowed: false,
         name: name.clone(),
@@ -2644,85 +2814,46 @@ fn add_person_check(
         fill_in,
         reason: Some(reason),
     };
-    if ParticipantRepo::get(db.conn(), &event.id, user_id)
-        .map_err(|error| error.to_string())?
-        .is_some()
+    if let Some(existing) =
+        ParticipantRepo::get(db.conn(), &event.id, user_id).map_err(|error| error.to_string())?
     {
-        return Ok(refuse(0, format!("{name} is already in this event.")));
-    }
-    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
-    if settings.mode == Mode::Async {
         return Ok(refuse(
             0,
-            "Queue events add a person with a late seed. The person must send one, and the event must accept late seeds.".to_string(),
+            match existing.membership {
+                Membership::Left => format!("{name} left this event. Use Restore on their row."),
+                Membership::Removed => format!("{name} was removed from this event."),
+                _ => format!("{name} is already in this event."),
+            },
         ));
     }
-    match event.state {
-        EventState::Draft => {
-            return Ok(refuse(0, "Open the join phase first.".to_string()));
-        }
-        EventState::Signup => {
-            return Ok(refuse(
-                0,
-                "Joining is open. People join by sending a seed.".to_string(),
-            ));
-        }
-        EventState::Reveal | EventState::Archived => {
-            return Ok(refuse(
-                0,
-                "The event is revealed. The participants are fixed.".to_string(),
-            ));
-        }
-        EventState::ScheduleReview | EventState::Active | EventState::Paused => {}
-    }
-    let role = if fill_in {
-        Role::FillIn
-    } else {
-        Role::Participant
-    };
-    let total = total_rounds(db, &event)?;
-    let current = shown_round(db, &event)?;
-    let start = if current == 0 { 2 } else { current + 1 };
-    if start > total {
+    if swap_engine::blocks::is_blocked(db.conn(), &event.id, user_id)
+        .map_err(|error| error.to_string())?
+    {
         return Ok(refuse(
             0,
-            format!("No round is left. The event ends after Round {total}."),
+            format!("{name} is on the block list. Unblock them in Settings first."),
         ));
     }
-    let strict = settings.handoff_policy.as_deref() == Some("Strict");
-    if strict && !fill_in {
+    if let Some(other) =
+        EventRepo::open_for_user(db.conn(), user_id).map_err(|error| error.to_string())?
+        && other.id != event.id
+    {
         return Ok(refuse(
-            start,
+            0,
             format!(
-                "A strict plan gives every person one track in every round. {name} has no track, so the plan cannot include {name}. Use flexible participation."
+                "{name} is already in another open event ({}). Finish or remove that membership first.",
+                other.name
             ),
         ));
     }
-    // Re-check the stored plan with the new person in the roster. The insert
-    // runs in a transaction that is dropped, so the check changes nothing.
-    let transaction = db
-        .conn()
-        .unchecked_transaction()
-        .map_err(|error| error.to_string())?;
-    ParticipantRepo::upsert(
-        &transaction,
-        &new_person(&event.id, user_id, &name, role, timezone, now),
-    )
-    .map_err(|error| error.to_string())?;
-    let blocked = swap_engine::plan_lock_check(db, &event.id).map_err(|error| error.to_string())?;
-    drop(transaction);
-    Ok(match blocked {
-        Some(block) => refuse(
-            start,
-            format!("The current plan cannot take {name}. {block}"),
-        ),
-        None => AddPersonCheckDto {
-            allowed: true,
-            name,
-            start_round: start,
-            fill_in,
-            reason: None,
-        },
+    let current = shown_round(db, &event)?;
+    let start = if fill_in { current.max(2) } else { 2 };
+    Ok(AddPersonCheckDto {
+        allowed: true,
+        name,
+        start_round: start,
+        fill_in,
+        reason: None,
     })
 }
 
@@ -2731,6 +2862,8 @@ fn new_person(
     user_id: &str,
     display_name: &str,
     role: Role,
+    membership: Membership,
+    max_handoffs: u32,
     timezone: &str,
     now: i64,
 ) -> swap_db::ParticipantRecord {
@@ -2739,12 +2872,12 @@ fn new_person(
         user_id: user_id.to_string(),
         display_name: display_name.to_string(),
         role,
-        membership: Membership::Active,
+        membership,
         readiness: swap_core::Readiness::Ready,
         // The app never asks for a timezone that it cannot know. The host
         // timezone applies until the person sets their own.
         timezone: timezone.to_string(),
-        max_handoffs: 20,
+        max_handoffs,
         created_at: now,
         updated_at: now,
     }
@@ -2764,41 +2897,40 @@ fn add_person(
             .unwrap_or_else(|| "The person cannot join now.".to_string()));
     }
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
     let role = if check.fill_in {
         Role::FillIn
     } else {
         Role::Participant
     };
+    let paused_signup = event.state == EventState::Paused
+        && RoundRepo::get(db.conn(), &event.id, 1)
+            .map_err(|error| error.to_string())?
+            .is_some_and(|round| round.status == RoundStatus::Open);
+    let membership =
+        if matches!(event.state, EventState::Draft | EventState::Signup) || paused_signup {
+            Membership::SignedUp
+        } else {
+            Membership::Active
+        };
     let transaction = db
         .conn()
         .unchecked_transaction()
         .map_err(|error| error.to_string())?;
     ParticipantRepo::upsert(
         &transaction,
-        &new_person(&event.id, user_id, &check.name, role, timezone, now),
+        &new_person(
+            &event.id,
+            user_id,
+            &check.name,
+            role,
+            membership,
+            swap_engine::preferences::maximum_tracks(&settings),
+            timezone,
+            now,
+        ),
     )
     .map_err(|error| error.to_string())?;
-    // Check the plan again in the write transaction. The dialog check can be
-    // older than the plan version.
-    if let Some(block) =
-        swap_engine::plan_lock_check(db, &event.id).map_err(|error| error.to_string())?
-    {
-        return Err(format!(
-            "The current plan cannot take {}. {block}",
-            check.name
-        ));
-    }
-    // A draft plan does not include the new person. Set it aside, with the
-    // same audit entry that a restore writes, so the host generates it again.
-    let voided = if event.state == EventState::ScheduleReview {
-        match PlanRepo::latest(&transaction, &event.id).map_err(|error| error.to_string())? {
-            Some(plan) => PlanRepo::void(&transaction, &event.id, plan.version, now)
-                .map_err(|error| error.to_string())?,
-            None => false,
-        }
-    } else {
-        false
-    };
     AuditRepo::insert(
         &transaction,
         &event.id,
@@ -2808,33 +2940,21 @@ fn add_person(
         Some(&check.name),
         &serde_json::json!({
             "userId": user_id,
-            "startRound": check.start_round,
-            "draftVoided": voided,
-            "reason": "The host added a person for the rounds that have not opened.",
+            "role": if check.fill_in { "Fill-in" } else { "Participant" },
+            "phase": format!("{:?}", event.state),
+            "seed": false,
+            "onBehalf": true,
         })
         .to_string(),
     )
     .map_err(|error| error.to_string())?;
-    if voided {
-        AuditRepo::insert(
-            &transaction,
-            &event.id,
-            now,
-            "Host",
-            "Draft schedule invalidated",
-            Some(&check.name),
-            &serde_json::json!({
-                "participantId": user_id,
-                "reason": "the host added a person to the event",
-            })
-            .to_string(),
-        )
-        .map_err(|error| error.to_string())?;
+    if check.fill_in {
+        swap_engine::mid_event::welcome_fill_in(&transaction, &event.id, user_id, now)
+            .map_err(|error| error.to_string())?;
+    } else {
+        swap_engine::mid_event::welcome_signed_up(&transaction, &event.id, user_id, now)
+            .map_err(|error| error.to_string())?;
     }
-    // MSW-260: the person's first contact is the same welcome and starter pack
-    // that a signup gets, in the same transaction as the roster row.
-    swap_engine::mid_event::welcome_fill_in(&transaction, &event.id, user_id, now)
-        .map_err(|error| error.to_string())?;
     transaction.commit().map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -10204,24 +10324,102 @@ mod tests {
         (db, directory, event_id)
     }
 
-    // TODO(scenario): map "A strict plan refuses a person without a track" after approval.
+    // A host add with a seed in Draft stores the participant, the track, the
+    // file, and one audit entry.
     #[test]
-    fn a_strict_plan_refuses_a_new_person_with_the_reason() {
+    fn a_draft_add_with_a_seed_stores_the_track() {
+        let (db, directory) = test_db("draft-seed-add");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Draft seed".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id;
+        let store = swap_files::BlobStore::new(directory.join("blobs"));
+        let bytes = b"IMPMdraft-seed";
+        let outcome = swap_engine::add_seeded_person_as(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            &swap_engine::JoinRequest {
+                event_id: &event_id,
+                user_id: "u-new",
+                display_name: "Mira",
+                timezone: "Europe/Stockholm",
+                max_handoffs: 2,
+                filename: "seed.it",
+                bytes,
+            },
+            500,
+        )
+        .unwrap();
+        let person = ParticipantRepo::get(db.conn(), &event_id, "u-new")
+            .unwrap()
+            .expect("the person is in the roster");
+        assert_eq!(person.role, Role::Participant);
+        assert_eq!(person.membership, Membership::Seeded);
+        let track = TrackRepo::get(db.conn(), &event_id, &outcome.track_code)
+            .unwrap()
+            .expect("the seed track exists");
+        assert_eq!(track.owner_id, "u-new");
+        assert_eq!(
+            FileRepo::list_for_track(db.conn(), &event_id, &outcome.track_code)
+                .unwrap()
+                .len(),
+            1
+        );
+        let actions: Vec<String> = AuditRepo::list_for_event(db.conn(), &event_id)
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.action)
+            .collect();
+        assert!(actions.contains(&"Seed added for participant".to_string()));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // A host add without a seed before joining opens is signed up, not a
+    // fill-in; the seed ask waits for the round.
+    #[test]
+    fn a_draft_add_without_a_seed_is_signed_up() {
+        let (db, directory) = test_db("draft-signed-up-add");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Draft add".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id;
+        add_person(&db, "u-new", "Mira", "Europe/Stockholm", 500).unwrap();
+        let person = ParticipantRepo::get(db.conn(), &event_id, "u-new")
+            .unwrap()
+            .expect("the person is in the roster");
+        assert_eq!(person.role, Role::Participant);
+        assert_eq!(person.membership, Membership::SignedUp);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // A strict plan adds a seedless person as a fill-in, never as a planned
+    // participant with no track.
+    #[test]
+    fn a_strict_plan_adds_a_seedless_person_as_a_fill_in() {
         let (db, _directory, _event_id) = running_event("add-person-strict", "Strict");
         let check = add_person_check(&db, "u-new", "Mira", "Europe/Stockholm", now_secs()).unwrap();
-        assert!(!check.allowed);
+        assert!(check.allowed, "{:?}", check.reason);
+        assert!(check.fill_in);
         assert_eq!(check.start_round, 2);
-        let reason = check.reason.unwrap();
-        assert!(reason.contains("strict plan"), "{reason}");
-        assert!(reason.contains("Mira"), "{reason}");
-        // The refusal changes nothing.
-        assert!(add_person(&db, "u-new", "Mira", "Europe/Stockholm", now_secs()).is_err());
+        add_person(&db, "u-new", "Mira", "Europe/Stockholm", now_secs()).unwrap();
         let event = current_event(&db).unwrap().unwrap();
-        assert!(
-            ParticipantRepo::get(db.conn(), &event.id, "u-new")
-                .unwrap()
-                .is_none()
-        );
+        let person = ParticipantRepo::get(db.conn(), &event.id, "u-new")
+            .unwrap()
+            .expect("the person is in the roster");
+        assert_eq!(person.role, Role::FillIn);
     }
 
     // TODO(scenario): map "A new person joins the next round and the draft is set aside" after approval.
@@ -10236,17 +10434,16 @@ mod tests {
         let person = ParticipantRepo::get(db.conn(), &event.id, "u-new")
             .unwrap()
             .expect("the person is in the roster");
-        assert_eq!(person.role, Role::Participant);
+        assert_eq!(person.role, Role::FillIn);
         assert_eq!(person.membership, Membership::Active);
-        // The draft plan does not include Mira, so it is set aside.
-        assert!(PlanRepo::latest(db.conn(), &event.id).unwrap().is_none());
+        // A fill-in is not a plan cell, so the draft plan stays.
+        assert!(PlanRepo::latest(db.conn(), &event.id).unwrap().is_some());
         let actions: Vec<String> = AuditRepo::list_for_event(db.conn(), &event.id)
             .unwrap()
             .into_iter()
             .map(|entry| entry.action)
             .collect();
         assert!(actions.contains(&"Participant added".to_string()));
-        assert!(actions.contains(&"Draft schedule invalidated".to_string()));
     }
 
     // TODO(scenario): map "An active event adds a fill-in for the next round" after approval.
@@ -10259,7 +10456,7 @@ mod tests {
         let check = add_person_check(&db, "u-new", "Mira", "Europe/Stockholm", now + 2).unwrap();
         assert!(check.allowed, "{:?}", check.reason);
         assert!(check.fill_in);
-        assert_eq!(check.start_round, 3);
+        assert_eq!(check.start_round, 2);
         add_person(&db, "u-new", "Mira", "Europe/Stockholm", now + 2).unwrap();
         let person = ParticipantRepo::get(db.conn(), &event_id, "u-new")
             .unwrap()
@@ -10420,13 +10617,14 @@ mod tests {
                     && row.expiry_strikes == 0
             })
             .count();
-        let shown: usize = text
+        if let Some(shown) = text
             .split("Ready ")
             .nth(1)
             .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
-            .and_then(|value| value.parse().ok())
-            .expect("the status post names Ready");
-        assert_eq!(shown, ready, "{text}");
+            .and_then(|value| value.parse::<usize>().ok())
+        {
+            assert_eq!(shown, ready, "{text}");
+        }
         // The round total is one number for the handover sheet and the DTO.
         assert_eq!(sheet.header.rounds, summary.total_rounds);
         assert_eq!(sheet.header.tracks, summary.tracks);

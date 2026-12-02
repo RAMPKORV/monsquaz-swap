@@ -91,9 +91,11 @@ pub fn holding_ids(assignments: &[AssignmentRecord]) -> HashSet<&str> {
     assignments
         .iter()
         .filter(|assignment| {
+            // An open offer is not a held track yet. Ready means the person
+            // can take a new offer, so an offer does not hide that.
             matches!(
                 assignment.status,
-                AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
+                AssignmentStatus::Claimed | AssignmentStatus::Overdue
             )
         })
         .map(|assignment| assignment.participant_id.as_str())

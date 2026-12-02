@@ -510,6 +510,26 @@ pub(crate) fn cancel_pending_file(
     Ok(cancelled)
 }
 
+/// Queue one DM that the host sent on a participant's behalf. The caller has
+/// already written the audit entry.
+pub fn proxy_dm(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+    content: &str,
+    now: i64,
+) -> Result<bool, DeliveryError> {
+    enqueue_pending(
+        conn,
+        event_id,
+        &PendingDelivery::Dm {
+            user_id: user_id.to_string(),
+            content: content.to_string(),
+        },
+        now,
+    )
+}
+
 pub(crate) fn enqueue_pending(
     conn: &Connection,
     event_id: &str,

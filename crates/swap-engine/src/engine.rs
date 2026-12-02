@@ -1369,6 +1369,212 @@ pub fn reopen_seed_round(
     Ok(())
 }
 
+/// The host adds a person with a seed file on their behalf. This works in
+/// Draft, in an open seed round, and before an async queue starts. It does not
+/// use the participant join path, so the audit names the host.
+pub fn add_seeded_person_as(
+    db: &Db,
+    store: &BlobStore,
+    preparer: &dyn DeliveryPreparer,
+    request: &JoinRequest<'_>,
+    now: i64,
+) -> Result<JoinOutcome, EngineError> {
+    if crate::blocks::is_blocked(db.conn(), request.event_id, request.user_id)? {
+        return Err(EngineError::Blocked);
+    }
+    let event = load_event(db, request.event_id)?;
+    let settings = parse_settings(&event)?;
+    let paused_signup = event.state == EventState::Paused
+        && MetaRepo::get(db.conn(), &pause_key(request.event_id))?
+            .and_then(|raw| serde_json::from_str::<PauseRecord>(&raw).ok())
+            .is_some_and(|record| record.previous_state == EventState::Signup);
+    let allowed = match event.state {
+        EventState::Draft | EventState::Signup => true,
+        EventState::ScheduleReview => settings.mode == crate::settings::Mode::Async,
+        EventState::Paused => paused_signup,
+        _ => false,
+    };
+    if !allowed {
+        return Err(EngineError::WrongEventState {
+            action: "add a seeded person",
+            state: event.state,
+            expected: "draft, signup, schedule review for a queue event, or a paused signup",
+        });
+    }
+    if event.state == EventState::Signup {
+        let round =
+            RoundRepo::get(db.conn(), request.event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
+        if round.status != RoundStatus::Open
+            || round.deadline_at.is_some_and(|deadline| now > deadline)
+        {
+            return Err(EngineError::SeedRoundClosed);
+        }
+    }
+    if let Some(existing) = ParticipantRepo::get(db.conn(), request.event_id, request.user_id)? {
+        return Err(match existing.membership {
+            Membership::Left | Membership::Removed => EngineError::ParticipantLeft,
+            _ => EngineError::AlreadySeeded,
+        });
+    }
+    let tracks = TrackRepo::list_for_event(db.conn(), request.event_id)?;
+    if tracks.iter().any(|track| track.owner_id == request.user_id) {
+        return Err(EngineError::AlreadySeeded);
+    }
+    require_track_format(&settings, request.filename)?;
+    let validated = settings
+        .file_policy()
+        .validate(request.filename, request.bytes)?;
+    let guard = NameGuard::for_sender(std::iter::once(request.display_name));
+    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension, &guard)?;
+    let original_blob = store.store(request.bytes)?;
+    let delivery_blob = if prepared.delivery == request.bytes {
+        original_blob.clone()
+    } else {
+        store.store(&prepared.delivery)?
+    };
+    store_facts(db, request.event_id, &delivery_blob, &prepared, now)?;
+    let pending: Vec<String> = LateSeedRepo::list_pending(db.conn(), request.event_id)?
+        .into_iter()
+        .map(|seed| seed.track_code)
+        .collect();
+    let secret_hex = EventRepo::secret_hex(db.conn(), request.event_id)?;
+    let code = unique_track_code(&tracks, &pending, event.seed, secret_hex.as_deref());
+    let mut file = file_record(
+        request.event_id,
+        &code,
+        1,
+        request.user_id,
+        &validated,
+        StoredVersion {
+            delivery: &delivery_blob,
+            original: &original_blob,
+            prepared: &prepared,
+        },
+        now,
+    );
+    file.source = "host_added".to_string();
+    let membership = if settings.mode == crate::settings::Mode::Async {
+        Membership::Active
+    } else {
+        Membership::Seeded
+    };
+    let next = match event.state {
+        EventState::Draft => "Joining has not opened yet.",
+        EventState::ScheduleReview => "The host starts the queue when the intake is ready.",
+        _ if settings.mode == crate::settings::Mode::Async => {
+            "The host closes joining, then the queue starts."
+        }
+        _ => "The host closes joining, builds the schedule, and opens Round 2.",
+    };
+    let can_change = crate::preferences::picks_tracks(&settings)
+        && request.max_handoffs > crate::preferences::minimum_tracks(&settings);
+    let cap = if crate::preferences::picks_tracks(&settings) {
+        crate::delivery::change_limit_line(request.max_handoffs, can_change)
+    } else {
+        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
+            .to_string()
+    };
+    let receipt = format!(
+        "The host added you to {}. Your seed is in for track {code}. {next}\n{cap}\n{}\n{}\n{}",
+        event.name,
+        crate::copy::NAME_RULE,
+        crate::copy::join_rules(settings.schedule_visibility.as_deref() == Some("Open")),
+        crate::copy::second_account_rule()
+    );
+    let transaction = begin(db)?;
+    ParticipantRepo::upsert(
+        &transaction,
+        &ParticipantRecord {
+            event_id: request.event_id.to_string(),
+            user_id: request.user_id.to_string(),
+            display_name: request.display_name.to_string(),
+            role: Role::Participant,
+            membership,
+            readiness: Readiness::Ready,
+            timezone: request.timezone.to_string(),
+            max_handoffs: request.max_handoffs,
+            created_at: now,
+            updated_at: now,
+        },
+    )?;
+    TrackRepo::insert(
+        &transaction,
+        &TrackRecord {
+            event_id: request.event_id.to_string(),
+            code: code.clone(),
+            owner_id: request.user_id.to_string(),
+            state: TrackState::Seeded,
+            created_at: now,
+        },
+    )?;
+    FileRepo::insert(&transaction, &file)?;
+    AuditRepo::insert(
+        &transaction,
+        request.event_id,
+        now,
+        "Host",
+        "Seed added for participant",
+        Some(request.display_name),
+        &serde_json::json!({
+            "participantId": request.user_id,
+            "trackCode": code,
+            "sha256": delivery_blob.sha256,
+            "onBehalf": true,
+        })
+        .to_string(),
+    )?;
+    enqueue_effect(
+        &transaction,
+        request.event_id,
+        &Effect::Dm {
+            user_id: request.user_id.to_string(),
+            content: receipt,
+        },
+        now,
+    )?;
+    if let Some(pack) = event_pack(&transaction, request.event_id)? {
+        let deadline = RoundRepo::get(&transaction, request.event_id, 1)?
+            .and_then(|round| round.deadline_at)
+            .unwrap_or(now);
+        let caption = if deadline > now {
+            pack_caption(
+                settings.pack_type(),
+                &pack.filename,
+                deadline,
+                now,
+                &settings.track_extensions(),
+            )
+        } else {
+            format!(
+                "Starter pack {}. The host opens joining later.",
+                pack.filename
+            )
+        };
+        enqueue_pending(
+            &transaction,
+            request.event_id,
+            &PendingDelivery::Pack {
+                user_id: request.user_id.to_string(),
+                filename: pack.filename.clone(),
+                sha256: pack.sha256.clone(),
+                caption,
+            },
+            now,
+        )?;
+    }
+    commit(transaction)?;
+    status_post::refresh_quietly(db, request.event_id, None, now);
+    Ok(JoinOutcome {
+        track_code: code,
+        sha256: delivery_blob.sha256,
+        original_sha256: original_blob.sha256,
+        effects: Vec::new(),
+        held: false,
+        late_seed_id: None,
+        replaced: false,
+    })
+}
+
 pub fn join_with_seed(
     db: &Db,
     store: &BlobStore,
@@ -6415,6 +6621,87 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
 
     let effects = vec![receipt];
     Ok(SkipOutcome { status, effects })
+}
+
+/// The host skips a turn for a participant who cannot use Discord. The audit
+/// names the host; the participant gets one receipt that says so.
+pub fn skip_for_participant(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<SkipOutcome, EngineError> {
+    let event = load_event(db, event_id)?;
+    require_open_event(&event, "skip")?;
+    let assignment = AssignmentRepo::latest_for_participant(db.conn(), event_id, user_id)?
+        .ok_or(EngineError::NoActiveAssignment)?;
+    if !matches!(
+        assignment.status,
+        AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
+    ) {
+        return Err(EngineError::WrongAssignmentState(assignment.status));
+    }
+    let settings = parse_settings(&event)?;
+    let next_offer = match ParticipantRepo::get(db.conn(), event_id, user_id)? {
+        Some(participant) if participant.membership == Membership::Active => {
+            match settings
+                .async_claims_per_participant
+                .filter(|_| settings.mode == Mode::Async)
+            {
+                Some(cap) => {
+                    let claims = SeenRepo::list_for_event(db.conn(), event_id)?
+                        .iter()
+                        .filter(|pair| pair.participant_id == user_id)
+                        .count();
+                    claims < cap as usize
+                }
+                None => true,
+            }
+        }
+        _ => false,
+    };
+    let receipt = Effect::Dm {
+        user_id: user_id.to_string(),
+        content: if next_offer {
+            format!(
+                "The host skipped track {} for you. You are done with this track; your next offer arrives here if there is one.",
+                assignment.track_code
+            )
+        } else {
+            format!(
+                "The host skipped track {} for you. You are done with this track.",
+                assignment.track_code
+            )
+        },
+    };
+    let transaction = begin(db)?;
+    open_event_in(&transaction, event_id, "skip")?;
+    enqueue_effect(&transaction, event_id, &receipt, now)?;
+    let status = skip_in(&transaction, &assignment, "the host skipped the turn", now)?;
+    let name = ParticipantRepo::get(&transaction, event_id, user_id)?
+        .map(|participant| participant.display_name)
+        .unwrap_or_else(|| user_id.to_string());
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Turn skipped for participant",
+        Some(&name),
+        &serde_json::json!({
+            "trackCode": assignment.track_code,
+            "participantId": user_id,
+            "status": format!("{status:?}"),
+            "onBehalf": true,
+            "reason": "The host skipped the turn for the participant.",
+        })
+        .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(SkipOutcome {
+        status,
+        effects: vec![receipt],
+    })
 }
 
 /// Skip one active assignment inside the caller's transaction. An offer that

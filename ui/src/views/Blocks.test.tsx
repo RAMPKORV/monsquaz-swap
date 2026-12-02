@@ -220,7 +220,15 @@ describe("the Blocked people card (D-110)", () => {
   });
 
   it("asks the credit when the picked person is in the event", async () => {
-    vi.mocked(loadBotMembers).mockResolvedValue([{ id: "284019376512385024", name: "Noor" }]);
+    vi.mocked(loadBotMembers).mockResolvedValue([
+      {
+        id: "284019376512385024",
+        name: "Noor",
+        username: "noor",
+        bot: false,
+        pending: false,
+      },
+    ]);
     render(<BlockedPeopleCard />);
     fireEvent.click(await screen.findByRole("button", { name: "Block someone…" }));
     const dialog = screen.getByRole("dialog", { name: "Block someone" });

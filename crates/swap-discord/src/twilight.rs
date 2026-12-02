@@ -197,7 +197,10 @@ impl SetupDirectory for TwilightSetup {
         }
         .map(|owner| MemberSummary {
             id: owner.id.get().to_string(),
-            name: owner.global_name.unwrap_or(owner.name),
+            username: owner.name.clone(),
+            name: owner.global_name.clone().unwrap_or(owner.name),
+            bot: false,
+            pending: false,
         });
         let members_intent = application.flags.is_some_and(|flags| {
             flags.intersects(
@@ -232,12 +235,112 @@ impl SetupDirectory for TwilightSetup {
             .filter(|member| !member.user.bot)
             .map(|member| MemberSummary {
                 id: member.user.id.get().to_string(),
+                username: member.user.name.clone(),
                 name: member
                     .nick
                     .or(member.user.global_name)
                     .unwrap_or(member.user.name),
+                bot: member.user.bot,
+                pending: member.pending,
             })
             .collect())
+    }
+
+    async fn search_members(
+        &self,
+        token: &str,
+        guild_id: &str,
+        query: &str,
+    ) -> Result<Vec<MemberSummary>, SetupError> {
+        validate_bot_token_shape(token)?;
+        let query = query.trim();
+        if query.is_empty() || query.chars().count() > 100 {
+            return Err(SetupError::InvalidSelection);
+        }
+        let guild_id = guild_id
+            .parse::<u64>()
+            .map(Id::new)
+            .map_err(|_| SetupError::InvalidSelection)?;
+        let members = self
+            .client(token)
+            .search_guild_members(guild_id, query)
+            .limit(25)
+            .await
+            .map_err(map_setup_error)?
+            .models()
+            .await
+            .map_err(|error| SetupError::Discord(error.to_string()))?;
+        Ok(members
+            .into_iter()
+            .map(|member| MemberSummary {
+                id: member.user.id.get().to_string(),
+                username: member.user.name.clone(),
+                name: member
+                    .nick
+                    .or(member.user.global_name)
+                    .unwrap_or(member.user.name),
+                bot: member.user.bot,
+                pending: member.pending,
+            })
+            .collect())
+    }
+
+    async fn member(
+        &self,
+        token: &str,
+        guild_id: &str,
+        user_id: &str,
+    ) -> Result<MemberSummary, SetupError> {
+        validate_bot_token_shape(token)?;
+        let guild_id = guild_id
+            .parse::<u64>()
+            .map(Id::new)
+            .map_err(|_| SetupError::InvalidSelection)?;
+        let user_id = user_id
+            .parse::<u64>()
+            .map(Id::new)
+            .map_err(|_| SetupError::InvalidUserId)?;
+        let member = self
+            .client(token)
+            .guild_member(guild_id, user_id)
+            .await
+            .map_err(map_setup_error)?
+            .model()
+            .await
+            .map_err(|error| SetupError::Discord(error.to_string()))?;
+        Ok(MemberSummary {
+            id: member.user.id.get().to_string(),
+            username: member.user.name.clone(),
+            name: member
+                .nick
+                .or(member.user.global_name)
+                .unwrap_or(member.user.name),
+            bot: member.user.bot,
+            pending: member.pending,
+        })
+    }
+
+    async fn user(&self, token: &str, user_id: &str) -> Result<MemberSummary, SetupError> {
+        validate_bot_token_shape(token)?;
+        let user_id = user_id
+            .parse::<u64>()
+            .map(Id::new)
+            .map_err(|_| SetupError::InvalidUserId)?;
+        let user = self
+            .client(token)
+            .user(user_id)
+            .await
+            .map_err(map_setup_error)?
+            .model()
+            .await
+            .map_err(|error| SetupError::Discord(error.to_string()))?;
+        Ok(MemberSummary {
+            id: user.id.get().to_string(),
+            username: user.name.clone(),
+            name: user.global_name.clone().unwrap_or(user.name),
+            bot: user.bot,
+            pending: false,
+        })
     }
 
     async fn send_test_dm(&self, token: &str, user_id: &str) -> Result<String, SetupError> {
@@ -271,6 +374,9 @@ impl SetupDirectory for TwilightSetup {
 fn map_setup_error(error: twilight_http::Error) -> SetupError {
     match error.kind() {
         ErrorType::Unauthorized => SetupError::TokenRejected,
+        ErrorType::Response { status, .. } if status.get() == 403 => SetupError::MissingAccess,
+        ErrorType::Response { status, .. } if status.get() == 404 => SetupError::UnknownMember,
+        ErrorType::Response { status, .. } if status.get() == 429 => SetupError::RateLimited,
         _ => SetupError::Discord("Discord rejected the setup request".to_string()),
     }
 }

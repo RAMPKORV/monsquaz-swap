@@ -5,8 +5,8 @@ import { BotSetupDialog } from "./views/BotSetup";
 import {
   loadBotChannels,
   loadBotGuilds,
-  loadBotMembers,
   saveBotSetup,
+  searchBotMembers,
   sendBotTestDm,
   validateBotToken,
 } from "./data/client";
@@ -18,7 +18,7 @@ vi.mock("./data/client", async (original) => ({
   isDemoMode: () => false,
   loadBotChannels: vi.fn(),
   loadBotGuilds: vi.fn(),
-  loadBotMembers: vi.fn(),
+  searchBotMembers: vi.fn(),
   saveBotSetup: vi.fn(),
   sendBotTestDm: vi.fn(),
   validateBotToken: vi.fn(),
@@ -79,9 +79,12 @@ const NEW_TOKEN = "dddddddddddddddddddddddd.eeeeee.fffffffffffffffffffffffffff";
 
 describe("BotSetupDialog test message", () => {
   beforeEach(() => {
-    vi.mocked(loadBotMembers)
+    vi.mocked(searchBotMembers)
       .mockReset()
-      .mockResolvedValue([{ id: "77", name: "Mira" }]);
+      .mockResolvedValue({
+        members: [{ id: "77", name: "Mira", username: "mira", bot: false, pending: false }],
+        truncated: false,
+      });
     vi.mocked(sendBotTestDm).mockReset().mockResolvedValue({ messageId: "m1", recipient: "" });
   });
 
@@ -92,8 +95,9 @@ describe("BotSetupDialog test message", () => {
     const picker = await within(dialog).findByRole("combobox", {
       name: "Send a test direct message",
     });
-    await within(picker).findByRole("option", { name: "Mira" });
-    fireEvent.change(picker, { target: { value: "77" } });
+    fireEvent.change(picker, { target: { value: "Mi" } });
+    await within(dialog).findByRole("option", { name: /Mira/ });
+    fireEvent.click(within(dialog).getByRole("option", { name: /Mira/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
     expect(await within(dialog).findByText("Test message sent to Mira.")).toBeInTheDocument();
     expect(sendBotTestDm).toHaveBeenCalledWith("77");
@@ -122,27 +126,20 @@ describe("BotSetupDialog test message", () => {
   it("asks for someone else when the owner is unknown", async () => {
     const dialog = open("");
     expect(
-      within(dialog).getByText(
-        "The app does not know the bot owner. Choose a person in the server.",
-      ),
-    ).toBeInTheDocument();
-    expect(
       await within(dialog).findByRole("combobox", {
         name: "Send a test direct message",
       }),
     ).toBeInTheDocument();
   });
-  // scenario: The member picker needs the server members intent
-
-  it("names the missing intent when the member list fails", async () => {
-    vi.mocked(loadBotMembers).mockReset().mockRejectedValue(new Error("403"));
+  it("shows a search failure without hiding the owner default", async () => {
+    vi.mocked(searchBotMembers).mockReset().mockRejectedValue(new Error("403"));
     const dialog = open("Robin");
     fireEvent.click(within(dialog).getByRole("button", { name: "Send to someone else" }));
-    expect(
-      await within(dialog).findByText(
-        /To choose someone else, turn on Server Members Intent in the Discord Developer Portal; the test to Robin still works\./,
-      ),
-    ).toBeInTheDocument();
+    const picker = within(dialog).getByRole("combobox", {
+      name: "Send a test direct message",
+    });
+    fireEvent.change(picker, { target: { value: "Mi" } });
+    expect(await within(dialog).findByText("403")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Send to Robin" }));
     expect(
       within(dialog).getByRole("button", { name: "Send a test message (optional)" }),

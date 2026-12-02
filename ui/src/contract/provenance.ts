@@ -405,7 +405,7 @@ export function fieldSpec(id: string): FieldSpec {
 export const pendingFields: readonly { file: string; count: number; reason: string }[] = [
   {
     file: "views/People.tsx",
-    count: 10,
+    count: 9,
     reason: "People joins the pilot with its own flow census.",
   },
   {
@@ -415,7 +415,7 @@ export const pendingFields: readonly { file: string; count: number; reason: stri
   },
   {
     file: "views/BotSetup.tsx",
-    count: 9,
+    count: 8,
     reason: "Bot setup follows the setup flow pilot.",
   },
   {

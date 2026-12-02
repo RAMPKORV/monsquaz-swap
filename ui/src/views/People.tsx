@@ -12,6 +12,7 @@ import {
   Skeleton,
   StatusChip,
 } from "../components";
+import { PersonPicker } from "../components/PersonPicker";
 import { Icon } from "../icons";
 import {
   formatDate,
@@ -30,11 +31,13 @@ import {
   statusCounts,
   statusTone,
 } from "../peopleStatus";
-import { exportPeopleCsv, loadBotMembers } from "../data/client";
+import { exportPeopleCsv, resolveBotMember } from "../data/client";
 import {
   cancelRestore as cancelRestoreInvite,
+  claimForParticipant,
   linkAccounts,
   removeParticipant,
+  skipForParticipant,
   unlinkAccounts,
 } from "../data/client";
 import { pickFile } from "../pick";
@@ -111,8 +114,8 @@ export function PeopleView({
   onNudgeNeeding?: () => Promise<number>;
   /** MSW-246: the plan re-check before the host adds a person. */
   onCheckAddPerson?: (userId: string, name: string) => Promise<AddPersonCheck>;
-  /** MSW-246: add a person for the rounds that have not opened. */
-  onAddPerson?: (userId: string, name: string) => Promise<void>;
+  /** Add a person on their behalf, with an optional seed file. */
+  onAddPerson?: (userId: string, name: string, seedPath?: string) => Promise<void>;
   timezone?: string;
 }) {
   const [rows, setRows] = useState<PersonRow[]>(data.rows);
@@ -174,6 +177,7 @@ export function PeopleView({
   const capLimit = claimCapLimit(data.event);
 
   // MSW-116: the two host actions that act on a person, not on a turn.
+  const [skipTarget, setSkipTarget] = useState<PersonRow | null>(null);
   const [personDialog, setPersonDialog] = useState<{
     kind: "remove" | "link";
     row: PersonRow;
@@ -212,11 +216,8 @@ export function PeopleView({
   const [addOpen, setAddOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "add-person",
   );
-  const [members, setMembers] = useState<MemberOption[] | null>(null);
-  const [membersError, setMembersError] = useState<string | null>(null);
-  const [memberId, setMemberId] = useState(
-    () => new URLSearchParams(window.location.search).get("person") ?? "",
-  );
+  const [picked, setPicked] = useState<MemberOption | null>(null);
+  const [seedPath, setSeedPath] = useState<string | null>(null);
   const [addCheck, setAddCheck] = useState<AddPersonCheck | null>(null);
   const [checking, setChecking] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -224,12 +225,20 @@ export function PeopleView({
 
   const nudgeCount = rows.filter((row) => row.nudge.allowed).length;
   const addRefusal = addPersonRefusal(data.event);
-  const peopleInRows = useMemo(() => new Set(rows.map((row) => row.id)), [rows]);
-  const pickable = useMemo(
-    () => (members ?? []).filter((member) => !peopleInRows.has(member.id)),
-    [members, peopleInRows],
+  const excludedPeople = useMemo(
+    () =>
+      new Map(
+        rows.map((row) => [
+          row.id,
+          row.status === "Left"
+            ? "Left the event. Use Restore on their row."
+            : row.status === "Removed"
+              ? "Removed from the event."
+              : "Already in this event.",
+        ]),
+      ),
+    [rows],
   );
-  const picked = members?.find((member) => member.id === memberId) ?? null;
   // MSW-116: the second account is a person account. The engine links two
   // members of the event, so the picker lists those and the host types no id.
   const linkCandidates = personDialog
@@ -253,22 +262,6 @@ export function PeopleView({
             ? "The plan check has not finished."
             : null;
 
-  async function loadMembers() {
-    setMembersError(null);
-    try {
-      setMembers(await loadBotMembers());
-    } catch (error) {
-      setMembers([]);
-      setMembersError(
-        typeof error === "string"
-          ? error
-          : error instanceof Error
-            ? error.message
-            : "The server members were not read. Try again.",
-      );
-    }
-  }
-
   async function runAddCheck(id: string, name: string) {
     if (!onCheckAddPerson) {
       return;
@@ -291,24 +284,30 @@ export function PeopleView({
     }
   }
 
-  // Open the member list once for the dialog. A URL person preselects the
-  // review state, so the design gate can capture the check.
+  // The design matrix can preselect a person by id. Resolve the account
+  // without a search, so the capture opens on the check state.
   useEffect(() => {
-    if (!addOpen || members !== null || !onCheckAddPerson) {
+    const id = new URLSearchParams(window.location.search).get("person");
+    if (!addOpen || !id || picked) {
       return;
     }
-    void loadMembers();
-  }, [addOpen, members, onCheckAddPerson]);
+    void resolveBotMember(id)
+      .then((result) => {
+        setPicked(result.person);
+        void runAddCheck(result.person.id, result.person.name);
+      })
+      .catch(() => {
+        // The host can still search or paste.
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addOpen]);
 
-  useEffect(() => {
-    if (!addOpen || !memberId || addCheck || checking || members === null) {
-      return;
+  async function chooseSeed() {
+    const path = await pickFile();
+    if (path) {
+      setSeedPath(path);
     }
-    const member = members.find((entry) => entry.id === memberId);
-    if (member) {
-      void runAddCheck(member.id, member.name);
-    }
-  }, [addOpen, addCheck, checking, memberId, members]);
+  }
 
   // MSW-246: one nudge, then the row says when the next one is allowed.
   async function nudgeOne(row: PersonRow) {
@@ -461,6 +460,46 @@ export function PeopleView({
     setRemoveReason("");
     setLinkTarget("");
     setPersonDialog({ kind, row });
+  }
+
+  async function claimOfferFor(row: PersonRow) {
+    setMenuFor(null);
+    setPersonBusy(true);
+    setPersonError(null);
+    try {
+      const next = await claimForParticipant(row.id);
+      setRows(next.rows);
+    } catch (error) {
+      setPersonError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The offer was not claimed. Try again.",
+      );
+    } finally {
+      setPersonBusy(false);
+    }
+  }
+
+  async function skipForParticipantNow(row: PersonRow) {
+    setPersonBusy(true);
+    setPersonError(null);
+    try {
+      const next = await skipForParticipant(row.id);
+      setRows(next.rows);
+      setSkipTarget(null);
+    } catch (error) {
+      setPersonError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The turn was not skipped. Try again.",
+      );
+    } finally {
+      setPersonBusy(false);
+    }
   }
 
   async function cancelRestoreAsk(row: PersonRow) {
@@ -1020,6 +1059,11 @@ export function PeopleView({
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
                       onCancelRestore={() => void cancelRestoreAsk(row)}
+                      onClaimFor={() => void claimOfferFor(row)}
+                      onSkipFor={() => {
+                        setMenuFor(null);
+                        setSkipTarget(row);
+                      }}
                       onRemove={() => openPersonAction("remove", row)}
                       onBan={() => {
                         setMenuFor(null);
@@ -1550,6 +1594,32 @@ export function PeopleView({
         </Dialog>
       ) : null}
 
+      {skipTarget ? (
+        <Dialog
+          title={`Skip ${skipTarget.displayName}'s turn?`}
+          onClose={() => setSkipTarget(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setSkipTarget(null)} disabled={personBusy}>
+                Keep the turn
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => void skipForParticipantNow(skipTarget)}
+                disabled={personBusy}
+              >
+                {personBusy ? "Skipping…" : "Skip the turn"}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {skipTarget.displayName} never gets this track again. The turn is burned, and work they
+            have not sent is lost. This cannot be undone.
+          </p>
+        </Dialog>
+      ) : null}
+
       {addOpen ? (
         <Dialog
           title="Add a person"
@@ -1567,7 +1637,7 @@ export function PeopleView({
                   }
                   setAdding(true);
                   setAddError(null);
-                  onAddPerson(picked.id, picked.name)
+                  onAddPerson(picked.id, picked.name, seedPath ?? undefined)
                     .then(() => setAddOpen(false))
                     .catch((error: unknown) => {
                       setAddError(
@@ -1593,53 +1663,49 @@ export function PeopleView({
           }
         >
           <p>
-            The person joins for the rounds that have not opened. The app checks the plan before it
-            adds anyone.
+            {addPersonLead(data.event)} The app checks the plan and the block list before it adds
+            anyone.
           </p>
-          {membersError ? (
-            <p className="field-help field-help--danger" role="alert">
-              {membersError}{" "}
-              <Button variant="quiet" onClick={() => void loadMembers()}>
-                Try again
-              </Button>
-            </p>
-          ) : null}
-          <Field
+          <PersonPicker
+            id="add-person"
             label="Person"
-            htmlFor="add-person"
-            helpId="add-person-help"
-            help={
-              members === null
-                ? "Reading the server members…"
-                : pickable.length === 0
-                  ? "Everyone in the server is already in this event."
-                  : "Choose a name. You never type an ID."
-            }
-          >
-            <select
-              id="add-person"
-              className="input"
-              value={memberId}
-              disabled={members === null || pickable.length === 0}
-              onChange={(event) => {
-                const id = event.target.value;
-                setMemberId(id);
-                setAddCheck(null);
-                setAddError(null);
-                const member = members?.find((entry) => entry.id === id);
-                if (member) {
-                  void runAddCheck(member.id, member.name);
-                }
-              }}
+            value={picked?.id ?? ""}
+            selected={picked}
+            exclude={excludedPeople}
+            onChange={(person) => {
+              setPicked(person);
+              setAddCheck(null);
+              setAddError(null);
+              if (person) {
+                void runAddCheck(person.id, person.name);
+              }
+            }}
+          />
+          {data.event?.stage === "Setup" || data.event?.stage === "Join phase" ? (
+            <Field
+              label="Seed file (optional)"
+              htmlFor="add-person-seed"
+              helpId="add-person-seed-help"
+              help={
+                data.event?.stage === "Setup"
+                  ? "The app stores the seed now. The seed round includes it when joining opens."
+                  : "Without a seed, the person can still send one until joining closes."
+              }
             >
-              <option value="">Choose a person</option>
-              {pickable.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+              <div className="header-actions">
+                <Button variant="secondary" icon="file" onClick={() => void chooseSeed()}>
+                  {seedPath ? "Replace the seed file…" : "Choose a seed file…"}
+                </Button>
+                <span className="field-help">
+                  {seedPath ? seedPath.split(/[\\/]/).pop() : "No seed file chosen."}
+                </span>
+              </div>
+            </Field>
+          ) : (
+            <p className="field-help">
+              A new seed needs the Reopen seed round path. This add is a fill-in.
+            </p>
+          )}
           {checking ? (
             <p className="field-help" role="status">
               Checking the plan…
@@ -1687,25 +1753,30 @@ export function PeopleView({
   );
 }
 
+/** What an add means in this phase. */
+export function addPersonLead(event: PeopleData["event"]): string {
+  switch (event?.stage) {
+    case "Setup":
+      return "The person is signed up. Joining has not opened yet.";
+    case "Join phase":
+      return "The person joins now. A seed file is optional.";
+    case "Schedule review":
+      return "The person joins as a fill-in.";
+    case "Active":
+    case "Paused":
+      return "The person joins as a fill-in who can take a track that no one else can.";
+    default:
+      return "The person cannot join now.";
+  }
+}
+
 /** Why the host cannot add a person in this phase. The button says it too. */
 export function addPersonRefusal(event: PeopleData["event"]): string | null {
   if (!event) {
     return "There is no event yet.";
   }
-  if (event.mode === "Async") {
-    return "Queue events add a person with a late seed. The person must send one, and the event must accept late seeds.";
-  }
-  if (event.stage === "Setup") {
-    return "Open the join phase first.";
-  }
-  if (event.stage === "Join phase") {
-    return "Joining is open. People join by sending a seed.";
-  }
   if (event.stage === "Reveal") {
     return "The event is revealed. The participants are fixed.";
-  }
-  if (event.round > 0 && event.round >= event.totalRounds) {
-    return `No round is left. The event ends after Round ${event.totalRounds}.`;
   }
   return null;
 }
@@ -1722,6 +1793,8 @@ function RowActions({
   onLeave,
   onRestore,
   onCancelRestore,
+  onClaimFor,
+  onSkipFor,
   onRemove,
   onBan,
   onLink,
@@ -1741,6 +1814,8 @@ function RowActions({
   onLeave: () => void;
   onRestore: () => void;
   onCancelRestore: () => void;
+  onClaimFor: () => void;
+  onSkipFor: () => void;
   onRemove: () => void;
   onBan: () => void;
   onLink: () => void;
@@ -1861,6 +1936,29 @@ function RowActions({
     return <span className="muted">No action</span>;
   }
 
+  // The host can act for a person who cannot use Discord. The action names
+  // the offer or turn, so it never reads as a generic proxy.
+  const proxyItems: MenuItem[] = [
+    ...(row.offer
+      ? [
+          {
+            label: `Claim offer ${row.offer.trackCode}`,
+            icon: "check" as const,
+            run: onClaimFor,
+          },
+        ]
+      : []),
+    ...(row.offer || row.holding
+      ? [
+          {
+            label: "Skip their turn…",
+            icon: "minus" as const,
+            run: onSkipFor,
+            danger: true,
+          },
+        ]
+      : []),
+  ];
   // The host picks only the file: the person and the turn are known.
   const addFileItem = {
     label: "Add their file…",
@@ -1919,6 +2017,7 @@ function RowActions({
             { label: "Ban…", icon: "lock" as const, run: onBan, danger: true },
           ]
       : [
+          ...proxyItems,
           { label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway },
           ...(canSetClaimCap
             ? [

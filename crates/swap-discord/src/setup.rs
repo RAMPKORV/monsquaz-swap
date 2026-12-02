@@ -29,7 +29,12 @@ pub struct ChannelSummary {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemberSummary {
     pub id: String,
+    /// The display name: nickname, then global name, then username.
     pub name: String,
+    /// The unique @handle, without a discriminator.
+    pub username: String,
+    pub bot: bool,
+    pub pending: bool,
 }
 
 /// The application settings that the test message needs.
@@ -55,6 +60,12 @@ pub enum SetupError {
     InvalidUserId,
     #[error("the bot cannot send a direct message to this user")]
     DmClosed,
+    #[error("the app cannot read the server members")]
+    MissingAccess,
+    #[error("the person is not in the server")]
+    UnknownMember,
+    #[error("Discord asked the app to slow down")]
+    RateLimited,
     #[error("token validation failed: {0}")]
     Validation(String),
     #[error("Discord setup request failed: {0}")]
@@ -88,8 +99,37 @@ pub trait SetupDirectory: Send + Sync {
     /// the owner is the team owner.
     async fn application(&self, token: &str) -> Result<ApplicationInfo, SetupError>;
 
-    /// The human members of the guild that the bot can see.
+    /// The human members of the guild that the bot can see. The old 1000-row
+    /// list; the picker uses search instead.
     async fn members(&self, token: &str, guild_id: &str) -> Result<Vec<MemberSummary>, SetupError>;
+
+    /// Prefix search over the guild's usernames and nicknames. The picker
+    /// uses this instead of the member list.
+    async fn search_members(
+        &self,
+        _token: &str,
+        _guild_id: &str,
+        _query: &str,
+    ) -> Result<Vec<MemberSummary>, SetupError> {
+        Err(SetupError::Discord(
+            "member search is not available in this build".to_string(),
+        ))
+    }
+
+    /// One guild member by user id.
+    async fn member(
+        &self,
+        _token: &str,
+        _guild_id: &str,
+        _user_id: &str,
+    ) -> Result<MemberSummary, SetupError> {
+        Err(SetupError::UnknownMember)
+    }
+
+    /// One Discord profile by user id, without a guild membership check.
+    async fn user(&self, _token: &str, _user_id: &str) -> Result<MemberSummary, SetupError> {
+        Err(SetupError::UnknownMember)
+    }
 
     /// Send a test direct message and return the Discord message id.
     async fn send_test_dm(&self, token: &str, user_id: &str) -> Result<String, SetupError>;

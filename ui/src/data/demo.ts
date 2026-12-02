@@ -979,9 +979,9 @@ export const demoBotPreview: BotPreview = {
 };
 
 export const demoMembers: MemberOption[] = [
-  { id: "1184276030002", name: "Mira" },
-  { id: "1184276030001", name: "Robin" },
-  { id: "1184276030003", name: "Tove" },
+  { id: "1184276030002", name: "Mira", username: "mira", bot: false, pending: false },
+  { id: "1184276030001", name: "Robin", username: "robin", bot: false, pending: false },
+  { id: "1184276030003", name: "Tove", username: "tove", bot: false, pending: false },
 ];
 
 // Bot names can be long and have no spaces. The identity row must wrap such a

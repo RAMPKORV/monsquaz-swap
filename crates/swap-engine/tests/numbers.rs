@@ -298,8 +298,7 @@ fn the_status_post_ready_count_excludes_a_holder() {
     let expected = roster(&fixture.db);
     assert_eq!(number_after(&text, "Ready "), expected.ready);
 
-    // An open offer means the person is not Ready, even though the stored
-    // readiness still says Ready.
+    // An open offer is not a held track, so the person stays Ready.
     let assignment = AssignmentRepo::list_for_event(fixture.db.conn(), EVENT)
         .unwrap()
         .into_iter()
@@ -321,7 +320,7 @@ fn the_status_post_ready_count_excludes_a_holder() {
     assert_eq!(
         number_after(&text, "Ready "),
         expected.ready,
-        "the offer holder is not Ready"
+        "the offer holder stays Ready"
     );
-    assert!(expected.ready < participants.len());
+    assert_eq!(expected.ready, participants.len());
 }

@@ -506,23 +506,21 @@ describe("App", () => {
   });
 
   // TODO(scenario): map "Every disabled mid-event control names its reason" after approval.
-  it("names why add a person is off in each phase", async () => {
+  it("adds a person in the join phase and in a live queue", async () => {
     setUrl("?demo=1&view=people&state=join-phase");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
-    expect(screen.getByRole("button", { name: "Add a person" })).toBeDisabled();
-    expect(screen.getByText("Joining is open. People join by sending a seed.")).toBeInTheDocument();
+    const add = screen.getByRole("button", { name: "Add a person" });
+    expect(add).toBeEnabled();
+    fireEvent.click(add);
+    expect(await screen.findByRole("dialog", { name: "Add a person" })).toHaveTextContent(
+      "The person joins now. A seed file is optional.",
+    );
     unmount();
     setUrl("?demo=1&view=people&state=async");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
-    expect(screen.getByRole("button", { name: "Add a person" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Add a person" })).toBeDisabled();
-    expect(
-      screen.getByText(
-        "Queue events add a person with a late seed. The person must send one, and the event must accept late seeds.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add a person" })).toBeEnabled();
   });
 
   // TODO(scenario): map "The claim cap dialog shows the derived cap" after approval.
@@ -2961,16 +2959,19 @@ describe("App", () => {
     expect(screen.queryByLabelText(/user id/i)).toBeNull();
   });
 
-  it("picks a server member and sends to that member", async () => {
-    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on");
+  it("searches for a server member and sends to that member", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
       name: "Connect the Discord bot",
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send to someone else" }));
-    const picker = await within(dialog).findByLabelText("Send a test direct message");
-    await within(dialog).findByRole("option", { name: "Mira" });
-    fireEvent.change(picker, { target: { value: "1184276030002" } });
+    const picker = await within(dialog).findByRole("combobox", {
+      name: "Send a test direct message",
+    });
+    fireEvent.change(picker, { target: { value: "Mi" } });
+    const option = await within(dialog).findByRole("option", { name: /Mira/ });
+    fireEvent.click(option);
     fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
     expect(
       await within(dialog).findByText(
@@ -2980,14 +2981,15 @@ describe("App", () => {
     expect(screen.queryByLabelText(/user id/i)).toBeNull();
   });
 
-  it("explains the intent when it is off and still sends to the owner", async () => {
+  it("still sends to the owner without a search", async () => {
     setUrl("?demo=1&view=settings&dialog=bot");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
       name: "Connect the Discord bot",
     });
-    expect(within(dialog).queryByRole("button", { name: "Send to someone else" })).toBeNull();
-    expect(within(dialog).getByText(/turn on Server Members Intent/i)).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Send to someone else" }),
+    ).toBeInTheDocument();
     fireEvent.click(
       within(dialog).getByRole("button", {
         name: "Send a test message (optional)",
@@ -3001,18 +3003,18 @@ describe("App", () => {
   });
 
   it("asks for a person when the owner is unknown", async () => {
-    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on&botOwner=none");
+    setUrl("?demo=1&view=settings&dialog=bot&botOwner=none");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
       name: "Connect the Discord bot",
     });
-    expect(await within(dialog).findByLabelText("Send a test direct message")).toBeInTheDocument();
-    expect(within(dialog).getByText(/does not know the bot owner/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/user id/i)).toBeNull();
+    expect(
+      await within(dialog).findByRole("combobox", { name: "Send a test direct message" }),
+    ).toBeInTheDocument();
   });
 
   it("sends the test direct message to a picked server member", async () => {
-    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on");
+    setUrl("?demo=1&view=settings&dialog=bot");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
       name: "Connect the Discord bot",
@@ -3021,10 +3023,8 @@ describe("App", () => {
     const picker = await within(dialog).findByRole("combobox", {
       name: "Send a test direct message",
     });
-    await within(picker).findByRole("option", { name: "Mira" });
-    fireEvent.change(picker, {
-      target: { value: within(picker).getByRole("option", { name: "Mira" }).getAttribute("value") },
-    });
+    fireEvent.change(picker, { target: { value: "Mi" } });
+    fireEvent.click(await within(dialog).findByRole("option", { name: /Mira/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
     expect(
       await within(dialog).findByText(

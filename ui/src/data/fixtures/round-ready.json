@@ -989,6 +989,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1015,6 +1016,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1041,6 +1043,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1067,6 +1070,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1093,6 +1097,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1119,6 +1124,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1145,6 +1151,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1171,6 +1178,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1197,6 +1205,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1223,6 +1232,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1249,6 +1259,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1275,6 +1286,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1301,6 +1313,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",
@@ -1327,6 +1340,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",

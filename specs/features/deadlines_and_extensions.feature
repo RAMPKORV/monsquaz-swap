@@ -315,3 +315,19 @@ Feature: Deadlines, reminders, and extensions
     When the host opens the next deadline decision card
     Then the Extend button of that card says 1 hour
     And a new app session starts on 6 hours again
+
+  @pending
+  Scenario: The host claims an offer for a participant
+    Given a participant has an open offer
+    When the host claims the offer for the participant
+    Then the participant holds the track
+    And the bot sends one receipt that names the host
+    And the audit log names the host
+
+  @pending
+  Scenario: The host skips a turn for a participant
+    Given a participant holds a claimed track
+    When the host skips the turn for the participant
+    Then the participant never gets that track again
+    And the bot sends one receipt that names the host
+    And the audit log names the host

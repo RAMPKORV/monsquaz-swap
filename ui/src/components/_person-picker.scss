@@ -1,0 +1,109 @@
+@use "../styles/mixins" as mx;
+
+.person-picker {
+  @include mx.stack(var(--space-2));
+}
+
+.person-picker__chosen {
+  @include mx.cluster(var(--space-2));
+  padding: var(--space-2);
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.person-picker__chosen > .button {
+  margin-left: auto;
+}
+
+.person-picker__avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+.person-picker__handle {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.person-picker__status {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.person-picker__list {
+  @include mx.reset-list;
+  max-height: 240px;
+  overflow-y: auto;
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.person-picker__list li {
+  margin: 0;
+}
+
+.person-picker__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.person-picker__option[aria-selected="true"],
+.person-picker__option:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.person-picker__option:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--border-thick));
+}
+
+.person-picker__option:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.person-picker__empty {
+  padding: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.person-picker__paste {
+  padding-top: var(--space-1);
+}
+
+.person-picker__paste summary {
+  color: var(--text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.person-picker__paste-row {
+  @include mx.cluster(var(--space-2));
+  align-items: stretch;
+  padding-top: var(--space-2);
+}
+
+.person-picker__paste-row .input {
+  flex: 1 1 14rem;
+}

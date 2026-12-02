@@ -1251,6 +1251,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1266,13 +1267,7 @@
           "displayName": "Mateus",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
-          "holding": {
-            "dueAt": 1795546800,
-            "lateAddedByHost": false,
-            "roundNo": 2,
-            "state": "offered",
-            "trackCode": "SG9DBL"
-          },
+          "holding": null,
           "id": "284019376520304155",
           "joinedAt": 1794873600,
           "late": false,
@@ -1282,6 +1277,13 @@
             "allowed": false,
             "lastAt": null,
             "reason": "They have not claimed the offer yet."
+          },
+          "offer": {
+            "dueAt": 1795546800,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "offered",
+            "trackCode": "SG9DBL"
           },
           "restoreExpiresAt": null,
           "restorePending": false,
@@ -1315,6 +1317,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1347,6 +1350,7 @@
             "lastAt": null,
             "reason": null
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1373,6 +1377,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1399,6 +1404,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1425,6 +1431,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1440,13 +1447,7 @@
           "displayName": "Priya",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
-          "holding": {
-            "dueAt": 1795546800,
-            "lateAddedByHost": false,
-            "roundNo": 2,
-            "state": "offered",
-            "trackCode": "SUENNZ"
-          },
+          "holding": null,
           "id": "284019376567818941",
           "joinedAt": 1794960000,
           "late": false,
@@ -1456,6 +1457,13 @@
             "allowed": false,
             "lastAt": null,
             "reason": "They have not claimed the offer yet."
+          },
+          "offer": {
+            "dueAt": 1795546800,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "offered",
+            "trackCode": "SUENNZ"
           },
           "restoreExpiresAt": null,
           "restorePending": false,
@@ -1483,6 +1491,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1509,6 +1518,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "offer": null,
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",

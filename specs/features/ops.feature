@@ -50,14 +50,6 @@ Feature: Host operations and recovery
     Then the app keeps the stored token
     And the app stores the new channel ids
 
-  Scenario: The member picker needs the server members intent
-    Given a saved bot connection
-    And the server members intent is off
-    When the host opens the test message step
-    Then the app sends the test to the bot owner
-    And the app shows no member picker
-    And the app links to the Bot page to turn on the intent
-
   Scenario: No bot token is stored on this computer
     Given a new installation
     When the host opens "Connect the Discord bot"
@@ -676,3 +668,17 @@ Feature: Host operations and recovery
     When the host opens an event screen
     Then the screen shows the path to create an event
     And the screen shows no error
+
+  @pending
+  Scenario: The host searches the server for a person
+    Given a saved bot connection
+    When the host types two letters of a name
+    Then the app searches the server members
+    And the app stores no member list
+
+  @pending
+  Scenario: A pasted account is not in the server
+    Given a saved bot connection
+    And a Discord account outside the server
+    When the host checks the pasted account
+    Then the app refuses and says the person must join the server

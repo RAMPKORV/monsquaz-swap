@@ -4,10 +4,14 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { BlockEntry, EventSummary, PeopleData, PersonRow } from "../types";
 import { PeopleView } from "./People";
 import { BlockedPeopleCard } from "./Blocks";
-import { blockPerson, listBlocks, loadBotMembers, loadPeople, unblockPerson } from "../data/client";
-
-const PASTE_ERROR =
-  "Paste a Discord user ID, a mention, or a profile link. An ID has 17 to 20 digits.";
+import {
+  blockPerson,
+  listBlocks,
+  loadPeople,
+  resolveBotMember,
+  searchBotMembers,
+  unblockPerson,
+} from "../data/client";
 
 vi.mock("../data/client", async (importOriginal) => {
   const original = await importOriginal<typeof import("../data/client")>();
@@ -16,7 +20,8 @@ vi.mock("../data/client", async (importOriginal) => {
     blockPerson: vi.fn(),
     unblockPerson: vi.fn(),
     listBlocks: vi.fn(),
-    loadBotMembers: vi.fn(),
+    searchBotMembers: vi.fn(),
+    resolveBotMember: vi.fn(),
     loadPeople: vi.fn(),
   };
 });
@@ -78,7 +83,8 @@ beforeEach(() => {
   vi.mocked(blockPerson).mockReset();
   vi.mocked(unblockPerson).mockReset();
   vi.mocked(listBlocks).mockReset().mockResolvedValue({ entries: [] });
-  vi.mocked(loadBotMembers).mockReset().mockResolvedValue([]);
+  vi.mocked(searchBotMembers).mockReset().mockResolvedValue({ members: [], truncated: false });
+  vi.mocked(resolveBotMember).mockReset();
   vi.mocked(loadPeople).mockReset().mockResolvedValue(people());
   window.history.pushState({}, "", "/");
 });
@@ -187,54 +193,58 @@ describe("the Blocked people card (D-110)", () => {
   });
 
   // scenario: The host blocks a person in advance with a pasted link
-  it("blocks a pasted link and shows the backend refusal under the field", async () => {
-    vi.mocked(blockPerson)
-      .mockRejectedValueOnce(PASTE_ERROR)
-      .mockResolvedValueOnce({ entries: [entry({})] });
+  it("blocks a pasted link for a person outside the server", async () => {
+    const person = {
+      id: "391204857720193024",
+      name: "nightjar",
+      username: "nightjar",
+      bot: false,
+      pending: false,
+    };
+    vi.mocked(resolveBotMember).mockResolvedValue({ person, isMember: false });
+    vi.mocked(blockPerson).mockResolvedValue({ entries: [entry({})] });
     render(<BlockedPeopleCard />);
     fireEvent.click(await screen.findByRole("button", { name: "Block someone…" }));
     const dialog = screen.getByRole("dialog", { name: "Block someone" });
-    const field = within(dialog).getByLabelText("Or paste an account");
-
-    fireEvent.change(field, { target: { value: "nightjar#0001" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Block this account" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(PASTE_ERROR);
-    expect(field).toHaveAttribute("aria-invalid", "true");
-
-    fireEvent.change(field, {
+    fireEvent.click(within(dialog).getByText("Paste a user id, mention, or profile link"));
+    fireEvent.change(within(dialog).getByLabelText("User id, mention, or profile link"), {
       target: { value: "https://discord.com/users/391204857720193024" },
     });
-    // The person is not in the event, so the dialog asks no credit.
-    expect(within(dialog).queryByRole("radio", { name: /Removed participant/ })).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Block this account" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check account" }));
     await waitFor(() =>
-      expect(blockPerson).toHaveBeenLastCalledWith({
-        account: "https://discord.com/users/391204857720193024",
-        displayName: "",
+      expect(within(dialog).getByRole("button", { name: "Block nightjar" })).toBeEnabled(),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Block nightjar" }));
+    await waitFor(() =>
+      expect(blockPerson).toHaveBeenCalledWith({
+        account: "391204857720193024",
+        displayName: "nightjar",
         everyEvent: true,
         hideCredit: false,
         note: "",
       }),
     );
-    expect(await screen.findByText("nightjar")).toBeInTheDocument();
   });
 
   it("asks the credit when the picked person is in the event", async () => {
-    vi.mocked(loadBotMembers).mockResolvedValue([
-      {
-        id: "284019376512385024",
-        name: "Noor",
-        username: "noor",
-        bot: false,
-        pending: false,
-      },
-    ]);
+    vi.mocked(searchBotMembers).mockResolvedValue({
+      members: [
+        {
+          id: "284019376512385024",
+          name: "Noor",
+          username: "noor",
+          bot: false,
+          pending: false,
+        },
+      ],
+      truncated: false,
+    });
     render(<BlockedPeopleCard />);
     fireEvent.click(await screen.findByRole("button", { name: "Block someone…" }));
     const dialog = screen.getByRole("dialog", { name: "Block someone" });
-    const select = within(dialog).getByLabelText("Server member");
-    await waitFor(() => expect(select).not.toBeDisabled());
-    fireEvent.change(select, { target: { value: "284019376512385024" } });
+    const picker = within(dialog).getByRole("combobox", { name: "Person" });
+    fireEvent.change(picker, { target: { value: "No" } });
+    fireEvent.click(await within(dialog).findByRole("option", { name: /Noor/ }));
     expect(
       await within(dialog).findByText("Noor is in this event. The block removes them now."),
     ).toBeInTheDocument();

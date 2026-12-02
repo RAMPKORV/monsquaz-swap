@@ -26,11 +26,11 @@ use swap_engine::{
     leave_event, link_accounts, lock_roster, move_round_deadline, next_async_release, open_round,
     open_seed_round, pass_fill_in_unchanged, pause_event, paused_since, pending_late_seeds,
     plan_edit_candidates, redact_track_comment, reject_late_seed, remove_availability,
-    remove_event, reopen_seed_round, repair_group_schedule, request_restore, resume_event,
-    reveal_delivering, reveal_package, reveal_zip, set_track_title, skip_for_participant,
-    start_async_event, start_event_accepting_gaps, start_event_with_channel, unlink_accounts,
-    unresolved_turns, unresolved_turns_for_rounds, update_event_settings, upload_pack,
-    verify_commitment,
+    remove_event, reopen_seed_round, repair_group_schedule, request_extension, request_restore,
+    resume_event, reveal_delivering, reveal_package, reveal_zip, set_track_title,
+    skip_for_participant, start_async_event, start_event_accepting_gaps, start_event_with_channel,
+    unlink_accounts, unresolved_turns, unresolved_turns_for_rounds, update_event_settings,
+    upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -1828,12 +1828,76 @@ pub async fn host_claim_for_participant(
         let db = open_db(&app)?;
         let store = open_store(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        let assignment = AssignmentRepo::list_active(db.conn(), &event.id)
+        claim_for_participant(&db, &store, &event.id, &user_id, now_secs())?;
+        people_data(&db)
+    })
+    .await
+}
+
+fn claim_for_participant(
+    db: &Db,
+    store: &swap_files::BlobStore,
+    event_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<(), String> {
+    let assignment = AssignmentRepo::list_active(db.conn(), event_id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .find(|turn| turn.participant_id == user_id && turn.status == AssignmentStatus::Offered)
+        .ok_or_else(|| "That person has no open offer to claim.".to_string())?;
+    claim(db, store, event_id, &assignment.id, user_id, now).map_err(|error| error.to_string())?;
+    let name = ParticipantRepo::get(db.conn(), event_id, user_id)
+        .map_err(|error| error.to_string())?
+        .map(|person| person.display_name)
+        .unwrap_or_else(|| "A participant".to_string());
+    AuditRepo::insert(
+        db.conn(),
+        event_id,
+        now,
+        "Host",
+        "Offer claimed for participant",
+        Some(&name),
+        &serde_json::json!({
+            "participantId": user_id,
+            "assignmentId": assignment.id,
+            "trackCode": assignment.track_code,
+            "onBehalf": true,
+        })
+        .to_string(),
+    )
+    .map_err(|error| error.to_string())?;
+    swap_engine::delivery::proxy_dm(
+        db.conn(),
+        event_id,
+        user_id,
+        &format!(
+            "The host claimed track {} for you. The file and the track card arrive here.",
+            assignment.track_code
+        ),
+        now,
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+/// The host asks for an extension for a person. The normal rule applies: the
+/// first 6 hours on a claimed turn apply at once; later asks wait for a host
+/// decision card.
+#[tauri::command]
+pub async fn host_extend_for_participant(
+    app: AppHandle,
+    user_id: String,
+    hours: i64,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let assignment = AssignmentRepo::latest_for_participant(db.conn(), &event.id, &user_id)
             .map_err(|error| error.to_string())?
-            .into_iter()
-            .find(|turn| turn.participant_id == user_id && turn.status == AssignmentStatus::Offered)
-            .ok_or_else(|| "That person has no open offer to claim.".to_string())?;
-        claim(&db, &store, &event.id, &assignment.id, &user_id, now_secs())
+            .ok_or_else(|| "That person has no open turn.".to_string())?;
+        let now = now_secs();
+        let outcome = request_extension(&db, &event.id, &user_id, hours, now, false)
             .map_err(|error| error.to_string())?;
         let name = ParticipantRepo::get(db.conn(), &event.id, &user_id)
             .map_err(|error| error.to_string())?
@@ -1842,30 +1906,39 @@ pub async fn host_claim_for_participant(
         AuditRepo::insert(
             db.conn(),
             &event.id,
-            now_secs(),
+            now,
             "Host",
-            "Offer claimed for participant",
+            "Extension asked for participant",
             Some(&name),
             &serde_json::json!({
                 "participantId": user_id,
-                "assignmentId": assignment.id,
                 "trackCode": assignment.track_code,
+                "hours": hours,
+                "status": format!("{:?}", outcome.status),
                 "onBehalf": true,
             })
             .to_string(),
         )
         .map_err(|error| error.to_string())?;
-        swap_engine::delivery::proxy_dm(
-            db.conn(),
-            &event.id,
-            &user_id,
-            &format!(
-                "The host claimed track {} for you. The file and the track card arrive here.",
+        let content = match outcome.status {
+            swap_engine::ExtensionStatus::Approved => format!(
+                "The host added {} to track {}. The deadline is <t:{}:f>.",
+                if hours == 1 { "1 hour".to_string() } else { format!("{hours} hours") },
+                assignment.track_code,
+                outcome.due_at.unwrap_or(now)
+            ),
+            swap_engine::ExtensionStatus::PendingHost => format!(
+                "The host asked for {} more hours for track {}. You get a message when the host decides.",
+                if hours == 1 { "1 hour".to_string() } else { format!("{hours} hours") },
                 assignment.track_code
             ),
-            now_secs(),
-        )
-        .map_err(|error| error.to_string())?;
+            swap_engine::ExtensionStatus::Refused => format!(
+                "No more extensions are available for track {}.",
+                assignment.track_code
+            ),
+        };
+        swap_engine::delivery::proxy_dm(db.conn(), &event.id, &user_id, &content, now)
+            .map_err(|error| error.to_string())?;
         people_data(&db)
     })
     .await
@@ -2782,8 +2855,8 @@ fn add_person_check(
     db: &Db,
     user_id: &str,
     display_name: &str,
-    timezone: &str,
-    now: i64,
+    _timezone: &str,
+    _now: i64,
 ) -> Result<AddPersonCheckDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let name = display_name.trim().to_string();
@@ -2791,7 +2864,7 @@ fn add_person_check(
         && RoundRepo::get(db.conn(), &event.id, 1)
             .map_err(|error| error.to_string())?
             .is_some_and(|round| round.status == RoundStatus::Open);
-    let (role, membership, fill_in) = match event.state {
+    let (_role, _membership, fill_in) = match event.state {
         EventState::Draft | EventState::Signup => (Role::Participant, Membership::SignedUp, false),
         EventState::Paused if paused_signup => (Role::Participant, Membership::SignedUp, false),
         EventState::ScheduleReview | EventState::Active | EventState::Paused => {
@@ -10324,6 +10397,7 @@ mod tests {
         (db, directory, event_id)
     }
 
+    // scenario: The host adds a person with a seed before joining opens
     // A host add with a seed in Draft stores the participant, the track, the
     // file, and one audit entry.
     #[test]
@@ -10381,6 +10455,7 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    // scenario: The host adds a person before joining opens
     // A host add without a seed before joining opens is signed up, not a
     // fill-in; the seed ask waits for the round.
     #[test]
@@ -10405,6 +10480,34 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    // scenario: The host skips a turn for a participant
+    #[test]
+    fn the_host_skips_a_turn_for_a_participant() {
+        let (db, directory, event_id) = running_event("proxy-skip", "Strict");
+        let now = now_secs();
+        swap_engine::start_event(&db, &event_id, now).unwrap();
+        open_round(&db, &event_id, 0, now + 1).unwrap();
+        let assignment = AssignmentRepo::list_active(db.conn(), &event_id)
+            .unwrap()
+            .into_iter()
+            .find(|turn| turn.status == AssignmentStatus::Offered)
+            .expect("the round offers a turn");
+        swap_engine::skip_for_participant(&db, &event_id, &assignment.participant_id, now + 2)
+            .unwrap();
+        let turn = AssignmentRepo::get(db.conn(), &assignment.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(turn.status, AssignmentStatus::SkippedBeforeClaim);
+        let actions: Vec<String> = AuditRepo::list_for_event(db.conn(), &event_id)
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.action)
+            .collect();
+        assert!(actions.contains(&"Turn skipped for participant".to_string()));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: The host adds a person after joining closes
     // A strict plan adds a seedless person as a fill-in, never as a planned
     // participant with no track.
     #[test]

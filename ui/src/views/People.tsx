@@ -35,6 +35,7 @@ import { exportPeopleCsv, resolveBotMember } from "../data/client";
 import {
   cancelRestore as cancelRestoreInvite,
   claimForParticipant,
+  extendForParticipant,
   linkAccounts,
   removeParticipant,
   skipForParticipant,
@@ -476,6 +477,26 @@ export function PeopleView({
           : error instanceof Error
             ? error.message
             : "The offer was not claimed. Try again.",
+      );
+    } finally {
+      setPersonBusy(false);
+    }
+  }
+
+  async function extendFor(row: PersonRow) {
+    setMenuFor(null);
+    setPersonBusy(true);
+    setPersonError(null);
+    try {
+      const next = await extendForParticipant(row.id, 6);
+      setRows(next.rows);
+    } catch (error) {
+      setPersonError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The extension was not requested. Try again.",
       );
     } finally {
       setPersonBusy(false);
@@ -1060,6 +1081,7 @@ export function PeopleView({
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
                       onCancelRestore={() => void cancelRestoreAsk(row)}
                       onClaimFor={() => void claimOfferFor(row)}
+                      onExtendFor={() => void extendFor(row)}
                       onSkipFor={() => {
                         setMenuFor(null);
                         setSkipTarget(row);
@@ -1794,6 +1816,7 @@ function RowActions({
   onRestore,
   onCancelRestore,
   onClaimFor,
+  onExtendFor,
   onSkipFor,
   onRemove,
   onBan,
@@ -1815,6 +1838,7 @@ function RowActions({
   onRestore: () => void;
   onCancelRestore: () => void;
   onClaimFor: () => void;
+  onExtendFor: () => void;
   onSkipFor: () => void;
   onRemove: () => void;
   onBan: () => void;
@@ -1945,6 +1969,15 @@ function RowActions({
             label: `Claim offer ${row.offer.trackCode}`,
             icon: "check" as const,
             run: onClaimFor,
+          },
+        ]
+      : []),
+    ...(row.holding
+      ? [
+          {
+            label: "Ask for 6 more hours",
+            icon: "clock" as const,
+            run: onExtendFor,
           },
         ]
       : []),

@@ -2,22 +2,22 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 528 scenarios. Mapped: 441. Pending: 87. Exempt: 0.
+Total: 528 scenarios. Mapped: 447. Pending: 81. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 15 | 11 | 4 | 0 |
 | `async_queue.feature` | 47 | 43 | 4 | 0 |
 | `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 46 | 39 | 7 | 0 |
+| `deadlines_and_extensions.feature` | 46 | 40 | 6 | 0 |
 | `delivery.feature` | 22 | 17 | 5 | 0 |
 | `files.feature` | 34 | 26 | 8 | 0 |
 | `fill_ins.feature` | 32 | 30 | 2 | 0 |
 | `groups.feature` | 15 | 11 | 4 | 0 |
 | `handover.feature` | 13 | 11 | 2 | 0 |
 | `host_ui.feature` | 33 | 30 | 3 | 0 |
-| `join_and_seed.feature` | 85 | 69 | 16 | 0 |
-| `ops.feature` | 96 | 85 | 11 | 0 |
+| `join_and_seed.feature` | 85 | 72 | 13 | 0 |
+| `ops.feature` | 96 | 87 | 9 | 0 |
 | `participation.feature` | 14 | 14 | 0 | 0 |
 | `privacy.feature` | 8 | 3 | 5 | 0 |
 | `reveal.feature` | 27 | 20 | 7 | 0 |
@@ -49,7 +49,6 @@ Total: 528 scenarios. Mapped: 441. Pending: 87. Exempt: 0.
 - A third extension is refused (pending)
 - The host extends a deadline that passed days ago (pending)
 - The host claims an offer for a participant (pending)
-- The host skips a turn for a participant (pending)
 
 ### `delivery.feature`
 
@@ -106,9 +105,6 @@ Total: 528 scenarios. Mapped: 441. Pending: 87. Exempt: 0.
 - A seed of the wrong kind gets one sentence (pending)
 - A join with a pack asks for the seed in the pack message (pending)
 - A seed cancels the queued pack message (pending)
-- The host adds a person before joining opens (pending)
-- The host adds a person with a seed before joining opens (pending)
-- The host adds a person after joining closes (pending)
 - The host adds a person to a queue event before it starts (pending)
 - The host cannot add a person who is in another open event (pending)
 
@@ -123,8 +119,6 @@ Total: 528 scenarios. Mapped: 441. Pending: 87. Exempt: 0.
 - A bot outage is visible (pending)
 - The host runs a dry run (pending)
 - The event library keeps a past event (pending)
-- The host searches the server for a person (pending)
-- A pasted account is not in the server (pending)
 
 ### `privacy.feature`
 

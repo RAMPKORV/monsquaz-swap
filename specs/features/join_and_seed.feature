@@ -581,14 +581,12 @@ Feature: Joining and seeding
     When the host unblocks the person
     Then the person can join a new event
 
-  @pending
   Scenario: The host adds a person before joining opens
     Given a draft event
     When the host adds a guild member without a seed
     Then the app records the member as signed up
     And the bot sends one welcome that says joining has not opened
 
-  @pending
   Scenario: The host adds a person with a seed before joining opens
     Given a draft event
     When the host adds a guild member with a seed file
@@ -596,7 +594,6 @@ Feature: Joining and seeding
     And the app records the track and the file
     And the audit log names the host who added them
 
-  @pending
   Scenario: The host adds a person after joining closes
     Given a schedule review event
     When the host adds a guild member without a seed

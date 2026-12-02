@@ -201,6 +201,7 @@ pub fn run() {
             host::host_add_person,
             host::host_claim_for_participant,
             host::host_skip_for_participant,
+            host::host_extend_for_participant,
             host::host_invite_cohost,
             host::host_revoke_cohost,
             host::host_cohosts,

@@ -669,14 +669,12 @@ Feature: Host operations and recovery
     Then the screen shows the path to create an event
     And the screen shows no error
 
-  @pending
   Scenario: The host searches the server for a person
     Given a saved bot connection
     When the host types two letters of a name
     Then the app searches the server members
     And the app stores no member list
 
-  @pending
   Scenario: A pasted account is not in the server
     Given a saved bot connection
     And a Discord account outside the server

@@ -19,6 +19,8 @@ export type PersonPickerProps = {
   exclude?: ReadonlyMap<string, string>;
   /** Show the paste id, mention, or profile-link fallback. */
   allowPaste?: boolean;
+  /** Block needs an exact account even when the person is not in the server. */
+  allowNonMember?: boolean;
   disabled?: boolean;
   autoFocus?: boolean;
   placeholder?: string;
@@ -34,6 +36,7 @@ export function PersonPicker({
   onChange,
   exclude,
   allowPaste = true,
+  allowNonMember = false,
   disabled = false,
   autoFocus = false,
   placeholder = "Type a name or username",
@@ -172,7 +175,7 @@ export function PersonPicker({
     setPasteProblem(null);
     try {
       const result = await resolveBotMember(text);
-      if (!result.isMember) {
+      if (!result.isMember && !allowNonMember) {
         setPasteProblem("This person is not in the server. Ask them to join, then try again.");
         return;
       }

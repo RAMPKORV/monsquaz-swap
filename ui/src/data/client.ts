@@ -595,6 +595,15 @@ export async function claimForParticipant(userId: string): Promise<PeopleData> {
   return invoke<PeopleData>("host_claim_for_participant", { userId });
 }
 
+/** The host asks for an extension for a person. */
+export async function extendForParticipant(userId: string, hours = 6): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoPeople(initialScenario());
+  }
+  return invoke<PeopleData>("host_extend_for_participant", { userId, hours });
+}
+
 /** The host skips a turn for a person who cannot use Discord. */
 export async function skipForParticipant(userId: string): Promise<PeopleData> {
   if (isDemoMode()) {

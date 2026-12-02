@@ -5,13 +5,13 @@
 // account linked to the person; the dialogs say it once in the scope help.
 import { useEffect, useState } from "react";
 import type { BlockEntry, MemberOption, PeopleData, PersonRow } from "../types";
+import { PersonPicker } from "../components/PersonPicker";
 import { Button, Dialog, Field } from "../components";
 import { formatDate } from "../format";
 import {
   blockPerson,
   initialScenario,
   listBlocks,
-  loadBotMembers,
   loadPeople,
   unblockPerson,
 } from "../data/client";
@@ -268,45 +268,25 @@ export function BlockDialog({
   onBlocked: (entries: BlockEntry[]) => void;
 }) {
   const [people, setPeople] = useState<PeopleData | null>(null);
-  const [members, setMembers] = useState<MemberOption[] | null>(null);
-  const [membersError, setMembersError] = useState<string | null>(null);
-  const [memberId, setMemberId] = useState("");
-  const [paste, setPaste] = useState(
-    () => new URLSearchParams(window.location.search).get("paste") ?? "",
-  );
+  const [picked, setPicked] = useState<MemberOption | null>(null);
   const [everyEvent, setEveryEvent] = useState(true);
   const [hideCredit, setHideCredit] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  async function readMembers() {
-    setMembersError(null);
-    try {
-      setMembers(await loadBotMembers());
-    } catch (error) {
-      setMembers([]);
-      setMembersError(errorText(error, "The server members were not read. Try again."));
-    }
-  }
-
   useEffect(() => {
-    loadBotMembers().then(setMembers, (error: unknown) => {
-      setMembers([]);
-      setMembersError(errorText(error, "The server members were not read. Try again."));
-    });
     // Without People data the dialog still blocks for every event.
     currentPeople().then(setPeople, () => setPeople({ event: null, rows: [] }));
   }, []);
 
   const eventName = people?.event?.name ?? null;
-  const member = members?.find((entry) => entry.id === memberId) ?? null;
-  const target = member?.id ?? pastedAccount(paste);
+  const target = picked?.id ?? null;
   const row = target ? (people?.rows.find((entry) => entry.id === target) ?? null) : null;
-  const name = member?.name ?? row?.displayName ?? null;
+  const name = picked?.name ?? row?.displayName ?? null;
   const shownName = name ?? "This person";
   const inEvent = row !== null && row.status !== "Left" && row.status !== "Removed";
-  const account = member?.id ?? paste.trim();
+  const account = picked?.id ?? "";
   const refusal = busy
     ? "The block is being saved."
     : account === ""
@@ -364,67 +344,17 @@ export function BlockDialog({
         A blocked person cannot join. The bot tells them once and answers no more messages or files
         from them.
       </p>
-      {membersError ? (
-        <p className="field-help field-help--danger" role="alert">
-          {membersError}{" "}
-          <Button variant="quiet" onClick={() => void readMembers()}>
-            Try again
-          </Button>
-        </p>
-      ) : null}
-      <Field
-        label="Server member"
-        htmlFor="block-member"
-        helpId="block-member-help"
-        help={
-          members === null
-            ? "Reading the server members…"
-            : "Choose a name, or paste an account below."
-        }
-      >
-        <select
-          id="block-member"
-          data-field="block-member"
-          className="input"
-          value={memberId}
-          disabled={members === null || members.length === 0}
-          aria-describedby="block-member-help"
-          onChange={(event) => {
-            setMemberId(event.target.value);
-            setPaste("");
-            setProblem(null);
-          }}
-        >
-          <option value="">Choose a member</option>
-          {(members ?? []).map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field
-        label="Or paste an account"
-        htmlFor="block-account"
-        helpId="block-account-help"
-        help="For a person who is not in the server: a Discord user ID, a mention, or a profile link."
-      >
-        <input
-          id="block-account"
-          data-field="block-account"
-          className="input"
-          type="text"
-          value={paste}
-          placeholder="https://discord.com/users/…"
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? "block-account-help block-problem" : "block-account-help"}
-          onChange={(event) => {
-            setPaste(event.target.value);
-            setMemberId("");
-            setProblem(null);
-          }}
-        />
-      </Field>
+      <PersonPicker
+        id="block-member"
+        label="Person"
+        value={picked?.id ?? ""}
+        selected={picked}
+        allowNonMember
+        onChange={(person) => {
+          setPicked(person);
+          setProblem(null);
+        }}
+      />
       {problem ? (
         <p className="field-help field-help--danger" id="block-problem" role="alert">
           {problem}

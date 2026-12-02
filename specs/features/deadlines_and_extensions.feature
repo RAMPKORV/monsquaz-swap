@@ -324,7 +324,6 @@ Feature: Deadlines, reminders, and extensions
     And the bot sends one receipt that names the host
     And the audit log names the host
 
-  @pending
   Scenario: The host skips a turn for a participant
     Given a participant holds a claimed track
     When the host skips the turn for the participant

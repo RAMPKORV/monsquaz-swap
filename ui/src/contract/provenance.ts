@@ -366,21 +366,6 @@ export const fields: readonly FieldSpec[] = [
     source: "The host may type a host-only note. The app cannot know it.",
     file: "views/Blocks.tsx",
   },
-  {
-    id: "block-member",
-    provenance: "PICK",
-    control: "choice",
-    source: "The host picks a member of the Discord server from the bot's member list.",
-    file: "views/Blocks.tsx",
-  },
-  {
-    id: "block-account",
-    provenance: "KEEP",
-    control: "text",
-    source:
-      "The host pastes an ID, a mention, or a profile link for a person who is not in the server. The app cannot know it.",
-    file: "views/Blocks.tsx",
-  },
 ];
 
 const byId = new Map(fields.map((field) => [field.id, field]));

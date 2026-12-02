@@ -18,6 +18,7 @@ const mira = {
 };
 
 describe("PersonPicker", () => {
+  // scenario: The host searches the server for a person
   it("searches the server and chooses a person", async () => {
     vi.mocked(searchBotMembers).mockResolvedValue({ members: [mira], truncated: false });
     const onChange = vi.fn();
@@ -51,6 +52,7 @@ describe("PersonPicker", () => {
     expect(option).toHaveTextContent("Already in this event.");
   });
 
+  // scenario: A pasted account is not in the server
   it("refuses a pasted account outside the server", async () => {
     vi.mocked(searchBotMembers).mockResolvedValue({ members: [], truncated: false });
     vi.mocked(resolveBotMember).mockResolvedValue({ person: mira, isMember: false });

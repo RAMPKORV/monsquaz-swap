@@ -67,7 +67,9 @@ test("the host bans a participant, blocks a person in advance, and unblocks", as
   await ahead.locator("#block-account").fill("https://discord.com/users/391000000000000001");
   await ahead.getByRole("radio", { name: /Every event/ }).check();
   await ahead.getByRole("button", { name: /^Block / }).click();
-  await expect(page.getByText("391000000000000001", { exact: true })).toBeVisible();
+  // A pasted account has no server name, so the list names it by its ID.
+  await expect(page.getByText("A Discord account", { exact: true })).toBeVisible();
+  await expect(page.getByText("User ID 391000000000000001", { exact: true })).toBeVisible();
   await expect(page.getByText(/Every event · blocked/).first()).toBeVisible();
 
   // A typo never blocks a stranger: the dialog says what to paste.
@@ -81,7 +83,7 @@ test("the host bans a participant, blocks a person in advance, and unblocks", as
   // --- Unblock Jonas ------------------------------------------------
   await page.getByRole("button", { name: /Unblock jonas/ }).click();
   await expect(page.getByText("jonas", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("391000000000000001", { exact: true })).toBeVisible();
+  await expect(page.getByText("User ID 391000000000000001", { exact: true })).toBeVisible();
 
   await page.screenshot({
     path: "../target/e2e/screens/banned-and-blocked-1280.png",

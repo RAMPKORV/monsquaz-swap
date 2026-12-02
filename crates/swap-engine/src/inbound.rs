@@ -2588,11 +2588,6 @@ impl InboundService {
         crate::blocks::is_blocked_anywhere(db.conn(), user_id).map_err(|error| error.to_string())
     }
 
-    fn blocked_anywhere(&self, user_id: &str) -> Result<bool, String> {
-        let db = self.lock();
-        crate::blocks::is_blocked_anywhere(db.conn(), user_id).map_err(|error| error.to_string())
-    }
-
     fn blocked_in(&self, event_id: &str, user_id: &str) -> Result<bool, String> {
         let db = self.lock();
         crate::blocks::is_blocked(db.conn(), event_id, user_id).map_err(|error| error.to_string())

@@ -1098,9 +1098,9 @@ export default function App() {
     return checkAddPerson(userId, name);
   }
 
-  async function handleAddPerson(userId: string, name: string) {
+  async function handleAddPerson(userId: string, name: string, seedPath?: string) {
     try {
-      setPeople(await addPerson(userId, name));
+      setPeople(await addPerson(userId, name, seedPath));
       setToast(`${name} is in for the rounds ahead.`);
       void refreshMission();
     } catch (error) {

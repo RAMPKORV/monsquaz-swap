@@ -510,6 +510,29 @@ pub(crate) fn cancel_pending_file(
     Ok(cancelled)
 }
 
+/// Queue the first track card for a host claim, so a bot that is offline
+/// still sends it when it starts.
+pub fn proxy_track_card(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+    content: &str,
+    buttons: Vec<Button>,
+    now: i64,
+) -> Result<bool, DeliveryError> {
+    enqueue_pending(
+        conn,
+        event_id,
+        &PendingDelivery::TrackCard {
+            user_id: user_id.to_string(),
+            event_id: event_id.to_string(),
+            content: content.to_string(),
+            buttons,
+        },
+        now,
+    )
+}
+
 /// Queue one DM that the host sent on a participant's behalf. The caller has
 /// already written the audit entry.
 pub fn proxy_dm(

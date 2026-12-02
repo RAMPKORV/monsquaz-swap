@@ -1829,6 +1829,9 @@ pub async fn host_claim_for_participant(
         let store = open_store(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         claim_for_participant(&db, &store, &event.id, &user_id, now_secs())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>()
+            .refresh_cards(&event.id, std::slice::from_ref(&user_id));
         people_data(&db)
     })
     .await
@@ -1878,6 +1881,41 @@ fn claim_for_participant(
         now,
     )
     .map_err(|error| error.to_string())?;
+    // The first card is a durable outbox row. A bot that is offline sends it
+    // when it starts; later edits reuse the message id it records.
+    if let Some(due) = assignment.due_at {
+        let event = EventRepo::get(db.conn(), event_id)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "there is no event".to_string())?;
+        let paused = ParticipantRepo::get(db.conn(), event_id, user_id)
+            .map_err(|error| error.to_string())?
+            .is_some_and(|person| person.readiness == swap_core::Readiness::Paused);
+        let can_extend = DeadlineRepo::get(db.conn(), &assignment.id)
+            .map_err(|error| error.to_string())?
+            .map(|deadline| deadline.extension_count < swap_engine::engine::MAX_EXTENSIONS)
+            .unwrap_or(true);
+        let content = format!(
+            "{}: Your track {}. Due <t:{due}:f>",
+            event.name, assignment.track_code
+        );
+        let buttons = swap_engine::preferences::track_card_buttons(
+            event_id,
+            &assignment.id,
+            &assignment.track_code,
+            due,
+            paused,
+            can_extend,
+        );
+        swap_engine::delivery::proxy_track_card(
+            db.conn(),
+            event_id,
+            user_id,
+            &content,
+            buttons,
+            now,
+        )
+        .map_err(|error| error.to_string())?;
+    }
     Ok(())
 }
 
@@ -1939,6 +1977,60 @@ pub async fn host_extend_for_participant(
         };
         swap_engine::delivery::proxy_dm(db.conn(), &event.id, &user_id, &content, now)
             .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>()
+            .refresh_cards(&event.id, std::slice::from_ref(&user_id));
+        people_data(&db)
+    })
+    .await
+}
+
+/// The host adds a seed for an existing signed-up person.
+#[tauri::command]
+pub async fn host_add_seed_for_participant(
+    app: AppHandle,
+    user_id: String,
+    seed_path: String,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let settings: EventSettings =
+            serde_json::from_str(&event.settings_json).unwrap_or_default();
+        let timezone = settings
+            .host_timezone
+            .clone()
+            .unwrap_or_else(|| "UTC".to_string());
+        let participant = ParticipantRepo::get(db.conn(), &event.id, &user_id)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "That person is not in this event.".to_string())?;
+        if participant.membership != Membership::SignedUp {
+            return Err("That person already has a seed.".to_string());
+        }
+        let bytes = fs::read(&seed_path)
+            .map_err(|_| "That seed file cannot be read. Choose it again.".to_string())?;
+        let filename = Path::new(&seed_path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| "That seed file name cannot be used.".to_string())?;
+        let store = open_store(&app)?;
+        let preparer = app.state::<crate::audio::AudioSupport>().preparer();
+        swap_engine::add_seeded_person_as(
+            &db,
+            &store,
+            &preparer,
+            &swap_engine::JoinRequest {
+                event_id: &event.id,
+                user_id: &user_id,
+                display_name: &participant.display_name,
+                timezone: &timezone,
+                max_handoffs: participant.max_handoffs,
+                filename,
+                bytes: &bytes,
+            },
+            now_secs(),
+        )
+        .map_err(|error| error.to_string())?;
         people_data(&db)
     })
     .await
@@ -1955,6 +2047,9 @@ pub async fn host_skip_for_participant(
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         skip_for_participant(&db, &event.id, &user_id, now_secs())
             .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>()
+            .refresh_cards(&event.id, std::slice::from_ref(&user_id));
         people_data(&db)
     })
     .await
@@ -10492,18 +10587,63 @@ mod tests {
             .into_iter()
             .find(|turn| turn.status == AssignmentStatus::Offered)
             .expect("the round offers a turn");
+        AssignmentRepo::update_status(db.conn(), &assignment.id, AssignmentStatus::Claimed, now)
+            .unwrap();
         swap_engine::skip_for_participant(&db, &event_id, &assignment.participant_id, now + 2)
             .unwrap();
         let turn = AssignmentRepo::get(db.conn(), &assignment.id)
             .unwrap()
             .unwrap();
-        assert_eq!(turn.status, AssignmentStatus::SkippedBeforeClaim);
+        assert_eq!(turn.status, AssignmentStatus::SkippedAfterClaim);
+        assert!(
+            SeenRepo::has(
+                db.conn(),
+                &event_id,
+                &assignment.track_code,
+                &assignment.participant_id
+            )
+            .unwrap()
+        );
         let actions: Vec<String> = AuditRepo::list_for_event(db.conn(), &event_id)
             .unwrap()
             .into_iter()
             .map(|entry| entry.action)
             .collect();
         assert!(actions.contains(&"Turn skipped for participant".to_string()));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: The host cannot add a blocked person
+    // A blocked person cannot be added, and the reason names the unblock.
+    #[test]
+    fn a_blocked_person_is_not_added() {
+        let (db, directory) = test_db("blocked-add");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Blocked add".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id;
+        swap_engine::blocks::block(
+            &db,
+            &swap_engine::blocks::BlockRequest {
+                event_id: Some(&event_id),
+                user_id: "u-blocked",
+                display_name: "Noor",
+                every_event: true,
+                hide_credit: false,
+                note: "",
+            },
+            500,
+        )
+        .unwrap();
+        let check = add_person_check(&db, "u-blocked", "Noor", "UTC", 501).unwrap();
+        assert!(!check.allowed);
+        assert!(check.reason.unwrap().contains("Unblock them"));
         fs::remove_dir_all(directory).unwrap();
     }
 

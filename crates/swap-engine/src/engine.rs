@@ -1409,10 +1409,13 @@ pub fn add_seeded_person_as(
         }
     }
     if let Some(existing) = ParticipantRepo::get(db.conn(), request.event_id, request.user_id)? {
-        return Err(match existing.membership {
-            Membership::Left | Membership::Removed => EngineError::ParticipantLeft,
-            _ => EngineError::AlreadySeeded,
-        });
+        match existing.membership {
+            Membership::Left | Membership::Removed => return Err(EngineError::ParticipantLeft),
+            // A signed-up person may receive a host-added seed before joining
+            // closes. A seeded or active person already has one.
+            Membership::SignedUp => {}
+            _ => return Err(EngineError::AlreadySeeded),
+        }
     }
     let tracks = TrackRepo::list_for_event(db.conn(), request.event_id)?;
     if tracks.iter().any(|track| track.owner_id == request.user_id) {

@@ -595,6 +595,15 @@ export async function claimForParticipant(userId: string): Promise<PeopleData> {
   return invoke<PeopleData>("host_claim_for_participant", { userId });
 }
 
+/** The host adds a seed for an existing signed-up person. */
+export async function addSeedForParticipant(userId: string, seedPath: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoPeople(initialScenario());
+  }
+  return invoke<PeopleData>("host_add_seed_for_participant", { userId, seedPath });
+}
+
 /** The host asks for an extension for a person. */
 export async function extendForParticipant(userId: string, hours = 6): Promise<PeopleData> {
   if (isDemoMode()) {

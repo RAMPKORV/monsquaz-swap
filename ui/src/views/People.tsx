@@ -33,6 +33,7 @@ import {
 } from "../peopleStatus";
 import { exportPeopleCsv, resolveBotMember } from "../data/client";
 import {
+  addSeedForParticipant,
   cancelRestore as cancelRestoreInvite,
   claimForParticipant,
   extendForParticipant,
@@ -303,6 +304,13 @@ export function PeopleView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addOpen]);
 
+  const addStage = data.event?.stage;
+  useEffect(() => {
+    if (addOpen && addStage !== "Setup" && addStage !== "Join phase") {
+      setSeedPath(null);
+    }
+  }, [addOpen, addStage]);
+
   async function chooseSeed() {
     const path = await pickFile();
     if (path) {
@@ -477,6 +485,30 @@ export function PeopleView({
           : error instanceof Error
             ? error.message
             : "The offer was not claimed. Try again.",
+      );
+    } finally {
+      setPersonBusy(false);
+    }
+  }
+
+  async function addSeedFor(row: PersonRow) {
+    setMenuFor(null);
+    setPersonBusy(true);
+    setPersonError(null);
+    try {
+      const path = await pickFile();
+      if (!path) {
+        return;
+      }
+      const next = await addSeedForParticipant(row.id, path);
+      setRows(next.rows);
+    } catch (error) {
+      setPersonError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The seed was not added. Try again.",
       );
     } finally {
       setPersonBusy(false);
@@ -981,6 +1013,13 @@ export function PeopleView({
                     <StatusChip plain tone={chipTone(shownStatus(row))}>
                       {shownStatus(row)}
                     </StatusChip>
+                    {row.offer ? (
+                      <small className="person-expiry">
+                        <StatusChip plain tone="info">
+                          Offer out
+                        </StatusChip>
+                      </small>
+                    ) : null}
                     {row.blocked ? (
                       <small className="person-expiry">
                         <StatusChip plain tone="danger" icon="lock">
@@ -1008,7 +1047,26 @@ export function PeopleView({
                   </td>
                   <td>
                     <span className="cell-label">Holding</span>
-                    {row.holding ? (
+                    {row.offer ? (
+                      <div>
+                        <span>
+                          {hideCodes ? (
+                            <span className="muted">a track</span>
+                          ) : (
+                            <code className="track-code">{row.offer.trackCode}</code>
+                          )}{" "}
+                          ·{" "}
+                          {data.event?.mode === "Async"
+                            ? `Batch ${Math.max(1, row.offer.roundNo - 1)}`
+                            : `Round ${row.offer.roundNo}`}
+                        </span>
+                        <div className="field-help">
+                          {row.offer.dueAt
+                            ? `Claim by ${formatInstant(row.offer.dueAt, timezone)} (event time)`
+                            : "Claim window open"}
+                        </div>
+                      </div>
+                    ) : row.holding ? (
                       <div>
                         <span>
                           {hideCodes ? (
@@ -1048,7 +1106,11 @@ export function PeopleView({
                   <td>
                     <span className="cell-label">Seed track</span>
                     {row.seedTrack ? (
-                      <code className="track-code">{row.seedTrack}</code>
+                      hideCodes ? (
+                        <span className="muted">a track</span>
+                      ) : (
+                        <code className="track-code">{row.seedTrack}</code>
+                      )
                     ) : (
                       <span className="muted">No personal track</span>
                     )}
@@ -1080,6 +1142,13 @@ export function PeopleView({
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
                       onCancelRestore={() => void cancelRestoreAsk(row)}
+                      hideCodes={hideCodes}
+                      onAddSeed={
+                        row.seedTrack === null &&
+                        (data.event?.stage === "Setup" || data.event?.stage === "Join phase")
+                          ? () => void addSeedFor(row)
+                          : undefined
+                      }
                       onClaimFor={() => void claimOfferFor(row)}
                       onExtendFor={() => void extendFor(row)}
                       onSkipFor={() => {
@@ -1645,7 +1714,10 @@ export function PeopleView({
       {addOpen ? (
         <Dialog
           title="Add a person"
-          onClose={() => setAddOpen(false)}
+          onClose={() => {
+            setAddOpen(false);
+            setSeedPath(null);
+          }}
           footer={
             <>
               <Button variant="secondary" onClick={() => setAddOpen(false)}>
@@ -1696,6 +1768,7 @@ export function PeopleView({
             exclude={excludedPeople}
             onChange={(person) => {
               setPicked(person);
+              setSeedPath(null);
               setAddCheck(null);
               setAddError(null);
               if (person) {
@@ -1815,6 +1888,8 @@ function RowActions({
   onLeave,
   onRestore,
   onCancelRestore,
+  hideCodes,
+  onAddSeed,
   onClaimFor,
   onExtendFor,
   onSkipFor,
@@ -1837,6 +1912,8 @@ function RowActions({
   onLeave: () => void;
   onRestore: () => void;
   onCancelRestore: () => void;
+  hideCodes: boolean;
+  onAddSeed?: () => void;
   onClaimFor: () => void;
   onExtendFor: () => void;
   onSkipFor: () => void;
@@ -1963,10 +2040,19 @@ function RowActions({
   // The host can act for a person who cannot use Discord. The action names
   // the offer or turn, so it never reads as a generic proxy.
   const proxyItems: MenuItem[] = [
+    ...(onAddSeed
+      ? [
+          {
+            label: "Add their seed…",
+            icon: "file" as const,
+            run: onAddSeed,
+          },
+        ]
+      : []),
     ...(row.offer
       ? [
           {
-            label: `Claim offer ${row.offer.trackCode}`,
+            label: hideCodes ? "Claim their offer" : `Claim offer ${row.offer.trackCode}`,
             icon: "check" as const,
             run: onClaimFor,
           },
@@ -1981,7 +2067,7 @@ function RowActions({
           },
         ]
       : []),
-    ...(row.offer || row.holding
+    ...(row.holding
       ? [
           {
             label: "Skip their turn…",

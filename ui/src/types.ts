@@ -585,6 +585,31 @@ export type PersonRow = {
   nudge: NudgeState;
   /** MSW-116: the other account of this person, when a link is open. */
   linkedName?: string | null;
+  /** D-110: a block covers this person in this event. Unblock before a restore. */
+  blocked?: boolean;
+};
+
+/** D-110: one entry of the block lists. */
+export type BlockEntry = {
+  userId: string;
+  displayName: string;
+  /** The event the block covers. Null: every event of this host. */
+  eventId: string | null;
+  eventName: string | null;
+  note: string;
+  createdAt: number;
+};
+
+export type BlockList = { entries: BlockEntry[] };
+
+/** D-110: a ban from a row, or a block in advance. */
+export type BlockRequest = {
+  /** A user ID, a pasted ID, a mention, or a profile link. */
+  account: string;
+  displayName: string;
+  everyEvent: boolean;
+  hideCredit: boolean;
+  note: string;
 };
 
 /** MSW-246: one nudge for each turn. */

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AddPersonCheck, MemberOption, NudgeResult, PeopleData, PersonRow } from "../types";
 import {
@@ -34,6 +34,7 @@ import { linkAccounts, removeParticipant, unlinkAccounts } from "../data/client"
 import { pickFile } from "../pick";
 import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
+import { BanDialog } from "./Blocks";
 import { CLAIM_CAP_COLUMN, claimCapColumnValue, claimCapSentence } from "../components/claimCap";
 
 /**
@@ -172,6 +173,16 @@ export function PeopleView({
       return null;
     }
     return { kind, row };
+  });
+  // D-110: the ban carries the row; the dialog asks the scope and the credit.
+  const [banFor, setBanFor] = useState<PersonRow | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("dialog") !== "ban") {
+      return null;
+    }
+    const id = params.get("person");
+    const row = id ? data.rows.find((entry) => entry.id === id) : data.rows[0];
+    return row && row.status !== "Left" && row.status !== "Removed" ? row : null;
   });
   const [removeReason, setRemoveReason] = useState("");
   const [linkTarget, setLinkTarget] = useState("");
@@ -869,6 +880,13 @@ export function PeopleView({
                     <StatusChip plain tone={statusTone(shownStatus(row))}>
                       {shownStatus(row)}
                     </StatusChip>
+                    {row.blocked ? (
+                      <small className="person-expiry">
+                        <StatusChip plain tone="danger" icon="lock">
+                          Blocked
+                        </StatusChip>
+                      </small>
+                    ) : null}
                     {row.expiryStrikes > 0 ? (
                       <small className="muted person-expiry">
                         {row.expiryStrikes}{" "}
@@ -952,6 +970,10 @@ export function PeopleView({
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
                       onRemove={() => openPersonAction("remove", row)}
+                      onBan={() => {
+                        setMenuFor(null);
+                        setBanFor(row);
+                      }}
                       onLink={() => openPersonAction("link", row)}
                       onUnlink={() => void runUnlink(row)}
                       onCopied={setCopyNote}
@@ -1413,6 +1435,18 @@ export function PeopleView({
         </Dialog>
       ) : null}
 
+      {banFor ? (
+        <BanDialog
+          row={banFor}
+          eventName={data.event?.name ?? null}
+          onClose={() => setBanFor(null)}
+          onBanned={(next) => {
+            setRows(next.rows);
+            setBanFor(null);
+          }}
+        />
+      ) : null}
+
       {addOpen ? (
         <Dialog
           title="Add a person"
@@ -1584,6 +1618,7 @@ function RowActions({
   onLeave,
   onRestore,
   onRemove,
+  onBan,
   onLink,
   onUnlink,
   onCopied,
@@ -1599,6 +1634,7 @@ function RowActions({
   onLeave: () => void;
   onRestore: () => void;
   onRemove: () => void;
+  onBan: () => void;
   onLink: () => void;
   onUnlink: () => void;
   onCopied: (note: { ok: boolean; text: string }) => void;
@@ -1620,27 +1656,43 @@ function RowActions({
     if (!trigger || !panel) {
       return;
     }
-    // The panel sits below the trigger (or above it near the bottom edge),
-    // never over it. Layout can still move after the menu opens, so place it
-    // again on the next frame and on scroll or resize.
-    function place() {
-      const rect = trigger!.getBoundingClientRect();
+    // The panel opens below the trigger, never over it. On open, when the
+    // panel does not fit below, the content scrolls just enough to make room;
+    // the panel opens upward only when the content cannot scroll that far.
+    // Layout can still move after the menu opens, so place it again on the
+    // next frame and on scroll or resize.
+    function place(opening = false) {
+      let rect = trigger!.getBoundingClientRect();
       const width = panel!.offsetWidth || 176;
       const height = panel!.offsetHeight || 160;
+      const limit = window.innerHeight - 8;
+      // Whole pixels plus one gap: a fractional scroll rounds down and would
+      // flip the panel upward on the next placement.
+      const shortBy = Math.ceil(rect.bottom + 4 + height - limit) + 8;
+      const scroller = trigger!.closest<HTMLElement>(".content");
+      if (
+        opening &&
+        shortBy > 8 &&
+        scroller &&
+        scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop >= shortBy
+      ) {
+        scroller.scrollTop += shortBy;
+        rect = trigger!.getBoundingClientRect();
+      }
       const left = Math.min(
         Math.max(8, rect.right - width),
         Math.max(8, window.innerWidth - width - 8),
       );
       const below = rect.bottom + 4;
-      const top =
-        below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 4) : below;
+      const top = below + height > limit ? Math.max(8, rect.top - height - 4) : below;
       setPosition({ top, left });
     }
-    place();
-    const frame = requestAnimationFrame(place);
-    void document.fonts?.ready.then(place);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    place(true);
+    const again = () => place();
+    const frame = requestAnimationFrame(again);
+    void document.fonts?.ready.then(again);
+    window.addEventListener("resize", again);
+    window.addEventListener("scroll", again, true);
     panel.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus({
       preventScroll: true,
     });
@@ -1689,8 +1741,8 @@ function RowActions({
       document.removeEventListener("keydown", onKey);
       panel.removeEventListener("focusout", onFocusOut);
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", again);
+      window.removeEventListener("scroll", again, true);
       if (returnFocusRef.current && trigger.isConnected) {
         trigger.focus();
       }
@@ -1715,13 +1767,23 @@ function RowActions({
     run: () => void;
     disabled?: boolean;
     hint?: string | null;
+    danger?: boolean;
   };
   const items: MenuItem[] | null =
     row.status === "Left"
       ? row.restorePending
         ? null
         : [
-            { label: "Restore", icon: "users" as const, run: onRestore },
+            // D-110: a blocked person cannot come back until the host unblocks them.
+            row.blocked
+              ? {
+                  label: "Restore",
+                  icon: "users" as const,
+                  run: onRestore,
+                  disabled: true,
+                  hint: "Unblock first in Settings",
+                }
+              : { label: "Restore", icon: "users" as const, run: onRestore },
             { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
           ]
       : [
@@ -1752,7 +1814,6 @@ function RowActions({
                 icon: "users" as const,
                 run: onLink,
               },
-          { label: "Remove from the event…", icon: "trash" as const, run: onRemove },
           addFileItem,
           {
             label: "Copy Discord ID (for support)",
@@ -1772,6 +1833,9 @@ function RowActions({
               );
             },
           },
+          // The two actions that take the person out come last, after a divider.
+          { label: "Remove from the event…", icon: "trash" as const, run: onRemove, danger: true },
+          { label: "Ban…", icon: "lock" as const, run: onBan, danger: true },
         ];
 
   if (!items) {
@@ -1801,23 +1865,28 @@ function RowActions({
               aria-labelledby={`row-menu-${row.id}`}
               style={{ position: "fixed", top: position.top, left: position.left }}
             >
-              {items.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  role="menuitem"
-                  disabled={item.disabled || undefined}
-                  title={item.hint ?? undefined}
-                  aria-description={item.hint ?? undefined}
-                  onClick={() => {
-                    returnFocusRef.current = true;
-                    onToggle();
-                    item.run();
-                  }}
-                >
-                  <Icon name={item.icon} size={15} /> {item.label}
-                  {item.hint ? <span className="row-menu__hint">{item.hint}</span> : null}
-                </button>
+              {items.map((item, index) => (
+                <Fragment key={item.label}>
+                  {item.danger && !items[index - 1]?.danger ? (
+                    <div role="separator" className="row-menu__divider" />
+                  ) : null}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={item.danger ? "row-menu__danger" : undefined}
+                    disabled={item.disabled || undefined}
+                    title={item.hint ?? undefined}
+                    aria-description={item.hint ?? undefined}
+                    onClick={() => {
+                      returnFocusRef.current = true;
+                      onToggle();
+                      item.run();
+                    }}
+                  >
+                    <Icon name={item.icon} size={15} /> {item.label}
+                    {item.hint ? <span className="row-menu__hint">{item.hint}</span> : null}
+                  </button>
+                </Fragment>
               ))}
             </div>,
             document.body,

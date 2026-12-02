@@ -105,6 +105,9 @@ census of the fill-in flow. This gap is recorded here, not hidden.
   and `ZonedDateTimeInput` forwards its `fieldId` to `data-field`.
 - `views/Setup.tsx` exports `createSteps()` so the flow bound reads the wizard's
   own list.
+- `views/Blocks.tsx` holds the ban dialog, the block dialog, and the Blocked
+  people card (D-110). The scans read it, so People and Settings keep their
+  pinned counts.
 - `i18n.ts` gains the `actions` block: one sentence per action that changes
   something the copy catalog does not already name.
 

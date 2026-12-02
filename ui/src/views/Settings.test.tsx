@@ -28,6 +28,7 @@ vi.mock("../data/client", () => ({
     return { code: fallback, message: String(error), detail: null };
   },
   backupNow: vi.fn(),
+  listBlocks: vi.fn().mockResolvedValue({ entries: [] }),
   chooseBackupFolder: vi.fn(),
   chooseRestoreFolder: vi.fn(),
   deleteIncompleteBackup: vi.fn(),

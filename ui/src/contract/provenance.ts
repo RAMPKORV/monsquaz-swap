@@ -349,6 +349,46 @@ export const fields: readonly FieldSpec[] = [
     source: "The host names an untitled track before the reveal publishes it.",
     file: "PublishDialog.tsx",
   },
+
+  // D-110: the ban dialog and the block-in-advance dialog share these fields.
+  // The person of a ban is carried from the row, so the ban asks no account.
+  {
+    id: "block-scope",
+    provenance: "PICK",
+    control: "choice",
+    source:
+      "The host picks this event or every event. A ban starts on this event; a block in advance starts on every event.",
+    file: "views/Blocks.tsx",
+  },
+  {
+    id: "block-credit",
+    provenance: "PICK",
+    control: "choice",
+    source: "The host picks the credit for a person in the event. It starts on keeping the name.",
+    file: "views/Blocks.tsx",
+  },
+  {
+    id: "block-note",
+    provenance: "KEEP",
+    control: "text",
+    source: "The host may type a host-only note. The app cannot know it.",
+    file: "views/Blocks.tsx",
+  },
+  {
+    id: "block-member",
+    provenance: "PICK",
+    control: "choice",
+    source: "The host picks a member of the Discord server from the bot's member list.",
+    file: "views/Blocks.tsx",
+  },
+  {
+    id: "block-account",
+    provenance: "KEEP",
+    control: "text",
+    source:
+      "The host pastes an ID, a mention, or a profile link for a person who is not in the server. The app cannot know it.",
+    file: "views/Blocks.tsx",
+  },
 ];
 
 const byId = new Map(fields.map((field) => [field.id, field]));
@@ -424,4 +464,5 @@ export const scannedFiles: readonly string[] = [
   "FillInLauncher.tsx",
   "PublishDialog.tsx",
   "components/SplitButton.tsx",
+  "views/Blocks.tsx",
 ];

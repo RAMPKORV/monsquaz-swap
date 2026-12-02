@@ -11,6 +11,9 @@ import type {
   AuditEntry,
   AuditPage,
   BackupStatus,
+  BlockEntry,
+  BlockList,
+  BlockRequest,
   EventDraft,
   BotPreview,
   ChannelOption,
@@ -23,6 +26,7 @@ import type {
   MissionControl,
   NudgeResult,
   PeopleData,
+  PersonRow,
   PlanData,
   RevealPackage,
   Scenario,
@@ -478,6 +482,7 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
       };
     }
   }
+  await applyDemoBlocks(people);
   return people;
 }
 
@@ -556,27 +561,153 @@ export async function demoCheckAddPerson(
   };
 }
 
+/** The row of a removed person: no turn, no nudge. */
+function removedRow(row: PersonRow): PersonRow {
+  return {
+    ...row,
+    status: "Removed",
+    holding: null,
+    late: false,
+    nudge: {
+      allowed: false,
+      reason: "This person left the event.",
+      lastAt: null,
+    },
+  };
+}
+
 /** MSW-116: the host removes a person. The demo row says Removed. */
 export async function demoRemoveParticipant(userId: string): Promise<PeopleData> {
   const scenario = (new URLSearchParams(window.location.search).get("state") ??
     "default") as Scenario;
   const people = await demoPeople(scenario);
-  people.rows = people.rows.map((row) =>
-    row.id === userId
-      ? {
-          ...row,
-          status: "Removed",
-          holding: null,
-          late: false,
-          nudge: {
-            allowed: false,
-            reason: "This person left the event.",
-            lastAt: null,
-          },
-        }
-      : row,
-  );
+  people.rows = people.rows.map((row) => (row.id === userId ? removedRow(row) : row));
   return people;
+}
+
+/**
+ * D-110: the demo block lists and the people that a ban removed, for this
+ * session. `blocks=1` starts with one block for every event and one ban in
+ * this event, so the Settings card and the blocked row have real data.
+ */
+let demoBlocks: BlockEntry[] | null = null;
+const demoBanned = new Set<string>();
+
+function demoScenario(): Scenario {
+  return (new URLSearchParams(window.location.search).get("state") ?? "default") as Scenario;
+}
+
+async function demoBlockState(): Promise<BlockEntry[]> {
+  if (demoBlocks) {
+    return demoBlocks;
+  }
+  const fixture = await loadFixture(demoScenario());
+  demoBlocks = [];
+  if (new URLSearchParams(window.location.search).get("blocks") === "1") {
+    const people = fixture.views.people;
+    const row = people.rows[0];
+    if (row && people.event) {
+      demoBlocks.push({
+        userId: row.id,
+        displayName: row.displayName,
+        eventId: people.event.id,
+        eventName: people.event.name,
+        note: "",
+        createdAt: fixture.now - 2 * 86_400,
+      });
+      demoBanned.add(row.id);
+    }
+    demoBlocks.push({
+      userId: "391204857720193024",
+      displayName: "nightjar",
+      eventId: null,
+      eventName: null,
+      note: "Posted other people's tracks in the spring swap.",
+      createdAt: fixture.now - 40 * 86_400,
+    });
+  }
+  return demoBlocks;
+}
+
+/** The demo marks banned rows Removed and blocked rows blocked. */
+async function applyDemoBlocks(people: PeopleData): Promise<void> {
+  const blocks = await demoBlockState();
+  const eventId = people.event?.id ?? null;
+  people.rows = people.rows.map((row) => {
+    const blocked = blocks.some(
+      (block) => block.userId === row.id && (block.eventId === null || block.eventId === eventId),
+    );
+    const next = demoBanned.has(row.id) ? removedRow(row) : row;
+    return { ...next, blocked };
+  });
+}
+
+/** The account that the backend reads from a paste (D-110). */
+function demoAccount(text: string): string | null {
+  const value = text.trim();
+  if (demoMembers.some((member) => member.id === value)) {
+    // The demo member ids are short. The real list holds real snowflakes.
+    return value;
+  }
+  const match =
+    /^<@!?(\d+)>$/.exec(value) ??
+    /^(?:https:\/\/(?:discord|discordapp)\.com|discord\.com)\/users\/(\d+)\/?(?:\?.*)?$/.exec(
+      value,
+    ) ??
+    /^(\d+)$/.exec(value);
+  const digits = match?.[1] ?? "";
+  return /^[1-9]\d{16,19}$/.test(digits) ? digits : null;
+}
+
+export async function demoListBlocks(): Promise<BlockList> {
+  return { entries: [...(await demoBlockState())] };
+}
+
+export async function demoBlockPerson(request: BlockRequest): Promise<BlockList> {
+  const userId = demoAccount(request.account);
+  if (!userId) {
+    throw new Error(
+      "Paste a Discord user ID, a mention, or a profile link. An ID has 17 to 20 digits.",
+    );
+  }
+  const blocks = await demoBlockState();
+  const people = await demoPeople(demoScenario());
+  if (!request.everyEvent && !people.event) {
+    throw new Error("There is no event yet. Block the person for every event.");
+  }
+  const row = people.rows.find((entry) => entry.id === userId);
+  const eventId = request.everyEvent ? null : (people.event?.id ?? null);
+  const entry: BlockEntry = {
+    userId,
+    displayName: row?.displayName ?? (request.displayName.trim() || userId),
+    eventId,
+    eventName: eventId ? (people.event?.name ?? null) : null,
+    note: request.note.trim(),
+    createdAt: nowSecs(),
+  };
+  demoBlocks = [
+    entry,
+    ...blocks.filter((block) => !(block.userId === userId && block.eventId === eventId)),
+  ];
+  if (row && row.status !== "Left" && row.status !== "Removed") {
+    demoBanned.add(userId);
+  }
+  return { entries: [...demoBlocks] };
+}
+
+export async function demoUnblockPerson(
+  userId: string,
+  eventId: string | null,
+): Promise<BlockList> {
+  const blocks = await demoBlockState();
+  demoBlocks = blocks.filter((block) => !(block.userId === userId && block.eventId === eventId));
+  return { entries: [...demoBlocks] };
+}
+
+/** Tests start each case with empty block lists. */
+export function resetDemoBlocks(): void {
+  demoBlocks = null;
+  demoBanned.clear();
 }
 
 /** MSW-116: the demo link names the other account on both rows. */

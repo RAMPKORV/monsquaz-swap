@@ -13,6 +13,8 @@ import type {
   AuditPage,
   BackupItem,
   BackupStatus,
+  BlockList,
+  BlockRequest,
   RestoreDone,
   RestorePreview,
   RestoreSource,
@@ -70,6 +72,9 @@ import {
   demoMissionControl,
   demoPeople,
   demoRemoveParticipant,
+  demoBlockPerson,
+  demoListBlocks,
+  demoUnblockPerson,
   demoLinkAccounts,
   demoUnlinkAccounts,
   demoPlan,
@@ -633,6 +638,33 @@ export async function removeParticipant(userId: string, reason: string): Promise
     return demoRemoveParticipant(userId);
   }
   return invoke<PeopleData>("host_remove_participant", { userId, reason });
+}
+
+/** D-110: the block lists, the newest first. */
+export async function listBlocks(): Promise<BlockList> {
+  if (isDemoMode()) {
+    await pause(160);
+    return demoListBlocks();
+  }
+  return invoke<BlockList>("host_list_blocks");
+}
+
+/** D-110: block a person, or ban a participant of the current event. */
+export async function blockPerson(request: BlockRequest): Promise<BlockList> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoBlockPerson(request);
+  }
+  return invoke<BlockList>("host_block_person", { request });
+}
+
+/** D-110: lift one block. A null event is the block for every event. */
+export async function unblockPerson(userId: string, eventId: string | null): Promise<BlockList> {
+  if (isDemoMode()) {
+    await pause(200);
+    return demoUnblockPerson(userId, eventId);
+  }
+  return invoke<BlockList>("host_unblock_person", { userId, eventId });
 }
 
 /** D-058, MSW-116: link a second account of the same person. */

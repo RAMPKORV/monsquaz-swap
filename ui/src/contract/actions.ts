@@ -18,7 +18,7 @@ export type ActionSpec = {
   /** The exported function in data/client.ts that runs it. */
   command: string;
   /** The view that renders the primary. */
-  view: "mission" | "setup" | "reveal" | "fill-in";
+  view: "mission" | "setup" | "reveal" | "fill-in" | "people" | "settings";
   /** The state the action is offered in, as the host sees it. */
   offeredIn: string;
   /** The catalog key that says what the action changes. */
@@ -201,6 +201,32 @@ export const actions: readonly ActionSpec[] = [
     consequenceKey: "actions.redactComment",
     irreversible: true,
   },
+
+  // D-110: ban from the Participants row, block in advance, and unblock.
+  {
+    id: "ban-participant",
+    command: "blockPerson",
+    view: "people",
+    offeredIn: "person in the event",
+    consequenceKey: "actions.banParticipant",
+    irreversible: true,
+  },
+  {
+    id: "block-person",
+    command: "blockPerson",
+    view: "settings",
+    offeredIn: "any time",
+    consequenceKey: "actions.blockPerson",
+    irreversible: false,
+  },
+  {
+    id: "unblock-person",
+    command: "unblockPerson",
+    view: "settings",
+    offeredIn: "person blocked",
+    consequenceKey: "actions.unblockPerson",
+    irreversible: false,
+  },
 ];
 
 const byId = new Map(actions.map((action) => [action.id, action]));
@@ -297,6 +323,7 @@ export const scannedViews: readonly string[] = [
   "views/Reveal.tsx",
   "FillInLauncher.tsx",
   "PublishDialog.tsx",
+  "views/Blocks.tsx",
 ];
 
 /**

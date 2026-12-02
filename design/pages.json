@@ -197,6 +197,27 @@
       "focus": true
     },
     {
+      "id": "people-ban",
+      "query": "demo=1&static=1&view=people&dialog=ban&person=284019376512385024",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "people-ban-light",
+      "query": "demo=1&static=1&view=people&dialog=ban&person=284019376512385024&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "people-blocked",
+      "query": "demo=1&static=1&view=people&blocks=1",
+      "contrast": true
+    },
+    {
+      "id": "people-blocked-light",
+      "query": "demo=1&static=1&view=people&blocks=1&theme=light",
+      "contrast": true
+    },
+    {
       "id": "people-linked",
       "query": "demo=1&static=1&view=people&linked=1&menu=first",
       "contrast": true
@@ -538,6 +559,37 @@
     {
       "id": "settings-exports-blocked-light",
       "query": "demo=1&static=1&view=settings&exports=blocked&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-blocks",
+      "query": "demo=1&static=1&view=settings&blocks=1",
+      "contrast": true
+    },
+    {
+      "id": "settings-blocks-light",
+      "query": "demo=1&static=1&view=settings&blocks=1&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-block-dialog",
+      "query": "demo=1&static=1&view=settings&dialog=block",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "settings-block-dialog-light",
+      "query": "demo=1&static=1&view=settings&dialog=block&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-block-dialog-in-event",
+      "query": "demo=1&static=1&view=settings&dialog=block&paste=284019376512385024",
+      "contrast": true
+    },
+    {
+      "id": "settings-block-dialog-in-event-light",
+      "query": "demo=1&static=1&view=settings&dialog=block&paste=284019376512385024&theme=light",
       "contrast": true
     },
     {

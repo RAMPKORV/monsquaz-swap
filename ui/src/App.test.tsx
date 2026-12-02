@@ -641,7 +641,7 @@ describe("App", () => {
     expect(document.activeElement).toBe(items[0]);
     fireEvent.keyDown(items[0]!, { key: "End" });
     expect(document.activeElement).toBe(items[items.length - 1]);
-    expect(items[items.length - 1]).toHaveTextContent("Copy Discord ID (for support)");
+    expect(items[items.length - 1]).toHaveTextContent("Ban…");
     fireEvent.keyDown(items[0]!, { key: "Tab" });
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();

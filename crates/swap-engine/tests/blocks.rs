@@ -621,16 +621,17 @@ fn a_moved_seed_deadline_is_announced_to_everyone_who_joined() {
     let pending = DeliveryRepo::pending(fixture.db.conn(), 1_000).unwrap();
     let move_rows: Vec<&swap_db::DeliveryRecord> = pending
         .iter()
-        .filter(|row| {
-            String::from_utf8_lossy(&row.payload).contains("seed deadline moved")
-        })
+        .filter(|row| String::from_utf8_lossy(&row.payload).contains("seed deadline moved"))
         .collect();
     let told: Vec<String> = move_rows
         .iter()
         .filter_map(|row| row.recipient_id.clone())
         .collect();
     for account in [user(0), user(1)] {
-        assert!(told.contains(&account), "{account} hears the new time: {told:?}");
+        assert!(
+            told.contains(&account),
+            "{account} hears the new time: {told:?}"
+        );
     }
     let text = String::from_utf8_lossy(&move_rows[0].payload).into_owned();
     assert!(text.contains(&format!("<t:{new_deadline}:f>")), "{text}");

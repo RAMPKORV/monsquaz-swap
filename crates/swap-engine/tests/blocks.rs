@@ -609,3 +609,29 @@ async fn a_ban_from_a_running_event_silences_the_file_and_answers_the_join_neutr
     assert_eq!(answers[0].reply.content, BLOCKED_TEXT);
     assert!(discord.sent_dms().is_empty(), "no DM to a blocked person");
 }
+
+// MSW-298: a moved seed deadline must reach the people who already joined,
+// because their seed DM froze the old time.
+// TODO(scenario): A moved seed deadline reaches every participant (MSW-298, proposal pending approval)
+#[test]
+fn a_moved_seed_deadline_is_announced_to_everyone_who_joined() {
+    let fixture = Fixture::seeded(2);
+    let new_deadline = T0 + 2_000_000;
+    swap_engine::extend_seed_deadline(&fixture.db, EVENT, new_deadline, T0 + 500).unwrap();
+    let pending = DeliveryRepo::pending(fixture.db.conn(), 1_000).unwrap();
+    let move_rows: Vec<&swap_db::DeliveryRecord> = pending
+        .iter()
+        .filter(|row| {
+            String::from_utf8_lossy(&row.payload).contains("seed deadline moved")
+        })
+        .collect();
+    let told: Vec<String> = move_rows
+        .iter()
+        .filter_map(|row| row.recipient_id.clone())
+        .collect();
+    for account in [user(0), user(1)] {
+        assert!(told.contains(&account), "{account} hears the new time: {told:?}");
+    }
+    let text = String::from_utf8_lossy(&move_rows[0].payload).into_owned();
+    assert!(text.contains(&format!("<t:{new_deadline}:f>")), "{text}");
+}

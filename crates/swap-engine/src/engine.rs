@@ -1239,6 +1239,28 @@ pub fn extend_seed_deadline(
         &serde_json::json!({ "oldDeadlineAt": round.deadline_at, "newDeadlineAt": deadline_at })
             .to_string(),
     )?;
+    // MSW-298: every seed DM froze the old deadline, and a pack that is
+    // already in the outbox carries the old caption. The people who joined
+    // hear the new one in their own DM, so no participant keeps a stale time.
+    let participants = ParticipantRepo::list_for_event(&transaction, event_id)?;
+    for participant in participants.iter().filter(|participant| {
+        matches!(
+            participant.membership,
+            Membership::SignedUp | Membership::Seeded | Membership::Active
+        ) && participant.role == Role::Participant
+    }) {
+        enqueue_effect(
+            &transaction,
+            event_id,
+            &Effect::Dm {
+                user_id: participant.user_id.clone(),
+                content: format!(
+                    "The seed deadline moved. The swap starts when the host closes joining. Send your seed before <t:{deadline_at}:f>."
+                ),
+            },
+            now,
+        )?;
+    }
     commit(transaction)?;
     Ok(deadline_at)
 }

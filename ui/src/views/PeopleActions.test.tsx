@@ -234,8 +234,8 @@ describe("remove from the event", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove from the event…" }));
 
     const dialog = screen.getByRole("dialog", { name: /Remove Noor from the event/ });
-    expect(dialog).toHaveTextContent("open turn is revoked");
-    expect(dialog).toHaveTextContent("waits for its next person");
+    // Noor holds no turn, so the dialog never claims one is revoked.
+    expect(dialog).toHaveTextContent("They hold no turn now, so no track changes.");
     expect(dialog).toHaveTextContent("seed and their past credits stay");
     expect(dialog).toHaveTextContent("sends one message");
 

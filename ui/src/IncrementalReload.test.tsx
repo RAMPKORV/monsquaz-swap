@@ -105,9 +105,7 @@ afterEach(() => {
 describe("incremental reload", () => {
   it("keeps the mission card on screen while a decision is saved", async () => {
     render(<App />);
-    await waitFor(() =>
-      expect(document.querySelector(".view.mission")).not.toBeNull(),
-    );
+    await waitFor(() => expect(document.querySelector(".view.mission")).not.toBeNull());
     // The bot card is the first row here; open the waiting decision.
     fireEvent.click(
       await screen.findByRole("button", {
@@ -129,14 +127,17 @@ describe("incremental reload", () => {
     );
     const peopleBefore = vi.mocked(loadPeople).mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: /Approve 6 hours/ }));
+    // While the command runs the card stays on screen and no skeleton
+    // replaces the page. It closes only after the answer arrives.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(document.body.contains(card)).toBe(true);
+    expect(document.querySelector(".skeleton")).toBeNull();
     await act(async () => {
       settle("approved");
       await Promise.resolve();
     });
-
-    // The card never leaves the screen and no skeleton replaces the page.
-    expect(document.body.contains(card)).toBe(true);
-    expect(document.querySelector(".skeleton")).toBeNull();
     // Only the mission command loaded again.
     expect(vi.mocked(loadMissionControl).mock.calls.length).toBeGreaterThan(1);
     expect(vi.mocked(loadPeople).mock.calls.length).toBe(peopleBefore);
@@ -164,9 +165,7 @@ describe("incremental reload", () => {
     });
 
     // The poll refreshed one command and left the table where it was.
-    expect(vi.mocked(loadMissionControl).mock.calls.length).toBeGreaterThan(
-      loadsBefore,
-    );
+    expect(vi.mocked(loadMissionControl).mock.calls.length).toBeGreaterThan(loadsBefore);
     expect(vi.mocked(loadPeople).mock.calls.length).toBe(peopleBefore);
     expect(document.body.contains(rounds)).toBe(true);
     expect(document.querySelector(".skeleton")).toBeNull();
@@ -206,12 +205,8 @@ describe("incremental reload", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Load older" }));
 
-    expect((await screen.findAllByText("Oldest action")).length).toBeGreaterThan(
-      0,
-    );
+    expect((await screen.findAllByText("Oldest action")).length).toBeGreaterThan(0);
     expect(vi.mocked(loadAuditLog)).toHaveBeenLastCalledWith("default", 2);
-    expect(
-      screen.queryByRole("button", { name: "Load older" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load older" })).not.toBeInTheDocument();
   });
 });

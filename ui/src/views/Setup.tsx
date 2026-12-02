@@ -5,7 +5,7 @@ import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 import { claimCapSentence } from "../components/claimCap";
 import { StatusPostToggle } from "../StatusPostToggle";
-import { countOf, format, messages } from "../i18n";
+import { countOf, messages } from "../i18n";
 
 /** A clock hour, always in the 24-hour form that host copy uses. */
 const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
@@ -2303,24 +2303,6 @@ function CreateReviewStep({
   );
 }
 
-/** The pack DM the bot sends, as the setup review previews it. */
-function packPreviewText(packType: EventDraft["packType"], formats: string[]): string | null {
-  const template =
-    packType === "Module template + samples"
-      ? messages.pack.template
-      : packType === "Samples only"
-        ? messages.pack.samples
-        : packType === "Reference track"
-          ? messages.pack.reference
-          : null;
-  return template === null
-    ? null
-    : format(template, {
-        filename: "pack.zip",
-        formats: formats.map((item) => `.${item}`).join(", "),
-      });
-}
-
 /** The warnings and the join preview that both review paths share. */
 function ReviewExtras({
   data,
@@ -2331,7 +2313,14 @@ function ReviewExtras({
   draft: EventDraft;
   timezone?: string;
 }) {
-  const packPreview = packPreviewText(draft.packType, data.formats);
+  const packPreview =
+    draft.packType === "Module template + samples"
+      ? (data.packPreviews?.templateSamples ?? null)
+      : draft.packType === "Samples only"
+        ? (data.packPreviews?.samplesOnly ?? null)
+        : draft.packType === "Reference track"
+          ? (data.packPreviews?.referenceTrack ?? null)
+          : null;
   return (
     <>
       <div className="warnings">

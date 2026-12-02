@@ -1,8 +1,12 @@
 use async_trait::async_trait;
 use thiserror::Error;
 
-/// VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | ATTACH_FILES | READ_MESSAGE_HISTORY
-pub const RECOMMENDED_PERMISSIONS: u64 = 117_760;
+/// VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | ATTACH_FILES |
+/// READ_MESSAGE_HISTORY | CREATE_PRIVATE_THREADS | SEND_MESSAGES_IN_THREADS.
+/// The last two make the fallback channel real when a person's DMs are
+/// closed: the bot opens one private thread and keeps it as the participant's
+/// channel.
+pub const RECOMMENDED_PERMISSIONS: u64 = 343_597_501_440;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BotIdentity {
@@ -156,6 +160,6 @@ mod tests {
         let url = invite_url("123456789", RECOMMENDED_PERMISSIONS);
         assert!(url.contains("client_id=123456789"));
         assert!(url.contains("scope=bot%20applications.commands"));
-        assert!(url.contains("permissions=117760"));
+        assert!(url.contains("permissions=343597501440"));
     }
 }

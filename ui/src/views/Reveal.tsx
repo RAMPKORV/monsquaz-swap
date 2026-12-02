@@ -8,6 +8,7 @@ import {
   Skeleton,
   StatusChip,
 } from "../components";
+import { SplitButton } from "../components/SplitButton";
 import { Icon } from "../icons";
 import { previewUrl } from "../data/client";
 import { countOf } from "../i18n";
@@ -127,7 +128,7 @@ export function RevealView({
   onExport: () => Promise<void>;
   onGoToMission: (blocker: PublishBlocker) => void;
   decisions?: Decision[];
-  onDecision?: (decision: Decision, action: "extend" | "missed" | "wait") => void;
+  onDecision?: (decision: Decision, action: "extend" | "missed" | "wait", hours?: number) => void;
   mode?: EventSummary["mode"];
 }) {
   const [selectedCode, setSelectedCode] = useState(
@@ -471,6 +472,7 @@ export function RevealView({
                 <li key={track.trackCode}>
                   <button
                     type="button"
+                    data-read-only-allowed
                     ref={(node) => {
                       albumItems.current[index] = node;
                     }}
@@ -871,27 +873,28 @@ export function RevealView({
                           Fix this turn
                         </Button>
                         {decision ? (
-                          <select
-                            data-field="blocker-action"
-                            className="input publish-blocker__menu"
-                            aria-label={`More actions for ${blocked.trackCode}`}
-                            value=""
-                            onChange={(event) => {
-                              const action = event.target.value;
-                              if (action === "missed") {
-                                setMissTarget(decision);
-                              } else if (action === "extend" || action === "wait") {
-                                onDecision?.(decision, action);
+                          <>
+                            {/* A select ran on change: arrow keys could
+                                extend a turn. The split button needs a press
+                                and offers the length in its own menu. */}
+                            <SplitButton
+                              actionId="extend-turn-deadline"
+                              label={(hours) => `Extend ${countOf(hours, "hour")}`}
+                              consequence={(hours) =>
+                                `The deadline moves ${countOf(hours, "hour")}. Nothing is marked missed.`
                               }
-                            }}
-                          >
-                            <option value="" disabled>
-                              More actions
-                            </option>
-                            <option value="extend">Extend 6 hours</option>
-                            <option value="missed">Mark missed…</option>
-                            <option value="wait">Keep waiting</option>
-                          </select>
+                              menuConsequence="The deadline moves by the length you choose. Nothing is marked missed."
+                              onChoose={(hours) => onDecision?.(decision, "extend", hours)}
+                              variant="quiet"
+                              icon="clock"
+                            />
+                            <Button variant="quiet" onClick={() => setMissTarget(decision)}>
+                              Mark missed…
+                            </Button>
+                            <Button variant="quiet" onClick={() => onDecision?.(decision, "wait")}>
+                              Keep waiting
+                            </Button>
+                          </>
                         ) : null}
                       </span>
                     ) : null}

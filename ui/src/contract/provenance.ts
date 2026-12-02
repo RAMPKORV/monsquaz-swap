@@ -333,14 +333,6 @@ export const fields: readonly FieldSpec[] = [
     source: "The host types the comment or the answer.",
     file: "views/Reveal.tsx",
   },
-  {
-    id: "blocker-action",
-    provenance: "PICK",
-    control: "choice",
-    source: "The host picks one action for the blocked turn from the row menu.",
-    file: "views/Reveal.tsx",
-  },
-
   // The publish dialog.
   {
     id: "publish-title",

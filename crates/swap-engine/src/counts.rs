@@ -221,12 +221,12 @@ pub fn roster_counts(
 ) -> RosterCounts {
     let mut counts = RosterCounts::default();
     for participant in participants {
-        if participant.role == Role::FillIn {
-            counts.fill_ins += 1;
-            continue;
-        }
         if !present(participant.membership) {
             counts.gone += 1;
+            continue;
+        }
+        if participant.role == Role::FillIn {
+            counts.fill_ins += 1;
             continue;
         }
         counts.active += 1;
@@ -244,4 +244,50 @@ pub fn roster_counts(
         }
     }
     counts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{HashMap, HashSet};
+
+    fn participant(role: Role, membership: Membership) -> ParticipantRecord {
+        ParticipantRecord {
+            event_id: "evt".to_string(),
+            user_id: "user".to_string(),
+            display_name: "User".to_string(),
+            role,
+            membership,
+            readiness: Readiness::Ready,
+            timezone: "UTC".to_string(),
+            max_handoffs: 1,
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+
+    #[test]
+    fn a_present_fill_in_is_its_own_total_not_an_active_person() {
+        let counts = roster_counts(
+            &[participant(Role::FillIn, Membership::Active)],
+            &HashSet::new(),
+            &HashSet::new(),
+            &HashMap::new(),
+        );
+        assert_eq!(counts.fill_ins, 1);
+        assert_eq!(counts.active, 0);
+    }
+
+    #[test]
+    fn a_left_fill_in_is_gone_not_a_fill_in() {
+        let counts = roster_counts(
+            &[participant(Role::FillIn, Membership::Left)],
+            &HashSet::new(),
+            &HashSet::new(),
+            &HashMap::new(),
+        );
+        assert_eq!(counts.gone, 1);
+        assert_eq!(counts.fill_ins, 0);
+        assert_eq!(counts.active, 0);
+    }
 }

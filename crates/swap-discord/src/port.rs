@@ -286,6 +286,14 @@ pub trait DiscordPort: Send + Sync {
         after: Option<&MessageId>,
     ) -> Result<Vec<InboundDm>, DiscordError>;
 
+    /// The user messages in one channel or private thread, newest last. The
+    /// startup backfill reads a fallback thread when the DMs are closed.
+    async fn fetch_channel_after(
+        &self,
+        channel_id: &DiscordChannelId,
+        after: Option<&MessageId>,
+    ) -> Result<Vec<InboundDm>, DiscordError>;
+
     /// The bot's own messages among the newest `limit` messages of a channel,
     /// newest first. The single-writer lease uses this.
     async fn fetch_own_channel_messages(
@@ -461,6 +469,8 @@ struct FakeState {
     modals: Vec<ShownModal>,
     updates: Vec<InteractionUpdate>,
     inbound: Vec<(DiscordUserId, InboundDm)>,
+    /// Messages that a person sends in a private fallback thread.
+    thread_inbound: Vec<(DiscordChannelId, InboundDm)>,
     /// Every channel message with its id and current text, oldest first.
     channel_log: Vec<(DiscordChannelId, ChannelMessage)>,
     /// Every DM and file the bot sent, with its id, oldest first.
@@ -500,6 +510,11 @@ impl FakeDiscord {
     pub fn push_inbound(&self, user_id: DiscordUserId, message: InboundDm) {
         let mut state = self.lock();
         state.inbound.push((user_id, message));
+    }
+
+    pub fn push_thread_inbound(&self, channel_id: DiscordChannelId, message: InboundDm) {
+        let mut state = self.lock();
+        state.thread_inbound.push((channel_id, message));
     }
 
     pub fn fail_next_dm(&self, error: DiscordError) {
@@ -856,6 +871,9 @@ impl DiscordPort for FakeDiscord {
         if let Some(error) = state.fail_next_fetch.take() {
             return Err(error);
         }
+        if state.closed_dms.contains(user_id) {
+            return Err(DiscordError::DmClosed);
+        }
         let mut messages: Vec<InboundDm> = state
             .inbound
             .iter()
@@ -868,6 +886,31 @@ impl DiscordPort for FakeDiscord {
                 .position(|message| &message.message_id == after)
         {
             messages = messages.split_off(position + 1);
+        }
+        Ok(messages)
+    }
+
+    async fn fetch_channel_after(
+        &self,
+        channel_id: &DiscordChannelId,
+        after: Option<&MessageId>,
+    ) -> Result<Vec<InboundDm>, DiscordError> {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next_fetch.take() {
+            return Err(error);
+        }
+        let messages: Vec<InboundDm> = state
+            .thread_inbound
+            .iter()
+            .filter(|(candidate, _)| candidate == channel_id)
+            .map(|(_, message)| message.clone())
+            .collect();
+        if let Some(after) = after
+            && let Some(position) = messages
+                .iter()
+                .position(|message| message.message_id == *after)
+        {
+            return Ok(messages.into_iter().skip(position + 1).collect());
         }
         Ok(messages)
     }

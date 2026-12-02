@@ -143,11 +143,14 @@ function BlockChoices({
 export function BanDialog({
   row,
   eventName,
+  fillInFlow = "host_appoints",
   onClose,
   onBanned,
 }: {
   row: PersonRow;
   eventName: string | null;
+  /** What happens to a held track: the one sentence the dialogs share. */
+  fillInFlow?: "host_appoints" | "auto_chain" | "host_list";
   onClose: () => void;
   onBanned: (people: PeopleData) => void;
 }) {
@@ -157,6 +160,17 @@ export function BanDialog({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const name = row.displayName;
+  const turn = row.holding
+    ? `Their turn on track ${row.holding.trackCode} in round ${row.holding.roundNo} is revoked. ${
+        fillInFlow === "auto_chain"
+          ? "The track goes on to its next person unchanged."
+          : "The track becomes an empty spot until you choose a fill-in or pass it."
+      }`
+    : "They hold no turn now, so no track changes.";
+  const keeps =
+    row.role === "Fill-in"
+      ? "Their past edits stay in the album."
+      : "Their seed and their edits stay in the album.";
 
   async function ban() {
     setBusy(true);
@@ -206,10 +220,9 @@ export function BanDialog({
     >
       <ul className="dialog-list">
         <li>
-          {name} leaves the event now. Their open turn is revoked, and the track waits for your next
-          choice.
+          {name} leaves the event now. {turn}
         </li>
-        <li>Their seed and their edits stay in the album.</li>
+        <li>{keeps}</li>
         <li>
           {everyEvent
             ? `${name} cannot join this event or any event you host later.`

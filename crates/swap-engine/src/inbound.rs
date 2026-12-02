@@ -486,6 +486,46 @@ impl InboundService {
         self.backfill_users(Some(&pending)).await
     }
 
+    /// Read a person's private fallback thread once. The messages carry no
+    /// cursor: every attachment is deduplicated by its message and id, so a
+    /// restart can read the newest page again without storing a file twice.
+    async fn backfill_thread(&self, user_id: &str, thread_id: &str) -> Option<usize> {
+        let messages = match self
+            .discord
+            .fetch_channel_after(&DiscordChannelId::new(thread_id.to_string()), None)
+            .await
+        {
+            Ok(messages) => messages,
+            Err(error) => {
+                eprintln!("thread backfill failed for one participant: {error}");
+                return None;
+            }
+        };
+        let mut handled = 0;
+        for message in messages {
+            for attachment in &message.attachments {
+                if let Err(error) = self
+                    .attachment(
+                        user_id,
+                        thread_id,
+                        &message.message_id.0,
+                        Author {
+                            name: None,
+                            handle: None,
+                        },
+                        attachment,
+                    )
+                    .await
+                {
+                    eprintln!("thread backfill attachment failed: {error}");
+                    return None;
+                }
+                handled += 1;
+            }
+        }
+        Some(handled)
+    }
+
     async fn backfill_users(
         &self,
         only: Option<&HashSet<String>>,
@@ -509,12 +549,37 @@ impl InboundService {
                 self.finish_backfill_user(&cursor.user_id);
                 continue;
             }
+            // A person whose DMs are closed sends files in one private
+            // fallback thread. Read it at startup too, so a file sent while
+            // the app was off is not lost.
+            let thread_id = {
+                let db = self.lock();
+                EventRepo::open_for_user(db.conn(), &cursor.user_id)
+                    .ok()
+                    .flatten()
+                    .and_then(|event| {
+                        FallbackThreadRepo::get(db.conn(), &event.id, &cursor.user_id)
+                            .ok()
+                            .flatten()
+                    })
+                    .map(|record| record.thread_id)
+            };
+            let thread_handled = match thread_id.as_deref() {
+                Some(thread_id) => self.backfill_thread(&cursor.user_id, thread_id).await,
+                None => None,
+            };
+            let thread_ok = thread_handled.is_some();
+            report.handled += thread_handled.unwrap_or(0);
             let user = DiscordUserId::new(cursor.user_id.clone());
             let after = cursor.last_seen_message_id.as_ref().map(MessageId::new);
             let messages = match self.discord.fetch_dm_after(&user, after.as_ref()).await {
                 Ok(messages) => messages,
                 Err(error) => {
                     eprintln!("DM backfill failed for one participant: {error}");
+                    if thread_ok && permanent_backfill_error(&error) {
+                        self.finish_backfill_user(&cursor.user_id);
+                        continue;
+                    }
                     report.failed += 1;
                     if failure_event.is_none() {
                         let db = self.lock();
@@ -1102,6 +1167,41 @@ impl InboundService {
                         }
                     }
                 }
+                // The seed round is closed, but the person is still in the
+                // event. Their file is not a new seed; say so and keep their
+                // state. A late-seed async event is checked next.
+                let closed_event = {
+                    let db = self.lock();
+                    EventRepo::open_for_user(db.conn(), user_id)
+                        .map_err(|error| error.to_string())?
+                };
+                if let Some(closed_event) = closed_event {
+                    let participant = {
+                        let db = self.lock();
+                        swap_db::ParticipantRepo::get(db.conn(), &closed_event.id, user_id)
+                            .map_err(|error| error.to_string())?
+                    };
+                    if participant.is_some() {
+                        let owned = {
+                            let db = self.lock();
+                            TrackRepo::list_for_event(db.conn(), &closed_event.id)
+                                .map_err(|error| error.to_string())?
+                                .into_iter()
+                                .find(|track| track.owner_id == user_id)
+                        };
+                        let content = match owned {
+                            Some(track) => format!(
+                                "The seed round is closed, so your file was not stored. Your seed for track {} stays as it is.",
+                                track.code
+                            ),
+                            None => "The seed round is closed, so your file was not stored. You can still step in when no one else can take a track.".to_string(),
+                        };
+                        self.notify(user_id, &content).await;
+                        self.mark_processed(user_id, message_id, &attachment.id)?;
+                        self.update_cursor(user_id, channel_id, message_id)?;
+                        return Ok(());
+                    }
+                }
                 // A newcomer can send a late seed to an active async event
                 // that takes late seeds. The host reviews it (MSW-091).
                 match self.late_seed_event(user_id)? {
@@ -1268,6 +1368,41 @@ impl InboundService {
             EventRepo::signup_event(db.conn()).map_err(|error| error.to_string())?
         };
         let Some(event) = event else {
+            // The seed round closed, but the person is still in the event.
+            // `/swap join` must answer their state, never treat them as a
+            // stranger.
+            let open = {
+                let db = self.lock();
+                EventRepo::open_for_user(db.conn(), user_id).map_err(|error| error.to_string())?
+            };
+            if let Some(open) = open {
+                let participant = {
+                    let db = self.lock();
+                    swap_db::ParticipantRepo::get(db.conn(), &open.id, user_id)
+                        .map_err(|error| error.to_string())?
+                };
+                if let Some(participant) = participant {
+                    let owned = {
+                        let db = self.lock();
+                        TrackRepo::list_for_event(db.conn(), &open.id)
+                            .map_err(|error| error.to_string())?
+                            .into_iter()
+                            .find(|track| track.owner_id == user_id)
+                    };
+                    let content = match (participant.membership, owned) {
+                        (_, Some(track)) => format!(
+                            "You're in. Your seed is in for track {}. The host is building the schedule.",
+                            track.code
+                        ),
+                        (swap_core::Membership::SignedUp, None) => "You're in. Joining is closed and your seed is not in, so you can step in when no one else can take a track.".to_string(),
+                        _ => "You're in this event. /swap status shows your turns."
+                            .to_string(),
+                    };
+                    self.notify(user_id, &crate::copy::name_event(&open.name, &content))
+                        .await;
+                    return Ok(());
+                }
+            }
             self.notify(user_id, crate::copy::join_refused_closed())
                 .await;
             return Ok(());
@@ -1383,9 +1518,14 @@ impl InboundService {
         let max_mib = upload_limit_mib(upload_limit, &settings);
         // D-087: name the one format; otherwise a person does not need the
         // whole list to act. A refusal still names the expected format.
-        let seed = match settings.track_extensions().as_slice() {
+        let extensions = settings.track_extensions();
+        let seed = match extensions.as_slice() {
             [only] => format!("one track you made (.{only}, up to {max_mib} MB)"),
-            _ => format!("one tracker module (up to {max_mib} MB)"),
+            [] => format!("one track file (up to {max_mib} MB)"),
+            _ => format!(
+                "one track you made ({}, up to {max_mib} MB)",
+                crate::copy::format_list(&extensions)
+            ),
         };
         // The pack DM owns the one seed ask, so the join DM must not repeat it.
         // This keeps the pack and its ask ahead of any seed receipt.
@@ -2106,20 +2246,17 @@ impl InboundService {
         interaction: &InteractionRef,
         user_id: &str,
         event_id: &str,
+        pause: bool,
     ) -> Result<(), String> {
-        let paused = {
-            let db = self.lock();
-            swap_db::ParticipantRepo::get(db.conn(), event_id, user_id)
-                .map_err(|error| error.to_string())?
-                .is_some_and(|participant| participant.readiness == swap_core::Readiness::Paused)
-        };
+        // The label on the button is the intent. Reading the live readiness
+        // made a stale card do the opposite of its label.
         let result = {
             let db = self.lock();
-            set_participant_ready(&db, event_id, user_id, paused, self.now())
+            set_participant_ready(&db, event_id, user_id, !pause, self.now())
         };
         match result {
             Ok(()) => {
-                let content = if paused {
+                let content = if !pause {
                     "You're back. Your next offer arrives here."
                 } else {
                     "Paused. You get no new offers. Your current track and its deadline do not change. Press Resume on your track card when you are ready."
@@ -2368,6 +2505,18 @@ impl InboundService {
                     crate::preferences::track_card_closed_buttons(event_id, &assignment.track_code),
                 )))
             }
+            // A turn that ended after the claim must retire its card. Without
+            // this edit the card keeps the old due and its buttons answer
+            // "that offer ended" forever.
+            swap_core::AssignmentStatus::SkippedAfterClaim
+            | swap_core::AssignmentStatus::Revoked
+            | swap_core::AssignmentStatus::Superseded => Ok(Some((
+                crate::copy::name_event(
+                    &event_name,
+                    &format!("Track {} is no longer your turn.", assignment.track_code),
+                ),
+                Vec::new(),
+            ))),
             _ => Ok(None),
         }
     }
@@ -2551,21 +2700,32 @@ impl InboundService {
             serde_json::from_str(&event.settings_json).unwrap_or_default();
         // The seed phase has no plan. The one screen a person can ask must
         // still say whether their seed is in and when it is due (MSW-299).
-        let seed_line = {
+        // After the seed round closes, the seed line stays through schedule
+        // review: the person must not read as a stranger.
+        let owned = {
             let db = self.lock();
-            let round =
-                RoundRepo::get(db.conn(), &event.id, 1).map_err(|error| error.to_string())?;
-            let seed_open = round
-                .as_ref()
-                .is_some_and(|round| round.status == RoundStatus::Open);
-            if matches!(event.state, swap_core::EventState::Signup) && seed_open {
-                let owned = TrackRepo::list_for_event(db.conn(), &event.id)
-                    .map_err(|error| error.to_string())?
-                    .into_iter()
-                    .find(|track| track.owner_id == user_id);
-                Some(match owned {
-                    Some(track) => format!("Your seed is in for track {}. ", track.code),
-                    None => match round.and_then(|round| round.deadline_at) {
+            TrackRepo::list_for_event(db.conn(), &event.id)
+                .map_err(|error| error.to_string())?
+                .into_iter()
+                .find(|track| track.owner_id == user_id)
+        };
+        let seed_open = {
+            let db = self.lock();
+            RoundRepo::get(db.conn(), &event.id, 1)
+                .map_err(|error| error.to_string())?
+                .is_some_and(|round| round.status == RoundStatus::Open)
+        };
+        let seed_line = if matches!(event.state, swap_core::EventState::Signup) && seed_open {
+            Some(match owned {
+                Some(track) => format!("Your seed is in for track {}. ", track.code),
+                None => {
+                    let deadline = {
+                        let db = self.lock();
+                        RoundRepo::get(db.conn(), &event.id, 1)
+                            .map_err(|error| error.to_string())?
+                            .and_then(|round| round.deadline_at)
+                    };
+                    match deadline {
                         Some(at) if at <= self.now() => {
                             "The seed deadline passed. A seed you send now waits for the host. "
                                 .to_string()
@@ -2574,13 +2734,22 @@ impl InboundService {
                             format!("Send one track file in this DM before <t:{at}:f>. ")
                         }
                         None => "Send one track file in this DM. ".to_string(),
-                    },
-                })
-            } else {
-                None
-            }
+                    }
+                }
+            })
+        } else if matches!(
+            event.state,
+            swap_core::EventState::Signup | swap_core::EventState::ScheduleReview
+        ) {
+            owned.map(|track| format!("Your seed is in for track {}. ", track.code))
+        } else {
+            None
         };
-        let content = format!("{}{}", seed_line.unwrap_or_default(), status_text(&view));
+        let content = format!(
+            "{}{}",
+            seed_line.unwrap_or_default(),
+            status_text(&view, event.state == swap_core::EventState::ScheduleReview,)
+        );
         let message = OutboundMessage {
             selects: Vec::new(),
             nonce: None,
@@ -3418,8 +3587,9 @@ fn restored_participants(conn: &swap_db::Connection) -> Result<Vec<String>, swap
     Ok(users)
 }
 
-/// The private answer to a command or button. The real answer is a DM.
-const ACK_TEXT: &str = "Got it. The bot answers in your direct messages.";
+/// The private answer to a command or button. The real answer is a DM, or
+/// the one private thread when the DMs are closed.
+const ACK_TEXT: &str = "Got it. The bot answers in your direct messages, or in your private thread if your DMs are closed.";
 
 const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns, a strike, or a cooldown. /swap resume starts your offers again after a pause.";
 
@@ -3572,13 +3742,8 @@ impl InboundService {
                         self.reply(&interaction, OLD_OFFER, Vec::new()).await;
                         return Ok(());
                     }
-                    self.answer(
-                        &interaction,
-                        "Claimed. The card and file arrive here.",
-                        Vec::new(),
-                        Vec::new(),
-                    )
-                    .await;
+                    self.answer(&interaction, "Checking this offer…", Vec::new(), Vec::new())
+                        .await;
                     self.handle_claim(custom_id.event_id(), &user_id.0, custom_id.token())
                         .await
                 }
@@ -3589,13 +3754,8 @@ impl InboundService {
                         self.reply(&interaction, OLD_OFFER, Vec::new()).await;
                         return Ok(());
                     }
-                    self.answer(
-                        &interaction,
-                        "Skipped. The next offer arrives here.",
-                        Vec::new(),
-                        Vec::new(),
-                    )
-                    .await;
+                    self.answer(&interaction, "Checking this skip…", Vec::new(), Vec::new())
+                        .await;
                     self.handle_skip(custom_id.event_id(), &user_id.0).await
                 }
                 Action::SkipAsk => {
@@ -3650,13 +3810,8 @@ impl InboundService {
                         self.reply(&interaction, OLD_OFFER, Vec::new()).await;
                         return Ok(());
                     }
-                    self.answer(
-                        &interaction,
-                        "Skipped. The next offer arrives here.",
-                        Vec::new(),
-                        Vec::new(),
-                    )
-                    .await;
+                    self.answer(&interaction, "Checking this skip…", Vec::new(), Vec::new())
+                        .await;
                     self.handle_skip(custom_id.event_id(), &user_id.0).await
                 }
                 Action::SkipCancel => {
@@ -3691,8 +3846,12 @@ impl InboundService {
                         .await;
                     Ok(())
                 }
-                Action::Pause | Action::Resume => {
-                    self.pause_button(&interaction, &user_id.0, custom_id.event_id())
+                Action::Pause => {
+                    self.pause_button(&interaction, &user_id.0, custom_id.event_id(), true)
+                        .await
+                }
+                Action::Resume => {
+                    self.pause_button(&interaction, &user_id.0, custom_id.event_id(), false)
                         .await
                 }
                 Action::StepIn => {
@@ -4487,7 +4646,7 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
     }
 }
 
-fn status_text(view: &crate::ParticipantScheduleView) -> String {
+fn status_text(view: &crate::ParticipantScheduleView, waiting_for_host: bool) -> String {
     let plural = if view.edited == 1 { "" } else { "s" };
     let mut content = format!("You have edited {} track{plural}.", view.edited);
     // MSW-299: the screen that answers "what now" says the readiness and the
@@ -4510,7 +4669,13 @@ fn status_text(view: &crate::ParticipantScheduleView) -> String {
         && view.readiness != swap_core::Readiness::Paused
         && view.cooldown_until.is_none()
     {
-        content.push_str(" No track is yours now. The next offer arrives here.");
+        if waiting_for_host {
+            content.push_str(" The host is building the schedule.");
+        } else {
+            content.push_str(
+                " No track is yours now. The next offer, if the plan gives you one, arrives here.",
+            );
+        }
     }
     if let Some(offer) = &view.current_offer {
         content.push_str(&format!(" Open offer: track {}", offer.track_code));
@@ -4895,12 +5060,12 @@ mod tests {
             cooldown_until: Some(1_764_412_800),
             strikes: 1,
         };
-        let text = status_text(&view);
+        let text = status_text(&view, false);
         assert!(text.contains("A missed offer is a strike."), "{text}");
         assert!(text.contains("can come <t:1764412800:R>"), "{text}");
         view.readiness = swap_core::Readiness::Paused;
         view.cooldown_until = None;
-        let text = status_text(&view);
+        let text = status_text(&view, false);
         assert!(text.contains("Your offers are paused."), "{text}");
         assert!(text.contains("/swap resume"), "{text}");
     }

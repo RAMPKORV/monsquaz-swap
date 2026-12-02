@@ -403,6 +403,52 @@ impl DiscordPort for HttpDiscordPort {
             .collect())
     }
 
+    async fn fetch_channel_after(
+        &self,
+        channel_id: &DiscordChannelId,
+        after: Option<&MessageId>,
+    ) -> Result<Vec<InboundDm>, DiscordError> {
+        let channel = parse_id::<ChannelMarker>(&channel_id.0)?;
+        let mut cursor = match after {
+            Some(message_id) => Some(parse_id::<MessageMarker>(&message_id.0)?),
+            None => None,
+        };
+        let mut messages = Vec::new();
+        for _ in 0..10 {
+            let response = match cursor {
+                Some(message_id) => {
+                    self.http
+                        .channel_messages(channel)
+                        .after(message_id)
+                        .limit(100)
+                        .await
+                }
+                None => self.http.channel_messages(channel).limit(100).await,
+            }
+            .map_err(map_http_error)?;
+            let page = response.models().await.map_err(map_body_error)?;
+            let full_page = page.len() == 100;
+            let next = page.iter().map(|message| message.id).max();
+            messages.extend(page);
+            if !full_page {
+                break;
+            }
+            match next {
+                Some(message_id) if Some(message_id) != cursor => cursor = Some(message_id),
+                _ => break,
+            }
+        }
+        messages.sort_by_key(|message| message.id.get());
+        Ok(messages
+            .into_iter()
+            .filter(|message| {
+                !message.author.bot
+                    && matches!(message.kind, MessageType::Regular | MessageType::Reply)
+            })
+            .map(Self::map_message)
+            .collect())
+    }
+
     async fn fetch_own_channel_messages(
         &self,
         channel_id: &DiscordChannelId,

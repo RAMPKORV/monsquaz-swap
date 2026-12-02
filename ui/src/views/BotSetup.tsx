@@ -658,8 +658,9 @@ export function BotSetupDialog({
   function requestRemove() {
     keepFocusInDialog();
     setConfirmClear(true);
+    // Focus the safe choice, so a stray Enter keeps the connection.
     window.requestAnimationFrame(() => {
-      document.getElementById("bot-confirm-remove")?.focus();
+      document.getElementById("bot-confirm-keep")?.focus();
     });
   }
 
@@ -840,6 +841,38 @@ export function BotSetupDialog({
       <p className="visually-hidden" role="status">
         {busyLabel}
       </p>
+      {confirmClear ? (
+        <section
+          className="bot-remove-confirm"
+          role="alertdialog"
+          aria-labelledby="bot-remove-title"
+          aria-describedby="bot-remove-copy"
+        >
+          <h3 id="bot-remove-title">Remove the bot connection?</h3>
+          <p id="bot-remove-copy">
+            The bot goes offline and stops sending event messages until you connect it again.
+          </p>
+          <p className="field-help">
+            Discord messages stay on Discord. The stored key and the channel choices are deleted
+            from this computer.
+          </p>
+          <div className="bot-remove-confirm__actions">
+            <Button id="bot-confirm-keep" variant="secondary" onClick={cancelRemove}>
+              Keep connection
+            </Button>
+            <Button
+              id="bot-confirm-remove"
+              variant="danger"
+              icon="trash"
+              ariaLabel="Confirm remove connection"
+              onClick={handleClear}
+              disabled={busy !== null}
+            >
+              {busy === "clear" ? "Removing…" : "Remove connection"}
+            </Button>
+          </div>
+        </section>
+      ) : null}
       {lockHelp ? (
         <div className="warning warning--warn" role="status">
           <Icon name="lock" size={18} />
@@ -1317,38 +1350,6 @@ export function BotSetupDialog({
         </div>
       ) : null}
 
-      {confirmClear ? (
-        <section
-          className="bot-remove-confirm"
-          role="alertdialog"
-          aria-labelledby="bot-remove-title"
-          aria-describedby="bot-remove-copy"
-        >
-          <h3 id="bot-remove-title">Remove the bot connection?</h3>
-          <p id="bot-remove-copy">
-            The bot goes offline and stops sending event messages until you connect it again.
-          </p>
-          <p className="field-help">
-            Discord messages stay on Discord. The stored key and the channel choices are deleted
-            from this computer.
-          </p>
-          <div className="bot-remove-confirm__actions">
-            <Button id="bot-confirm-keep" variant="secondary" onClick={cancelRemove}>
-              Keep connection
-            </Button>
-            <Button
-              id="bot-confirm-remove"
-              variant="danger"
-              icon="trash"
-              ariaLabel="Confirm remove connection"
-              onClick={handleClear}
-              disabled={busy !== null}
-            >
-              {busy === "clear" ? "Removing…" : "Remove connection"}
-            </Button>
-          </div>
-        </section>
-      ) : null}
       {error?.where === "remove" ? <ErrorNote error={error} /> : null}
 
       {showSave && saveHelp ? (

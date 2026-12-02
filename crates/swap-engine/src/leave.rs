@@ -28,7 +28,7 @@ pub const RESTORE_REQUEST_SECS: i64 = 7 * 24 * 60 * 60;
 /// The warning that every leave path shows before the confirm. It names no
 /// other participant and no track owner. D-107: the warning leads with the
 /// two costs (unsent work and the turn), then the credit, then the one DM.
-pub const LEAVE_WARNING: &str = "Leave the swap? Work you have not sent is lost. A track you hold goes on to the next person. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that. Press Confirm within 15 minutes.";
+pub const LEAVE_WARNING: &str = "Leave the swap? Work you have not sent is lost. A track you hold leaves your hands. The host decides what happens to it. Your seed and past credits stay. You get the reveal message at the end. The bot sends you nothing else before that. Press Confirm within 15 minutes.";
 
 /// The one message that a removed person gets (D-058). It is plain, it names
 /// no other person, and it carries no blame. The reason stays in the host
@@ -505,6 +505,9 @@ pub fn ask_restore(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<b
             reason: Some("the participant asked to return".to_string()),
         },
     )?;
+    // The host's Restore button reads the pending row, the same row a host
+    // invite writes. The ask and the invite then end through one path.
+    RestoreRepo::insert(&transaction, event_id, user_id, now)?;
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -589,6 +592,36 @@ pub fn request_restore(
         now,
         "Host",
         "Restore requested",
+        Some(&participant.display_name),
+        &serde_json::json!({ "participantId": user_id }).to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(())
+}
+
+/// The host withdraws a restore invite that has not been answered. The
+/// person stays out; a later Confirm reads the usual closed answer.
+pub fn cancel_restore(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<(), EngineError> {
+    let transaction = begin(db)?;
+    let participant = ParticipantRepo::get(&transaction, event_id, user_id)?
+        .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
+    if RestoreRepo::pending(&transaction, event_id, user_id)?.is_none() {
+        return Err(EngineError::NoPendingRestore);
+    }
+    RestoreRepo::answer(&transaction, event_id, user_id, "cancelled", now)?;
+    HostDecisionRepo::close(
+        &transaction,
+        &format!("restore:{user_id}"),
+        "cancelled",
+        now,
+        "the host withdrew the ask",
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Restore cancelled",
         Some(&participant.display_name),
         &serde_json::json!({ "participantId": user_id }).to_string(),
     )?;
@@ -683,6 +716,16 @@ pub fn answer_restore(
         RestoreRepo::answer(&transaction, event_id, user_id, "declined", now)?;
         RestoreAnswer::Declined
     };
+    HostDecisionRepo::close(
+        &transaction,
+        &format!("restore:{user_id}"),
+        match answer {
+            RestoreAnswer::Restored => "accepted",
+            RestoreAnswer::Declined => "declined",
+        },
+        now,
+        "the restore request is answered",
+    )?;
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -724,7 +767,7 @@ mod tests {
     fn the_warning_states_every_consequence() {
         for phrase in [
             "Work you have not sent is lost.",
-            "A track you hold goes on to the next person.",
+            "A track you hold leaves your hands.",
             "Your seed and past credits stay.",
             "You get the reveal message at the end.",
             "The bot sends you nothing else before that.",

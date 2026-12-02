@@ -82,7 +82,7 @@ test("the join, pack, and reminder copy a phone participant reads", async ({
 
   // The join asks for no count and offers one control.
   expect(joinDm).toContain(
-    "You will edit up to 3 tracks. Change that any time with /swap status.",
+    "You will edit up to 3 tracks. You can change that until joining closes.",
   );
   expect(joinDm).not.toContain("How many tracks");
   expect(joinDm).not.toContain("lowest is");

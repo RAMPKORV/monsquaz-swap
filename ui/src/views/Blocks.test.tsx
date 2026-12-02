@@ -127,12 +127,12 @@ describe("ban from the Participants row (D-110)", () => {
     expect(screen.getByText("Blocked")).toBeInTheDocument();
   });
 
-  it("offers no Ban for a person who left", () => {
+  it("offers Remove and Ban for a person who left", () => {
     renderPeople(people([row({ status: "Left" })]));
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
-    expect(
-      within(screen.getByRole("menu")).queryByRole("menuitem", { name: /Ban…/ }),
-    ).not.toBeInTheDocument();
+    const menu = within(screen.getByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: /Remove from the event/ })).toBeInTheDocument();
+    expect(menu.getByRole("menuitem", { name: /Ban…/ })).toBeInTheDocument();
   });
 });
 

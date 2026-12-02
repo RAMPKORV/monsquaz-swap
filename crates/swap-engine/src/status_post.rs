@@ -273,8 +273,15 @@ fn render(
         },
     );
 
+    // During signup the post owns the one join step. "Ready" is a roster
+    // answer for later phases, so it does not appear before the seeds are in.
+    let roster = if matches!(event.state, EventState::Signup) {
+        format!("Joined {joined} · Seeds in {seeds} of {joined}\nType `/swap join` here to join.")
+    } else {
+        format!("Joined {joined} · Seeds in {seeds} of {joined} · Ready {ready}")
+    };
     Ok(Some(format!(
-        "**{name}**\n{phase}\nJoined {joined} · Seeds in {seeds} of {joined} · Ready {ready}\n{deadline_line}\nNames stay out of this post until the reveal."
+        "**{name}**\n{phase}\n{roster}\n{deadline_line}\nNames stay out of this post until the reveal."
     )))
 }
 
@@ -495,7 +502,10 @@ mod tests {
         assert!(text.contains("Round 1 of 1 · seed round"), "{text}");
         assert!(text.contains("Joined 3"), "{text}");
         assert!(text.contains("Seeds in 1 of 3"), "{text}");
-        assert!(text.contains("Ready 3"), "{text}");
+        // During signup the post carries the one join step, not a roster
+        // readiness total that nobody can act on yet.
+        assert!(text.contains("Type `/swap join` here to join."), "{text}");
+        assert!(!text.contains("Ready 3"), "{text}");
         assert!(text.contains("<t:"), "{text}");
         assert!(text.contains("<t:212000:R>"), "{text}");
         assert!(

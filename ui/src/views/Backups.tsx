@@ -1963,6 +1963,9 @@ function RestoreWizard({
         }
       } else {
         setProblem(next);
+        // A backup that failed the check must not keep the danger Restore
+        // button that its preview enabled.
+        setPreview(null);
         setLive(`Check failed. ${next.message}`);
         if (next.code === "MSW-BACKUP-002") {
           setDamaged(selected);

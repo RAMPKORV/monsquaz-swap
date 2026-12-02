@@ -1842,6 +1842,78 @@ async fn backfill_recovers_a_dm_attachment_after_an_outage() {
 }
 
 #[tokio::test]
+async fn backfill_reads_a_file_sent_in_the_private_thread() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_db::{DmCursorRepo, FallbackThreadRepo};
+    use swap_discord::{
+        DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher, InboundDm, MessageId,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    open_test_event(&db, &store, EventSettings::default());
+    for index in 0..3 {
+        join(&db, &store, index);
+    }
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    start_event(&db, EVENT, T3).unwrap();
+    let offers = open_round(&db, EVENT, 0, T4).unwrap();
+    let (user_id, assignment_id, track_code) = match &offers.effects[0] {
+        Effect::Offer {
+            user_id,
+            assignment_id,
+            track_code,
+            ..
+        } => (user_id.clone(), assignment_id.clone(), track_code.clone()),
+        other => panic!("expected an offer, got {other:?}"),
+    };
+    claim(&db, &store, EVENT, &assignment_id, &user_id, T4).unwrap();
+    DmCursorRepo::upsert(db.conn(), &user_id, "dm-1", None, T4).unwrap();
+    let thread = "thread-fallback-1";
+    FallbackThreadRepo::insert(db.conn(), EVENT, &user_id, thread, T4).unwrap();
+
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let edit = seed_bytes(78);
+    let url = "https://cdn.discordapp.com/attachments/1/2/thread-backfill.it";
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &edit);
+    // The person's DMs are closed; the file arrives in the one thread.
+    discord.close_dms(DiscordUserId::new(user_id.clone()));
+    discord.push_thread_inbound(
+        DiscordChannelId::new(thread.to_string()),
+        InboundDm {
+            message_id: MessageId::new("m-thread-backfill"),
+            content: String::new(),
+            attachments: vec![DmAttachment {
+                id: "a-thread-backfill".to_string(),
+                filename: "thread-backfill.it".to_string(),
+                size: edit.len() as u64,
+                url: url.to_string(),
+            }],
+        },
+    );
+    let db = Arc::new(Mutex::new(db));
+    let service = InboundService::new(
+        db.clone(),
+        store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    assert_eq!(service.backfill().await.unwrap().handled, 1);
+    let versions = {
+        let db = db.lock().unwrap();
+        FileRepo::list_for_track(db.conn(), EVENT, &track_code).unwrap()
+    };
+    assert_eq!(versions.len(), 2);
+}
+
+#[tokio::test]
 async fn backfill_ignores_an_attachment_from_before_the_claim() {
     use std::sync::{Arc, Mutex};
 
@@ -4284,7 +4356,12 @@ fn a_missed_deadline_decision_records_seen_and_returns_the_track() {
         .find(|payload| payload.contains("as missed"))
         .expect("the missed-turn DM is queued");
     assert!(!missed.contains("pool"), "{missed}");
-    assert!(missed.contains("goes on to the next person"), "{missed}");
+    // The default fill-in flow is host-appoints: the track becomes an empty
+    // spot, so the DM must not promise a next person.
+    assert!(
+        missed.contains("The host chooses who takes the track next"),
+        "{missed}"
+    );
 
     // The reveal is the app's gap report: the missed edit stays a named gap.
     let package = reveal_package(&fixture.db, EVENT).unwrap();
@@ -4346,6 +4423,10 @@ fn a_deadline_that_passes_after_an_extension_opens_a_fresh_decision() {
         .unwrap();
     tick_deadlines(&fixture.db, due).unwrap();
     assert_eq!(open_decisions(&fixture.db, EVENT).unwrap().len(), 1);
+    let round_before = RoundRepo::get(fixture.db.conn(), EVENT, 2)
+        .unwrap()
+        .unwrap()
+        .deadline_at;
     let extended = decide_deadline(
         &fixture.db,
         &assignment_id,
@@ -4357,6 +4438,15 @@ fn a_deadline_that_passes_after_an_extension_opens_a_fresh_decision() {
     .unwrap();
     let new_due = extended.due_at.expect("the extension moves the deadline");
     assert!(new_due > due);
+    // A per-turn extension moves only that turn. The round clock is derived
+    // from the latest open turn, so the row must not claim a new round end.
+    assert_eq!(
+        RoundRepo::get(fixture.db.conn(), EVENT, 2)
+            .unwrap()
+            .unwrap()
+            .deadline_at,
+        round_before
+    );
     assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
     assert_eq!(
         AssignmentRepo::get(fixture.db.conn(), &assignment_id)
@@ -7338,7 +7428,7 @@ fn a_host_correction_after_an_on_time_submission_is_not_marked_late() {
 
 // TODO(scenario): The host extends a deadline that passed days ago (proposal pending approval)
 #[test]
-fn an_extension_after_a_long_silence_moves_the_round_deadline_from_now() {
+fn an_extension_after_a_long_silence_moves_only_the_turn_from_now() {
     use swap_engine::{decide_deadline, open_decisions};
 
     let settings = EventSettings {
@@ -7387,6 +7477,10 @@ fn an_extension_after_a_long_silence_moves_the_round_deadline_from_now() {
 
     // The host comes back six days later. An extension must give six hours
     // from now, not six hours after the old deadline.
+    let round_before = RoundRepo::get(fixture.db.conn(), EVENT, 2)
+        .unwrap()
+        .unwrap()
+        .deadline_at;
     let now = due + 6 * 86_400;
     let extended = decide_deadline(
         &fixture.db,
@@ -7413,9 +7507,8 @@ fn an_extension_after_a_long_silence_moves_the_round_deadline_from_now() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        round.deadline_at,
-        Some(new_due),
-        "the round deadline follows the extended turn"
+        round.deadline_at, round_before,
+        "a per-turn extension never rewrites the round row"
     );
     assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
     let _ = track_code;

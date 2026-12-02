@@ -20,16 +20,16 @@ use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
     PackType, RemoveReason, ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed,
     add_availability, add_track_comment, assign_fill_in, async_coverage, async_release_wall_times,
-    create_event_in, decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
-    extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
-    handover_sheet, late_seed_feasibility, leave_event, link_accounts, lock_roster,
-    move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
-    pause_event, paused_since, pending_late_seeds, plan_edit_candidates, redact_track_comment,
-    reject_late_seed, remove_availability, remove_event, reopen_seed_round, repair_group_schedule,
-    request_restore, resume_event, reveal_delivering, reveal_package, reveal_zip, set_track_title,
-    start_async_event, start_event_accepting_gaps, start_event_with_channel, unlink_accounts,
-    unresolved_turns, unresolved_turns_for_rounds, update_event_settings, upload_pack,
-    verify_commitment,
+    cancel_restore, create_event_in, decide_expiry, dispatch_async_wave, edit_plan_assignment,
+    editable_fields, extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review,
+    generate_schedule, handover_sheet, late_seed_feasibility, leave_event, link_accounts,
+    lock_roster, move_round_deadline, next_async_release, open_round, open_seed_round,
+    pass_fill_in_unchanged, pause_event, paused_since, pending_late_seeds, plan_edit_candidates,
+    redact_track_comment, reject_late_seed, remove_availability, remove_event, reopen_seed_round,
+    repair_group_schedule, request_restore, resume_event, reveal_delivering, reveal_package,
+    reveal_zip, set_track_title, start_async_event, start_event_accepting_gaps,
+    start_event_with_channel, unlink_accounts, unresolved_turns, unresolved_turns_for_rounds,
+    update_event_settings, upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -727,6 +727,9 @@ pub struct SetupDataDto {
     /// The module extensions the event takes, derived from the starter pack
     /// (D-087). The join preview quotes them.
     formats: Vec<String>,
+    /// The exact pack DMs for each pack type, built by the engine. The setup
+    /// form can change the type before it saves, so all three are sent.
+    pack_previews: PackPreviewsDto,
     /// The shortest round that the phase chain allows (MSW-114).
     round_length_min_hours: i64,
     /// The longest allowed round (MSW-114).
@@ -752,6 +755,30 @@ struct SetupWarningDto {
 pub struct PeopleDataDto {
     event: Option<EventSummaryDto>,
     rows: Vec<PersonRowDto>,
+    /// The roster totals, from the engine. The People header reads these,
+    /// never a second count of the rows.
+    counts: RosterCountsDto,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PackPreviewsDto {
+    template_samples: Option<String>,
+    samples_only: Option<String>,
+    reference_track: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RosterCountsDto {
+    active: usize,
+    ready: usize,
+    paused: usize,
+    late: usize,
+    editing: usize,
+    expired: usize,
+    gone: usize,
+    fill_ins: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -773,6 +800,8 @@ struct PersonRowDto {
     /// The bot asked a person who left to come back, and the person has not
     /// answered yet (D-051).
     restore_pending: bool,
+    /// When a pending restore invite expires, in UTC seconds.
+    restore_expires_at: Option<i64>,
     /// The number of expired offers since the last resume (MSW-084).
     expiry_strikes: u32,
     /// The end of the expiry cooldown, in UTC seconds, when one is active.
@@ -1378,16 +1407,26 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
     let round_deadline_at = if seed_round_open {
         seed_deadline_at
     } else if round >= 2 {
-        RoundRepo::get(db.conn(), &event.id, round)
+        // The round ends when its last open turn ends. An extension or a
+        // fill-in can carry a turn past the nominal round row, and the host
+        // must read the same close in the header, the calm line, and facts.
+        let nominal = RoundRepo::get(db.conn(), &event.id, round)
             .map_err(|error| error.to_string())?
-            .and_then(|record| record.deadline_at)
-            .or_else(|| {
-                assignments
-                    .iter()
-                    .filter(|assignment| assignment.round + 2 == round)
-                    .filter_map(|assignment| assignment.due_at)
-                    .max()
+            .and_then(|record| record.deadline_at);
+        let latest_turn = assignments
+            .iter()
+            .filter(|assignment| assignment.round + 2 == round)
+            .filter(|assignment| {
+                matches!(
+                    assignment.status,
+                    AssignmentStatus::Offered
+                        | AssignmentStatus::Claimed
+                        | AssignmentStatus::Overdue
+                )
             })
+            .filter_map(|assignment| assignment.due_at)
+            .max();
+        nominal.max(latest_turn)
     } else {
         None
     };
@@ -1592,11 +1631,25 @@ pub async fn host_event_setup(app: AppHandle) -> Result<SetupDataDto, String> {
     .await
 }
 
+fn pack_previews_for(filename: &str, formats: &[String]) -> PackPreviewsDto {
+    let preview = |pack_type| swap_engine::pack_preview(pack_type, filename, formats);
+    PackPreviewsDto {
+        template_samples: preview(swap_engine::PackType::TemplateSamples),
+        samples_only: preview(swap_engine::PackType::SamplesOnly),
+        reference_track: preview(swap_engine::PackType::ReferenceTrack),
+    }
+}
+
 fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
     let Some(event) = current_event(db)? else {
         let mut draft = default_draft();
         draft.host_timezone = host_timezone.to_string();
         let bounds = swap_engine::round_length::min_length(&EventSettings::default());
+        let formats: Vec<String> = swap_files::DEFAULT_EXTENSIONS
+            .iter()
+            .map(|value| (*value).to_string())
+            .collect();
+        let pack_previews = pack_previews_for("pack.zip", &formats);
         return Ok(SetupDataDto {
             first_run: true,
             event: None,
@@ -1607,10 +1660,8 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
             editable: editable_keys(SettingsLock::Open),
             notice: None,
             min_exchange_rounds: 0,
-            formats: swap_files::DEFAULT_EXTENSIONS
-                .iter()
-                .map(|value| (*value).to_string())
-                .collect(),
+            formats,
+            pack_previews,
             round_length_min_hours: bounds / 3_600,
             round_length_max_hours: swap_engine::MAX_ROUND_SECS / 3_600,
             round_length_from_round: Some(2),
@@ -1646,6 +1697,14 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
         notice: None,
         min_exchange_rounds: min_exchange_rounds(db, &event)?,
         formats: settings.track_extensions(),
+        pack_previews: {
+            let filename = PackRepo::get_for_event(db.conn(), &event.id)
+                .ok()
+                .flatten()
+                .map(|pack| pack.filename)
+                .unwrap_or_else(|| "pack.zip".to_string());
+            pack_previews_for(&filename, &settings.track_extensions())
+        },
         round_length_min_hours: bound.min_secs / 3_600,
         round_length_max_hours: bound.max_secs / 3_600,
         round_length_from_round: bound.from_round,
@@ -1730,7 +1789,12 @@ pub async fn host_set_participant_paused(
 ) -> Result<PeopleDataDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
-        set_participant_paused(&db, &user_id, paused)
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let data = set_participant_paused(&db, &user_id, paused)?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>()
+            .refresh_cards(&event.id, std::slice::from_ref(&user_id));
+        Ok(data)
     })
     .await
 }
@@ -1881,6 +1945,17 @@ pub async fn host_answer_restore(
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         swap_engine::answer_restore(&db, &event.id, &user_id, approve, now_secs())
             .map_err(|error| error.to_string())?;
+        people_data(&db)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_cancel_restore(app: AppHandle, user_id: String) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        cancel_restore(&db, &event.id, &user_id, now_secs()).map_err(|error| error.to_string())?;
         people_data(&db)
     })
     .await
@@ -2172,6 +2247,7 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         return Ok(PeopleDataDto {
             event: None,
             rows: Vec::new(),
+            counts: RosterCountsDto::default(),
         });
     };
     let tracks =
@@ -2194,11 +2270,15 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .collect();
     let availability = AvailabilityRepo::list_for_event(db.conn(), &event.id)
         .map_err(|error| error.to_string())?;
-    let restores: Vec<_> = RestoreRepo::list_pending(db.conn(), &event.id)
-        .map_err(|error| error.to_string())?
-        .into_iter()
-        .filter(|request| now_secs() <= request.requested_at + swap_engine::RESTORE_REQUEST_SECS)
-        .collect();
+    let restores: std::collections::HashMap<String, i64> =
+        RestoreRepo::list_pending(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .filter(|request| {
+                now_secs() <= request.requested_at + swap_engine::RESTORE_REQUEST_SECS
+            })
+            .map(|request| (request.user_id, request.requested_at))
+            .collect();
     let expiry_states =
         ExpiryStateRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let active =
@@ -2209,6 +2289,13 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .map(|assignment| assignment.participant_id.as_str())
         .collect();
     let now = now_secs();
+    let holders: std::collections::HashSet<&str> = active
+        .iter()
+        .map(|assignment| assignment.participant_id.as_str())
+        .collect();
+    let late: std::collections::HashSet<&str> = overdue.iter().copied().collect();
+    let strikes = swap_engine::counts::strikes(&expiry_states);
+    let counts = swap_engine::counts::roster_counts(&participants, &holders, &late, &strikes);
     let nudges =
         swap_engine::mid_event::nudge_states(db.conn(), &event.id, now).unwrap_or_default();
     let rows = participants
@@ -2241,9 +2328,10 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                             late_added_by_host: turn.late_added_by_host,
                         }
                     }),
-                restore_pending: restores
-                    .iter()
-                    .any(|restore| restore.user_id == participant.user_id),
+                restore_pending: restores.contains_key(&participant.user_id),
+                restore_expires_at: restores
+                    .get(&participant.user_id)
+                    .map(|requested_at| requested_at + swap_engine::RESTORE_REQUEST_SECS),
                 away: availability
                     .iter()
                     .filter(|range| range.participant_id == participant.user_id)
@@ -2316,6 +2404,16 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
     Ok(PeopleDataDto {
         event: Some(summary(db, &event)?),
         rows,
+        counts: RosterCountsDto {
+            active: counts.active,
+            ready: counts.ready,
+            paused: counts.paused,
+            late: counts.late,
+            editing: counts.editing,
+            expired: counts.expired,
+            gone: counts.gone,
+            fill_ins: counts.fill_ins,
+        },
     })
 }
 
@@ -4899,11 +4997,29 @@ pub async fn host_decide_extension(
 ) -> Result<String, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
+        // The decision card names the turn. Read it before the decision
+        // closes it, so an approved extension edits that person's card.
+        let owner = swap_db::HostDecisionRepo::get(db.conn(), &decision_id)
+            .ok()
+            .flatten()
+            .and_then(|decision| decision.assignment_id)
+            .and_then(|assignment_id| {
+                AssignmentRepo::get(db.conn(), assignment_id.as_str())
+                    .ok()
+                    .flatten()
+                    .map(|turn| (turn.event_id, turn.participant_id))
+            });
         let outcome =
             swap_engine::decide_extension(&db, &decision_id, approve, &reason, now_secs())
                 .map_err(|error| error.to_string())?;
         #[cfg(feature = "live")]
-        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        {
+            if let Some((event_id, participant_id)) = owner {
+                app.state::<crate::live_runtime::LiveRuntime>()
+                    .refresh_cards(&event_id, &[participant_id]);
+            }
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
         Ok(match outcome.status {
             swap_engine::ExtensionStatus::Approved => "approved",
             swap_engine::ExtensionStatus::Refused => "refused",
@@ -5226,6 +5342,12 @@ fn mission_control_with_health(
     let settings_json: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
         .unwrap_or_default()
         .normalized();
+    let activity_names: std::collections::HashMap<String, String> =
+        ParticipantRepo::list_for_event(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|participant| (participant.user_id, participant.display_name))
+            .collect();
     let activity = AuditRepo::page(db.conn(), &event.id, 6, None)
         .map_err(|error| error.to_string())?
         .iter()
@@ -5235,7 +5357,11 @@ fn mission_control_with_health(
             at: format_local_time(entry.at, &settings.timezone),
             actor: entry.actor.clone(),
             action: entry.action.clone(),
-            subject: entry.subject.clone().unwrap_or_default(),
+            subject: entry
+                .subject
+                .as_deref()
+                .map(|subject| readable_subject(subject, &activity_names, None))
+                .unwrap_or_default(),
         })
         .collect();
     let seeded = event_summary.tracks > 0;
@@ -5449,7 +5575,7 @@ fn mission_control_with_health(
                     )
                 }
             } else if missing == 0 {
-                "All seeds are in. Close joining locks the participants and builds the schedule."
+                "All seeds are in. Close joining locks the participants. Then build the schedule."
                     .to_string()
             } else {
                 format!(

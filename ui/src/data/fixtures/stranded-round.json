@@ -599,6 +599,16 @@
       "writer": null
     },
     "people": {
+      "counts": {
+        "active": 3,
+        "editing": 0,
+        "expired": 0,
+        "fillIns": 0,
+        "gone": 0,
+        "late": 0,
+        "paused": 0,
+        "ready": 3
+      },
       "event": {
         "claimCap": 2,
         "exchangeCap": 2,
@@ -653,6 +663,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SCZ7MH",
@@ -678,6 +689,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SXPNS2",
@@ -703,6 +715,7 @@
             "lastAt": null,
             "reason": "This turn is closed."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "S3HP9J",
@@ -1126,6 +1139,11 @@
       "lockedWhen": "after the participants are fixed",
       "minExchangeRounds": 2,
       "notice": null,
+      "packPreviews": {
+        "referenceTrack": "Reference track night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
+        "samplesOnly": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
+        "templateSamples": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it."
+      },
       "roundLengthFromRound": 3,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,

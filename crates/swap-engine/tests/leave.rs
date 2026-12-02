@@ -15,7 +15,7 @@ use swap_engine::leave::{RESTORED_TEXT, restore_removed};
 use swap_engine::{
     Effect, EngineError, EventSettings, FillInFlow, FixedClock, InboundService, JoinRequest,
     LEAVE_CONFIRM_SECS, LeaveActor, PassthroughPreparer, PendingDelivery, RemoveReason,
-    SubmitRequest, answer_restore, claim, create_event_with_secret, fill_in_review,
+    SubmitRequest, answer_restore, cancel_restore, claim, create_event_with_secret, fill_in_review,
     generate_schedule, join_with_seed, leave_event, lock_roster, open_round, open_seed_round,
     remove_event, request_restore, reveal_package, start_event, start_event_accepting_gaps, submit,
     tick_deadlines,
@@ -282,6 +282,51 @@ fn a_leaver_can_ask_the_host_to_restore_them_one_time() {
         }),
         "the host gets one alert"
     );
+}
+
+// A host restores a person who asked to come back.
+#[test]
+fn the_host_restore_button_works_after_the_person_asked() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let leaver = round_zero[0].0.clone();
+    leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Participant, T4 + 2).unwrap();
+    assert!(swap_engine::leave::ask_restore(&fixture.db, EVENT, &leaver, T4 + 3).unwrap());
+
+    // The host presses Restore on the ask card.
+    let answer = answer_restore(&fixture.db, EVENT, &leaver, true, T4 + 4).unwrap();
+    assert_eq!(answer, swap_engine::leave::RestoreAnswer::Restored);
+    assert_eq!(fixture.membership(&leaver), Membership::Active);
+    let decision = swap_db::HostDecisionRepo::get(fixture.db.conn(), &format!("restore:{leaver}"))
+        .unwrap()
+        .expect("the ask card stays in the tracker");
+    assert_eq!(decision.status, "accepted");
+}
+
+// The host withdraws a restore invite.
+#[test]
+fn the_host_can_cancel_a_restore_invite() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let leaver = user(0);
+    leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Participant, T4).unwrap();
+    request_restore(&fixture.db, EVENT, &leaver, T4 + 1).unwrap();
+
+    cancel_restore(&fixture.db, EVENT, &leaver, T4 + 2).unwrap();
+    assert_eq!(fixture.membership(&leaver), Membership::Left);
+    assert!(matches!(
+        answer_restore(&fixture.db, EVENT, &leaver, true, T4 + 3),
+        Err(EngineError::NoPendingRestore)
+    ));
+    assert!(
+        fixture
+            .audit_actions()
+            .contains(&("Host".to_string(), "Restore cancelled".to_string()))
+    );
+
+    // A new invite works after the cancel.
+    request_restore(&fixture.db, EVENT, &leaver, T4 + 4).unwrap();
+    answer_restore(&fixture.db, EVENT, &leaver, true, T4 + 5).unwrap();
+    assert_eq!(fixture.membership(&leaver), Membership::Active);
 }
 
 // scenario: A leaver gets no more event DMs

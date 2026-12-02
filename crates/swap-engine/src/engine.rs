@@ -1029,6 +1029,20 @@ pub(crate) fn fill_in_pack_caption(
     )
 }
 
+/// The pack message that the setup review previews, before a seed deadline
+/// exists. The same builder as the delivered pack, so the preview cannot drift.
+pub fn pack_preview(pack_type: PackType, filename: &str, extensions: &[String]) -> Option<String> {
+    if pack_type == PackType::None {
+        return None;
+    }
+    Some(pack_steps(
+        pack_type,
+        filename,
+        extensions,
+        "Send the file here before the seed deadline, not the zip.",
+    ))
+}
+
 /// The three pack steps. Every pack type reads the same order: get the
 /// material, make one or two minutes, export it once and send that file, never
 /// the zip. The caller owns the send sentence: a signup sends a seed, a person
@@ -8206,6 +8220,18 @@ pub fn decide_deadline(
     )
 }
 
+/// Where a track goes after a missed turn. The host-appoints flow leaves an
+/// empty spot for the host; saying "the next person" there is false.
+fn missed_track_line(settings: &EventSettings) -> &'static str {
+    if settings.mode == crate::settings::Mode::Async {
+        "The track goes back to the queue."
+    } else if settings.fill_in_flow == crate::settings::FillInFlow::AutoChain {
+        "The track goes on to its next person."
+    } else {
+        "The host chooses who takes the track next, or it goes on unchanged."
+    }
+}
+
 pub fn decide_deadline_as(
     db: &Db,
     assignment_id: &str,
@@ -8268,23 +8294,9 @@ pub fn decide_deadline_as(
             {
                 return Err(EngineError::NoActiveAssignment);
             }
-            if round_model == 1
-                && !is_fill_in_turn(&assignment.event_id, &assignment)
-                && let Some(round) =
-                    RoundRepo::get(&transaction, &assignment.event_id, assignment.round + 2)?
-                && round
-                    .deadline_at
-                    .is_none_or(|deadline_at| new_due > deadline_at)
-            {
-                // The round row carries the time the host sees. Without this
-                // move the mission keeps saying the old deadline passed.
-                RoundRepo::set_deadline(
-                    &transaction,
-                    &assignment.event_id,
-                    assignment.round + 2,
-                    new_due,
-                )?;
-            }
+            // A per-turn extension moves only this turn. The round clock is
+            // derived from the latest open turn, so it never claims a new end
+            // for turns that did not move.
             // MSW-212: an extension reopens the turn. Return it to claimed so
             // the next passed deadline opens a fresh decision, and reset the
             // reminders so the holder hears about the new deadline.
@@ -8389,6 +8401,7 @@ pub fn decide_deadline_as(
                     actor,
                 ),
             )?;
+            let next = missed_track_line(&parse_settings(&event)?);
             enqueue_effect(
                 &transaction,
                 &assignment.event_id,
@@ -8396,12 +8409,12 @@ pub fn decide_deadline_as(
                     user_id: assignment.participant_id.clone(),
                     content: if actor.is_cohost() {
                         format!(
-                            "Your turn on track {} was marked missed. You do not need to send a file for it. The track goes on to the next person.",
+                            "Your turn on track {} was marked missed. You do not need to send a file for it. {next}",
                             assignment.track_code
                         )
                     } else {
                         format!(
-                            "The host marked your turn on track {} as missed. You do not need to send a file for it. The track goes on to the next person.",
+                            "The host marked your turn on track {} as missed. You do not need to send a file for it. {next}",
                             assignment.track_code
                         )
                     },
@@ -10134,7 +10147,7 @@ impl EventTick<'_> {
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
                 content: format!(
-                    "The edit deadline for track {} has passed, so your turn is over. You do not need to send a file for it. The track goes on to the next person.",
+                    "The edit deadline for track {} has passed, so your turn is over. You do not need to send a file for it. The host decides who takes the track next.",
                     assignment.track_code
                 ),
             },

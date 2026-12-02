@@ -36,7 +36,7 @@ import {
   formatZonedField,
   zonedEpoch,
 } from "../format";
-import { JoinInstructions } from "./JoinInstructions";
+import { JoinInstructions, joinMessageText } from "./JoinInstructions";
 import type { BotState } from "../botState";
 import { Queue, type QueueHandlers } from "./mission/Queue";
 import { RoundRows } from "./mission/RoundRows";
@@ -100,7 +100,7 @@ export function MissionControlView({
   channelsReady: boolean;
   onAction: (label: string) => void;
   /** `hours` is the length that the deadline card's split button chose (D-098). */
-  onDecision: (decision: Decision, action: string, hours?: number) => void;
+  onDecision: (decision: Decision, action: string, hours?: number) => void | Promise<unknown>;
   onSendRejoinNote: (item: QueueItem) => void;
   /** MSW-201: add a file for the person on a missed card. */
   onAddFile?: (participantId: string, path: string) => Promise<void>;
@@ -149,6 +149,8 @@ export function MissionControlView({
   const query = new URLSearchParams(window.location.search);
   const [handoverOpen, setHandoverOpen] = useState(() => query.get("dialog") === "handover");
   const [closeRequest, setCloseRequest] = useState(0);
+  // The top join action posts through the outbox and reports once.
+  const [joinPost, setJoinPost] = useState<"idle" | "posting" | "posted" | "failed">("idle");
   const [uploadRequest, setUploadRequest] = useState(0);
   const [confirmReveal, setConfirmReveal] = useState(query.get("dialog") === "reveal");
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(() =>
@@ -223,10 +225,15 @@ export function MissionControlView({
   // names what the missing seeds become (cold-start review, cycle 5).
   const everySeedIn = allSeedsIn(event);
   const canClose = event.seedRoundOpen && everySeedIn && data.lateSeeds.length === 0;
-  const joinPrimary: QueueHandlers["joinPrimary"] =
-    !canCloseJoin(event) || !everySeedIn
-      ? null
-      : {
+  const seedClosed = event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
+  // The top card carries the phase's real action. While intake is open and
+  // the deadline is ahead, that action is the join message; after the
+  // deadline it is the close. Both stay on the first screen (host setup
+  // review, cycle 5).
+  const joinPrimary: QueueHandlers["joinPrimary"] = !canCloseJoin(event)
+    ? null
+    : seedClosed || everySeedIn
+      ? {
           label: "Close joining",
           icon: "lock",
           run: () => setCloseRequest((count) => count + 1),
@@ -236,7 +243,30 @@ export function MissionControlView({
             : data.lateSeeds.length > 0
               ? "late-seed-help"
               : "seed-minimum-help",
-        };
+        }
+      : bot.kind === "online"
+        ? {
+            label: joinPost === "posted" ? "Join message posted" : "Post the join message",
+            icon: "mail",
+            disabled: joinPost === "posting" || joinPost === "posted",
+            describedBy: "join-post-help",
+            run: () => {
+              setJoinPost("posting");
+              void onPostJoinMessage(
+                joinMessageText({
+                  formats: data.join.formats,
+                  maxMib: data.join.maxFileMib,
+                  exampleTimezone: zone,
+                  openSchedule: event.openSchedule,
+                  exchangeRounds: event.exchangeRounds,
+                  handoffPolicy: event.handoffPolicy,
+                  mode: event.mode,
+                  botOnline: true,
+                }),
+              ).then((sent) => setJoinPost(sent ? "posted" : "failed"));
+            },
+          }
+        : null;
   // The join card owns the page's one primary while people can still join;
   // the queue's phase step stays secondary (cold-start review, cycle 5).
   // Resume owns the primary while paused; the join card owns it while people
@@ -327,11 +357,8 @@ export function MissionControlView({
     onSeedReview: (trackCode, keep) => {
       void onDecideSeedReview(trackCode, keep);
     },
-    onDecision: (item, action, hours) => {
-      if (item.decision) {
-        onDecision(item.decision, action, hours);
-      }
-    },
+    onDecision: (item, action, hours) =>
+      item.decision ? onDecision(item.decision, action, hours) : undefined,
     onMarkMissed: (item) => setConfirmMiss(item),
     onPassFillIn: (item) => {
       if (item.trackCode && item.roundNo != null) {
@@ -494,6 +521,19 @@ export function MissionControlView({
         paused={paused}
         empty={<QuietState event={event} zone={zone} overview={data.asyncOverview} />}
       />
+      {joinPrimary?.label === "Post the join message" ||
+      joinPrimary?.label === "Join message posted" ? (
+        <span className="visually-hidden" id="join-post-help">
+          Sends this text to the announcement channel for you.
+        </span>
+      ) : null}
+      {joinPost === "posted" || joinPost === "failed" ? (
+        <p className="field-help" role="status">
+          {joinPost === "posted"
+            ? "The message is in the announcement channel."
+            : "The message was not posted. Try again."}
+        </p>
+      ) : null}
 
       {event.stage === "Join phase" ? (
         <JoinInstructions
@@ -516,9 +556,13 @@ export function MissionControlView({
           // When every seed is in, the card keeps the command and the post
           // action but drops the seed steps: that ask is done.
           printSteps={join.open && !everySeedIn}
-          primary={join.open && !everySeedIn}
           onPost={
-            event.stage === "Join phase" && bot.kind === "online" ? onPostJoinMessage : undefined
+            event.stage === "Join phase" &&
+            bot.kind === "online" &&
+            joinPrimary?.label !== "Post the join message" &&
+            joinPrimary?.label !== "Join message posted"
+              ? onPostJoinMessage
+              : undefined
           }
         />
       ) : null}
@@ -530,7 +574,7 @@ export function MissionControlView({
           zone={zone}
           uploadRequest={uploadRequest}
           closeRequest={closeRequest}
-          closeInNextStep={joinPrimary !== null}
+          closeInNextStep={joinPrimary?.label === "Close joining"}
           onUploadPack={onUploadPack}
           onOpenSeedRound={onOpenSeedRound}
           onCloseSeedRound={onCloseSeedRound}
@@ -640,7 +684,7 @@ export function MissionControlView({
                 actionId="mark-turn-missed"
                 onClick={() => {
                   if (confirmMiss.decision) {
-                    onDecision(confirmMiss.decision, "missed");
+                    void onDecision(confirmMiss.decision, "missed");
                   }
                   setConfirmMiss(null);
                 }}
@@ -1153,7 +1197,8 @@ function SeedRoundCard({
   }, [uploadRequest]);
   useEffect(() => {
     if (closeRequest > 0) {
-      setConfirmClose(true);
+      // Opening a dialog from a prop is an effect, not a render decision.
+      window.requestAnimationFrame(() => setConfirmClose(true));
     }
   }, [closeRequest]);
 
@@ -1498,7 +1543,7 @@ function SeedRoundCard({
               : "Closing joining stops seed intake and locks the participants. "}
             {asyncMode
               ? "Build the schedule, lock it, then open the queue."
-              : "New people cannot join after this."}
+              : "New people cannot join after this. Then build the schedule."}
           </p>
           {event.seeded < 2 ? (
             <p className="field-help" id="seed-minimum-help">

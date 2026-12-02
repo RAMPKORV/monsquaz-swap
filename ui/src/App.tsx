@@ -278,7 +278,9 @@ export default function App() {
       return;
     }
     const reason = "read-only-reason";
-    const controls = "button, input, select, textarea, [role='button'], [role='switch'], summary";
+    // A summary only opens a disclosure. It never changes the event, so it
+    // stays usable: read-only must still read everything.
+    const controls = "button, input, select, textarea, [role='button'], [role='switch']";
     const turnOff = (node: Element) => {
       if (!node.matches(controls) || node.closest("[data-read-only-allowed]")) {
         return;
@@ -1848,8 +1850,8 @@ export default function App() {
         mode={mission?.event?.mode}
         pendingLateSeeds={mission?.lateSeeds.length ?? 0}
         decisions={mission?.decisions}
-        onDecision={(decision, action) => {
-          void handleDecision(decision, action);
+        onDecision={(decision, action, hours) => {
+          void handleDecision(decision, action, hours);
         }}
         onSetTitle={handleSetTrackTitle}
         onAddComment={async (trackCode, participantId, kind, body) => {

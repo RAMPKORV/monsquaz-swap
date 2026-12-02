@@ -355,12 +355,14 @@ describe("buildQueue", () => {
     render(createElement(Queue, { items, handlers, empty: null }));
     fireEvent.click(screen.getByRole("button", { name: "Approve 6 hours" }));
     expect(onDecision).toHaveBeenCalledWith(items[0], "approve");
+    // The answered card closes. A second action is a deliberate new open.
+    fireEvent.click(screen.getByRole("button", { name: /Open: Tove asks for 6 more hours/ }));
     const refuse = screen.getByRole("button", { name: "Refuse" });
     // Refuse keeps the deadline, so it is not a destructive action.
     expect(refuse).toHaveClass("button--secondary");
+    expect(screen.getByText(/The deadline moves to Fri 27 Nov · 18:00/)).toBeInTheDocument();
     fireEvent.click(refuse);
     expect(onDecision).toHaveBeenCalledWith(items[0], "refuse");
-    expect(screen.getByText(/The deadline moves to Fri 27 Nov · 18:00/)).toBeInTheDocument();
   });
 
   it("keeps the extension request above the overdue card for one turn", () => {
@@ -570,7 +572,12 @@ describe("restore decisions", () => {
       expect.objectContaining({ id: "restore:u1" }),
       "restore",
     );
-    fireEvent.click(within(card).getByRole("button", { name: "Decline" }));
+    fireEvent.click(screen.getByRole("button", { name: /Open: Mira asked to come back/ }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Mira asked to come back" })).getByRole("button", {
+        name: "Decline",
+      }),
+    );
     expect(onDecision).toHaveBeenCalledWith(
       expect.objectContaining({ id: "restore:u1" }),
       "decline",

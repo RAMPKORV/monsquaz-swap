@@ -297,6 +297,16 @@
       "writer": null
     },
     "people": {
+      "counts": {
+        "active": 0,
+        "editing": 0,
+        "expired": 0,
+        "fillIns": 0,
+        "gone": 0,
+        "late": 0,
+        "paused": 0,
+        "ready": 0
+      },
       "event": {
         "claimCap": 20,
         "exchangeCap": null,
@@ -540,6 +550,11 @@
       "lockedWhen": null,
       "minExchangeRounds": 0,
       "notice": null,
+      "packPreviews": {
+        "referenceTrack": "Reference track pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as .it, .mptm, .xm, .mod, .s3m, .mtm, .669, .wav, .flac, or .mp3. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
+        "samplesOnly": "Starter pack pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .it, .mptm, .xm, .mod, .s3m, .mtm, .669, .wav, .flac, or .mp3. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
+        "templateSamples": "Starter pack pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .it, .mptm, .xm, .mod, .s3m, .mtm, .669, .wav, .flac, or .mp3. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it."
+      },
       "roundLengthFromRound": 2,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,

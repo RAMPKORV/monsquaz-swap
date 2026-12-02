@@ -1239,6 +1239,63 @@ const REGIONS: [&str; 5] = [
 ];
 // scenario: A member who presses nothing keeps the maximum
 
+// Join and status answer a person after the seed round closes.
+#[tokio::test]
+async fn join_after_the_seed_round_closes_names_the_seed_and_the_host_step() {
+    let (service, discord, db, _directory) = service(signup_open());
+    for index in 0..3 {
+        let user_id = user(index);
+        join_with_seed(
+            &db.lock().unwrap(),
+            &BlobStore::new(tempfile::tempdir().unwrap().path().join("blobs")),
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &user_id,
+                display_name: &format!("User {index}"),
+                timezone: "Europe/Stockholm",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &seed_bytes(index as u8),
+            },
+            T0,
+        )
+        .unwrap();
+    }
+    lock_roster(&db.lock().unwrap(), EVENT, T1).unwrap();
+
+    command(&service, &user(0), SlashCommand::Join).await;
+    let join = last_dm_message(&discord, &user(0));
+    assert!(
+        join.content.contains("Your seed is in for track"),
+        "{}",
+        join.content
+    );
+    assert!(
+        join.content.contains("The host is building the schedule"),
+        "{}",
+        join.content
+    );
+    assert!(
+        !join.content.contains("no signup event open"),
+        "{}",
+        join.content
+    );
+
+    command(&service, &user(0), SlashCommand::Status).await;
+    let status = last_dm_message(&discord, &user(0));
+    assert!(
+        status.content.contains("Your seed is in for track"),
+        "{}",
+        status.content
+    );
+    assert!(
+        !status.content.contains("No track is yours now"),
+        "{}",
+        status.content
+    );
+}
+
 // scenario: The join DM states the maximum and offers a lower limit
 #[tokio::test]
 async fn the_join_asks_nothing_and_offers_one_limit_change() {
@@ -1257,11 +1314,16 @@ async fn the_join_asks_nothing_and_offers_one_limit_change() {
         "{}",
         join.content
     );
+    // The default event takes module and audio files. The seed line names
+    // the accepted formats instead of saying "one tracker module".
     assert!(
-        join.content.contains("one tracker module (up to 20 MB)"),
+        join.content.contains("one track you made ("),
         "{}",
         join.content
     );
+    assert!(join.content.contains(".wav"), "{}", join.content);
+    assert!(join.content.contains("or .mp3"), "{}", join.content);
+    assert!(join.content.contains("up to 20 MB"), "{}", join.content);
     assert!(!join.content.contains("lowest is"), "{}", join.content);
     assert!(
         !join.content.contains("How many tracks"),

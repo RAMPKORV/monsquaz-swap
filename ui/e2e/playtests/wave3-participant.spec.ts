@@ -295,7 +295,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
     ),
   );
   await waitFor("Tomas's track card", async () =>
-    (await richDms()).find((dm) => dm.content.includes("Your track:")),
+    (await richDms()).find((dm) => dm.content.includes("Your track")),
   );
   await read("claimed: track card and file");
   console.log(`CARD ${card.content}`);

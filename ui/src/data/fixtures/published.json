@@ -1541,6 +1541,16 @@
       "writer": null
     },
     "people": {
+      "counts": {
+        "active": 12,
+        "editing": 0,
+        "expired": 0,
+        "fillIns": 2,
+        "gone": 0,
+        "late": 0,
+        "paused": 0,
+        "ready": 12
+      },
       "event": {
         "claimCap": 11,
         "exchangeCap": null,
@@ -1595,6 +1605,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SCZ7MH",
@@ -1620,6 +1631,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SXPNS2",
@@ -1645,6 +1657,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "S3HP9J",
@@ -1670,6 +1683,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SUDJCA",
@@ -1695,6 +1709,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SP6SB8",
@@ -1720,6 +1735,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SV76T6",
@@ -1745,6 +1761,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SA5BPJ",
@@ -1770,6 +1787,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SG9DBL",
@@ -1795,6 +1813,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SHCB7Z",
@@ -1820,6 +1839,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SUENNZ",
@@ -1845,6 +1865,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "S37GD2",
@@ -1870,6 +1891,7 @@
             "lastAt": null,
             "reason": "The file is already in."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SZCHAD",
@@ -1895,6 +1917,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",
           "seedTrack": null,
@@ -1920,6 +1943,7 @@
             "lastAt": null,
             "reason": "No turn is due now."
           },
+          "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Fill-in",
           "seedTrack": null,
@@ -7568,6 +7592,11 @@
       "lockedWhen": "after the reveal",
       "minExchangeRounds": 11,
       "notice": null,
+      "packPreviews": {
+        "referenceTrack": "Reference track night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
+        "samplesOnly": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
+        "templateSamples": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it."
+      },
       "roundLengthFromRound": null,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,

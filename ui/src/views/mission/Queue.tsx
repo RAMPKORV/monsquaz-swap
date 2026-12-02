@@ -426,7 +426,7 @@ export type QueueHandlers = {
       | "decline",
     /** The deadline length in hours, when the action takes one (D-098). */
     hours?: number,
-  ) => void;
+  ) => void | Promise<unknown>;
   onMarkMissed: (item: QueueItem) => void;
   onAppointFillIn: (item: QueueItem) => void;
   /** Pass the track unchanged, which resolves the turn. */
@@ -1001,25 +1001,43 @@ export function Queue({
   /** True while the event is paused: due times move on resume. */
   paused?: boolean;
 }) {
-  // One decision per press: a double-click must not apply the same action
-  // twice, and the next card can open under the pointer.
-  const recentActions = useRef(new Map<string, number>());
+  // One decision at a time: while a call runs, no second press can apply
+  // the next card that would otherwise open under the pointer.
+  const busyRef = useRef(false);
+  const [busy, setBusy] = useState(false);
+  // The card that the running call answers. It stays on screen even when a
+  // poll removes the decision before the command returns.
+  const [busyItem, setBusyItem] = useState<QueueItem | null>(null);
+  const [autoOpen, setAutoOpen] = useState(true);
+  const pendingFocus = useRef(false);
   const handlers = useMemo<QueueHandlers>(
     () => ({
       ...rawHandlers,
       onDecision: (item, action, hours) => {
-        // A double-click on the same action must not apply it twice. A
-        // different action on the same card is allowed; the engine answers.
-        const key = `${action}:${hours ?? ""}`;
-        const last = recentActions.current.get(key) ?? 0;
-        if (Date.now() - last < 600) {
+        if (busyRef.current) {
           return;
         }
-        recentActions.current.set(key, Date.now());
-        if (hours === undefined) {
-          rawHandlers.onDecision(item, action);
+        busyRef.current = true;
+        setBusy(true);
+        setBusyItem(item);
+        const result =
+          hours === undefined
+            ? rawHandlers.onDecision(item, action)
+            : rawHandlers.onDecision(item, action, hours);
+        const settle = () => {
+          busyRef.current = false;
+          setBusy(false);
+          setBusyItem(null);
+          // The card stays on screen while the call runs. It closes after the
+          // answer, and the next card never opens under the pointer.
+          setOpenId(null);
+          setAutoOpen(false);
+          pendingFocus.current = true;
+        };
+        if (result && typeof (result as Promise<unknown>).finally === "function") {
+          void (result as Promise<unknown>).finally(settle);
         } else {
-          rawHandlers.onDecision(item, action, hours);
+          settle();
         }
       },
     }),
@@ -1036,6 +1054,7 @@ export function Queue({
   const open = (id: string) => {
     setSeen((previous) => (previous.has(id) ? previous : new Set(previous).add(id)));
     openedByHost.current = true;
+    setAutoOpen(true);
     setOpenId(id);
   };
   useEffect(() => {
@@ -1044,17 +1063,32 @@ export function Queue({
       cardHeading.current?.focus();
     }
   }, [openId]);
+  const focusList = () => {
+    const target =
+      document.getElementById("queue-more-title") ??
+      document.getElementById("next-call-title") ??
+      document.querySelector<HTMLElement>("main h1");
+    target?.focus();
+  };
+  useEffect(() => {
+    if (!busy && pendingFocus.current) {
+      pendingFocus.current = false;
+      focusList();
+    }
+    // The refreshed list can land a frame after the call settles.
+  }, [busy, items]);
 
   if (items.length === 0) {
     return <>{empty}</>;
   }
   const first = items[0]!;
   const expanded =
-    openId !== null
+    busyItem ??
+    (openId !== null
       ? (items.find((item) => item.id === openId) ?? null)
-      : closedId === first.id
+      : !autoOpen || closedId === first.id
         ? null
-        : first;
+        : first);
   const expiries = batchDismissable(items).filter(
     // The next-step card has its own Dismiss. The batch closes the rows that
     // the list shows, so its count always matches those rows.
@@ -1077,7 +1111,7 @@ export function Queue({
   ));
 
   return (
-    <div className="queue">
+    <div className="queue" aria-busy={busy || undefined}>
       {expanded ? (
         <section className="card next-call" aria-labelledby="next-call-title" {...turn(expanded)}>
           <div className="next-call__copy">
@@ -1106,8 +1140,10 @@ export function Queue({
               primary={primary}
               timezone={timezone}
               onCancel={() => {
+                pendingFocus.current = true;
                 setOpenId(null);
                 setClosedId(expanded.id);
+                window.requestAnimationFrame(focusList);
               }}
             />
           </div>
@@ -1116,7 +1152,7 @@ export function Queue({
       {rows.length > 0 ? (
         <section className="card queue__more" aria-labelledby="queue-more-title">
           <div className="queue__more-head">
-            <h3 id="queue-more-title">
+            <h3 id="queue-more-title" tabIndex={-1}>
               {expanded ? "Also waiting" : "Other decisions waiting for you"}
               {unseen_rows > 0 ? (
                 <span className="queue__more-count"> · {unseen_rows} new</span>
@@ -1135,7 +1171,7 @@ export function Queue({
                     for (const expiry of expiries) {
                       // A batch is deliberate; the double-click guard is for
                       // one card's action, not for this list.
-                      rawHandlers.onDecision(expiry, "ignore");
+                      void rawHandlers.onDecision(expiry, "ignore");
                     }
                   }}
                 >

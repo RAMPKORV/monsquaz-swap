@@ -552,11 +552,13 @@ describe("App", () => {
     setUrl("?demo=1&view=people&state=expiry");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
-    // Eight rows show Offer expired and one is ready. The totals agree.
+    // Eight rows are expired, one is ready, and one is paused; the demo
+    // overlay owns the matching totals.
     expect(screen.getAllByText("Offer expired", { selector: ".status-chip span" }).length).toBe(8);
     const totals = screen.getByLabelText("Participant totals");
     expect(totals.textContent).toMatch(/1 ready/);
     expect(totals.textContent).toMatch(/8 offers expired/);
+    expect(totals.textContent).toMatch(/1 paused/);
     const filter = screen.getByLabelText("Filter by status");
     expect(
       within(filter)
@@ -683,12 +685,12 @@ describe("App", () => {
     expect(screen.getByRole("columnheader", { name: "Claim cap" })).toBeInTheDocument();
     expect(screen.queryByText("All ready")).not.toBeInTheDocument();
     const totals = screen.getByLabelText("Participant totals");
-    // Late and Editing are not Ready. The total never counts them as ready.
-    expect(totals.textContent).toMatch(/^14 active/);
-    expect(totals.textContent).toMatch(/11 ready/);
+    // The engine owns the totals: a fill-in is its own row, never active,
+    // ready, or editing. Late and Editing are not Ready.
+    expect(totals.textContent).toMatch(/^12 active/);
+    expect(totals.textContent).toMatch(/10 ready/);
     expect(totals.textContent).toMatch(/1 late/);
-    expect(totals.textContent).toMatch(/2 editing/);
-    // A fill-in has its own role total, and its held turn counts as Editing.
+    expect(totals.textContent).toMatch(/1 editing/);
     expect(totals.textContent).toMatch(/2 fill-ins/);
     expect(totals.textContent).not.toMatch(/counted in the statuses above/);
     expect(
@@ -1407,8 +1409,9 @@ describe("App", () => {
     expect(card.textContent).not.toContain("Run this in the server");
     expect(card.textContent).not.toContain("/swap join");
     expect(within(card).queryByRole("button", { name: "Copy join instructions" })).toBeNull();
-    // Closing stays a deliberate, secondary step beside the card.
-    expect(screen.getByRole("button", { name: "Close joining" })).toHaveClass("button--secondary");
+    // The deadline passed, so the top card carries the close as its one
+    // primary; the seed round card no longer repeats it.
+    expect(screen.getByRole("button", { name: "Close joining" })).toHaveClass("button--primary");
   });
   // scenario: A closed join card shows no join step
 
@@ -1492,7 +1495,9 @@ describe("App", () => {
     const card = (await screen.findByRole("heading", { name: "Invite participants" })).closest(
       "section",
     )!;
-    const post = within(card).getByRole("button", { name: "Post the join message" });
+    // The top card owns the one primary; the invite card keeps the printed
+    // steps and the copy action.
+    const post = screen.getByRole("button", { name: "Post the join message" });
     expect(post).toHaveClass("button--primary");
     expect(document.querySelectorAll(".button--primary")).toHaveLength(1);
     // Closing early stays possible, as a deliberate step beside the card.
@@ -2445,16 +2450,19 @@ describe("App", () => {
     expect(await screen.findByRole("button", { name: "Pause the event" })).toBeInTheDocument();
   });
 
-  it("moves the header deadline when the host extends six hours", async () => {
+  it("keeps the header round end on the latest open turn when one turn is extended", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     const description = () =>
       document.querySelector(".page-header__description")?.textContent ?? "";
-    expect(description()).toMatch(/Round 3 deadline passed/);
+    // A fill-in is due at 13:00, later than the nominal round row at 18:00
+    // the day before. The header names the real close.
+    expect(description()).toMatch(/Round 3 closes Sat 28 Nov · 13:00/);
     fireEvent.click(await screen.findByRole("button", { name: /Extend 6 hours/ }));
     expect(await screen.findByText("Deadline extended by 6 hours.")).toBeInTheDocument();
-    // The header reads the same store, so the old time is gone.
-    await waitFor(() => expect(description()).toMatch(/Round 3 closes/));
+    // The extension moves one turn, never the whole round. The later fill-in
+    // still owns the round end.
+    await waitFor(() => expect(description()).toMatch(/Round 3 closes Sat 28 Nov · 13:00/));
     // The decision the toast answered is no longer on the screen.
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: /Hana missed the deadline/ })).toBeNull(),
@@ -3209,8 +3217,10 @@ describe("App", () => {
     await screen.findByRole("button", { name: /Show names|Hide names/ });
     const list = document.getElementById("publish-blockers");
     expect(list).not.toBeNull();
-    const menu = within(list!).getByLabelText("More actions for SP6SB8");
-    fireEvent.change(menu, { target: { value: "extend" } });
+    // A press on the primary extends; focus and arrow keys on a select can
+    // no longer apply an action by accident.
+    const extend = within(list!).getAllByRole("button", { name: "Extend 6 hours" })[0]!;
+    fireEvent.click(extend);
     expect(
       await screen.findByText(/Deadline extended by 6 hours|this changes nothing here/i),
     ).toBeInTheDocument();

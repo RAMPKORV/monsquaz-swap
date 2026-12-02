@@ -128,7 +128,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
     /one track you made \(\.[a-z0-9]+, up to 20 MB\)|one tracker module \(up to 20 MB\)/,
   );
   expect(join.content).toContain(
-    "You will edit up to 3 tracks. Change that any time with /swap status.",
+    "You will edit up to 3 tracks. You can change that until joining closes.",
   );
   expect(join.content).not.toContain("How many tracks");
   expect(join.buttons.map((candidate) => candidate.label)).toEqual([

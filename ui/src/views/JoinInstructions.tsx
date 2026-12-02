@@ -3,6 +3,41 @@ import { Button } from "../components";
 import { format, joinInstructions, joinOptions, messages } from "../i18n";
 import { localZone } from "../format";
 
+/**
+ * The exact join text that the card previews and posts. One builder for the
+ * card and the phase's top action, so the two can never post different words.
+ */
+export function joinMessageText({
+  formats,
+  maxMib,
+  exampleTimezone,
+  openSchedule = false,
+  exchangeRounds = 0,
+  handoffPolicy = "Strict",
+  mode = "Classic",
+  botOnline = false,
+}: {
+  formats: string[];
+  maxMib: number;
+  exampleTimezone?: string;
+  openSchedule?: boolean;
+  exchangeRounds?: number;
+  handoffPolicy?: "Strict" | "Flexible";
+  mode?: "Classic" | "Async";
+  botOnline?: boolean;
+}): string {
+  const exampleOverride = new URLSearchParams(window.location.search).get("joinTimezone");
+  const zone = exampleOverride?.trim() || exampleTimezone?.trim() || localZone();
+  return [
+    joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy, botOnline),
+    openSchedule
+      ? "Open schedule: everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 export function JoinInstructions({
   formats,
   maxMib,
@@ -65,16 +100,18 @@ export function JoinInstructions({
   const [status, setStatus] = useState<"idle" | "copied" | "failed" | "posting" | "posted">("idle");
   const [showPreview, setShowPreview] = useState(false);
   const timer = useRef<number | null>(null);
+  const text = joinMessageText({
+    formats,
+    maxMib,
+    exampleTimezone,
+    openSchedule,
+    exchangeRounds,
+    handoffPolicy,
+    mode,
+    botOnline,
+  });
   const exampleOverride = new URLSearchParams(window.location.search).get("joinTimezone");
   const zone = exampleOverride?.trim() || exampleTimezone?.trim() || localZone();
-  const text = [
-    joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy, botOnline),
-    openSchedule
-      ? "Open schedule: everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
-      : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const state =
     meta ?? (preview ? messages.join.preview : closed ? messages.join.closed : messages.join.open);

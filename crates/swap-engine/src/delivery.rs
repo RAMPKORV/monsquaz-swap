@@ -789,7 +789,7 @@ pub fn press_host_card(
 pub fn receipt_content(track_code: &str, version: u32, due_at: Option<i64>, late: bool) -> String {
     if late {
         return format!(
-            "Received version {version} of track {track_code}. Your file is in. It arrived late; the track goes on to the next person."
+            "Received version {version} of track {track_code}. Your file is in. It arrived late; the host decides what happens to the track."
         );
     }
     match due_at {
@@ -2361,7 +2361,7 @@ mod tests {
         let text = receipt_content("S7F3A", 3, Some(10), true);
         assert_eq!(
             text,
-            "Received version 3 of track S7F3A. Your file is in. It arrived late; the track goes on to the next person."
+            "Received version 3 of track S7F3A. Your file is in. It arrived late; the host decides what happens to the track."
         );
         assert!(!text.contains("<t:"), "{text}");
         assert!(!text.contains("final"), "{text}");

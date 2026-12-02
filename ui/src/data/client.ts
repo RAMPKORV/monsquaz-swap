@@ -630,6 +630,14 @@ export async function answerRestore(userId: string, approve: boolean): Promise<P
   return invoke<PeopleData>("host_answer_restore", { userId, approve });
 }
 
+/** The host withdraws a restore invite that the person has not answered. */
+export async function cancelRestore(userId: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    return demoPeople(initialScenario());
+  }
+  return invoke<PeopleData>("host_cancel_restore", { userId });
+}
+
 export async function restoreParticipant(userId: string): Promise<PeopleData> {
   if (isDemoMode()) {
     await pause(220);

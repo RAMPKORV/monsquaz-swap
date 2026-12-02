@@ -537,6 +537,12 @@ export type SetupData = {
   /** Why the round length control is read-only, when it is (MSW-114). */
   roundLengthLockedReason: string | null;
   formats: string[];
+  /** The exact pack DMs for each pack type, built by the engine. */
+  packPreviews?: {
+    templateSamples?: string | null;
+    samplesOnly?: string | null;
+    referenceTrack?: string | null;
+  };
 };
 
 /** What the host has connected, for the setup readiness check. */
@@ -566,6 +572,8 @@ export type PersonRow = {
   away: AwayRange[];
   /** The bot asked a participant who left to come back (D-051). */
   restorePending?: boolean;
+  /** When a pending restore invite expires, UTC seconds. */
+  restoreExpiresAt?: number | null;
   /** Expired offers since the last resume (MSW-084). */
   expiryStrikes: number;
   /** The end of the expiry cooldown, in UTC seconds (MSW-084). */
@@ -658,9 +666,22 @@ export type AwayRange = {
   note: string | null;
 };
 
+export type RosterCounts = {
+  active: number;
+  ready: number;
+  paused: number;
+  late: number;
+  editing: number;
+  expired: number;
+  gone: number;
+  fillIns: number;
+};
+
 export type PeopleData = {
   event: EventSummary | null;
   rows: PersonRow[];
+  /** The engine's roster totals; a row belongs to one status. */
+  counts?: RosterCounts;
 };
 
 export type PlanCell = {

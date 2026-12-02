@@ -1327,7 +1327,7 @@ export function PlannerView({
             checksum.
           </p>
           <p>
-            Locking fixes the participants. It does not open Round 2: use Open Round 2 on Mission
+            Locking fixes the schedule. It does not open Round 2: use Open Round 2 on Mission
             control when you are ready, and the first offers go out then.
           </p>
           <p className="field-help">

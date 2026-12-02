@@ -315,6 +315,9 @@ shot mission-populated-dark-zoom200 "view=mission" 640 400
 pwshot mission-split-dark-1280 "view=mission&split=1" 1280 800
 pwshot mission-split-light-1280 "view=mission&split=1&theme=light" 1280 800
 pwshot mission-split-dark-640 "view=mission&split=1" 640 900
+shot handover-dark-1280 "view=mission&dialog=handover" 1280 800
+shot handover-dark-1024 "view=mission&dialog=handover" 1024 700
+shot handover-light-1280 "view=mission&dialog=handover&theme=light" 1280 800
 shot mission-fill-in-dark-1280 "view=mission&dialog=fillin" 1280 800
 shot mission-missed-dark-1280 "view=mission&dialog=missed" 1280 800
 shot mission-fill-in-dark-1024 "view=mission&dialog=fillin" 1024 700

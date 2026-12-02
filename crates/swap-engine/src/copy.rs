@@ -90,14 +90,14 @@ pub fn join_invite(
         ),
     };
     format!(
-        "{ask}\n{}\n{}",
+        "{ask}\nA person with no seed when joining closes can step in later.\n{}\n{}",
         join_rules(open_schedule),
         second_account_rule()
     )
 }
 
 /// The answer when the host does not take a seed.
-pub(crate) const SEED_NOT_ADDED: &str = "The host could not add your seed. You are not in this swap. Ask the host if you think this is a mistake.";
+pub(crate) const SEED_NOT_ADDED: &str = "The host did not add your seed. You stay signed up without a seed, so you can step in when no one else can take a track. Ask the host if you think this is a mistake.";
 
 /// The three rules that every join-shaped DM states (D-104): the join DM, the
 /// welcome of a person the host adds, and the late-seed receipt. One short
@@ -139,9 +139,7 @@ pub fn fill_in_notice() -> &'static str {
 /// The confirmation before a skip on the track card (D-107). It names the two
 /// costs: the turn is gone, and unsent work is lost.
 pub fn skip_confirm(track_code: &str) -> String {
-    format!(
-        "Skip track {track_code}? Your turn is burned and the track goes on to the next person. Work you have not sent is lost."
-    )
+    format!("Skip track {track_code}? Your turn is burned. Work you have not sent is lost.")
 }
 
 /// The answer when a person asks the host to restore them, twice (D-107).
@@ -390,7 +388,6 @@ mod tests {
         let text = skip_confirm("S7F3A");
         assert!(text.starts_with("Skip track S7F3A?"), "{text}");
         assert!(text.contains("turn is burned"), "{text}");
-        assert!(text.contains("the next person"), "{text}");
         assert!(text.contains("Work you have not sent is lost."), "{text}");
     }
 

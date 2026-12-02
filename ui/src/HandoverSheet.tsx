@@ -110,9 +110,8 @@ export function HandoverSheetDialog({
       }
     >
       <p>
-        Every planned turn: the person editing it, its status, the deadline,
-        the delivered file hash, and what each edit changed. Save it any time.
-        The page prints offline.
+        Every planned turn: the person editing it, its status, the deadline, the delivered file
+        hash, and what each edit changed. Save it any time. The page prints offline.
       </p>
       {problem ? (
         <p className="banner banner--danger" role="alert">
@@ -156,8 +155,7 @@ export function HandoverSheetDialog({
         </p>
       )}
       <p className="card__meta">
-        The CSV opens in a spreadsheet with UTC times. The printable page uses
-        this computer's time zone.
+        The CSV opens in a spreadsheet with UTC times. The printable page uses the event time zone.
       </p>
     </Dialog>
   );

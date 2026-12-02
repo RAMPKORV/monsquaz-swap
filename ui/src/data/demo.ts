@@ -481,6 +481,18 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
         cooldownUntil: null,
       };
     }
+    // The overlay edits the rows, so it owns the matching totals: one paused,
+    // one ready, eight expired.
+    people.counts = {
+      active: 10,
+      ready: 1,
+      paused: 1,
+      late: 0,
+      editing: 0,
+      expired: 8,
+      gone: 0,
+      fillIns: 0,
+    };
   }
   await applyDemoBlocks(people);
   return people;

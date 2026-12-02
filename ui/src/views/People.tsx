@@ -31,7 +31,12 @@ import {
   statusTone,
 } from "../peopleStatus";
 import { exportPeopleCsv, loadBotMembers } from "../data/client";
-import { linkAccounts, removeParticipant, unlinkAccounts } from "../data/client";
+import {
+  cancelRestore as cancelRestoreInvite,
+  linkAccounts,
+  removeParticipant,
+  unlinkAccounts,
+} from "../data/client";
 import { pickFile } from "../pick";
 import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
@@ -426,7 +431,7 @@ export function PeopleView({
   }, [query, riskOnly, role, rows, status]);
 
   // Every number comes from the same derived status the row shows.
-  const counts = statusCounts(rows);
+  const counts = data.counts ?? statusCounts(rows);
   const totals = counts;
   const fillIns = counts.fillIns;
   const risk = rows.filter((row) => row.deliveryRisk).length;
@@ -456,6 +461,26 @@ export function PeopleView({
     setRemoveReason("");
     setLinkTarget("");
     setPersonDialog({ kind, row });
+  }
+
+  async function cancelRestoreAsk(row: PersonRow) {
+    setMenuFor(null);
+    setPersonBusy(true);
+    setPersonError(null);
+    try {
+      const next = await cancelRestoreInvite(row.id);
+      setRows(next.rows);
+    } catch (error) {
+      setPersonError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The restore ask was not cancelled. Try again.",
+      );
+    } finally {
+      setPersonBusy(false);
+    }
   }
 
   async function runPersonAction() {
@@ -912,6 +937,14 @@ export function PeopleView({
                           : ""}
                       </small>
                     ) : null}
+                    {row.restorePending ? (
+                      <small className="muted person-expiry">
+                        Restore asked
+                        {row.restoreExpiresAt
+                          ? ` · expires ${formatInstant(row.restoreExpiresAt, timezone)}`
+                          : ""}
+                      </small>
+                    ) : null}
                   </td>
                   <td>
                     <span className="cell-label">Holding</span>
@@ -977,6 +1010,7 @@ export function PeopleView({
                   <td className="col-action">
                     <RowActions
                       row={row}
+                      timezone={timezone}
                       open={menuFor === row.id}
                       onToggle={() => setMenuFor(menuFor === row.id ? null : row.id)}
                       onAway={() => openAway(row)}
@@ -985,6 +1019,7 @@ export function PeopleView({
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
+                      onCancelRestore={() => void cancelRestoreAsk(row)}
                       onRemove={() => openPersonAction("remove", row)}
                       onBan={() => {
                         setMenuFor(null);
@@ -1371,8 +1406,20 @@ export function PeopleView({
           {personDialog.kind === "remove" ? (
             <>
               <ul className="dialog-list">
-                <li>Their open turn is revoked. The track waits for its next person unchanged.</li>
-                <li>Their seed and their past credits stay in the album.</li>
+                <li>
+                  {personDialog.row.holding
+                    ? `Their turn on track ${personDialog.row.holding.trackCode} in round ${personDialog.row.holding.roundNo} is revoked. ${
+                        (data.event?.fillInFlow ?? "host_appoints") === "auto_chain"
+                          ? "The track goes on to its next person unchanged."
+                          : "The track becomes an empty spot until you choose a fill-in or pass it."
+                      }`
+                    : "They hold no turn now, so no track changes."}
+                </li>
+                <li>
+                  {personDialog.row.role === "Fill-in"
+                    ? "Their past edits stay in the album."
+                    : "Their seed and their past credits stay in the album."}
+                </li>
                 <li>The bot sends one message. They get no more messages about this event.</li>
                 <li>The audit log records the reason. The person does not read it.</li>
                 <li>They can join again only as a new person.</li>
@@ -1458,6 +1505,7 @@ export function PeopleView({
         <BanDialog
           row={banFor}
           eventName={data.event?.name ?? null}
+          fillInFlow={data.event?.fillInFlow ?? "host_appoints"}
           onClose={() => setBanFor(null)}
           onBanned={(next) => {
             setRows(next.rows);
@@ -1661,6 +1709,7 @@ export function addPersonRefusal(event: PeopleData["event"]): string | null {
 
 function RowActions({
   row,
+  timezone,
   open,
   onToggle,
   onAway,
@@ -1669,6 +1718,7 @@ function RowActions({
   onPause,
   onLeave,
   onRestore,
+  onCancelRestore,
   onRemove,
   onBan,
   onLink,
@@ -1677,6 +1727,8 @@ function RowActions({
   onAddFile,
 }: {
   row: PersonRow;
+  /** The event time zone, for the restore expiry. */
+  timezone?: string;
   open: boolean;
   onToggle: () => void;
   onAway: () => void;
@@ -1685,6 +1737,7 @@ function RowActions({
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
+  onCancelRestore: () => void;
   onRemove: () => void;
   onBan: () => void;
   onLink: () => void;
@@ -1824,7 +1877,24 @@ function RowActions({
   const items: MenuItem[] | null =
     row.status === "Left"
       ? row.restorePending
-        ? null
+        ? [
+            {
+              label: "Cancel the restore ask",
+              icon: "minus" as const,
+              run: onCancelRestore,
+              hint: row.restoreExpiresAt
+                ? `The person asked to come back. The ask expires ${formatInstant(row.restoreExpiresAt, timezone)}.`
+                : "The person asked to come back.",
+            },
+            { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
+            {
+              label: "Remove from the event…",
+              icon: "trash" as const,
+              run: onRemove,
+              danger: true,
+            },
+            { label: "Ban…", icon: "lock" as const, run: onBan, danger: true },
+          ]
         : [
             // D-110: a blocked person cannot come back until the host unblocks them.
             row.blocked
@@ -1837,6 +1907,13 @@ function RowActions({
                 }
               : { label: "Restore", icon: "users" as const, run: onRestore },
             { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
+            {
+              label: "Remove from the event…",
+              icon: "trash" as const,
+              run: onRemove,
+              danger: true,
+            },
+            { label: "Ban…", icon: "lock" as const, run: onBan, danger: true },
           ]
       : [
           { label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway },

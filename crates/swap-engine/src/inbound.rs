@@ -514,6 +514,7 @@ impl InboundService {
                             handle: None,
                         },
                         attachment,
+                        false,
                     )
                     .await
                 {
@@ -610,6 +611,7 @@ impl InboundService {
                                 handle: None,
                             },
                             attachment,
+                            true,
                         )
                         .await
                     {
@@ -1035,8 +1037,15 @@ impl InboundService {
         author: Author<'_>,
         attachment: &DmAttachment,
     ) -> Result<(), String> {
-        self.attachment(&user_id.0, &channel_id.0, message_id, author, attachment)
-            .await
+        self.attachment(
+            &user_id.0,
+            &channel_id.0,
+            message_id,
+            author,
+            attachment,
+            true,
+        )
+        .await
     }
 
     async fn attachment(
@@ -1046,7 +1055,17 @@ impl InboundService {
         message_id: &str,
         author: Author<'_>,
         attachment: &DmAttachment,
+        record_cursor: bool,
     ) -> Result<(), String> {
+        // A thread has no DM cursor. Updating the shared cursor from a
+        // thread message could hide an older unread DM.
+        let record = |message_id: &str| -> Result<(), String> {
+            if record_cursor {
+                self.update_cursor(user_id, channel_id, message_id)
+            } else {
+                Ok(())
+            }
+        };
         {
             let db = self.lock();
             if ProcessedAttachmentRepo::is_processed(db.conn(), user_id, message_id, &attachment.id)
@@ -1074,7 +1093,7 @@ impl InboundService {
             {
                 drop(db);
                 self.mark_processed(user_id, message_id, &attachment.id)?;
-                self.update_cursor(user_id, channel_id, message_id)?;
+                record(message_id)?;
                 return Ok(());
             }
         }
@@ -1085,7 +1104,7 @@ impl InboundService {
                 self.notify(user_id, "You left this swap.").await;
             }
             self.mark_processed(user_id, message_id, &attachment.id)?;
-            self.update_cursor(user_id, channel_id, message_id)?;
+            record(message_id)?;
             return Ok(());
         }
         let event = {
@@ -1108,7 +1127,7 @@ impl InboundService {
                         )
                         .await;
                         self.mark_processed(user_id, message_id, &attachment.id)?;
-                        self.update_cursor(user_id, channel_id, message_id)?;
+                        record(message_id)?;
                         return Ok(());
                     }
                     let other = {
@@ -1123,7 +1142,7 @@ impl InboundService {
                         )
                         .await;
                         self.mark_processed(user_id, message_id, &attachment.id)?;
-                        self.update_cursor(user_id, channel_id, message_id)?;
+                        record(message_id)?;
                         return Ok(());
                     }
                     let participant = {
@@ -1156,13 +1175,13 @@ impl InboundService {
                             )
                             .await;
                             self.mark_processed(user_id, message_id, &attachment.id)?;
-                            self.update_cursor(user_id, channel_id, message_id)?;
+                            record(message_id)?;
                             return Ok(());
                         }
                         Some(swap_core::Membership::Left | swap_core::Membership::Removed) => {
                             self.notify(user_id, "You left this swap.").await;
                             self.mark_processed(user_id, message_id, &attachment.id)?;
-                            self.update_cursor(user_id, channel_id, message_id)?;
+                            record(message_id)?;
                             return Ok(());
                         }
                     }
@@ -1198,7 +1217,7 @@ impl InboundService {
                         };
                         self.notify(user_id, &content).await;
                         self.mark_processed(user_id, message_id, &attachment.id)?;
-                        self.update_cursor(user_id, channel_id, message_id)?;
+                        record(message_id)?;
                         return Ok(());
                     }
                 }
@@ -1217,7 +1236,7 @@ impl InboundService {
                         )
                         .await;
                         self.mark_processed(user_id, message_id, &attachment.id)?;
-                        self.update_cursor(user_id, channel_id, message_id)?;
+                        record(message_id)?;
                         return Ok(());
                     }
                     None => {}
@@ -1225,7 +1244,7 @@ impl InboundService {
                 self.notify(user_id, crate::copy::seed_refused_no_event())
                     .await;
                 self.mark_processed(user_id, message_id, &attachment.id)?;
-                self.update_cursor(user_id, channel_id, message_id)?;
+                record(message_id)?;
                 return Ok(());
             }
         };
@@ -1235,7 +1254,7 @@ impl InboundService {
         // for another event is handled as usual.
         if self.blocked_in(&event.id, user_id)? {
             self.mark_processed(user_id, message_id, &attachment.id)?;
-            self.update_cursor(user_id, channel_id, message_id)?;
+            record(message_id)?;
             return Ok(());
         }
         let assignment = {
@@ -1333,7 +1352,7 @@ impl InboundService {
 
         match outcome {
             Ok(_) | Err(EngineError::AttachmentAlreadyProcessed) => {
-                self.update_cursor(user_id, channel_id, message_id)?;
+                record(message_id)?;
                 self.refresh_track_card(&event.id, user_id).await;
                 Ok(())
             }
@@ -1341,7 +1360,7 @@ impl InboundService {
                 self.notify(user_id, &submit_message(&error, &settings))
                     .await;
                 self.mark_processed(user_id, message_id, &attachment.id)?;
-                self.update_cursor(user_id, channel_id, message_id)?;
+                record(message_id)?;
                 Ok(())
             }
             Err(error) => {

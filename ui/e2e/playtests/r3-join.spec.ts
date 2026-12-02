@@ -41,10 +41,7 @@ async function waitFor(
   throw new Error(`timed out waiting for ${label}; last ${JSON.stringify(last)}`);
 }
 
-test("the join, pack, and reminder copy a phone participant reads", async ({
-  page,
-  bridge,
-}) => {
+test("the join, pack, and reminder copy a phone participant reads", async ({ page, bridge }) => {
   const dir = shotsDir("r3", "join-copy");
   const created = (await bridgeValue(bridge, "/api/control/scenario", {
     method: "POST",
@@ -66,8 +63,7 @@ test("the join, pack, and reminder copy a phone participant reads", async ({
         participants: number;
         tracks: number;
       };
-      return counts.participants === PEOPLE.length &&
-        counts.tracks === PEOPLE.length
+      return counts.participants === PEOPLE.length && counts.tracks === PEOPLE.length
         ? `${counts.participants}/${counts.tracks}`
         : undefined;
     },
@@ -99,12 +95,14 @@ test("the join, pack, and reminder copy a phone participant reads", async ({
     body: JSON.stringify({ step: "start" }),
   });
   await participant(bridge, "claim", "mira");
-  const claim = await waitFor("mira's claimed track", async () =>
-    (await dms(bridge, "mira")).find(
-      (text) => text.includes("Your turn") && text.includes("<t:"),
-    ),
+  // The file caption names the turn; the card owns the deadline.
+  await waitFor("mira's claimed file", async () =>
+    (await dms(bridge, "mira")).find((text) => text.includes("Your turn")),
   );
-  const due = Number(claim.match(/<t:(\d+):f>/)?.[1]);
+  const card = await waitFor("mira's track card", async () =>
+    (await dms(bridge, "mira")).find((text) => text.includes("Your track") && text.includes("<t:")),
+  );
+  const due = Number(card.match(/<t:(\d+):f>/)?.[1]);
   expect(due).toBeGreaterThan(0);
 
   const state = (await bridgeValue(bridge, "/api/control/state")) as {
@@ -117,9 +115,7 @@ test("the join, pack, and reminder copy a phone participant reads", async ({
   // tick never sends two steps in the same minute.
   await advance(bridge, 13 * 60);
   await waitFor("the 50% reminder", async () =>
-    (await dms(bridge, "mira")).find((text) =>
-      text.includes("50% of your time is gone"),
-    ),
+    (await dms(bridge, "mira")).find((text) => text.includes("50% of your time is gone")),
   );
   // 22:53 in the clock; the 80% and 95% steps fall inside quiet hours.
   await advance(bridge, 10 * 60);

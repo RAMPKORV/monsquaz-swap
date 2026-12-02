@@ -1911,6 +1911,13 @@ async fn backfill_reads_a_file_sent_in_the_private_thread() {
         FileRepo::list_for_track(db.conn(), EVENT, &track_code).unwrap()
     };
     assert_eq!(versions.len(), 2);
+    // A thread message never moves the DM cursor, so an older unread DM is
+    // still read on the next startup.
+    let cursor = {
+        let db = db.lock().unwrap();
+        DmCursorRepo::get(db.conn(), &user_id).unwrap().unwrap()
+    };
+    assert_eq!(cursor.last_seen_message_id, None);
 }
 
 #[tokio::test]

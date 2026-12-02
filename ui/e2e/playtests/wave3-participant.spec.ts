@@ -4,14 +4,7 @@
 // DMs. This file is test evidence, not product code.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  expect,
-  test,
-  bridgeValue,
-  control,
-  waitAssignment,
-  type Bridge,
-} from "../support";
+import { expect, test, bridgeValue, control, waitAssignment, type Bridge } from "../support";
 import {
   act,
   advance,
@@ -37,10 +30,7 @@ type Dm = { content: string; buttons: Button[]; selects: Select[] };
 
 test.setTimeout(900_000);
 
-test("Tomas joins a five-person classic swap from his phone", async ({
-  page,
-  bridge,
-}) => {
+test("Tomas joins a five-person classic swap from his phone", async ({ page, bridge }) => {
   const dir = shotsDir("wave3", "participant-tomas");
   const notes = join(dir, "notes.txt");
   const log: Array<{
@@ -53,11 +43,9 @@ test("Tomas joins a five-person classic swap from his phone", async ({
   const note = async (name: string): Promise<void> => {
     step += 1;
     await page
-      .waitForFunction(
-        () => document.querySelectorAll(".skeleton").length === 0,
-        null,
-        { timeout: 15_000 },
-      )
+      .waitForFunction(() => document.querySelectorAll(".skeleton").length === 0, null, {
+        timeout: 15_000,
+      })
       .catch(() => undefined);
     await page.waitForTimeout(150);
     await shot(page, dir, step, name);
@@ -70,10 +58,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
   };
 
   async function richDms(): Promise<Dm[]> {
-    return (await bridgeValue(
-      bridge,
-      `/api/control/dm?user=${encodeURIComponent(THEO)}`,
-    )) as Dm[];
+    return (await bridgeValue(bridge, `/api/control/dm?user=${encodeURIComponent(THEO)}`)) as Dm[];
   }
 
   async function waitFor<T>(
@@ -88,9 +73,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
       if (last !== undefined) return last;
       await new Promise((done) => setTimeout(done, 50));
     }
-    throw new Error(
-      `timed out waiting for ${label}; last ${JSON.stringify(last)}`,
-    );
+    throw new Error(`timed out waiting for ${label}; last ${JSON.stringify(last)}`);
   }
 
   /** Freeze Tomas's inbox at this moment: plain copy plus the components. */
@@ -107,21 +90,13 @@ test("Tomas joins a five-person classic swap from his phone", async ({
     );
   }
 
-  async function press(
-    label: string,
-    match: (dm: Dm) => boolean,
-  ): Promise<Dm> {
+  async function press(label: string, match: (dm: Dm) => boolean): Promise<Dm> {
     const message = await waitFor(`${THEO}'s ${label} button`, async () =>
       [...(await richDms())]
         .reverse()
-        .find(
-          (dm) =>
-            match(dm) && dm.buttons.some((candidate) => candidate.label === label),
-        ),
+        .find((dm) => match(dm) && dm.buttons.some((candidate) => candidate.label === label)),
     );
-    const target = message.buttons.find(
-      (candidate) => candidate.label === label,
-    )!;
+    const target = message.buttons.find((candidate) => candidate.label === label)!;
     await bridgeValue(bridge, "/api/control/interaction", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -142,9 +117,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
 
   // ---------------------------------------------------------------- host ---
   await page.goto(bridge.url);
-  await expect(
-    page.getByRole("heading", { name: "Set up Monsquaz Swap" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up Monsquaz Swap" })).toBeVisible();
   await note("first-launch");
 
   await openHost(page, bridge);
@@ -158,13 +131,9 @@ test("Tomas joins a five-person classic swap from his phone", async ({
 
   // -------------------------------------------------------------- Tomas ----
   await act(bridge, THEO, "join");
-  const joinDm = await waitFor("Tomas's join DM", async () =>
-    (await richDms()).find(isJoin),
-  );
+  const joinDm = await waitFor("Tomas's join DM", async () => (await richDms()).find(isJoin));
   const packDm = await waitFor("Tomas's starter pack", async () =>
-    (await richDms()).find(
-      (dm) => !isJoin(dm) && dm.content.length > 0 && !isOffer(dm),
-    ),
+    (await richDms()).find((dm) => !isJoin(dm) && dm.content.length > 0 && !isOffer(dm)),
   );
   await read("join and pack");
   console.log(`JOIN BUTTONS ${JSON.stringify(joinDm.buttons.map((b) => b.label))}`);
@@ -176,9 +145,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
   const picker = await waitFor("the claim cap picker", async () =>
     (await richDms()).find((dm) => dm.content.includes("How many tracks")),
   );
-  console.log(
-    `PICKER ${picker.content} ${JSON.stringify(picker.buttons.map((b) => b.label))}`,
-  );
+  console.log(`PICKER ${picker.content} ${JSON.stringify(picker.buttons.map((b) => b.label))}`);
   await read("claim cap picker");
   const select = picker.selects.find((menu) => menu.options.length > 0);
   const offered = picker.buttons.find((b) => /^\d+$/.test(b.label));
@@ -245,23 +212,13 @@ test("Tomas joins a five-person classic swap from his phone", async ({
   await note("roster-locked");
 
   await page.getByRole("button", { name: "Open schedule planner" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Schedule planner" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Schedule planner" })).toBeVisible();
   await note("planner");
   await page.getByRole("button", { name: "Generate plan" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Assignment matrix" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Assignment matrix" })).toBeVisible();
   await note("plan-generated");
-  await page
-    .getByRole("button", { name: "Lock schedule", exact: true })
-    .first()
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Lock schedule" })
-    .click();
+  await page.getByRole("button", { name: "Lock schedule", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Lock schedule" }).click();
   await page.getByRole("button", { name: "Mission control" }).click();
   await note("schedule-locked");
 
@@ -289,15 +246,16 @@ test("Tomas joins a five-person classic swap from his phone", async ({
   await note("host-offer-sent");
 
   await press("Claim", isOffer);
-  const card = await waitFor("Tomas's track card", async () =>
+  const file = await waitFor("Tomas's track file", async () =>
     (await richDms()).find(
       (dm) => dm.content.includes("Track ") && dm.content.includes("Your turn"),
     ),
   );
-  await waitFor("Tomas's track card", async () =>
+  const card = await waitFor("Tomas's track card", async () =>
     (await richDms()).find((dm) => dm.content.includes("Your track")),
   );
   await read("claimed: track card and file");
+  console.log(`FILE ${file.content}`);
   console.log(`CARD ${card.content}`);
   await page.reload();
   await note("round-2-claimed");
@@ -330,7 +288,9 @@ test("Tomas joins a five-person classic swap from his phone", async ({
     );
   }
   await read("reminder");
-  console.log(`REMINDER ${reminder.content} ${JSON.stringify(reminder.buttons.map((b) => b.label))}`);
+  console.log(
+    `REMINDER ${reminder.content} ${JSON.stringify(reminder.buttons.map((b) => b.label))}`,
+  );
   await page.reload();
   await note("reminder-due");
 
@@ -352,9 +312,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
     body: JSON.stringify({ kind: "command", user: THEO, name: "extend" }),
   });
   const hours = await waitFor("the extension hour buttons", async () =>
-    [...(await richDms())]
-      .reverse()
-      .find((dm) => dm.content.includes("Pick how much more time")),
+    [...(await richDms())].reverse().find((dm) => dm.content.includes("Pick how much more time")),
   );
   await read("extend command");
   console.log(`HOURS ${hours.content} ${JSON.stringify(hours.buttons.map((b) => b.label))}`);
@@ -408,32 +366,19 @@ test("Tomas joins a five-person classic swap from his phone", async ({
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   await note("reveal-preview");
   await page.getByRole("button", { name: "Publish reveal" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Publish reveal" })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish reveal" }).click();
   await page.waitForTimeout(800);
   await note("reveal-published");
 
   const reveal = await waitFor("Tomas's reveal DM", async () =>
-    (await richDms()).find((dm) =>
-      dm.content.includes("Tomas Test Swap is live"),
-    ),
+    (await richDms()).find((dm) => dm.content.includes("Tomas Test Swap is live")),
   );
   await read("reveal");
   console.log(`REVEAL ${reveal.content}`);
 
   // The full feed, as delivered.
   await transcript(bridge, PEOPLE, join(dir, "participant-feed.txt"));
-  writeFileSync(
-    join(dir, "tomas-dms.json"),
-    JSON.stringify(log, null, 2),
-    "utf8",
-  );
-  appendFileSync(
-    notes,
-    `\nScreenshots and the DM log are in ${dir}\n`,
-    "utf8",
-  );
+  writeFileSync(join(dir, "tomas-dms.json"), JSON.stringify(log, null, 2), "utf8");
+  appendFileSync(notes, `\nScreenshots and the DM log are in ${dir}\n`, "utf8");
   console.log(`ARTIFACTS ${dir}`);
 });

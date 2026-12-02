@@ -17,16 +17,10 @@ const ACTIVE = ["mira", "jonas", "selma", "theo", "ines"];
 
 /// Every message the bot sent to one person, oldest first.
 async function dms(bridge: Bridge, user: string): Promise<Dm[]> {
-  return (await bridgeValue(
-    bridge,
-    `/api/control/dm?user=${encodeURIComponent(user)}`,
-  )) as Dm[];
+  return (await bridgeValue(bridge, `/api/control/dm?user=${encodeURIComponent(user)}`)) as Dm[];
 }
 
-async function interaction(
-  bridge: Bridge,
-  body: Record<string, unknown>,
-): Promise<void> {
+async function interaction(bridge: Bridge, body: Record<string, unknown>): Promise<void> {
   await bridgeValue(bridge, "/api/control/interaction", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -34,11 +28,7 @@ async function interaction(
   });
 }
 
-async function command(
-  bridge: Bridge,
-  user: string,
-  name: string,
-): Promise<void> {
+async function command(bridge: Bridge, user: string, name: string): Promise<void> {
   await interaction(bridge, { kind: "command", user, name });
 }
 
@@ -94,9 +84,7 @@ async function click(
   return message;
 }
 
-test("join, limit, offer, skip, extension and status use native components", async ({
-  bridge,
-}) => {
+test("join, limit, offer, skip, extension and status use native components", async ({ bridge }) => {
   const copy: string[] = [];
   const record = (label: string, value: string) => {
     copy.push(`${label}\n${value}\n`);
@@ -131,15 +119,11 @@ test("join, limit, offer, skip, extension and status use native components", asy
     "You will edit up to 3 tracks. You can change that until joining closes.",
   );
   expect(join.content).not.toContain("How many tracks");
-  expect(join.buttons.map((candidate) => candidate.label)).toEqual([
-    "Change limit",
-  ]);
+  expect(join.buttons.map((candidate) => candidate.label)).toEqual(["Change limit"]);
 
   // The lower limit offers only caps that fill the schedule. A strict
   // 3-round event needs 3 tracks from everyone, so 3 is the only offer.
-  await click(bridge, "mira", "Change limit", (dm) =>
-    dm.content.includes("You're in."),
-  );
+  await click(bridge, "mira", "Change limit", (dm) => dm.content.includes("You're in."));
   const picker = await waitFor("the claim cap picker", async () =>
     (await dms(bridge, "mira")).find(
       (dm) => dm.content.includes("How many tracks") && dm.buttons.length > 0,
@@ -147,10 +131,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   );
   record("claim cap picker", picker.content);
   expect(picker.selects).toHaveLength(0);
-  expect(picker.buttons.map((candidate) => candidate.label)).toEqual([
-    "3",
-    "Other number…",
-  ]);
+  expect(picker.buttons.map((candidate) => candidate.label)).toEqual(["3", "Other number…"]);
   await interaction(bridge, {
     kind: "button",
     user: "mira",
@@ -170,9 +151,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   // Before the signups close, status offers both changes.
   await command(bridge, "mira", "status");
   const beforeStart = await waitFor("the signup status DM", async () =>
-    (await dms(bridge, "mira")).find((dm) =>
-      dm.content.includes("You have edited"),
-    ),
+    (await dms(bridge, "mira")).find((dm) => dm.content.includes("You have edited")),
   );
   expect(beforeStart.buttons.map((candidate) => candidate.label)).toEqual([
     "Change limit",
@@ -185,9 +164,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ step: "start" }),
   });
-  const firstOffer = await waitFor("mira's offer", async () =>
-    offer(await dms(bridge, "mira")),
-  );
+  const firstOffer = await waitFor("mira's offer", async () => offer(await dms(bridge, "mira")));
   record("offer", firstOffer.content);
   // One line, one decision: no code and no rule in the offer.
   expect(firstOffer.content).toMatch(/A track for you\. Claim it by <t:\d+:f>\.$/);
@@ -202,29 +179,23 @@ test("join, limit, offer, skip, extension and status use native components", asy
   // Skip states the cost and gives the receipt.
   await click(bridge, "mira", "Skip", (dm) => offer([dm]) !== undefined);
   const skipped = await waitFor("the skip receipt", async () =>
-    (await dms(bridge, "mira")).find((dm) =>
-      dm.content.includes("You skipped track"),
-    ),
+    (await dms(bridge, "mira")).find((dm) => dm.content.includes("You skipped track")),
   );
   record("skip receipt", skipped.content);
 
   // A claim enables the extension reminder. Its button edits the reminder.
-  const jonasOffer = await waitFor("jonas's offer", async () =>
-    offer(await dms(bridge, "jonas")),
-  );
+  const jonasOffer = await waitFor("jonas's offer", async () => offer(await dms(bridge, "jonas")));
   await click(bridge, "jonas", "Claim", (dm) => dm.content === jonasOffer.content);
   await waitFor("jonas's claimed file", async () =>
-    (await dms(bridge, "jonas")).find((dm) =>
-      dm.content.includes("Track ") && dm.content.includes("Your turn"),
+    (await dms(bridge, "jonas")).find(
+      (dm) => dm.content.includes("Track ") && dm.content.includes("Your turn"),
     ),
   );
   const trackCard = await waitFor("jonas's track card", async () =>
-    (await dms(bridge, "jonas")).find((dm) =>
-      dm.content.includes("Your track:"),
-    ),
+    (await dms(bridge, "jonas")).find((dm) => dm.content.includes("Your track")),
   );
   record("track card", trackCard.content);
-  expect(trackCard.content).toMatch(/Your track: .+\. Due <t:\d+:f>$/);
+  expect(trackCard.content).toMatch(/Your track .+\. Due <t:\d+:f>$/);
   // D-107: Skip sits on the track card behind a confirm.
   expect(trackCard.buttons.map((candidate) => candidate.label)).toEqual([
     "Extend",
@@ -247,17 +218,12 @@ test("join, limit, offer, skip, extension and status use native components", asy
   );
   record("extension reminder", reminder.content);
   // Recovery sits on the message that creates the pressure.
-  expect(reminder.buttons.map((candidate) => candidate.label)).toEqual([
-    "Extend",
-    "Leave event",
-  ]);
+  expect(reminder.buttons.map((candidate) => candidate.label)).toEqual(["Extend", "Leave event"]);
 
   // The command still works for people who use it.
   await command(bridge, "jonas", "extend");
   const hours = await waitFor("the extension hour buttons", async () =>
-    [...(await dms(bridge, "jonas"))].reverse().find((dm) =>
-      button(dm, "1 more hour"),
-    ),
+    [...(await dms(bridge, "jonas"))].reverse().find((dm) => button(dm, "1 more hour")),
   );
   await interaction(bridge, {
     kind: "button",
@@ -265,41 +231,34 @@ test("join, limit, offer, skip, extension and status use native components", asy
     custom_id: button(hours, "1 more hour")!.customId,
   });
   const extended = await waitFor("the edited reminder", async () =>
-    (await dms(bridge, "jonas")).find((dm) =>
-      dm.content.includes("1 more hour. Due"),
-    ),
+    (await dms(bridge, "jonas")).find((dm) => dm.content.includes("1 more hour. Due")),
   );
   record("extension confirmation", extended.content);
   const after = (await dms(bridge, "jonas")).length;
   expect(after).toBeLessThanOrEqual(before + 2); // the hours prompt was added once
   // The hour prompt was edited in place, not replaced by a new one.
   expect(
-    (await dms(bridge, "jonas")).filter((dm) =>
-      dm.content.includes("Pick how much more time"),
-    ),
+    (await dms(bridge, "jonas")).filter((dm) => dm.content.includes("Pick how much more time")),
   ).toHaveLength(0);
   // The persistent card shows the new deadline and is still one message.
   const updatedCard = await waitFor("the updated track card", async () =>
     (await dms(bridge, "jonas")).find(
-      (dm) => dm.content.includes("Your track:") && dm.content !== trackCard.content,
+      (dm) => dm.content.includes("Your track") && dm.content !== trackCard.content,
     ),
   );
-  expect(updatedCard.content).toMatch(/Your track: .+\. Due <t:\d+:f>$/);
+  expect(updatedCard.content).toMatch(/Your track .+\. Due <t:\d+:f>$/);
   record("track card after extension", updatedCard.content);
 
   // The second status command edits the first status message.
   await command(bridge, "mira", "status");
   const status = await waitFor("the edited status DM", async () =>
-    [...(await dms(bridge, "mira"))].reverse().find(
-      (dm) =>
-        dm.content.includes("You have edited") && dm.buttons.length === 1,
-    ),
+    [...(await dms(bridge, "mira"))]
+      .reverse()
+      .find((dm) => dm.content.includes("You have edited") && dm.buttons.length === 1),
   );
   record("status", status.content);
   // The signups are closed, so the claim cap is fixed.
-  expect(status.buttons.map((candidate) => candidate.label)).toEqual([
-    "Change timezone",
-  ]);
+  expect(status.buttons.map((candidate) => candidate.label)).toEqual(["Change timezone"]);
   const beforeStatus = (await dms(bridge, "mira")).length;
   await command(bridge, "mira", "status");
   await new Promise((done) => setTimeout(done, 300));
@@ -308,11 +267,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
 
   // Keep the captured copy for the design review.
   mkdirSync("../target/e2e", { recursive: true });
-  writeFileSync(
-    "../target/e2e/participant-components-copy.txt",
-    copy.join("\n"),
-    "utf8",
-  );
+  writeFileSync("../target/e2e/participant-components-copy.txt", copy.join("\n"), "utf8");
   await test.info().attach("participant-components-copy", {
     body: copy.join("\n"),
     contentType: "text/plain",

@@ -104,15 +104,6 @@ export const actions: readonly ActionSpec[] = [
     consequenceKey: "actions.saveEventSettings",
     irreversible: false,
   },
-  {
-    id: "start-another-event",
-    command: "createEvent",
-    view: "setup",
-    offeredIn: "event exists",
-    consequenceKey: "actions.startAnotherEvent",
-    irreversible: false,
-  },
-
   // Mission control: the seed round and the round deadline.
   {
     id: "open-seed-round",
@@ -120,6 +111,22 @@ export const actions: readonly ActionSpec[] = [
     view: "mission",
     offeredIn: "draft created",
     consequenceKey: "actions.openSeedRound",
+    irreversible: false,
+  },
+  {
+    id: "pass-track",
+    command: "passFillIn",
+    view: "mission",
+    offeredIn: "no fill-in can take the track",
+    consequenceKey: "actions.passTrack",
+    irreversible: true,
+  },
+  {
+    id: "reopen-seed-round",
+    command: "reopenSeedRound",
+    view: "mission",
+    offeredIn: "schedule review",
+    consequenceKey: "actions.reopenSeedRound",
     irreversible: false,
   },
   {

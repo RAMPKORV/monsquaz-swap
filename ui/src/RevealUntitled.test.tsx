@@ -58,9 +58,7 @@ function renderReveal(data: RevealPackage) {
 describe("the reveal warns about untitled tracks", () => {
   // scenario: The publish dialog names each untitled track
   it("names the count and the fix path before the publish", () => {
-    renderReveal(
-      packageWith([track("S7F3A", "Midnight Draft"), track("S4K2M", null)]),
-    );
+    renderReveal(packageWith([track("S7F3A", "Midnight Draft"), track("S4K2M", null)]));
     fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
     const dialog = screen.getByRole("dialog", {
       name: "Publish the reveal?",
@@ -70,16 +68,12 @@ describe("the reveal warns about untitled tracks", () => {
     expect(dialog).not.toHaveTextContent(/Show names/i);
     // The engine publishes the code as the title, so the dialog says so.
     expect(dialog).toHaveTextContent("S4K2M (S4K2M)");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Name this track" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Name this track" }));
     expect(within(dialog).getByLabelText("Title for track 1")).toHaveFocus();
   });
 
   it("stays quiet when every track has a title", () => {
-    renderReveal(
-      packageWith([track("S7F3A", "Midnight Draft"), track("S4K2M", "Low Tide")]),
-    );
+    renderReveal(packageWith([track("S7F3A", "Midnight Draft"), track("S4K2M", "Low Tide")]));
     expect(screen.queryByText(/no title/)).not.toBeInTheDocument();
   });
 
@@ -96,9 +90,7 @@ describe("the reveal warns about untitled tracks", () => {
 describe("the album list names each track", () => {
   // TODO(scenario): map "An untitled album row keeps its code and its seed owner" after approval.
   it("falls back to the code and shows the owner on the row", () => {
-    renderReveal(
-      packageWith([track("S4K2M", null), track("S7F3A", "Midnight Draft")]),
-    );
+    renderReveal(packageWith([track("S4K2M", null), track("S7F3A", "Midnight Draft")]));
     const album = screen.getByRole("navigation", { name: "Album order" });
     // Two untitled seeds must never read the same.
     const untitled = within(album).getByRole("button", {
@@ -144,23 +136,18 @@ describe("the publish dialog recomputes its untitled count", () => {
     const dialog = screen.getByRole("dialog", { name: "Publish the reveal?" });
     // The dialog states what the post reads, with the real code.
     expect(within(dialog).getByText(/S4K2M \(S4K2M\)/)).toBeInTheDocument();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Name this track" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Name this track" }));
     fireEvent.change(within(dialog).getByLabelText("Title for track 1"), {
       target: { value: "Low Tide" },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save title" }));
-    await waitFor(() =>
-      expect(within(dialog).queryByText(/has no title/)).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(within(dialog).queryByText(/has no title/)).not.toBeInTheDocument());
     expect(within(dialog).queryByText(/S4K2M \(S4K2M\)/)).not.toBeInTheDocument();
   });
 });
 
 describe("the blocker count", () => {
-  it("counts round-level blockers, not only the turn rows", () => {
-    // MSW-285: two turn blockers and one round blocker are three turns.
+  it("counts turn blockers, not a round-level blocker, as turns", () => {
     const data: RevealPackage = {
       ...packageWith([track("S4K2M", "Low Tide")]),
       publishBlockers: [
@@ -170,9 +157,7 @@ describe("the blocker count", () => {
       ],
     };
     renderReveal(data);
-    const card = screen
-      .getByRole("heading", { name: "Turns to resolve" })
-      .closest("section")!;
-    expect(within(card).getByText("3 turns")).toBeInTheDocument();
+    const card = screen.getByRole("heading", { name: "Turns to resolve" }).closest("section")!;
+    expect(within(card).getByText("2 turns")).toBeInTheDocument();
   });
 });

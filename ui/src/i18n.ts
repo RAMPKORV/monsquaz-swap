@@ -160,6 +160,8 @@ export const messages = {
     saveEventSettings: "saves these settings for the current event",
     startAnotherEvent: "creates a new event from these values",
     openSeedRound: "opens the seed round for the participants",
+    reopenSeedRound: "reopens seed intake until the new deadline",
+    passTrack: "passes the track on unchanged and cannot be undone",
     extendSeedDeadline: "moves the seed deadline",
     moveRoundDeadline: "moves the deadline for everyone editing",
     markTurnMissed: "ends this turn and records a missed turn",
@@ -220,6 +222,38 @@ export function countOf(
   return `${count} ${plural(count, one, other, locale)}`;
 }
 
+/** Step 2's first sentence, by what the host actually sends. */
+export function joinPackLine(
+  packType: "Module template + samples" | "Samples only" | "Reference track" | "None",
+): string {
+  switch (packType) {
+    case "Module template + samples":
+      return "The bot then sends your starter pack";
+    case "Samples only":
+      return "The bot then sends the sample pack";
+    case "Reference track":
+      return "The bot then sends the reference track";
+    case "None":
+      return "The bot then says how many tracks you can edit";
+  }
+}
+
+/** Step 3: what to make, by pack type. */
+export function joinSeedLine(
+  packType: "Module template + samples" | "Samples only" | "Reference track" | "None",
+): string {
+  switch (packType) {
+    case "Module template + samples":
+      return "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline.";
+    case "Samples only":
+      return "Make one track from the samples. Send it to the bot in a direct message before the seed deadline.";
+    case "Reference track":
+      return "Make one track in the style of the reference track. Do not use its audio. Send it to the bot in a direct message before the seed deadline.";
+    case "None":
+      return "Make one track. Send it to the bot in a direct message before the seed deadline.";
+  }
+}
+
 export function joinInstructions(
   exampleTimezone: string,
   formats: string[],
@@ -229,13 +263,18 @@ export function joinInstructions(
   handoffPolicy: "Strict" | "Flexible" = "Strict",
   /** The gateway answers now, so retrying the command would join twice. */
   botOnline = false,
+  packType:
+    | "Module template + samples"
+    | "Samples only"
+    | "Reference track"
+    | "None" = "Module template + samples",
 ): string {
   const asyncMode = mode === "Async";
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel}${botOnline ? "" : ` ${messages.join.retry}`}`,
-    `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy)}`,
-    `3. ${messages.join.seedLabel}`,
+    `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy, packType)}`,
+    `3. ${joinSeedLine(packType)}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
     messages.join.samePerson,
@@ -249,7 +288,16 @@ export function joinOptions(
   mode: "Classic" | "Async" = "Classic",
   _exchangeRounds = 0,
   _handoffPolicy: "Strict" | "Flexible" = "Strict",
+  packType:
+    | "Module template + samples"
+    | "Samples only"
+    | "Reference track"
+    | "None" = "Module template + samples",
 ): string {
-  const options = mode === "Async" ? messages.join.asyncOptions : messages.join.options;
+  const packLine = joinPackLine(packType);
+  const options =
+    mode === "Async"
+      ? `${packLine}. The host sets how many tracks you claim. Press Change timezone in /swap status for quiet hours.`
+      : `${packLine} and says how many tracks you can edit. The /swap join command needs no numbers.`;
   return format(options, { timezone: exampleTimezone });
 }

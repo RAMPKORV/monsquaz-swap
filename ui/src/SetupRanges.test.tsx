@@ -118,7 +118,7 @@ describe("Setup refuses an impossible plan", () => {
 
   it("says one round where the count is one", async () => {
     await openCreate();
-    fireEvent.click(screen.getByRole("button", { name: "Small (4–6 people)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Small · 3 tracks each" }));
     fireEvent.change(screen.getByLabelText("Editing rounds"), {
       target: { value: "1" },
     });

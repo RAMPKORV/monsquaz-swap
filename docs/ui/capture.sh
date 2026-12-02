@@ -414,11 +414,11 @@ shot setup-new-dark-1024 "view=setup&state=empty" 1024 700
 shot setup-new-light-1024 "view=setup&state=empty" 1024 700
 shot setup-new-dark-640 "view=setup&state=empty" 640 400
 shot setup-new-light-640 "view=setup&state=empty" 640 400
-pwshot setup-new-preset-dark-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small (4–6 people)"]]'
-pwshot setup-new-preset-light-1280 "view=setup&state=empty" 1280 800 "" '[["click","Medium (8–12 people)"]]'
-pwshot setup-new-preset-dark-1024 "view=setup&state=empty" 1024 700 "" '[["click","Large (16–24 people)"]]'
-pwshot setup-new-custom-dark-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small (4–6 people)"],["text","Advanced"],["fill","Editing rounds","2"]]'
-pwshot setup-new-custom-light-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small (4–6 people)"],["text","Advanced"],["fill","Editing rounds","2"]]'
+pwshot setup-new-preset-dark-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small · 3 tracks each"]]'
+pwshot setup-new-preset-light-1280 "view=setup&state=empty" 1280 800 "" '[["click","Medium · 7 tracks each"]]'
+pwshot setup-new-preset-dark-1024 "view=setup&state=empty" 1024 700 "" '[["click","Large · 15 tracks each"]]'
+pwshot setup-new-custom-dark-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small · 3 tracks each"],["text","Advanced"],["fill","Editing rounds","2"]]'
+pwshot setup-new-custom-light-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small · 3 tracks each"],["text","Advanced"],["fill","Editing rounds","2"]]'
 pwshot setup-new-advanced-dark-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"]]'
 pwshot setup-new-advanced-light-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"]]'
 pwshot setup-new-review-dark-1280 "view=setup&state=empty" 1280 800 "" '[["fill","Event name","Winter Swap"],["click","Review settings"]]'

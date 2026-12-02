@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components";
-import { format, joinInstructions, joinOptions, messages } from "../i18n";
+import { format, joinInstructions, joinOptions, joinSeedLine, messages } from "../i18n";
 import { localZone } from "../format";
 
 /**
@@ -16,6 +16,7 @@ export function joinMessageText({
   handoffPolicy = "Strict",
   mode = "Classic",
   botOnline = false,
+  packType = "Module template + samples",
 }: {
   formats: string[];
   maxMib: number;
@@ -25,11 +26,21 @@ export function joinMessageText({
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
   botOnline?: boolean;
+  packType?: "Module template + samples" | "Samples only" | "Reference track" | "None";
 }): string {
   const exampleOverride = new URLSearchParams(window.location.search).get("joinTimezone");
   const zone = exampleOverride?.trim() || exampleTimezone?.trim() || localZone();
   return [
-    joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy, botOnline),
+    joinInstructions(
+      zone,
+      formats,
+      maxMib,
+      mode,
+      exchangeRounds,
+      handoffPolicy,
+      botOnline,
+      packType,
+    ),
     openSchedule
       ? "Open schedule: everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
       : "",
@@ -50,10 +61,11 @@ export function JoinInstructions({
   exchangeRounds = 0,
   handoffPolicy = "Strict",
   mode = "Classic",
+  packType = "Module template + samples",
   printSteps = true,
   meta,
   detail = messages.join.detail,
-  seedStep = messages.join.seedLabel,
+  seedStep = joinSeedLine(packType),
   note = null,
   open = true,
   botOnline = false,
@@ -71,6 +83,8 @@ export function JoinInstructions({
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
+  /** What the host sends before joining closes. */
+  packType?: "Module template + samples" | "Samples only" | "Reference track" | "None";
   /**
    * Print the steps on screen. On while a person can join: the copy action is
    * a secondary shortcut, never the only place for the instructions.
@@ -109,6 +123,7 @@ export function JoinInstructions({
     handoffPolicy,
     mode,
     botOnline,
+    packType,
   });
   const exampleOverride = new URLSearchParams(window.location.search).get("joinTimezone");
   const zone = exampleOverride?.trim() || exampleTimezone?.trim() || localZone();
@@ -175,7 +190,7 @@ export function JoinInstructions({
               {botOnline ? null : <p>{messages.join.retryShort}</p>}
             </li>
             <li>
-              <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>
+              <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy, packType)}</p>
             </li>
             {seedStep ? (
               <li>

@@ -93,10 +93,10 @@ describe("participant status model", () => {
   it("shows the same Editing count as the Editing filter", () => {
     renderPeople();
     const totals = screen.getByLabelText("Participant totals");
-    expect(totals).toHaveTextContent("6 active");
+    expect(totals).toHaveTextContent("5 active");
     expect(totals).toHaveTextContent("1 ready");
     expect(totals).toHaveTextContent("1 late");
-    expect(totals).toHaveTextContent("2 editing");
+    expect(totals).toHaveTextContent("1 editing");
     expect(totals).toHaveTextContent("1 offer expired");
     expect(totals).toHaveTextContent("1 paused");
     expect(totals).toHaveTextContent("1 fill-in");
@@ -123,7 +123,7 @@ describe("participant status model", () => {
   it("gives every chip the tone of its shown status", () => {
     renderPeople();
     const counts = statusCounts(roster);
-    expect(counts.editing).toBe(2);
+    expect(counts.editing).toBe(1);
     for (const person of roster) {
       const line = screen.getByText(person.displayName).closest("tr")!;
       const chip = within(line).getByText(shownStatus(person)).closest(".status-chip")!;

@@ -128,6 +128,11 @@ impl LiveRuntime {
                     app,
                     alert_channel_id,
                 ))
+                .with_host_user(
+                    crate::host::read_settings(app)
+                        .ok()
+                        .map(|settings| settings.bot_owner_id),
+                )
                 .with_fallback_channel(fallback_channel),
         );
         service.mark_backfill_pending();

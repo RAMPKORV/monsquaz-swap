@@ -15,19 +15,20 @@ describe("late seed copy", () => {
     const countText = `${count} late ${count === 1 ? "seed" : "seeds"}`;
     expect(card).toContain(countText);
     expect(wait).toContain(countText);
+    expect(wait).toContain("The reveal cannot publish until you decide.");
   });
 
   it("uses the singular for one seed", () => {
     expect(lateSeedCard(1)).toBe("Accept or decline 1 late seed before you close the round.");
     expect(lateSeedWait(1)).toBe(
-      "1 late seed waits for you. Accept or decline it in mission control; the reveal publishes without it.",
+      "1 late seed waits for you. Accept or decline it in mission control. The reveal cannot publish until you decide.",
     );
   });
 
   it("uses the plural for two seeds", () => {
     expect(lateSeedCard(2)).toBe("Accept or decline 2 late seeds before you close the round.");
     expect(lateSeedWait(2)).toBe(
-      "2 late seeds wait for you. Accept or decline each one in mission control; the reveal publishes without them.",
+      "2 late seeds wait for you. Accept or decline each one in mission control. The reveal cannot publish until you decide.",
     );
   });
 });

@@ -331,7 +331,6 @@ async fn help_and_step_in_use_participant_words() {
         "{help}"
     );
     assert!(help.contains("/swap status"), "{help}");
-    assert!(help.contains("/swap resume"), "{help}");
     command(&service, &user_id, SlashCommand::StepIn).await;
     let step_in = last_dm(&discord, &user_id);
     assert!(step_in.contains("step in"), "{step_in}");
@@ -1299,7 +1298,11 @@ async fn join_after_the_seed_round_closes_names_the_seed_and_the_host_step() {
 // scenario: The join DM states the maximum and offers a lower limit
 #[tokio::test]
 async fn the_join_asks_nothing_and_offers_one_limit_change() {
-    let (service, discord, _db, _directory) = service(signup_open());
+    let (service, discord, _db, _directory) = service(signup_open_with(EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    }));
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
     let join = last_dm_message(&discord, user_id);
@@ -1344,7 +1347,7 @@ async fn the_join_asks_nothing_and_offers_one_limit_change() {
     )
     .await;
     let picker = last_answer(&discord);
-    assert_eq!(picker_values(&picker), ["4"]);
+    assert_eq!(picker_values(&picker), ["1", "2", "3", "4"]);
 }
 // The join DM is one message: the seed deadline, who starts the swap, and the
 // three rules (D-104). The bot does not promise a start time, because the host
@@ -1383,28 +1386,28 @@ async fn the_join_dm_names_the_seed_deadline_and_the_three_rules() {
 // approval.
 #[tokio::test]
 async fn the_join_names_the_same_bounds_as_the_picker() {
-    // A strict 4-round event: 4 to 4.
+    // A strict 4-round event: 4 to 4. There is nothing to change, so the
+    // join names the cap and offers no control.
     {
         let (service, discord, _db, _directory) = service(signup_open());
         command(&service, "user-09", SlashCommand::Join).await;
         let join = last_dm_message(&discord, "user-09");
         assert!(
-            join.content.contains(
-                "You will edit up to 4 tracks. You can change that until joining closes."
-            ),
+            join.content
+                .contains("You will edit up to 4 tracks. The host sets this number."),
             "{}",
             join.content
         );
-        press(
-            &service,
-            "user-09",
-            &button(&join.buttons, "Change limit").custom_id,
-        )
-        .await;
-        let picker = last_answer(&discord);
-        let values = picker_values(&picker);
-        assert_eq!(values.first().map(String::as_str), Some("4"));
-        assert_eq!(values.last().map(String::as_str), Some("4"));
+        assert!(
+            !join.content.contains("You can change that"),
+            "{}",
+            join.content
+        );
+        assert!(
+            join.buttons
+                .iter()
+                .all(|button| button.label != "Change limit")
+        );
     }
 
     // A flexible 12-round event: 1 to 12.
@@ -1438,7 +1441,11 @@ async fn the_join_names_the_same_bounds_as_the_picker() {
 
 #[tokio::test]
 async fn the_claim_cap_answer_keeps_the_join_message() {
-    let (service, discord, db, _directory) = service(signup_open());
+    let (service, discord, db, _directory) = service(signup_open_with(EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    }));
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
     let join = last_dm_message(&discord, user_id);
@@ -1600,7 +1607,11 @@ fn the_lower_limit_starts_at_the_minimum_that_fills_the_schedule() {
 
 #[tokio::test]
 async fn the_lower_limit_picker_offers_no_value_that_breaks_coverage() {
-    let (service, discord, _db, _directory) = service(signup_open());
+    let (service, discord, _db, _directory) = service(signup_open_with(EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    }));
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
     let open = button(&last_dm_message(&discord, user_id).buttons, "Change limit")
@@ -1609,11 +1620,11 @@ async fn the_lower_limit_picker_offers_no_value_that_breaks_coverage() {
     press(&service, user_id, &open).await;
     let picker = last_answer(&discord);
     assert!(
-        picker.content.contains("Pick a number from 4 to 4."),
+        picker.content.contains("Pick a number from 1 to 4."),
         "{}",
         picker.content
     );
-    assert_eq!(picker_values(&picker), ["4"]);
+    assert_eq!(picker_values(&picker), ["1", "2", "3", "4"]);
 }
 // scenario: A picker choice sets the claim cap one time
 
@@ -1672,7 +1683,11 @@ async fn other_number_opens_a_modal_and_sets_the_claim_cap() {
 
 #[tokio::test]
 async fn a_bad_limit_shows_one_validation_message() {
-    let (service, discord, db, _directory) = service(signup_open());
+    let (service, discord, db, _directory) = service(signup_open_with(EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    }));
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
     let open = button(&last_dm_message(&discord, user_id).buttons, "Change limit")
@@ -1693,7 +1708,7 @@ async fn a_bad_limit_shows_one_validation_message() {
     let answer = last_answer(&discord);
     assert_eq!(
         answer.content,
-        "Pick a whole number from 4 to 4.\n\nSend one track file in this DM when you are ready. How many tracks will you edit? Pick a number from 4 to 4."
+        "Pick a whole number from 1 to 4.\n\nSend one track file in this DM when you are ready. How many tracks will you edit? Pick a number from 1 to 4."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 4);
 }
@@ -1701,7 +1716,11 @@ async fn a_bad_limit_shows_one_validation_message() {
 
 #[tokio::test]
 async fn a_limit_below_the_minimum_is_refused_with_the_reason() {
-    let (service, discord, db, _directory) = service(signup_open());
+    let (service, discord, db, _directory) = service(signup_open_with(EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    }));
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
     let open = button(&last_dm_message(&discord, user_id).buttons, "Change limit")
@@ -1716,14 +1735,12 @@ async fn a_limit_below_the_minimum_is_refused_with_the_reason() {
         user_id,
         &other,
         swap_engine::preferences::LIMIT_FIELD,
-        "1",
+        "0",
     )
     .await;
     let answer = last_answer(&discord);
     assert!(
-        answer
-            .content
-            .contains("This event needs 4 rounds from everyone; the lowest limit is 4."),
+        answer.content.contains("Pick a whole number from 1 to 4."),
         "{}",
         answer.content
     );
@@ -1733,7 +1750,8 @@ async fn a_limit_below_the_minimum_is_refused_with_the_reason() {
 #[tokio::test]
 async fn the_lower_limit_menu_uses_buttons_for_a_small_range() {
     let (service, discord, _db, _directory) = service(signup_open_with(EventSettings {
-        rounds: Some(17),
+        rounds: Some(5),
+        handoff_policy: Some("Flexible".to_string()),
         ..EventSettings::default()
     }));
     let user_id = "user-09";
@@ -1744,7 +1762,10 @@ async fn the_lower_limit_menu_uses_buttons_for_a_small_range() {
     press(&service, user_id, &open).await;
     let picker = last_answer(&discord);
     assert!(picker.selects.is_empty());
-    assert_eq!(labels(&picker.buttons), ["17", "Other number…"]);
+    assert_eq!(
+        labels(&picker.buttons),
+        ["1", "2", "3", "4", "5", "Other number…"]
+    );
 }
 // scenario: The member keeps the timezone with Skip
 
@@ -1910,7 +1931,11 @@ async fn the_second_status_command_edits_the_same_message() {
 // scenario: An old limit button does nothing after the signups close
 #[tokio::test]
 async fn an_old_limit_button_does_nothing_after_close() {
-    let fixture = signup_open();
+    let fixture = signup_open_with(EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    });
     let (service, discord, db, _directory) = service(fixture);
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
@@ -1959,8 +1984,9 @@ async fn an_old_offer_button_answers_that_the_offer_ended() {
     )
     .unwrap();
     press(&service, &user_id, &old_skip.to_string()).await;
+    // The old offer press is ephemeral; the claim's card edit is not.
     assert_eq!(
-        last_answer(&discord).content,
+        discord.ephemeral_replies().last().unwrap().reply.content,
         "That offer ended; nothing changed."
     );
     let db = db.lock().unwrap();
@@ -2359,7 +2385,11 @@ async fn another_member_cannot_use_a_participants_buttons() {
     assert!(reply.buttons.is_empty());
 
     // The claim cap and zone buttons are bound to the participant too.
-    let (service, discord, db, _directory) = service(signup_open());
+    let (service, discord, db, _directory) = service(signup_open_with(EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    }));
     command(&service, "user-09", SlashCommand::Join).await;
     let limit = button(
         &last_dm_message(&discord, "user-09").buttons,

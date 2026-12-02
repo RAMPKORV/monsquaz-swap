@@ -1409,9 +1409,11 @@ export function PeopleView({
                 <li>
                   {personDialog.row.holding
                     ? `Their turn on track ${personDialog.row.holding.trackCode} in round ${personDialog.row.holding.roundNo} is revoked. ${
-                        (data.event?.fillInFlow ?? "host_appoints") === "auto_chain"
-                          ? "The track goes on to its next person unchanged."
-                          : "The track becomes an empty spot until you choose a fill-in or pass it."
+                        data.event?.mode === "Async"
+                          ? "The track goes back to the queue."
+                          : (data.event?.fillInFlow ?? "host_appoints") === "auto_chain"
+                            ? "The track goes on to its next person unchanged."
+                            : "The track becomes an empty spot until you choose a fill-in or pass it."
                       }`
                     : "They hold no turn now, so no track changes."}
                 </li>
@@ -1506,6 +1508,7 @@ export function PeopleView({
           row={banFor}
           eventName={data.event?.name ?? null}
           fillInFlow={data.event?.fillInFlow ?? "host_appoints"}
+          mode={data.event?.mode ?? "Classic"}
           onClose={() => setBanFor(null)}
           onBanned={(next) => {
             setRows(next.rows);

@@ -156,6 +156,12 @@ export function RevealView({
   const [publishBlocked, setPublishBlocked] = useState<PublishBlocker[]>(
     () => data.publishBlockers ?? [],
   );
+  // The package is the source. A resolved turn must clear the gate without a
+  // reload, or the card and Publish stay disabled forever.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setPublishBlocked(data.publishBlockers ?? []));
+    return () => window.cancelAnimationFrame(frame);
+  }, [data.publishBlockers]);
   const [missTarget, setMissTarget] = useState<Decision | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [commentBody, setCommentBody] = useState("");
@@ -214,7 +220,12 @@ export function RevealView({
   const decisionFor = (blocked: PublishBlocker) =>
     decisions.find(
       (decision) =>
-        decision.trackCode === blocked.trackCode && decision.roundNo === blocked.roundNo,
+        // Only a deadline card has Extend / Mark missed / Keep waiting. An
+        // extension or expiry card with the same track must not answer as a
+        // refusal of the turn.
+        decision.kind === "Deadline" &&
+        decision.trackCode === blocked.trackCode &&
+        decision.roundNo === blocked.roundNo,
     );
 
   useEffect(() => {
@@ -857,7 +868,7 @@ export function RevealView({
             <h2 id="publish-blockers-title" tabIndex={-1}>
               Turns to resolve
             </h2>
-            <span className="card__meta">{countOf(publishBlocked.length, "turn")}</span>
+            <span className="card__meta">{countOf(blockedTurns, "turn")}</span>
           </div>
           <ul className="publish-blockers" role="list">
             {publishBlocked

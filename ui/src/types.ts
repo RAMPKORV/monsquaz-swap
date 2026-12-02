@@ -156,6 +156,8 @@ export type EventSummary = {
   id: string;
   name: string;
   mode: "Classic" | "Async";
+  /** The event's stored IANA zone for every displayed deadline. */
+  hostTimezone?: string;
   stage: "Setup" | "Join phase" | "Schedule review" | "Active" | "Paused" | "Reveal";
   participants: number;
   seeded: number;

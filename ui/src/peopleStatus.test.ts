@@ -90,13 +90,14 @@ describe("people status", () => {
   });
 
   it("counts the derived statuses, never the stored one", () => {
-    // A fill-in turn is a real turn: it counts as Editing like any other turn.
+    // The engine gives a fill-in one role total and never adds it to active
+    // or editing; the fallback must agree.
     expect(statusCounts(roster)).toEqual({
-      active: 6,
+      active: 5,
       ready: 1,
       paused: 1,
       late: 1,
-      editing: 2,
+      editing: 1,
       expired: 1,
       gone: 1,
       fillIns: 1,

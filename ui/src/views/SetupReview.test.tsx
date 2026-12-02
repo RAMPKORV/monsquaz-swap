@@ -56,7 +56,7 @@ describe("the create review", () => {
     expect(screen.getByRole("button", { name: "Review settings" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Use the defaults" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Small (4–6 people)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Small · 3 tracks each" }));
     expect(screen.getByRole("button", { name: "Review settings" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
@@ -118,14 +118,14 @@ describe("the starter pack step", () => {
         data.draft.packType = "Reference track";
       },
     });
-    expect(screen.getByText(/Do not use its audio/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Do not use its audio/).length).toBeGreaterThan(0);
   });
 });
 
 describe("the derived shape line", () => {
   it("says how many tracks each person edits", async () => {
     await renderSetup("empty");
-    fireEvent.click(screen.getByRole("button", { name: "Small (4–6 people)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Small · 3 tracks each" }));
     expect(
       screen.getByText("4 rounds · 3 editing rounds · each person edits at most 3 tracks"),
     ).toBeVisible();

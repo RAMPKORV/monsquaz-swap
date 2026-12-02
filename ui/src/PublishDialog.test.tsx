@@ -91,16 +91,15 @@ describe("the publish dialog untitled copy", () => {
 });
 
 describe("the publish dialog gate claims", () => {
-  it("never claims that pending late seeds block the publish", () => {
+  it("keeps the publish off while a late seed waits", () => {
     const dialog = renderDialog({ pendingLateSeeds: 2 });
-    expect(dialog).not.toHaveTextContent(/before you publish/i);
-    expect(dialog).toHaveTextContent(/the reveal publishes without them/i);
-    expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeEnabled();
+    expect(dialog).toHaveTextContent(/The reveal cannot publish until you decide/);
+    expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeDisabled();
   });
 
   it("uses the singular for one pending late seed", () => {
     const dialog = renderDialog({ pendingLateSeeds: 1 });
-    expect(dialog).toHaveTextContent(/the reveal publishes without it/i);
+    expect(dialog).toHaveTextContent("1 late seed waits for you.");
   });
 
   it("keeps the publish off while a turn waits", () => {

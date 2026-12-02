@@ -144,6 +144,7 @@ export function BanDialog({
   row,
   eventName,
   fillInFlow = "host_appoints",
+  mode = "Classic",
   onClose,
   onBanned,
 }: {
@@ -151,6 +152,7 @@ export function BanDialog({
   eventName: string | null;
   /** What happens to a held track: the one sentence the dialogs share. */
   fillInFlow?: "host_appoints" | "auto_chain" | "host_list";
+  mode?: "Classic" | "Async";
   onClose: () => void;
   onBanned: (people: PeopleData) => void;
 }) {
@@ -162,9 +164,11 @@ export function BanDialog({
   const name = row.displayName;
   const turn = row.holding
     ? `Their turn on track ${row.holding.trackCode} in round ${row.holding.roundNo} is revoked. ${
-        fillInFlow === "auto_chain"
-          ? "The track goes on to its next person unchanged."
-          : "The track becomes an empty spot until you choose a fill-in or pass it."
+        mode === "Async"
+          ? "The track goes back to the queue."
+          : fillInFlow === "auto_chain"
+            ? "The track goes on to its next person unchanged."
+            : "The track becomes an empty spot until you choose a fill-in or pass it."
       }`
     : "They hold no turn now, so no track changes.";
   const keeps =

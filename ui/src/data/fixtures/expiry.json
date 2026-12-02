@@ -18,7 +18,7 @@
               "value": "a815d8874ce907706"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376512385024"
             },
             {
@@ -43,7 +43,7 @@
               "value": "a04f423b475b45411"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376544061548"
             },
             {
@@ -68,7 +68,7 @@
               "value": "a664bc8e2da81cb52"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376567818941"
             },
             {
@@ -93,7 +93,7 @@
               "value": "ad1d6142854dfaf31"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376559899810"
             },
             {
@@ -118,7 +118,7 @@
               "value": "a98e128114197487b"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376536142417"
             },
             {
@@ -143,7 +143,7 @@
               "value": "a103e198470c0308a"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376583657203"
             },
             {
@@ -168,7 +168,7 @@
               "value": "a52598c6df64852c5"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376520304155"
             },
             {
@@ -193,7 +193,7 @@
               "value": "aeec2875224a8be73"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376575738072"
             },
             {
@@ -218,7 +218,7 @@
               "value": "abde48bb06159004b"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376528223286"
             },
             {
@@ -243,7 +243,7 @@
               "value": "a6051ac586a13d38a"
             },
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376551980679"
             },
             {
@@ -497,7 +497,7 @@
           "code": "A-0014",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376583657203"
             },
             {
@@ -522,7 +522,7 @@
           "code": "A-0013",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376575738072"
             },
             {
@@ -547,7 +547,7 @@
           "code": "A-0012",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376567818941"
             },
             {
@@ -572,7 +572,7 @@
           "code": "A-0011",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376559899810"
             },
             {
@@ -597,7 +597,7 @@
           "code": "A-0010",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376551980679"
             },
             {
@@ -622,7 +622,7 @@
           "code": "A-0009",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376544061548"
             },
             {
@@ -647,7 +647,7 @@
           "code": "A-0008",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376536142417"
             },
             {
@@ -672,7 +672,7 @@
           "code": "A-0007",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376528223286"
             },
             {
@@ -697,7 +697,7 @@
           "code": "A-0006",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376520304155"
             },
             {
@@ -722,7 +722,7 @@
           "code": "A-0005",
           "details": [
             {
-              "label": "Participant Id",
+              "label": "Participant",
               "value": "284019376512385024"
             },
             {
@@ -751,7 +751,7 @@
               "value": "10"
             },
             {
-              "label": "Fill Ins",
+              "label": "Fill-ins",
               "value": "0"
             }
           ],
@@ -772,7 +772,7 @@
               "value": "23 Nov, 19:00"
             },
             {
-              "label": "Pack Id",
+              "label": "Starter pack",
               "value": "pc1b1548da9c0cfa9"
             },
             {
@@ -805,7 +805,7 @@
               "value": "152"
             },
             {
-              "label": "Track Format",
+              "label": "Track format",
               "value": "mptm"
             }
           ],
@@ -834,7 +834,7 @@
               "value": "10"
             },
             {
-              "label": "Async late seeds",
+              "label": "Late seeds in batch events",
               "value": "No"
             },
             {
@@ -842,11 +842,11 @@
               "value": "18:00"
             },
             {
-              "label": "Async wave offset secs",
+              "label": "Batch offset (seconds)",
               "value": "7200"
             },
             {
-              "label": "Claim window secs",
+              "label": "Claim window (seconds)",
               "value": "86400"
             },
             {
@@ -854,19 +854,19 @@
               "value": "strike_cooldown"
             },
             {
-              "label": "Fill in claim window secs",
+              "label": "Fill-in claim window (seconds)",
               "value": "21600"
             },
             {
-              "label": "Fill in flow",
+              "label": "Fill-in flow",
               "value": "host_appoints"
             },
             {
-              "label": "Fill in window secs",
+              "label": "Fill-in window (seconds)",
               "value": "86400"
             },
             {
-              "label": "Final round window secs",
+              "label": "Final round length (seconds)",
               "value": "172800"
             },
             {
@@ -890,7 +890,7 @@
               "value": "Europe/Stockholm"
             },
             {
-              "label": "Max file bytes",
+              "label": "Maximum file size (bytes)",
               "value": "20971520"
             },
             {
@@ -914,7 +914,7 @@
               "value": "22"
             },
             {
-              "label": "Reoffer after expiry",
+              "label": "Reoffer after an expired offer",
               "value": "never"
             },
             {
@@ -922,7 +922,7 @@
               "value": "Participants"
             },
             {
-              "label": "Round window secs",
+              "label": "Round length (seconds)",
               "value": "172800"
             },
             {
@@ -934,7 +934,7 @@
               "value": "2"
             },
             {
-              "label": "Seed window secs",
+              "label": "Seed window (seconds)",
               "value": "604800"
             },
             {
@@ -946,7 +946,7 @@
               "value": "Yes"
             },
             {
-              "label": "Swap cadence",
+              "label": "Release cadence",
               "value": "K rounds"
             }
           ],
@@ -963,42 +963,42 @@
       "activity": [
         {
           "action": "Offer expired",
-          "actor": "worker",
+          "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-37",
           "subject": "SXPNS2"
         },
         {
           "action": "Offer expired",
-          "actor": "worker",
+          "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-36",
           "subject": "SV76T6"
         },
         {
           "action": "Offer expired",
-          "actor": "worker",
+          "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-35",
           "subject": "SUENNZ"
         },
         {
           "action": "Offer expired",
-          "actor": "worker",
+          "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-34",
           "subject": "SUDJCA"
         },
         {
           "action": "Offer expired",
-          "actor": "worker",
+          "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-33",
           "subject": "SP6SB8"
         },
         {
           "action": "Offer expired",
-          "actor": "worker",
+          "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-32",
           "subject": "SHCB7Z"
@@ -1554,6 +1554,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Flexible",
+        "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
         "mode": "Async",
@@ -1688,6 +1689,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Flexible",
+        "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
         "mode": "Async",
@@ -1988,6 +1990,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Flexible",
+        "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
         "mode": "Async",
@@ -2464,7 +2467,6 @@
         "swapCadence": "K rounds"
       },
       "editable": [
-        "round_length",
         "quiet_hours"
       ],
       "event": {
@@ -2476,6 +2478,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Flexible",
+        "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
         "mode": "Async",
@@ -2515,7 +2518,7 @@
         "templateSamples": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it."
       },
       "roundLengthFromRound": 2,
-      "roundLengthLockedReason": null,
+      "roundLengthLockedReason": "The queue has started, so the claim and edit windows stay.",
       "roundLengthMaxHours": 336,
       "roundLengthMinHours": 1,
       "warnings": []

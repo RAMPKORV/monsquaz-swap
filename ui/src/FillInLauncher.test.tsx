@@ -67,15 +67,15 @@ describe("FillInLauncher", () => {
     );
     // The default due time is the round deadline, not the shorter edit window.
     const fieldset = (await screen.findByRole("group", { name: "Due time" })) as HTMLElement;
-    expect(fieldset).toHaveTextContent("The round deadline, or 24 hours from now if that is later.");
+    expect(fieldset).toHaveTextContent(
+      "The round deadline, or 24 hours from now if that is later.",
+    );
     expect(fieldset).toHaveTextContent(formatInstant(deadlineAt));
-    // Custom time cannot go back before the round deadline.
+    // The engine accepts an earlier host due, so the form does too.
     fireEvent.click(screen.getByRole("radio", { name: /Custom time/ }));
     fireEvent.change(screen.getByLabelText("Custom due time"), {
       target: { value: formatZonedField(deadlineAt - 3_600) },
     });
-    expect(
-      screen.getByRole("alert"),
-    ).toHaveTextContent("Choose a due time after the round deadline.");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

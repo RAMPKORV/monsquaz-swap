@@ -4670,6 +4670,28 @@ impl FallbackThreadRepo {
             .is_some())
     }
 
+    /// Every fallback thread in an event that can still run. The startup
+    /// backfill reads these even when the person has no DM cursor, because a
+    /// closed join DM never created one.
+    pub fn list_open(conn: &Connection) -> Result<Vec<FallbackThreadRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT f.event_id, f.user_id, f.thread_id, f.created_at
+             FROM fallback_threads f
+             JOIN events e ON e.id = f.event_id
+             WHERE e.state NOT IN ('reveal', 'archived')
+             ORDER BY f.created_at, f.user_id",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(FallbackThreadRecord {
+                event_id: row.get(0)?,
+                user_id: row.get(1)?,
+                thread_id: row.get(2)?,
+                created_at: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     pub fn list_for_event(
         conn: &Connection,
         event_id: &str,

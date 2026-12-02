@@ -95,34 +95,34 @@ export function statusCounts(rows: PersonRow[]): StatusCounts {
     fillIns: 0,
   };
   for (const row of rows) {
-    // A fill-in holds real turns, so its shown status counts like any other.
-    // The role total stays separate, and it never changes the status.
+    const status = shownStatus(row);
+    if (status === "Left" || status === "Removed") {
+      counts.gone += 1;
+      continue;
+    }
+    // The engine gives a fill-in one role total and never adds it to the
+    // active, ready, or editing counts. This fallback must agree.
     if (row.role === "Fill-in") {
       counts.fillIns += 1;
+      continue;
     }
-    switch (shownStatus(row)) {
+    counts.active += 1;
+    switch (status) {
       case "Ready":
-        counts.active += 1;
         counts.ready += 1;
         break;
       case "Paused":
-        counts.active += 1;
         counts.paused += 1;
         break;
       case "Late":
-        counts.active += 1;
         counts.late += 1;
         break;
       case "Editing":
-        counts.active += 1;
         counts.editing += 1;
         break;
       case "Offer expired":
-        counts.active += 1;
         counts.expired += 1;
         break;
-      default:
-        counts.gone += 1;
     }
   }
   return counts;

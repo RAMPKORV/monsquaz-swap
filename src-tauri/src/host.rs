@@ -185,6 +185,8 @@ pub struct EventSummaryDto {
     id: String,
     name: String,
     mode: String,
+    /// The event's stored IANA zone for every displayed deadline.
+    host_timezone: String,
     stage: String,
     participants: usize,
     seeded: usize,
@@ -1332,6 +1334,27 @@ fn current_event(db: &Db) -> Result<Option<EventRecord>, String> {
     EventRepo::get(db.conn(), &id).map_err(|error| error.to_string())
 }
 
+/// The exchange index (0-based) that the event has reached. A round that was
+/// opened without offers still counts, so the mission never stays on the
+/// previous round.
+fn current_exchange_index(db: &Db, event_id: &str) -> Result<u32, String> {
+    let assignments =
+        AssignmentRepo::list_for_event(db.conn(), event_id).map_err(|error| error.to_string())?;
+    let from_assignments = assignments
+        .iter()
+        .map(|assignment| assignment.round + 1)
+        .max()
+        .unwrap_or(0);
+    let from_rounds = RoundRepo::list_for_event(db.conn(), event_id)
+        .map_err(|error| error.to_string())?
+        .iter()
+        .filter(|round| round.round_no >= 2 && round.status != RoundStatus::Planned)
+        .map(|round| round.round_no - 1)
+        .max()
+        .unwrap_or(0);
+    Ok(from_assignments.max(from_rounds))
+}
+
 fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
     let participants =
         ParticipantRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
@@ -1340,11 +1363,7 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
     let plan = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let assignments =
         AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    let current_exchange = assignments
-        .iter()
-        .map(|assignment| assignment.round + 1)
-        .max()
-        .unwrap_or(0);
+    let current_exchange = current_exchange_index(db, &event.id)?;
     let seed_round = RoundRepo::get(db.conn(), &event.id, 1).map_err(|error| error.to_string())?;
     let seed_round_open = seed_round
         .as_ref()
@@ -1456,6 +1475,10 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
             Mode::Classic => "Classic".to_string(),
             Mode::Async => "Async".to_string(),
         },
+        host_timezone: settings
+            .host_timezone
+            .clone()
+            .unwrap_or_else(|| "UTC".to_string()),
         stage: match event.state {
             EventState::Draft => "Setup",
             EventState::Signup => "Join phase",
@@ -1466,7 +1489,9 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         }
         .to_string(),
         participants: active,
-        seeded: tracks.len(),
+        // A leaver's track is still in the album, but it is not a seed that
+        // can be locked. "Every seed is in" must look at present seeders.
+        seeded: swap_engine::counts::active_seeders(&participants),
         fill_ins,
         tracks: tracks.len(),
         round,
@@ -1678,6 +1703,15 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
     // MSW-114: the length changes from the next unopened round. When no round
     // is left, the control is read-only and names the reason.
     let mut round_length_locked_reason = None;
+    if editable.iter().any(|key| key == "round_length")
+        && settings.mode == Mode::Async
+        && matches!(event.state, EventState::Active | EventState::Paused)
+    {
+        // D-033: an async claim and edit window lock when the queue starts.
+        editable.retain(|key| key != "round_length");
+        round_length_locked_reason =
+            Some("The queue has started, so the claim and edit windows stay.".to_string());
+    }
     if editable.iter().any(|key| key == "round_length") && bound.from_round.is_none() {
         editable.retain(|key| key != "round_length");
         round_length_locked_reason = Some(if lock == SettingsLock::Revealed {
@@ -2585,13 +2619,7 @@ fn shown_round(db: &Db, event: &EventRecord) -> Result<u32, String> {
     if seed_round.is_some_and(|round| round.status == RoundStatus::Open) {
         return Ok(1);
     }
-    let assignments =
-        AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    let current_exchange = assignments
-        .iter()
-        .map(|assignment| assignment.round + 1)
-        .max()
-        .unwrap_or(0);
+    let current_exchange = current_exchange_index(db, &event.id)?;
     Ok(if current_exchange > 0 {
         current_exchange + 1
     } else {
@@ -4286,6 +4314,15 @@ pub async fn host_resume_event(app: AppHandle) -> Result<PauseEventDto, String> 
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let outcome =
             resume_event(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        if outcome.changed {
+            let users: Vec<String> = AssignmentRepo::list_active(db.conn(), &event.id)
+                .map(|rows| rows.into_iter().map(|row| row.participant_id).collect())
+                .unwrap_or_default();
+            app.state::<crate::live_runtime::LiveRuntime>()
+                .refresh_cards(&event.id, &users);
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         Ok(PauseEventDto {
             changed: outcome.changed,
@@ -5348,6 +5385,10 @@ fn mission_control_with_health(
             .into_iter()
             .map(|participant| (participant.user_id, participant.display_name))
             .collect();
+    let activity_pack = PackRepo::get_for_event(db.conn(), &event.id)
+        .ok()
+        .flatten()
+        .map(|pack| pack.id);
     let activity = AuditRepo::page(db.conn(), &event.id, 6, None)
         .map_err(|error| error.to_string())?
         .iter()
@@ -5355,12 +5396,16 @@ fn mission_control_with_health(
         .map(|entry| ActivityDto {
             id: format!("activity-{}", entry.id),
             at: format_local_time(entry.at, &settings.timezone),
-            actor: entry.actor.clone(),
+            actor: if entry.actor == "worker" {
+                "Bot".to_string()
+            } else {
+                entry.actor.clone()
+            },
             action: entry.action.clone(),
             subject: entry
                 .subject
                 .as_deref()
-                .map(|subject| readable_subject(subject, &activity_names, None))
+                .map(|subject| readable_subject(subject, &activity_names, activity_pack.as_deref()))
                 .unwrap_or_default(),
         })
         .collect();
@@ -5607,14 +5652,35 @@ fn mission_control_with_health(
             })
         }
     } else if settings_json.mode == Mode::Async {
-        Some(NextActionDto {
-            eyebrow: "Next action".to_string(),
-            title: "Start the queue".to_string(),
-            detail: "The participants are fixed. Starting the queue freezes the claim and edit windows and opens the first batch.".to_string(),
-            action_label: "Start queue".to_string(),
-            secondary_label: None,
-            tone: "attention".to_string(),
-        })
+        let active_participants = event_summary
+            .participants
+            .saturating_sub(event_summary.fill_ins);
+        let target_ok = active_participants == event_summary.tracks
+            && settings_json
+                .async_expected_songs
+                .is_none_or(|expected| expected as usize == event_summary.tracks);
+        if target_ok {
+            Some(NextActionDto {
+                eyebrow: "Next action".to_string(),
+                title: "Start the queue".to_string(),
+                detail: "The participants are fixed. Starting the queue freezes the claim and edit windows and opens the first batch.".to_string(),
+                action_label: "Start queue".to_string(),
+                secondary_label: None,
+                tone: "attention".to_string(),
+            })
+        } else {
+            Some(NextActionDto {
+                eyebrow: "Next action".to_string(),
+                title: "Match the tracks to the participants".to_string(),
+                detail: format!(
+                    "The queue needs one track for each of the {} active participants, and the event has {}. Change the expected tracks or the seeds before you start.",
+                    active_participants, event_summary.tracks
+                ),
+                action_label: "Open event setup".to_string(),
+                secondary_label: None,
+                tone: "attention".to_string(),
+            })
+        }
     } else if !planned {
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
@@ -5872,7 +5938,7 @@ fn mission_control_with_health(
                     if settings_json.mode == Mode::Async {
                         "The track stays with the person editing it until you choose. Mark missed: it goes back to the queue."
                     } else {
-                        "The track stays with the person editing it until you choose. Mark missed: it moves on unchanged or to someone who will take it."
+                        "The track stays with the person editing it until you choose. Mark missed: the host decides what happens next."
                     }
                     .to_string(),
                 )
@@ -6276,19 +6342,23 @@ fn round_rows(
             && cells
                 .iter()
                 .all(|cell| cell == "submitted" || cell == "gap");
-        let state = if !opened {
-            "planned"
-        } else if resolved
-            && (round_no < event_summary.round
-                || matches!(event.state, EventState::Reveal | EventState::Archived))
-        {
-            "done"
-        } else {
-            "current"
+        let record =
+            RoundRepo::get(db.conn(), &event.id, round_no).map_err(|error| error.to_string())?;
+        // The round row is the truth. An open round with no offers has no
+        // assignment cells, but it is still the current round.
+        let state = match record.as_ref().map(|round| round.status) {
+            Some(RoundStatus::Open) => "current",
+            Some(RoundStatus::Closed | RoundStatus::Cancelled) => "done",
+            _ if !opened => "planned",
+            _ if resolved
+                && (round_no < event_summary.round
+                    || matches!(event.state, EventState::Reveal | EventState::Archived)) =>
+            {
+                "done"
+            }
+            _ => "current",
         };
-        let deadline_at = RoundRepo::get(db.conn(), &event.id, round_no)
-            .map_err(|error| error.to_string())?
-            .and_then(|record| record.deadline_at);
+        let deadline_at = record.and_then(|round| round.deadline_at);
         rows.push(RoundRowDto {
             round: round_no,
             kind: "exchange".to_string(),
@@ -6539,7 +6609,10 @@ fn audit_entries(
                         .get("participantId")
                         .and_then(serde_json::Value::as_str)?;
                     let name = names.get(participant_id)?;
-                    if subject.is_empty() || subject == participant_id {
+                    if subject.is_empty()
+                        || subject == participant_id
+                        || names.values().any(|candidate| candidate == &subject)
+                    {
                         Some(name.clone())
                     } else {
                         Some(format!("{subject} · {name}"))
@@ -6748,6 +6821,42 @@ fn audit_label(key: &str) -> String {
         "acceptedHoles" => "Empty spots that the host confirmed",
         "kind" => "Kind",
         "key" => "Alert key",
+        // Settings rows are stored with their engine keys. Name the unit and
+        // the plain word, so the audit never shows a raw field name.
+        "round_window_secs" => "Round length (seconds)",
+        "final_round_window_secs" => "Final round length (seconds)",
+        "claim_window_secs" => "Claim window (seconds)",
+        "seed_window_secs" => "Seed window (seconds)",
+        "fill_in_window_secs" => "Fill-in window (seconds)",
+        "fill_in_claim_window_secs" => "Fill-in claim window (seconds)",
+        "max_file_bytes" => "Maximum file size (bytes)",
+        "async_wave_offset_secs" => "Batch offset (seconds)",
+        "pack_id" => "Starter pack",
+        "participant_id" => "Participant",
+        "fill_ins" => "Fill-ins",
+        "fill_in_flow" => "Fill-in flow",
+        "handoff_policy" => "Handoff policy",
+        "swap_cadence" => "Release cadence",
+        "async_late_seeds" => "Late seeds in batch events",
+        "reoffer_after_expiry" => "Reoffer after an expired offer",
+        "track_format" => "Track format",
+        "roundWindowSecs" => "Round length (seconds)",
+        "finalRoundWindowSecs" => "Final round length (seconds)",
+        "claimWindowSecs" => "Claim window (seconds)",
+        "seedWindowSecs" => "Seed window (seconds)",
+        "fillInWindowSecs" => "Fill-in window (seconds)",
+        "fillInClaimWindowSecs" => "Fill-in claim window (seconds)",
+        "maxFileBytes" => "Maximum file size (bytes)",
+        "asyncWaveOffsetSecs" => "Batch offset (seconds)",
+        "packId" => "Starter pack",
+        "participantId" => "Participant",
+        "fillIns" => "Fill-ins",
+        "fillInFlow" => "Fill-in flow",
+        "handoffPolicy" => "Handoff policy",
+        "swapCadence" => "Release cadence",
+        "asyncLateSeeds" => "Late seeds in batch events",
+        "reofferAfterExpiry" => "Reoffer after an expired offer",
+        "trackFormat" => "Track format",
         _ => "",
     };
     if !known.is_empty() {
@@ -9398,8 +9507,11 @@ mod tests {
         assert!(!last.has_more);
         // The round loop must not reload the plan and the assignments for
         // every round: the query count stays below the 10-round baseline.
+        // The fixed overhead grew by a few reads for activity names, the
+        // pack name, and the round list. The guard still catches a per-round
+        // reload, which would add many more.
         assert!(
-            mission_queries < 145,
+            mission_queries < 150,
             "the mission load ran {mission_queries} queries"
         );
 

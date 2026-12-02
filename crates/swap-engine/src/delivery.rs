@@ -638,7 +638,7 @@ pub fn track_file_caption(track_code: &str, _due_at: i64) -> String {
 pub fn skip_receipt(track_code: &str, next_offer: bool) -> String {
     if next_offer {
         format!(
-            "You skipped track {track_code}. You are done with this track; your next offer arrives here."
+            "You skipped track {track_code}. You are done with this track; your next offer arrives here if there is one."
         )
     } else {
         format!("You skipped track {track_code}. You are done with this track.")
@@ -882,6 +882,9 @@ pub struct DeliveryWorker {
     store: BlobStore,
     alert_channel: Option<String>,
     fallback_channel: Option<String>,
+    /// The bot owner or team owner, added to the private host alert thread so
+    /// a host without MANAGE_THREADS can read it.
+    host_user: Option<String>,
 }
 
 /// What one send step did.
@@ -900,6 +903,7 @@ impl DeliveryWorker {
             store,
             alert_channel: None,
             fallback_channel: None,
+            host_user: None,
         }
     }
 
@@ -910,6 +914,14 @@ impl DeliveryWorker {
 
     pub fn with_fallback_channel(mut self, channel_id: impl Into<String>) -> Self {
         self.fallback_channel = Some(channel_id.into());
+        self
+    }
+
+    pub fn with_host_user(mut self, user_id: impl Into<String>) -> Self {
+        let user_id = user_id.into();
+        if !user_id.trim().is_empty() {
+            self.host_user = Some(user_id);
+        }
         self
     }
 
@@ -987,9 +999,14 @@ impl DeliveryWorker {
         };
         let named =
             |content: &str| format!("{notice}{}", crate::copy::name_event(&event_name, content));
-        discord
-            .add_thread_member(&thread, &DiscordUserId::new(user_id.to_string()))
-            .await?;
+        // Add the person only when the thread is new. A later send
+        // unarchives the thread; Discord rejects a member add on an archived
+        // thread, which used to stop every message after a 24-hour gap.
+        if created {
+            discord
+                .add_thread_member(&thread, &DiscordUserId::new(user_id.to_string()))
+                .await?;
+        }
         let nonce = Some(delivery_nonce(&row.id));
         let mut buttons = Vec::new();
         let content = match delivery {
@@ -1571,6 +1588,14 @@ impl DeliveryWorker {
                         "Monsquaz Swap host alert",
                     )
                     .await?;
+                if let Some(host) = &self.host_user {
+                    // The creator is a member, but the host is not unless the
+                    // app adds them. A host without MANAGE_THREADS otherwise
+                    // cannot open the thread where the cards arrive.
+                    discord
+                        .add_thread_member(&thread, &DiscordUserId::new(host.clone()))
+                        .await?;
+                }
                 let db = db_guard(self);
                 MetaRepo::set(db.conn(), &meta_key, &thread.0)
                     .map_err(|error| DiscordError::Other(error.to_string()))?;
@@ -2506,7 +2531,7 @@ mod tests {
     fn a_skip_receipt_says_what_happens_next() {
         assert_eq!(
             skip_receipt("S7F3A", true),
-            "You skipped track S7F3A. You are done with this track; your next offer arrives here."
+            "You skipped track S7F3A. You are done with this track; your next offer arrives here if there is one."
         );
         assert_eq!(
             skip_receipt("S7F3A", false),

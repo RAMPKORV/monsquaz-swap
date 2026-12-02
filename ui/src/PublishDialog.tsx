@@ -88,7 +88,8 @@ export function PublishDialog({
   const albumLinkInvalid = albumLink.length > 0 && !ALBUM_LINK.test(albumLink);
   // A too-large album needs a link; the engine refuses the publish without it.
   const albumLinkMissing = albumTooLarge && albumLink.length === 0;
-  const publishOff = busy || blockers.length > 0 || albumLinkMissing || albumLinkInvalid;
+  const publishOff =
+    busy || blockers.length > 0 || albumLinkMissing || albumLinkInvalid || pendingLateSeeds > 0;
 
   useEffect(() => {
     if (editing) {
@@ -119,7 +120,13 @@ export function PublishDialog({
   }
 
   async function publish() {
-    if (busy || blockers.length > 0 || albumLinkMissing || albumLinkInvalid) {
+    if (
+      busy ||
+      blockers.length > 0 ||
+      albumLinkMissing ||
+      albumLinkInvalid ||
+      pendingLateSeeds > 0
+    ) {
       return;
     }
     setBusy(true);
@@ -166,8 +173,11 @@ export function PublishDialog({
         <div className="reveal-publish__untitled">
           <p>
             <strong>
-              {countOf(blockers.length, "turn")}{" "}
-              {blockers.length === 1 ? "still needs" : "still need"} a decision.
+              {countOf(blockers.filter((blocker) => blocker.trackCode).length, "turn")}{" "}
+              {blockers.filter((blocker) => blocker.trackCode).length === 1
+                ? "still needs"
+                : "still need"}{" "}
+              a decision.
             </strong>{" "}
             Publish stays off until every turn is resolved.
           </p>

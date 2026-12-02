@@ -1842,7 +1842,7 @@ async fn backfill_recovers_a_dm_attachment_after_an_outage() {
 }
 
 #[tokio::test]
-async fn backfill_reads_a_file_sent_in_the_private_thread() {
+async fn backfill_reads_a_thread_file_without_a_dm_cursor() {
     use std::sync::{Arc, Mutex};
 
     use swap_db::{DmCursorRepo, FallbackThreadRepo};
@@ -1872,7 +1872,8 @@ async fn backfill_reads_a_file_sent_in_the_private_thread() {
         other => panic!("expected an offer, got {other:?}"),
     };
     claim(&db, &store, EVENT, &assignment_id, &user_id, T4).unwrap();
-    DmCursorRepo::upsert(db.conn(), &user_id, "dm-1", None, T4).unwrap();
+    // A closed join DM never created a cursor. The thread alone must make the
+    // person part of the startup backfill.
     let thread = "thread-fallback-1";
     FallbackThreadRepo::insert(db.conn(), EVENT, &user_id, thread, T4).unwrap();
 
@@ -1911,13 +1912,13 @@ async fn backfill_reads_a_file_sent_in_the_private_thread() {
         FileRepo::list_for_track(db.conn(), EVENT, &track_code).unwrap()
     };
     assert_eq!(versions.len(), 2);
-    // A thread message never moves the DM cursor, so an older unread DM is
-    // still read on the next startup.
-    let cursor = {
-        let db = db.lock().unwrap();
-        DmCursorRepo::get(db.conn(), &user_id).unwrap().unwrap()
-    };
-    assert_eq!(cursor.last_seen_message_id, None);
+    // A thread message never creates or moves a DM cursor, so an older
+    // unread DM is still read on the next startup.
+    assert!(
+        DmCursorRepo::get(&db.lock().unwrap().conn(), &user_id)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[tokio::test]

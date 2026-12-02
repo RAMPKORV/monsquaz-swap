@@ -87,7 +87,7 @@ describe("One-step event setup", () => {
   it("shows the derived summary of a preset", async () => {
     await openCreate();
     fireEvent.click(
-      screen.getByRole("button", { name: "Small (4–6 people)" }),
+      screen.getByRole("button", { name: "Small · 3 tracks each" }),
     );
     expect(
       screen.getByText("4 rounds · 3 editing rounds · each person edits at most 3 tracks"),
@@ -96,7 +96,7 @@ describe("One-step event setup", () => {
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
     expect(screen.getByLabelText("Editing rounds")).toHaveValue(3);
     expect(
-      screen.getByRole("button", { name: "Small (4–6 people)" }),
+      screen.getByRole("button", { name: "Small · 3 tracks each" }),
     ).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -104,7 +104,7 @@ describe("One-step event setup", () => {
   it("shows Custom, 1 changed after one preset value changes", async () => {
     await openCreate();
     fireEvent.click(
-      screen.getByRole("button", { name: "Medium (8–12 people)" }),
+      screen.getByRole("button", { name: "Medium · 7 tracks each" }),
     );
     expect(
       screen.getByText("8 rounds · 7 editing rounds · each person edits at most 7 tracks"),
@@ -117,7 +117,7 @@ describe("One-step event setup", () => {
       screen.getByText("Custom, 1 changed · editing rounds"),
     ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Medium (8–12 people)" }),
+      screen.getByRole("button", { name: "Medium · 7 tracks each" }),
     ).toHaveAttribute("aria-pressed", "false");
   });
 

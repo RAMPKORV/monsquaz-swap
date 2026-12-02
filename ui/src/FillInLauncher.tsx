@@ -559,11 +559,7 @@ export function FillInLauncher({
       } else if (offerCandidate) {
         const dueAt = customDue ? zonedEpoch(dueInput, timezone) : undefined;
         if (customDue && !dueValid) {
-          throw new Error(
-            target.deadlineAt && target.deadlineAt > nowSecs()
-              ? "Choose a due time after the round deadline."
-              : "Choose a future due time within 30 days.",
-          );
+          throw new Error("Choose a future due time within 14 days.");
         }
         await onOffer(offerCandidate.participantId, dueAt);
       }
@@ -819,18 +815,14 @@ export function FillInLauncher({
               timezone={timezone}
               custom={customDue}
               value={dueInput}
-              minSeconds={Math.max(nowSecs(), target.deadlineAt ?? 0)}
-              maxSeconds={nowSecs() + 30 * 86_400}
+              minSeconds={nowSecs()}
+              maxSeconds={nowSecs() + 14 * 86_400}
               defaultHelp={
                 target.deadlineAt
                   ? `The round deadline, or ${editWindowHours} hours from now if that is later.`
                   : `${editWindowHours} hours from now. The round has no deadline yet.`
               }
-              customError={
-                target.deadlineAt && target.deadlineAt > nowSecs()
-                  ? "Choose a due time after the round deadline."
-                  : "Choose a future due time within 30 days."
-              }
+              customError="Choose a future due time within 14 days."
               onCustomChange={setCustomDue}
               onValueChange={setDueInput}
             />

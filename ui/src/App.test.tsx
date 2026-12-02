@@ -834,6 +834,8 @@ describe("App", () => {
     expect(pass).toHaveClass("button--secondary");
     expect(screen.getByText(/You cannot undo it\./)).toBeInTheDocument();
     fireEvent.click(pass);
+    const confirm = await screen.findByRole("dialog", { name: /Pass track/ });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Pass the track unchanged" }));
     expect(await screen.findByText(/Track passed unchanged/i)).toBeInTheDocument();
   });
 
@@ -2084,28 +2086,16 @@ describe("App", () => {
     expect(screen.queryByText(/Preview: Night Shift Vol. 2 is ready/i)).not.toBeInTheDocument();
   });
 
-  it("names the event under edit and offers a separate new event", async () => {
+  it("names the event under edit and offers no second event without a library", async () => {
     setUrl("?demo=1&view=setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(screen.getByText(/You are editing/)).toHaveTextContent(
       "You are editing Night Shift Vol. 2",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Start another event" }));
-    const dialog = await screen.findByRole("dialog", {
-      name: "Start another event?",
-    });
-    expect(dialog).toHaveTextContent("Night Shift Vol. 2 keeps its own settings");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText(/Preview: Night Shift Vol. 2 is ready/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Start another event" }));
-    fireEvent.click(
-      within(await screen.findByRole("dialog", { name: "Start another event?" })).getByRole(
-        "button",
-        { name: "Start another event" },
-      ),
-    );
-    expect(await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i)).toBeInTheDocument();
+    // D-096 has no event library, so a second event would replace the current
+    // one in the only pointer the app keeps.
+    expect(screen.queryByRole("button", { name: "Start another event" })).toBeNull();
   });
 
   it("locks most settings and keeps the round length editable", async () => {

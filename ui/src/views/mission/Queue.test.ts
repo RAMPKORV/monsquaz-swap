@@ -259,7 +259,7 @@ describe("buildQueue", () => {
     // The buttons say what they do. The line above them does not say it again.
     expect(deadline?.consequence).not.toMatch(/Extend:|Mark missed:|Dismiss:/);
     expect(deadline?.missedConsequence).toBe(
-      "Ada never gets this track again. It moves on without them.",
+      "Ada never gets this track again. It becomes an empty spot until you choose a fill-in or pass it.",
     );
     expect(queue.find((item) => item.id === "plain")?.consequence).toBe(
       "Bo still has the track and can still send a file.",
@@ -328,7 +328,9 @@ describe("buildQueue", () => {
     expect(onMarkMissed).toHaveBeenCalledWith(items[0]);
     // The card names the person and the consequence before the confirm.
     expect(
-      screen.getByText("Tove never gets this track again. It moves on without them."),
+      screen.getByText(
+        "Tove never gets this track again. It becomes an empty spot until you choose a fill-in or pass it.",
+      ),
     ).toBeInTheDocument();
     // Decide later keeps waiting: the deadline does not change.
     expect(
@@ -437,7 +439,9 @@ describe("buildQueue", () => {
     const handlers = { onDecision } as unknown as QueueHandlers;
     render(createElement(Queue, { items, handlers, empty: null }));
     expect(
-      screen.getByText("Tove never gets this track again. It moves on without them."),
+      screen.getByText(
+        "Tove never gets this track again. It becomes an empty spot until you choose a fill-in or pass it.",
+      ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Decide later" }));
     expect(onDecision).not.toHaveBeenCalled();

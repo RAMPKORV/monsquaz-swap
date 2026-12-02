@@ -4,7 +4,7 @@
 //! engine. It wakes the outbox dispatcher after each event. It never stores or
 //! forwards the Discord CDN URL.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -138,6 +138,19 @@ impl InboundService {
             }
             Err(error) => eprintln!("DM backfill cursor list failed: {error}"),
         }
+        // A person whose join DM was closed has a thread and no cursor.
+        let threads = {
+            let db = self.lock();
+            FallbackThreadRepo::list_open(db.conn())
+        };
+        match threads {
+            Ok(threads) => self
+                .backfill_pending
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .extend(threads.into_iter().map(|row| row.user_id)),
+            Err(error) => eprintln!("fallback thread list failed: {error}"),
+        }
         // D-090: during a restore check every participant of a restored
         // event waits, also one without a DM cursor in the backup.
         let restored = {
@@ -171,8 +184,15 @@ impl InboundService {
         let Ok(pending) = pending else {
             return;
         };
-        let with_cursor: HashSet<String> =
+        let threads = {
+            let db = self.lock();
+            FallbackThreadRepo::list_open(db.conn())
+        };
+        let mut with_cursor: HashSet<String> =
             cursors.into_iter().map(|cursor| cursor.user_id).collect();
+        if let Ok(threads) = threads {
+            with_cursor.extend(threads.into_iter().map(|row| row.user_id));
+        }
         let waiting: Vec<String> = self
             .backfill_pending
             .lock()
@@ -286,6 +306,15 @@ impl InboundService {
 
     pub fn wake_notifier(&self) -> Arc<Notify> {
         self.wake.clone()
+    }
+
+    /// The bot owner or team owner, so the private host alert thread can add
+    /// them as a member.
+    pub fn with_host_user(mut self, user_id: Option<String>) -> Self {
+        if let Some(user_id) = user_id {
+            self.worker = self.worker.with_host_user(user_id);
+        }
+        self
     }
 
     pub fn with_alert_channel(mut self, channel_id: Option<String>) -> Self {
@@ -535,62 +564,83 @@ impl InboundService {
             let db = self.lock();
             DmCursorRepo::list(db.conn()).map_err(|error| error.to_string())?
         };
+        let threads = {
+            let db = self.lock();
+            FallbackThreadRepo::list_open(db.conn()).map_err(|error| error.to_string())?
+        };
+        // A closed join DM never creates a DM cursor, but the person still has
+        // one private thread. It is enough reason to read at startup.
+        let mut users: BTreeSet<String> = cursors.iter().map(|row| row.user_id.clone()).collect();
+        users.extend(threads.iter().map(|row| row.user_id.clone()));
         let mut report = BackfillReport::default();
         let mut failure_event: Option<String> = None;
-        for cursor in cursors {
-            if only.is_some_and(|only| !only.contains(&cursor.user_id)) {
+        for user_id in users {
+            if only.is_some_and(|only| !only.contains(&user_id)) {
                 continue;
             }
-            if self.holds(&cursor.user_id) {
+            if self.holds(&user_id) {
                 // D-090: the restore check has not read this person yet.
                 continue;
             }
-            if self.left_event(&cursor.user_id)?.is_some() {
+            if self.left_event(&user_id)?.is_some() {
                 // D-051: a person who left gets no backfill and no answer.
-                self.finish_backfill_user(&cursor.user_id);
+                self.finish_backfill_user(&user_id);
                 continue;
             }
+            let cursor = cursors.iter().find(|row| row.user_id == user_id);
+            let channel_id = cursor
+                .map(|row| row.channel_id.clone())
+                .unwrap_or_else(|| "dm".to_string());
             // A person whose DMs are closed sends files in one private
             // fallback thread. Read it at startup too, so a file sent while
             // the app was off is not lost.
-            let thread_id = {
-                let db = self.lock();
-                EventRepo::open_for_user(db.conn(), &cursor.user_id)
-                    .ok()
-                    .flatten()
-                    .and_then(|event| {
-                        FallbackThreadRepo::get(db.conn(), &event.id, &cursor.user_id)
-                            .ok()
-                            .flatten()
-                    })
-                    .map(|record| record.thread_id)
-            };
+            let thread_id = threads
+                .iter()
+                .find(|row| row.user_id == user_id)
+                .map(|row| row.thread_id.clone())
+                .or_else(|| {
+                    let db = self.lock();
+                    EventRepo::open_for_user(db.conn(), &user_id)
+                        .ok()
+                        .flatten()
+                        .and_then(|event| {
+                            FallbackThreadRepo::get(db.conn(), &event.id, &user_id)
+                                .ok()
+                                .flatten()
+                        })
+                        .map(|record| record.thread_id)
+                });
             let thread_handled = match thread_id.as_deref() {
-                Some(thread_id) => self.backfill_thread(&cursor.user_id, thread_id).await,
+                Some(thread_id) => self.backfill_thread(&user_id, thread_id).await,
                 None => None,
             };
+            // A thread that exists and was not read is a failed backfill, not
+            // a reason to release the person.
+            let thread_failed = thread_id.is_some() && thread_handled.is_none();
             let thread_ok = thread_handled.is_some();
             report.handled += thread_handled.unwrap_or(0);
-            let user = DiscordUserId::new(cursor.user_id.clone());
-            let after = cursor.last_seen_message_id.as_ref().map(MessageId::new);
+            let user = DiscordUserId::new(user_id.clone());
+            let after = cursor
+                .and_then(|row| row.last_seen_message_id.as_ref())
+                .map(MessageId::new);
             let messages = match self.discord.fetch_dm_after(&user, after.as_ref()).await {
                 Ok(messages) => messages,
                 Err(error) => {
                     eprintln!("DM backfill failed for one participant: {error}");
                     if thread_ok && permanent_backfill_error(&error) {
-                        self.finish_backfill_user(&cursor.user_id);
+                        self.finish_backfill_user(&user_id);
                         continue;
                     }
                     report.failed += 1;
                     if failure_event.is_none() {
                         let db = self.lock();
-                        failure_event = EventRepo::active_for_user(db.conn(), &cursor.user_id)
+                        failure_event = EventRepo::active_for_user(db.conn(), &user_id)
                             .ok()
                             .flatten()
                             .map(|event| event.id);
                     }
                     if permanent_backfill_error(&error) {
-                        self.finish_backfill_user(&cursor.user_id);
+                        self.finish_backfill_user(&user_id);
                     }
                     continue;
                 }
@@ -601,8 +651,8 @@ impl InboundService {
                 for attachment in &message.attachments {
                     match self
                         .attachment(
-                            &cursor.user_id,
-                            &cursor.channel_id,
+                            &user_id,
+                            &channel_id,
                             &message.message_id.0,
                             // A backfilled message carries no author name.
                             // The scrub then guards the stored display name.
@@ -630,8 +680,8 @@ impl InboundService {
                 let db = self.lock();
                 if let Err(error) = DmCursorRepo::upsert(
                     db.conn(),
-                    &cursor.user_id,
-                    &cursor.channel_id,
+                    &user_id,
+                    &channel_id,
                     Some(&message.message_id.0),
                     now,
                 ) {
@@ -640,14 +690,14 @@ impl InboundService {
                     break;
                 }
             }
-            if user_failed {
+            if user_failed || thread_failed {
                 report.failed += 1;
             } else {
-                self.finish_backfill_user(&cursor.user_id);
+                self.finish_backfill_user(&user_id);
             }
-            if user_failed && failure_event.is_none() {
+            if (user_failed || thread_failed) && failure_event.is_none() {
                 let db = self.lock();
-                failure_event = EventRepo::active_for_user(db.conn(), &cursor.user_id)
+                failure_event = EventRepo::active_for_user(db.conn(), &user_id)
                     .ok()
                     .flatten()
                     .map(|event| event.id);
@@ -1186,6 +1236,38 @@ impl InboundService {
                         }
                     }
                 }
+                // A paused signup still takes a seed. The clock is frozen,
+                // not the seed round (D-055).
+                let paused_signup = {
+                    let db = self.lock();
+                    EventRepo::open_for_user(db.conn(), user_id)
+                        .ok()
+                        .flatten()
+                        .filter(|event| event.state == swap_core::EventState::Paused)
+                        .filter(|event| {
+                            RoundRepo::get(db.conn(), &event.id, 1)
+                                .ok()
+                                .flatten()
+                                .is_some_and(|round| round.status == RoundStatus::Open)
+                        })
+                };
+                if let Some(event) = paused_signup {
+                    let participant = {
+                        let db = self.lock();
+                        swap_db::ParticipantRepo::get(db.conn(), &event.id, user_id)
+                            .map_err(|error| error.to_string())?
+                    };
+                    if participant.as_ref().is_some_and(|participant| {
+                        matches!(
+                            participant.membership,
+                            swap_core::Membership::SignedUp | swap_core::Membership::Seeded
+                        )
+                    }) {
+                        return self
+                            .join_seed(&event, user_id, channel_id, message_id, author, attachment)
+                            .await;
+                    }
+                }
                 // The seed round is closed, but the person is still in the
                 // event. Their file is not a new seed; say so and keep their
                 // state. A late-seed async event is checked next.
@@ -1559,8 +1641,10 @@ impl InboundService {
                 .and_then(|round| round.deadline_at)
         };
         // One control, and no question (MSW-251). The person decides later,
-        // from this DM or from /swap status.
-        let buttons = if picks {
+        // from this DM or from /swap status. A strict event with a fixed cap
+        // has nothing to change, so the control and the change sentence go.
+        let can_change = picks && maximum > crate::preferences::minimum_tracks(&settings);
+        let buttons = if can_change {
             change_limit_button(&event.id, user_id)
         } else {
             Vec::new()
@@ -1568,17 +1652,18 @@ impl InboundService {
         let cap = if !picks {
             "The host sets how many tracks you claim. A claim is one track you take when it is offered.".to_string()
         } else {
-            crate::delivery::change_limit_line(maximum, true)
+            crate::delivery::change_limit_line(maximum, can_change)
         };
         let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
         let seed_due_passed = seed_due.is_some_and(|at| at < self.now());
-        let content = crate::copy::join_invite(
+        let content = crate::copy::join_invite_for(
             &seed,
             &cap,
             seed_due,
             pack_ask,
             open_schedule,
             seed_due_passed,
+            settings.mode == crate::settings::Mode::Async,
         );
         let raw_content = content;
         let content = crate::copy::name_event(&event.name, &raw_content);
@@ -1620,6 +1705,7 @@ impl InboundService {
 
     async fn handle_claim(
         &self,
+        interaction: &InteractionRef,
         event_id: &str,
         user_id: &str,
         assignment_id: Option<&str>,
@@ -1647,11 +1733,20 @@ impl InboundService {
         .map_err(|error| error.to_string())?;
         match outcome {
             Ok(_) => {
+                // The card can leave the offer only after the claim commits.
+                self.answer(
+                    interaction,
+                    "Claimed. The card and file arrive here.",
+                    Vec::new(),
+                    Vec::new(),
+                )
+                .await;
                 self.refresh_track_card(event_id, user_id).await;
                 Ok(())
             }
             Err(error) if terminal_claim(&error) => {
-                self.notify(user_id, &claim_message(&error)).await;
+                self.answer(interaction, &claim_message(&error), Vec::new(), Vec::new())
+                    .await;
                 Ok(())
             }
             Err(error) => Err(error.to_string()),
@@ -1678,7 +1773,12 @@ impl InboundService {
         }
     }
 
-    async fn handle_skip(&self, event_id: &str, user_id: &str) -> Result<(), String> {
+    async fn handle_skip(
+        &self,
+        interaction: &InteractionRef,
+        event_id: &str,
+        user_id: &str,
+    ) -> Result<(), String> {
         let db = self.db.clone();
         let event = event_id.to_string();
         let user = user_id.to_string();
@@ -1690,12 +1790,24 @@ impl InboundService {
         .await
         .map_err(|error| error.to_string())?;
         match outcome {
-            Ok(_) => Ok(()),
+            Ok(_) => {
+                self.answer(
+                    interaction,
+                    "Skipped. The next offer arrives here if there is one.",
+                    Vec::new(),
+                    Vec::new(),
+                )
+                .await;
+                self.refresh_track_card(event_id, user_id).await;
+                Ok(())
+            }
             Err(error) => {
                 eprintln!("skip refused: {error}");
-                self.notify(
-                    user_id,
+                self.answer(
+                    interaction,
                     "There is no open offer to skip. It may have expired or been claimed.",
+                    Vec::new(),
+                    Vec::new(),
                 )
                 .await;
                 Ok(())
@@ -2196,8 +2308,16 @@ impl InboundService {
         // The first 6 hours of a claimed turn are approved at once, so the
         // ask never sends the person to the host for it.
         let left = self.extensions_left(&turn.id)?;
+        let request_open = {
+            let db = self.lock();
+            swap_db::HostDecisionRepo::open_for_assignment(db.conn(), &turn.id, "extension")
+                .ok()
+                .flatten()
+                .is_some()
+        };
         let approved_at_once = turn.status == swap_core::AssignmentStatus::Claimed
-            && left == crate::engine::MAX_EXTENSIONS;
+            && left == crate::engine::MAX_EXTENSIONS
+            && !request_open;
         self.reply(
             interaction,
             &crate::copy::extension_ask(&turn.track_code, left, approved_at_once),
@@ -2276,9 +2396,9 @@ impl InboundService {
         match result {
             Ok(()) => {
                 let content = if !pause {
-                    "You're back. Your next offer arrives here."
+                    "You're back. Your next offer arrives here if there is one."
                 } else {
-                    "Paused. You get no new offers. Your current track and its deadline do not change. Press Resume on your track card when you are ready."
+                    "Paused. You get no new offers. Your current track and its deadline do not change. Press Resume on your track card, or open /swap status and press Resume, when you are ready."
                 };
                 self.answer(interaction, content, Vec::new(), Vec::new())
                     .await;
@@ -3610,7 +3730,7 @@ fn restored_participants(conn: &swap_db::Connection) -> Result<Vec<String>, swap
 /// the one private thread when the DMs are closed.
 const ACK_TEXT: &str = "Got it. The bot answers in your direct messages, or in your private thread if your DMs are closed.";
 
-const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns, a strike, or a cooldown. /swap resume starts your offers again after a pause.";
+const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns, a strike, or a cooldown, and starts your offers again after a pause.";
 
 const STEP_IN_TEXT: &str = "Sometimes a track needs a new editor. The host can ask you to step in. If the host asks, an offer arrives here. Press Claim to take it or Skip to pass.";
 
@@ -3761,10 +3881,17 @@ impl InboundService {
                         self.reply(&interaction, OLD_OFFER, Vec::new()).await;
                         return Ok(());
                     }
-                    self.answer(&interaction, "Checking this offer…", Vec::new(), Vec::new())
+                    // The answer is ephemeral until the claim commits. The
+                    // offer card keeps its buttons if the claim fails.
+                    self.reply(&interaction, "Checking this offer…", Vec::new())
                         .await;
-                    self.handle_claim(custom_id.event_id(), &user_id.0, custom_id.token())
-                        .await
+                    self.handle_claim(
+                        &interaction,
+                        custom_id.event_id(),
+                        &user_id.0,
+                        custom_id.token(),
+                    )
+                    .await
                 }
                 Action::Skip => {
                     if let Some(assignment_id) = custom_id.token()
@@ -3773,9 +3900,10 @@ impl InboundService {
                         self.reply(&interaction, OLD_OFFER, Vec::new()).await;
                         return Ok(());
                     }
-                    self.answer(&interaction, "Checking this skip…", Vec::new(), Vec::new())
+                    self.reply(&interaction, "Checking this skip…", Vec::new())
                         .await;
-                    self.handle_skip(custom_id.event_id(), &user_id.0).await
+                    self.handle_skip(&interaction, custom_id.event_id(), &user_id.0)
+                        .await
                 }
                 Action::SkipAsk => {
                     let Some(assignment_id) = custom_id.token() else {
@@ -3829,9 +3957,10 @@ impl InboundService {
                         self.reply(&interaction, OLD_OFFER, Vec::new()).await;
                         return Ok(());
                     }
-                    self.answer(&interaction, "Checking this skip…", Vec::new(), Vec::new())
+                    self.reply(&interaction, "Checking this skip…", Vec::new())
                         .await;
-                    self.handle_skip(custom_id.event_id(), &user_id.0).await
+                    self.handle_skip(&interaction, custom_id.event_id(), &user_id.0)
+                        .await
                 }
                 Action::SkipCancel => {
                     self.reply(&interaction, "Nothing changed.", Vec::new())
@@ -4059,7 +4188,8 @@ impl InboundService {
                                 .await;
                             return Ok(());
                         };
-                        self.handle_claim(&event_id, &user_id.0, None).await
+                        self.handle_claim(&interaction, &event_id, &user_id.0, None)
+                            .await
                     }
                     swap_discord::SlashCommand::Skip => {
                         let Some(event_id) = self.active_event(&user_id.0).await? else {
@@ -4079,7 +4209,7 @@ impl InboundService {
                         {
                             return Ok(());
                         }
-                        self.handle_skip(&event_id, &user_id.0).await
+                        self.handle_skip(&interaction, &event_id, &user_id.0).await
                     }
                     swap_discord::SlashCommand::Extend => {
                         let Some(event_id) = self.active_event(&user_id.0).await? else {
@@ -4137,7 +4267,7 @@ impl InboundService {
                                         .and_then(|turn| turn.claim_deadline_at.or(turn.due_at))
                                 };
                                 let mut content =
-                                    "Paused. You get no new offers. Your current track and its deadline do not change. Press Resume on your track card when you are ready."
+                                    "Paused. You get no new offers. Your current track and its deadline do not change. Press Resume on your track card, or open /swap status and press Resume, when you are ready."
                                         .to_string();
                                 if let Some(due) = open_until {
                                     content.push_str(&format!(
@@ -4166,7 +4296,7 @@ impl InboundService {
                             Ok(()) => {
                                 self.notify(
                                     &user_id.0,
-                                    "You're back. Your next offer arrives here.",
+                                    "You're back. Your next offer arrives here if there is one.",
                                 )
                                 .await;
                                 self.refresh_track_card(&event_id, &user_id.0).await;
@@ -4671,7 +4801,7 @@ fn status_text(view: &crate::ParticipantScheduleView, waiting_for_host: bool) ->
     // MSW-299: the screen that answers "what now" says the readiness and the
     // wait, in the order that the person needs them.
     if view.readiness == swap_core::Readiness::Paused {
-        content.push_str(" Your offers are paused. Press Resume, or type /swap resume.");
+        content.push_str(" Your offers are paused. Press Resume on your track card, or open /swap status and press Resume.");
     } else if let Some(until) = view.cooldown_until {
         content.push_str(&format!(
             " A missed offer is a strike. Your next offer can come <t:{until}:R>."
@@ -4720,6 +4850,12 @@ fn status_text(view: &crate::ParticipantScheduleView, waiting_for_host: bool) ->
             _ => continue,
         };
         content.push_str(&format!("Track {}: {state}\n", turn.track_code));
+    }
+    for turn in &view.future {
+        content.push_str(&format!(
+            "Track {}: planned for Round {}\n",
+            turn.track_code, turn.round_no
+        ));
     }
     if view.open
         && let Some(full) = &view.full
@@ -5070,6 +5206,7 @@ mod tests {
         let mut view = crate::ParticipantScheduleView {
             open: false,
             own: Vec::new(),
+            future: Vec::new(),
             full: None,
             seen: 0,
             edited: 0,
@@ -5086,14 +5223,14 @@ mod tests {
         view.cooldown_until = None;
         let text = status_text(&view, false);
         assert!(text.contains("Your offers are paused."), "{text}");
-        assert!(text.contains("/swap resume"), "{text}");
+        assert!(text.contains("/swap status"), "{text}");
     }
 
     // scenario: The help names the status and the resume commands
     #[test]
     fn the_help_names_the_two_commands_that_answer_a_miss() {
         assert!(HELP_TEXT.contains("/swap status"), "{HELP_TEXT}");
-        assert!(HELP_TEXT.contains("/swap resume"), "{HELP_TEXT}");
+        assert!(HELP_TEXT.contains("/swap status"), "{HELP_TEXT}");
     }
 
     #[test]

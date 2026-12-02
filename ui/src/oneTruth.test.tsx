@@ -135,17 +135,13 @@ describe("the reveal says who can see what", () => {
     expect(
       screen.getAllByText(/names, titles, credits, and comments are public in the reveal channel/i),
     ).toHaveLength(1);
-    expect(
-      screen.queryByText(/public credits are hidden/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/public credits are hidden/i)).not.toBeInTheDocument();
   });
 
   it("never claims the published credits are hidden while names are hidden", () => {
     renderReveal({ published: true });
     expect(screen.queryByText(/public credits are hidden/i)).toBeNull();
-    expect(
-      screen.getByText(/names are hidden on this screen only/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/names are hidden on this screen only/i)).toBeInTheDocument();
   });
 });
 
@@ -158,19 +154,15 @@ describe("late seed counts", () => {
     expect(container).not.toHaveTextContent("1 late seeds");
   });
 
-  it.each([1, 2])(
-    "names %i pending late seeds in the publish dialog",
-    (count) => {
-      setUrl("?demo=1&view=reveal&dialog=publish");
-      renderReveal({ pending: count });
-      const dialog = screen.getByRole("dialog", {
-        name: "Publish the reveal?",
-      });
-      expect(dialog).toHaveTextContent(
-        `${count} late ${count === 1 ? "seed waits" : "seeds wait"} for you. Accept or decline ${count === 1 ? "it" : "each one"} in mission control; the reveal publishes without ${count === 1 ? "it" : "them"}.`,
-      );
-      // The dialog does not claim a gate that the engine does not run.
-      expect(dialog).not.toHaveTextContent(/before you publish/i);
-    },
-  );
+  it.each([1, 2])("names %i pending late seeds in the publish dialog", (count) => {
+    setUrl("?demo=1&view=reveal&dialog=publish");
+    renderReveal({ pending: count });
+    const dialog = screen.getByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(dialog).toHaveTextContent(
+      `${count} late ${count === 1 ? "seed waits" : "seeds wait"} for you. Accept or decline ${count === 1 ? "it" : "each one"} in mission control. The reveal cannot publish until you decide.`,
+    );
+    expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeDisabled();
+  });
 });

@@ -68,16 +68,43 @@ pub fn join_invite(
     open_schedule: bool,
     seed_due_passed: bool,
 ) -> String {
+    join_invite_for(
+        seed,
+        cap,
+        seed_due,
+        pack,
+        open_schedule,
+        seed_due_passed,
+        false,
+    )
+}
+
+/// The join DM with the event mode. An async event has no Round 2, so the
+/// start sentence names the queue instead.
+pub fn join_invite_for(
+    seed: &str,
+    cap: &str,
+    seed_due: Option<i64>,
+    pack: bool,
+    open_schedule: bool,
+    seed_due_passed: bool,
+    async_mode: bool,
+) -> String {
     let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org.";
+    let start = if async_mode {
+        "The host closes joining, then the queue opens."
+    } else {
+        "The host closes joining, builds the schedule, and opens Round 2."
+    };
     let ask = match (pack, seed_due, seed_due_passed) {
         (true, Some(at), false) => format!(
-            "You're in. Your starter pack arrives in this chat. Seeds are due <t:{at}:f>. The host closes joining, builds the schedule, and opens Round 2. Your first offer arrives here. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+            "You're in. Your starter pack arrives in this chat. Seeds are due <t:{at}:f>. {start} Your first offer arrives here. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
         ),
         (true, Some(_), true) => format!(
-            "You're in. The seed deadline passed. A seed you send now waits for the host. The host closes joining, builds the schedule, and opens Round 2. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+            "You're in. The seed deadline passed. A seed you send now waits for the host. {start} {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
         ),
         (true, None, _) => format!(
-            "You're in. Your starter pack arrives in this chat. The host closes joining, builds the schedule, and opens Round 2. Your first offer arrives here. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+            "You're in. Your starter pack arrives in this chat. {start} Your first offer arrives here. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
         ),
         (false, Some(at), false) => format!(
             "You're in. Send one track file in this DM before <t:{at}:f>. That file is your seed. It must be {seed}. {tracker} {cap}\n{NAME_RULE}"
@@ -158,7 +185,7 @@ pub fn offer_expired_cooldown(until: i64) -> String {
 /// The DM after a second missed offer pauses the person (MSW-299). The way
 /// back is the participant's own command, not a host action.
 pub fn offer_expired_paused() -> &'static str {
-    "Your offer expired. That is the second strike, so your offers are paused. Press Resume on your track card, or type /swap resume."
+    "Your offer expired. That is the second strike, so your offers are paused. Press Resume on your track card, or open /swap status and press Resume."
 }
 
 /// The DM when the host decides what happens after a missed offer (MSW-299).
@@ -374,7 +401,7 @@ mod tests {
         assert!(text.contains("24 hours"), "{text}");
         assert!(text.contains("<t:1764412800:R>"), "{text}");
         assert!(text.contains("do nothing"), "{text}");
-        assert!(offer_expired_paused().contains("/swap resume"));
+        assert!(offer_expired_paused().contains("/swap status"));
         assert!(!offer_expired_paused().contains("the host resumes you"));
         assert_eq!(
             offer_expired_host_decides("S7F3A"),

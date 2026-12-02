@@ -726,6 +726,25 @@ pub fn answer_restore(
         now,
         "the restore request is answered",
     )?;
+    // The ask promises one message when the host decides. Send it on both
+    // answers, so a decline is not a silent dead end.
+    enqueue_effect(
+        &transaction,
+        event_id,
+        &Effect::Dm {
+            user_id: user_id.to_string(),
+            content: match answer {
+                RestoreAnswer::Restored => {
+                    "The host restored you. Your next offer arrives here if there is one."
+                        .to_string()
+                }
+                RestoreAnswer::Declined => {
+                    "The host declined your request. You stay out of the event.".to_string()
+                }
+            },
+        },
+        now,
+    )?;
     AuditRepo::insert(
         &transaction,
         event_id,

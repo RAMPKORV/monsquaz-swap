@@ -35,7 +35,7 @@
               "value": "12"
             },
             {
-              "label": "Fill Ins",
+              "label": "Fill-ins",
               "value": "2"
             }
           ],
@@ -81,7 +81,7 @@
               "value": "23 Nov, 19:00"
             },
             {
-              "label": "Pack Id",
+              "label": "Starter pack",
               "value": "pc1b1548da9c0cfa9"
             },
             {
@@ -114,7 +114,7 @@
               "value": "152"
             },
             {
-              "label": "Track Format",
+              "label": "Track format",
               "value": "mptm"
             }
           ],
@@ -135,7 +135,7 @@
               "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
             },
             {
-              "label": "Async late seeds",
+              "label": "Late seeds in batch events",
               "value": "No"
             },
             {
@@ -143,11 +143,11 @@
               "value": "18:00"
             },
             {
-              "label": "Async wave offset secs",
+              "label": "Batch offset (seconds)",
               "value": "7200"
             },
             {
-              "label": "Claim window secs",
+              "label": "Claim window (seconds)",
               "value": "86400"
             },
             {
@@ -155,19 +155,19 @@
               "value": "strike_cooldown"
             },
             {
-              "label": "Fill in claim window secs",
+              "label": "Fill-in claim window (seconds)",
               "value": "21600"
             },
             {
-              "label": "Fill in flow",
+              "label": "Fill-in flow",
               "value": "host_appoints"
             },
             {
-              "label": "Fill in window secs",
+              "label": "Fill-in window (seconds)",
               "value": "86400"
             },
             {
-              "label": "Final round window secs",
+              "label": "Final round length (seconds)",
               "value": "172800"
             },
             {
@@ -191,7 +191,7 @@
               "value": "Europe/Stockholm"
             },
             {
-              "label": "Max file bytes",
+              "label": "Maximum file size (bytes)",
               "value": "20971520"
             },
             {
@@ -215,7 +215,7 @@
               "value": "22"
             },
             {
-              "label": "Reoffer after expiry",
+              "label": "Reoffer after an expired offer",
               "value": "never"
             },
             {
@@ -223,7 +223,7 @@
               "value": "Participants"
             },
             {
-              "label": "Round window secs",
+              "label": "Round length (seconds)",
               "value": "172800"
             },
             {
@@ -235,7 +235,7 @@
               "value": "2"
             },
             {
-              "label": "Seed window secs",
+              "label": "Seed window (seconds)",
               "value": "604800"
             },
             {
@@ -247,7 +247,7 @@
               "value": "Yes"
             },
             {
-              "label": "Swap cadence",
+              "label": "Release cadence",
               "value": "K rounds"
             }
           ],
@@ -295,7 +295,7 @@
           "actor": "Host",
           "at": "16 Nov, 20:00",
           "id": "activity-2",
-          "subject": "pc1b1548da9c0cfa9"
+          "subject": "Starter pack"
         },
         {
           "action": "Event created",
@@ -328,6 +328,7 @@
         "fillInWindowHours": 24,
         "fillIns": 2,
         "handoffPolicy": "Flexible",
+        "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000005",
         "lateSeedCount": 0,
         "mode": "Classic",
@@ -867,6 +868,7 @@
         "fillInWindowHours": 24,
         "fillIns": 2,
         "handoffPolicy": "Flexible",
+        "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000005",
         "lateSeedCount": 0,
         "mode": "Classic",
@@ -1278,6 +1280,7 @@
         "fillInWindowHours": 24,
         "fillIns": 2,
         "handoffPolicy": "Flexible",
+        "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000005",
         "lateSeedCount": 0,
         "mode": "Classic",
@@ -3244,6 +3247,7 @@
         "fillInWindowHours": 24,
         "fillIns": 2,
         "handoffPolicy": "Flexible",
+        "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000005",
         "lateSeedCount": 0,
         "mode": "Classic",

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EventDraft, SetupData, SetupReadiness } from "../types";
-import { Button, Dialog, Field, PageHeader, Skeleton, Toggle } from "../components";
+import { Button, Field, PageHeader, Skeleton, Toggle } from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 import { claimCapSentence } from "../components/claimCap";
@@ -97,9 +97,9 @@ const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";
  * editing rounds plus the seed round (MSW-163).
  */
 const setupPresets = [
-  { id: "small", label: "Small (4–6 people)", rounds: 3, claimCap: 3 },
-  { id: "medium", label: "Medium (8–12 people)", rounds: 7, claimCap: 7 },
-  { id: "large", label: "Large (16–24 people)", rounds: 15, claimCap: 15 },
+  { id: "small", label: "Small · 3 tracks each", rounds: 3, claimCap: 3 },
+  { id: "medium", label: "Medium · 7 tracks each", rounds: 7, claimCap: 7 },
+  { id: "large", label: "Large · 15 tracks each", rounds: 15, claimCap: 15 },
 ] as const;
 
 type SetupPreset = (typeof setupPresets)[number];
@@ -266,8 +266,12 @@ function claimWindowFailure(draft: EventDraft): string | null {
 }
 
 function roundWindowFailure(draft: EventDraft): string | null {
-  return outOfRange(draft.roundWindowHours, 12, 336)
-    ? `Enter ${draft.mode === "Async" ? "an edit window" : "a round window"} from 12 to 336 hours.`
+  // The engine makes a classic round at least as long as the claim window,
+  // because the claim window ends at the round deadline. Do not offer 12 hours
+  // when the save will refuse it.
+  const min = draft.mode === "Classic" ? Math.max(24, draft.claimWindowHours) : 1;
+  return outOfRange(draft.roundWindowHours, min, 336)
+    ? `Enter ${draft.mode === "Async" ? "an edit window" : "a round window"} from ${min} to 336 hours.`
     : null;
 }
 
@@ -403,8 +407,6 @@ export function SetupView({
     }
   }, [draft, draftKey, data.locked]);
 
-  const [startAnotherOpen, setStartAnotherOpen] = useState(false);
-
   function startAnotherEvent() {
     window.sessionStorage.removeItem(draftKey);
     onCreate(draft);
@@ -501,23 +503,15 @@ export function SetupView({
         description={
           !editing
             ? data.firstRun
-              ? "Set the shape before anyone seeds a track. These choices lock when you start the event."
-              : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
+              ? "Set the shape before anyone seeds a track. These choices lock when you close joining."
+              : "Set the shape for a new event. These choices lock when you close joining."
             : locked && editable.size === 0
               ? "The event is revealed."
               : locked
                 ? "The plan is set, so most settings are locked. You can change the round length and the quiet hours."
-                : `Change the settings of ${data.event?.name}. These choices lock when you start the event.`
+                : `Change the settings of ${data.event?.name}. These choices lock when you close joining.`
         }
-        actions={
-          editing ? (
-            <Button variant="secondary" icon="plus" onClick={() => setStartAnotherOpen(true)}>
-              Start another event
-            </Button>
-          ) : (
-            <span className="page-header__note">New event draft</span>
-          )
-        }
+        actions={editing ? null : <span className="page-header__note">New event draft</span>}
       />
 
       {editing ? (
@@ -747,37 +741,6 @@ export function SetupView({
           </section>
         </>
       )}
-
-      {startAnotherOpen ? (
-        <Dialog
-          title="Start another event?"
-          labelledBy="start-another-title"
-          onClose={() => setStartAnotherOpen(false)}
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setStartAnotherOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                actionId="start-another-event"
-                onClick={() => {
-                  setStartAnotherOpen(false);
-                  startAnotherEvent();
-                }}
-              >
-                Start another event
-              </Button>
-            </>
-          }
-        >
-          <p>
-            {data.event?.name} keeps its own settings and stays the current event until the new
-            event is ready. A new event starts with the values on this page. You can change them
-            before you save it.
-          </p>
-        </Dialog>
-      ) : null}
     </div>
   );
 }
@@ -1690,7 +1653,8 @@ function CreateStartStep({
       <fieldset className="choice-field">
         <legend className="field-label">Event size</legend>
         <p className="field-help" id="event-size-help">
-          A preset sets the total rounds, the editing rounds, and the claim cap together.
+          A preset sets the editing rounds and the claim cap together. It does not limit the number
+          of people; the roster can grow until you close joining.
         </p>
         <div className="chip-row" role="group" aria-label="Event size">
           {setupPresets.map((preset) => {
@@ -2359,6 +2323,7 @@ function ReviewExtras({
           exchangeRounds={draft.rounds ?? 0}
           handoffPolicy={draft.handoffPolicy}
           mode={draft.mode}
+          packType={draft.packType}
         />
       </details>
 

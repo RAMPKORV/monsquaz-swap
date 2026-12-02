@@ -144,7 +144,7 @@ impl CardDecision {
                 ),
                 (
                     "Mark missed",
-                    "The turn ends. The track goes on to the next person with no edit.",
+                    "The turn ends. The track leaves this person with no edit.",
                 ),
             ],
             Self::Extension { .. } => vec![

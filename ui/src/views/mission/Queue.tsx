@@ -94,7 +94,12 @@ const priority: Record<QueueKind, number> = {
   Schedule: 10,
 };
 
-function fromDecision(decision: Decision, mode: "Classic" | "Async", timezone?: string): QueueItem {
+function fromDecision(
+  decision: Decision,
+  mode: "Classic" | "Async",
+  fillInFlow: "host_appoints" | "auto_chain" | "host_list",
+  timezone?: string,
+): QueueItem {
   const kind = (decision.kind in priority ? decision.kind : "Schedule") as QueueKind;
   let consequence = decision.detail;
   if (kind === "Deadline") {
@@ -126,7 +131,9 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async", timezone?: 
     consequence,
     missedConsequence:
       mode === "Classic"
-        ? `${editor} never gets this track again. It moves on without them.`
+        ? fillInFlow === "auto_chain"
+          ? `${editor} never gets this track again. It moves on to its next person.`
+          : `${editor} never gets this track again. It becomes an empty spot until you choose a fill-in or pass it.`
         : `${editor} never gets this track again. It goes back to the queue.`,
     at: decision.dueAt ?? null,
     decision,
@@ -285,7 +292,7 @@ export function buildQueue(
   }
   const decided = new Set<string>();
   for (const decision of mission.decisions) {
-    const item = fromDecision(decision, event.mode, input.timezone);
+    const item = fromDecision(decision, event.mode, event.fillInFlow, input.timezone);
     if (item.trackCode) {
       decided.add(`${item.trackCode}|${item.roundNo ?? 0}`);
     }
@@ -1016,39 +1023,59 @@ export function Queue({
   const [busyItem, setBusyItem] = useState<QueueItem | null>(null);
   const [autoOpen, setAutoOpen] = useState(true);
   const pendingFocus = useRef(false);
-  const handlers = useMemo<QueueHandlers>(
-    () => ({
+  const handlers = useMemo<QueueHandlers>(() => {
+    // Every terminal card action takes the same guard: one call at a time,
+    // the answered card stays until the call settles, then it closes and the
+    // next one never opens under the pointer.
+    const guarded = (item: QueueItem, call: () => void | Promise<unknown>) => {
+      if (busyRef.current) {
+        return;
+      }
+      busyRef.current = true;
+      setBusy(true);
+      setBusyItem(item);
+      const result = call();
+      const settle = () => {
+        busyRef.current = false;
+        setBusy(false);
+        setBusyItem(null);
+        setOpenId(null);
+        setAutoOpen(false);
+        pendingFocus.current = true;
+      };
+      if (result && typeof (result as Promise<unknown>).finally === "function") {
+        void (result as Promise<unknown>).finally(settle);
+      } else {
+        settle();
+      }
+    };
+    return {
       ...rawHandlers,
-      onDecision: (item, action, hours) => {
-        if (busyRef.current) {
-          return;
-        }
-        busyRef.current = true;
-        setBusy(true);
-        setBusyItem(item);
-        const result =
+      onDecision: (item, action, hours) =>
+        guarded(item, () =>
           hours === undefined
             ? rawHandlers.onDecision(item, action)
-            : rawHandlers.onDecision(item, action, hours);
-        const settle = () => {
-          busyRef.current = false;
-          setBusy(false);
-          setBusyItem(null);
-          // The card stays on screen while the call runs. It closes after the
-          // answer, and the next card never opens under the pointer.
-          setOpenId(null);
-          setAutoOpen(false);
-          pendingFocus.current = true;
-        };
-        if (result && typeof (result as Promise<unknown>).finally === "function") {
-          void (result as Promise<unknown>).finally(settle);
-        } else {
-          settle();
-        }
-      },
-    }),
-    [rawHandlers],
-  );
+            : rawHandlers.onDecision(item, action, hours),
+        ),
+      onPassFillIn: (item) => guarded(item, () => rawHandlers.onPassFillIn(item)),
+      onLateSeed: (item, accept) => guarded(item, () => rawHandlers.onLateSeed(item, accept)),
+      onNextStep: rawHandlers.onNextStep
+        ? (item) => guarded(item, () => rawHandlers.onNextStep?.(item))
+        : undefined,
+      onSeedReview: rawHandlers.onSeedReview
+        ? (trackCode, keep) => {
+            const item = items.find(
+              (candidate) => candidate.kind === "Pack review" && candidate.trackCode === trackCode,
+            );
+            if (item) {
+              guarded(item, () => rawHandlers.onSeedReview?.(trackCode, keep));
+            } else {
+              rawHandlers.onSeedReview?.(trackCode, keep);
+            }
+          }
+        : undefined,
+    };
+  }, [rawHandlers, items]);
   const [openId, setOpenId] = useState<string | null>(null);
   // Cancel closes the card without a decision; the item stays in the list.
   const [closedId, setClosedId] = useState<string | null>(null);

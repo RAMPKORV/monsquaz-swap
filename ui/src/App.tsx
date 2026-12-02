@@ -73,6 +73,7 @@ import {
   extendSeedDeadline,
   uploadPack,
   openSeedRound,
+  reopenSeedRound,
   editPlanAssignment,
   generatePlan,
   loadPlanEditCandidates,
@@ -867,6 +868,15 @@ export default function App() {
       setView("people");
       return;
     }
+    if (label === "Open backups") {
+      setView("settings");
+      window.requestAnimationFrame(() => {
+        const heading = document.getElementById("backups-title");
+        heading?.scrollIntoView({ block: "start" });
+        heading?.focus();
+      });
+      return;
+    }
     if (
       label === "Open settings" ||
       label === "Connection settings" ||
@@ -1295,9 +1305,14 @@ export default function App() {
             ? (chosenHours ?? durationOf("extend-turn-deadline").defaultHours)
             : 0;
         await decideDeadline(decision.assignmentId, action, hours, "Host decision");
+        const flow = mission?.event?.fillInFlow ?? "host_appoints";
         setToast(
           action === "missed"
-            ? `Track ${decision.trackCode ?? "the turn"} has no one now. The next step decides who takes it.`
+            ? mission?.event?.mode === "Async"
+              ? `Track ${decision.trackCode ?? "the turn"} goes back to the queue.`
+              : flow === "auto_chain"
+                ? `Track ${decision.trackCode ?? "the turn"} moves on to its next person.`
+                : `Track ${decision.trackCode ?? "the turn"} has no one now. Choose a fill-in or pass it.`
             : action === "extend"
               ? `Track ${decision.trackCode ?? "the turn"} has ${countOf(hours, "more hour")}.`
               : "Deadline kept open.",
@@ -1521,6 +1536,16 @@ export default function App() {
     }
   }
 
+  async function handleReopenSeedRound(deadlineAt: number) {
+    try {
+      await reopenSeedRound(deadlineAt);
+      setToast("The seed round is open again. The join message works until the new deadline.");
+      void refreshMission();
+    } catch (error) {
+      showError(`Could not reopen the seed round. ${errorDetail(error)}`);
+    }
+  }
+
   async function handleCloseSeedRound() {
     const intake = mission?.event?.mode === "Async" ? "Seed intake" : "Seed round";
     try {
@@ -1721,6 +1746,7 @@ export default function App() {
         onUploadPack={handleUploadPack}
         onOpenSeedRound={handleOpenSeedRound}
         onCloseSeedRound={handleCloseSeedRound}
+        onReopenSeedRound={handleReopenSeedRound}
         onExtendSeedDeadline={handleExtendSeedDeadline}
         onDecideLateSeed={handleDecideLateSeed}
         onMoveRoundDeadline={handleMoveRoundDeadline}
@@ -1739,6 +1765,8 @@ export default function App() {
         publish={{
           album: revealPackage?.album ?? [],
           blockers: revealPackage?.publishBlockers ?? [],
+          albumBytes: revealPackage?.albumBytes ?? null,
+          uploadLimit: revealPackage?.uploadLimit ?? null,
           onSetTitle: handleSetTrackTitle,
           onPublish: publishReveal,
           onReviewTurns: () => {

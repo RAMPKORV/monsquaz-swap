@@ -344,7 +344,9 @@ impl GatewayConnector for TwilightConnector {
     async fn connect(&self) -> Result<Box<dyn GatewaySession>, GatewayError> {
         validate_bot_token_shape(&self.config.token)
             .map_err(|error| GatewayError::Configuration(error.to_string()))?;
-        let intents = Intents::GUILDS | Intents::DIRECT_MESSAGES;
+        // GUILD_MESSAGES is not privileged: it delivers the one private
+        // fallback thread, where a participant with closed DMs sends files.
+        let intents = Intents::GUILDS | Intents::GUILD_MESSAGES | Intents::DIRECT_MESSAGES;
         let shard = match &self.proxy {
             Some(host) => {
                 let url = if host.starts_with("ws://") || host.starts_with("wss://") {

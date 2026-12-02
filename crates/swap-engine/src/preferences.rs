@@ -362,11 +362,12 @@ pub fn status_buttons(
     paused: bool,
 ) -> Vec<Button> {
     let open = matches!(state, EventState::Draft | EventState::Signup);
-    let tracks = if open && picks_tracks(settings) {
-        change_limit_button(event_id, user_id)
-    } else {
-        Vec::new()
-    };
+    let tracks =
+        if open && picks_tracks(settings) && maximum_tracks(settings) > minimum_tracks(settings) {
+            change_limit_button(event_id, user_id)
+        } else {
+            Vec::new()
+        };
     let resume = paused
         .then(|| {
             button(

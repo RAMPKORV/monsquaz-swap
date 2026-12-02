@@ -97,13 +97,6 @@ describe("action agreement (MSW-141)", () => {
     expect(saved.draft.name).toBe(draft.name);
   });
 
-  it("start-another-event creates a second event from these values", async () => {
-    const spec = resolveAction("start-another-event");
-    expect(spec.command).toBe("createEvent");
-    const created = await createEvent(draft);
-    expect(created.name).toBe(draft.name);
-  });
-
   it("open-seed-round opens the seed round", async () => {
     const spec = resolveAction("open-seed-round");
     expect(spec.consequenceKey).toBe("actions.openSeedRound");

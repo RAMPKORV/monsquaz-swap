@@ -75,6 +75,7 @@ export function MissionControlView({
   onUploadPack,
   onOpenSeedRound,
   onCloseSeedRound,
+  onReopenSeedRound,
   onExtendSeedDeadline,
   onDecideLateSeed,
   onMoveRoundDeadline,
@@ -108,6 +109,7 @@ export function MissionControlView({
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
+  onReopenSeedRound: (deadlineAt: number) => Promise<void>;
   onExtendSeedDeadline: (deadlineAt: number) => Promise<void>;
   onDecideLateSeed: (id: string, accept: boolean) => Promise<void>;
   onMoveRoundDeadline: (roundNo: number, deadlineAt: number, reason: string) => Promise<void>;
@@ -141,6 +143,8 @@ export function MissionControlView({
   publish: {
     album: RevealAlbumTrack[];
     blockers: PublishBlocker[];
+    albumBytes?: number | null;
+    uploadLimit?: number | null;
     onSetTitle: (trackCode: string, title: string) => Promise<void>;
     onPublish: () => Promise<PublishResult>;
     onReviewTurns: () => void;
@@ -153,6 +157,7 @@ export function MissionControlView({
   const [joinPost, setJoinPost] = useState<"idle" | "posting" | "posted" | "failed">("idle");
   const [uploadRequest, setUploadRequest] = useState(0);
   const [confirmReveal, setConfirmReveal] = useState(query.get("dialog") === "reveal");
+  const [confirmPass, setConfirmPass] = useState<QueueItem | null>(null);
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(() =>
     // The design matrix opens the confirmation at 1280 with one query.
     query.get("dialog") === "missed"
@@ -198,7 +203,9 @@ export function MissionControlView({
   }
 
   const event = data.event;
-  const zone = timezone;
+  // Read the event's stored zone, not the host's current OS zone. A host who
+  // travels must still see the deadline the engine stored.
+  const zone = event?.hostTimezone ?? timezone;
   // The closing round's tracks that will stay empty, and the stranded turns
   // that get their pass inline on the next-step card (MSW-253).
   const closingRound = data.rounds.find(
@@ -224,7 +231,10 @@ export function MissionControlView({
   // is the action a host needs. Closing early stays possible, and the confirm
   // names what the missing seeds become (cold-start review, cycle 5).
   const everySeedIn = allSeedsIn(event);
-  const canClose = event.seedRoundOpen && everySeedIn && data.lateSeeds.length === 0;
+  // The engine closes a roster with two or more seeds. Missing seeds become
+  // fill-ins, and the confirm dialog says so. A missing seed must not block
+  // the core next step after the seed deadline.
+  const canClose = event.seedRoundOpen && event.seeded >= 2 && data.lateSeeds.length === 0;
   const seedClosed = event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
   // The top card carries the phase's real action. While intake is open and
   // the deadline is ahead, that action is the join message; after the
@@ -262,6 +272,7 @@ export function MissionControlView({
                   handoffPolicy: event.handoffPolicy,
                   mode: event.mode,
                   botOnline: true,
+                  packType: event.packType,
                 }),
               ).then((sent) => setJoinPost(sent ? "posted" : "failed"));
             },
@@ -362,7 +373,7 @@ export function MissionControlView({
     onMarkMissed: (item) => setConfirmMiss(item),
     onPassFillIn: (item) => {
       if (item.trackCode && item.roundNo != null) {
-        void onPassFillIn(item.trackCode, item.roundNo);
+        setConfirmPass(item);
       }
     },
     onAppointFillIn: (item) => {
@@ -545,6 +556,7 @@ export function MissionControlView({
           exchangeRounds={event.exchangeRounds}
           handoffPolicy={event.handoffPolicy}
           mode={event.mode}
+          packType={event.packType}
           // The seed round card beside it carries the state as a chip: one
           // status, one place, one drawing (visual review, cycle 5).
           meta=""
@@ -578,6 +590,7 @@ export function MissionControlView({
           onUploadPack={onUploadPack}
           onOpenSeedRound={onOpenSeedRound}
           onCloseSeedRound={onCloseSeedRound}
+          onReopenSeedRound={onReopenSeedRound}
           onExtendSeedDeadline={onExtendSeedDeadline}
         />
       ) : null}
@@ -707,10 +720,41 @@ export function MissionControlView({
         </Dialog>
       ) : null}
 
+      {confirmPass ? (
+        <Dialog
+          title={`Pass track ${confirmPass.trackCode ?? ""}?`}
+          onClose={() => setConfirmPass(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirmPass(null)}>
+                Keep it
+              </Button>
+              <Button
+                variant="danger"
+                actionId="pass-track"
+                onClick={() => {
+                  const item = confirmPass;
+                  setConfirmPass(null);
+                  if (item.trackCode && item.roundNo != null) {
+                    void onPassFillIn(item.trackCode, item.roundNo);
+                  }
+                }}
+              >
+                Pass the track unchanged
+              </Button>
+            </>
+          }
+        >
+          <p>The track goes on unchanged with no new edit. This cannot be undone.</p>
+        </Dialog>
+      ) : null}
+
       {confirmReveal ? (
         <PublishDialog
           album={publish.album}
           blockers={publish.blockers}
+          albumBytes={publish.albumBytes ?? null}
+          uploadLimit={publish.uploadLimit ?? null}
           pendingLateSeeds={data.lateSeeds.length}
           onSetTitle={publish.onSetTitle}
           onPublish={publish.onPublish}
@@ -784,14 +828,15 @@ export function MissionControlView({
         >
           <p>
             The new deadline applies to offered, claimed, and overdue work in{" "}
-            {roundName(event.round)}. Overdue work returns to claimed. Later individual extensions
-            are preserved. Submitted work stays final.
+            {roundName(event.round)}, except fill-ins: a fill-in keeps the claim and edit window you
+            set. Overdue work returns to claimed. Later individual extensions are preserved.
+            Submitted work stays final.
           </p>
           <Field
             label="New deadline"
             htmlFor="move-round-deadline"
             helpId="move-round-deadline-help"
-            help="The bot sends the new time to everyone editing."
+            help="The bot sends the new time to everyone whose deadline moved."
           >
             <ZonedDateTimeInput
               id="move-round-deadline"
@@ -1124,6 +1169,7 @@ function SeedRoundCard({
   onUploadPack,
   onOpenSeedRound,
   onCloseSeedRound,
+  onReopenSeedRound,
   onExtendSeedDeadline,
 }: {
   event: MissionControl["event"] & EventSummary;
@@ -1136,6 +1182,7 @@ function SeedRoundCard({
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
+  onReopenSeedRound: (deadlineAt: number) => Promise<void>;
   onExtendSeedDeadline: (deadlineAt: number) => Promise<void>;
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
@@ -1313,6 +1360,14 @@ function SeedRoundCard({
   const openBlocker = !ready
     ? `Upload the ${noun} to ${openLabel}. The app keeps the file on this computer and sends it to each participant by direct message.`
     : null;
+  const reopen = async () => {
+    setBusy(true);
+    try {
+      await onReopenSeedRound(seedDeadlineAt);
+    } finally {
+      setBusy(false);
+    }
+  };
   const length = lengthSummary(event.seeded, event.exchangeCap, event.mode, {
     exchangeRounds: event.exchangeRounds,
     totalRounds: event.totalRounds,
@@ -1424,17 +1479,30 @@ function SeedRoundCard({
                     }}
                   />
                 </Field>
-                <Button
-                  id="open-seed-round"
-                  actionId="open-seed-round"
-                  variant={ready ? "primary" : "secondary"}
-                  icon="play"
-                  onClick={openRound}
-                  disabled={busy || !ready || !seedDeadlineValid}
-                  describedBy={openBlocker ? "open-seed-blocker" : undefined}
-                >
-                  {asyncMode ? "Open seed intake" : "Open Round 1"}
-                </Button>
+                {event.stage === "Schedule review" ? (
+                  <Button
+                    actionId="reopen-seed-round"
+                    variant={ready ? "primary" : "secondary"}
+                    icon="play"
+                    onClick={() => void reopen()}
+                    disabled={busy || !ready || !seedDeadlineValid}
+                    describedBy={openBlocker ? "open-seed-blocker" : undefined}
+                  >
+                    Reopen the seed round
+                  </Button>
+                ) : (
+                  <Button
+                    id="open-seed-round"
+                    actionId="open-seed-round"
+                    variant={ready ? "primary" : "secondary"}
+                    icon="play"
+                    onClick={openRound}
+                    disabled={busy || !ready || !seedDeadlineValid}
+                    describedBy={openBlocker ? "open-seed-blocker" : undefined}
+                  >
+                    {asyncMode ? "Open seed intake" : "Open Round 1"}
+                  </Button>
+                )}
               </div>
               {openBlocker ? (
                 <p className="field-help" id="open-seed-blocker">

@@ -1399,7 +1399,13 @@ pub fn join_with_seed_from(
     // An active async event with late seeds on holds a new seed for the host
     // (D-044, MSW-091).
     let async_late = takes_async_late_seeds(&event, &settings);
-    if !async_late {
+    // D-055: a pause freezes the clock, not the seed round. A seed still
+    // arrives while the paused event was in signup.
+    let paused_signup = event.state == EventState::Paused
+        && MetaRepo::get(db.conn(), &pause_key(request.event_id))?
+            .and_then(|raw| serde_json::from_str::<PauseRecord>(&raw).ok())
+            .is_some_and(|record| record.previous_state == EventState::Signup);
+    if !async_late && event.state != EventState::Signup && !paused_signup {
         require_state(&event, EventState::Signup, "joining", "signup")?;
     }
     require_track_format(&settings, request.filename)?;
@@ -1650,11 +1656,13 @@ pub fn join_with_seed_from(
     // A person who joins by sending a file never read the join DM. The
     // receipt carries the rules, the name rule, the cap, and the deadline
     // (MSW-299): the seed-by-file path is a real way in, not a shortcut.
+    let can_change = crate::preferences::picks_tracks(&settings)
+        && request.max_handoffs > crate::preferences::minimum_tracks(&settings);
     let cap = if !crate::preferences::picks_tracks(&settings) {
         "The host sets how many tracks you claim. A claim is one track you take when it is offered."
             .to_string()
     } else {
-        crate::delivery::change_limit_line(request.max_handoffs, true)
+        crate::delivery::change_limit_line(request.max_handoffs, can_change)
     };
     let replace_due = seed_deadline
         .map(|at| format!(" before <t:{at}:f>"))
@@ -2093,6 +2101,16 @@ pub fn accept_late_seed_as(
     } else {
         "The host accepted your late seed for track"
     };
+    let max = seed.max_handoffs;
+    let can_change = crate::preferences::picks_tracks(&settings)
+        && max > crate::preferences::minimum_tracks(&settings);
+    let cap = if !crate::preferences::picks_tracks(&settings) {
+        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
+            .to_string()
+    } else {
+        crate::delivery::change_limit_line(max, can_change)
+    };
+    let rules = crate::copy::join_rules(settings.schedule_visibility.as_deref() == Some("Open"));
     enqueue_effect(
         &transaction,
         event_id,
@@ -2104,23 +2122,19 @@ pub fn accept_late_seed_as(
                 feasibility.track_min_editors,
             ) {
                 (true, Some(claims), Some(editors)) => format!(
-                    "{} {}. You're in. You can claim {}. Your track needs {}.\n{}\n{}",
+                    "{} {}. You're in. You can claim {}. Your track needs {}.\n{cap}\n{}\n{rules}\n{}",
                     lead,
                     seed.track_code,
                     plural(claims, "track"),
                     plural(editors, "editor"),
-                    crate::copy::join_rules(
-                        settings.schedule_visibility.as_deref() == Some("Open")
-                    ),
+                    crate::copy::NAME_RULE,
                     crate::copy::second_account_rule(),
                 ),
                 _ => format!(
-                    "{} {}. You're in.\n{}\n{}",
+                    "{} {}. You're in. The host builds the schedule and opens Round 2.\n{cap}\n{}\n{rules}\n{}",
                     lead,
                     seed.track_code,
-                    crate::copy::join_rules(
-                        settings.schedule_visibility.as_deref() == Some("Open")
-                    ),
+                    crate::copy::NAME_RULE,
                     crate::copy::second_account_rule(),
                 ),
             },
@@ -6339,7 +6353,7 @@ fn title_fallback_holder(
 /// The DM when an offer expires and the participant has nothing to do.
 fn expired_offer_text(track_code: &str) -> String {
     format!(
-        "Your offer for track {track_code} expired. Nothing to do. Your next offer arrives here."
+        "Your offer for track {track_code} expired. Nothing to do. Your next offer arrives here if there is one."
     )
 }
 
@@ -8564,7 +8578,7 @@ pub fn decide_expiry_as(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: "Your offers are paused. Type /swap resume when you are ready."
+                    content: "Your offers are paused. Open /swap status and press Resume when you are ready."
                         .to_string(),
                 },
                 now,
@@ -9861,6 +9875,32 @@ fn resume_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, En
     let rounds = RoundRepo::shift_open_deadline(&transaction, event_id, shift)?;
     let moved_turns = AssignmentRepo::shift_open_deadlines(&transaction, event_id, shift, now)?;
     shift_async_release(&transaction, event_id, paused_at, shift, now)?;
+    // D-055: every holder gets one DM with the new deadline. The card is
+    // refreshed by the host command; this message is the durable record.
+    let mut told = std::collections::BTreeSet::new();
+    for assignment in AssignmentRepo::list_for_event(&transaction, event_id)? {
+        if !matches!(
+            assignment.status,
+            AssignmentStatus::Claimed | AssignmentStatus::Overdue
+        ) || !told.insert(assignment.participant_id.clone())
+        {
+            continue;
+        }
+        if let Some(due) = assignment.due_at {
+            enqueue_effect(
+                &transaction,
+                event_id,
+                &Effect::Dm {
+                    user_id: assignment.participant_id.clone(),
+                    content: format!(
+                        "The event resumed. Your deadline for track {} is <t:{due}:f>.",
+                        assignment.track_code
+                    ),
+                },
+                now,
+            )?;
+        }
+    }
     MetaRepo::remove(&transaction, &pause_key(event_id))?;
     EventRepo::set_state(&transaction, event_id, next, now)?;
     AuditRepo::insert(
@@ -10455,6 +10495,16 @@ pub struct ParticipantTurn {
     pub due_at: Option<i64>,
 }
 
+/// A plan cell that the person will edit in a later round. It carries no
+/// status, because the round has not opened; it names the track and the round
+/// so the participant can see the future schedule (anonymity: their own cells
+/// only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlannedTurn {
+    pub round_no: u32,
+    pub track_code: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 /// One cell of the open schedule: who edits which track code in which round.
 /// It never carries a seed owner, a title, or a comment (invariant 3, D-045).
@@ -10468,6 +10518,8 @@ pub struct ParticipantCell {
 pub struct ParticipantScheduleView {
     pub open: bool,
     pub own: Vec<ParticipantTurn>,
+    /// The caller's plan cells in rounds that have no assignment row yet.
+    pub future: Vec<PlannedTurn>,
     pub full: Option<Vec<ParticipantCell>>,
     pub seen: usize,
     pub edited: usize,
@@ -10512,6 +10564,30 @@ pub fn participant_schedule(
             due_at: assignment.due_at,
         })
         .collect();
+    // The plan already knows the caller's later cells. Show them, so a person
+    // who asks for the schedule sees the future as well as the past. Only the
+    // caller's own cells leave the anonymity boundary.
+    let future = match PlanRepo::latest(db.conn(), event_id)? {
+        Some(plan) => {
+            let mut future: Vec<PlannedTurn> =
+                PlanRepo::list_assignments(db.conn(), event_id, plan.version)?
+                    .into_iter()
+                    .filter(|cell| cell.participant_id == user_id)
+                    .filter(|cell| {
+                        !assignments.iter().any(|assignment| {
+                            assignment.participant_id == user_id && assignment.round == cell.round
+                        })
+                    })
+                    .map(|cell| PlannedTurn {
+                        round_no: cell.round + 2,
+                        track_code: cell.track_code,
+                    })
+                    .collect();
+            future.sort_by_key(|turn| turn.round_no);
+            future
+        }
+        None => Vec::new(),
+    };
     let open = settings.schedule_visibility.as_deref() == Some("Open");
     let full = if open {
         // Signup has no plan yet. The status command is the only screen a
@@ -10577,6 +10653,7 @@ pub fn participant_schedule(
         ParticipantScheduleView {
             open,
             own,
+            future,
             full,
             seen,
             edited,

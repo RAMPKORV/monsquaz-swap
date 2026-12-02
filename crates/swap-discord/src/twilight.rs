@@ -304,7 +304,7 @@ impl SetupDirectory for TwilightSetup {
             .client(token)
             .guild_member(guild_id, user_id)
             .await
-            .map_err(map_setup_error)?
+            .map_err(map_member_error)?
             .model()
             .await
             .map_err(|error| SetupError::Discord(error.to_string()))?;
@@ -330,7 +330,7 @@ impl SetupDirectory for TwilightSetup {
             .client(token)
             .user(user_id)
             .await
-            .map_err(map_setup_error)?
+            .map_err(map_member_error)?
             .model()
             .await
             .map_err(|error| SetupError::Discord(error.to_string()))?;
@@ -371,11 +371,17 @@ impl SetupDirectory for TwilightSetup {
     }
 }
 
+fn map_member_error(error: twilight_http::Error) -> SetupError {
+    match error.kind() {
+        ErrorType::Response { status, .. } if status.get() == 404 => SetupError::UnknownMember,
+        _ => map_setup_error(error),
+    }
+}
+
 fn map_setup_error(error: twilight_http::Error) -> SetupError {
     match error.kind() {
         ErrorType::Unauthorized => SetupError::TokenRejected,
         ErrorType::Response { status, .. } if status.get() == 403 => SetupError::MissingAccess,
-        ErrorType::Response { status, .. } if status.get() == 404 => SetupError::UnknownMember,
         ErrorType::Response { status, .. } if status.get() == 429 => SetupError::RateLimited,
         _ => SetupError::Discord("Discord rejected the setup request".to_string()),
     }

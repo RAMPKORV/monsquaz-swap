@@ -787,18 +787,23 @@ pub async fn host_bot_member(
         .read_token(&KeychainStore)?
         .ok_or_else(|| "Save the bot token before you choose a person.".to_string())?;
     let directory = directory();
-    let member = directory.member(&token, &settings.guild_id, &user_id).await;
-    if let Ok(member) = member {
-        return Ok(MemberResolutionDto {
-            person: MemberOptionDto {
-                id: member.id,
-                name: member.name,
-                username: member.username,
-                bot: member.bot,
-                pending: member.pending,
-            },
-            is_member: true,
-        });
+    match directory.member(&token, &settings.guild_id, &user_id).await {
+        Ok(member) => {
+            return Ok(MemberResolutionDto {
+                person: MemberOptionDto {
+                    id: member.id,
+                    name: member.name,
+                    username: member.username,
+                    bot: member.bot,
+                    pending: member.pending,
+                },
+                is_member: true,
+            });
+        }
+        // Only a real "not a member" falls through to the global profile.
+        // An access or rate-limit failure must keep its cause.
+        Err(swap_discord::SetupError::UnknownMember) => {}
+        Err(error) => return Err(error.to_string()),
     }
     let user = directory
         .user(&token, &user_id)

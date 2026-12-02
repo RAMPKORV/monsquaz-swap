@@ -1404,9 +1404,7 @@ pub fn add_seeded_person_as(
     if event.state == EventState::Signup {
         let round =
             RoundRepo::get(db.conn(), request.event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
-        if round.status != RoundStatus::Open
-            || round.deadline_at.is_some_and(|deadline| now > deadline)
-        {
+        if round.status != RoundStatus::Open {
             return Err(EngineError::SeedRoundClosed);
         }
     }

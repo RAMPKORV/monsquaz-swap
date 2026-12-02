@@ -621,6 +621,12 @@ function Actions({
               Send them the message
             </Button>
           ) : null}
+          <ul className="queue__choices" role="list">
+            <CloseChoice
+              onClose={onCancel}
+              stays="The deadlines stay held until you extend them."
+            />
+          </ul>
         </>
       );
     case "Expiry": {

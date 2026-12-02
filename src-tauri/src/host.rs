@@ -6532,6 +6532,19 @@ fn audit_entries(
                 .and_then(serde_json::Value::as_str)
                 .and_then(|id| assignment_subjects.get(id))
                 .cloned()
+                .or_else(|| {
+                    // A skipped turn carries the participant in the detail,
+                    // not the assignment. Name the person next to the track.
+                    let participant_id = detail
+                        .get("participantId")
+                        .and_then(serde_json::Value::as_str)?;
+                    let name = names.get(participant_id)?;
+                    if subject.is_empty() || subject == participant_id {
+                        Some(name.clone())
+                    } else {
+                        Some(format!("{subject} · {name}"))
+                    }
+                })
                 .unwrap_or_else(|| readable_subject(&subject, &names, pack_id.as_deref()));
             AuditEntryDto {
                 id: format!("audit-{}", entry.id),

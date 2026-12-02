@@ -2459,7 +2459,7 @@ describe("App", () => {
     // the day before. The header names the real close.
     expect(description()).toMatch(/Round 3 closes Sat 28 Nov · 13:00/);
     fireEvent.click(await screen.findByRole("button", { name: /Extend 6 hours/ }));
-    expect(await screen.findByText("Deadline extended by 6 hours.")).toBeInTheDocument();
+    expect(await screen.findByText(/has 6 more hours\./)).toBeInTheDocument();
     // The extension moves one turn, never the whole round. The later fill-in
     // still owns the round end.
     await waitFor(() => expect(description()).toMatch(/Round 3 closes Sat 28 Nov · 13:00/));
@@ -3222,7 +3222,7 @@ describe("App", () => {
     const extend = within(list!).getAllByRole("button", { name: "Extend 6 hours" })[0]!;
     fireEvent.click(extend);
     expect(
-      await screen.findByText(/Deadline extended by 6 hours|this changes nothing here/i),
+      await screen.findByText(/has 6 more hours|this changes nothing here/i),
     ).toBeInTheDocument();
   });
 

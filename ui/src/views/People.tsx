@@ -963,7 +963,7 @@ export function PeopleView({
                         </span>
                         <div className="field-help">
                           {row.holding.dueAt
-                            ? `Due ${formatInstant(row.holding.dueAt, timezone)}`
+                            ? `Due ${formatInstant(row.holding.dueAt, timezone)} (event time)`
                             : "No due time"}
                         </div>
                         <Button

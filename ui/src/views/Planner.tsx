@@ -492,9 +492,20 @@ export function PlannerView({
         actions={
           <div className="header-actions">
             {!viewAsParticipant && visibleWarnings.length > 0 ? (
-              <StatusChip tone={warningNeedsAction ? "warn" : "info"}>
-                {visibleWarnings.length} {plural(visibleWarnings.length, "warning", "warnings")}
-              </StatusChip>
+              <>
+                <StatusChip tone={warningNeedsAction ? "warn" : "info"}>
+                  {visibleWarnings.length} {plural(visibleWarnings.length, "warning", "warnings")}
+                </StatusChip>
+                <a
+                  className="warning-jump"
+                  href="#warnings-title"
+                  onClick={() => {
+                    document.getElementById("warnings-title")?.focus();
+                  }}
+                >
+                  Show warnings
+                </a>
+              </>
             ) : null}
             {viewAsParticipant ? null : <StatusChip tone={chip.tone}>{chip.label}</StatusChip>}
             <Button

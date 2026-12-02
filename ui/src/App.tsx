@@ -1148,7 +1148,7 @@ export default function App() {
     try {
       if (leave) {
         setPeople(await markParticipantLeft(userId));
-        setToast("The participant left the event. Any held track returned unchanged.");
+        setToast("The person left the event. Their track now needs the next step.");
       } else {
         setPeople(await restoreParticipant(userId));
         setToast("The bot asks the participant to confirm the return.");
@@ -1297,9 +1297,9 @@ export default function App() {
         await decideDeadline(decision.assignmentId, action, hours, "Host decision");
         setToast(
           action === "missed"
-            ? "Turn marked missed. The pair counts as seen."
+            ? `Track ${decision.trackCode ?? "the turn"} has no one now. The next step decides who takes it.`
             : action === "extend"
-              ? `Deadline extended by ${countOf(hours, "hour")}.`
+              ? `Track ${decision.trackCode ?? "the turn"} has ${countOf(hours, "more hour")}.`
               : "Deadline kept open.",
         );
       }

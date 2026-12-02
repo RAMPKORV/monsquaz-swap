@@ -534,6 +534,14 @@ export function RevealView({
                 <h2 id="reveal-audio-title">Listen</h2>
                 <span className="card__meta">Seed and final version</span>
               </div>
+              {/* One note for the section, never one per box: a box with
+                  nothing in it reads as a broken player. */}
+              {!audio && !previewUrl(seedVersion?.fileId ?? "") ? (
+                <p className="muted">
+                  Audio previews need an event with a rendered file. The album export has every full
+                  file.
+                </p>
+              ) : null}
               <div className="reveal-audio-grid">
                 {/* AudioPlayer shows its own capability note only when a
                     preview fails. A missing preview says nothing here. */}

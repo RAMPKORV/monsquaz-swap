@@ -213,3 +213,26 @@ describe("AuditLogView", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("audit log keyboard", () => {
+  // MSW-300: the list is one tab stop; the arrows move between rows.
+  it("keeps one tab stop and moves between rows with the arrow keys", () => {
+    render(
+      <AuditLogView
+        entries={entries}
+        hasEvent
+        timezone="Europe/Stockholm"
+        onExport={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const rows = screen.getAllByRole("row").filter((row) => row.classList.contains("audit-row"));
+    expect(rows.length).toBeGreaterThan(2);
+    expect(rows.filter((row) => row.getAttribute("tabindex") === "0")).toHaveLength(1);
+    rows[0]!.focus();
+    fireEvent.keyDown(rows[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows[1]);
+    fireEvent.keyDown(rows[1]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(rows[0]);
+  });
+});

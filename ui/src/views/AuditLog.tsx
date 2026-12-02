@@ -30,6 +30,9 @@ export function AuditLogView({
   const [query, setQuery] = useState("");
   const [action, setAction] = useState("all");
   const [openEntry, setOpenEntry] = useState<AuditEntry | null>(null);
+  // One tab stop for the whole list. Arrow Up and Down move between rows, so
+  // 5,000 entries are not 5,000 tab stops (MSW-300).
+  const [focusedRow, setFocusedRow] = useState(0);
 
   const ordered = useMemo(
     () =>
@@ -208,17 +211,36 @@ export function AuditLogView({
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((entry) => (
+                  {filtered.map((entry, index) => (
                     <tr
                       key={entry.id}
                       className="audit-row"
-                      tabIndex={0}
+                      data-row={index}
+                      tabIndex={index === Math.min(focusedRow, filtered.length - 1) ? 0 : -1}
+                      onFocus={() => setFocusedRow(index)}
                       onClick={() => setOpenEntry(entry)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
                           setOpenEntry(entry);
                         }
+                        const step =
+                          event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+                        if (step === 0) {
+                          return;
+                        }
+                        const next = Math.min(
+                          Math.max(index + step, 0),
+                          filtered.length - 1,
+                        );
+                        if (next === index) {
+                          return;
+                        }
+                        event.preventDefault();
+                        setFocusedRow(next);
+                        document
+                          .querySelector<HTMLElement>(`.audit-row[data-row="${next}"]`)
+                          ?.focus();
                       }}
                     >
                       <td className="cell-time">

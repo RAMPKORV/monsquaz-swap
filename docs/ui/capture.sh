@@ -581,6 +581,11 @@ shot people-remove-dialog-light-1280 "view=people&dialog=remove&person=284019376
 shot people-link-dialog-dark-1280 "view=people&dialog=link&person=284019376512385024" 1280 800
 shot people-link-dialog-dark-1024 "view=people&dialog=link&person=284019376512385024" 1024 700
 shot people-link-dialog-light-1280 "view=people&dialog=link&person=284019376512385024&theme=light" 1280 800
+shot people-ban-dialog-dark-1280 "view=people&dialog=ban&person=284019376512385024" 1280 800
+shot people-ban-dialog-dark-1024 "view=people&dialog=ban&person=284019376512385024" 1024 700
+shot people-ban-dialog-light-1280 "view=people&dialog=ban&person=284019376512385024&theme=light" 1280 800
+shot people-blocked-dark-1280 "view=people&blocks=1" 1280 800
+shot people-blocked-light-1280 "view=people&blocks=1&theme=light" 1280 800
 pwshot people-linked-menu-dark-1280 "view=people&linked=1&menu=first" 1280 800
 pwshot people-linked-menu-light-1280 "view=people&linked=1&menu=first&theme=light" 1280 800
 shot people-populated-dark-1024 "view=people" 1024 700
@@ -647,6 +652,14 @@ shot settings-first-run-dark-1024 "view=settings&state=empty" 1024 700
 shot settings-error-dark-1024 "view=settings&state=error" 1024 700
 shot settings-long-dark-1024 "view=settings&state=long" 1024 700
 shot settings-full-dark-1280x2000 "view=settings" 1280 2000
+shot settings-blocks-dark-1280x2000 "view=settings&blocks=1" 1280 2000
+shot settings-blocks-light-1280x2000 "view=settings&blocks=1" 1280 2000
+shot settings-blocks-empty-dark-1280x2000 "view=settings" 1280 2000
+shot settings-block-dialog-dark-1280 "view=settings&dialog=block" 1280 800
+shot settings-block-dialog-dark-1024 "view=settings&dialog=block" 1024 700
+shot settings-block-dialog-light-1280 "view=settings&dialog=block" 1280 800
+shot settings-block-dialog-in-event-dark-1280 "view=settings&dialog=block&paste=284019376512385024" 1280 900
+shot settings-block-dialog-in-event-light-1280 "view=settings&dialog=block&paste=284019376512385024" 1280 900
 shot settings-full-light-1280x2000 "view=settings&theme=light" 1280 2000
 shot settings-bot-dialog-dark-1280 "view=settings&dialog=bot" 1280 800
 shot settings-bot-dialog-light-1280 "view=settings&dialog=bot&theme=light" 1280 800

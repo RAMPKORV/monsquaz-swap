@@ -3561,6 +3561,11 @@ select.input {
   border: 0;
 }
 
+/* A choice group that follows text: one group gap above its legend. */
+.time-choice--spaced {
+  margin-top: var(--space-3);
+}
+
 .time-choice__option {
   display: flex;
   align-items: flex-start;
@@ -5354,6 +5359,15 @@ select.input {
 
 .row-menu__panel button:hover {
   background: var(--surface-2);
+}
+
+.row-menu__panel button.row-menu__danger {
+  color: var(--danger);
+}
+
+.row-menu__divider {
+  margin: var(--space-1) 0;
+  border-top: var(--border-hairline) solid var(--line);
 }
 
 .row-menu__panel button:disabled {

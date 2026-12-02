@@ -174,6 +174,9 @@ export const messages = {
     startFillInList: "offers the track down your list",
     passFillIn: "keeps the track unchanged and closes its turn",
     redactComment: "removes the comment from the reveal and the album",
+    banParticipant: "removes the person from the event and blocks them from joining again",
+    blockPerson: "stops the person from joining your swaps",
+    unblockPerson: "lets the person join again",
   },
 } as const;
 

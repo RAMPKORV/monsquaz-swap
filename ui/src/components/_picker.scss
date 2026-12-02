@@ -173,6 +173,11 @@
   border: 0;
 }
 
+/* A choice group that follows text: one group gap above its legend. */
+.time-choice--spaced {
+  margin-top: var(--space-3);
+}
+
 .time-choice__option {
   display: flex;
   align-items: flex-start;

@@ -34,7 +34,12 @@ import {
   startEvent,
   startFillInList,
   addTrackComment,
+  blockPerson,
+  listBlocks,
+  loadPeople,
+  unblockPerson,
 } from "../data/client";
+import { resetDemoBlocks } from "../data/demo";
 import { resolveAction } from "./actions";
 
 let draft: EventDraft;
@@ -167,6 +172,62 @@ describe("action agreement (MSW-141)", () => {
     expect(spec.irreversible).toBe(true);
     const result = await revealEvent();
     expect(result.published).toBe(true);
+  });
+
+  it("ban-participant removes the person and blocks them in this event", async () => {
+    resetDemoBlocks();
+    const spec = resolveAction("ban-participant");
+    expect(spec.consequenceKey).toBe("actions.banParticipant");
+    const before = await loadPeople("default");
+    const row = before.rows.find((entry) => entry.status !== "Left" && entry.status !== "Removed");
+    expect(row, "the default fixture has a person in the event").toBeTruthy();
+    const list = await blockPerson({
+      account: row!.id,
+      displayName: row!.displayName,
+      everyEvent: false,
+      hideCredit: false,
+      note: "",
+    });
+    expect(list.entries.some((entry) => entry.userId === row!.id && entry.eventId !== null)).toBe(
+      true,
+    );
+    const after = (await loadPeople("default")).rows.find((entry) => entry.id === row!.id);
+    expect(after?.status).toBe("Removed");
+    expect(after?.blocked).toBe(true);
+    resetDemoBlocks();
+  });
+
+  it("block-person blocks a pasted account for every event", async () => {
+    resetDemoBlocks();
+    const spec = resolveAction("block-person");
+    expect(spec.consequenceKey).toBe("actions.blockPerson");
+    const list = await blockPerson({
+      account: "https://discord.com/users/391204857720193024",
+      displayName: "",
+      everyEvent: true,
+      hideCredit: false,
+      note: "",
+    });
+    expect(list.entries).toEqual([
+      expect.objectContaining({ userId: "391204857720193024", eventId: null }),
+    ]);
+    resetDemoBlocks();
+  });
+
+  it("unblock-person lifts the block in its own scope", async () => {
+    resetDemoBlocks();
+    const spec = resolveAction("unblock-person");
+    expect(spec.consequenceKey).toBe("actions.unblockPerson");
+    await blockPerson({
+      account: "391204857720193024",
+      displayName: "nightjar",
+      everyEvent: true,
+      hideCredit: false,
+      note: "",
+    });
+    const list = await unblockPerson("391204857720193024", null);
+    expect(list.entries).toEqual([]);
+    expect((await listBlocks()).entries).toEqual([]);
   });
 
   it("redact-comment removes the comment from the album", async () => {

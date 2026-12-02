@@ -636,6 +636,7 @@
       "rows": [
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Noor",
@@ -660,6 +661,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Mateus",
@@ -684,6 +686,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Aiko",

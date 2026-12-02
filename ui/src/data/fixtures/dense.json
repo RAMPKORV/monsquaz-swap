@@ -1267,6 +1267,7 @@
       "rows": [
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Noor",
@@ -1291,6 +1292,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Mateus",
@@ -1315,6 +1317,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Aiko",
@@ -1339,6 +1342,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Lena K",
@@ -1369,6 +1373,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kwame",
@@ -1393,6 +1398,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Sofía",
@@ -1423,6 +1429,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ilya",
@@ -1453,6 +1460,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Priya",
@@ -1477,6 +1485,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jonas",
@@ -1501,6 +1510,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Zeynep",
@@ -1531,6 +1541,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Tomáš",
@@ -1555,6 +1566,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Hana",
@@ -1585,6 +1597,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Remy",
@@ -1609,6 +1622,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ada",
@@ -1633,6 +1647,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Bruno",
@@ -1657,6 +1672,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Chiara",
@@ -1687,6 +1703,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Dmitri",
@@ -1717,6 +1734,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Elif",
@@ -1747,6 +1765,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Farah",
@@ -1777,6 +1796,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Gustav",
@@ -1807,6 +1827,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Hugo",
@@ -1831,6 +1852,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ines",
@@ -1855,6 +1877,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jae",
@@ -1879,6 +1902,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kofi",
@@ -1903,6 +1927,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Leila",
@@ -1927,6 +1952,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Malik",
@@ -1993,87 +2019,87 @@
       "graph": {
         "edges": [
           {
-            "participantName": "Noor",
+            "participantName": "Lena K",
             "trackCode": "S37GD2"
           },
           {
-            "participantName": "Elif",
+            "participantName": "Remy",
             "trackCode": "S3HP9J"
           },
           {
-            "participantName": "Priya",
+            "participantName": "Jonas",
             "trackCode": "S98FMF"
           },
           {
-            "participantName": "Mateus",
+            "participantName": "Zeynep",
             "trackCode": "SA5BPJ"
           },
           {
-            "participantName": "Chiara",
+            "participantName": "Ilya",
             "trackCode": "SBXSS7"
           },
           {
-            "participantName": "Farah",
+            "participantName": "Ada",
             "trackCode": "SCRMCZ"
           },
           {
-            "participantName": "Tomáš",
+            "participantName": "Elif",
             "trackCode": "SCZ7MH"
           },
           {
-            "participantName": "Hana",
+            "participantName": "Noor",
             "trackCode": "SEGV99"
           },
           {
-            "participantName": "Ada",
+            "participantName": "Kwame",
             "trackCode": "SEQENQ"
           },
           {
-            "participantName": "Zeynep",
+            "participantName": "Chiara",
             "trackCode": "SG9DBL"
           },
           {
-            "participantName": "Ilya",
+            "participantName": "Mateus",
             "trackCode": "SHCB7Z"
           },
           {
-            "participantName": "Aiko",
+            "participantName": "Priya",
             "trackCode": "SKZX55"
           },
           {
-            "participantName": "Lena K",
+            "participantName": "Dmitri",
             "trackCode": "SP6SB8"
           },
           {
-            "participantName": "Jonas",
+            "participantName": "Tomáš",
             "trackCode": "SUDJCA"
           },
           {
-            "participantName": "Sofía",
+            "participantName": "Farah",
             "trackCode": "SUENNZ"
           },
           {
-            "participantName": "Bruno",
+            "participantName": "Gustav",
             "trackCode": "SUS8PW"
           },
           {
-            "participantName": "Remy",
+            "participantName": "Bruno",
             "trackCode": "SV76T6"
           },
           {
-            "participantName": "Gustav",
+            "participantName": "Aiko",
             "trackCode": "SXPNS2"
           },
           {
-            "participantName": "Kwame",
+            "participantName": "Sofía",
             "trackCode": "SZCHAD"
           },
           {
-            "participantName": "Dmitri",
+            "participantName": "Hana",
             "trackCode": "SZLTRR"
           }
         ],
-        "round": 0
+        "round": 4
       },
       "groups": [
         {

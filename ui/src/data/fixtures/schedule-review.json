@@ -854,6 +854,7 @@
       "rows": [
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Noor",
@@ -878,6 +879,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Mateus",
@@ -902,6 +904,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Aiko",
@@ -926,6 +929,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Lena K",
@@ -950,6 +954,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kwame",
@@ -974,6 +979,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Sofía",
@@ -998,6 +1004,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ilya",
@@ -1022,6 +1029,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Priya",
@@ -1046,6 +1054,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jonas",
@@ -1070,6 +1079,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Zeynep",
@@ -1094,6 +1104,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Tomáš",
@@ -1118,6 +1129,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Hana",
@@ -1142,6 +1154,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Remy",
@@ -1166,6 +1179,7 @@
         },
         {
           "away": [],
+          "blocked": false,
           "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ada",

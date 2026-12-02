@@ -2418,6 +2418,19 @@ select.input {
   color: var(--info);
 }
 
+/* The status legend waits behind one line; the table starts higher. */
+.status-legend-disclosure {
+  margin-bottom: var(--space-2);
+}
+.status-legend-disclosure summary {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.status-legend-disclosure .status-legend {
+  margin-top: var(--space-2);
+}
+
 .planner-grid--participant,
 .planner-grid--stacked {
   grid-template-columns: minmax(0, 1fr);

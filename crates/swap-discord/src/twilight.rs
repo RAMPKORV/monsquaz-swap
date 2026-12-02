@@ -205,9 +205,18 @@ impl SetupDirectory for TwilightSetup {
                     | ApplicationFlags::GATEWAY_GUILD_MEMBERS_LIMITED,
             )
         });
+        // The app flag is set only while the developer portal switch is on.
+        // The limited bit covers an app that Discord has not verified.
+        let message_content_intent = application.flags.is_some_and(|flags| {
+            flags.intersects(
+                ApplicationFlags::GATEWAY_MESSAGE_CONTENT
+                    | ApplicationFlags::GATEWAY_MESSAGE_CONTENT_LIMITED,
+            )
+        });
         Ok(ApplicationInfo {
             owner,
             members_intent,
+            message_content_intent,
         })
     }
 

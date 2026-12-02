@@ -517,9 +517,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     expect(screen.getByRole("button", { name: "Add a person" })).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Add a person" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add a person" })).toBeDisabled();
     expect(
       screen.getByText(
         "Queue events add a person with a late seed. The person must send one, and the event must accept late seeds.",
@@ -1393,9 +1391,7 @@ describe("App", () => {
     );
     // One status, one place: the seed round card's chip carries the state,
     // and the join card beside it does not repeat it (visual review, cycle 5).
-    expect(document.querySelector(".seed-round-card")?.textContent).toContain(
-      "Deadline passed",
-    );
+    expect(document.querySelector(".seed-round-card")?.textContent).toContain("Deadline passed");
     expect(card.textContent).not.toContain("Seed deadline passed");
     expect(card.textContent).not.toContain("Joining is closed");
     expect(card.textContent).toContain("Seed intake is closed");
@@ -1404,9 +1400,7 @@ describe("App", () => {
     expect(card.textContent).not.toContain("/swap join");
     expect(within(card).queryByRole("button", { name: "Copy join instructions" })).toBeNull();
     // Closing stays a deliberate, secondary step beside the card.
-    expect(screen.getByRole("button", { name: "Close joining" })).toHaveClass(
-      "button--secondary",
-    );
+    expect(screen.getByRole("button", { name: "Close joining" })).toHaveClass("button--secondary");
   });
   // scenario: A closed join card shows no join step
 
@@ -1421,8 +1415,7 @@ describe("App", () => {
       const text = document.body.textContent ?? "";
       // Every seed in still accepts one more person until the host closes,
       // so the card keeps the command and the copy action.
-      const open =
-        state === "join-empty" || state === "join-offline" || state === "join-seeded";
+      const open = state === "join-empty" || state === "join-offline" || state === "join-seeded";
       if (open) {
         // A join that accepts people offers the copy action; the steps and
         // the command print only while a seed is still missing.
@@ -1458,7 +1451,9 @@ describe("App", () => {
     card = (await screen.findByRole("heading", { name: "Invite participants" })).closest(
       "section",
     )!;
-    expect(card.textContent).toContain("Every expected seed is in. Joining stays open until you close it.");
+    expect(card.textContent).toContain(
+      "Every expected seed is in. Joining stays open until you close it.",
+    );
     expect(card.textContent).not.toContain("Joining is open");
     // Joining still accepts one more person, so the card still offers the
     // command and the copy action.
@@ -2921,10 +2916,12 @@ describe("App", () => {
       botOwnerId: "77",
       botOwnerName: "Mira",
       botMembersIntent: true,
+      botMessageContentIntent: true,
     });
     expect(merged.botOwnerId).toBe("77");
     expect(merged.botOwnerName).toBe("Mira");
     expect(merged.botMembersIntent).toBe(true);
+    expect(merged.botMessageContentIntent).toBe(true);
   });
 
   it("reopens the saved connection with the owner", async () => {

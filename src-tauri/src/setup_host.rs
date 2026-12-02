@@ -186,6 +186,8 @@ pub struct BotPreviewDto {
     pub invite_url: String,
     /// The test message picker needs "Server Members Intent".
     pub members_intent: bool,
+    /// The bot reads DM text only with "Message Content Intent".
+    pub message_content_intent: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -352,6 +354,7 @@ async fn preview(directory: &dyn SetupDirectory, token: &str) -> Result<BotPrevi
         bot_id: identity.id.clone(),
         identity: identity_label(&identity),
         members_intent: application.members_intent,
+        message_content_intent: application.message_content_intent,
     })
 }
 
@@ -491,7 +494,12 @@ async fn save_setup(
         .map(|owner| owner.id.clone())
         .unwrap_or_default();
     settings.bot_owner_name = owner.map(|owner| owner.name).unwrap_or_default();
-    settings.bot_members_intent = application.is_some_and(|application| application.members_intent);
+    settings.bot_members_intent = application
+        .as_ref()
+        .is_some_and(|application| application.members_intent);
+    settings.bot_message_content_intent = application
+        .as_ref()
+        .map(|application| application.message_content_intent);
     settings.guild_id = guild.id.clone();
     settings.guild_name = guild.name.clone();
     settings.announcement_channel_id = announcement.id.clone();
@@ -611,6 +619,7 @@ fn clear_bot_fields(settings: &mut SettingsDto) {
     settings.bot_owner_id.clear();
     settings.bot_owner_name.clear();
     settings.bot_members_intent = false;
+    settings.bot_message_content_intent = None;
     settings.token_storage = "none".to_string();
     settings.guild_id.clear();
     settings.guild_name.clear();
@@ -819,6 +828,7 @@ mod tests {
         members: Vec<MemberSummary>,
         owner: Option<MemberSummary>,
         members_intent: bool,
+        message_content_intent: bool,
         fail_validation: bool,
     }
 
@@ -862,6 +872,7 @@ mod tests {
                     name: "Robin".to_string(),
                 }),
                 members_intent: true,
+                message_content_intent: true,
                 fail_validation: false,
             }
         }
@@ -892,6 +903,7 @@ mod tests {
             Ok(ApplicationInfo {
                 owner: self.owner.clone(),
                 members_intent: self.members_intent,
+                message_content_intent: self.message_content_intent,
             })
         }
 
@@ -1005,6 +1017,18 @@ mod tests {
                 .contains("scope=bot%20applications.commands")
         );
         assert!(preview.members_intent);
+        assert!(preview.message_content_intent);
+    }
+
+    // The gateway can be online while every DM arrives empty; the preview
+    // must say so, so Settings can warn before a participant goes unanswered.
+    #[tokio::test]
+    async fn validation_reports_a_missing_message_content_intent() {
+        let mut directory = FakeDirectory::valid();
+        directory.message_content_intent = false;
+        let preview = preview(&directory, &token()).await.unwrap();
+        assert!(!preview.message_content_intent);
+        assert!(directory.members_intent);
     }
 
     #[tokio::test]

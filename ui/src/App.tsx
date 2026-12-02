@@ -119,10 +119,7 @@ import {
   sendTestNotification,
 } from "./data/client";
 import type { PublishResult } from "./PublishDialog";
-import {
-  MissionControlSkeleton,
-  MissionControlView,
-} from "./views/MissionControl";
+import { MissionControlSkeleton, MissionControlView } from "./views/MissionControl";
 import { SettingsSkeleton, SettingsView } from "./views/Settings";
 import { BotSetupDialog } from "./views/BotSetup";
 import { AuditLogSkeleton, AuditLogView } from "./views/AuditLog";
@@ -135,14 +132,7 @@ import { RevealSkeleton, RevealView } from "./views/Reveal";
 type LoadStatus = "loading" | "ready" | "error";
 
 /** The region a background refresh updates. Only it shows as busy (MSW-261). */
-type RefreshKind =
-  | "mission"
-  | "plan"
-  | "people"
-  | "setup"
-  | "settings"
-  | "audit"
-  | "reveal";
+type RefreshKind = "mission" | "plan" | "people" | "setup" | "settings" | "audit" | "reveal";
 
 /** Waits between start-up load attempts: about 7.5 seconds in total. */
 const START_RETRY_MS = [250, 500, 1000, 2000, 4000];
@@ -190,10 +180,7 @@ export type ToastTone = "success" | "info" | "warning" | "error";
  * preview leaves on its own. The copy is host-written, so the prefix decides.
  */
 export function toastTone(text: string): ToastTone {
-  if (
-    text.startsWith("Could not") ||
-    text.startsWith("Notifications are blocked")
-  ) {
+  if (text.startsWith("Could not") || text.startsWith("Notifications are blocked")) {
     return "error";
   }
   if (
@@ -217,10 +204,7 @@ function isTransientToast(text: string): boolean {
 export default function App() {
   const scenario = useMemo<Scenario>(() => initialScenario(), []);
   const demo = useMemo(() => isDemoMode(), []);
-  const staticMode = useMemo(
-    () => new URLSearchParams(window.location.search).has("static"),
-    [],
-  );
+  const staticMode = useMemo(() => new URLSearchParams(window.location.search).has("static"), []);
   const [view, setView] = useState<ViewKey>(() => initialView());
   const [helpPage, setHelpPage] = useState<HelpPageKey>(() => helpPageFromQuery());
   const [status, setStatus] = useState<LoadStatus>("loading");
@@ -241,9 +225,7 @@ export default function App() {
     if (stored === "1") {
       return true;
     }
-    return (
-      new URLSearchParams(window.location.search).get("stream") !== "0"
-    );
+    return new URLSearchParams(window.location.search).get("stream") !== "0";
   });
   // A published reveal shows the published data (names) unless the host hid
   // them for screen sharing. The preview stays hidden by default (MSW-243).
@@ -254,13 +236,10 @@ export default function App() {
     }
   }, [revealPackage?.published]);
   const [settings, setSettings] = useState<HostSettings | null>(null);
-  const [originalSettings, setOriginalSettings] =
-    useState<HostSettings | null>(null);
+  const [originalSettings, setOriginalSettings] = useState<HostSettings | null>(null);
   const [audit, setAudit] = useState<AuditEntry[] | null>(null);
   const [dirty, setDirty] = useState(
-    () =>
-      isDemoMode() &&
-      new URLSearchParams(window.location.search).get("dirty") === "1",
+    () => isDemoMode() && new URLSearchParams(window.location.search).get("dirty") === "1",
   );
   const [saving, setSaving] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
@@ -279,16 +258,13 @@ export default function App() {
   const foreignLock = botLock !== "unknown" && botLock?.state === "foreign";
   // Another computer owns the event, or its copy is ahead of this one
   // (MSW-271). Either way this computer is read-only until it acts.
-  const ownerName =
-    botLock !== "unknown" ? (botLock?.ownerName ?? null) : null;
+  const ownerName = botLock !== "unknown" ? (botLock?.ownerName ?? null) : null;
   const newerCopy = botLock !== "unknown" ? (botLock?.newerCopy ?? null) : null;
   const readOnly = foreignLock || Boolean(newerCopy);
   const [takeoverOpen, setTakeoverOpen] = useState(false);
   const [takeoverTyped, setTakeoverTyped] = useState("");
   const [takeoverBusy, setTakeoverBusy] = useState(false);
-  const [takeoverProblem, setTakeoverProblem] = useState<HostProblem | null>(
-    null,
-  );
+  const [takeoverProblem, setTakeoverProblem] = useState<HostProblem | null>(null);
   const [reloadBusy, setReloadBusy] = useState(false);
   const readOnlyGate = useRef<HTMLFieldSetElement | null>(null);
   // Turn every control that changes the event off, and name the reason on it,
@@ -301,8 +277,7 @@ export default function App() {
       return;
     }
     const reason = "read-only-reason";
-    const controls =
-      "button, input, select, textarea, [role='button'], [role='switch'], summary";
+    const controls = "button, input, select, textarea, [role='button'], [role='switch'], summary";
     const turnOff = (node: Element) => {
       if (!node.matches(controls) || node.closest("[data-read-only-allowed]")) {
         return;
@@ -320,10 +295,7 @@ export default function App() {
         return;
       }
       element.dataset.readOnlyDescribedby = current;
-      element.setAttribute(
-        "aria-describedby",
-        [current, reason].filter(Boolean).join(" "),
-      );
+      element.setAttribute("aria-describedby", [current, reason].filter(Boolean).join(" "));
     };
     for (const node of gate.querySelectorAll(controls)) {
       turnOff(node);
@@ -354,9 +326,7 @@ export default function App() {
     });
     return () => {
       observer.disconnect();
-      for (const element of gate.querySelectorAll<HTMLElement>(
-        "[data-read-only-disabled]",
-      )) {
+      for (const element of gate.querySelectorAll<HTMLElement>("[data-read-only-disabled]")) {
         if (element.dataset.readOnlyDisabled === "aria") {
           element.removeAttribute("aria-disabled");
         } else if ("disabled" in element) {
@@ -364,9 +334,7 @@ export default function App() {
         }
         delete element.dataset.readOnlyDisabled;
       }
-      for (const element of gate.querySelectorAll<HTMLElement>(
-        "[data-read-only-describedby]",
-      )) {
+      for (const element of gate.querySelectorAll<HTMLElement>("[data-read-only-describedby]")) {
         const previous = element.dataset.readOnlyDescribedby ?? "";
         if (previous) {
           element.setAttribute("aria-describedby", previous);
@@ -377,13 +345,8 @@ export default function App() {
       }
     };
   }, [readOnly]);
-  const lostLock =
-    botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
-  const freeLock =
-    botLock !== "unknown" &&
-    !foreignLock &&
-    !lostLock &&
-    botLock?.state === "free";
+  const lostLock = botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
+  const freeLock = botLock !== "unknown" && !foreignLock && !lostLock && botLock?.state === "free";
   // Without a bot token, "no computer runs the bot" and "could not check"
   // are not news: nothing could run it. Another computer running it still is.
   const botSetUp = settings?.botConfigured ?? true;
@@ -392,9 +355,7 @@ export default function App() {
   const setupReadiness: SetupReadiness | null = settings
     ? {
         botConfigured: settings.botConfigured,
-        server: settings.guildId
-          ? settings.guildName || "Chosen server"
-          : null,
+        server: settings.guildId ? settings.guildName || "Chosen server" : null,
         announcementChannel: settings.announcementChannelId
           ? settings.announcementChannelName || "Chosen channel"
           : null,
@@ -405,17 +366,10 @@ export default function App() {
       }
     : null;
   const channelsReady = Boolean(
-    settings?.guildId &&
-      settings.announcementChannelId &&
-      settings.revealChannelId,
+    settings?.guildId && settings.announcementChannelId && settings.revealChannelId,
   );
   // An own lock is not a reason: the gateway state says whether the bot runs.
-  const botOffReason:
-    | "foreign"
-    | "lost"
-    | "free"
-    | "unknown"
-    | null = foreignLock
+  const botOffReason: "foreign" | "lost" | "free" | "unknown" | null = foreignLock
     ? "foreign"
     : lostLock
       ? "lost"
@@ -439,11 +393,17 @@ export default function App() {
             : (settings?.botConfigured ?? true),
         restored: botStopped,
         writer: mission ? (mission.writer ?? botLock) : botLock,
-        gateway: mission
-          ? gatewayFromBotHealth(mission.bot)
-          : settings?.gateway,
+        messageContentIntent: settings?.botMessageContentIntent,
+        gateway: mission ? gatewayFromBotHealth(mission.bot) : settings?.gateway,
       }),
-    [settings?.botConfigured, settings?.gateway, mission, botLock, botStopped],
+    [
+      settings?.botConfigured,
+      settings?.botMessageContentIntent,
+      settings?.gateway,
+      mission,
+      botLock,
+      botStopped,
+    ],
   );
   function handleBotStopped() {
     setBotStopped(true);
@@ -527,14 +487,10 @@ export default function App() {
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
   // The demo matrix captures the toast state; the app never reads this.
-  const [toast, setToastState] = useState<{ text: string; id: number } | null>(
-    () => {
-      const notice = isDemoMode()
-        ? new URLSearchParams(window.location.search).get("notice")
-        : null;
-      return notice ? { text: notice, id: 0 } : null;
-    },
-  );
+  const [toast, setToastState] = useState<{ text: string; id: number } | null>(() => {
+    const notice = isDemoMode() ? new URLSearchParams(window.location.search).get("notice") : null;
+    return notice ? { text: notice, id: 0 } : null;
+  });
   const [toastHovered, setToastHovered] = useState(false);
   const [toastFocused, setToastFocused] = useState(false);
   const toastId = useRef(0);
@@ -544,12 +500,10 @@ export default function App() {
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
-  const [botDialogIntent, setBotDialogIntent] = useState<"replace" | null>(
-    () =>
-      isDemoMode() &&
-      new URLSearchParams(window.location.search).get("botReplace") === "1"
-        ? "replace"
-        : null,
+  const [botDialogIntent, setBotDialogIntent] = useState<"replace" | null>(() =>
+    isDemoMode() && new URLSearchParams(window.location.search).get("botReplace") === "1"
+      ? "replace"
+      : null,
   );
 
   function openBotDialog(intent?: "replace") {
@@ -558,12 +512,9 @@ export default function App() {
   }
   const [redactionPreview, setRedactionPreview] = useState(false);
   const initialStatusMenuOpen =
-    isDemoMode() &&
-    new URLSearchParams(window.location.search).get("menu") === "status";
+    isDemoMode() && new URLSearchParams(window.location.search).get("menu") === "status";
   const [paletteOpen, setPaletteOpen] = useState(
-    () =>
-      isDemoMode() &&
-      new URLSearchParams(window.location.search).get("palette") === "1",
+    () => isDemoMode() && new URLSearchParams(window.location.search).get("palette") === "1",
   );
 
   function setToast(text: string | null) {
@@ -582,9 +533,7 @@ export default function App() {
     if (toastTouched.current) {
       return;
     }
-    setToastState((current) =>
-      current && isTransientToast(current.text) ? null : current,
-    );
+    setToastState((current) => (current && isTransientToast(current.text) ? null : current));
   }, [view, botDialogOpen, paletteOpen]);
 
   useEffect(() => {
@@ -609,15 +558,11 @@ export default function App() {
     }, remaining);
     return () => {
       window.clearTimeout(timer);
-      toastDwellLeft.current = Math.max(
-        0,
-        remaining - (Date.now() - startedAt),
-      );
+      toastDwellLeft.current = Math.max(0, remaining - (Date.now() - startedAt));
     };
   }, [toast, toastPaused]);
 
-  const resolvedTheme: Theme =
-    themeChoice === "system" ? systemTheme : themeChoice;
+  const resolvedTheme: Theme = themeChoice === "system" ? systemTheme : themeChoice;
   const firstView = useRef(true);
 
   useEffect(() => {
@@ -625,19 +570,13 @@ export default function App() {
   }, [resolvedTheme]);
 
   useEffect(() => {
-    window.sessionStorage.setItem(
-      "msw.reveal.streamSafe",
-      streamSafe ? "1" : "0",
-    );
+    window.sessionStorage.setItem("msw.reveal.streamSafe", streamSafe ? "1" : "0");
   }, [streamSafe]);
 
   // The reveal always opens stream-safe. An explicit `stream=0` is a review
   // override for the design gate; it is not a participant or host control.
   useEffect(() => {
-    if (
-      view === "reveal" &&
-      new URLSearchParams(window.location.search).get("stream") !== "0"
-    ) {
+    if (view === "reveal" && new URLSearchParams(window.location.search).get("stream") !== "0") {
       setStreamSafe(true);
     }
   }, [view]);
@@ -661,76 +600,64 @@ export default function App() {
     setStatus("loading");
     const queryTheme = new URLSearchParams(window.location.search).get("theme");
     const load = (attempt: number) =>
-    Promise.all([
-      loadMissionControl(scenario),
-      loadSettings(scenario),
-      loadAuditLog(scenario),
-      loadSetup(scenario),
-      loadPeople(scenario),
-      loadPlan(scenario),
-      loadRevealPackage(scenario),
-    ])
-      .then(
-        ([
-          nextMission,
-          nextSettings,
-          nextAudit,
-          nextSetup,
-          nextPeople,
-          nextPlan,
-          nextReveal,
-        ]) => {
-        if (cancelled) {
-          return;
-        }
-        if (queryTheme === "light" || queryTheme === "dark") {
-          nextSettings = { ...nextSettings, theme: queryTheme };
-          setThemeChoice(queryTheme);
-        } else {
-          setThemeChoice(nextSettings.theme);
-        }
-        setMission(nextMission);
-        setSettings(nextSettings);
-        setOriginalSettings(nextSettings);
-        setAudit(nextAudit.entries);
-        setAuditHasMore(nextAudit.hasMore);
-        setAuditTotal(nextAudit.total);
-        setAuditBeforeId(nextAudit.nextBeforeId);
-        setSetup(nextSetup);
-        setPeople(nextPeople);
-        setPlan(nextPlan);
-        setRevealPackage(nextReveal);
-        setDirty(
-          isDemoMode() &&
-            new URLSearchParams(window.location.search).get("dirty") === "1",
-        );
-        setStatus("ready");
-        },
-      )
-      .catch((error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        const problem = describeHostError(error, "MSW-UI-002");
-        // A full disk or a locked data folder does not fix itself: show it.
-        const dataProblem = problem.code.startsWith("MSW-DATA-");
-        // The backend can still be starting (the first launch creates the
-        // database). Keep the loading state and retry before an error.
-        if (!dataProblem && scenario !== "error" && attempt < START_RETRY_MS.length) {
-          retryTimer = window.setTimeout(
-            () => load(attempt + 1),
-            START_RETRY_MS[attempt],
-          );
-          return;
-        }
-        setErrorCode(error instanceof HostError ? error.code : problem.code);
-        setStartDetail(dataProblem ? problem.message : undefined);
-        setStatus("error");
-        if (reloadFocus.current) {
-          reloadFocus.current = false;
-          focusMainHeading();
-        }
-      });
+      Promise.all([
+        loadMissionControl(scenario),
+        loadSettings(scenario),
+        loadAuditLog(scenario),
+        loadSetup(scenario),
+        loadPeople(scenario),
+        loadPlan(scenario),
+        loadRevealPackage(scenario),
+      ])
+        .then(
+          ([nextMission, nextSettings, nextAudit, nextSetup, nextPeople, nextPlan, nextReveal]) => {
+            if (cancelled) {
+              return;
+            }
+            if (queryTheme === "light" || queryTheme === "dark") {
+              nextSettings = { ...nextSettings, theme: queryTheme };
+              setThemeChoice(queryTheme);
+            } else {
+              setThemeChoice(nextSettings.theme);
+            }
+            setMission(nextMission);
+            setSettings(nextSettings);
+            setOriginalSettings(nextSettings);
+            setAudit(nextAudit.entries);
+            setAuditHasMore(nextAudit.hasMore);
+            setAuditTotal(nextAudit.total);
+            setAuditBeforeId(nextAudit.nextBeforeId);
+            setSetup(nextSetup);
+            setPeople(nextPeople);
+            setPlan(nextPlan);
+            setRevealPackage(nextReveal);
+            setDirty(
+              isDemoMode() && new URLSearchParams(window.location.search).get("dirty") === "1",
+            );
+            setStatus("ready");
+          },
+        )
+        .catch((error: unknown) => {
+          if (cancelled) {
+            return;
+          }
+          const problem = describeHostError(error, "MSW-UI-002");
+          // A full disk or a locked data folder does not fix itself: show it.
+          const dataProblem = problem.code.startsWith("MSW-DATA-");
+          // The backend can still be starting (the first launch creates the
+          // database). Keep the loading state and retry before an error.
+          if (!dataProblem && scenario !== "error" && attempt < START_RETRY_MS.length) {
+            retryTimer = window.setTimeout(() => load(attempt + 1), START_RETRY_MS[attempt]);
+            return;
+          }
+          setErrorCode(error instanceof HostError ? error.code : problem.code);
+          setStartDetail(dataProblem ? problem.message : undefined);
+          setStatus("error");
+          if (reloadFocus.current) {
+            reloadFocus.current = false;
+            focusMainHeading();
+          }
+        });
     load(0);
     return () => {
       cancelled = true;
@@ -774,10 +701,7 @@ export default function App() {
   }, [view]);
 
   useEffect(() => {
-    document.body.classList.toggle(
-      "no-scroll",
-      botDialogOpen || paletteOpen,
-    );
+    document.body.classList.toggle("no-scroll", botDialogOpen || paletteOpen);
     return () => document.body.classList.remove("no-scroll");
   }, [botDialogOpen, paletteOpen]);
 
@@ -809,20 +733,17 @@ export default function App() {
   // refresh the reveal package. Load the package when the reveal becomes the
   // next step, so the shared publish dialog never shows stale turns (MSW-254).
   useEffect(() => {
-    if (
-      view !== "mission" ||
-      mission?.nextAction?.actionLabel !== "Reveal event"
-    ) {
+    if (view !== "mission" || mission?.nextAction?.actionLabel !== "Reveal event") {
       return;
     }
-    loadRevealPackage(scenario).then(setRevealPackage).catch(() => undefined);
+    loadRevealPackage(scenario)
+      .then(setRevealPackage)
+      .catch(() => undefined);
   }, [view, mission?.nextAction?.actionLabel, scenario]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      const modal = document.querySelector(
-        '[role="dialog"][aria-modal="true"]',
-      );
+      const modal = document.querySelector('[role="dialog"][aria-modal="true"]');
       if (modal && !modal.classList.contains("palette")) {
         return;
       }
@@ -834,7 +755,6 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
 
   /** Reload every command. Only a new event, a restore, or a retry needs it. */
   function reloadView() {
@@ -881,10 +801,7 @@ export default function App() {
   }
 
   function refreshPeople() {
-    return refreshRegion(
-      "people",
-      async () => setPeople(await loadPeople(scenario)),
-    );
+    return refreshRegion("people", async () => setPeople(await loadPeople(scenario)));
   }
 
   function refreshSettings() {
@@ -920,14 +837,8 @@ export default function App() {
       setView("setup");
       return;
     }
-    if (
-      label === "Open participation settings" ||
-      label === "Open claim cap settings"
-    ) {
-      const target =
-        label === "Open participation settings"
-          ? "handoff-policy"
-          : "async-claims";
+    if (label === "Open participation settings" || label === "Open claim cap settings") {
+      const target = label === "Open participation settings" ? "handoff-policy" : "async-claims";
       setView("setup");
       setToast(
         label === "Open participation settings"
@@ -1120,12 +1031,7 @@ export default function App() {
     participantId: string,
     expectedVersion: number,
   ) {
-    const next = await editPlanAssignment(
-      round,
-      trackCode,
-      participantId,
-      expectedVersion,
-    );
+    const next = await editPlanAssignment(round, trackCode, participantId, expectedVersion);
     setPlan(next);
     setToast("Schedule saved as a new version.");
   }
@@ -1134,11 +1040,7 @@ export default function App() {
   // records the turn, the DM, and the audit entry.
   async function handleAddFile(participantId: string, path: string) {
     try {
-      const turn = await addFileForParticipant(
-        mission?.event?.id ?? "",
-        participantId,
-        path,
-      );
+      const turn = await addFileForParticipant(mission?.event?.id ?? "", participantId, path);
       setToast(
         turn.lateAddedByHost
           ? `File added for ${turn.displayName}. The turn was late.`
@@ -1187,10 +1089,7 @@ export default function App() {
     }
   }
 
-  async function handleCheckAddPerson(
-    userId: string,
-    name: string,
-  ): Promise<AddPersonCheck> {
+  async function handleCheckAddPerson(userId: string, name: string): Promise<AddPersonCheck> {
     return checkAddPerson(userId, name);
   }
 
@@ -1274,9 +1173,7 @@ export default function App() {
   ) {
     try {
       setPeople(await addAvailability(participantId, startsAt, endsAt, note));
-      setToast(
-        "Away range saved. Regenerate the draft schedule to apply it.",
-      );
+      setToast("Away range saved. Regenerate the draft schedule to apply it.");
     } catch (error) {
       showError(`Could not save the away range. ${errorDetail(error)}`);
     }
@@ -1395,12 +1292,7 @@ export default function App() {
           action === "extend"
             ? (chosenHours ?? durationOf("extend-turn-deadline").defaultHours)
             : 0;
-        await decideDeadline(
-          decision.assignmentId,
-          action,
-          hours,
-          "Host decision",
-        );
+        await decideDeadline(decision.assignmentId, action, hours, "Host decision");
         setToast(
           action === "missed"
             ? "Turn marked missed. The pair counts as seen."
@@ -1491,11 +1383,7 @@ export default function App() {
         return false;
       }
       await exportHandover(path, format);
-      setToast(
-        format === "csv"
-          ? "Handover CSV saved."
-          : "Printable handover page saved.",
-      );
+      setToast(format === "csv" ? "Handover CSV saved." : "Printable handover page saved.");
       return true;
     } catch (error) {
       setToast(`Could not save the handover sheet. ${errorDetail(error)}`);
@@ -1573,7 +1461,9 @@ export default function App() {
       setView("reveal");
       // Mission control still shows the pre-reveal next step until it loads
       // again. Refresh it quietly; the reveal view is already current.
-      void loadMissionControl(scenario).then(setMission).catch(() => undefined);
+      void loadMissionControl(scenario)
+        .then(setMission)
+        .catch(() => undefined);
       return { published: true, blocked: [] };
     } catch (error) {
       showError(`Could not reveal the event. ${errorDetail(error)}`);
@@ -1633,9 +1523,7 @@ export default function App() {
     const intake = mission?.event?.mode === "Async" ? "Seed intake" : "Seed round";
     try {
       const result = await lockRoster();
-      setToast(
-        `${intake} closed. ${result.active} active, ${result.fillIns} without a seed.`,
-      );
+      setToast(`${intake} closed. ${result.active} active, ${result.fillIns} without a seed.`);
       void refreshMission();
     } catch (error) {
       showError(`Could not close the ${intake.toLowerCase()}. ${errorDetail(error)}`);
@@ -1698,22 +1586,14 @@ export default function App() {
   async function handleDecideSeedReview(trackCode: string, keep: boolean) {
     try {
       await decideSeedReview(trackCode, keep);
-      setToast(
-        keep
-          ? `Track ${trackCode} kept.`
-          : `Asked for a new file for track ${trackCode}.`,
-      );
+      setToast(keep ? `Track ${trackCode} kept.` : `Asked for a new file for track ${trackCode}.`);
       void refreshMission();
     } catch (error) {
       showError(`Could not decide the seed. ${errorDetail(error)}`);
     }
   }
 
-  async function handleMoveRoundDeadline(
-    roundNo: number,
-    deadlineAt: number,
-    reason: string,
-  ) {
+  async function handleMoveRoundDeadline(roundNo: number, deadlineAt: number, reason: string) {
     try {
       await moveRoundDeadline(roundNo, deadlineAt, reason);
       setToast(`Round ${roundNo} deadline moved. Everyone editing was notified.`);
@@ -1786,8 +1666,7 @@ export default function App() {
   const topbarTitle =
     status === "error"
       ? "Not loaded"
-      : mission?.event?.name ??
-        (status === "loading" ? "Loading event…" : "No event yet");
+      : (mission?.event?.name ?? (status === "loading" ? "Loading event…" : "No event yet"));
 
   const content: ReactNode =
     view === "help" ? (
@@ -1812,10 +1691,7 @@ export default function App() {
       // The view keeps its title, so the host knows where the error is. One
       // sentence names the page that did not load.
       <div className="view">
-        <PageHeader
-          title={viewTitles[view]}
-          description="Nothing was changed."
-        />
+        <PageHeader title={viewTitles[view]} description="Nothing was changed." />
         <ErrorState
           title={`${viewTitles[view]} could not load`}
           code={errorCode}
@@ -1947,9 +1823,7 @@ export default function App() {
           setToast(blocker.message);
           if (!blocker.trackCode) {
             requestAnimationFrame(() => {
-              document
-                .querySelector<HTMLElement>(".next-call button, .queue-row button")
-                ?.focus();
+              document.querySelector<HTMLElement>(".next-call button, .queue-row button")?.focus();
             });
             return;
           }
@@ -1980,9 +1854,7 @@ export default function App() {
         onSetTitle={handleSetTrackTitle}
         onAddComment={async (trackCode, participantId, kind, body) => {
           try {
-            setRevealPackage(
-              await addTrackComment(trackCode, participantId, kind, body),
-            );
+            setRevealPackage(await addTrackComment(trackCode, participantId, kind, body));
           } catch (error) {
             showError(`Could not add the comment. ${errorDetail(error)}`);
             throw error;
@@ -2075,10 +1947,7 @@ export default function App() {
       </>
     ) : hasEvent ? (
       <div className="view">
-        <PageHeader
-          title={viewTitles[view]}
-          description="Nothing was changed."
-        />
+        <PageHeader title={viewTitles[view]} description="Nothing was changed." />
         <ErrorState
           title={`${viewTitles[view]} could not load`}
           code={errorCode}
@@ -2105,17 +1974,12 @@ export default function App() {
       onPointerLeave={() => setToastHovered(false)}
       onFocus={() => setToastFocused(true)}
       onBlur={(event) => {
-        if (
-          !event.currentTarget.contains(event.relatedTarget as Node | null)
-        ) {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
           setToastFocused(false);
         }
       }}
     >
-      <Icon
-        name={toastTone(toast.text) === "error" ? "alert" : "check"}
-        size={18}
-      />
+      <Icon name={toastTone(toast.text) === "error" ? "alert" : "check"} size={18} />
       <span>{toast.text}</span>
       <button
         type="button"
@@ -2176,15 +2040,9 @@ export default function App() {
               type="button"
               className="icon-button"
               aria-label={
-                resolvedTheme === "dark"
-                  ? "Switch to light theme"
-                  : "Switch to dark theme"
+                resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"
               }
-              title={
-                resolvedTheme === "dark"
-                  ? "Switch to light theme"
-                  : "Switch to dark theme"
-              }
+              title={resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
               onClick={toggleTheme}
             >
               <Icon name={resolvedTheme === "dark" ? "sun" : "moon"} size={18} />
@@ -2237,16 +2095,12 @@ export default function App() {
                       ? "Another computer owns this event."
                       : "This copy is older than the other computer's."}
                   </strong>{" "}
-                  You can read everything here, but this computer cannot change
-                  the settings, the rounds, the schedule, the people, or
-                  restore a backup.
+                  You can read everything here, but this computer cannot change the settings, the
+                  rounds, the schedule, the people, or restore a backup.
                   {foreignLock ? (
                     <>
                       {" "}
-                      {ownerName
-                        ? `Computer ${ownerName} was`
-                        : "The other computer was"}{" "}
-                      last seen{" "}
+                      {ownerName ? `Computer ${ownerName} was` : "The other computer was"} last seen{" "}
                       {botLock?.heartbeatAt
                         ? formatInstant(botLock.heartbeatAt, settings?.timezone)
                         : "recently"}
@@ -2271,9 +2125,7 @@ export default function App() {
                       disabled={reloadBusy}
                       onClick={() => void handleReloadFromOwner()}
                     >
-                      {reloadBusy
-                        ? "Reloading…"
-                        : "Reload from the other computer's copy"}
+                      {reloadBusy ? "Reloading…" : "Reload from the other computer's copy"}
                     </Button>
                   ) : null}
                   <Button
@@ -2291,9 +2143,7 @@ export default function App() {
               and each one names the reason (MSW-271). A disabled fieldset does
               it natively, keeps the event facts in the accessibility tree, and
               leaves the reading order alone. */}
-          <ReadOnlyContext.Provider
-            value={readOnly ? "read-only-reason" : null}
-          >
+          <ReadOnlyContext.Provider value={readOnly ? "read-only-reason" : null}>
             <fieldset
               ref={readOnlyGate}
               aria-describedby={readOnly ? "read-only-reason" : undefined}
@@ -2308,9 +2158,7 @@ export default function App() {
         {/* An empty live region has no role: a permanent role="alert" would
             answer every alert query in the app. */}
         <div
-          role={
-            toast && toastTone(toast.text) !== "error" ? "status" : undefined
-          }
+          role={toast && toastTone(toast.text) !== "error" ? "status" : undefined}
           aria-live="polite"
           className="toast-region"
         >
@@ -2374,12 +2222,12 @@ export default function App() {
           }
         >
           <p id="takeover-scope">
-            This computer becomes the owner of the event data. Take over only
-            if the other computer stopped.
+            This computer becomes the owner of the event data. Take over only if the other computer
+            stopped.
           </p>
           <p id="takeover-help">
-            Stop the bot on the other computer first. Two bots for one event
-            send duplicate messages. The app records the takeover.
+            Stop the bot on the other computer first. Two bots for one event send duplicate
+            messages. The app records the takeover.
           </p>
           <p className="dialog__warning" id="takeover-instructions">
             Type <code>TAKE OVER</code> in capital letters to continue.
@@ -2412,12 +2260,8 @@ export default function App() {
           replaceTokenOnOpen={botDialogIntent === "replace"}
           onSaved={(next) => {
             setBotStopped(false);
-            setSettings((current) =>
-              current ? mergeBotSettings(current, next) : next,
-            );
-            setOriginalSettings((current) =>
-              current ? mergeBotSettings(current, next) : next,
-            );
+            setSettings((current) => (current ? mergeBotSettings(current, next) : next));
+            setOriginalSettings((current) => (current ? mergeBotSettings(current, next) : next));
             setToast("Discord connection saved.");
           }}
           onClose={() => {
@@ -2436,10 +2280,7 @@ export default function App() {
   );
 }
 
-export function mergeBotSettings(
-  current: HostSettings,
-  next: HostSettings,
-): HostSettings {
+export function mergeBotSettings(current: HostSettings, next: HostSettings): HostSettings {
   return {
     ...current,
     botConfigured: next.botConfigured,
@@ -2447,6 +2288,7 @@ export function mergeBotSettings(
     botOwnerId: next.botOwnerId,
     botOwnerName: next.botOwnerName,
     botMembersIntent: next.botMembersIntent,
+    botMessageContentIntent: next.botMessageContentIntent,
     tokenStorage: next.tokenStorage,
     keychainError: false,
     guildId: next.guildId,
@@ -2468,10 +2310,7 @@ type StepState = "done" | "current" | "next";
  * Setup, Participants, and Schedule are done and mission control carries the
  * phase. Reveal becomes current when the event is ready to reveal.
  */
-export function lifecycleState(
-  mission: MissionControl | null,
-  botConfigured = true,
-): StepState[] {
+export function lifecycleState(mission: MissionControl | null, botConfigured = true): StepState[] {
   // Before the mission loads, no step is known: a marker would point at the
   // wrong step on every loading screen.
   if (mission === null) {
@@ -2506,11 +2345,7 @@ export function lifecycleState(
   // A published reveal finishes every step.
   const doneThrough = stage === "Reveal" ? 4 : current === null ? 3 : current - 1;
   return lifecycleItems.map((_, index) =>
-    index + 1 === current
-      ? "current"
-      : index + 1 <= doneThrough
-        ? "done"
-        : "next",
+    index + 1 === current ? "current" : index + 1 <= doneThrough ? "done" : "next",
   );
 }
 
@@ -2576,16 +2411,11 @@ function Sidebar({
       return;
     }
     const update = () =>
-      setMoreSteps(
-        element.scrollWidth - element.clientWidth - element.scrollLeft > 2,
-      );
+      setMoreSteps(element.scrollWidth - element.clientWidth - element.scrollLeft > 2);
     update();
     element.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
-    const observer =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(update);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     observer?.observe(element);
     return () => {
       element.removeEventListener("scroll", update);
@@ -2630,9 +2460,7 @@ function Sidebar({
           {lifecycleItems.map((entry, index) => {
             const state = states[index];
             const label =
-              entry.view === "plan" && mission?.event?.mode === "Async"
-                ? "Queue"
-                : entry.label;
+              entry.view === "plan" && mission?.event?.mode === "Async" ? "Queue" : entry.label;
             return (
               <button
                 key={entry.view}
@@ -2640,11 +2468,7 @@ function Sidebar({
                 {...item(entry.view)}
                 aria-label={label}
                 aria-description={
-                  state === "done"
-                    ? "Step done"
-                    : state === "current"
-                      ? "Current step"
-                      : undefined
+                  state === "done" ? "Step done" : state === "current" ? "Current step" : undefined
                 }
                 data-step={state}
               >
@@ -2654,10 +2478,7 @@ function Sidebar({
                     className={`nav-item__marker nav-item__marker--${state}`}
                     aria-hidden="true"
                   >
-                    <Icon
-                      name={state === "done" ? "check" : "caret-right"}
-                      size={14}
-                    />
+                    <Icon name={state === "done" ? "check" : "caret-right"} size={14} />
                   </span>
                 ) : null}
               </button>
@@ -2730,17 +2551,8 @@ function StatusMenu({
   const health = mission?.bot;
   const event = mission?.event;
   const tone: StatusTone =
-    status === "error"
-      ? "danger"
-      : status === "loading"
-        ? "muted"
-        : bot.tone;
-  const botText =
-    status === "loading"
-      ? "Checking"
-      : status === "error"
-        ? "Not started"
-        : bot.pill;
+    status === "error" ? "danger" : status === "loading" ? "muted" : bot.tone;
+  const botText = status === "loading" ? "Checking" : status === "error" ? "Not started" : bot.pill;
 
   return (
     <div className="menu-anchor" ref={ref}>
@@ -2757,20 +2569,13 @@ function StatusMenu({
         <span>{botText}</span>
       </button>
       {open ? (
-        <div
-          className="popover"
-          id="status-popover"
-          role="dialog"
-          aria-label="Bot health"
-        >
+        <div className="popover" id="status-popover" role="dialog" aria-label="Bot health">
           <div className="popover__head">
             <strong>Bot health</strong>
             <StatusChip tone={tone}>{bot.chip}</StatusChip>
           </div>
           <p className="popover__detail">
-            {status === "error"
-              ? "The app did not start. The bot state is unknown."
-              : bot.detail}
+            {status === "error" ? "The app did not start. The bot state is unknown." : bot.detail}
           </p>
           <dl className="popover__facts">
             <dt>Bot</dt>
@@ -2833,12 +2638,7 @@ function HelpMenu({
         <Icon name="help" size={18} />
       </button>
       {open ? (
-        <div
-          className="popover"
-          id="help-popover"
-          role="dialog"
-          aria-label="Help"
-        >
+        <div className="popover" id="help-popover" role="dialog" aria-label="Help">
           <div className="popover__head">
             <strong>Monsquaz Swap</strong>
             <span className="code">v{packageInfo.version}</span>

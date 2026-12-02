@@ -9,10 +9,7 @@ const foreign: WriterStatus = {
   lostLockAt: null,
 };
 
-function gateway(
-  state: GatewayStatus["state"],
-  lastError: string | null = null,
-): GatewayStatus {
+function gateway(state: GatewayStatus["state"], lastError: string | null = null): GatewayStatus {
   return {
     state,
     attempt: state === "reconnecting" ? 3 : 0,
@@ -114,6 +111,34 @@ describe("botState", () => {
     expect(state.kind).toBe("locked-elsewhere");
     expect(state.pill).toBe("Bot elsewhere");
     expect(state.chip).toBe("Another computer");
+  });
+
+  it("warns when the gateway is online but the bot cannot read messages", () => {
+    const state = botState({
+      configured: true,
+      restored: false,
+      writer: own,
+      gateway: gateway("online"),
+      messageContentIntent: false,
+    });
+    // The gateway is up, so buttons still work; the chip says what is wrong.
+    expect(state.kind).toBe("online");
+    expect(state.tone).toBe("warn");
+    expect(state.pill).toBe("Bot needs setup");
+    expect(state.chip).toBe("Needs message intent");
+    expect(state.detail).toMatch(/does not let it read message text/i);
+    expect(state.detail).toMatch(/Message Content Intent/i);
+  });
+
+  it("stays quiet when the app never read the intent", () => {
+    const state = botState({
+      configured: true,
+      restored: false,
+      writer: own,
+      gateway: gateway("online"),
+    });
+    expect(state.pill).toBe("Bot ok");
+    expect(state.chip).toBe("Connected");
   });
 
   it("never says Discord is connected when no token is stored", () => {

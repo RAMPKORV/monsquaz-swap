@@ -76,11 +76,17 @@ export function botState({
   restored,
   writer,
   gateway,
+  messageContentIntent,
 }: {
   configured: boolean;
   restored: boolean;
   writer?: WriterStatus | "unknown" | null;
   gateway?: GatewayStatus;
+  /**
+   * False only when Discord said the bot lacks "Message Content Intent".
+   * Undefined is an older save the app never read, so it stays quiet.
+   */
+  messageContentIntent?: boolean;
 }): BotState {
   if (!configured) {
     return restored
@@ -117,8 +123,7 @@ export function botState({
       tone: "warn",
       pill: "Bot elsewhere",
       chip: "Another computer",
-      detail:
-        "Another computer runs the bot. This computer does not send messages.",
+      detail: "Another computer runs the bot. This computer does not send messages.",
     };
   }
   if (restored) {
@@ -127,8 +132,7 @@ export function botState({
       tone: "warn",
       pill: "Bot stopped",
       chip: "Stopped",
-      detail:
-        "The restore stopped the bot. Start it again to send offers and collect files.",
+      detail: "The restore stopped the bot. Start it again to send offers and collect files.",
     };
   }
   if (writer?.lostLockAt) {
@@ -137,8 +141,7 @@ export function botState({
       tone: "warn",
       pill: "Bot stopped",
       chip: "Stopped",
-      detail:
-        "Another computer took over the bot. The bot stopped on this computer.",
+      detail: "Another computer took over the bot. The bot stopped on this computer.",
     };
   }
   // A rejected key never heals by reconnecting, so it is its own state.
@@ -148,8 +151,7 @@ export function botState({
       tone: "danger",
       pill: "Bot key rejected",
       chip: "Key rejected",
-      detail:
-        "Discord rejected the bot key. The bot cannot start with this key.",
+      detail: "Discord rejected the bot key. The bot cannot start with this key.",
     };
   }
   if (writer?.state === "free") {
@@ -162,6 +164,18 @@ export function botState({
     };
   }
   if (gateway?.state === "online") {
+    if (messageContentIntent === false) {
+      // The gateway is up, but the bot reads every DM as empty. "Bot ok"
+      // would be false (cold-start review, cycle 5).
+      return {
+        kind: "online",
+        tone: "warn",
+        pill: "Bot needs setup",
+        chip: "Needs message intent",
+        detail:
+          "The bot is connected, but Discord does not let it read message text. Turn on Message Content Intent in the Discord Developer Portal, then reconnect the bot.",
+      };
+    }
     return {
       kind: "online",
       // A resting state: neutral text with its icon, never green (rule 13).
@@ -169,7 +183,7 @@ export function botState({
       pill: "Bot ok",
       chip: "Connected",
       detail: `Connected to Discord.${gateway.attempt > 0 ? ` Connected after ${gateway.attempt} ${gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`,
-          };
+    };
   }
   if (gateway?.state === "starting") {
     return {
@@ -178,7 +192,7 @@ export function botState({
       pill: "Bot connecting",
       chip: "Connecting",
       detail: "The bot is starting.",
-          };
+    };
   }
   if (gateway?.state === "reconnecting") {
     return {
@@ -189,7 +203,7 @@ export function botState({
       detail: `Reconnecting, attempt ${gateway.attempt}. Offers and replies wait until the bot is back.${
         gateway.lastError ? ` ${gateway.lastError}.` : ""
       }`,
-          };
+    };
   }
   return {
     kind: "offline",

@@ -393,6 +393,8 @@ export type HostSettings = {
   botOwnerName: string;
   /** "Server Members Intent" at the save. The member picker needs it. */
   botMembersIntent?: boolean;
+  /** "Message Content Intent" at the save. Absent before the app read it. */
+  botMessageContentIntent?: boolean;
   tokenStorage: "keychain" | "session" | "none";
   keychainError?: boolean;
   guildId: string;
@@ -421,6 +423,8 @@ export type BotPreview = {
   inviteUrl: string;
   /** The member picker needs "Server Members Intent". */
   membersIntent?: boolean;
+  /** The bot reads DM text only with "Message Content Intent". */
+  messageContentIntent?: boolean;
 };
 
 export type MemberOption = {

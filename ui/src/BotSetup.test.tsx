@@ -31,6 +31,7 @@ function settings(owner: string): HostSettings {
     botOwnerId: owner ? "1" : "",
     botOwnerName: owner,
     botMembersIntent: true,
+    botMessageContentIntent: true,
     tokenStorage: "keychain",
     guildId: "10",
     guildName: "Night Shift",
@@ -75,34 +76,27 @@ function open(owner: string, withSettings: HostSettings = settings(owner)) {
   return screen.getByRole("dialog", { name: "Connect the Discord bot" });
 }
 
-const NEW_TOKEN =
-  "dddddddddddddddddddddddd.eeeeee.fffffffffffffffffffffffffff";
+const NEW_TOKEN = "dddddddddddddddddddddddd.eeeeee.fffffffffffffffffffffffffff";
 
 describe("BotSetupDialog test message", () => {
   beforeEach(() => {
     vi.mocked(loadBotMembers)
       .mockReset()
       .mockResolvedValue([{ id: "77", name: "Mira" }]);
-    vi.mocked(sendBotTestDm)
-      .mockReset()
-      .mockResolvedValue({ messageId: "m1", recipient: "" });
+    vi.mocked(sendBotTestDm).mockReset().mockResolvedValue({ messageId: "m1", recipient: "" });
   });
 
   // scenario: The host sends the test message to a server member
   it("sends the picked member's id to the send command", async () => {
     const dialog = open("Robin");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Send to someone else" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send to someone else" }));
     const picker = await within(dialog).findByRole("combobox", {
       name: "Send a test direct message",
     });
     await within(picker).findByRole("option", { name: "Mira" });
     fireEvent.change(picker, { target: { value: "77" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
-    expect(
-      await within(dialog).findByText("Test message sent to Mira."),
-    ).toBeInTheDocument();
+    expect(await within(dialog).findByText("Test message sent to Mira.")).toBeInTheDocument();
     expect(sendBotTestDm).toHaveBeenCalledWith("77");
     expect(screen.queryByLabelText(/user id/i)).toBeNull();
   });
@@ -112,14 +106,26 @@ describe("BotSetupDialog test message", () => {
   it("shows the saved connection without the token form", () => {
     const dialog = open("Robin");
     expect(within(dialog).queryByLabelText("Bot key (a long password you copy)")).toBeNull();
-    expect(
-      within(dialog).queryByRole("button", { name: "Save connection" }),
-    ).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Save connection" })).toBeNull();
     expect(within(dialog).getByText("#swap-announcements")).toBeInTheDocument();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Paste a new key" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Paste a new key" }));
     expect(within(dialog).getByLabelText("Bot key (a long password you copy)")).toBeInTheDocument();
+  });
+
+  // TODO(scenario): "The bot says when it cannot read message text" waits for
+  // the approved Gherkin.
+  it("warns when Discord does not let the bot read message text", () => {
+    const dialog = open("Robin", {
+      ...settings("Robin"),
+      botMessageContentIntent: false,
+    });
+    expect(within(dialog).getByText(/The bot cannot read message text/i)).toBeInTheDocument();
+    // The one portal link is already in the dialog, below the warning.
+    expect(
+      within(dialog).getAllByRole("button", {
+        name: "Open the Discord Developer Portal",
+      }),
+    ).toHaveLength(1);
   });
 
   it("sends to the bot owner without a recipient", async () => {
@@ -148,9 +154,7 @@ describe("BotSetupDialog test message", () => {
   it("names the missing intent when the member list fails", async () => {
     vi.mocked(loadBotMembers).mockReset().mockRejectedValue(new Error("403"));
     const dialog = open("Robin");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Send to someone else" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send to someone else" }));
     expect(
       await within(dialog).findByText(
         /To choose someone else, turn on Server Members Intent in the Discord Developer Portal; the test to Robin still works\./,
@@ -187,22 +191,16 @@ describe("BotSetupDialog channel mapping", () => {
   it("changes the channels with the stored token and no token field", async () => {
     const dialog = open("Robin");
     expect(within(dialog).queryByLabelText("Bot key (a long password you copy)")).toBeNull();
-    expect(
-      within(dialog).queryByText(/paste the bot key again/i),
-    ).toBeNull();
+    expect(within(dialog).queryByText(/paste the bot key again/i)).toBeNull();
 
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Change server or channels" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change server or channels" }));
     expect(
       await within(dialog).findByRole("combobox", {
         name: "Announcement channel",
       }),
     ).toBeInTheDocument();
     expect(loadBotGuilds).toHaveBeenCalledWith("");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Save connection" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save connection" }));
     expect(saveBotSetup).toHaveBeenCalledWith(
       expect.objectContaining({
         token: "",
@@ -240,46 +238,32 @@ describe("BotSetupDialog channel mapping", () => {
     expect(guide!.querySelectorAll("li")).toHaveLength(4);
     expect(guide!.textContent).toContain("Message Content Intent");
     expect(
-      within(dialog).getByText("Discord calls this a token. Like a key to your group. Only you see it."),
+      within(dialog).getByText(
+        "Discord calls this a token. Like a key to your group. Only you see it.",
+      ),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Never share this key with anyone."),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Never share this key with anyone.")).toBeInTheDocument();
   });
   // scenario: The host replaces the stored bot token
 
   // MSW-226: the secondary action replaces the token.
   it("replaces the stored token from the secondary action", async () => {
     const dialog = open("Robin");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Paste a new key" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Paste a new key" }));
     fireEvent.change(within(dialog).getByLabelText("Bot key (a long password you copy)"), {
       target: { value: NEW_TOKEN },
     });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Check key" }),
-    );
-    expect(
-      await within(dialog).findByRole("combobox", { name: "Server" }),
-    ).toBeInTheDocument();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Save connection" }),
-    );
-    expect(saveBotSetup).toHaveBeenCalledWith(
-      expect.objectContaining({ token: NEW_TOKEN }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check key" }));
+    expect(await within(dialog).findByRole("combobox", { name: "Server" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save connection" }));
+    expect(saveBotSetup).toHaveBeenCalledWith(expect.objectContaining({ token: NEW_TOKEN }));
   });
   // scenario: A failed channel request does not ask for the stored token
 
   it("does not ask for the token again when a stored-token load fails", async () => {
-    vi.mocked(loadBotGuilds)
-      .mockReset()
-      .mockRejectedValue(new Error("Discord did not answer"));
+    vi.mocked(loadBotGuilds).mockReset().mockRejectedValue(new Error("Discord did not answer"));
     const dialog = open("Robin");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Change server or channels" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change server or channels" }));
     expect(
       await within(dialog).findByText(
         "Discord did not answer. Check the internet connection and try again.",
@@ -307,12 +291,7 @@ async function openWaiting() {
   const onClose = vi.fn();
   const onSaved = vi.fn();
   const view = render(
-    <BotSetupDialog
-      settings={noToken()}
-      lockReason={null}
-      onClose={onClose}
-      onSaved={onSaved}
-    />,
+    <BotSetupDialog settings={noToken()} lockReason={null} onClose={onClose} onSaved={onSaved} />,
   );
   fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
     target: { value: TOKEN },
@@ -353,9 +332,7 @@ describe("bot join detection", () => {
     expect(loadBotGuilds).toHaveBeenCalledTimes(1);
     await advance(4_000);
 
-    expect(
-      await screen.findByText("Bot joined The Night Shift."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Bot joined The Night Shift.")).toBeInTheDocument();
     expect(screen.getByLabelText("Server")).toHaveValue("900");
     expect(screen.getByLabelText("Announcement channel")).toHaveValue("9001");
     expect(screen.getByRole("button", { name: "Save connection" })).toBeEnabled();
@@ -381,9 +358,7 @@ describe("bot join detection", () => {
     await openWaiting();
 
     await advance(4_000);
-    expect(
-      await screen.findByText("Discord is busy. The app tries again."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Discord is busy. The app tries again.")).toBeInTheDocument();
     expect(loadBotGuilds).toHaveBeenCalledTimes(2);
 
     // The next check waits twice as long: not at 4 s, yes at 8 s.
@@ -398,13 +373,9 @@ describe("bot join detection", () => {
     await openWaiting();
 
     expect(screen.queryByLabelText("Server")).not.toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("Announcement channel"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Announcement channel")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Reveal channel")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Save connection" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save connection" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Open invite" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Copy invite link" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Check now" })).toBeEnabled();
@@ -413,16 +384,9 @@ describe("bot join detection", () => {
 
   it("puts the keychain action inside its notice", async () => {
     vi.mocked(loadBotGuilds).mockResolvedValue(ONE_SERVER);
-    vi.mocked(saveBotSetup).mockRejectedValue(
-      new Error("The OS keychain is not available."),
-    );
+    vi.mocked(saveBotSetup).mockRejectedValue(new Error("The OS keychain is not available."));
     render(
-      <BotSetupDialog
-        settings={noToken()}
-        lockReason={null}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />,
+      <BotSetupDialog settings={noToken()} lockReason={null} onClose={vi.fn()} onSaved={vi.fn()} />,
     );
     fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: TOKEN },
@@ -431,9 +395,7 @@ describe("bot join detection", () => {
     await screen.findByText(/key accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
 
-    const notice = (
-      await screen.findByText(/does not provide a keychain/i)
-    ).closest(".warning");
+    const notice = (await screen.findByText(/does not provide a keychain/i)).closest(".warning");
     expect(notice).not.toBeNull();
     expect(
       within(notice as HTMLElement).queryByText(/select use this session/i),
@@ -443,9 +405,7 @@ describe("bot join detection", () => {
         name: /use this session only/i,
       }),
     );
-    expect(
-      screen.getByRole("button", { name: "Save for this session" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save for this session" })).toBeEnabled();
   });
 
   it("keeps the remove action in the footer, outside the scrolling body", async () => {
@@ -479,30 +439,21 @@ describe("bot join detection", () => {
     expect(
       screen.getByText(/Enter the key for the bot account that was connected/i),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/You do not need to paste it again/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/You do not need to paste it again/i)).not.toBeInTheDocument();
   });
 
   it("puts the channel refresh action inside its notice", async () => {
     vi.mocked(loadBotGuilds).mockResolvedValue(ONE_SERVER);
     vi.mocked(loadBotChannels).mockResolvedValue([]);
     render(
-      <BotSetupDialog
-        settings={noToken()}
-        lockReason={null}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />,
+      <BotSetupDialog settings={noToken()} lockReason={null} onClose={vi.fn()} onSaved={vi.fn()} />,
     );
     fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: TOKEN },
     });
     fireEvent.click(screen.getByRole("button", { name: "Check key" }));
 
-    const notice = (
-      await screen.findByText(/no text channels/i)
-    ).closest(".bot-notice");
+    const notice = (await screen.findByText(/no text channels/i)).closest(".bot-notice");
     expect(notice).not.toBeNull();
     expect(
       within(notice as HTMLElement).getByRole("button", {

@@ -292,6 +292,7 @@ export type Decision = {
     | "Seeds"
     | "Fill-in"
     | "Expiry"
+    | "Restore"
     | "Outage";
   title: string;
   detail: string;

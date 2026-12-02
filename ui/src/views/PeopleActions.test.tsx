@@ -299,6 +299,8 @@ describe("link another account", () => {
     expect(screen.getByText("Linked to Priya (same person)")).toBeInTheDocument();
     const menu = await openMenu("Noor");
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Unlink Priya" }));
+    const confirm = await screen.findByRole("dialog", { name: /Unlink Priya/ });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Unlink" }));
     await waitFor(() => expect(unlinkAccounts).toHaveBeenCalledWith("100"));
   });
 });

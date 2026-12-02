@@ -288,6 +288,24 @@ impl DiscordPort for HttpDiscordPort {
         Ok(())
     }
 
+    async fn edit_channel_message(
+        &self,
+        channel_id: &DiscordChannelId,
+        message_id: &MessageId,
+        message: OutboundMessage,
+    ) -> Result<(), DiscordError> {
+        let channel = parse_id::<ChannelMarker>(&channel_id.0)?;
+        let message_id = parse_id::<MessageMarker>(&message_id.0)?;
+        let components = components(&message.buttons, &message.selects);
+        self.http
+            .update_message(channel, message_id)
+            .content(Some(&message.content))
+            .components(Some(&components))
+            .await
+            .map_err(map_http_error)?;
+        Ok(())
+    }
+
     async fn send_channel_message(
         &self,
         channel_id: &DiscordChannelId,
@@ -536,22 +554,6 @@ impl DiscordPort for HttpDiscordPort {
             });
         }
         Ok(histories)
-    }
-
-    async fn edit_channel_message(
-        &self,
-        channel_id: &DiscordChannelId,
-        message_id: &MessageId,
-        message: OutboundMessage,
-    ) -> Result<(), DiscordError> {
-        let channel = parse_id::<ChannelMarker>(&channel_id.0)?;
-        let message_id = parse_id::<MessageMarker>(&message_id.0)?;
-        self.http
-            .update_message(channel, message_id)
-            .content(Some(&message.content))
-            .await
-            .map_err(map_http_error)?;
-        Ok(())
     }
 
     async fn pin_channel_message(

@@ -1048,8 +1048,9 @@ fn a_claim_delivers_the_file_and_starts_the_deadline() {
         })
         .expect("the claim sends the file");
     let due = claimed_at + window;
-    assert!(caption.contains("edit the file and send it back here before"));
-    assert!(caption.contains(&format!("<t:{due}:f>")));
+    assert!(caption.contains("edit the file and send it back here."));
+    assert!(caption.contains("The deadline is on your track card."));
+    assert!(!caption.contains("<t:"), "{caption}");
     // The pair is seen, and the edit deadline starts at the claim time.
     assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track, &person).unwrap());
     let row = AssignmentRepo::get(fixture.db.conn(), &assignment)

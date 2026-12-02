@@ -208,6 +208,7 @@ pub fn run() {
             host::host_set_claim_cap,
             host::host_mark_participant_left,
             host::host_restore_participant,
+            host::host_answer_restore,
             host::host_remove_participant,
             host::host_list_blocks,
             host::host_block_person,

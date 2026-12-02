@@ -39,6 +39,30 @@ impl LiveRuntime {
             .is_some()
     }
 
+    /// Edit the track cards of the people a host move touched. The engine
+    /// already wrote the new due; the card reads it from the same database.
+    pub fn refresh_cards(&self, event_id: &str, user_ids: &[String]) {
+        if user_ids.is_empty() {
+            return;
+        }
+        let service = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .map(|running| running.service.clone());
+        let Some(service) = service else {
+            return;
+        };
+        let event_id = event_id.to_string();
+        let user_ids = user_ids.to_vec();
+        tauri::async_runtime::spawn(async move {
+            for user_id in user_ids {
+                service.refresh_track_card(&event_id, &user_id).await;
+            }
+        });
+    }
+
     pub fn wake(&self) {
         if let Some(running) = self
             .inner

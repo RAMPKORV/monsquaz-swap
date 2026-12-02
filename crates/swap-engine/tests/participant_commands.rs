@@ -3,7 +3,8 @@
 use std::sync::{Arc, Mutex};
 
 use swap_db::{
-    AssignmentRepo, Db, DeadlineRepo, FallbackThreadRepo, PackRecord, PackRepo, SeenRepo, TrackRepo,
+    AssignmentRepo, Db, DeadlineRepo, DeliveryRepo, FallbackThreadRepo, MetaRepo, PackRecord,
+    PackRepo, SeenRepo, TrackRepo,
 };
 use swap_discord::{
     DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher, FakeDiscord,
@@ -162,6 +163,103 @@ fn last_dm(discord: &FakeDiscord, user_id: &str) -> String {
         .rfind(|sent| sent.user_id.0 == user_id)
         .map(|sent| sent.message.content)
         .expect("the bot answers in a DM")
+}
+
+// TODO(scenario): A closed DM keeps the status text in the outbox (participant review, proposal pending approval)
+#[tokio::test]
+async fn a_closed_status_dm_is_kept_for_the_fallback() {
+    let (service, discord, db, _directory) = service(started());
+    discord.close_dms(DiscordUserId::new(user(0)));
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-1", "token"),
+            user_id: DiscordUserId::new(user(0)),
+            guild_id: None,
+            author_name: None,
+            command: SlashCommand::Status,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let db = db.lock().unwrap();
+    let pending = DeliveryRepo::pending(db.conn(), 100).unwrap();
+    assert!(
+        pending
+            .iter()
+            .any(|row| { String::from_utf8_lossy(&row.payload).contains("You have edited") }),
+        "the status text is queued when the DM is closed"
+    );
+}
+
+// TODO(scenario): A deleted track card is sent again (participant review, proposal pending approval)
+#[tokio::test]
+async fn a_deleted_track_card_is_sent_again() {
+    let fixture = started();
+    let (user_id, _, _) = open(&fixture.db, 0)[0].clone();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &user_id, SlashCommand::Claim).await;
+    let before = discord.sent_dms().len();
+    discord.fail_next_edit(swap_discord::DiscordError::UnknownMessage);
+    service.refresh_track_card(EVENT, &user_id).await;
+    assert_eq!(
+        discord.sent_dms().len(),
+        before + 1,
+        "a deleted card is sent again"
+    );
+}
+
+// TODO(scenario): A card in a fallback thread is edited or replaced there (participant review, proposal pending approval)
+#[tokio::test]
+async fn a_thread_card_is_edited_in_its_thread() {
+    let fixture = started();
+    let (user_id, _, _) = open(&fixture.db, 0)[0].clone();
+    let (service, discord, db, _directory) = service(fixture);
+    command(&service, &user_id, SlashCommand::Claim).await;
+    {
+        let db = db.lock().unwrap();
+        MetaRepo::set(
+            db.conn(),
+            &format!("participant.card.{EVENT}.{user_id}"),
+            "thread-1|missing",
+        )
+        .unwrap();
+    }
+    service.refresh_track_card(EVENT, &user_id).await;
+    assert!(
+        discord
+            .channel_messages()
+            .iter()
+            .any(|sent| sent.channel_id.0 == "thread-1"
+                && sent.message.content.contains("Your track")),
+        "{:?}",
+        discord.channel_messages()
+    );
+}
+
+// TODO(scenario): A closed DM keeps the join text in the outbox (participant review, proposal pending approval)
+#[tokio::test]
+async fn a_closed_join_dm_is_kept_for_the_fallback() {
+    let (service, discord, db, _directory) = service(signup_open());
+    discord.close_dms(DiscordUserId::new("user-09"));
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-1", "token"),
+            user_id: DiscordUserId::new("user-09"),
+            guild_id: None,
+            author_name: None,
+            command: SlashCommand::Join,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let db = db.lock().unwrap();
+    let pending = DeliveryRepo::pending(db.conn(), 100).unwrap();
+    assert!(
+        pending
+            .iter()
+            .any(|row| { String::from_utf8_lossy(&row.payload).contains("You're in.") }),
+        "the join text is queued when the DM is closed"
+    );
 }
 
 // scenario: The status command shows the turns and the due times

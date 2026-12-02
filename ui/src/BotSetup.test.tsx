@@ -401,10 +401,24 @@ describe("bot join detection", () => {
     ).toHaveTextContent(/Deletes the stored key and the channel choices/i);
     fireEvent.click(remove);
     expect(
-      await screen.findByRole("dialog", {
+      await screen.findByRole("alertdialog", {
         name: "Remove the bot connection?",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("cancels the remove confirmation before it closes the bot dialog", async () => {
+    const dialog = open("Robin");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove connection" }));
+    await within(dialog).findByRole("alertdialog", { name: "Remove the bot connection?" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        within(dialog).queryByRole("alertdialog", { name: "Remove the bot connection?" }),
+      ).toBeNull(),
+    );
+    // The dialog and the saved connection are still there.
+    expect(within(dialog).getByText("#swap-announcements")).toBeInTheDocument();
   });
 
   it("opens the token field when the restore check sends the host for a new token", async () => {

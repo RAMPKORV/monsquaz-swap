@@ -146,7 +146,7 @@ export function SettingsView({
               <Button
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
-                onClick={() => onConfigureBot()}
+                onClick={() => onConfigureBot(bot.kind === "rejected-key" ? "replace" : undefined)}
                 disabled={backupDialogOpen}
               >
                 {settings.botConfigured ? "Reconnect bot" : "Add bot key"}

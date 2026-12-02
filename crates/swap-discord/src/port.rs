@@ -254,6 +254,8 @@ pub trait DiscordPort: Send + Sync {
         message: OutboundMessage,
     ) -> Result<(), DiscordError>;
 
+    /// Edit a message in a channel or private thread, such as the track card
+    /// in a fallback thread.
     async fn send_channel_message(
         &self,
         channel_id: &DiscordChannelId,
@@ -740,6 +742,9 @@ impl DiscordPort for FakeDiscord {
         message: OutboundMessage,
     ) -> Result<(), DiscordError> {
         let mut state = self.lock();
+        if let Some(error) = state.fail_next_edit.take() {
+            return Err(error);
+        }
         state.edits.push(EditedMessage {
             user_id: user_id.clone(),
             message_id: message_id.clone(),

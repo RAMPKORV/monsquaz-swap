@@ -63,6 +63,7 @@ import {
   decideSeedReview,
   pauseEvent,
   postJoinMessage,
+  answerRestore,
   resumeEvent,
   extendAfterOutage,
   sendOutageNote,
@@ -1264,6 +1265,13 @@ export default function App() {
               : action === "cooldown"
                 ? "The participant has a 24-hour cooldown."
                 : "The expiry is closed with no change.",
+        );
+      } else if (decision.kind === "Restore" && decision.holderId) {
+        await answerRestore(decision.holderId, action === "restore");
+        setToast(
+          action === "restore"
+            ? "The person is back in the event."
+            : "The restore ask is declined.",
         );
       } else if (decision.kind === "Extension" && decision.decisionId) {
         const status = await decideExtension(

@@ -785,7 +785,7 @@ export function BotSetupDialog({
             ? "bot-test-user"
             : "bot-token"
       }
-      onClose={onClose}
+      onClose={confirmClear ? cancelRemove : onClose}
       footer={
         <>
           {saved ? (
@@ -1318,34 +1318,36 @@ export function BotSetupDialog({
       ) : null}
 
       {confirmClear ? (
-        <Dialog
-          title="Remove the bot connection?"
-          initialFocusId="bot-confirm-keep"
-          onClose={cancelRemove}
-          footer={
-            <>
-              <Button id="bot-confirm-keep" variant="secondary" onClick={cancelRemove}>
-                Keep connection
-              </Button>
-              <Button
-                id="bot-confirm-remove"
-                variant="danger"
-                icon="trash"
-                ariaLabel="Confirm remove connection"
-                onClick={handleClear}
-                disabled={busy !== null}
-              >
-                {busy === "clear" ? "Removing…" : "Remove connection"}
-              </Button>
-            </>
-          }
+        <section
+          className="bot-remove-confirm"
+          role="alertdialog"
+          aria-labelledby="bot-remove-title"
+          aria-describedby="bot-remove-copy"
         >
-          <p>The bot goes offline and stops sending event messages until you connect it again.</p>
+          <h3 id="bot-remove-title">Remove the bot connection?</h3>
+          <p id="bot-remove-copy">
+            The bot goes offline and stops sending event messages until you connect it again.
+          </p>
           <p className="field-help">
             Discord messages stay on Discord. The stored key and the channel choices are deleted
             from this computer.
           </p>
-        </Dialog>
+          <div className="bot-remove-confirm__actions">
+            <Button id="bot-confirm-keep" variant="secondary" onClick={cancelRemove}>
+              Keep connection
+            </Button>
+            <Button
+              id="bot-confirm-remove"
+              variant="danger"
+              icon="trash"
+              ariaLabel="Confirm remove connection"
+              onClick={handleClear}
+              disabled={busy !== null}
+            >
+              {busy === "clear" ? "Removing…" : "Remove connection"}
+            </Button>
+          </div>
+        </section>
       ) : null}
       {error?.where === "remove" ? <ErrorNote error={error} /> : null}
 

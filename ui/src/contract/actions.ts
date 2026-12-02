@@ -147,6 +147,14 @@ export const actions: readonly ActionSpec[] = [
     irreversible: true,
   },
   {
+    id: "restore-participant",
+    command: "answerRestore",
+    view: "mission",
+    offeredIn: "a participant asked to come back",
+    consequenceKey: "actions.restoreParticipant",
+    irreversible: false,
+  },
+  {
     id: "resume-event",
     command: "resumeEvent",
     view: "mission",
@@ -294,7 +302,7 @@ export function guidanceActionId(name: string): string {
 export const pendingPrimaries: readonly { file: string; count: number; reason: string }[] = [
   {
     file: "views/People.tsx",
-    count: 8,
+    count: 9,
     reason: "People joins the pilot with its own flow census.",
   },
   {

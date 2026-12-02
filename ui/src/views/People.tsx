@@ -151,6 +151,10 @@ export function PeopleView({
   const [awayEnd, setAwayEnd] = useState(() => formatZonedField(nowSecs() + 2 * 86_400, timezone));
   const [awayNote, setAwayNote] = useState("");
   const [awayError, setAwayError] = useState<string | null>(null);
+  const canChangeClaimCap =
+    Boolean(onSetClaimCap) &&
+    ["Setup", "Join phase", "Schedule review"].includes(data.event?.stage ?? "");
+  const [unlinkFor, setUnlinkFor] = useState<PersonRow | null>(null);
   const [claimFor, setClaimFor] = useState<PersonRow | null>(() =>
     new URLSearchParams(window.location.search).get("dialog") === "claim"
       ? (data.rows[0] ?? null)
@@ -977,7 +981,7 @@ export function PeopleView({
                       onToggle={() => setMenuFor(menuFor === row.id ? null : row.id)}
                       onAway={() => openAway(row)}
                       onClaimCap={() => openClaim(row)}
-                      canSetClaimCap={Boolean(onSetClaimCap)}
+                      canSetClaimCap={canChangeClaimCap}
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
@@ -987,7 +991,10 @@ export function PeopleView({
                         setBanFor(row);
                       }}
                       onLink={() => openPersonAction("link", row)}
-                      onUnlink={() => void runUnlink(row)}
+                      onUnlink={() => {
+                        setMenuFor(null);
+                        setUnlinkFor(row);
+                      }}
                       onCopied={setCopyNote}
                       onAddFile={() => void addFile(row)}
                     />
@@ -1457,6 +1464,39 @@ export function PeopleView({
             setBanFor(null);
           }}
         />
+      ) : null}
+
+      {unlinkFor ? (
+        <Dialog
+          title={`Unlink ${unlinkFor.linkedName ?? "the other account"}?`}
+          onClose={() => setUnlinkFor(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setUnlinkFor(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                icon="x"
+                onClick={async () => {
+                  const row = unlinkFor;
+                  setUnlinkFor(null);
+                  await runUnlink(row);
+                }}
+              >
+                Unlink
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Unlinking splits the seen sets of {unlinkFor.displayName} and {unlinkFor.linkedName}. A
+            track one account worked can be offered to the other again.
+          </p>
+          <p className="field-help">
+            The tracks and edits stay. Link the accounts again to share the seen sets.
+          </p>
+        </Dialog>
       ) : null}
 
       {addOpen ? (

@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Decision, MissionControl, RoundRow } from "../../types";
 import { Queue, buildQueue, outageWindowLine, type QueueHandlers } from "./Queue";
@@ -523,5 +523,73 @@ describe("buildQueue", () => {
     expect(onSendRejoinNote).toHaveBeenCalledWith(outage);
     fireEvent.click(screen.getByRole("button", { name: "Extend 3 hours" }));
     expect(onDecision).toHaveBeenCalledWith(outage, "extend");
+  });
+});
+
+describe("restore decisions", () => {
+  // A participant's restore ask used to open a host decision no screen read.
+  it("offers Restore and Decline on the person's ask", () => {
+    const ask = decision({
+      id: "restore:u1",
+      kind: "Restore",
+      title: "Mira asked to come back",
+      detail: "Restore puts the person back in the event.",
+      holderId: "u1",
+      holderName: "Mira",
+    });
+    const onDecision = vi.fn();
+    const handlers = { onDecision } as unknown as QueueHandlers;
+    render(createElement(Queue, { items: build(mission([ask])), handlers, empty: null }));
+    const card = screen.getByRole("region", { name: "Mira asked to come back" });
+    fireEvent.click(within(card).getByRole("button", { name: "Restore Mira" }));
+    expect(onDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "restore:u1" }),
+      "restore",
+    );
+    fireEvent.click(within(card).getByRole("button", { name: "Decline" }));
+    expect(onDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "restore:u1" }),
+      "decline",
+    );
+  });
+});
+
+describe("decision guard and focus", () => {
+  it("applies one action once when the button is double-clicked", () => {
+    const items = build(
+      mission([
+        decision({
+          id: "extension",
+          kind: "Extension",
+          title: "Tove asks for 6 more hours",
+          holderName: "Tove",
+          requestedHours: 6,
+        }),
+      ]),
+    );
+    const onDecision = vi.fn();
+    const handlers = { onDecision } as unknown as QueueHandlers;
+    render(createElement(Queue, { items, handlers, empty: null }));
+    const approve = screen.getByRole("button", { name: "Approve 6 hours" });
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+    expect(onDecision).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves focus to the card when a waiting row opens", async () => {
+    const items = build(
+      mission([
+        decision({ id: "first", kind: "Extension", title: "Tove asks", holderName: "Tove" }),
+        decision({ id: "second", kind: "Expiry", title: "Noor missed", holderName: "Noor" }),
+      ]),
+    );
+    const handlers = { onDecision: vi.fn() } as unknown as QueueHandlers;
+    render(createElement(Queue, { items, handlers, empty: null }));
+    const row = screen
+      .getAllByRole("button")
+      .find((button) => button.textContent?.includes("Tove asks"));
+    expect(row).toBeDefined();
+    fireEvent.click(row!);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Tove asks" })).toHaveFocus());
   });
 });

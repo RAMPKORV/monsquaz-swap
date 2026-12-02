@@ -625,9 +625,11 @@ pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, s
 
 /// The caption of the track file after a claim. Restore recovery reads it
 /// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
-pub fn track_file_caption(track_code: &str, due_at: i64) -> String {
+pub fn track_file_caption(track_code: &str, _due_at: i64) -> String {
+    // One message owns the deadline: the track card. The caption points at
+    // it instead of freezing a second time that host moves can stale.
     format!(
-        "Track {track_code}. Your turn: edit the file and send it back here before <t:{due_at}:f>."
+        "Track {track_code}. Your turn: edit the file and send it back here. The deadline is on your track card."
     )
 }
 

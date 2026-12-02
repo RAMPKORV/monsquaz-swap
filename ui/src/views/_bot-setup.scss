@@ -168,3 +168,25 @@
   gap: var(--space-2);
   margin-left: auto;
 }
+
+/* The remove confirmation stays inside the bot dialog: one focus trap, one
+   Escape that cancels the confirmation before it closes the dialog. */
+.bot-remove-confirm {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-hairline) solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.bot-remove-confirm h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-md);
+}
+
+.bot-remove-confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}

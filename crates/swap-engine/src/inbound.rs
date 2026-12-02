@@ -1421,8 +1421,9 @@ impl InboundService {
             open_schedule,
             seed_due_passed,
         );
-        let content = crate::copy::name_event(&event.name, &content);
-        if let Ok(message_id) = self
+        let raw_content = content;
+        let content = crate::copy::name_event(&event.name, &raw_content);
+        match self
             .discord
             .send_dm(
                 &DiscordUserId::new(user_id),
@@ -1430,17 +1431,30 @@ impl InboundService {
                     selects: Vec::new(),
                     nonce: None,
                     content,
-                    buttons,
+                    buttons: buttons.clone(),
                 },
             )
             .await
         {
-            let db = self.lock();
-            if let Err(error) =
-                DmCursorRepo::set_sent(db.conn(), user_id, "dm", &message_id.0, true, self.now())
-            {
-                eprintln!("join cursor seed failed: {error}");
+            Ok(message_id) => {
+                let db = self.lock();
+                if let Err(error) = DmCursorRepo::set_sent(
+                    db.conn(),
+                    user_id,
+                    "dm",
+                    &message_id.0,
+                    true,
+                    self.now(),
+                ) {
+                    eprintln!("join cursor seed failed: {error}");
+                }
             }
+            Err(swap_discord::DiscordError::DmClosed) => {
+                // The join text must not disappear with the DM. The outbox
+                // retries it, and the fallback thread carries it.
+                self.notify_with(user_id, &raw_content, buttons).await;
+            }
+            Err(error) => eprintln!("join DM failed: {error}"),
         }
         Ok(())
     }
@@ -2357,7 +2371,7 @@ impl InboundService {
     }
 
     /// Send the card once, then edit that same message in place.
-    async fn refresh_track_card(&self, event_id: &str, user_id: &str) {
+    pub async fn refresh_track_card(&self, event_id: &str, user_id: &str) {
         let state = match self.track_card_state(event_id, user_id) {
             Ok(state) => state,
             Err(error) => {
@@ -2373,23 +2387,94 @@ impl InboundService {
             let db = self.lock();
             MetaRepo::get(db.conn(), &key).ok().flatten()
         };
-        if let Some(message_id) = previous {
-            if self
-                .discord
-                .edit_dm(
-                    &DiscordUserId::new(user_id),
-                    &MessageId::new(message_id),
-                    OutboundMessage {
-                        selects: Vec::new(),
-                        nonce: None,
-                        content,
-                        buttons,
-                    },
-                )
-                .await
-                .is_err()
+        let message = OutboundMessage {
+            selects: Vec::new(),
+            nonce: None,
+            content: content.clone(),
+            buttons: buttons.clone(),
+        };
+        if let Some(reference) = previous {
+            // "thread|message" means the card lives in the fallback thread;
+            // a bare id is a DM. A deleted card is replaced, never edited
+            // forever.
+            let (thread, message_id) = match reference.split_once('|') {
+                Some((thread, message_id)) => (Some(thread.to_string()), message_id.to_string()),
+                None => (None, reference.clone()),
+            };
+            let edited = if let Some(thread) = &thread {
+                self.discord
+                    .edit_channel_message(
+                        &DiscordChannelId::new(thread.clone()),
+                        &MessageId::new(message_id.clone()),
+                        message.clone(),
+                    )
+                    .await
+            } else {
+                self.discord
+                    .edit_dm(
+                        &DiscordUserId::new(user_id),
+                        &MessageId::new(message_id.clone()),
+                        message.clone(),
+                    )
+                    .await
+            };
+            if edited.is_ok() {
+                return;
+            }
             {
-                eprintln!("track card edit failed; the next refresh tries again");
+                let db = self.lock();
+                let _ = MetaRepo::remove(db.conn(), &key);
+            }
+            let sent = if let Some(thread) = thread {
+                self.discord
+                    .send_channel_message(&DiscordChannelId::new(thread.clone()), message)
+                    .await
+                    .ok()
+                    .map(|id| format!("{thread}|{}", id.0))
+            } else {
+                match self
+                    .discord
+                    .send_dm(&DiscordUserId::new(user_id), message)
+                    .await
+                {
+                    Ok(id) => Some(id.0),
+                    Err(swap_discord::DiscordError::DmClosed) => {
+                        let thread = {
+                            let db = self.lock();
+                            FallbackThreadRepo::get(db.conn(), event_id, user_id)
+                                .ok()
+                                .flatten()
+                                .map(|record| record.thread_id)
+                        };
+                        if let Some(thread) = thread {
+                            self.discord
+                                .send_channel_message(
+                                    &DiscordChannelId::new(thread.clone()),
+                                    OutboundMessage {
+                                        selects: Vec::new(),
+                                        nonce: None,
+                                        content,
+                                        buttons,
+                                    },
+                                )
+                                .await
+                                .ok()
+                                .map(|id| format!("{thread}|{}", id.0))
+                        } else {
+                            None
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("track card resend failed: {error}");
+                        None
+                    }
+                }
+            };
+            if let Some(value) = sent {
+                let db = self.lock();
+                if let Err(error) = MetaRepo::set(db.conn(), &key, &value) {
+                    eprintln!("track card resend seed failed: {error}");
+                }
             }
             return;
         }
@@ -2524,15 +2609,25 @@ impl InboundService {
         {
             return Ok(());
         }
-        if let Ok(message_id) = self
+        let raw_content = message.content.clone();
+        let buttons = message.buttons.clone();
+        match self
             .discord
             .send_dm(&DiscordUserId::new(user_id), message)
             .await
         {
-            let db = self.lock();
-            if let Err(error) = MetaRepo::set(db.conn(), &key, &message_id.0) {
-                eprintln!("status message seed failed: {error}");
+            Ok(message_id) => {
+                let db = self.lock();
+                if let Err(error) = MetaRepo::set(db.conn(), &key, &message_id.0) {
+                    eprintln!("status message seed failed: {error}");
+                }
             }
+            Err(swap_discord::DiscordError::DmClosed) => {
+                // The ACK said the answer is in the DMs. The outbox and its
+                // fallback thread make that true.
+                self.notify_with(user_id, &raw_content, buttons).await;
+            }
+            Err(error) => eprintln!("status DM failed: {error}"),
         }
         Ok(())
     }

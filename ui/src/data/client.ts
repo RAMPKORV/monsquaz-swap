@@ -623,6 +623,13 @@ export async function markParticipantLeft(userId: string): Promise<PeopleData> {
 }
 
 /** D-051: the bot asks a participant who left to come back. */
+export async function answerRestore(userId: string, approve: boolean): Promise<PeopleData> {
+  if (isDemoMode()) {
+    return demoPeople(initialScenario());
+  }
+  return invoke<PeopleData>("host_answer_restore", { userId, approve });
+}
+
 export async function restoreParticipant(userId: string): Promise<PeopleData> {
   if (isDemoMode()) {
     await pause(220);

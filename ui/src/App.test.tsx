@@ -526,8 +526,16 @@ describe("App", () => {
   });
 
   // TODO(scenario): map "The claim cap dialog shows the derived cap" after approval.
-  it("offers no claim cap above the editing rounds", async () => {
+  it("hides the claim cap change in a live round", async () => {
     setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Priya" }));
+    expect(screen.queryByRole("menuitem", { name: "Change claim cap…" })).toBeNull();
+  });
+
+  it("offers the claim cap change before the schedule locks", async () => {
+    setUrl("?demo=1&view=people&state=join-phase");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Priya" }));
@@ -535,9 +543,9 @@ describe("App", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Claim cap for Priya",
     });
-    expect(dialog).toHaveTextContent("Each person edits at most 11 tracks.");
-    expect(within(dialog).getByLabelText("Claim cap")).toHaveAttribute("max", "11");
-    expect(dialog).toHaveTextContent("Enter 1 to 11.");
+    expect(dialog).toHaveTextContent("Each person edits at most 5 tracks.");
+    expect(within(dialog).getByLabelText("Claim cap")).toHaveAttribute("max", "5");
+    expect(dialog).toHaveTextContent("Enter 1 to 5.");
   });
 
   it("counts and filters the status the roster shows", async () => {

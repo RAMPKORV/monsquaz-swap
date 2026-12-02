@@ -11,6 +11,7 @@ export type QueueKind =
   | "Outage"
   | "Deadline"
   | "Expiry"
+  | "Restore"
   | "Extension"
   | "Fill-in"
   | "Late seed"
@@ -80,6 +81,7 @@ const priority: Record<QueueKind, number> = {
   Outage: 0.5,
   Deadline: 1,
   Expiry: 2,
+  Restore: 2.5,
   Extension: 3,
   "Fill-in": 4,
   "Pack review": 4.5,
@@ -389,7 +391,7 @@ export function buildQueue(
     });
 }
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Eyebrow } from "../../components";
 import { SplitButton } from "../../components/SplitButton";
@@ -402,7 +404,17 @@ type ExpiryAction = "pause" | "cooldown" | "reoffer" | "ignore";
 export type QueueHandlers = {
   onDecision: (
     item: QueueItem,
-    action: "extend" | "wait" | "approve" | "refuse" | "pause" | "cooldown" | "ignore" | "reoffer",
+    action:
+      | "extend"
+      | "wait"
+      | "approve"
+      | "refuse"
+      | "pause"
+      | "cooldown"
+      | "ignore"
+      | "reoffer"
+      | "restore"
+      | "decline",
     /** The deadline length in hours, when the action takes one (D-098). */
     hours?: number,
   ) => void;
@@ -556,6 +568,30 @@ function Actions({
             ) : null}
           </li>
           <CloseChoice onClose={onCancel} stays="The deadline does not change." />
+        </ul>
+      );
+    }
+    case "Restore": {
+      const name = item.decision?.holderName ?? "this person";
+      return (
+        <ul className="queue__choices" role="list">
+          <li>
+            <Button
+              actionId="restore-participant"
+              variant={main}
+              icon="users"
+              onClick={() => handlers.onDecision(item, "restore")}
+            >
+              Restore {name}
+            </Button>
+            <span className="field-help">Puts {name} back in the event. Their history stays.</span>
+          </li>
+          <li>
+            <Button variant="quiet" onClick={() => handlers.onDecision(item, "decline")}>
+              Decline
+            </Button>
+            <span className="field-help">Closes the ask. {name} reads one message.</span>
+          </li>
         </ul>
       );
     }
@@ -941,7 +977,7 @@ export function batchDismissable(items: QueueItem[]): QueueItem[] {
 
 export function Queue({
   items,
-  handlers,
+  handlers: rawHandlers,
   empty,
   primary = true,
   timezone,
@@ -956,16 +992,50 @@ export function Queue({
   /** True while the event is paused: due times move on resume. */
   paused?: boolean;
 }) {
+  // One decision per press: a double-click must not apply the same action
+  // twice, and the next card can open under the pointer.
+  const recentActions = useRef(new Map<string, number>());
+  const handlers = useMemo<QueueHandlers>(
+    () => ({
+      ...rawHandlers,
+      onDecision: (item, action, hours) => {
+        // A double-click on the same action must not apply it twice. A
+        // different action on the same card is allowed; the engine answers.
+        const key = `${action}:${hours ?? ""}`;
+        const last = recentActions.current.get(key) ?? 0;
+        if (Date.now() - last < 600) {
+          return;
+        }
+        recentActions.current.set(key, Date.now());
+        if (hours === undefined) {
+          rawHandlers.onDecision(item, action);
+        } else {
+          rawHandlers.onDecision(item, action, hours);
+        }
+      },
+    }),
+    [rawHandlers],
+  );
   const [openId, setOpenId] = useState<string | null>(null);
   // Cancel closes the card without a decision; the item stays in the list.
   const [closedId, setClosedId] = useState<string | null>(null);
   // A row is unseen until the host opens it once. The badge then goes away,
   // because its job (say "look at this") is done.
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const cardHeading = useRef<HTMLHeadingElement | null>(null);
+  const openedByHost = useRef(false);
   const open = (id: string) => {
     setSeen((previous) => (previous.has(id) ? previous : new Set(previous).add(id)));
+    openedByHost.current = true;
     setOpenId(id);
   };
+  useEffect(() => {
+    if (openedByHost.current) {
+      openedByHost.current = false;
+      cardHeading.current?.focus();
+    }
+  }, [openId]);
+
   if (items.length === 0) {
     return <>{empty}</>;
   }
@@ -1008,7 +1078,7 @@ export function Queue({
               <Eyebrow as="span">{expanded.kind}</Eyebrow>
               <Meta item={expanded} timeOnly paused={paused} />
             </div>
-            <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
+            <h2 className="queue__title" id="next-call-title" tabIndex={-1} ref={cardHeading}>
               {expanded.title}
             </h2>
             <p className="queue__consequence">
@@ -1054,7 +1124,9 @@ export function Queue({
                   onClick={() => {
                     // One Dismiss per expired offer, so the audit has each one.
                     for (const expiry of expiries) {
-                      handlers.onDecision(expiry, "ignore");
+                      // A batch is deliberate; the double-click guard is for
+                      // one card's action, not for this list.
+                      rawHandlers.onDecision(expiry, "ignore");
                     }
                   }}
                 >

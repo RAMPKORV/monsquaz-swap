@@ -1871,6 +1871,22 @@ fn restore_participant(db: &Db, user_id: &str) -> Result<PeopleDataDto, String> 
 /// removal revokes an open turn and keeps the seed and the credits. The reason
 /// stays in the audit log; the person reads one plain message.
 #[tauri::command]
+pub async fn host_answer_restore(
+    app: AppHandle,
+    user_id: String,
+    approve: bool,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        swap_engine::answer_restore(&db, &event.id, &user_id, approve, now_secs())
+            .map_err(|error| error.to_string())?;
+        people_data(&db)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn host_remove_participant(
     app: AppHandle,
     user_id: String,
@@ -4130,6 +4146,14 @@ pub async fn host_move_round_deadline(
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         move_round_deadline(&db, &event.id, round_no, deadline_at, &reason, now_secs())
             .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        {
+            let users: Vec<String> = AssignmentRepo::list_active(db.conn(), &event.id)
+                .map(|rows| rows.into_iter().map(|row| row.participant_id).collect())
+                .unwrap_or_default();
+            app.state::<crate::live_runtime::LiveRuntime>()
+                .refresh_cards(&event.id, &users);
+        }
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         summary(&db, &event)
     })
@@ -4903,7 +4927,13 @@ pub async fn host_decide_deadline(
         swap_engine::decide_deadline(&db, &assignment_id, &action, hours, &reason, now_secs())
             .map_err(|error| error.to_string())?;
         #[cfg(feature = "live")]
-        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        {
+            if let Ok(Some(turn)) = AssignmentRepo::get(db.conn(), &assignment_id) {
+                app.state::<crate::live_runtime::LiveRuntime>()
+                    .refresh_cards(&turn.event_id, &[turn.participant_id]);
+            }
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
         Ok(())
     })
     .await
@@ -4929,10 +4959,18 @@ pub async fn host_extend_after_outage(
 ) -> Result<usize, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let moved = swap_engine::extend_after_outage(&db, &decision_id, now_secs())
             .map_err(|error| error.to_string())?;
         #[cfg(feature = "live")]
-        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        {
+            let users: Vec<String> = AssignmentRepo::list_active(db.conn(), &event.id)
+                .map(|rows| rows.into_iter().map(|row| row.participant_id).collect())
+                .unwrap_or_default();
+            app.state::<crate::live_runtime::LiveRuntime>()
+                .refresh_cards(&event.id, &users);
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
         Ok(moved)
     })
     .await
@@ -5566,11 +5604,19 @@ fn mission_control_with_health(
             let track_code = assignment
                 .map(|assignment| assignment.track_code.clone())
                 .unwrap_or_else(|| "the track".to_string());
-            let participant = assignment.and_then(|assignment| {
-                participants
-                    .iter()
-                    .find(|participant| participant.user_id == assignment.participant_id)
-            });
+            let participant = assignment
+                .and_then(|assignment| {
+                    participants
+                        .iter()
+                        .find(|participant| participant.user_id == assignment.participant_id)
+                })
+                .or_else(|| {
+                    decision.id.strip_prefix("restore:").and_then(|user_id| {
+                        participants
+                            .iter()
+                            .find(|participant| participant.user_id == user_id)
+                    })
+                });
             let mut outage_window: Option<(i64, i64)> = None;
             let (kind, title, detail) = if decision.kind == "extension" {
                 (
@@ -5664,6 +5710,17 @@ fn mission_control_with_health(
                     format!(
                         "{held} Extend {length} gives the time back, and the bot tells each person editing the new deadline. {messages}"
                     ),
+                )
+            } else if decision.kind == "restore" {
+                (
+                    "Restore",
+                    format!(
+                        "{} asked to come back",
+                        participant
+                            .map(|participant| participant.display_name.as_str())
+                            .unwrap_or("A person")
+                    ),
+                    "Restore puts the person back in the event. Decline closes the ask. The person reads one message either way.".to_string(),
                 )
             } else if decision.kind == "expiry" {
                 (

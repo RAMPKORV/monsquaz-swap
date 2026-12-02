@@ -11451,7 +11451,7 @@ mod version_json_tests {
         }
     }
 
-    // TODO(scenario): The album credits say what each version changed (D-102, proposal pending approval)
+    // scenario: The album credits say what each version changed
     #[test]
     fn the_album_credits_carry_the_length_and_the_change_and_no_new_name() {
         let entry = version_json(&version(Some(ChangeSummary {
@@ -11491,7 +11491,7 @@ mod pack_caption_tests {
         values.iter().map(|value| (*value).to_string()).collect()
     }
 
-    // TODO(scenario): The pack message tells a person to keep their name out of the file (D-108, proposal pending approval)
+    // scenario: The pack message tells a person to keep their name out of the file
     #[test]
     fn every_pack_message_ends_with_the_name_rule() {
         for pack_type in [

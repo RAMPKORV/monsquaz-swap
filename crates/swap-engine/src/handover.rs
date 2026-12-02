@@ -543,10 +543,10 @@ mod tests {
         open_seed_round(db, "evt-1", 2_000, None, 1_000).unwrap();
     }
 
-    // TODO(scenario): The scrub keeps the sample names and the instrument names (D-108, proposal pending approval)
-    // TODO(scenario): The scrub blanks a name that holds the sender's own name (D-108, proposal pending approval)
-    // TODO(scenario): The host sees what one edit changed (D-102, proposal pending approval)
-    // TODO(scenario): The change summary never reaches a participant (D-100, proposal pending approval)
+    // scenario: The scrub keeps the sample names and the instrument names
+    // scenario: The scrub blanks a name that holds the sender's own name
+    // scenario: The host sees what one edit changed
+    // scenario: The change summary never reaches a participant
     #[test]
     fn names_survive_the_handoff_and_the_host_sees_what_an_edit_changed() {
         use crate::engine::join_with_seed_from;

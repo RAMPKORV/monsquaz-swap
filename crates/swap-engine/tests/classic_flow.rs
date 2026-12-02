@@ -7371,7 +7371,7 @@ fn overdue_turn() -> (Fixture, String, i64) {
     (fixture, assignment_id, due)
 }
 
-// TODO(scenario): A length from the menu moves the deadline by that length (D-098, proposal pending approval)
+// scenario: A length from the menu moves the deadline by that length
 #[test]
 fn the_host_extends_by_any_whole_length_from_the_menu() {
     use swap_engine::decide_deadline;
@@ -7399,7 +7399,7 @@ fn the_host_extends_by_any_whole_length_from_the_menu() {
     }
 }
 
-// TODO(scenario): The host cannot extend by less than 1 hour or by more than 7 days (D-098, proposal pending approval)
+// scenario: The host cannot extend by less than 1 hour or by more than 7 days
 #[test]
 fn the_host_extension_refuses_a_length_outside_one_hour_to_seven_days() {
     use swap_engine::decide_deadline;

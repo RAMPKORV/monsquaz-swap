@@ -38,3 +38,49 @@ Feature: Handover sheet
     Then the page has a print stylesheet
     And the page has no script
     And the page repeats the table header on each printed page
+
+  # D-102: the host-only change summary of one delivered version.
+
+  Scenario: The host sees what one edit changed
+    Given a track whose editor added a sample and two patterns
+    When the host saves the handover sheet as a CSV file
+    Then the row of that turn says "1 sample added · 2 more patterns"
+    And the row names the new sample
+
+  Scenario: A format without a sample read still reports its counts
+    Given an S3M track whose editor added two patterns
+    When the host saves the handover sheet as a CSV file
+    Then the row of that turn says "2 more patterns"
+    And the row has no sample change
+
+  Scenario: A file that the bot could not measure shows no number
+    Given a delivered file that the bot could not measure
+    When the host saves the handover sheet as a CSV file
+    Then the row of that file says "not measured"
+    And the row has no length
+
+  Scenario: A file that the bot could not fully measure shows only what it measured
+    Given the app runs without the openmpt123 sidecar
+    When a participant delivers a MOD file
+    Then the summary has the samples of the file
+    And the summary has no length
+
+  Scenario: The change summary never reaches a participant
+    Given a track with a change summary
+    When the bot sends any message to a participant
+    Then the message has no change summary and no new name
+
+  Scenario: The reveal page shows what each edit changed
+    Given a revealed track with three versions
+    When the host opens the reveal page with the names visible
+    Then each version shows its length and its change
+    And each version lists its new names
+
+  Scenario: The stream-safe reveal page shows no new name
+    Given the reveal page with the names hidden
+    Then no version lists a new name
+
+  Scenario: The album credits say what each version changed
+    Given a published reveal
+    When the host exports the album ZIP
+    Then credits.json has the length and the change of each edit version

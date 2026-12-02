@@ -258,7 +258,7 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
 // something. Right after the start, every ready person holds an offer, so a
 // batch sent then makes no offer. The preview runs the real batch and rolls it
 // back, so its count is the batch's count and it changes nothing.
-// TODO(scenario): The queue asks the host to send a batch only when it would send an offer (MSW-279, proposal pending approval)
+// TODO(scenario): The queue asks the host to send a batch only when it would send an offer (proposal pending approval)
 #[test]
 fn the_wave_preview_counts_the_batch_and_changes_nothing() {
     use swap_db::DeliveryRepo;

@@ -500,3 +500,83 @@ Feature: Joining and seeding
     Given a person who received the starter pack
     When the bot reconnects
     Then the bot sends no second starter pack
+
+  # D-110: kick, ban, and block people in advance (REQ-JOIN-008).
+
+  Scenario: The host removes a participant (kick)
+    Given a participant who holds a claimed track in an open round
+    When the host removes the participant with a reason
+    Then the app revokes the turn and the track waits for its next editor unchanged
+    And the seed and the edits of the participant stay in the album
+    And the participant gets one message that the host removed them
+    And the host can restore the participant
+
+  Scenario: The host bans a participant during the event
+    Given a participant who holds a claimed track in an open round
+    When the host bans the participant for this event
+    Then the person is on the block list for this event
+    And the app revokes the turn and keeps the seed and the edits
+    And the participant is removed from the event
+    And the participant gets one message that the host removed them
+    And the event log records the ban, its scope, and the host note
+
+  Scenario: A ban covers every linked account of the person
+    Given a participant with a second account that the host linked
+    When the host bans the second account
+    Then both accounts are on the block list
+    And both accounts are removed from the event
+
+  Scenario: The host chooses whether the credits name a banned person
+    Given the host bans a participant and chooses to hide the name
+    When the host reveals the event
+    Then every public credit for that person says "Removed participant"
+    And the Blocked people card in Settings shows the real name
+
+  Scenario: The host blocks a person in advance with a pasted link
+    Given a person who is not in the server yet
+    When the host pastes the Discord profile link of the person and blocks them for every event
+    Then the block list shows the person for every event
+    And a typed name that is not an ID blocks nobody
+
+  Scenario: A blocked person cannot join or store a seed
+    Given a person on the block list of the open event
+    When the person uses the join command
+    Then the bot answers "You cannot join this swap. Ask the host if you think this is a mistake."
+    And the bot sends no direct message
+    When the person sends a seed file in a direct message
+    Then the bot stores no file
+
+  Scenario: A blocked person gets no other answer
+    Given a person on the block list for every event
+    When the person uses any other command or presses any button of the bot
+    Then the bot answers with the neutral sentence
+    When the person sends a file in a direct message
+    Then the bot gives no answer and does not download the file
+
+  Scenario: A block for one event does not touch another event
+    Given a person on the block list of one event
+    When the person joins another event
+    Then the person joins that event
+
+  Scenario: A blocked person never gets a track
+    Given a block on an account that is still in the event
+    When a round opens
+    Then the planned turn of that account is an empty spot
+    And no offer, fill-in offer, or batch offer goes to that account
+
+  Scenario: The host cannot add a blocked person
+    Given a person on the block list for every event
+    When the host adds the person to the event
+    Then the app refuses and says that the person is on the block list
+
+  Scenario: A blocked person cannot be restored until the host unblocks them
+    Given a banned participant
+    When the host restores the participant
+    Then the app refuses and says to unblock them first
+    When the host unblocks the participant and restores them
+    Then the participant is active again
+
+  Scenario: The host unblocks a person
+    Given a person on the block list for every event
+    When the host unblocks the person
+    Then the person can join a new event

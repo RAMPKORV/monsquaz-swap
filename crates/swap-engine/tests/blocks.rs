@@ -169,7 +169,7 @@ impl Fixture {
     }
 }
 
-// TODO(scenario): The host bans a participant during the event (D-110, proposal pending approval)
+// scenario: The host bans a participant during the event
 #[test]
 fn a_ban_removes_the_person_revokes_the_held_turn_and_keeps_the_seed() {
     let fixture = Fixture::running();
@@ -230,7 +230,7 @@ fn a_ban_removes_the_person_revokes_the_held_turn_and_keeps_the_seed() {
     );
 }
 
-// TODO(scenario): A ban covers every linked account of the person (D-110, proposal pending approval)
+// scenario: A ban covers every linked account of the person
 #[test]
 fn a_ban_covers_every_linked_account() {
     let fixture = Fixture::seeded(4);
@@ -250,7 +250,7 @@ fn a_ban_covers_every_linked_account() {
     );
 }
 
-// TODO(scenario): The host chooses whether the credits name a banned person (D-110, proposal pending approval)
+// scenario: The host chooses whether the credits name a banned person
 #[test]
 fn the_host_chooses_whether_the_credits_name_a_banned_person() {
     let shown = Fixture::seeded(3);
@@ -281,7 +281,7 @@ fn the_host_chooses_whether_the_credits_name_a_banned_person() {
     );
 }
 
-// TODO(scenario): A blocked person cannot join or send a seed (D-110, proposal pending approval)
+// scenario: A blocked person cannot join or store a seed
 #[test]
 fn a_blocked_person_cannot_join_seed_or_be_restored() {
     let fixture = Fixture::seeded(2);
@@ -321,7 +321,7 @@ fn a_blocked_person_cannot_join_seed_or_be_restored() {
     assert_eq!(fixture.membership(&user(0)), Membership::Active);
 }
 
-// TODO(scenario): A block for one event does not touch another event (D-110, proposal pending approval)
+// scenario: A block for one event does not touch another event
 #[test]
 fn a_block_for_one_event_leaves_another_event_open_and_an_unblock_lets_the_person_in() {
     let fixture = Fixture::seeded(1);
@@ -367,7 +367,7 @@ fn a_block_for_one_event_leaves_another_event_open_and_an_unblock_lets_the_perso
 // The offer guard: no path may offer a track to a blocked person. The ban
 // removes the person, so a blocked account that is still active can only be
 // a bug or a hand edit; the guard refuses the offer with a typed error.
-// TODO(scenario): A blocked person never gets a track (D-110, proposal pending approval)
+// scenario: A blocked person never gets a track
 #[test]
 fn the_round_opens_without_an_offer_to_a_blocked_account() {
     let fixture = Fixture::seeded(4);
@@ -411,7 +411,8 @@ fn service(fixture: &Fixture) -> (InboundService, Arc<FakeDiscord>) {
     (service, discord)
 }
 
-// TODO(scenario): A blocked person gets one neutral reply and no answer to a file (D-110, proposal pending approval)
+// scenario: A blocked person cannot join or store a seed
+// scenario: A blocked person gets no other answer
 #[tokio::test]
 async fn a_blocked_person_gets_one_neutral_reply_and_no_answer_to_a_file() {
     let fixture = Fixture::seeded(2);
@@ -521,7 +522,7 @@ async fn a_block_for_the_signup_event_answers_the_join_and_sends_no_dm() {
     assert!(discord.sent_dms().is_empty(), "no join DM");
 }
 
-// TODO(scenario): The host cannot add a blocked person (D-110, proposal pending approval)
+// scenario: The host cannot add a blocked person
 #[test]
 fn the_host_cannot_add_a_blocked_person_until_the_block_is_lifted() {
     let fixture = Fixture::running();
@@ -569,7 +570,7 @@ fn the_host_cannot_add_a_blocked_person_until_the_block_is_lifted() {
 // still got "You left this swap." and a join answered "there is no signup
 // event". D-110 says one neutral reply to a command and no answer to a file,
 // for a block of this event too.
-// TODO(scenario): A blocked person gets one neutral reply and no answer to a file (D-110, proposal pending approval)
+// TODO(scenario): A blocked person gets one neutral reply and no answer to a file (proposal pending approval)
 #[tokio::test]
 async fn a_ban_from_a_running_event_silences_the_file_and_answers_the_join_neutrally() {
     let fixture = Fixture::running();
@@ -612,7 +613,7 @@ async fn a_ban_from_a_running_event_silences_the_file_and_answers_the_join_neutr
 
 // MSW-298: a moved seed deadline must reach the people who already joined,
 // because their seed DM froze the old time.
-// TODO(scenario): A moved seed deadline reaches every participant (MSW-298, proposal pending approval)
+// TODO(scenario): A moved seed deadline reaches every participant (proposal pending approval)
 #[test]
 fn a_moved_seed_deadline_is_announced_to_everyone_who_joined() {
     let fixture = Fixture::seeded(2);

@@ -342,7 +342,6 @@ describe("one close action", () => {
     };
   }
 
-  // TODO(scenario): A card that stays open says Decide later (D-109, proposal pending approval)
   it("merges Keep waiting and Cancel into one Decide later on a deadline", () => {
     render(<Queue items={[deadline()]} handlers={handlers()} empty={null} />);
     const card = screen.getByRole("region", { name: "Tove's deadline passed" });

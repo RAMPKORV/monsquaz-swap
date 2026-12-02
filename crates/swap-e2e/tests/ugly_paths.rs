@@ -285,7 +285,7 @@ async fn a_backup_restore_rolls_the_event_back() {
 // carry the rest: the banned person's turn is revoked, the one removal message
 // arrives, a later join gets the neutral reply, and a file in the DM gets no
 // answer and is never fetched.
-// TODO(scenario): The host bans a participant during the event (D-110, proposal pending approval)
+// scenario: The host bans a participant during the event
 #[tokio::test(flavor = "multi_thread")]
 async fn a_banned_participant_is_out_and_the_bot_answers_them_neutrally() {
     let (app, event, _people) = setup().await;

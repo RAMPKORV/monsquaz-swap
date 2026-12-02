@@ -450,8 +450,8 @@ const kindIcon: Record<string, IconName> = {
 
 function when(item: QueueItem, paused: boolean): string | null {
   // A paused event runs no deadline: every due time moves by the pause when
-  // it resumes, so a relative "due in 4 h" would be a lie (cold-start
-  // review, cycle 5).
+  // it resumes, so a relative time would be a lie (cold-start review,
+  // cycle 5).
   if (paused) {
     return "Paused";
   }

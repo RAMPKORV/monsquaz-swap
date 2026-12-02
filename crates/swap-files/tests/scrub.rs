@@ -256,7 +256,7 @@ fn probe(bytes: &[u8], extension: &str) -> bool {
         .unwrap_or(false)
 }
 
-// TODO(scenario): The scrub keeps the sample names and the instrument names (D-108, proposal pending approval)
+// scenario: The scrub keeps the sample names and the instrument names
 #[test]
 fn the_mod_scrub_removes_the_song_name_and_keeps_every_sample_name() {
     let original = mod_fixture();
@@ -275,7 +275,7 @@ fn the_mod_scrub_removes_the_song_name_and_keeps_every_sample_name() {
     assert_eq!(&scrubbed.bytes[1080..1084], b"M.K.");
 }
 
-// TODO(scenario): The scrub blanks a name that holds the sender's own name (D-108, proposal pending approval)
+// scenario: The scrub blanks a name that holds the sender's own name
 #[test]
 fn the_mod_scrub_blanks_every_name_that_holds_the_senders_name() {
     let original = mod_fixture();
@@ -453,7 +453,7 @@ fn the_mtm_render_also_matches_after_the_scrub() {
     assert!(ab.audio_matches);
 }
 
-// TODO(scenario): A file from a real tracker plays the same after the scrub (MSW-303, proposal pending approval)
+// TODO(scenario): A file from a real tracker plays the same after the scrub (runs on the real corpus, scripts/real-modules.sh)
 #[test]
 fn a_playable_xm_and_it_sound_the_same_after_every_name_is_blanked() {
     if !openmpt_available() {

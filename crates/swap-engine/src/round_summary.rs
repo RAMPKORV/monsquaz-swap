@@ -378,7 +378,7 @@ mod tests {
         assert_eq!(format_length(3_723_500), "1:02:03");
     }
 
-    // TODO(scenario): The host sees what one edit changed (D-102, proposal pending approval)
+    // scenario: The host sees what one edit changed
     #[test]
     fn an_edit_that_adds_a_sample_and_two_patterns_says_so() {
         let before = facts(Some(vec![sample("kick", "aaa")]));
@@ -440,7 +440,7 @@ mod tests {
         );
     }
 
-    // TODO(scenario): A format without a sample read still reports its counts (D-102, proposal pending approval)
+    // scenario: A format without a sample read still reports its counts
     #[test]
     fn an_s3m_edit_reports_counts_and_no_sample_diff() {
         let mut before = facts(None);
@@ -507,7 +507,7 @@ mod tests {
         assert_eq!(change_line(&before, &before), "no measurable change");
     }
 
-    // TODO(scenario): A file that the bot could not measure shows no number (D-102, proposal pending approval)
+    // scenario: A file that the bot could not measure shows no number
     #[test]
     fn a_version_without_facts_is_not_summarised() {
         let summary = ChangeSummary::default();

@@ -14,7 +14,7 @@ const measured = {
 };
 
 describe("version summary (MSW-292)", () => {
-  // TODO(scenario): The reveal page shows what each edit changed (D-102, proposal pending approval)
+  // scenario: The reveal page shows what each edit changed
   it("shows the length, the change, and the new names", () => {
     render(<VersionSummary summary={measured} showNames />);
     expect(screen.getByText("3:04 · 12 s longer · 1 sample added")).toBeInTheDocument();
@@ -26,7 +26,7 @@ describe("version summary (MSW-292)", () => {
     expect(screen.getByText("New name: Riser")).toBeInTheDocument();
   });
 
-  // TODO(scenario): The stream-safe reveal page shows no new name (D-102, proposal pending approval)
+  // scenario: The stream-safe reveal page shows no new name
   it("leaves the names out while names are hidden", () => {
     render(<VersionSummary summary={measured} showNames={false} />);
     expect(screen.getByText("3:04 · 12 s longer · 1 sample added")).toBeInTheDocument();
@@ -44,7 +44,7 @@ describe("version summary (MSW-292)", () => {
     expect(screen.getByText("1:12")).toBeInTheDocument();
   });
 
-  // TODO(scenario): A file that the bot could not measure shows no number (D-102, proposal pending approval)
+  // scenario: A file that the bot could not measure shows no number
   it("says Not measured and shows no number for a file with no facts", () => {
     const { container } = render(
       <VersionSummary

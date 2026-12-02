@@ -218,7 +218,7 @@ fn offers(effects: &[swap_engine::Effect]) -> Vec<(String, String, String)> {
 
 // ---- Remove -------------------------------------------------------------
 
-// TODO(scenario): The host removes a participant who holds an offered track (MSW-116, proposal pending approval)
+// TODO(scenario): The host removes a participant who holds an offered track (proposal pending approval)
 #[test]
 fn removing_an_offered_holder_writes_no_seen_row_and_the_round_still_opens() {
     let fixture = Fixture::started(4);
@@ -267,7 +267,7 @@ fn removing_an_offered_holder_writes_no_seen_row_and_the_round_still_opens() {
     );
 }
 
-// TODO(scenario): A seed stays when the host removes the owner before the roster lock (MSW-116, proposal pending approval)
+// TODO(scenario): A seed stays when the host removes the owner before the roster lock (proposal pending approval)
 #[test]
 fn a_seed_from_a_removed_pre_lock_seeder_keeps_circulating() {
     let mut fixture = Fixture::seeded(5);
@@ -302,7 +302,7 @@ fn a_seed_from_a_removed_pre_lock_seeder_keeps_circulating() {
     assert_eq!(round_zero.len(), 4);
 }
 
-// TODO(scenario): The host removes a seeder (MSW-116, proposal pending approval)
+// TODO(scenario): The host removes a seeder (proposal pending approval)
 #[test]
 fn removing_a_seeder_keeps_the_credit_in_the_reveal() {
     let fixture = Fixture::started(4);
@@ -348,7 +348,7 @@ fn removing_a_seeder_keeps_the_credit_in_the_reveal() {
     );
 }
 
-// TODO(scenario): A removal of a claimed turn writes no skip row (MSW-116, proposal pending approval)
+// TODO(scenario): A removal of a claimed turn writes no skip row (proposal pending approval)
 #[test]
 fn removing_a_claimed_holder_keeps_only_the_claim_row() {
     let fixture = Fixture::started(4);
@@ -386,7 +386,7 @@ fn removing_a_claimed_holder_keeps_only_the_claim_row() {
     );
 }
 
-// TODO(scenario): A removed person gets one plain message (MSW-116, proposal pending approval)
+// TODO(scenario): A removed person gets one plain message (proposal pending approval)
 #[test]
 fn a_removed_person_gets_one_plain_message_and_no_more_dms() {
     let fixture = Fixture::started(4);
@@ -418,7 +418,7 @@ fn a_removed_person_gets_one_plain_message_and_no_more_dms() {
     );
 }
 
-// TODO(scenario): A removal is audited with its reason (MSW-116, proposal pending approval)
+// TODO(scenario): A removal is audited with its reason (proposal pending approval)
 #[test]
 fn a_removal_is_audited_with_a_reason_from_the_short_list() {
     let fixture = Fixture::started(4);
@@ -457,7 +457,7 @@ fn a_second_removal_is_refused_and_names_the_fix() {
 
 // ---- Alt-account link ----------------------------------------------------
 
-// TODO(scenario): A linked account blocks a seen pair for both accounts (MSW-116, proposal pending approval)
+// TODO(scenario): A linked account blocks a seen pair for both accounts (proposal pending approval)
 #[test]
 fn linking_blocks_an_offer_that_the_other_account_has_seen() {
     let fixture = Fixture::started(4);
@@ -488,7 +488,7 @@ fn linking_blocks_an_offer_that_the_other_account_has_seen() {
     );
 }
 
-// TODO(scenario): A linked account blocks an own-track offer (MSW-116, proposal pending approval)
+// TODO(scenario): A linked account blocks an own-track offer (proposal pending approval)
 #[test]
 fn linking_blocks_an_offer_for_a_track_the_other_account_seeded() {
     let fixture = Fixture::started(4);
@@ -528,7 +528,7 @@ fn linking_blocks_an_offer_for_a_track_the_other_account_seeded() {
     assert_eq!(ineligible.reason, "the person owns the track");
 }
 
-// TODO(scenario): Linking an alt account keeps the open round (MSW-116, proposal pending approval)
+// TODO(scenario): Linking an alt account keeps the open round (proposal pending approval)
 #[test]
 fn linking_keeps_the_open_round_and_creates_no_duplicate() {
     let fixture = Fixture::started(4);
@@ -577,7 +577,7 @@ fn linking_keeps_the_open_round_and_creates_no_duplicate() {
     assert_eq!(tracks, unique, "one holder per track");
 }
 
-// TODO(scenario): The host unlinks an alt account (MSW-116, proposal pending approval)
+// TODO(scenario): The host unlinks an alt account (proposal pending approval)
 #[test]
 fn unlinking_restores_the_previous_state() {
     let fixture = Fixture::started(4);

@@ -84,7 +84,7 @@ beforeEach(() => {
 });
 
 describe("ban from the Participants row (D-110)", () => {
-  // TODO(scenario): The host bans a participant during the event (D-110, proposal pending approval)
+  // scenario: The host bans a participant during the event
   it("states the scope and the credit before the click and sends them", async () => {
     vi.mocked(blockPerson).mockResolvedValue({ entries: [] });
     vi.mocked(loadPeople).mockResolvedValue(people([row({ status: "Removed", blocked: true })]));
@@ -137,7 +137,7 @@ describe("ban from the Participants row (D-110)", () => {
 });
 
 describe("a blocked row (D-110)", () => {
-  // TODO(scenario): A blocked person cannot be restored until the host unblocks them (D-110, proposal pending approval)
+  // scenario: A blocked person cannot be restored until the host unblocks them
   it("offers no working Restore while the person is blocked", () => {
     renderPeople(people([row({ status: "Left", blocked: true })]));
     expect(screen.getByText("Blocked")).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe("a blocked row (D-110)", () => {
 });
 
 describe("the Blocked people card (D-110)", () => {
-  // TODO(scenario): The host unblocks a person (D-110, proposal pending approval)
+  // scenario: The host unblocks a person
   it("lists each entry and unblocks it in its own scope", async () => {
     vi.mocked(listBlocks).mockResolvedValue({
       entries: [
@@ -186,7 +186,7 @@ describe("the Blocked people card (D-110)", () => {
     expect(await screen.findByText("No one is blocked.")).toBeInTheDocument();
   });
 
-  // TODO(scenario): The host blocks a person in advance with a pasted link (D-110, proposal pending approval)
+  // scenario: The host blocks a person in advance with a pasted link
   it("blocks a pasted link and shows the backend refusal under the field", async () => {
     vi.mocked(blockPerson)
       .mockRejectedValueOnce(PASTE_ERROR)

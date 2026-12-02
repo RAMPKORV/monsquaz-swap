@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 
 describe("split button (MSW-289)", () => {
-  // TODO(scenario): The deadline card extends by the default with one press (D-098, proposal pending approval)
+  // scenario: The deadline card extends by the default with one press
   it("presses the default with one click", () => {
     const { onChoose } = renderSplit();
     expect(primary()).toHaveAccessibleDescription(
@@ -60,7 +60,7 @@ describe("split button (MSW-289)", () => {
     expect(onChoose).toHaveBeenCalledWith(6);
   });
 
-  // TODO(scenario): The deadline card offers other lengths in a menu (D-098, proposal pending approval)
+  // scenario: The deadline card offers other lengths in a menu
   it("opens a real menu of the registered lengths and says the consequence once", () => {
     renderSplit();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
@@ -123,7 +123,7 @@ describe("split button (MSW-289)", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
   });
 
-  // TODO(scenario): The deadline card takes another whole length (D-098, proposal pending approval)
+  // scenario: The deadline card takes another whole length
   it("takes another whole length inside the registered range", () => {
     const { onChoose } = renderSplit();
     fireEvent.click(toggle());
@@ -153,7 +153,7 @@ describe("split button (MSW-289)", () => {
     expect(document.activeElement).toBe(field);
   });
 
-  // TODO(scenario): The Extend button keeps the last length for the session (D-098, proposal pending approval)
+  // scenario: The Extend button keeps the last length for the session
   it("remembers the choice across two cards in one session", () => {
     render(
       <>

@@ -522,6 +522,7 @@ fn a_restore_is_only_for_a_person_who_left() {
     ));
 }
 
+// scenario: The host removes a participant (kick)
 // scenario: A mistaken removal can be undone
 #[test]
 fn a_restored_person_keeps_history_and_never_sees_a_track_twice() {

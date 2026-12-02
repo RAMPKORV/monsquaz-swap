@@ -217,3 +217,32 @@ Feature: Files, packs, and metadata
     And the pair stays seen
     And the app sends one short direct message to the participant
     And the app writes one audit entry with the real time
+
+  # D-108: names survive the handoff, and a real module still plays.
+
+  Scenario: The scrub keeps the sample names and the instrument names
+    Given a starter pack with a sample that has the name "Trumpet"
+    And a participant who sends a file that holds that sample
+    When the next participant receives the file
+    Then the sample has the name "Trumpet"
+
+  Scenario: The scrub blanks a name that holds the sender's own name
+    Given a participant with the display name "Hana" and the Discord handle "hana_k"
+    And a file with the sample names "Trumpet" and "hana_vox"
+    When the app prepares the file for delivery
+    Then the sample "Trumpet" keeps its name
+    And the sample "hana_vox" has no name
+    And the audio of the file does not change
+
+  @pending
+  Scenario: A file from a real tracker plays the same after the scrub
+    Given a module that a tracker saved in the IT format or the XM format
+    When the app prepares the file for delivery
+    Then the delivered file sounds the same as the original
+    And the length of each sample does not change
+
+  Scenario: The pack message tells a person to keep their name out of the file
+    Given a seed round with a starter pack
+    When the bot sends the pack message
+    Then the message says that the next person can read the sample names
+    And the message tells the person not to write their name in the file

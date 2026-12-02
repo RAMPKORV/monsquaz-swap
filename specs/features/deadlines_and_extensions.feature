@@ -277,3 +277,41 @@ Feature: Deadlines, reminders, and extensions
     Then the bot sends one reminder
     And the reminder states to press Claim or Skip
     And the reminder shows one deadline
+
+  # D-098: one default length, and a menu of the others.
+
+  Scenario: The deadline card extends by the default with one press
+    Given a deadline decision card for a turn that passed its deadline
+    When the host presses "Extend 6 hours"
+    Then the deadline moves by six hours
+    And the app asks no question
+
+  Scenario: The deadline card offers other lengths in a menu
+    Given a deadline decision card for a turn that passed its deadline
+    When the host opens the menu of the Extend button
+    Then the menu lists 1, 3, 6, 12, and 24 hours
+    And the menu states the consequence one time
+    And the menu has a field for another length
+
+  Scenario: A length from the menu moves the deadline by that length
+    Given a deadline decision card for a turn that passed its deadline
+    When the host chooses 3 hours in the menu of the Extend button
+    Then the deadline moves by three hours
+    And the participant gets a message with the new deadline
+
+  Scenario: The deadline card takes another whole length
+    Given the menu of the Extend button is open
+    When the host types 48 in the field for another length and presses Extend 48 hours
+    Then the deadline moves by 48 hours
+
+  Scenario: The host cannot extend by less than 1 hour or by more than 7 days
+    Given a deadline decision card for a turn that passed its deadline
+    When the host asks for an extension of 0 hours or of 169 hours
+    Then the app refuses the extension
+    And the deadline does not change
+
+  Scenario: The Extend button keeps the last length for the session
+    Given the host chose 1 hour on a deadline decision card
+    When the host opens the next deadline decision card
+    Then the Extend button of that card says 1 hour
+    And a new app session starts on 6 hours again

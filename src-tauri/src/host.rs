@@ -2866,9 +2866,16 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
                 .collect(),
         })
         .collect();
+    // The graph shows the round that is open now, or the first exchange round
+    // before the event starts. A host in Round 3 saw "Round 2 graph" before.
+    let graph_round = summary
+        .round
+        .checked_sub(2)
+        .filter(|round| *round < plan.rounds)
+        .unwrap_or(0);
     let edges = assignments
         .iter()
-        .filter(|assignment| assignment.round == 0)
+        .filter(|assignment| assignment.round == graph_round)
         .map(|assignment| GraphEdgeDto {
             track_code: assignment.track_code.clone(),
             participant_name: name_for(&assignment.participant_id),
@@ -2914,7 +2921,10 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         committed,
         matrix,
         seed_owners,
-        graph: GraphDto { round: 0, edges },
+        graph: GraphDto {
+            round: graph_round,
+            edges,
+        },
         groups,
         phases,
         warnings,

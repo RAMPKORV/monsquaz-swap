@@ -150,7 +150,9 @@
   --danger-fill: #c2410c;
   --danger-soft: rgba(194, 65, 12, 0.08);
   --warn: #8a5a00;
-  --warn-soft: rgba(138, 90, 0, 0.08);
+  /* A clean amber tint. The brown of --warn at 8% read as a dirty grey box
+     on the light page (visual review, cycle 5). */
+  --warn-soft: rgba(242, 181, 68, 0.2);
   --info: #2f5fd0;
   --info-soft: rgba(47, 95, 208, 0.08);
   --skeleton: #e3e8e2;
@@ -797,9 +799,9 @@ kbd,
   flex: none;
 }
 .button:disabled, .button[aria-disabled=true] {
-  border-color: var(--line-strong);
-  background: var(--surface-3);
-  color: var(--muted);
+  border-color: var(--line);
+  background: transparent;
+  color: var(--faint);
   cursor: not-allowed;
   opacity: 1;
 }
@@ -890,8 +892,9 @@ kbd,
   background: var(--surface-2);
 }
 .split-button__toggle:disabled {
-  background: var(--surface-3);
-  color: var(--muted);
+  border-color: var(--line);
+  background: transparent;
+  color: var(--faint);
   cursor: not-allowed;
 }
 
@@ -904,7 +907,9 @@ kbd,
   background: var(--action-hover);
 }
 .split-button__toggle--primary:disabled {
-  border-color: var(--line-strong);
+  border-color: var(--line);
+  background: transparent;
+  color: var(--faint);
 }
 
 .split-button__toggle--danger {
@@ -927,14 +932,6 @@ kbd,
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-popover);
-}
-
-.split-button__lead {
-  margin: 0;
-  padding: var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.45;
 }
 
 .split-button__menu {
@@ -1440,6 +1437,23 @@ button.status-chip:hover {
   text-align: right;
 }
 
+/* A note that only some hosts read waits behind one line, so the page's
+   first object starts higher (visual review, cycle 5). */
+.page-help-disclosure {
+  justify-self: end;
+  text-align: right;
+}
+.page-help-disclosure summary {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.page-help-disclosure .field-help {
+  display: block;
+  max-width: 46ch;
+  margin-top: var(--space-1);
+}
+
 /* The page header already draws the line above a state panel. */
 .page-header + .state-panel {
   border-top: 0;
@@ -1568,6 +1582,12 @@ button.status-chip:hover {
 }
 
 /* A lone last field takes the whole row instead of leaving a hole. */
+/* A note under a field pair spans the row, so it never takes a cell and
+   pushes the next pair out of line (visual review: Setup locked). */
+.form-grid > .field-help {
+  grid-column: 1/-1;
+}
+
 .form-grid--pairs > .field:last-child:nth-child(odd) {
   grid-column: 1/-1;
 }
@@ -2898,6 +2918,20 @@ select.input {
   width: 100%;
 }
 
+/* The legend waits behind a disclosure, so the matrix starts near the top of
+   the page (visual review, cycle 5). */
+.matrix-legend-disclosure {
+  margin-top: var(--space-2);
+}
+.matrix-legend-disclosure summary {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.matrix-legend-disclosure .matrix-legend {
+  margin-top: var(--space-2);
+}
+
 .wizard-steps {
   display: flex;
   gap: 0;
@@ -4052,11 +4086,11 @@ select.input {
   color: var(--action-text);
 }
 
-/* The active option needs more than a 1.1:1 background shift: a focus-colored
-   ring (>= 3:1 against the panel), and the system highlight in forced colors. */
+/* The active option needs more than a 1.1:1 background shift. A focus-colored
+   bar at its start (>= 3:1 against the panel) marks it without a second ring
+   beside the focused search field; forced colors use the system highlight. */
 .palette__item--active {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  box-shadow: inset 3px 0 0 var(--focus);
 }
 
 @media (forced-colors: active) {
@@ -4064,6 +4098,17 @@ select.input {
     outline: 2px solid Highlight;
   }
 }
+.palette__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--border-hairline) solid var(--line);
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
 .palette__empty {
   padding: var(--space-3);
   color: var(--faint);
@@ -4079,9 +4124,11 @@ select.input {
 
 /* Reveal show */
 .reveal-header h1 {
-  margin: var(--space-1) 0 var(--space-2);
-  font-size: var(--text-3xl);
-  line-height: 1.1;
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.25;
+  font-stretch: 112%;
 }
 
 .lede {
@@ -4991,6 +5038,8 @@ select.input {
   padding: 0;
   flex-basis: 100%;
   list-style: none;
+  /* The open menu measures the row it covers. */
+  container-type: inline-size;
 }
 
 .queue__choices > li {
@@ -5011,6 +5060,13 @@ select.input {
 
 .queue__choices .split-button {
   display: flex;
+}
+
+.queue__choices .split-button__popup {
+  /* The open menu covers the whole row of choices, so no half sentence of the
+     rows under it shows past its edge (visual review, cycle 5). */
+  width: 100cqw;
+  max-width: none;
 }
 
 /* A choice's consequence sits beside it and stays readable. */
@@ -5154,6 +5210,33 @@ select.input {
   border-top: 0;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
+}
+
+/* An unread row carries one small flame-red dot, not a full pill; the
+   section heading counts them. */
+.queue-row__open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.queue-row__unseen {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--warn);
+}
+
+.queue__more-count {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
 }
 
 /* ------------------------------------------------------ round patterns */

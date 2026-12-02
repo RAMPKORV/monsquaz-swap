@@ -980,17 +980,17 @@ function Row({
         <span className="visually-hidden">Open:</span> {item.summary}
       </button>
       <span className="queue-row__time">{time ?? ""}</span>
-      {/* "Needs your decision" means the host has not opened this item yet,
-          so it keeps its meaning instead of repeating on every row (MSW-264). */}
+      {/* A row the host has not opened yet says so with one small mark. The
+          section heading carries the count, so five rows do not print five
+          identical pills (visual review, cycle 5). */}
       {unseen ? (
         <button
           type="button"
-          className="status-chip status-chip--warn queue-row__open"
+          className="queue-row__open"
           aria-label={`Needs your decision: ${item.summary}`}
           onClick={onOpen}
         >
-          <Icon name="alert" size={14} />
-          <span>Needs your decision</span>
+          <span className="queue-row__unseen" aria-hidden="true" />
         </button>
       ) : (
         <span aria-hidden="true" />
@@ -1060,6 +1060,7 @@ export function Queue({
     (item) => item !== expanded,
   );
   const rest = items.filter((item) => item !== expanded);
+  const unseen_rows = rest.filter((item) => !seen.has(item.id)).length;
   const turn = (item: QueueItem) =>
     item.trackCode && item.roundNo != null
       ? { "data-turn": `${item.roundNo}:${item.trackCode}` }
@@ -1126,6 +1127,12 @@ export function Queue({
           <div className="queue__more-head">
             <h3 id="queue-more-title">
               {expanded ? "Also waiting" : "Other decisions waiting for you"}
+              {unseen_rows > 0 ? (
+                <span className="queue__more-count">
+                  {" "}
+                  · {unseen_rows} new
+                </span>
+              ) : null}
             </h3>
             {/* The batch action belongs to the list, not to the four
                 decision choices on the Next step card. */}

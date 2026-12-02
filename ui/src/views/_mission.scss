@@ -239,3 +239,22 @@
   max-width: 34ch;
   text-align: right;
 }
+
+/* A note that only some hosts read waits behind one line, so the page's
+   first object starts higher (visual review, cycle 5). */
+.page-help-disclosure {
+  justify-self: end;
+  text-align: right;
+
+  summary {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .field-help {
+    display: block;
+    max-width: 46ch;
+    margin-top: var(--space-1);
+  }
+}

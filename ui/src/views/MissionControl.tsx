@@ -396,10 +396,16 @@ export function MissionControlView({
               </Button>
             </div>
             {canPause ? (
-              <span className="field-help" id="pause-event-help">
-                No offers, reminders, or expiries run. Each deadline moves later by the length of
-                the pause.
-              </span>
+              // A permanent three-line note under two buttons pushed the
+              // next call down the page (visual review, cycle 5). The
+              // explanation waits behind one quiet line.
+              <details className="page-help-disclosure">
+                <summary>What a pause does</summary>
+                <span className="field-help" id="pause-event-help">
+                  No offers, reminders, or expiries run. Each deadline moves later by the length of
+                  the pause.
+                </span>
+              </details>
             ) : null}
           </div>
         }

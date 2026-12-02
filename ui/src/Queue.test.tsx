@@ -77,9 +77,14 @@ describe("queue rows", () => {
   it("shows a Needs your decision badge, not an Open button", () => {
     const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
     render(<Queue items={items} handlers={handlers()} empty={null} />);
-    const list = screen.getByRole("region", { name: "Also waiting" });
+    const list = screen.getByRole("region", { name: /Also waiting/ });
     expect(within(list).queryByRole("button", { name: "Open" })).toBeNull();
-    expect(within(list).getByText("Needs your decision").closest(".status-chip")).not.toBeNull();
+    // One row is open as the next call, so the list holds one unread row: the
+    // heading carries the count and the row carries one dot.
+    expect(within(list).getByRole("heading", { level: 3 })).toHaveTextContent(
+      "Also waiting · 1 new",
+    );
+    expect(within(list).getAllByRole("button", { name: /Needs your decision:/ })).toHaveLength(1);
     fireEvent.click(within(list).getByRole("button", { name: "Open: Noor did not claim track T2" }));
     expect(
       screen.getByRole("region", { name: "Noor did not claim track T2" }),
@@ -90,13 +95,13 @@ describe("queue rows", () => {
   it("opens the item from the Needs your decision badge", () => {
     const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
     render(<Queue items={items} handlers={handlers()} empty={null} />);
-    const list = screen.getByRole("region", { name: "Also waiting" });
+    const list = screen.getByRole("region", { name: /Also waiting/ });
     const badge = within(list).getByRole("button", {
       name: "Needs your decision: Noor did not claim track T2",
     });
-    // It stays a badge: the pill shape and the warn tone, not a button fill.
-    expect(badge).toHaveClass("status-chip", "status-chip--warn", "queue-row__open");
-    expect(badge).not.toHaveClass("button");
+    // One small dot, not a pill and not a button fill.
+    expect(badge).toHaveClass("queue-row__open");
+    expect(badge).not.toHaveClass("button", "status-chip");
     fireEvent.click(badge);
     expect(
       screen.getByRole("region", { name: "Noor did not claim track T2" }),
@@ -115,7 +120,7 @@ describe("queue rows", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Open: Kwame did not claim track T1" }),
     );
-    const list = screen.getByRole("region", { name: "Also waiting" });
+    const list = screen.getByRole("region", { name: /Also waiting/ });
     expect(
       within(list).queryByRole("button", {
         name: "Needs your decision: Noor did not claim track T2",
@@ -180,7 +185,7 @@ describe("expiry next step", () => {
     const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1), expiry("3", "Aiko", 0)];
     render(<Queue items={items} handlers={h} empty={null} />);
     // The batch action sits in the list header, not among the four choices.
-    const list = screen.getByRole("region", { name: "Also waiting" });
+    const list = screen.getByRole("region", { name: /Also waiting/ });
     // Kwame is on the next-step card. Two waiting rows close, so the count is 2.
     const all = within(list).getByRole("button", { name: "Dismiss all 2 expired offers" });
     expect(all).toHaveClass("link-button");
@@ -210,7 +215,7 @@ describe("expiry next step", () => {
       expiry("5", "Ivo", 1),
     ];
     render(<Queue items={items} handlers={handlers()} empty={null} />);
-    const list = screen.getByRole("region", { name: "Also waiting" });
+    const list = screen.getByRole("region", { name: /Also waiting/ });
     // Noor is a repeat offender and stays. Four rows wait, three can close.
     const all = within(list).getByRole("button", { name: "Dismiss all 3 expired offers" });
     const rows = within(list).getAllByRole("listitem");

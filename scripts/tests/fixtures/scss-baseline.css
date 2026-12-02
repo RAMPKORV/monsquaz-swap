@@ -2358,7 +2358,11 @@ select.input {
   display: flex;
   align-items: center;
   gap: 4px;
-  overflow-wrap: anywhere;
+  /* A person's name wraps between words. A long single word may break, but a
+     short name never splits down the middle of the word (MSW-301). */
+  min-width: 0;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .risk-mark {

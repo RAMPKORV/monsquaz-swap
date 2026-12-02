@@ -62,7 +62,12 @@
 
 .person-name {
   @include mx.cluster(4px);
-  overflow-wrap: anywhere;
+
+  /* A person's name wraps between words. A long single word may break, but a
+     short name never splits down the middle of the word (MSW-301). */
+  min-width: 0;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .risk-mark {
@@ -115,3 +120,18 @@
   color: var(--info);
 }
 
+
+/* The status legend waits behind one line; the table starts higher. */
+.status-legend-disclosure {
+  margin-bottom: var(--space-2);
+
+  summary {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .status-legend {
+    margin-top: var(--space-2);
+  }
+}

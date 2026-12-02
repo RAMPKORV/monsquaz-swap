@@ -661,13 +661,18 @@ export function PeopleView({
           .filter(Boolean)
           .join(" · ")}
       </p>
-      <p className="field-help status-legend" role="note" aria-label="Status legend">
-        {STATUS_FILTERS.map((value) => (
-          <span key={value}>
-            <strong>{value}</strong>: {STATUS_LEGEND[value]}{" "}
-          </span>
-        ))}
-      </p>
+      {/* The labels are one word each; the meaning waits behind one line, so
+          the table starts higher (visual review, cycle 5). */}
+      <details className="status-legend-disclosure">
+        <summary>What the labels mean</summary>
+        <p className="field-help status-legend" role="note" aria-label="Status legend">
+          {STATUS_FILTERS.map((value) => (
+            <span key={value}>
+              <strong>{value}</strong>: {STATUS_LEGEND[value]}{" "}
+            </span>
+          ))}
+        </p>
+      </details>
       {counts.gone > 0 ? (
         <p className="field-help">
           {counts.gone} {counts.gone === 1 ? "person is" : "people are"} left or removed. They stay

@@ -564,3 +564,48 @@ fn the_host_cannot_add_a_blocked_person_until_the_block_is_lifted() {
     )
     .unwrap();
 }
+
+// The browser journey found these: after a ban from a running event, a file
+// still got "You left this swap." and a join answered "there is no signup
+// event". D-110 says one neutral reply to a command and no answer to a file,
+// for a block of this event too.
+// TODO(scenario): A blocked person gets one neutral reply and no answer to a file (D-110, proposal pending approval)
+#[tokio::test]
+async fn a_ban_from_a_running_event_silences_the_file_and_answers_the_join_neutrally() {
+    let fixture = Fixture::running();
+    let banned = user(1);
+    fixture.ban(&banned, false, false);
+    let (service, discord) = service(&fixture);
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new(&banned),
+            channel_id: DiscordChannelId::new("dm-banned"),
+            message_id: MessageId::new("m-banned"),
+            author_name: Some("Name".to_string()),
+            author_handle: Some("name".to_string()),
+            attachment: DmAttachment {
+                id: "a-banned".to_string(),
+                filename: "edit.it".to_string(),
+                size: 64,
+                url: "https://cdn.example/edit.it".to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    assert!(discord.sent_dms().is_empty(), "{:?}", discord.sent_dms());
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-banned", "token"),
+            user_id: DiscordUserId::new(&banned),
+            guild_id: None,
+            author_name: Some("Name".to_string()),
+            command: SlashCommand::Join,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let answers = discord.ephemeral_replies();
+    assert_eq!(answers.len(), 1, "{answers:?}");
+    assert_eq!(answers[0].reply.content, BLOCKED_TEXT);
+    assert!(discord.sent_dms().is_empty(), "no DM to a blocked person");
+}

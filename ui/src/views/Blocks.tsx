@@ -494,7 +494,14 @@ export function BlockedPeopleCard({ timezone }: { timezone?: string }) {
             return (
               <div className="channel-map__row" role="listitem" key={key}>
                 <div>
-                  <span className="field-label">{entry.displayName}</span>
+                  <span className="field-label">
+                    {entry.displayName === entry.userId
+                      ? "A Discord account"
+                      : entry.displayName}
+                  </span>
+                  {entry.displayName === entry.userId ? (
+                    <span className="field-help">User ID {entry.userId}</span>
+                  ) : null}
                   <span className="field-help">
                     {scope} · blocked {formatDate(entry.createdAt, timezone)}
                   </span>

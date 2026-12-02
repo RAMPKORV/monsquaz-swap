@@ -948,11 +948,20 @@ impl InboundService {
                 return Ok(());
             }
         }
+        // D-110: a blocked person's file gets no answer, whatever event is
+        // open. It is marked done, so a backfill does not fetch it either.
+        if self.blocked_anywhere(user_id)? {
+            self.mark_processed(user_id, message_id, &attachment.id)?;
+            self.update_cursor(user_id, channel_id, message_id)?;
+            return Ok(());
+        }
 
-        if self.left_event(user_id)?.is_some() {
-            // D-051: one direct answer to the person's own message, nothing
-            // else. A DM attachment cannot get an ephemeral answer.
-            self.notify(user_id, "You left this swap.").await;
+        if let Some(left) = self.left_event(user_id)? {
+            // D-110: a blocked person's file gets no answer at all. D-051: a
+            // person who left gets one direct answer, and nothing else.
+            if !self.blocked_in(&left.id, user_id)? && !self.blocked_everywhere(user_id)? {
+                self.notify(user_id, "You left this swap.").await;
+            }
             self.mark_processed(user_id, message_id, &attachment.id)?;
             self.update_cursor(user_id, channel_id, message_id)?;
             return Ok(());
@@ -2537,6 +2546,11 @@ impl InboundService {
         crate::blocks::is_blocked(db.conn(), &event.id, user_id).map_err(|error| error.to_string())
     }
 
+    fn blocked_anywhere(&self, user_id: &str) -> Result<bool, String> {
+        let db = self.lock();
+        crate::blocks::is_blocked_anywhere(db.conn(), user_id).map_err(|error| error.to_string())
+    }
+
     fn blocked_in(&self, event_id: &str, user_id: &str) -> Result<bool, String> {
         let db = self.lock();
         crate::blocks::is_blocked(db.conn(), event_id, user_id).map_err(|error| error.to_string())
@@ -3535,7 +3549,8 @@ impl InboundService {
                 // D-110: a block for the open signup event answers the join
                 // with the neutral reply, and nothing else happens.
                 if command == swap_discord::SlashCommand::Join
-                    && self.blocked_from_signup(&user_id.0)?
+                    && (self.blocked_from_signup(&user_id.0)?
+                        || self.blocked_anywhere(&user_id.0)?)
                 {
                     self.reply(&interaction, crate::blocks::BLOCKED_TEXT, Vec::new())
                         .await;

@@ -75,6 +75,24 @@ pub fn is_blocked_everywhere(conn: &Connection, user_id: &str) -> Result<bool, E
     Ok(BlockRepo::covers_every_event(conn, user_id)?)
 }
 
+/// True when a block covers the account in an event that is still open: a
+/// block for every event, or a block for an event that the host has not
+/// revealed. The join reads it, so a person banned from a running event gets
+/// the neutral reply instead of "there is no signup event".
+pub fn is_blocked_anywhere(conn: &Connection, user_id: &str) -> Result<bool, EngineError> {
+    if BlockRepo::covers_every_event(conn, user_id)? {
+        return Ok(true);
+    }
+    let mut statement = conn
+        .prepare(
+            "SELECT 1 FROM blocks b JOIN events e ON e.id = b.event_id
+             WHERE b.user_id = ?1 AND e.state NOT IN ('reveal', 'archived') LIMIT 1",
+        )
+        .map_err(swap_db::DbError::from)?;
+    let mut rows = statement.query([user_id]).map_err(swap_db::DbError::from)?;
+    Ok(rows.next().map_err(swap_db::DbError::from)?.is_some())
+}
+
 /// Ban or block one person. The block covers every account linked to the
 /// person in the event in hand. Every account that is still in that event is
 /// removed, and the host's credit choice is stored. A block of a person who is

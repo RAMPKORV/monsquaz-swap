@@ -707,10 +707,7 @@ export function SetupView({
                       // The way out sits beside the dead button, not only in
                       // the readiness list below the fold (cold-start review,
                       // cycle 5).
-                      <Button
-                        variant="secondary"
-                        onClick={() => onAction("Connect the bot")}
-                      >
+                      <Button variant="secondary" onClick={() => onAction("Connect the bot")}>
                         Connect the bot
                       </Button>
                     ) : null}

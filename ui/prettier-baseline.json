@@ -368,12 +368,6 @@
       "count": 1
     },
     {
-      "file": "ui/src/views/mission/Queue.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/views/Planner.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",

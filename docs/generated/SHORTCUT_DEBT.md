@@ -8,7 +8,7 @@ Found 11 shortcut comment(s).
 | File:line | Shortcut | Tracker |
 |---|---|---|
 | `crates/swap-discord/src/twilight.rs:220` | first 1000 members only, page with `after` when a server is larger. | — |
-| `crates/swap-engine/src/inbound.rs:2431` | shows the 5 newest revealed events, use a select menu when a person has more than 5 | — |
+| `crates/swap-engine/src/inbound.rs:2455` | shows the 5 newest revealed events, use a select menu when a person has more than 5 | — |
 | `crates/swap-engine/src/plan_check.rs:245` | a plan above 16 people, tracks, or rounds skips the independent check, upgrade when an event above 16 people is supported. | — |
 | `crates/swap-engine/src/writer_lease.rs:17` | scan only the newest 500 channel messages for the lease, upgrade to a pinned lease when the alert channel gets more traffic. | — |
 | `scripts/app-smoke.mjs:217` | no window automation on Windows, add when WebView2 exposes a window list or tauri-driver can dismiss native dialogs | — |

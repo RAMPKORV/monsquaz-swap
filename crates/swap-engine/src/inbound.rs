@@ -3590,7 +3590,9 @@ impl InboundService {
                 }
                 // D-110: a block for the open signup event answers the join
                 // with the neutral reply, and nothing else happens.
-                if command == swap_discord::SlashCommand::Join && self.blocked_from_join(&user_id.0)? {
+                if command == swap_discord::SlashCommand::Join
+                    && self.blocked_from_join(&user_id.0)?
+                {
                     self.reply(&interaction, crate::blocks::BLOCKED_TEXT, Vec::new())
                         .await;
                     return Ok(());

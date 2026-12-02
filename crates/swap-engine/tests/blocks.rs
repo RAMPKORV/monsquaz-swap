@@ -663,7 +663,9 @@ async fn a_block_in_one_event_does_not_answer_the_join_of_another() {
         .unwrap();
     let answers = discord.ephemeral_replies();
     assert!(
-        answers.iter().all(|answer| answer.reply.content != BLOCKED_TEXT),
+        answers
+            .iter()
+            .all(|answer| answer.reply.content != BLOCKED_TEXT),
         "the join of another event must not be refused: {answers:?}"
     );
 }

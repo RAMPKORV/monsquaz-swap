@@ -1,5 +1,4 @@
 {
-  "fillInCandidates": {},
   "note": "Every Round 3 track is resolved. Round 4 is ready to open.",
   "now": 1795802400,
   "state": "round-ready",
@@ -58,7 +57,7 @@
           ],
           "id": "audit-8",
           "reason": "The participant skipped the turn.",
-          "subject": "SHCB7Z"
+          "subject": "SHCB7Z · Ilya"
         },
         {
           "action": "Round opened",

@@ -1,5 +1,4 @@
 {
-  "fillInCandidates": {},
   "note": "The reveal is published.",
   "now": 1797707400,
   "state": "published",
@@ -241,7 +240,7 @@
           ],
           "id": "audit-25",
           "reason": "The participant skipped the turn.",
-          "subject": "SUDJCA"
+          "subject": "SUDJCA · Sofía"
         },
         {
           "action": "Round opened",
@@ -682,7 +681,7 @@
           ],
           "id": "audit-8",
           "reason": "The participant skipped the turn.",
-          "subject": "SHCB7Z"
+          "subject": "SHCB7Z · Ilya"
         },
         {
           "action": "Round opened",

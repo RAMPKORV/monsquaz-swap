@@ -1,5 +1,4 @@
 {
-  "fillInCandidates": {},
   "note": "Long event and participant names in Round 3.",
   "now": 1795806000,
   "state": "long",
@@ -46,7 +45,7 @@
           ],
           "id": "audit-22",
           "reason": "The host offered a fill-in turn.",
-          "subject": "SCZ7MH"
+          "subject": "SCZ7MH · Ada"
         },
         {
           "action": "Track title set",
@@ -271,7 +270,7 @@
           ],
           "id": "audit-13",
           "reason": "The participant skipped the turn.",
-          "subject": "SV76T6"
+          "subject": "SV76T6 · Zeynep"
         },
         {
           "action": "Extension requested",
@@ -338,7 +337,7 @@
           ],
           "id": "audit-10",
           "reason": "The participant skipped the turn.",
-          "subject": "SCZ7MH"
+          "subject": "SCZ7MH · Anastasiya Volodymyrivna Shevchenko"
         },
         {
           "action": "Round opened",
@@ -392,7 +391,7 @@
           ],
           "id": "audit-8",
           "reason": "The participant skipped the turn.",
-          "subject": "SHCB7Z"
+          "subject": "SHCB7Z · Hana"
         },
         {
           "action": "Round opened",

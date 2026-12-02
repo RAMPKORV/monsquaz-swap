@@ -1,5 +1,4 @@
 {
-  "fillInCandidates": {},
   "note": "The bot was offline for 3 hours across the Round 3 deadline. One deadline waits for the host.",
   "now": 1795806000,
   "state": "outage",
@@ -54,7 +53,7 @@
           ],
           "id": "audit-21",
           "reason": "The host offered a fill-in turn.",
-          "subject": "SCZ7MH"
+          "subject": "SCZ7MH · Remy"
         },
         {
           "action": "Track title set",
@@ -279,7 +278,7 @@
           ],
           "id": "audit-12",
           "reason": "The participant skipped the turn.",
-          "subject": "SV76T6"
+          "subject": "SV76T6 · Zeynep"
         },
         {
           "action": "Extension approved",
@@ -325,7 +324,7 @@
           ],
           "id": "audit-10",
           "reason": "The participant skipped the turn.",
-          "subject": "SCZ7MH"
+          "subject": "SCZ7MH · Tomáš"
         },
         {
           "action": "Round opened",
@@ -379,7 +378,7 @@
           ],
           "id": "audit-8",
           "reason": "The participant skipped the turn.",
-          "subject": "SHCB7Z"
+          "subject": "SHCB7Z · Ilya"
         },
         {
           "action": "Round opened",

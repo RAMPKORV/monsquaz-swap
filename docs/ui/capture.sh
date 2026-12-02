@@ -825,7 +825,6 @@ shot settings-restore-preview-newer-dark-640 "view=settings&dialog=restore&resto
 shot settings-restore-preview-newer-light-640 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 640 900
 shot settings-restore-preview-newer-dark-zoom200 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 640 400
 shot settings-restore-preview-newer-light-zoom200 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 640 400
-shot settings-restore-preview-armed-dark-1280 "view=settings&dialog=restore&restore=preview&armed=1" 1280 800
 shot settings-restore-preview-transition-dark-1280 "view=settings&dialog=restore&restore=preview&pick=transition" 1280 800
 shot settings-restore-done-dark-1280 "view=settings&dialog=restore&restore=done" 1280 800
 shot settings-restore-done-light-1280 "view=settings&dialog=restore&restore=done&theme=light" 1280 800

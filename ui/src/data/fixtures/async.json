@@ -1,5 +1,4 @@
 {
-  "fillInCandidates": {},
   "note": "An async queue after the first release batch.",
   "now": 1795543200,
   "state": "async",
@@ -241,7 +240,7 @@
           ],
           "id": "audit-14",
           "reason": "eligible track",
-          "subject": "SHCB7Z"
+          "subject": "SHCB7Z · Zeynep"
         },
         {
           "action": "Async offer",
@@ -266,7 +265,7 @@
           ],
           "id": "audit-13",
           "reason": "eligible track",
-          "subject": "SCZ7MH"
+          "subject": "SCZ7MH · Jonas"
         },
         {
           "action": "Async offer",
@@ -291,7 +290,7 @@
           ],
           "id": "audit-12",
           "reason": "eligible track",
-          "subject": "SUENNZ"
+          "subject": "SUENNZ · Priya"
         },
         {
           "action": "Async offer",
@@ -316,7 +315,7 @@
           ],
           "id": "audit-11",
           "reason": "eligible track",
-          "subject": "SUDJCA"
+          "subject": "SUDJCA · Ilya"
         },
         {
           "action": "Async offer",
@@ -341,7 +340,7 @@
           ],
           "id": "audit-10",
           "reason": "eligible track",
-          "subject": "S3HP9J"
+          "subject": "S3HP9J · Sofía"
         },
         {
           "action": "Async offer",
@@ -366,7 +365,7 @@
           ],
           "id": "audit-9",
           "reason": "eligible track",
-          "subject": "SV76T6"
+          "subject": "SV76T6 · Kwame"
         },
         {
           "action": "Async offer",
@@ -391,7 +390,7 @@
           ],
           "id": "audit-8",
           "reason": "eligible track",
-          "subject": "SP6SB8"
+          "subject": "SP6SB8 · Lena K"
         },
         {
           "action": "Async offer",
@@ -416,7 +415,7 @@
           ],
           "id": "audit-7",
           "reason": "eligible track",
-          "subject": "SA5BPJ"
+          "subject": "SA5BPJ · Aiko"
         },
         {
           "action": "Async offer",
@@ -441,7 +440,7 @@
           ],
           "id": "audit-6",
           "reason": "eligible track",
-          "subject": "SG9DBL"
+          "subject": "SG9DBL · Mateus"
         },
         {
           "action": "Async offer",
@@ -466,7 +465,7 @@
           ],
           "id": "audit-5",
           "reason": "eligible track",
-          "subject": "SXPNS2"
+          "subject": "SXPNS2 · Noor"
         },
         {
           "action": "Seed intake closed and participants fixed",

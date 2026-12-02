@@ -18,7 +18,6 @@ import type {
   BotPreview,
   ChannelOption,
   MemberOption,
-  FillInCandidate,
   GuildOption,
   HandoverRow,
   HandoverSheet,
@@ -48,7 +47,6 @@ export type Fixture = {
     audit: AuditPage;
     settings: Omit<HostSettings, "gateway" | "keychainError">;
   };
-  fillInCandidates: Record<string, FillInCandidate[]>;
 };
 
 const fixtures = import.meta.glob<Fixture>("./fixtures/*.json", {
@@ -972,20 +970,11 @@ export async function demoRevealPackage(scenario: Scenario): Promise<RevealPacka
   return (await loadFixture(scenario)).views.reveal;
 }
 
-export async function demoFillInCandidates(
-  scenario: Scenario,
-  trackCode: string,
-  roundNo: number,
-): Promise<FillInCandidate[]> {
-  const fixture = await loadFixture(scenario);
-  return fixture.fillInCandidates[`${trackCode}|${roundNo}`] ?? [];
-}
-
 export const demoBotPreview: BotPreview = {
   botId: "1184276038192",
   identity: "Monsquaz Bot",
   inviteUrl:
-    "https://discord.com/oauth2/authorize?client_id=1184276038192&scope=bot%20applications.commands&permissions=117760",
+    "https://discord.com/oauth2/authorize?client_id=1184276038192&scope=bot%20applications.commands&permissions=343597501440",
   membersIntent: false,
 };
 

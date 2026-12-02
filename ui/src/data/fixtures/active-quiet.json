@@ -1,5 +1,4 @@
 {
-  "fillInCandidates": {},
   "note": "Round 3 closes in 6 hours. Two fill-in offers wait for an answer. Nothing needs the host.",
   "now": 1795777200,
   "state": "active-quiet",
@@ -29,7 +28,7 @@
           ],
           "id": "audit-21",
           "reason": "The host offered a fill-in turn.",
-          "subject": "SV76T6"
+          "subject": "SV76T6 · Ada"
         },
         {
           "action": "Fill-in offered",
@@ -54,7 +53,7 @@
           ],
           "id": "audit-20",
           "reason": "The host offered a fill-in turn.",
-          "subject": "SCZ7MH"
+          "subject": "SCZ7MH · Remy"
         },
         {
           "action": "Track title set",
@@ -279,7 +278,7 @@
           ],
           "id": "audit-11",
           "reason": "The participant skipped the turn.",
-          "subject": "SV76T6"
+          "subject": "SV76T6 · Zeynep"
         },
         {
           "action": "Participant skipped",
@@ -304,7 +303,7 @@
           ],
           "id": "audit-10",
           "reason": "The participant skipped the turn.",
-          "subject": "SCZ7MH"
+          "subject": "SCZ7MH · Tomáš"
         },
         {
           "action": "Round opened",
@@ -358,7 +357,7 @@
           ],
           "id": "audit-8",
           "reason": "The participant skipped the turn.",
-          "subject": "SHCB7Z"
+          "subject": "SHCB7Z · Ilya"
         },
         {
           "action": "Round opened",

@@ -1,5 +1,4 @@
 {
-  "fillInCandidates": {},
   "note": "20 tracks and 26 people in Round 6 of 11.",
   "now": 1796342400,
   "state": "dense",
@@ -58,7 +57,7 @@
           ],
           "id": "audit-12",
           "reason": "The participant skipped the turn.",
-          "subject": "SCZ7MH"
+          "subject": "SCZ7MH · Dmitri"
         },
         {
           "action": "Round opened",
@@ -141,7 +140,7 @@
           ],
           "id": "audit-9",
           "reason": "The participant skipped the turn.",
-          "subject": "SBXSS7"
+          "subject": "SBXSS7 · Elif"
         },
         {
           "action": "Round opened",

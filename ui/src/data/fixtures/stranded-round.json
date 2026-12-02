@@ -1,5 +1,4 @@
 {
-  "fillInCandidates": {},
   "note": "Round 2 is complete apart from tracks that no person can take. Round 3 is ready to open.",
   "now": 1795629600,
   "state": "stranded-round",
@@ -58,7 +57,7 @@
           ],
           "id": "audit-9",
           "reason": "The participant skipped the turn.",
-          "subject": "SCZ7MH"
+          "subject": "SCZ7MH · Aiko"
         },
         {
           "action": "Participant skipped",
@@ -83,7 +82,7 @@
           ],
           "id": "audit-8",
           "reason": "The participant skipped the turn.",
-          "subject": "S3HP9J"
+          "subject": "S3HP9J · Mateus"
         },
         {
           "action": "Round opened",

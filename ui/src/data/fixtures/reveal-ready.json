@@ -1,5 +1,4 @@
 {
-  "fillInCandidates": {},
   "note": "Every round is complete. The host can reveal.",
   "now": 1797703200,
   "state": "reveal-ready",
@@ -224,7 +223,7 @@
           ],
           "id": "audit-25",
           "reason": "The participant skipped the turn.",
-          "subject": "SUDJCA"
+          "subject": "SUDJCA · Sofía"
         },
         {
           "action": "Round opened",
@@ -665,7 +664,7 @@
           ],
           "id": "audit-8",
           "reason": "The participant skipped the turn.",
-          "subject": "SHCB7Z"
+          "subject": "SHCB7Z · Ilya"
         },
         {
           "action": "Round opened",

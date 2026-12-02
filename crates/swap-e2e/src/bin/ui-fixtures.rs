@@ -499,41 +499,11 @@ impl World {
                 .unwrap_or(Value::Null);
             views.insert(key.to_string(), value);
         }
-        let mut candidates = BTreeMap::new();
-        if !self.event.is_empty() {
-            for assignment in AssignmentRepo::list_for_event(self.db.conn(), &self.event)
-                .map_err(err)?
-                .iter()
-                .filter(|assignment| {
-                    matches!(
-                        assignment.status,
-                        AssignmentStatus::SkippedBeforeClaim
-                            | AssignmentStatus::SkippedAfterClaim
-                            | AssignmentStatus::Expired
-                            | AssignmentStatus::Overdue
-                    )
-                })
-            {
-                let round_no = assignment.round + 2;
-                let key = format!("{}|{}", assignment.track_code, round_no);
-                if candidates.contains_key(&key) {
-                    continue;
-                }
-                if let Ok(list) = self.host.dispatch(
-                    &self.db,
-                    "host_fill_in_candidates",
-                    &json!({ "trackCode": assignment.track_code, "roundNo": round_no }),
-                ) {
-                    candidates.insert(key, list);
-                }
-            }
-        }
         Ok(json!({
             "state": state,
             "note": note,
             "now": self.now,
             "views": views,
-            "fillInCandidates": candidates,
         }))
     }
 }

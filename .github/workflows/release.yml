@@ -383,6 +383,7 @@ jobs:
           tauriScript: pnpm tauri
           args: --bundles deb,appimage
       - name: Verify the sidecar is inside the bundle
+        shell: bash
         run: |
           set -euo pipefail
           test -x target/release/openmpt123
@@ -390,7 +391,8 @@ jobs:
           dpkg -c target/release/bundle/deb/*.deb | grep -E 'usr/bin/openmpt123$'
           mkdir -p target/sidecar-check
           cd target/sidecar-check
-          ../release/bundle/appimage/*.AppImage --appimage-extract >/dev/null
+          appimage=(../release/bundle/appimage/*.AppImage)
+          "${appimage[0]}" --appimage-extract >/dev/null
           test -x squashfs-root/usr/bin/openmpt123
       - name: Attest installers
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4

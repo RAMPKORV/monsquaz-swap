@@ -90,7 +90,11 @@ if [ ! -f "$PREFIX/lib/libsndfile.a" ] && [ ! -f "$PREFIX/lib64/libsndfile.a" ];
   tar -xJf "$SNDFILE_TAR" -C "$BUILD"
   (
     cd "$BUILD/libsndfile-$SNDFILE_VERSION"
+    # Dependency tracking writes makefile fragments during configure; it is
+    # not needed for a one-shot static build and it is the step that failed on
+    # the Windows runner.
     ./configure --prefix="$PREFIX" --disable-shared --enable-static \
+      --disable-dependency-tracking \
       --disable-external-libs --disable-mpeg --disable-sqlite --disable-full-suite \
       CFLAGS="-O2 -std=gnu17"
     make -j"$JOBS"
@@ -105,6 +109,7 @@ tar -xzf "$OPENMPT_TAR" -C "$BUILD"
   cd "$BUILD/libopenmpt-$OPENMPT_VERSION+release.autotools"
   # Only WAV output is needed. The pinned static libsndfile above supplies it.
   ./configure --prefix="$PREFIX" --disable-shared --enable-static \
+    --disable-dependency-tracking \
     --without-portaudio --without-portaudiocpp --without-pulseaudio \
     --without-sdl2 --without-flac --without-mpg123 \
     --without-ogg --without-vorbis --without-vorbisfile --without-zlib \

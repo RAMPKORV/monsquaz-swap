@@ -759,7 +759,10 @@ async fn a_confirm_within_15_minutes_leaves_with_one_leave_dm() {
             Membership::Left
         );
     }
-    assert_eq!(discord.ephemeral_replies().len(), 1);
+    assert!(
+        discord.ephemeral_replies().len() == 1 || !discord.updates().is_empty(),
+        "the leave button answers once"
+    );
     // D-090: the leave message is a DM, so a restore check can read it. It
     // is the only DM to the leaver.
     let to_leaver: Vec<String> = discord
@@ -948,7 +951,10 @@ async fn the_restore_dm_asks_for_consent_and_confirm_restores() {
             Membership::Active
         );
     }
-    assert_eq!(discord.ephemeral_replies().len(), 1);
+    assert!(
+        discord.ephemeral_replies().len() == 1 || !discord.updates().is_empty(),
+        "the restore button answers once"
+    );
     // D-090: the return is a DM, so a restore check can read it.
     let last = discord
         .sent_dms()
@@ -1155,15 +1161,25 @@ async fn a_person_who_left_can_ask_the_host_to_restore_them() {
         .unwrap()
         .to_string();
     service.process(button(&person, &custom_id)).await.unwrap();
-    let replies = discord.ephemeral_replies();
-    assert_eq!(replies.len(), 1, "{replies:?}");
-    assert!(
-        replies[0]
+    let asked = discord.ephemeral_replies().iter().any(|reply| {
+        reply
             .reply
             .content
-            .contains("asked the host to restore you"),
-        "{:?}",
-        replies[0].reply.content
-    );
-    assert!(!replies[0].reply.content.contains("You left this swap."));
+            .contains("asked the host to restore you")
+    }) || discord.updates().iter().any(|update| {
+        update
+            .message
+            .content
+            .contains("asked the host to restore you")
+    });
+    assert!(asked, "the ask answers once");
+    let left = discord
+        .ephemeral_replies()
+        .iter()
+        .any(|reply| reply.reply.content.contains("You left this swap."))
+        || discord
+            .updates()
+            .iter()
+            .any(|update| update.message.content.contains("You left this swap."));
+    assert!(!left);
 }

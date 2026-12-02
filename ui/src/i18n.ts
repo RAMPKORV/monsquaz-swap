@@ -32,7 +32,7 @@ export const messages = {
      */
     samePerson:
       "A second account counts as you only after the host links it. Ask the host before you join with another account.",
-    next: "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
+    next: "The host closes joining, builds the schedule, and opens Round 2. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     asyncNext:
       "The swap starts when seed intake closes. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     copy: "Copy join instructions",
@@ -128,9 +128,9 @@ export const messages = {
       message: "Nothing needs you. The seed round is open.",
     },
     start: {
-      message: "The participants are fixed. Start the event when the schedule is ready.",
-      label: "Start the event",
-      change: "starts the event and opens the first round",
+      message: "The participants are fixed. Lock the schedule when it is ready; then open Round 2.",
+      label: "Lock the schedule",
+      change: "locks the schedule; Round 2 opens next",
     },
     openRound: {
       message: "{round} is ready. Open it when you are.",

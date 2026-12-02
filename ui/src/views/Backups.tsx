@@ -2178,15 +2178,17 @@ function RestoreWizard({
       bodyRef={bodyRef}
       footer={footer}
     >
-      <p
-        className="visually-hidden"
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        data-testid="restore-live"
-      >
-        {live}
-      </p>
+      {problem ? null : (
+        <p
+          className="visually-hidden"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="restore-live"
+        >
+          {live}
+        </p>
+      )}
       {!applied && problem ? <ProblemView problem={problem} id="restore-problem" /> : null}
       {applied ? (
         <p id="restore-instructions">The backup is on this computer.</p>

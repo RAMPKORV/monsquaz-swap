@@ -81,8 +81,8 @@ const priority: Record<QueueKind, number> = {
   Outage: 0.5,
   Deadline: 1,
   Expiry: 2,
-  Restore: 2.5,
   Extension: 3,
+  Restore: 3.5,
   "Fill-in": 4,
   "Pack review": 4.5,
   "Late seed": 5,
@@ -367,28 +367,37 @@ export function buildQueue(
       personName: hole.displayName,
     });
   }
-  const seenTurns = new Set<string>();
-  return items
-    .filter((item) => {
-      // One card per turn. Two cards for the same round and track make the
-      // host wait on the wrong one (MSW-213).
-      if (!item.trackCode || item.roundNo == null) {
-        return true;
-      }
-      const key = `${item.roundNo}|${item.trackCode}`;
-      if (seenTurns.has(key)) {
-        return false;
-      }
-      seenTurns.add(key);
-      return true;
-    })
-    .sort((left, right) => {
-      const byKind = priority[left.kind] - priority[right.kind];
-      if (byKind !== 0) {
-        return byKind;
-      }
-      return (left.at ?? Number.MAX_SAFE_INTEGER) - (right.at ?? Number.MAX_SAFE_INTEGER);
-    });
+  // One card per turn. Keep the most urgent card, not the first one: an
+  // extension request requested after the deadline must not disappear
+  // behind the overdue card (MSW-213).
+  const byTurn = new Map<string, QueueItem>();
+  const withoutTurn: QueueItem[] = [];
+  for (const item of items) {
+    if (!item.trackCode || item.roundNo == null) {
+      withoutTurn.push(item);
+      continue;
+    }
+    const key = `${item.roundNo}|${item.trackCode}`;
+    const current = byTurn.get(key);
+    // A pending extension request is the host's decision for this turn;
+    // show it instead of the overdue card that would hide it.
+    const prefer =
+      !current ||
+      (current.kind === "Deadline" && item.kind === "Extension") ||
+      (current.kind !== "Extension" &&
+        item.kind !== "Deadline" &&
+        priority[item.kind] < priority[current.kind]);
+    if (prefer) {
+      byTurn.set(key, item);
+    }
+  }
+  return [...withoutTurn, ...byTurn.values()].sort((left, right) => {
+    const byKind = priority[left.kind] - priority[right.kind];
+    if (byKind !== 0) {
+      return byKind;
+    }
+    return (left.at ?? Number.MAX_SAFE_INTEGER) - (right.at ?? Number.MAX_SAFE_INTEGER);
+  });
 }
 
 import { useEffect, useMemo, useRef, useState } from "react";

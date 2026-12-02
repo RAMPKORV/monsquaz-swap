@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Button,
   Dialog,
@@ -134,6 +134,18 @@ export function RevealView({
     () =>
       new URLSearchParams(window.location.search).get("track") ?? data.album[0]?.trackCode ?? "",
   );
+  // One tab stop for the album: the arrow keys move between tracks.
+  const [albumFocus, setAlbumFocus] = useState(0);
+  const albumItems = useRef<(HTMLButtonElement | null)[]>([]);
+  const focusAlbum = (index: number) => {
+    const next = Math.max(0, Math.min(index, data.album.length - 1));
+    setAlbumFocus(next);
+    albumItems.current[next]?.focus();
+    const track = data.album[next];
+    if (track) {
+      setSelectedCode(track.trackCode);
+    }
+  };
   const [confirmStreamOff, setConfirmStreamOff] = useState(false);
   // The engine refuses a reveal while a round is open or still to come. The
   // package says why before the host tries.
@@ -453,18 +465,48 @@ export function RevealView({
             <span className="card__meta">{countOf(data.album.length, "track")}</span>
           </div>
           <ol className="reveal-album__list" role="list">
-            {data.album.map((track) => {
+            {data.album.map((track, index) => {
               const blocked = blockedCodes.has(track.trackCode);
               return (
                 <li key={track.trackCode}>
                   <button
                     type="button"
+                    ref={(node) => {
+                      albumItems.current[index] = node;
+                    }}
                     className={`reveal-album__item${
                       track.trackCode === selected?.trackCode ? " reveal-album__item--current" : ""
                     }`}
                     aria-current={track.trackCode === selected?.trackCode ? "true" : undefined}
                     title={trackLabel(track)}
-                    onClick={() => setSelectedCode(track.trackCode)}
+                    tabIndex={index === Math.min(albumFocus, data.album.length - 1) ? 0 : -1}
+                    onClick={() => {
+                      setAlbumFocus(index);
+                      setSelectedCode(track.trackCode);
+                    }}
+                    onKeyDown={(event) => {
+                      const step =
+                        event.key === "ArrowDown"
+                          ? 1
+                          : event.key === "ArrowUp"
+                            ? -1
+                            : event.key === "Home"
+                              ? 0
+                              : event.key === "End"
+                                ? 0
+                                : null;
+                      if (step === null) {
+                        return;
+                      }
+                      event.preventDefault();
+                      focusAlbum(
+                        event.key === "Home"
+                          ? 0
+                          : event.key === "End"
+                            ? data.album.length - 1
+                            : index + step,
+                      );
+                    }}
                   >
                     <span className="reveal-album__position">
                       {String(track.position).padStart(2, "0")}

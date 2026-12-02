@@ -698,17 +698,15 @@ export default function App() {
     return () => document.body.classList.remove("no-scroll");
   }, [botDialogOpen, paletteOpen]);
 
-  // The 30 s poll refreshes the mission snapshot only. A full reload blanked
-  // the screen and refetched every command (MSW-261).
+  // The 30 s poll refreshes the mission snapshot on every view, because the
+  // top bar reads the bot health from it. A full reload blanked the screen
+  // and refetched every command (MSW-261).
   useEffect(() => {
-    if (view !== "mission") {
-      return;
-    }
     const timer = window.setInterval(() => {
       void refreshMission({ quiet: true });
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [view, scenario]);
+  }, [scenario]);
 
   useEffect(() => {
     if (view !== "reveal" || isDemoMode()) {
@@ -742,12 +740,14 @@ export default function App() {
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setPaletteOpen((value) => !value);
+        if (!readOnly) {
+          setPaletteOpen((value) => !value);
+        }
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [readOnly]);
 
   /** Reload every command. Only a new event, a restore, or a retry needs it. */
   function reloadView() {
@@ -1335,7 +1335,7 @@ export default function App() {
     }
     try {
       await startEvent(acceptEmptyCells);
-      setToast("Schedule locked. The event is live.");
+      setToast("Schedule locked. Open Round 2 from Mission control when you are ready.");
       void refreshPlan();
       void refreshMission();
     } catch (error) {
@@ -2021,7 +2021,8 @@ export default function App() {
               type="button"
               className="command-trigger"
               aria-keyshortcuts="Control+K"
-              title="Jump to (Ctrl K)"
+              title={readOnly ? "Read-only until this computer takes over" : "Jump to (Ctrl K)"}
+              disabled={readOnly}
               onClick={() => setPaletteOpen(true)}
             >
               <Icon name="search" size={16} />
@@ -2173,7 +2174,7 @@ export default function App() {
       </div>
 
       <CommandPalette
-        open={paletteOpen}
+        open={paletteOpen && !readOnly}
         onClose={() => setPaletteOpen(false)}
         onNavigate={(next) => setView(next)}
         onAction={notify}
@@ -2253,7 +2254,7 @@ export default function App() {
         </Dialog>
       ) : null}
 
-      {botDialogOpen && settings ? (
+      {botDialogOpen && settings && !readOnly ? (
         <BotSetupDialog
           settings={settings}
           lockReason={botOffReason}
@@ -2560,15 +2561,17 @@ function StatusMenu({
         className={`status-chip status-chip--${tone}`}
         data-bot-state={status === "ready" ? bot.kind : undefined}
         aria-expanded={open}
-        aria-haspopup="dialog"
         aria-controls="status-popover"
         onClick={() => setOpen(!open)}
       >
         <Icon name={tone === "ok" ? "dot" : statusIcon(tone)} size={14} />
         <span>{botText}</span>
       </button>
+      <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+        Bot {botText}
+      </span>
       {open ? (
-        <div className="popover" id="status-popover" role="dialog" aria-label="Bot health">
+        <div className="popover" id="status-popover" role="region" aria-label="Bot health">
           <div className="popover__head">
             <strong>Bot health</strong>
             <StatusChip tone={tone}>{bot.chip}</StatusChip>
@@ -2630,14 +2633,13 @@ function HelpMenu({
         aria-label="Open help"
         title="Open help"
         aria-expanded={open}
-        aria-haspopup="dialog"
         aria-controls="help-popover"
         onClick={() => setOpen(!open)}
       >
         <Icon name="help" size={18} />
       </button>
       {open ? (
-        <div className="popover" id="help-popover" role="dialog" aria-label="Help">
+        <div className="popover" id="help-popover" role="region" aria-label="Help">
           <div className="popover__head">
             <strong>Monsquaz Swap</strong>
             <span className="code">v{packageInfo.version}</span>

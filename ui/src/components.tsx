@@ -548,7 +548,7 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        aria-describedby={describedBy ?? `${labelledBy}-body`}
+        aria-describedby={describedBy}
         aria-busy={busy || undefined}
         ref={dialogRef}
       >

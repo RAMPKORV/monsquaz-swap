@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { RevealView } from "./views/Reveal";
 import type { RevealAlbumTrack, RevealPackage } from "./types";
 
@@ -83,5 +83,31 @@ describe("the album scrolls when it overflows", () => {
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(20);
     expect(rows[19]).toHaveTextContent("Track 20");
+  });
+});
+
+describe("album keyboard", () => {
+  it("keeps one tab stop and moves between tracks with the arrow keys", () => {
+    const album = Array.from({ length: 20 }, (_, index) => track(index + 1));
+    render(
+      <RevealView
+        data={packageWith(album)}
+        streamSafe={false}
+        onStreamSafeChange={() => undefined}
+        onSetTitle={vi.fn().mockResolvedValue(undefined)}
+        onAddComment={vi.fn().mockResolvedValue(undefined)}
+        onRedact={vi.fn().mockResolvedValue(undefined)}
+        onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
+        onAction={() => undefined}
+        onExport={vi.fn().mockResolvedValue(undefined)}
+        onGoToMission={() => undefined}
+      />,
+    );
+    const list = screen.getByRole("navigation", { name: "Album order" });
+    const rows = within(list).getAllByRole("button");
+    expect(rows.filter((row) => row.tabIndex === 0)).toHaveLength(1);
+    rows[0]!.focus();
+    fireEvent.keyDown(rows[0]!, { key: "ArrowDown" });
+    expect(rows[1]).toHaveFocus();
   });
 });

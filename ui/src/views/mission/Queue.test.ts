@@ -363,6 +363,30 @@ describe("buildQueue", () => {
     expect(screen.getByText(/The deadline moves to Fri 27 Nov · 18:00/)).toBeInTheDocument();
   });
 
+  it("keeps the extension request above the overdue card for one turn", () => {
+    const queue = build(
+      mission([
+        decision({
+          id: "deadline",
+          kind: "Deadline",
+          title: "Tove missed the deadline",
+          trackCode: "S1",
+          roundNo: 2,
+        }),
+        decision({
+          id: "extension",
+          kind: "Extension",
+          title: "Tove asks for 6 more hours",
+          trackCode: "S1",
+          roundNo: 2,
+          holderName: "Tove",
+          requestedHours: 6,
+        }),
+      ]),
+    );
+    expect(queue.map((item) => item.kind)).toEqual(["Extension"]);
+  });
+
   it("dedupes a gap by track and round, not by track alone", () => {
     const decisionItem = decision({
       id: "fill-in",

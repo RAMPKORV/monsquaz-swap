@@ -205,7 +205,10 @@ export function BanDialog({
       }
     >
       <ul className="dialog-list">
-        <li>{name} leaves the event now. Their open turn goes to the next person unchanged.</li>
+        <li>
+          {name} leaves the event now. Their open turn is revoked, and the track waits for your next
+          choice.
+        </li>
         <li>Their seed and their edits stay in the album.</li>
         <li>
           {everyEvent

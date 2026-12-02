@@ -3694,7 +3694,7 @@ fn start_event_inner(
         .map(|channel_id| Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "{} has started. Tracks to edit arrive in your DMs. Proof code: {} (check it after the reveal).",
+                "{} is ready. The schedule is locked and the first round opens next. Tracks to edit then arrive in your DMs. Proof code: {} (check it after the reveal).",
                 event.name, plan.commitment
             ),
         });
@@ -8365,6 +8365,14 @@ pub fn decide_deadline_as(
             crate::fill_in_chain::on_slot_stranded(&transaction, &assignment, now)?;
             if let Some(decision) = decision {
                 HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, reason)?;
+            }
+            // A request that arrived after the deadline belongs to the same
+            // turn. Marking it missed closes the request; its buttons would
+            // otherwise fail on the next press.
+            if let Some(open) =
+                HostDecisionRepo::open_for_assignment(&transaction, assignment_id, "extension")?
+            {
+                HostDecisionRepo::close(&transaction, &open.id, "addressed", now, reason)?;
             }
             AuditRepo::insert(
                 &transaction,

@@ -951,9 +951,9 @@ describe("App", () => {
     expect(document.activeElement).toHaveTextContent("Keep waiting");
     expect(confirm).not.toHaveTextContent(/pair|seen/i);
     // The confirmation names the person and the irreversible consequence.
-    expect(confirm).toHaveTextContent(
-      "Hana never gets this track again; it moves on unchanged or to someone who will take it. This cannot be undone.",
-    );
+    expect(confirm).toHaveTextContent(/Hana never gets this track again;/);
+    expect(confirm).toHaveTextContent(/becomes an empty spot/);
+    expect(confirm).toHaveTextContent("This cannot be undone.");
     fireEvent.click(within(confirm).getByRole("button", { name: "Keep waiting" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mark missed" }));
@@ -1659,12 +1659,12 @@ describe("App", () => {
     expect(screen.getByText("Run this in the server:")).toBeInTheDocument();
   });
 
-  it("leaves Extend to the deadline next step while one is open", async () => {
+  it("keeps the round Extend beside an open deadline card", async () => {
     setUrl("?demo=1&view=mission");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     const rounds = screen.getByRole("region", { name: "Rounds" });
-    expect(within(rounds).queryByRole("button", { name: "Extend deadline" })).toBeNull();
+    expect(within(rounds).getByRole("button", { name: "Extend deadline" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Extend 6 hours" })).toBeInTheDocument();
     unmount();
     setUrl("?demo=1&view=mission&state=quiet");

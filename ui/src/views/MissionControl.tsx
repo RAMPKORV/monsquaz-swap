@@ -551,21 +551,19 @@ export function MissionControlView({
                     {roundName(1)} is the seed round. Each cell is one track.
                   </p>
                 </div>
-                {/* A missed-deadline next step owns Extend; the round-level
-                    control waits until no deadline step is open. */}
-                {event.phase === "exchange-round" &&
-                !queue.some((item) => item.kind === "Deadline" || item.kind === "Outage") ? (
+                {/* The round control stays available while a turn card is
+                    open: the host may need to move the whole round. */}
+                {event.phase === "exchange-round" ? (
                   <div className="header-actions">
                     <Button
                       variant="quiet"
                       icon="clock"
                       onClick={() => {
-                        setMoveDeadline(
-                          formatZonedField(
-                            (event.roundDeadlineAt ?? nowSecs() + 24 * 3600) + 3600,
-                            zone,
-                          ),
+                        const base = Math.max(
+                          event.roundDeadlineAt ?? nowSecs() + 24 * 3600,
+                          nowSecs(),
                         );
+                        setMoveDeadline(formatZonedField(base + 3600, zone));
                       }}
                     >
                       Extend deadline
@@ -653,11 +651,13 @@ export function MissionControlView({
           }
         >
           <p>
-            Missed turn: {confirmMiss.decision?.holderName ?? "this person"} never gets this track
-            again;{" "}
+            Missed turn{confirmMiss.trackCode ? ` on track ${confirmMiss.trackCode}` : ""}:{" "}
+            {confirmMiss.decision?.holderName ?? "this person"} never gets this track again;{" "}
             {event.mode === "Async"
               ? "it goes back to the queue."
-              : "it moves on unchanged or to someone who will take it."}{" "}
+              : event.fillInFlow === "host_appoints"
+                ? "it becomes an empty spot until you choose a fill-in or pass it."
+                : "it moves on unchanged or to someone who will take it."}{" "}
             This cannot be undone.
           </p>
         </Dialog>
@@ -1282,7 +1282,7 @@ function SeedRoundCard({
           </h2>
           <p className="card__subtitle">
             {asyncMode
-              ? `Each participant makes one track${make}. When intake closes, the participants are fixed and the queue opens.`
+              ? `Each participant makes one track${make}. When intake closes, the participants are fixed; you then lock the schedule and open the queue.`
               : `Each seeded participant makes one track${make}. Round 1 is the seed round and counts in the event length. ${exchangeRangeLine(
                   event.totalRounds,
                 )} A person without a seed becomes a fill-in when the participants are fixed.`}
@@ -1497,7 +1497,7 @@ function SeedRoundCard({
               ? "Closing joining locks the participants. "
               : "Closing joining stops seed intake and locks the participants. "}
             {asyncMode
-              ? "The queue can start after the participants are fixed."
+              ? "Build the schedule, lock it, then open the queue."
               : "New people cannot join after this."}
           </p>
           {event.seeded < 2 ? (

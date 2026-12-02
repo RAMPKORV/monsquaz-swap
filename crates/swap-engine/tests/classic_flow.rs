@@ -6722,7 +6722,8 @@ async fn every_participant_interaction_gets_one_private_answer() {
         );
     }
     for (index, action) in [Action::Claim, Action::Skip].into_iter().enumerate() {
-        let before = discord.ephemeral_replies().len();
+        let before_edits = discord.updates().len();
+        let before_ephemeral = discord.ephemeral_replies().len();
         let _ = service
             .process(InboundEvent::Button {
                 interaction: InteractionRef::new(format!("btn-{index}"), "token"),
@@ -6731,9 +6732,11 @@ async fn every_participant_interaction_gets_one_private_answer() {
                 custom_id: CustomId::new(EVENT, action, None).unwrap(),
             })
             .await;
-        assert_eq!(
-            discord.ephemeral_replies().len(),
-            before + 1,
+        // A button in a DM edits the message that carries it; a fallback
+        // ephemeral is allowed when the message is too old to edit.
+        assert!(
+            discord.updates().len() == before_edits + 1
+                || discord.ephemeral_replies().len() == before_ephemeral + 1,
             "the {action:?} button must answer the interaction once"
         );
     }
@@ -6937,6 +6940,65 @@ async fn no_file_reaches_a_channel_before_the_reveal() {
 
 // The host adds a file for a participant who cannot send it (MSW-201).
 // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+// A request that arrived after the deadline belongs to the turn. Marking the
+// turn missed closes it, so its buttons cannot fail on the next press.
+#[test]
+fn marking_a_turn_missed_closes_its_extension_request() {
+    use swap_engine::{decide_deadline, request_extension};
+
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, _) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due + 1).unwrap();
+    let extension = request_extension(&fixture.db, EVENT, &user_id, 6, due + 10, true)
+        .expect("an overdue turn can still ask for more time");
+    assert!(
+        swap_db::HostDecisionRepo::open_for_assignment(
+            fixture.db.conn(),
+            &assignment_id,
+            "extension",
+        )
+        .unwrap()
+        .is_some()
+    );
+    decide_deadline(
+        &fixture.db,
+        &assignment_id,
+        "missed",
+        0,
+        "Host decision",
+        due + 20,
+    )
+    .unwrap();
+    assert!(
+        swap_db::HostDecisionRepo::open_for_assignment(
+            fixture.db.conn(),
+            &assignment_id,
+            "extension",
+        )
+        .unwrap()
+        .is_none(),
+        "the extension request closes with the turn"
+    );
+    let _ = extension;
+}
+
 // The host adds a file for a participant after the deadline
 #[test]
 fn the_host_adds_a_file_after_the_deadline_and_the_round_can_continue() {

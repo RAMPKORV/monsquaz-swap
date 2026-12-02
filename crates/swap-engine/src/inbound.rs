@@ -1595,7 +1595,8 @@ impl InboundService {
                 "The ask failed. Nothing changed. Try again or ask the host."
             }
         };
-        self.reply(interaction, content, Vec::new()).await;
+        self.answer(interaction, content, Vec::new(), Vec::new())
+            .await;
         Ok(())
     }
 
@@ -2123,7 +2124,8 @@ impl InboundService {
                 } else {
                     "Paused. You get no new offers. Your current track and its deadline do not change. Press Resume on your track card when you are ready."
                 };
-                self.reply(interaction, content, Vec::new()).await;
+                self.answer(interaction, content, Vec::new(), Vec::new())
+                    .await;
                 self.refresh_track_card(event_id, user_id).await;
                 Ok(())
             }
@@ -2877,7 +2879,8 @@ impl InboundService {
             } else {
                 "You are not in an open swap event."
             };
-            self.reply(interaction, content, Vec::new()).await;
+            self.answer(interaction, content, Vec::new(), Vec::new())
+                .await;
             return Ok(());
         };
         let confirm = CustomId::new(
@@ -2940,7 +2943,7 @@ impl InboundService {
                     now,
                 )
                 .map_err(|error| error.to_string())?;
-                ACK_TEXT
+                "You left this swap."
             }
             Err(EngineError::ParticipantLeft) => "You already left this swap.",
             Err(EngineError::ParticipantNotFound(_)) => "You are not in this swap event.",
@@ -2949,7 +2952,8 @@ impl InboundService {
                 "The leave failed. Nothing changed. Try again or ask the host."
             }
         };
-        self.reply(interaction, content, Vec::new()).await;
+        self.answer(interaction, content, Vec::new(), Vec::new())
+            .await;
         Ok(())
     }
 
@@ -2978,7 +2982,7 @@ impl InboundService {
                     self.now(),
                 )
                 .map_err(|error| error.to_string())?;
-                ACK_TEXT
+                "You are back in the swap."
             }
             Ok(RestoreAnswer::Declined) => {
                 "You stay out of the event. The bot sends you no DMs unless the host asks you again."
@@ -2989,7 +2993,8 @@ impl InboundService {
                 "The answer was not saved. Ask the host."
             }
         };
-        self.reply(interaction, content, Vec::new()).await;
+        self.answer(interaction, content, Vec::new(), Vec::new())
+            .await;
         Ok(())
     }
 
@@ -3027,7 +3032,8 @@ impl InboundService {
                 "The answer was not saved. Ask the host."
             }
         };
-        self.reply(interaction, content, Vec::new()).await;
+        self.answer(interaction, content, Vec::new(), Vec::new())
+            .await;
         Ok(())
     }
 
@@ -3566,7 +3572,13 @@ impl InboundService {
                         self.reply(&interaction, OLD_OFFER, Vec::new()).await;
                         return Ok(());
                     }
-                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
+                    self.answer(
+                        &interaction,
+                        "Claimed. The card and file arrive here.",
+                        Vec::new(),
+                        Vec::new(),
+                    )
+                    .await;
                     self.handle_claim(custom_id.event_id(), &user_id.0, custom_id.token())
                         .await
                 }
@@ -3577,7 +3589,13 @@ impl InboundService {
                         self.reply(&interaction, OLD_OFFER, Vec::new()).await;
                         return Ok(());
                     }
-                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
+                    self.answer(
+                        &interaction,
+                        "Skipped. The next offer arrives here.",
+                        Vec::new(),
+                        Vec::new(),
+                    )
+                    .await;
                     self.handle_skip(custom_id.event_id(), &user_id.0).await
                 }
                 Action::SkipAsk => {
@@ -3632,7 +3650,13 @@ impl InboundService {
                         self.reply(&interaction, OLD_OFFER, Vec::new()).await;
                         return Ok(());
                     }
-                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
+                    self.answer(
+                        &interaction,
+                        "Skipped. The next offer arrives here.",
+                        Vec::new(),
+                        Vec::new(),
+                    )
+                    .await;
                     self.handle_skip(custom_id.event_id(), &user_id.0).await
                 }
                 Action::SkipCancel => {
@@ -3683,7 +3707,13 @@ impl InboundService {
                     {
                         return Ok(());
                     }
-                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
+                    self.answer(
+                        &interaction,
+                        "Checking your file. The result arrives here.",
+                        Vec::new(),
+                        Vec::new(),
+                    )
+                    .await;
                     // Re-check that the person took part in this revealed event.
                     let event = {
                         let db = self.lock();

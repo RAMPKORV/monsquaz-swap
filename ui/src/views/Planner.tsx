@@ -1326,6 +1326,10 @@ export function PlannerView({
             checksum to confirm that the schedule did not change. A new schedule version has a new
             checksum.
           </p>
+          <p>
+            Locking fixes the participants. It does not open Round 2: use Open Round 2 on Mission
+            control when you are ready, and the first offers go out then.
+          </p>
           <p className="field-help">
             No music file is posted.{" "}
             {data.event?.openSchedule

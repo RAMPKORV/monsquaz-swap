@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  countOf,
-  format,
-  joinInstructions,
-  messages,
-  plural,
-} from "./i18n";
+import { countOf, format, joinInstructions, messages, plural } from "./i18n";
 
 describe("i18n", () => {
   it("formats named values", () => {
@@ -38,7 +32,7 @@ describe("i18n", () => {
     expect(text).not.toMatch(/Set your timezone|option/);
     expect(text).not.toContain("Round 1 is the seed round");
     expect(text).toContain(
-      "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
+      "The host closes joining, builds the schedule, and opens Round 2. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     );
     expect(text).toContain("3. Make one track from the starter pack");
     expect(text).toContain(".it, .xm");
@@ -50,15 +44,7 @@ describe("i18n", () => {
   });
 
   it("drops the run-it-again advice while the bot is online", () => {
-    const online = joinInstructions(
-      "Europe/Stockholm",
-      ["it"],
-      20,
-      "Classic",
-      0,
-      "Strict",
-      true,
-    );
+    const online = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 0, "Strict", true);
     expect(online).not.toMatch(/run \/swap join again/i);
     expect(online).not.toMatch(/within a minute/i);
     expect(online).toContain("1. Run /swap join in the server.");
@@ -119,9 +105,7 @@ describe("count copy", () => {
     expect(counts.length).toBeGreaterThan(0);
     for (const [path, template] of counts) {
       expect(template, `${path} needs a {label} noun`).toContain("{label}");
-      expect(template, `${path} hardcodes a plural`).not.toMatch(
-        /\{count\} [a-z-]+s\b/,
-      );
+      expect(template, `${path} hardcodes a plural`).not.toMatch(/\{count\} [a-z-]+s\b/);
     }
   });
 });

@@ -191,6 +191,8 @@ export function AuditLogView({
                       className="audit-row"
                       data-row={index}
                       tabIndex={index === Math.min(focusedRow, filtered.length - 1) ? 0 : -1}
+                      aria-haspopup="dialog"
+                      aria-expanded={openEntry?.id === entry.id}
                       onFocus={() => setFocusedRow(index)}
                       onClick={() => setOpenEntry(entry)}
                       onKeyDown={(event) => {

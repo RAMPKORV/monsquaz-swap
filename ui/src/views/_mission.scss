@@ -243,8 +243,8 @@
 /* A note that only some hosts read waits behind one line, so the page's
    first object starts higher (visual review, cycle 5). */
 .page-help-disclosure {
-  justify-self: end;
   text-align: right;
+  justify-self: end;
 
   summary {
     color: var(--muted);

@@ -261,7 +261,7 @@ export function PersonPicker({
         Search by name or username. A bot cannot join. Two letters or more.
       </p>
       {open && query.trim().length >= MIN_QUERY ? (
-        <ul className="person-picker__list" id={listId} role="listbox">
+        <ul className="person-picker__list" id={listId} role="listbox" aria-label={label}>
           {shown.map((person, index) => {
             const reason = exclude?.get(person.id);
             return (

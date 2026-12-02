@@ -305,11 +305,15 @@ export function PeopleView({
   }, [addOpen]);
 
   const addStage = data.event?.stage;
+  const addSeedPhase =
+    addStage === "Setup" ||
+    addStage === "Join phase" ||
+    (addStage === "Schedule review" && data.event?.mode === "Async");
   useEffect(() => {
-    if (addOpen && addStage !== "Setup" && addStage !== "Join phase") {
+    if (addOpen && !addSeedPhase) {
       setSeedPath(null);
     }
-  }, [addOpen, addStage]);
+  }, [addOpen, addSeedPhase]);
 
   async function chooseSeed() {
     const path = await pickFile();
@@ -1162,7 +1166,9 @@ export function PeopleView({
                       hideCodes={hideCodes}
                       onAddSeed={
                         row.seedTrack === null &&
-                        (data.event?.stage === "Setup" || data.event?.stage === "Join phase")
+                        (data.event?.stage === "Setup" ||
+                          data.event?.stage === "Join phase" ||
+                          (data.event?.stage === "Schedule review" && data.event.mode === "Async"))
                           ? () => void addSeedFor(row)
                           : undefined
                       }
@@ -1801,7 +1807,9 @@ export function PeopleView({
               }
             }}
           />
-          {data.event?.stage === "Setup" || data.event?.stage === "Join phase" ? (
+          {data.event?.stage === "Setup" ||
+          data.event?.stage === "Join phase" ||
+          (data.event?.stage === "Schedule review" && data.event.mode === "Async") ? (
             <Field
               label="Seed file (optional)"
               htmlFor="add-person-seed"
@@ -1809,7 +1817,9 @@ export function PeopleView({
               help={
                 data.event?.stage === "Setup"
                   ? "The app stores the seed now. The seed round includes it when joining opens."
-                  : "Without a seed, the person can still send one until joining closes."
+                  : data.event?.stage === "Schedule review"
+                    ? "A queue event starts with one active participant for each track. This seed is required."
+                    : "Without a seed, the person can still send one until joining closes."
               }
             >
               <div className="header-actions">
@@ -1839,9 +1849,11 @@ export function PeopleView({
                 </strong>
               </li>
               <li>
-                {addCheck.fillIn
-                  ? `${addCheck.name} takes fill-in turns, because the plan is set.`
-                  : `${addCheck.name} can take any track in the plan.`}
+                {data.event?.stage === "Schedule review" && data.event.mode === "Async"
+                  ? `${addCheck.name} can take queue offers when the queue starts.`
+                  : addCheck.fillIn
+                    ? `${addCheck.name} takes fill-in turns, because the plan is set.`
+                    : `${addCheck.name} can take any track in the plan.`}
               </li>
               <li>
                 {addCheck.name} has seen no tracks, so no track is closed to {addCheck.name}.
@@ -1885,7 +1897,9 @@ export function addPersonLead(event: PeopleData["event"], hasSeed = false): stri
         ? "The person joins now with this seed."
         : "The person joins now. A seed file is optional.";
     case "Schedule review":
-      return "The person joins as a fill-in.";
+      return event.mode === "Async"
+        ? "The person joins the queue. A seed file is required before the queue starts."
+        : "The person joins as a fill-in.";
     case "Paused":
       return event.seedRoundOpen
         ? hasSeed

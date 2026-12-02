@@ -1854,7 +1854,9 @@ fn claim_for_participant(
         .into_iter()
         .find(|turn| turn.participant_id == user_id && turn.status == AssignmentStatus::Offered)
         .ok_or_else(|| "That person has no open offer to claim.".to_string())?;
-    claim(db, store, event_id, &assignment.id, user_id, now).map_err(|error| error.to_string())?;
+    let outcome = claim(db, store, event_id, &assignment.id, user_id, now)
+        .map_err(|error| error.to_string())?;
+    let due = outcome.due_at;
     let name = ParticipantRepo::get(db.conn(), event_id, user_id)
         .map_err(|error| error.to_string())?
         .map(|person| person.display_name)
@@ -1888,7 +1890,7 @@ fn claim_for_participant(
     .map_err(|error| error.to_string())?;
     // The first card is a durable outbox row. A bot that is offline sends it
     // when it starts; later edits reuse the message id it records.
-    if let Some(due) = assignment.due_at {
+    {
         let event = EventRepo::get(db.conn(), event_id)
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "there is no event".to_string())?;
@@ -2915,6 +2917,17 @@ pub async fn host_add_person(
             return Err(check
                 .reason
                 .unwrap_or_else(|| "The person cannot join now.".to_string()));
+        }
+        let queue_prestart = serde_json::from_str::<EventSettings>(&event.settings_json)
+            .unwrap_or_default()
+            .mode
+            == Mode::Async
+            && event.state == EventState::ScheduleReview;
+        if queue_prestart && seed_path.is_none() {
+            return Err(
+                "A queue event needs a seed file before the queue starts. Choose the seed file."
+                    .to_string(),
+            );
         }
         match seed_path {
             Some(path) => {
@@ -10784,6 +10797,51 @@ mod tests {
         let check = add_person_check(&db, "u-busy", "Mira", "UTC", 501).unwrap();
         assert!(!check.allowed);
         assert!(check.reason.unwrap().contains("another open event"));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // A host seed keeps the person's timezone and readiness.
+    #[test]
+    fn a_host_seed_keeps_the_signed_up_state() {
+        let (db, directory) = test_db("draft-seed-state");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Seed state".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id;
+        add_person(&db, "u-new", "Mira", "America/New_York", 500).unwrap();
+        let mut person = ParticipantRepo::get(db.conn(), &event_id, "u-new")
+            .unwrap()
+            .unwrap();
+        person.readiness = swap_core::Readiness::Paused;
+        ParticipantRepo::upsert(db.conn(), &person).unwrap();
+        let store = swap_files::BlobStore::new(directory.join("blobs"));
+        swap_engine::add_seeded_person_as(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            &swap_engine::JoinRequest {
+                event_id: &event_id,
+                user_id: "u-new",
+                display_name: "Mira",
+                timezone: "UTC",
+                max_handoffs: 2,
+                filename: "seed.it",
+                bytes: b"IMPMstate-seed",
+            },
+            501,
+        )
+        .unwrap();
+        let person = ParticipantRepo::get(db.conn(), &event_id, "u-new")
+            .unwrap()
+            .unwrap();
+        assert_eq!(person.timezone, "America/New_York");
+        assert_eq!(person.readiness, swap_core::Readiness::Paused);
         fs::remove_dir_all(directory).unwrap();
     }
 

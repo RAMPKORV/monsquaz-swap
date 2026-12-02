@@ -199,6 +199,7 @@ pub fn run() {
             host::host_nudge_needing,
             host::host_check_add_person,
             host::host_add_person,
+            host::host_add_seed_for_participant,
             host::host_claim_for_participant,
             host::host_skip_for_participant,
             host::host_extend_for_participant,

@@ -487,6 +487,8 @@ pub struct OpenRoundOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaimOutcome {
     pub payload: swap_core::anonymity::Participant<swap_core::ClaimPayload>,
+    /// The edit deadline that the claim set.
+    pub due_at: i64,
     pub effects: Vec<Effect>,
 }
 
@@ -1408,7 +1410,8 @@ pub fn add_seeded_person_as(
             return Err(EngineError::SeedRoundClosed);
         }
     }
-    if let Some(existing) = ParticipantRepo::get(db.conn(), request.event_id, request.user_id)? {
+    let existing = ParticipantRepo::get(db.conn(), request.event_id, request.user_id)?;
+    if let Some(existing) = &existing {
         match existing.membership {
             Membership::Left | Membership::Removed => return Err(EngineError::ParticipantLeft),
             // A signed-up person may receive a host-added seed before joining
@@ -1491,10 +1494,24 @@ pub fn add_seeded_person_as(
             display_name: request.display_name.to_string(),
             role: Role::Participant,
             membership,
-            readiness: Readiness::Ready,
-            timezone: request.timezone.to_string(),
-            max_handoffs: request.max_handoffs,
-            created_at: now,
+            // A signed-up person keeps the timezone, readiness, cap, and join
+            // time that they already chose. Only a new row takes the defaults.
+            readiness: existing
+                .as_ref()
+                .map(|person| person.readiness)
+                .unwrap_or(Readiness::Ready),
+            timezone: existing
+                .as_ref()
+                .map(|person| person.timezone.clone())
+                .unwrap_or_else(|| request.timezone.to_string()),
+            max_handoffs: existing
+                .as_ref()
+                .map(|person| person.max_handoffs)
+                .unwrap_or(request.max_handoffs),
+            created_at: existing
+                .as_ref()
+                .map(|person| person.created_at)
+                .unwrap_or(now),
             updated_at: now,
         },
     )?;
@@ -4626,7 +4643,6 @@ impl<'a> ReadinessPass<'a> {
         let mut skips: Vec<AsyncSkip> = Vec::new();
         for participant in self.participants {
             if participant.membership != Membership::Active
-                || participant.role != Role::Participant
                 || participant.readiness != Readiness::Ready
             {
                 continue;
@@ -5910,6 +5926,7 @@ pub fn claim(
             track_code: assignment.track_code,
             filename,
         }),
+        due_at: next_due,
         effects,
     })
 }

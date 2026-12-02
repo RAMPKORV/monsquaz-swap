@@ -1326,8 +1326,10 @@ describe("App", () => {
     setUrl("?demo=1&view=plan");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
-    expect(screen.getByRole("heading", { name: "Round 2 graph" })).toBeInTheDocument();
-    expect(screen.queryByText("R02 graph")).toBeNull();
+    // The graph names the exchange round that is open now (visual review,
+    // cycle 5): Round 3 in the demo, not the fixed first exchange round.
+    expect(screen.getByRole("heading", { name: "Round 3 graph" })).toBeInTheDocument();
+    expect(screen.queryByText("R03 graph")).toBeNull();
   });
 
   it("uses one label for the participants step at every width", async () => {

@@ -92,11 +92,7 @@ const priority: Record<QueueKind, number> = {
   Schedule: 10,
 };
 
-function fromDecision(
-  decision: Decision,
-  mode: "Classic" | "Async",
-  timezone?: string,
-): QueueItem {
+function fromDecision(decision: Decision, mode: "Classic" | "Async", timezone?: string): QueueItem {
   const kind = (decision.kind in priority ? decision.kind : "Schedule") as QueueKind;
   let consequence = decision.detail;
   if (kind === "Deadline") {
@@ -144,8 +140,7 @@ function plural(count: number, noun: string): string {
 }
 
 function lateSeedItem(seed: LateSeed): QueueItem {
-  const { allowed, reason, claimCap, lateJoinerQuota, trackMinEditors } =
-    seed.feasibility;
+  const { allowed, reason, claimCap, lateJoinerQuota, trackMinEditors } = seed.feasibility;
   const decline = `Decline sends ${seed.displayName} a short note.`;
   const quota =
     lateJoinerQuota === null
@@ -174,11 +169,7 @@ function lateSeedItem(seed: LateSeed): QueueItem {
 }
 
 /** The outage window, when the bot never answered a join command. */
-export function outageWindowLine(
-  from: number,
-  to: number,
-  timezone?: string,
-): string {
+export function outageWindowLine(from: number, to: number, timezone?: string): string {
   return `Outage window for /swap join: ${formatInstant(
     from,
     timezone,
@@ -215,9 +206,7 @@ function botItem(bot: BotState): QueueItem | null {
     bot.kind === "connecting" ||
     bot.kind === "rejected-key" ||
     bot.kind === "stopped";
-  const waits = sending
-    ? " The bot cannot send now. Its messages stay queued."
-    : "";
+  const waits = sending ? " The bot cannot send now. Its messages stay queued." : "";
   const fix =
     bot.kind === "rejected-key"
       ? " Open connection settings to add a new bot key."
@@ -320,21 +309,15 @@ export function buildQueue(
   // A closing round has no rescue left: the next step names the empty tracks
   // and offers the pass inline (MSW-253). While the round is open, a gap can
   // still get a fill-in, so a skipped track keeps its card.
-  const closing =
-    event.phase === "between-rounds" || event.phase === "rounds-complete";
+  const closing = event.phase === "between-rounds" || event.phase === "rounds-complete";
   if (current && current.kind === "exchange" && !closing) {
     const passed = new Set(
-      (mission.passedTurns ?? []).map(
-        (turn) => `${turn.round}|${turn.trackCode}`,
-      ),
+      (mission.passedTurns ?? []).map((turn) => `${turn.round}|${turn.trackCode}`),
     );
     // A gap is a cell with no file. Only a turn with no resolution yet can be
     // stranded; the unresolved list carries its pass-only flag.
     const unresolved = new Map(
-      (mission.unresolved ?? []).map((turn) => [
-        `${turn.roundNo}|${turn.trackCode}`,
-        turn,
-      ]),
+      (mission.unresolved ?? []).map((turn) => [`${turn.roundNo}|${turn.trackCode}`, turn]),
     );
     current.cells.forEach((cell, index) => {
       const code = current.trackCodes[index];
@@ -398,12 +381,12 @@ export function buildQueue(
       return true;
     })
     .sort((left, right) => {
-    const byKind = priority[left.kind] - priority[right.kind];
-    if (byKind !== 0) {
-      return byKind;
-    }
-    return (left.at ?? Number.MAX_SAFE_INTEGER) - (right.at ?? Number.MAX_SAFE_INTEGER);
-  });
+      const byKind = priority[left.kind] - priority[right.kind];
+      if (byKind !== 0) {
+        return byKind;
+      }
+      return (left.at ?? Number.MAX_SAFE_INTEGER) - (right.at ?? Number.MAX_SAFE_INTEGER);
+    });
 }
 
 import { useState } from "react";
@@ -419,15 +402,7 @@ type ExpiryAction = "pause" | "cooldown" | "reoffer" | "ignore";
 export type QueueHandlers = {
   onDecision: (
     item: QueueItem,
-    action:
-      | "extend"
-      | "wait"
-      | "approve"
-      | "refuse"
-      | "pause"
-      | "cooldown"
-      | "ignore"
-      | "reoffer",
+    action: "extend" | "wait" | "approve" | "refuse" | "pause" | "cooldown" | "ignore" | "reoffer",
     /** The deadline length in hours, when the action takes one (D-098). */
     hours?: number,
   ) => void;
@@ -473,7 +448,13 @@ const kindIcon: Record<string, IconName> = {
   Delivery: "mail",
 };
 
-function when(item: QueueItem): string | null {
+function when(item: QueueItem, paused: boolean): string | null {
+  // A paused event runs no deadline: every due time moves by the pause when
+  // it resumes, so a relative "due in 4 h" would be a lie (cold-start
+  // review, cycle 5).
+  if (paused) {
+    return "Paused";
+  }
   return item.at ? formatWaiting(item.at) : null;
 }
 
@@ -574,21 +555,14 @@ function Actions({
               </small>
             ) : null}
           </li>
-          <CloseChoice
-            onClose={onCancel}
-            stays="The deadline does not change."
-          />
+          <CloseChoice onClose={onCancel} stays="The deadline does not change." />
         </ul>
       );
     }
     case "Outage":
       return (
         <>
-          <Button
-            variant={main}
-            icon="clock"
-            onClick={() => handlers.onDecision(item, "extend")}
-          >
+          <Button variant={main} icon="clock" onClick={() => handlers.onDecision(item, "extend")}>
             {item.decision?.actionLabel.startsWith("Extend ")
               ? item.decision.actionLabel
               : "Extend by the outage length"}
@@ -623,20 +597,14 @@ function Actions({
       return (
         <ul className="queue__choices" role="list">
           <li>
-            <Button
-              variant={main}
-              onClick={() => handlers.onDecision(item, lead.action)}
-            >
+            <Button variant={main} onClick={() => handlers.onDecision(item, lead.action)}>
               {lead.label}
             </Button>
             <span className="field-help">{lead.consequence}</span>
           </li>
           {lead === reoffer ? (
             <li>
-              <Button
-                variant="secondary"
-                onClick={() => handlers.onDecision(item, "cooldown")}
-              >
+              <Button variant="secondary" onClick={() => handlers.onDecision(item, "cooldown")}>
                 {cooldown.label}
               </Button>
               <span className="field-help">{cooldown.consequence}</span>
@@ -646,26 +614,16 @@ function Actions({
             {/* A pause until resume is reversible on Participants, so it is
                 not a danger action. It is worth a second look, so it wears
                 the warn tone, as Show names does (_button.scss). */}
-            <Button
-              variant="warn"
-              onClick={() => handlers.onDecision(item, "pause")}
-            >
+            <Button variant="warn" onClick={() => handlers.onDecision(item, "pause")}>
               Pause {name}
             </Button>
-            <span className="field-help">
-              No offers until you resume them on Participants.
-            </span>
+            <span className="field-help">No offers until you resume them on Participants.</span>
           </li>
           <li>
-            <Button
-              variant="quiet"
-              onClick={() => handlers.onDecision(item, "ignore")}
-            >
+            <Button variant="quiet" onClick={() => handlers.onDecision(item, "ignore")}>
               Dismiss
             </Button>
-            <span className="field-help">
-              Dismiss this alert. The track stays in the queue.
-            </span>
+            <span className="field-help">Dismiss this alert. The track stays in the queue.</span>
           </li>
         </ul>
       );
@@ -683,25 +641,19 @@ function Actions({
             </Button>
             <span className="field-help">
               The deadline moves
-              {item.decision?.newDeadline ? ` to ${item.decision.newDeadline}` : ""}.
-              The person editing gets a message.
+              {item.decision?.newDeadline ? ` to ${item.decision.newDeadline}` : ""}. The person
+              editing gets a message.
             </span>
           </li>
           <li>
-            <Button
-              variant="secondary"
-              onClick={() => handlers.onDecision(item, "refuse")}
-            >
+            <Button variant="secondary" onClick={() => handlers.onDecision(item, "refuse")}>
               Refuse
             </Button>
             <span className="field-help">
               The deadline stays. The person editing gets a message.
             </span>
           </li>
-          <CloseChoice
-            onClose={onCancel}
-            stays="The request stays open."
-          />
+          <CloseChoice onClose={onCancel} stays="The request stays open." />
         </ul>
       );
     case "Fill-in":
@@ -711,44 +663,30 @@ function Actions({
         return (
           <ul className="queue__choices" role="list">
             <li>
-              <Button
-                variant="secondary"
-                icon="check"
-                onClick={() => handlers.onPassFillIn(item)}
-              >
+              <Button variant="secondary" icon="check" onClick={() => handlers.onPassFillIn(item)}>
                 Pass the track unchanged
               </Button>
               <span className="field-help">
-                No person can take this track now. The track goes on unchanged
-                when the next round opens. You cannot undo it.
+                No person can take this track now. The track goes on unchanged when the next round
+                opens. You cannot undo it.
               </span>
             </li>
-            <CloseChoice
-              onClose={onCancel}
-              stays="The track waits for your decision."
-            />
+            <CloseChoice onClose={onCancel} stays="The track waits for your decision." />
           </ul>
         );
       }
       return (
         <ul className="queue__choices" role="list">
           <li>
-            <Button
-              variant={main}
-              icon="shuffle"
-              onClick={() => handlers.onAppointFillIn(item)}
-            >
+            <Button variant={main} icon="shuffle" onClick={() => handlers.onAppointFillIn(item)}>
               Appoint a fill-in
             </Button>
             <span className="field-help">
-              Choose a person for the track in this round. The track waits
-              otherwise and goes on unchanged when the round closes.
+              Choose a person for the track in this round. The track waits otherwise and goes on
+              unchanged when the round closes.
             </span>
           </li>
-          <CloseChoice
-            onClose={onCancel}
-            stays="The track waits for your decision."
-          />
+          <CloseChoice onClose={onCancel} stays="The track waits for your decision." />
         </ul>
       );
     case "Late seed":
@@ -769,21 +707,15 @@ function Actions({
             </span>
           </li>
           <li>
-            <Button
-              variant="secondary"
-              onClick={() => handlers.onLateSeed(item, false)}
-            >
+            <Button variant="secondary" onClick={() => handlers.onLateSeed(item, false)}>
               Decline
             </Button>
             <span className="field-help">
-              The seed is discarded. {item.personName ?? "The person"} gets a
-              short note. The event does not change.
+              The seed is discarded. {item.personName ?? "The person"} gets a short note. The event
+              does not change.
             </span>
           </li>
-          <CloseChoice
-            onClose={onCancel}
-            stays="The seed waits for your decision."
-          />
+          <CloseChoice onClose={onCancel} stays="The seed waits for your decision." />
         </ul>
       );
     case "Next step":
@@ -814,9 +746,7 @@ function Actions({
               >
                 Pass track {turn.trackCode} unchanged
               </Button>
-              <span className="field-help">
-                It goes on unchanged. You cannot undo it.
-              </span>
+              <span className="field-help">It goes on unchanged. You cannot undo it.</span>
             </li>
           ))}
         </ul>
@@ -836,13 +766,9 @@ function Actions({
               >
                 Keep it
               </Button>
-              <span
-                className="field-help"
-                id={`review-${review.trackCode}-keep-help`}
-              >
-                {review.displayName}, track {review.trackCode}:{" "}
-                {review.reasons.join(" ")} {review.fix} Keep it: the seed stays
-                in the event as it is.
+              <span className="field-help" id={`review-${review.trackCode}-keep-help`}>
+                {review.displayName}, track {review.trackCode}: {review.reasons.join(" ")}{" "}
+                {review.fix} Keep it: the seed stays in the event as it is.
               </span>
             </li>,
             <li key={`${review.trackCode}-resend`}>
@@ -854,12 +780,9 @@ function Actions({
               >
                 Ask for a resend
               </Button>
-              <span
-                className="field-help"
-                id={`review-${review.trackCode}-resend-help`}
-              >
-                {review.displayName} gets a message and sends a new file. Track{" "}
-                {review.trackCode} waits for it.
+              <span className="field-help" id={`review-${review.trackCode}-resend-help`}>
+                {review.displayName} gets a message and sends a new file. Track {review.trackCode}{" "}
+                waits for it.
               </span>
             </li>,
           ])}
@@ -873,11 +796,7 @@ function Actions({
       );
     case "Schedule":
       return (
-        <Button
-          variant={main}
-          icon="calendar"
-          onClick={handlers.onOpenPlanner}
-        >
+        <Button variant={main} icon="calendar" onClick={handlers.onOpenPlanner}>
           Open schedule planner
         </Button>
       );
@@ -907,11 +826,7 @@ function Actions({
     case "Offer":
     case "Delivery":
       return (
-        <Button
-          variant={main}
-          icon="mail"
-          onClick={handlers.onReviewSeeds}
-        >
+        <Button variant={main} icon="mail" onClick={handlers.onReviewSeeds}>
           Review participants
         </Button>
       );
@@ -924,8 +839,16 @@ function Actions({
  * The kind and the waiting time of one item. The expanded card names its kind
  * in the eyebrow, so `timeOnly` leaves the kind out there.
  */
-function Meta({ item, timeOnly = false }: { item: QueueItem; timeOnly?: boolean }) {
-  const time = when(item);
+function Meta({
+  item,
+  timeOnly = false,
+  paused = false,
+}: {
+  item: QueueItem;
+  timeOnly?: boolean;
+  paused?: boolean;
+}) {
+  const time = when(item, paused);
   if (timeOnly) {
     return time ? (
       <span className="queue__meta">
@@ -952,12 +875,14 @@ function Row({
   item,
   unseen,
   onOpen,
+  paused = false,
 }: {
   item: QueueItem;
   unseen: boolean;
   onOpen: () => void;
+  paused?: boolean;
 }) {
-  const time = when(item);
+  const time = when(item, paused);
   return (
     <li
       className="queue-row"
@@ -971,11 +896,7 @@ function Row({
       </span>
       {/* The summary opens the item; the badge says its state, so "Open"
           never reads like an open round. */}
-      <button
-        type="button"
-        className="link-button queue-row__summary"
-        onClick={onOpen}
-      >
+      <button type="button" className="link-button queue-row__summary" onClick={onOpen}>
         {/* The name keeps the visible text (WCAG 2.5.3). */}
         <span className="visually-hidden">Open:</span> {item.summary}
       </button>
@@ -1024,6 +945,7 @@ export function Queue({
   empty,
   primary = true,
   timezone,
+  paused = false,
 }: {
   items: QueueItem[];
   handlers: QueueHandlers;
@@ -1031,6 +953,8 @@ export function Queue({
   timezone?: string;
   /** False while another card owns the page's single primary action. */
   primary?: boolean;
+  /** True while the event is paused: due times move on resume. */
+  paused?: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   // Cancel closes the card without a decision; the item stays in the list.
@@ -1039,9 +963,7 @@ export function Queue({
   // because its job (say "look at this") is done.
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
   const open = (id: string) => {
-    setSeen((previous) =>
-      previous.has(id) ? previous : new Set(previous).add(id),
-    );
+    setSeen((previous) => (previous.has(id) ? previous : new Set(previous).add(id)));
     setOpenId(id);
   };
   if (items.length === 0) {
@@ -1050,7 +972,7 @@ export function Queue({
   const first = items[0]!;
   const expanded =
     openId !== null
-      ? items.find((item) => item.id === openId) ?? null
+      ? (items.find((item) => item.id === openId) ?? null)
       : closedId === first.id
         ? null
         : first;
@@ -1071,23 +993,20 @@ export function Queue({
       item={item}
       unseen={!seen.has(item.id)}
       onOpen={() => open(item.id)}
+      paused={paused}
     />
   ));
 
   return (
     <div className="queue">
       {expanded ? (
-        <section
-          className="card next-call"
-          aria-labelledby="next-call-title"
-          {...turn(expanded)}
-        >
+        <section className="card next-call" aria-labelledby="next-call-title" {...turn(expanded)}>
           <div className="next-call__copy">
             <div className="next-call__head">
               {/* The eyebrow names the card's kind, so an expiry never reads
                   as the phase's next step. */}
               <Eyebrow as="span">{expanded.kind}</Eyebrow>
-              <Meta item={expanded} timeOnly />
+              <Meta item={expanded} timeOnly paused={paused} />
             </div>
             <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
               {expanded.title}
@@ -1097,14 +1016,7 @@ export function Queue({
               {expanded.kind === "Outage" &&
               expanded.outageFrom != null &&
               expanded.outageTo != null ? (
-                <>
-                  {" "}
-                  {outageWindowLine(
-                    expanded.outageFrom,
-                    expanded.outageTo,
-                    timezone,
-                  )}
-                </>
+                <> {outageWindowLine(expanded.outageFrom, expanded.outageTo, timezone)}</>
               ) : null}
             </p>
           </div>
@@ -1128,10 +1040,7 @@ export function Queue({
             <h3 id="queue-more-title">
               {expanded ? "Also waiting" : "Other decisions waiting for you"}
               {unseen_rows > 0 ? (
-                <span className="queue__more-count">
-                  {" "}
-                  · {unseen_rows} new
-                </span>
+                <span className="queue__more-count"> · {unseen_rows} new</span>
               ) : null}
             </h3>
             {/* The batch action belongs to the list, not to the four
@@ -1152,8 +1061,8 @@ export function Queue({
                   Dismiss all {expiries.length} expired offers
                 </button>
                 <span className="field-help" id="dismiss-all-help">
-                  Dismiss these alerts. The tracks stay in the queue. Each
-                  expired offer still counts for that person.
+                  Dismiss these alerts. The tracks stay in the queue. Each expired offer still
+                  counts for that person.
                 </span>
               </span>
             ) : null}

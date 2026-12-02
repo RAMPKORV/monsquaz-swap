@@ -483,6 +483,7 @@ export function MissionControlView({
         timezone={zone}
         handlers={handlers}
         primary={queuePrimary}
+        paused={paused}
         empty={<QuietState event={event} zone={zone} overview={data.asyncOverview} />}
       />
 

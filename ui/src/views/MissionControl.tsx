@@ -225,18 +225,18 @@ export function MissionControlView({
   const canClose = event.seedRoundOpen && everySeedIn && data.lateSeeds.length === 0;
   const joinPrimary: QueueHandlers["joinPrimary"] =
     !canCloseJoin(event) || !everySeedIn
-    ? null
-    : {
-        label: "Close joining",
-        icon: "lock",
-        run: () => setCloseRequest((count) => count + 1),
-        disabled: !canClose,
-        describedBy: canClose
-          ? undefined
-          : data.lateSeeds.length > 0
-            ? "late-seed-help"
-            : "seed-minimum-help",
-      };
+      ? null
+      : {
+          label: "Close joining",
+          icon: "lock",
+          run: () => setCloseRequest((count) => count + 1),
+          disabled: !canClose,
+          describedBy: canClose
+            ? undefined
+            : data.lateSeeds.length > 0
+              ? "late-seed-help"
+              : "seed-minimum-help",
+        };
   // The join card owns the page's one primary while people can still join;
   // the queue's phase step stays secondary (cold-start review, cycle 5).
   const queuePrimary = !(event.stage === "Join phase" && join.open && !everySeedIn);

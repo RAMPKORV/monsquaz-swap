@@ -220,7 +220,7 @@
   background: var(--surface-2);
 
   p {
-    margin: 0 0 var(--space-1);
+    margin: 0 0 var(--space-2);
     color: var(--text);
     font-size: var(--text-sm);
     line-height: 1.5;
@@ -239,4 +239,13 @@
     font-size: var(--text-xs);
     cursor: pointer;
   }
+}
+
+/* One message of the reveal post; a second message starts a new block. */
+.reveal-publish__post-message {
+  margin: 0;
+}
+
+.reveal-publish__post-message + .reveal-publish__post-message {
+  margin-top: var(--space-2);
 }

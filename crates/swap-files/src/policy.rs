@@ -12,8 +12,11 @@ pub const DEFAULT_EXTENSIONS: &[&str] = &[
 ];
 
 /// The module formats that a starter pack can set as the track format
-/// (D-087).
-pub const MODULE_EXTENSIONS: &[&str] = &["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
+/// (D-087). Every one of them has a metadata scrub: `far` is not here,
+/// because the app cannot remove its metadata and a seed would then be
+/// refused after the host picked it (MSW-291). The test below keeps the two
+/// lists equal.
+pub const MODULE_EXTENSIONS: &[&str] = &["it", "mptm", "xm", "mod", "s3m", "mtm", "669"];
 
 /// True when the extension can name a temporary file or a settings value.
 ///
@@ -549,5 +552,36 @@ mod kani_proofs {
         let prefix = &bytes[..len];
         let _ = detect_kind(prefix, "it");
         let _ = detect_kind(prefix, "zip");
+    }
+}
+
+#[cfg(test)]
+mod module_extension_tests {
+    use super::MODULE_EXTENSIONS;
+    use crate::{FileKind, ScrubError, scrub_metadata};
+
+    /// MSW-291: every format that the setting offers must reach the scrub.
+    /// A format whose scrub answers `Unsupported` would be offered and then
+    /// refused at prepare.
+    #[test]
+    fn every_offered_module_format_has_a_scrub() {
+        for extension in MODULE_EXTENSIONS {
+            let kind = match *extension {
+                "it" => FileKind::It,
+                "mptm" => FileKind::Mptm,
+                "xm" => FileKind::Xm,
+                "mod" => FileKind::Mod,
+                "s3m" => FileKind::S3m,
+                "mtm" => FileKind::Mtm,
+                "669" => FileKind::SixSixNine,
+                other => panic!("{other} is offered but this test does not know it"),
+            };
+            // Garbage reaches the header check, not the "no scrub" answer.
+            assert_ne!(
+                scrub_metadata(&[], kind, &crate::NameGuard::none()),
+                Err(ScrubError::Unsupported(kind)),
+                "{extension} is offered but has no scrub"
+            );
+        }
     }
 }

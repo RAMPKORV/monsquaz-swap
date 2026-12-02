@@ -268,7 +268,7 @@ fn render(
     );
 
     Ok(Some(format!(
-        "**{name}**\n{phase}\nJoined {joined} · Seeds in {seeds} of {joined} · Ready {ready}\n{deadline_line}\nNames stay hidden until the reveal."
+        "**{name}**\n{phase}\nJoined {joined} · Seeds in {seeds} of {joined} · Ready {ready}\n{deadline_line}\nNames stay out of this post until the reveal."
     )))
 }
 
@@ -493,7 +493,7 @@ mod tests {
         assert!(text.contains("<t:"), "{text}");
         assert!(text.contains("<t:212000:R>"), "{text}");
         assert!(
-            text.contains("Names stay hidden until the reveal."),
+            text.contains("Names stay out of this post until the reveal."),
             "{text}"
         );
     }

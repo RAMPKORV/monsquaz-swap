@@ -50,8 +50,9 @@ pub(crate) fn no_more_extensions(track_code: &str, due_at: i64, now: i64) -> Str
 /// The one rule about the file itself (D-108). The sample names and the
 /// instrument names stay in the file, so the next person reads them. The pack
 /// message states the rule; a join with no pack states it in the join DM.
+/// "Names inside it" keeps the rule short and never hints at a pack review.
 pub const NAME_RULE: &str =
-    "Do not write your name in the file. The next person can read the sample names.";
+    "Do not write your name in the file. The next person can read the names inside it.";
 
 /// The join DM (MSW-251, D-087, D-104). When a pack is on its way, the pack
 /// carries the one seed ask: the join DM names the seed format and size and
@@ -147,7 +148,7 @@ pub fn offer_expired_paused() -> &'static str {
 /// the next step.
 pub fn offer_expired_host_decides(track_code: &str) -> String {
     format!(
-        "Your offer for track {track_code} expired. The host decides the next step; you will hear here."
+        "Your offer for track {track_code} expired. The host's expiry rule decides what happens next. Type /swap status to read your state."
     )
 }
 
@@ -359,7 +360,7 @@ mod tests {
         assert!(!offer_expired_paused().contains("the host resumes you"));
         assert_eq!(
             offer_expired_host_decides("S7F3A"),
-            "Your offer for track S7F3A expired. The host decides the next step; you will hear here."
+            "Your offer for track S7F3A expired. The host's expiry rule decides what happens next. Type /swap status to read your state."
         );
     }
 

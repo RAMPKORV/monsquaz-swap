@@ -1142,3 +1142,28 @@ async fn a_leaver_who_sends_a_file_gets_one_direct_answer() {
     assert!(dms[0].message.content.contains("left this swap"));
     assert!(discord.sent_files().is_empty());
 }
+
+// TODO(scenario): A person who left can ask the host to restore them (participant review, proposal pending approval)
+#[tokio::test]
+async fn a_person_who_left_can_ask_the_host_to_restore_them() {
+    let fixture = Fixture::started(3, EventSettings::default());
+    let person = user(0);
+    leave_event(&fixture.db, EVENT, &person, LeaveActor::Participant, T4 + 3).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let (service, _db) = service(fixture.db, fixture.store, discord.clone(), T4 + 10);
+    let custom_id = CustomId::new(EVENT, Action::AskRestore, None)
+        .unwrap()
+        .to_string();
+    service.process(button(&person, &custom_id)).await.unwrap();
+    let replies = discord.ephemeral_replies();
+    assert_eq!(replies.len(), 1, "{replies:?}");
+    assert!(
+        replies[0]
+            .reply
+            .content
+            .contains("asked the host to restore you"),
+        "{:?}",
+        replies[0].reply.content
+    );
+    assert!(!replies[0].reply.content.contains("You left this swap."));
+}

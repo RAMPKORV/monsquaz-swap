@@ -1370,6 +1370,15 @@ impl InboundService {
             crate::delivery::change_limit_line(maximum)
         };
         let content = crate::copy::join_invite(&seed, &cap, seed_due, pack_ask);
+        // The open schedule changes what "secret" means: every participant
+        // sees who edits each track. Say it here, where the person joins.
+        let content = if settings.schedule_visibility.as_deref() == Some("Open") {
+            format!(
+                "{content}\nOpen schedule: every participant can see who edits which track. Seed owners, titles, and comments stay hidden until the reveal."
+            )
+        } else {
+            content
+        };
         let content = crate::copy::name_event(&event.name, &content);
         if let Ok(message_id) = self
             .discord
@@ -2393,10 +2402,38 @@ impl InboundService {
         };
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
+        // The seed phase has no plan. The one screen a person can ask must
+        // still say whether their seed is in and when it is due (MSW-299).
+        let seed_line = {
+            let db = self.lock();
+            let round =
+                RoundRepo::get(db.conn(), &event.id, 1).map_err(|error| error.to_string())?;
+            let seed_open = round
+                .as_ref()
+                .is_some_and(|round| round.status == RoundStatus::Open);
+            if matches!(event.state, swap_core::EventState::Signup) && seed_open {
+                let owned = TrackRepo::list_for_event(db.conn(), &event.id)
+                    .map_err(|error| error.to_string())?
+                    .into_iter()
+                    .find(|track| track.owner_id == user_id);
+                Some(match owned {
+                    Some(track) => format!("Your seed is in for track {}. ", track.code),
+                    None => match round.and_then(|round| round.deadline_at) {
+                        Some(at) => {
+                            format!("Send one track file in this DM before <t:{at}:f>. ")
+                        }
+                        None => "Send one track file in this DM. ".to_string(),
+                    },
+                })
+            } else {
+                None
+            }
+        };
+        let content = format!("{}{}", seed_line.unwrap_or_default(), status_text(&view));
         let message = OutboundMessage {
             selects: Vec::new(),
             nonce: None,
-            content: crate::copy::name_event(&event.name, &status_text(&view)),
+            content: crate::copy::name_event(&event.name, &content),
             buttons: status_buttons(
                 &event.id,
                 user_id,
@@ -2543,16 +2580,28 @@ impl InboundService {
 
     /// Answer a person who left with an ephemeral message, not a DM.
     /// Returns true when the person left and the event is handled.
-    async fn left_gate(&self, interaction: &InteractionRef, user_id: &str) -> Result<bool, String> {
+    async fn left_gate(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        allowed: Option<Action>,
+    ) -> Result<bool, String> {
         let Some(event) = self.left_event(user_id)? else {
             return Ok(false);
         };
-        let text = if self.blocked_in(&event.id, user_id)? {
-            crate::blocks::BLOCKED_TEXT
-        } else {
-            "You left this swap."
-        };
-        self.reply(interaction, text, Vec::new()).await;
+        // A blocked person gets the one neutral answer, whatever they press.
+        if self.blocked_in(&event.id, user_id)? {
+            self.reply(interaction, crate::blocks::BLOCKED_TEXT, Vec::new())
+                .await;
+            return Ok(true);
+        }
+        // The leave receipt's only button asks the host to restore the person;
+        // the gate must let that one through (MSW-299).
+        if allowed == Some(Action::AskRestore) {
+            return Ok(false);
+        }
+        self.reply(interaction, "You left this swap.", Vec::new())
+            .await;
         Ok(true)
     }
 
@@ -3306,7 +3355,12 @@ impl InboundService {
                     self.host_card_press(&interaction, custom_id.event_id(), custom_id.token())
                         .await
                 }
-                _ if self.left_gate(&interaction, &user_id.0).await? => Ok(()),
+                _ if self
+                    .left_gate(&interaction, &user_id.0, Some(custom_id.action()))
+                    .await? =>
+                {
+                    Ok(())
+                }
                 Action::OfferHelp => {
                     // Private answer. The offer itself stays one line.
                     self.reply(&interaction, OFFER_EXPLANATION, Vec::new())
@@ -3493,7 +3547,7 @@ impl InboundService {
                 values,
                 ..
             } => {
-                if self.left_gate(&interaction, &user_id.0).await? {
+                if self.left_gate(&interaction, &user_id.0, None).await? {
                     return Ok(());
                 }
                 let Some(value) = self
@@ -3535,7 +3589,7 @@ impl InboundService {
                 fields,
                 ..
             } => {
-                if self.left_gate(&interaction, &user_id.0).await? {
+                if self.left_gate(&interaction, &user_id.0, None).await? {
                     return Ok(());
                 }
                 match custom_id.action() {
@@ -3580,7 +3634,7 @@ impl InboundService {
                 if command == swap_discord::SlashCommand::Leave {
                     return self.leave_prompt(&interaction, &user_id.0, None).await;
                 }
-                if self.left_gate(&interaction, &user_id.0).await? {
+                if self.left_gate(&interaction, &user_id.0, None).await? {
                     return Ok(());
                 }
                 // D-110: a block for the open signup event answers the join
@@ -4221,6 +4275,19 @@ fn status_text(view: &crate::ParticipantScheduleView) -> String {
         content.push_str(&format!(
             " A missed offer is a strike. Your next offer can come <t:{until}:R>."
         ));
+    }
+    let working = view.own.iter().any(|turn| {
+        matches!(
+            turn.status,
+            swap_core::AssignmentStatus::Claimed | swap_core::AssignmentStatus::Overdue
+        )
+    });
+    if view.current_offer.is_none()
+        && !working
+        && view.readiness != swap_core::Readiness::Paused
+        && view.cooldown_until.is_none()
+    {
+        content.push_str(" No track is yours now. The next offer arrives here.");
     }
     if let Some(offer) = &view.current_offer {
         content.push_str(&format!(" Open offer: track {}", offer.track_code));

@@ -1375,6 +1375,7 @@ pub fn join_with_seed_from(
     let validated = settings
         .file_policy()
         .validate(request.filename, request.bytes)?;
+    let mut seed_deadline = None;
     let late = if async_late {
         true
     } else {
@@ -1383,6 +1384,7 @@ pub fn join_with_seed_from(
         if round.status != RoundStatus::Open {
             return Err(EngineError::SeedRoundClosed);
         }
+        seed_deadline = round.deadline_at;
         now > round.deadline_at.ok_or(EngineError::SeedRoundNotOpen)?
     };
     let secret_hex = EventRepo::secret_hex(db.conn(), request.event_id)?;
@@ -1614,10 +1616,30 @@ pub fn join_with_seed_from(
         state: TrackState::Seeded,
         created_at: now,
     };
+    // A person who joins by sending a file never read the join DM. The
+    // receipt carries the rules, the name rule, the cap, and the deadline
+    // (MSW-299): the seed-by-file path is a real way in, not a shortcut.
+    let cap = if !crate::preferences::picks_tracks(&settings) {
+        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
+            .to_string()
+    } else {
+        crate::delivery::change_limit_line(request.max_handoffs)
+    };
+    let replace_due = seed_deadline
+        .map(|at| format!(" before <t:{at}:f>"))
+        .unwrap_or_else(|| " before the seed deadline".to_string());
+    let open_line = if settings.schedule_visibility.as_deref() == Some("Open") {
+        "\nOpen schedule: every participant can see who edits which track. Seed owners, titles, and comments stay hidden until the reveal."
+    } else {
+        ""
+    };
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: format!(
-            "Seed received for track {code}. To replace it, send a new file here before the seed deadline."
+            "Seed received for track {code}. To replace it, send a new file here{replace_due}.\n{cap}\n{}\n{open_line}\n{}\n{}",
+            crate::copy::NAME_RULE,
+            crate::copy::join_rules(),
+            crate::copy::second_account_rule()
         ),
     };
     let transaction = begin(db)?;
@@ -5489,19 +5511,24 @@ pub fn move_round_deadline_as(
         DeadlineRepo::ensure(&transaction, &assignment.id)?;
         DeadlineRepo::reset_reminders(&transaction, &assignment.id)?;
         moved += 1;
+        // An unclaimed offer has no file to send: the person claims or skips.
+        // The old card still shows the old claim time, so the DM says so.
+        let action = if assignment.status == AssignmentStatus::Offered {
+            "Claim it or skip it before then. The time on the earlier offer is out of date."
+        } else {
+            "Send the file here before then."
+        };
+        let opening = if actor.is_cohost() {
+            format!("The deadline for Round {round_no} moved.")
+        } else {
+            format!("The host moved the deadline for Round {round_no}.")
+        };
         effects.push(Effect::Dm {
             user_id: assignment.participant_id.clone(),
-            content: if actor.is_cohost() {
-                format!(
-                    "The deadline for Round {round_no} moved. Your track {} is now due <t:{due_at}:f>. Send the file here before then.",
-                    assignment.track_code
-                )
-            } else {
-                format!(
-                    "The host moved the deadline for Round {round_no}. Your track {} is now due <t:{due_at}:f>. Send the file here before then.",
-                    assignment.track_code
-                )
-            },
+            content: format!(
+                "{opening} Your track {} is now due <t:{due_at}:f>. {action}",
+                assignment.track_code
+            ),
         });
     }
     for effect in &effects {
@@ -6473,7 +6500,7 @@ impl AlbumDelivery {
         match self {
             Self::Attached => AlbumWords {
                 post: "The album is attached to this post.".to_string(),
-                dm: "The album is attached above.".to_string(),
+                dm: "The album is in the reveal channel.".to_string(),
             },
             Self::Linked(url) => AlbumWords {
                 post: format!("The album is at {url}"),
@@ -10455,24 +10482,37 @@ pub fn participant_schedule(
         .collect();
     let open = settings.schedule_visibility.as_deref() == Some("Open");
     let full = if open {
-        let plan = PlanRepo::latest(db.conn(), event_id)?.ok_or(EngineError::NoPlan)?;
-        let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
-        let name_for = |id: &str| {
-            participants
-                .iter()
-                .find(|participant| participant.user_id == id)
-                .map(|participant| participant.display_name.clone())
-                .unwrap_or_else(|| id.to_string())
-        };
-        let cells = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?
-            .into_iter()
-            .map(|assignment| ParticipantCell {
-                round_no: assignment.round + 2,
-                participant_name: name_for(&assignment.participant_id),
-                track_code: assignment.track_code,
-            })
-            .collect::<Vec<_>>();
-        Some(cells)
+        // Signup has no plan yet. The status command is the only screen a
+        // participant can ask, so a missing plan says nothing and must not
+        // fail the answer (MSW-299).
+        match PlanRepo::latest(db.conn(), event_id)? {
+            Some(plan) => {
+                let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
+                // D-110: a hidden credit keeps the name out of every
+                // participant-facing list, including the open schedule.
+                let hidden = swap_db::HiddenCreditRepo::list_for_event(db.conn(), event_id)?;
+                let name_for = |id: &str| {
+                    if hidden.iter().any(|hidden| hidden == id) {
+                        return crate::blocks::HIDDEN_CREDIT_NAME.to_string();
+                    }
+                    participants
+                        .iter()
+                        .find(|participant| participant.user_id == id)
+                        .map(|participant| participant.display_name.clone())
+                        .unwrap_or_else(|| id.to_string())
+                };
+                let cells = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?
+                    .into_iter()
+                    .map(|assignment| ParticipantCell {
+                        round_no: assignment.round + 2,
+                        participant_name: name_for(&assignment.participant_id),
+                        track_code: assignment.track_code,
+                    })
+                    .collect::<Vec<_>>();
+                Some(cells)
+            }
+            None => None,
+        }
     } else {
         None
     };
@@ -11504,7 +11544,7 @@ mod pack_caption_tests {
             for text in [ask, fill_in] {
                 assert!(
                     text.ends_with(
-                        "\nDo not write your name in the file. The next person can read the sample names."
+                        "\nDo not write your name in the file. The next person can read the names inside it."
                     ),
                     "{pack_type:?}: {text}"
                 );

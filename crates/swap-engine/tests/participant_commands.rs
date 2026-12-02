@@ -248,7 +248,7 @@ async fn the_offer_explains_itself_in_a_private_answer() {
     let reply = last_reply(&discord);
     assert_eq!(
         reply.content,
-        "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing."
+        "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer expires, and the host's expiry rule decides what happens next."
     );
     assert_eq!(discord.sent_dms().len(), before, "the answer stays private");
 }
@@ -734,9 +734,21 @@ async fn the_open_schedule_in_status_shows_assignments_only() {
         T5,
     )
     .unwrap();
+    // D-110: a hidden credit stays out of the open schedule too.
+    swap_db::HiddenCreditRepo::hide(fixture.db.conn(), EVENT, &user(1), T5).unwrap();
     let view = swap_engine::participant_schedule(&fixture.db, EVENT, &user_id, T5).unwrap();
     let cells = view.full.clone().unwrap();
     assert!(cells.iter().all(|cell| cell.round_no >= 2));
+    assert!(
+        cells
+            .iter()
+            .any(|cell| cell.participant_name == "Removed participant"),
+        "{cells:?}"
+    );
+    assert!(
+        cells.iter().all(|cell| cell.participant_name != "User 1"),
+        "{cells:?}"
+    );
     let (service, discord, _db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Status).await;
     let text = dm_starting(&discord, &user_id, "You have edited").content;
@@ -756,6 +768,40 @@ async fn the_open_schedule_in_status_shows_assignments_only() {
     ] {
         assert!(!text.contains(hidden), "{hidden} in: {text}");
     }
+}
+
+// TODO(scenario): The status in signup names the seed and the deadline (participant review, proposal pending approval)
+#[tokio::test]
+async fn status_in_signup_names_the_seed_and_the_deadline() {
+    let fixture = signup_open_with(EventSettings {
+        rounds: Some(4),
+        schedule_visibility: Some("Open".to_string()),
+        ..EventSettings::default()
+    });
+    join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            display_name: "User 0",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(0),
+        },
+        T0,
+    )
+    .unwrap();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &user(0), SlashCommand::Status).await;
+    // The seed receipt is still in the outbox; find the status answer.
+    let text = dm_starting(&discord, &user(0), "Test Swap: Your seed is in").content;
+    // The open schedule has no plan in signup; the command still answers.
+    assert!(text.contains("Your seed is in for track"), "{text}");
+    assert!(text.contains("You have edited 0 tracks."), "{text}");
+    assert!(text.contains("No track is yours now."), "{text}");
 }
 
 // ---------------------------------------------------------------------------
@@ -1450,6 +1496,25 @@ async fn an_async_join_asks_nothing_and_names_the_host() {
             .contains("The host sets how many tracks you claim. A claim is one track you take when it is offered."),
         "{}",
         join.content
+    );
+}
+
+// TODO(scenario): The join DM discloses the open schedule (participant review, proposal pending approval)
+#[tokio::test]
+async fn the_join_dm_discloses_the_open_schedule() {
+    let fixture = signup_open_with(EventSettings {
+        rounds: Some(4),
+        schedule_visibility: Some("Open".to_string()),
+        ..EventSettings::default()
+    });
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, "user-09", SlashCommand::Join).await;
+    let join = dm_starting(&discord, "user-09", "Test Swap: You're in").content;
+    assert!(
+        join.contains(
+            "Open schedule: every participant can see who edits which track. Seed owners, titles, and comments stay hidden until the reveal."
+        ),
+        "{join}"
     );
 }
 

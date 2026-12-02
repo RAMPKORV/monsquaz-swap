@@ -610,7 +610,7 @@ pub fn fill_in_welcome(event_name: &str, maximum: u32, phase: &str, pack: bool) 
 }
 
 /// The private answer to the offer's "What happens?" button.
-pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing.";
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer expires, and the host's expiry rule decides what happens next.";
 
 /// The caption of the track file after a claim. Restore recovery reads it
 /// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
@@ -2247,10 +2247,14 @@ mod tests {
     #[test]
     fn the_offer_explanation_says_what_doing_nothing_costs() {
         assert!(
-            OFFER_EXPLANATION
-                .ends_with("If you do nothing, the offer expires and you lose nothing."),
+            OFFER_EXPLANATION.ends_with(
+                "If you do nothing, the offer expires, and the host's expiry rule decides what happens next."
+            ),
             "{OFFER_EXPLANATION}"
         );
+        // A pre-claim skip writes no seen row, so the track can return.
+        assert!(!OFFER_EXPLANATION.contains("never get this track again"));
+        assert!(!OFFER_EXPLANATION.contains("you lose nothing"));
         // The explanation is private and carries no deadline.
         assert!(!OFFER_EXPLANATION.contains("<t:"), "{OFFER_EXPLANATION}");
     }

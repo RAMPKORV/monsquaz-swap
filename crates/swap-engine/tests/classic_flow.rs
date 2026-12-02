@@ -5351,7 +5351,7 @@ fn moving_a_round_deadline_keeps_unclaimed_offers_claimable() {
     assert_eq!(offers.len(), 4);
     let old_deadline = T4 + 86_400;
     let new_deadline = T4 + 2 * 86_400;
-    move_round_deadline(
+    let moved = move_round_deadline(
         &fixture.db,
         EVENT,
         2,
@@ -5360,6 +5360,17 @@ fn moving_a_round_deadline_keeps_unclaimed_offers_claimable() {
         T4 + 100,
     )
     .unwrap();
+    // An unclaimed offer has no file to send; it asks for a claim or skip.
+    let offered_dm = moved
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm { user_id, content } if user_id == &offers[0].0 => Some(content),
+            _ => None,
+        })
+        .expect("the offered person hears the new time");
+    assert!(offered_dm.contains("Claim it or skip it"), "{offered_dm}");
+    assert!(!offered_dm.contains("Send the file"), "{offered_dm}");
 
     tick_deadlines(&fixture.db, old_deadline + 1).unwrap();
     for (user_id, assignment_id, _) in &offers {
@@ -8739,6 +8750,21 @@ fn a_guild_member_joins_by_sending_a_seed() {
     };
     assert!(receipt.contains(&outcome.track_code), "{receipt}");
     assert!(receipt.contains("To replace it"), "{receipt}");
+    // A person who joins by sending a file never read the join DM. The
+    // receipt carries the rules, the name rule, the cap, and the deadline.
+    assert!(
+        receipt.contains("Three rules: your name stays secret until the reveal."),
+        "{receipt}"
+    );
+    assert!(
+        receipt.contains("Do not write your name in the file."),
+        "{receipt}"
+    );
+    assert!(
+        receipt.contains("You will edit up to 20 tracks."),
+        "{receipt}"
+    );
+    assert!(receipt.contains("<t:"), "{receipt}");
 
     // Another participant never sees the seed.
     join(&fixture.db, &fixture.store, 1);

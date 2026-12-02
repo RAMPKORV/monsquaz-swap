@@ -32,12 +32,6 @@
       "count": 1
     },
     {
-      "file": ".github/workflows/release.yml",
-      "rule": "SC2211",
-      "text": "shellcheck reported issue in this script: SC2211:warning:7:1: This is a glob used as a command name. Was it supposed to be in ${..}, array, or is it missing quoting?",
-      "count": 1
-    },
-    {
       "file": "scripts/app-smoke.sh",
       "rule": "SC2016",
       "text": "Expressions don't expand in single quotes, use double quotes for that.",

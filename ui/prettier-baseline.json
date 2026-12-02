@@ -116,18 +116,6 @@
       "count": 1
     },
     {
-      "file": "ui/src/App.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/App.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/AsyncCopy.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
@@ -135,24 +123,6 @@
     },
     {
       "file": "ui/src/AuditLog.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/BotSetup.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/botState.test.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/botState.ts",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1

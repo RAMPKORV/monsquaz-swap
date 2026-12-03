@@ -301,7 +301,7 @@ export function MissionControlView({
   );
   // MSW-162: one index of every open decision. The phase's next step joins it
   // as a row, unless a join card already owns the same control.
-  const quiet = quietLine(event, zone, data.asyncOverview);
+  const quiet = quietLine(event, zone, data.queueOverview);
   // MSW-240: the phases with the real times they turn, from the same event
   // snapshot that the header and the chips read.
   const timeline = timelineLine(event, zone);
@@ -322,7 +322,7 @@ export function MissionControlView({
     (data.decisions.some((decision) => decision.kind === "Seeds") || data.lateSeeds.length > 0);
   // R1 #8: the queue sends each batch by itself. "Send now" is optional, so
   // the card reads as the quiet line with a secondary button.
-  const optionalStep = event.mode === "Async" && stepAction?.label === "Send now";
+  const optionalStep = event.mode === "Queue" && stepAction?.label === "Send now";
   const stepHeadline = optionalStep
     ? quiet
     : stepAction && quiet.startsWith("Nothing needs you")
@@ -427,7 +427,7 @@ export function MissionControlView({
     <div className="view mission">
       <PageHeader
         title={event.name}
-        description={missionPhaseLine(event, zone, data.asyncOverview)}
+        description={missionPhaseLine(event, zone, data.queueOverview)}
         actions={
           <div className="header-actions header-actions--stacked">
             <div className="header-actions__row">
@@ -533,7 +533,7 @@ export function MissionControlView({
       <p className={`privacy-line${event.openSchedule ? " privacy-line--warn" : ""}`}>
         <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
         {event.openSchedule
-          ? `Open schedule is on. The event is not anonymous between participants: everyone can see who edits which track in each ${event.mode === "Async" ? "batch" : "round"}.`
+          ? `Open schedule is on. The event is not anonymous between participants: everyone can see who edits which track in each ${event.mode === "Queue" ? "batch" : "round"}.`
           : messages.privacy}
       </p>
 
@@ -544,7 +544,7 @@ export function MissionControlView({
         handlers={handlers}
         primary={queuePrimary}
         paused={paused}
-        empty={<QuietState event={event} zone={zone} overview={data.asyncOverview} />}
+        empty={<QuietState event={event} zone={zone} overview={data.queueOverview} />}
       />
       {joinPrimary?.label === "Post the join message" ||
       joinPrimary?.label === "Join message posted" ? (
@@ -613,7 +613,7 @@ export function MissionControlView({
 
       <div className="mission-grid">
         <div className="mission-main">
-          {data.asyncOverview ? <AsyncCard data={data} zone={zone} /> : null}
+          {data.queueOverview ? <QueueCard data={data} zone={zone} /> : null}
 
           {data.rounds.length > 0 ? (
             <section className="card rounds-card" aria-labelledby="rounds-title">
@@ -681,7 +681,7 @@ export function MissionControlView({
                     <dd>{fact.value}</dd>
                   </div>
                 ))}
-              {event.revealEstimateAt && event.mode !== "Async" ? (
+              {event.revealEstimateAt && event.mode !== "Queue" ? (
                 <div className="facts__row">
                   <dt>Reveal estimate</dt>
                   <dd>
@@ -726,7 +726,7 @@ export function MissionControlView({
           <p>
             Missed turn{confirmMiss.trackCode ? ` on ${track.name(confirmMiss.trackCode)}` : ""}:{" "}
             {confirmMiss.decision?.holderName ?? "this person"} never gets this track again;{" "}
-            {event.mode === "Async"
+            {event.mode === "Queue"
               ? "it goes back to the queue."
               : event.fillInFlow === "host_appoints"
                 ? "it becomes an empty spot until you choose a fill-in, or pass the track on unchanged."
@@ -896,7 +896,7 @@ function QuietState({
 }: {
   event: EventSummary;
   zone?: string;
-  overview?: MissionControl["asyncOverview"];
+  overview?: MissionControl["queueOverview"];
 }) {
   // Nothing is open: one line says so. Every open decision is a row in the
   // index above, so a calm page never repeats the list (MSW-162).
@@ -934,17 +934,17 @@ function quietAction(event: EventSummary): { label: string; detail: string | nul
   }
 }
 
-function AsyncCard({ data, zone }: { data: MissionControl; zone?: string }) {
-  const overview = data.asyncOverview;
+function QueueCard({ data, zone }: { data: MissionControl; zone?: string }) {
+  const overview = data.queueOverview;
   const event = data.event;
   if (!overview || !event) {
     return null;
   }
   return (
-    <section className="card" aria-labelledby="async-overview-title">
+    <section className="card" aria-labelledby="queue-overview-title">
       <div className="card__header">
         <div>
-          <h2 id="async-overview-title">Queue</h2>
+          <h2 id="queue-overview-title">Queue</h2>
           <p className="card__subtitle">
             One global queue. Claims are on demand. A <Term term="batch">batch</Term> is one group
             of offers the bot sends.
@@ -1341,7 +1341,7 @@ function SeedRoundCard({
   const noun = packNoun();
   const packExtensions = PACK_EXTENSIONS;
   const make = packMake(event.hasPack || pack !== null);
-  const asyncMode = event.mode === "Async";
+  const queueMode = event.mode === "Queue";
   // The card reads its own phase: intake can close before the host does.
   const seedClosed = event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
   // People who joined but did not send a seed. They leave (D-117) when the
@@ -1381,14 +1381,14 @@ function SeedRoundCard({
       <div className="card__header">
         <div>
           <h2 id="seed-round-title" tabIndex={-1}>
-            {asyncMode ? "Joining" : "Round 1 · joining"}
+            {queueMode ? "Joining" : "Round 1 · joining"}
           </h2>
           <p className="card__subtitle">
             {/* R1 #5: the first use of a term links its definition. */}
-            {asyncMode ? "Each person sends one first track" : "Each person makes one track"}, their{" "}
+            {queueMode ? "Each person sends one first track" : "Each person makes one track"}, their{" "}
             <Term term="seed">seed</Term>
             {make}.{" "}
-            {asyncMode
+            {queueMode
               ? "After you close joining, you lock the schedule and open the queue."
               : `Round 1 counts in the event length. ${exchangeRangeLine(
                   event.totalRounds,
@@ -1486,7 +1486,7 @@ function SeedRoundCard({
                     onClick={() => void reopen()}
                     disabled={busy || !seedDeadlineValid}
                   >
-                    {asyncMode ? "Reopen joining" : "Reopen Round 1"}
+                    {queueMode ? "Reopen joining" : "Reopen Round 1"}
                   </Button>
                 ) : (
                   <Button
@@ -1497,7 +1497,7 @@ function SeedRoundCard({
                     onClick={openRound}
                     disabled={busy || !seedDeadlineValid}
                   >
-                    {asyncMode ? "Open joining" : "Open Round 1"}
+                    {queueMode ? "Open joining" : "Open Round 1"}
                   </Button>
                 )}
               </div>
@@ -1601,7 +1601,7 @@ function SeedRoundCard({
             {seedClosed
               ? "Close joining fixes the participants. "
               : "Close joining stops new seeds and fixes the participants. "}
-            {asyncMode
+            {queueMode
               ? "Build the schedule, lock it, then open the queue."
               : "New people cannot join after this. Then build the schedule."}
           </p>
@@ -1661,7 +1661,7 @@ function SeedRoundCard({
             {missingSeeds > 0
               ? ` ${missingSeeds === 1 ? "One person without a first track leaves the event and gets one message." : `${missingSeeds} people without a first track leave the event and get one message.`}`
               : ""}{" "}
-            You can reopen {asyncMode ? "joining" : "Round 1"} before the schedule starts.
+            You can reopen {queueMode ? "joining" : "Round 1"} before the schedule starts.
           </p>
         </Dialog>
       ) : null}

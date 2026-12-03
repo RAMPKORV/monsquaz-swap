@@ -75,7 +75,7 @@ Feature: Participation, availability, and schedule visibility
     Given a participant in an event after the signups close
     When the participant uses the status command
     Then the DM has no button
-    And an async event that fixes the claim cap shows no button
+    And a queue event that fixes the claim cap shows no button
 
   Scenario: An old limit button does nothing after the signups close
     Given a participant with a limit button from before the signups closed

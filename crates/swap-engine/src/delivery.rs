@@ -805,7 +805,7 @@ pub(crate) fn offer_text(conn: &Connection, assignment_id: &str, due_at: i64) ->
         .claim_deadline_at
         .or(assignment.due_at)
         .unwrap_or(due_at);
-    if settings.mode == crate::settings::Mode::Async {
+    if settings.mode == crate::settings::Mode::Queue {
         return offer_content_queue(claim_at, settings.round_window_secs);
     }
     let chained = swap_db::FillInChainRepo::active_for_assignment(conn, &assignment.id)

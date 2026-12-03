@@ -364,7 +364,7 @@ fn a_mode_change_is_refused_once_seeds_exist() {
     );
 
     let mut next = fixture.settings();
-    next.mode = swap_engine::Mode::Async;
+    next.mode = swap_engine::Mode::Queue;
 
     let error = update_event_settings(
         &fixture.db,

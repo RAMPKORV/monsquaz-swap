@@ -46,8 +46,8 @@ fn the_reminder_shape_checks_the_ladder() {
 }
 
 #[test]
-fn the_async_wave_shape_runs_more_than_one_wave() {
-    let report = one(Shape::AsyncWaves, 5);
+fn the_queue_wave_shape_runs_more_than_one_wave() {
+    let report = one(Shape::QueueWaves, 5);
     assert_case_clean(&report);
     assert!(
         report.offers > report.participants,

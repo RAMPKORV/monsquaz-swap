@@ -9,7 +9,7 @@ account.
 
 | Layer | Driver | Transport | Purpose |
 |---|---|---|---|
-| Engine | `cargo test -p swap-e2e` | Local Discord simulator | Prove the classic and async journeys through Twilight, the engine, the database, and the outbox. |
+| Engine | `cargo test -p swap-e2e` | Local Discord simulator | Prove the classic and queue journeys through Twilight, the engine, the database, and the outbox. |
 | Browser | Playwright | HTTP bridge and the same simulator | Prove the host UI with real commands, real state, and the real transport. |
 
 ## Local Discord simulator
@@ -79,9 +79,9 @@ upload and the reveal export use real paths on disk.
 ## Commands
 
 ```bash
-cargo test -p swap-e2e                  # harness, simulator, classic, async
+cargo test -p swap-e2e                  # harness, simulator, classic, queue
 cargo test -p swap-e2e --test classic_journey
-cargo test -p swap-e2e --test async_journey
+cargo test -p swap-e2e --test queue_journey
 scripts/e2e.sh                          # every layer and the evidence
 pnpm --dir ui e2e                       # browser layer only
 ```

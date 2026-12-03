@@ -72,7 +72,7 @@
               "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
             },
             {
-              "label": "Async release time",
+              "label": "Release time",
               "value": "18:00"
             },
             {
@@ -185,7 +185,6 @@
           "subject": "Night Shift Vol. 2"
         }
       ],
-      "asyncOverview": null,
       "audio": {
         "available": true,
         "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
@@ -296,6 +295,7 @@
       "lateSeeds": [],
       "nextAction": null,
       "passedTurns": [],
+      "queueOverview": null,
       "rounds": [],
       "seedReviews": [],
       "timeline": [
@@ -800,9 +800,6 @@
     },
     "setup": {
       "draft": {
-        "asyncClaimsPerParticipant": null,
-        "asyncExpectedSongs": null,
-        "asyncReleaseTime": "18:00",
         "autoSkipGraceHours": null,
         "claimReminderHours": null,
         "claimWindowHours": 24,
@@ -818,6 +815,9 @@
         "hostTimezone": "Europe/Stockholm",
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
+        "queueClaimsPerParticipant": null,
+        "queueExpectedSongs": null,
+        "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
         "roundWindowHours": 48,

@@ -158,7 +158,7 @@ describes.
 | Inductive invariants | `SwapClaimInductive.tla`, `SwapDeliveryInductive.tla` (Apalache) | MSW-108 | implemented |
 | Flow guidance: no dead end, every task announced | `specs/tla/SwapGuidance.tla` | MSW-176 | implemented (model and host copy catalog); decision-card UI checks open |
 | Classic schedule | `specs/tla/SwapSchedule.tla` | MSW-037 | implemented |
-| Async queue | `specs/tla/SwapAsync.tla` | MSW-038 | implemented |
+| Queue | `specs/tla/SwapQueue.tla` | MSW-038 | implemented |
 | Reveal gate | `specs/tla/SwapReveal.tla` | MSW-041 | implemented |
 | Single-writer guard and fencing | `specs/tla/SwapWriter.tla` | — | implemented |
 | Inbound DM recovery and outage deadlines | `specs/tla/SwapInbound.tla` | — | implemented |
@@ -300,7 +300,7 @@ release (D-119).
 
 | Check | Scope | Bound | Time |
 |---|---|---|---|
-| Miri `--all` | `swap-core` ledger, state, reveal, async queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and policy | fixed cases and the ledger, reveal, async, and scrub proptests; 4 proptest cases | about 3 min 30 s warm (93 tests) |
+| Miri `--all` | `swap-core` ledger, state, reveal, queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and policy | fixed cases and the ledger, reveal, queue, and scrub proptests; 4 proptest cases | about 3 min 30 s warm (93 tests) |
 | Kani | eight harnesses in `swap-core`, `swap-files`, and `swap-discord` | 9-byte input against an 8-byte segment bound, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice, one 4-byte MPEG or syncsafe header | about 5 min |
 | cargo-fuzz | module header, audio tags, zip intake, custom ID | 60 s per target locally, 120 s nightly | 3 min 4 s for 60 s per target |
 | Loom | `QueueRegistry` registration, stop, and drain | 2 threads | about 1 min cold, under 1 s warm |
@@ -527,7 +527,7 @@ seed round, deadline extension, schedule-review voiding, or delivery
 cancellation on leave. It checks safety, not liveness or trace conformance
 (MSW-106).
 
-The async model checks:
+The queue model checks:
 
 - `NoRepeat`: a seen pair is never offered again. A claim and a skip after a
   claim are seen. A pre-claim skip is not.
@@ -540,7 +540,7 @@ The async model checks:
   claimed track.
 - `AtMostOneClaimPerTrack`: a track has at most one claimant.
 - `ClaimsWithinCap`: a participant sees at most the per-participant claim
-  target. `dispatch_async_wave` skips a participant at the claim cap (MSW-153).
+  target. `dispatch_queue_wave` skips a participant at the claim cap (MSW-153).
 - `ReadyGate`: an offer is created only for a Ready participant. A later pause
   does not close an existing offer.
 - `EligibilityGate`: an offer goes only to an Active Participant. A left
@@ -564,8 +564,8 @@ cooldown are symbolic ticks, not wall-clock durations.
 
 The model counts a claim and a skip after a claim toward the claim target, as
 the engine does: `claims_by_person` counts the seen pairs for the dispatch cap
-and for `async_coverage`. `OtherCanTake` follows the engine's base candidate
-rule, which excludes a person at the claim target. The async model uses a bounded logical clock. `ReadyGate`,
+and for `queue_coverage`. `OtherCanTake` follows the engine's base candidate
+rule, which excludes a person at the claim target. The queue model uses a bounded logical clock. `ReadyGate`,
 `NoPausedWave`, and `LastResortOnlyNeeded` use a boolean history flag that
 records a gate violation at the moment an offer is created. The flags keep the
 model finite and let the mutation set test the guard directly.
@@ -590,7 +590,7 @@ reads the Discord lease at each heartbeat (60 seconds), not before each send.
 In that case two computers can send for at most one heartbeat after a
 takeover. The model does not cover that window, the two-start race on the
 Discord message, or the OS lock between two processes on one computer.
-`NoPreemptWhileFresh` uses a boolean history flag, as the async gates do.
+`NoPreemptWhileFresh` uses a boolean history flag, as the queue gates do.
 
 The guidance model (`SwapGuidance.tla`, MSW-176) checks:
 
@@ -613,7 +613,7 @@ and the code differ: a missing text, other buttons in the production
 names a slash command (D-086), or a host text with "Nothing needs you" for an
 expected task. The deadline prompt carries the extension buttons
 (`PromptAction::Extend`: 1, 6, and 12 more hours) and Leave. A change to these files runs the
-formal gate. The model covers the classic flow only. The async queue, pause
+formal gate. The model covers the classic flow only. The queue, pause
 and resume, reminders, groups, the outbox, and the message text are outside
 the model. A stale button on an old message is outside the model. Five
 reachability witnesses (`Never...`) must be violated, so the guarded states
@@ -664,9 +664,9 @@ one guard and requires the named invariant to fail. The set has 14 mutations.
 | Fill-in mutation | 3 participants × 3 tracks × 1 round | positive windows, no tick | 5 minutes |
 | Fill-in leave mutation | 2 participants × 2 tracks × 2 rounds | 1 tick, zero windows | 5 minutes |
 | Fill-in owner mutation | 1 participant × 1 own track | no tick | 5 minutes |
-| Async PR | 2 participants × 2 tracks | 3 ticks, one claim per participant | 5 minutes |
-| Async nightly | 3 participants × 2 tracks | 6 ticks, one claim per participant | 20 minutes |
-| Async mutation | 4 participants × 4 tracks | 5 ticks, two claims per participant | 5 minutes |
+| Queue PR | 2 participants × 2 tracks | 3 ticks, one claim per participant | 5 minutes |
+| Queue nightly | 3 participants × 2 tracks | 6 ticks, one claim per participant | 20 minutes |
+| Queue mutation | 4 participants × 4 tracks | 5 ticks, two claims per participant | 5 minutes |
 | Writer PR and mutation | 2 machines | epoch 4, 4 ticks, stale after 2 | 5 minutes |
 | Writer nightly | 3 machines | epoch 5, 5 ticks, stale after 2 | 20 minutes |
 | Inbound PR | 2 messages, 1 deadline | 3 ticks, 1 crash, 1 disconnect, liveness | 5 minutes |
@@ -687,15 +687,15 @@ The schedule PR model has 82 distinct states and the grouped PR model has 10.
 The schedule nightly model has 1,445 and finishes in 2 seconds.
 The reveal PR model has 867 distinct states and the nightly model has 27,651;
 both finish in about one second.
-All fill-in and async times below use `TLA_WORKERS=4`, which matches the
+All fill-in and queue times below use `TLA_WORKERS=4`, which matches the
 4-core CI runner. The tier PR model has 659,434 distinct states and finishes in
 34 to 48 seconds. The leave PR model has 1,017,285 distinct states and finishes
 in 45 to 58 seconds. The nightly model has 11,727,663 distinct states and
-finishes in 8 minutes 28 seconds to 10 minutes 31 seconds. The async PR model
+finishes in 8 minutes 28 seconds to 10 minutes 31 seconds. The queue PR model
 has 87,712 distinct states (539,685 generated) and finishes in about two
-seconds. The async nightly model has 3,413,280 distinct states (22,996,901
+seconds. The queue nightly model has 3,413,280 distinct states (22,996,901
 generated) and finishes in 1 minute 4 seconds. The 29 fill-in mutations and the
-16 async mutations finish in about 1 minute 20 seconds together. The full PR
+16 queue mutations finish in about 1 minute 20 seconds together. The full PR
 gate, including every model and all 84 mutations, finishes in 3 minutes 48
 seconds at 4 workers. The full nightly gate finishes in 15 minutes 4 seconds
 at 4 workers, under the 30-minute CI job timeout.
@@ -756,7 +756,7 @@ temporary config checks only the named invariant, because state exploration
 order varies with the worker count. A mutation that trips several properties
 still counts for the intended one.
 
-The async set breaks `TypeOK`, `ReadyGate`, `ClaimWithinWindow`,
+The queue set breaks `TypeOK`, `ReadyGate`, `ClaimWithinWindow`,
 `NoExpiredReoffer`, `CooldownGate`, `NoPausedWave`, `ClaimsWithinCap`,
 `AtMostOneOfferPerPerson`, `AtMostOneActivePerPerson`,
 `AtMostOneOfferPerTrack`, `AtMostOneClaimPerTrack`, `NoRepeat`,
@@ -813,14 +813,14 @@ simulation tests.
 
 | Risk | Proved | Modelled | Tested | Unproved gap |
 |---|---|---|---|---|
-| Repeat pair or own track in a claim | Apalache: claim set inductive (roster in 3 or 4 names) | `SwapClaim`, `SwapAsync`, `SwapFillIn` | `assignment_machine`, `swap-sim`, DB tests | unbounded roster; the DB constraints (MSW-081) |
+| Repeat pair or own track in a claim | Apalache: claim set inductive (roster in 3 or 4 names) | `SwapClaim`, `SwapQueue`, `SwapFillIn` | `assignment_machine`, `swap-sim`, DB tests | unbounded roster; the DB constraints (MSW-081) |
 | Repeat pair or own track in a plan | Verus: `check_flat_plan` | `SwapSchedule` | proptest, conformance corpus | the shipped Rust checker is not refined from the proof |
 | Infeasible plan without an explanation | Verus: `check_flat_certificate` and the counting theorem; Rust port in the lock check | — | certificate corpus (600), lock-check tests | no UI text; the port is reviewed, not compiled from the proof |
 | Duplicate or lost delivery | Apalache: delivery set inductive | `SwapDelivery` (liveness too) | outbox tests | the Discord nonce window; a live smoke test (MSW-044) |
 | Two writers send | — | `SwapWriter` | writer tests | the one-heartbeat window without a backup folder |
 | Lost inbound message, penalty for an outage | — | `SwapInbound` | inbound recovery tests | several participants; failed DM fetch |
 | Identity before the reveal | — | `SwapReveal` | projections, canaries, outbound audit | type-level anonymity (MSW-105); the open-schedule leak (MSW-120) |
-| A person has a task and no action (dead end) | — | `SwapGuidance` (classic) | — | async, pause, the decision-card checks (MSW-176) |
+| A person has a task and no action (dead end) | — | `SwapGuidance` (classic) | — | queue, pause, the decision-card checks (MSW-176) |
 | Parser and codec panic | Kani (bounded) | — | proptest, fuzz | inputs outside the harness bounds |
 | Inconsistent requirements | Z3 (finite model) | — | known-bad corpus | rules outside the modeled scope |
 | Undefined behaviour | — | — | Miri bounded set | SQLite FFI, child processes |
@@ -834,11 +834,11 @@ lifecycle model, not a trace-conformance check. The pinned TLC JSON
 counterexample is the fallback trace artifact. NDJSON trace validation (MSW-106)
 replaces ITF replay until a pinned converter is justified.
 
-## Async queue
+## Queue
 
 `SwapClaim.tla` and `SwapFillIn.tla` model the default
 `reoffer_after_expiry = never` rule. The host-decides option is not modeled in
-those models. `SwapAsync.tla` models the async queue: the Ready gate, the claim
+those models. `SwapQueue.tla` models the queue: the Ready gate, the claim
 window including the early-expiry guard `now >= due`, the expiry ban and
 cooldown, pause/resume, the re-offer policy (never, after-cooldown,
 last-resort), the per-participant claim target, one release wave, and the
@@ -860,7 +860,7 @@ claim reminder, the non-default expiry presets, the host-decides re-offer, or
 the coverage report.
 
 The model abstracts wave selection to any injective assignment from eligible
-participants to eligible tracks. The real `choose_async_offers` uses a
+participants to eligible tracks. The real `choose_queue_offers` uses a
 deterministic hash and a maximum matching. Every real choice is modeled modulo
 the known gaps, the hash ranking, and the diversity preference. Safety over
 every modelled wave therefore covers the real wave except for the known gaps
@@ -868,37 +868,37 @@ below.
 
 The model fixes the expiry preset to strike-and-cooldown. `cooldown_only`,
 `host_review`, and `none` are out of scope. The host-decides re-offer path is
-out of scope. The async queue admits role Participant only, so a fill-in is not
+out of scope. The queue admits role Participant only, so a fill-in is not
 eligible; the classic fill-in flows are out of scope. The model does not
 require a bijection between participants and tracks; a participant can own no
 track. The PR and nightly bounds keep two eligible people. The mutation bound
 uses a fill-in and a left participant, so the last-resort case where another
 person can take the track is exercised there.
 
-The claim cap (MSW-153) is a hard limit: `dispatch_async_wave_in` skips a
-participant whose seen pairs reach `async_claims_per_participant`, with the
+The claim cap (MSW-153) is a hard limit: `dispatch_queue_wave_in` skips a
+participant whose seen pairs reach `queue_claims_per_participant`, with the
 reason "claim cap". The mutation "claim target ignored" removes the guard.
 
 The model treats one wave as one atomic step. The engine matches this
-(MSW-156): `dispatch_async_wave_in` reads the roster, readiness, cooldowns,
+(MSW-156): `dispatch_queue_wave_in` reads the roster, readiness, cooldowns,
 seen, expired, active assignments, and tracks after BEGIN IMMEDIATE, in the
 transaction that inserts the offers. A pause, a leave, or an expiry that
 another writer commits first is visible to the wave. The mutations "ready
 gate removed" and "participant cooldown ignored" show the effect of a stale
 read. The engine test `a_pause_during_a_wave_stops_the_offer` checks the
-interleaving with two connections. `dispatch_async_release` writes the wave,
+interleaving with two connections. `dispatch_queue_release` writes the wave,
 the wave mark, and the audit entry in the same transaction.
 
 The model fixes the claim window and claim target to one constant for the
 event. The engine can edit these settings mid-event; a mid-event change is not
 modeled. The model starts after the start gate: it does not check the
 `people == tracks` and `claims < tracks` preconditions of
-`start_async_event`. `expire_offer` is test/sim-only and has a check-then-update
+`start_queue_event`. `expire_offer` is test/sim-only and has a check-then-update
 between its status read and the transaction; the production expiry path in
 `tick_deadlines` reads inside the transaction, and the model follows the
 production path.
 
-The async Gherkin scenarios and Rust tests are the evidence for the excluded
+The queue Gherkin scenarios and Rust tests are the evidence for the excluded
 parts. Do not claim formal coverage for the diversity preference, the release
 waves, DST, reminders, the non-default expiry presets, the host-decides
 re-offer, or the coverage report.
@@ -1046,7 +1046,7 @@ deterministic scenario; it is not a proof for every roster or seed.
 These actions and modes are outside the current trace scope:
 - the durable delivery loop (`SwapDelivery.tla` has its own TLC and mutation
   coverage);
-- fill-in, leave, restore, and the async queue (#72 and MSW-038);
+- fill-in, leave, restore, and the queue (#72 and MSW-038);
 - group plans, fallback phases, away ranges, capped flexible plans, and manual
   edits;
 - host decisions, deadline moves, extension, `Pause`, `Resume`, and `Reject`;
@@ -1118,7 +1118,7 @@ scrub claim.
 A failure in a model that exists for a release blocks that release unless the
 team fixes it, retires the model in the same change, or records a tracked
 waiver with a reason and expiry. `v0.1.0` is blocked only by the models that
-exist at `v0.1.0` (the claim model and the parser tests). The schedule, async,
+exist at `v0.1.0` (the claim model and the parser tests). The schedule, queue,
 delivery, and reveal models exist and are required before 1.0.0.
 
 ## Commands

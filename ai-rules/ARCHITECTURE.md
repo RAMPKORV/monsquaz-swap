@@ -58,7 +58,7 @@ Target Cargo workspace:
 | `src-tauri` | Tauri commands, state, supervisor, UI IPC | thin; validates DTOs; no business rules |
 
 The current slice includes `swap-core`, `swap-db`, `swap-files`,
-`swap-discord`, `swap-engine`, and `src-tauri`. Add the live gateway, async
+`swap-discord`, `swap-engine`, and `src-tauri`. Add the live gateway, queue
 queue, scrub/preview, simulator, and UI as the corresponding issues start.
 
 ## Ports and adapters
@@ -179,7 +179,7 @@ attachment → download (cap + hash) → quarantine → magic/extension check
 
 ## Open architecture decisions
 
-- Async group model (per-person soft migration vs no groups vs hybrid) — see
+- Queue group model (per-person soft migration vs no groups vs hybrid) — see
   `docs/PRD.md` open questions.
 - Delivery of large album/keepsake ZIPs (host-mediated link vs split DMs).
 - Whether to expose a read-only local HTTP preview server (current preference:

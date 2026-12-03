@@ -3,7 +3,7 @@
 \* It checks the core safety invariants for a small finite roster. It does
 \* not model files, Discord, SQLite, the UI, or real time. It never offers an
 \* expired pair again; the engine's last-resort re-offer (D-118) is modeled in
-\* SwapAsync. It models the opt-in auto-skip after a host grace (D-117).
+\* SwapQueue. It models the opt-in auto-skip after a host grace (D-117).
 EXTENDS Naturals, Integers, FiniteSets, TLC
 
 \* The @type comments are for Apalache (MSW-108). TLC ignores them.

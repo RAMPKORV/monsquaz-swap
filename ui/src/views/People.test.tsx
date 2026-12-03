@@ -155,7 +155,7 @@ describe("participant status model", () => {
 describe("addPersonRefusal", () => {
   it("only blocks the revealed event", () => {
     expect(addPersonRefusal(null)).toBe("There is no event yet.");
-    expect(addPersonRefusal(event({ mode: "Async" }))).toBeNull();
+    expect(addPersonRefusal(event({ mode: "Queue" }))).toBeNull();
     expect(addPersonRefusal(event({ stage: "Setup" }))).toBeNull();
     expect(addPersonRefusal(event({ stage: "Join phase" }))).toBeNull();
     expect(addPersonRefusal(event({ stage: "Reveal" }))).toBe(

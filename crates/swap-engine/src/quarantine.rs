@@ -147,7 +147,7 @@ fn holder_turn(
 fn display_round(mode: Mode, round: u32) -> u32 {
     match mode {
         Mode::Classic => round + 2,
-        Mode::Async => round + 1,
+        Mode::Queue => round + 1,
     }
 }
 

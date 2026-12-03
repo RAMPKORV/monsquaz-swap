@@ -76,7 +76,7 @@ dialog and are not stored. The host does not type a guild id or a token.
 ## Host timezone and release
 
 The app stores the host IANA zone in the host settings. The event copies the
-zone when the host creates the event. The async release time is a wall-clock
+zone when the host creates the event. The queue release time is a wall-clock
 time in that stored zone. A change to the host settings does not change an
 event that already exists. To use a new zone, create a new event after the
 change. The event keeps its local release time across DST. The app moves a

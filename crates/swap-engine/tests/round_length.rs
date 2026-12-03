@@ -249,7 +249,7 @@ fn a_length_below_the_phase_chain_names_the_bound() {
     assert_eq!(fixture.deadlines(), before);
     assert_eq!(fixture.settings().round_window_secs, 24 * HOUR);
 
-    // The async round is the edit window after a claim, so one hour is the
+    // The queue round is the edit window after a claim, so one hour is the
     // bound there.
     assert_eq!(swap_engine::MIN_ROUND_SECS, HOUR);
 }

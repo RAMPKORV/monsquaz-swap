@@ -18,7 +18,7 @@ export const messages = {
     command: "/swap join",
     retry: "If the bot does not answer within a minute, you can run /swap join again.",
     options: "The bot then sends your starter pack and says how many tracks you can edit.",
-    asyncOptions: "The bot then sends your starter pack. The host sets how many tracks you claim.",
+    queueOptions: "The bot then sends your starter pack. The host sets how many tracks you claim.",
     seedLabel:
       "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline.",
     formats: "Allowed formats:",
@@ -31,7 +31,7 @@ export const messages = {
     samePerson:
       "A second account counts as you only after the host links it. Ask the host before you join with another account.",
     next: "The host closes joining, builds the schedule, and opens Round 2. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
-    asyncNext:
+    queueNext:
       "The swap starts when joining closes. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     copy: "Copy join instructions",
     copied: "Join instructions copied.",
@@ -87,12 +87,12 @@ export const messages = {
     },
     queue: {
       label: "Queue",
-      definition: "The async list of tracks that wait for a person to claim them.",
+      definition: "The one shared list of tracks that wait for a person to claim them.",
     },
     batch: {
       label: "Batch",
       definition:
-        "One group of offers that the bot sends. An async event sends two batches on a release day.",
+        "One group of offers that the bot sends. A queue event sends two batches on a release day.",
     },
   },
   planner: {
@@ -239,14 +239,14 @@ export function joinInstructions(
   exampleTimezone: string,
   formats: string[],
   maxMib: number,
-  mode: "Classic" | "Async" = "Classic",
+  mode: "Classic" | "Queue" = "Classic",
   exchangeRounds = 0,
   handoffPolicy: "Strict" | "Flexible" = "Strict",
   /** The gateway answers now, so retrying the command would join twice. */
   botOnline = false,
   hasPack = true,
 ): string {
-  const asyncMode = mode === "Async";
+  const queueMode = mode === "Queue";
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel}${botOnline ? "" : ` ${messages.join.retry}`}`,
@@ -255,21 +255,21 @@ export function joinInstructions(
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
     messages.join.samePerson,
-    asyncMode ? messages.join.asyncNext : messages.join.next,
+    queueMode ? messages.join.queueNext : messages.join.next,
   ].join("\n");
 }
 
 /** Step 2 of the join card. The screen and the copied text share it. */
 export function joinOptions(
   exampleTimezone: string,
-  mode: "Classic" | "Async" = "Classic",
+  mode: "Classic" | "Queue" = "Classic",
   _exchangeRounds = 0,
   _handoffPolicy: "Strict" | "Flexible" = "Strict",
   hasPack = true,
 ): string {
   const packLine = joinPackLine(hasPack);
   const options =
-    mode === "Async"
+    mode === "Queue"
       ? `${packLine}. The host sets how many tracks you claim.`
       : `${packLine} and says how many tracks you can edit.`;
   return format(options, { timezone: exampleTimezone });

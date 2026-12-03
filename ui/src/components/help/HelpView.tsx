@@ -156,12 +156,12 @@ function RoundsPage() {
         <Term term="round">rounds</Term> move each track to a new person.
       </p>
       <p>
-        An async event uses a <Term term="queue">queue</Term>. A person claims a track
-        from it and edits it. The same <Term term="claimCap" /> applies.
+        In a <Term term="queue">queue</Term> event, a person claims a track and edits
+        it. The same <Term term="claimCap" /> applies.
       </p>
       <p>
-        The bot sends offers in a <Term term="batch">batch</Term>. An async event sends
-        two batches on a release day.
+        The bot sends offers in a <Term term="batch">batch</Term>. On a release day,
+        the bot sends two batches.
       </p>
       <p>
         Every offer has a deadline, and every <Term term="round">round</Term> has a

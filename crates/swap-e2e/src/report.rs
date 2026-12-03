@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn a_report_round_trips_through_json() {
-        let mut report = RunReport::new("async", 1);
+        let mut report = RunReport::new("queue", 1);
         report.record(CaseResult::pass("wave one", 5).with_detail("two claims"));
         let json = serde_json::to_string(&report).unwrap();
         let decoded: RunReport = serde_json::from_str(&json).unwrap();

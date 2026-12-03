@@ -56,7 +56,7 @@ describe("phase stepper (D-115)", () => {
 
   // D-116: classic keeps Round 1; queue mode has no rounds.
   it("says Joining and Queue in queue mode", () => {
-    expect(phaseSteps(event({ mode: "Async" })).labels).toEqual([
+    expect(phaseSteps(event({ mode: "Queue" })).labels).toEqual([
       "Setup",
       "Joining",
       "Queue",

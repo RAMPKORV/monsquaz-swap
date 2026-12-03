@@ -1,4 +1,4 @@
-// Mode-aware host copy: an async event speaks queue, batch, and release. A
+// Mode-aware host copy: a queue event speaks queue, batch, and release. A
 // classic event keeps round numbers. The scanner lists every string it reads
 // so a view that renders nothing cannot make the test pass.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +60,7 @@ function expectNoRound(view: string, anchor: string) {
   ).toBe(true);
   expect(strings.length, `${view}: the scan is empty`).toBeGreaterThan(8);
   const found = strings.filter((value) => BANNED.test(value));
-  expect(found, `${view}: async copy says round`).toEqual([]);
+  expect(found, `${view}: queue copy says round`).toEqual([]);
 }
 
 beforeEach(() => {
@@ -82,11 +82,11 @@ beforeEach(() => {
   });
 });
 
-describe("async copy", () => {
-  it("keeps the whole async mission in queue language", async () => {
-    setUrl("?demo=1&state=async&view=mission");
+describe("queue copy", () => {
+  it("keeps the whole queue mission in queue language", async () => {
+    setUrl("?demo=1&state=queue&view=mission");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
     // The fixture has people who finished a turn, so a batch now makes
     // offers: that is the one call, and it says that the queue also sends
     // each batch by itself (MSW-279).
@@ -104,22 +104,22 @@ describe("async copy", () => {
     expectNoRound("mission", "Send now");
   });
 
-  it("keeps the async people view in queue language", async () => {
-    setUrl("?demo=1&state=async&view=people");
+  it("keeps the queue people view in queue language", async () => {
+    setUrl("?demo=1&state=queue&view=people");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     expectNoRound("people", "Participants");
   });
 
-  it("keeps the async plan view in queue language", async () => {
-    setUrl("?demo=1&state=async&view=plan");
+  it("keeps the queue plan view in queue language", async () => {
+    setUrl("?demo=1&state=queue&view=plan");
     render(<App />);
     await screen.findByRole("heading", { name: "The queue runs in batches" });
     expectNoRound("plan", "The queue runs in batches");
   });
 
-  it("keeps the async reveal in wave language", async () => {
-    setUrl("?demo=1&state=async&view=reveal");
+  it("keeps the queue reveal in wave language", async () => {
+    setUrl("?demo=1&state=queue&view=reveal");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Reveal show" });
     await screen.findByRole("heading", { name: "Credits" });
@@ -127,7 +127,7 @@ describe("async copy", () => {
   });
 
   it("keeps the release notification in wave language", async () => {
-    setUrl("?demo=1&state=async&view=settings");
+    setUrl("?demo=1&state=queue&view=settings");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expectNoRound("settings", "Batch releases");
@@ -142,10 +142,10 @@ describe("async copy", () => {
     expect(strings.some((value) => BANNED.test(value))).toBe(true);
   });
 
-  it("names the async queue step Queue in the nav, the page, and the palette", async () => {
-    setUrl("?demo=1&state=async&view=mission");
+  it("names the queue step Queue in the nav, the page, and the palette", async () => {
+    setUrl("?demo=1&state=queue&view=mission");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
     fireEvent.click(screen.getByRole("button", { name: "Queue" }));
     await screen.findByRole("heading", { level: 1, name: "Queue" });
     expect(screen.getByText("The queue runs in batches")).toBeInTheDocument();

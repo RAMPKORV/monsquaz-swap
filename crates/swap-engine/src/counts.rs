@@ -116,7 +116,7 @@ pub fn claims(seen: &[SeenPairRecord]) -> usize {
     seen.len()
 }
 
-/// The most tracks one person can claim. The async cap wins when set;
+/// The most tracks one person can claim. The queue cap wins when set;
 /// otherwise nobody can claim more than every other track once.
 pub fn claim_cap(cap: Option<u32>, tracks: usize) -> usize {
     cap.map(|cap| cap as usize)

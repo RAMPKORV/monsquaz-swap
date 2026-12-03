@@ -1,4 +1,4 @@
-// Wave 1 playtest: async mode as an impatient first-time host, plus the ugly
+// Wave 1 playtest: queue mode as an impatient first-time host, plus the ugly
 // paths. Drives the real React UI and the Discord simulator, takes a shot of
 // every host step, and keeps the participant feed.
 import { writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ import {
 
 test.setTimeout(900_000);
 
-const dir = shotsDir("wave1", "async-and-errors");
+const dir = shotsDir("wave1", "queue-and-errors");
 const notes: string[] = [];
 
 function note(label: string, text: string): void {
@@ -61,10 +61,10 @@ async function waiter(bridge: Bridge, people: number, tracks: number) {
     }
     await new Promise((done) => setTimeout(done, 40));
   }
-  throw new Error("the async roster did not become ready");
+  throw new Error("the queue roster did not become ready");
 }
 
-test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
+test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   page,
   bridge,
 }) => {
@@ -94,23 +94,23 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await read(page, "settings after connect");
   await page.getByRole("button", { name: "Done" }).click();
 
-  // --- Create the async event -----------------------------------------
+  // --- Create the queue event -----------------------------------------
   await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill("Sunday Slow Swap");
   await page.getByText("Advanced", { exact: true }).click();
   await page.getByRole("radio", { name: /Queue/ }).click();
-  await shot(page, dir, 3, "setup-basics-async-mode");
-  await page.locator("#async-settings").scrollIntoViewIfNeeded();
-  await shot(page, dir, 4, "setup-async-fields-defaults");
-  await read(page, "setup async fields defaults");
+  await shot(page, dir, 3, "setup-basics-queue-mode");
+  await page.locator("#queue-settings").scrollIntoViewIfNeeded();
+  await shot(page, dir, 4, "setup-queue-fields-defaults");
+  await read(page, "setup queue fields defaults");
 
-  await page.locator("#async-songs").fill("4");
-  await page.locator("#async-claims").fill("2");
-  await page.locator("#async-release").fill("19:00");
+  await page.locator("#queue-songs").fill("4");
+  await page.locator("#queue-claims").fill("2");
+  await page.locator("#queue-release").fill("19:00");
   await page.getByRole("switch", { name: "Accept late seeds" }).click();
-  await page.locator("#async-expiry-protection").selectOption("host_review");
-  await shot(page, dir, 5, "setup-async-fields-filled");
-  await read(page, "setup async fields filled");
+  await page.locator("#queue-expiry-protection").selectOption("host_review");
+  await shot(page, dir, 5, "setup-queue-fields-filled");
+  await read(page, "setup queue fields filled");
 
   await shot(page, dir, 6, "setup-advanced");
   await page.getByRole("button", { name: "Review settings" }).click();
@@ -160,8 +160,8 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   // Every ready person holds an offer, so no call asks for a batch that
   // would send nothing.
   await expect(page.getByRole("button", { name: "Send offers now" })).toHaveCount(0);
-  await shot(page, dir, 14, "async-queue-active");
-  await read(page, "async queue active");
+  await shot(page, dir, 14, "queue-active");
+  await read(page, "queue active");
   await transcript(bridge, PEOPLE, join(dir, "feed-after-wave-1.txt"));
 
   // --- Theo passes on his offer and pauses ----------------------------
@@ -228,7 +228,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await read(page, "mira at cap");
   await transcript(bridge, PEOPLE, join(dir, "feed-after-wave-2.txt"));
 
-  // The async card says a paused person can be resumed on Participants.
+  // The queue card says a paused person can be resumed on Participants.
   // Follow that instruction the way a host would: open the row menu.
   await page.getByRole("button", { name: "Participants", exact: true }).click();
   await page.getByRole("button", { name: "Actions for theo" }).click();

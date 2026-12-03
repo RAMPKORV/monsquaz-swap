@@ -11,7 +11,10 @@ use thiserror::Error;
 pub enum Mode {
     #[default]
     Classic,
-    Async,
+    /// Stored as `async`, the name before D-119, so an older app still reads
+    /// the event. `queue` is also read.
+    #[serde(rename = "async", alias = "queue")]
+    Queue,
 }
 
 /// How the bot finds a fill-in for a stranded classic slot (D-040).
@@ -72,10 +75,19 @@ pub struct EventSettings {
     pub scheduler: Option<String>,
     pub schedule_visibility: Option<String>,
     pub handoff_policy: Option<String>,
-    pub async_expected_songs: Option<u32>,
-    pub async_claims_per_participant: Option<u32>,
-    pub async_release_time: Option<String>,
-    pub async_wave_offset_secs: i64,
+    // The four queue fields keep their stored `async_` keys from before
+    // D-119, so an older app still reads the event.
+    #[serde(rename = "async_expected_songs", alias = "queue_expected_songs")]
+    pub queue_expected_songs: Option<u32>,
+    #[serde(
+        rename = "async_claims_per_participant",
+        alias = "queue_claims_per_participant"
+    )]
+    pub queue_claims_per_participant: Option<u32>,
+    #[serde(rename = "async_release_time", alias = "queue_release_time")]
+    pub queue_release_time: Option<String>,
+    #[serde(rename = "async_wave_offset_secs", alias = "queue_wave_offset_secs")]
+    pub queue_wave_offset_secs: i64,
     /// The IANA zone of the host for the release wall-clock time (D-042).
     /// `None` keeps the old UTC behaviour for an event that has no zone.
     pub host_timezone: Option<String>,
@@ -128,10 +140,10 @@ impl Default for EventSettings {
             scheduler: None,
             schedule_visibility: None,
             handoff_policy: None,
-            async_expected_songs: None,
-            async_claims_per_participant: None,
-            async_release_time: None,
-            async_wave_offset_secs: 2 * 60 * 60,
+            queue_expected_songs: None,
+            queue_claims_per_participant: None,
+            queue_release_time: None,
+            queue_wave_offset_secs: 2 * 60 * 60,
             host_timezone: None,
             claim_reminder_secs: Some(12 * 60 * 60),
             extension_policy: ExtensionPolicy::AskHost,
@@ -175,17 +187,17 @@ pub enum SettingsError {
     #[error("the handoff policy must be Strict or Flexible")]
     HandoffPolicy,
     #[error("the expected song count must be between 1 and 1000")]
-    AsyncSongs,
+    QueueSongs,
     #[error("the claims per participant must be between 1 and 40")]
-    AsyncClaims,
+    QueueClaims,
     #[error("the release time must use HH:MM")]
-    AsyncReleaseTime,
+    QueueReleaseTime,
     #[error("the host timezone must be a valid IANA zone")]
     HostTimezone,
     #[error("the claim reminder must be before the end of the claim window")]
     ClaimReminder,
     #[error("the second batch offset must be positive")]
-    AsyncWaveOffset,
+    QueueWaveOffset,
     #[error("the auto-skip grace must be between 1 and 336 hours")]
     AutoSkipGrace,
     #[error("the fill-in window must be between 1 hour and 14 days")]
@@ -198,12 +210,12 @@ impl EventSettings {
     /// Older events can hold a reminder that is now invalid, because the
     /// reminder field is newer than the claim window. Disable it on load
     /// instead of failing or sending a reminder after the window (MSW-086).
-    /// The reminder is an async setting, so a classic event keeps no value.
+    /// The reminder is a queue setting, so a classic event keeps no value.
     pub fn normalized(mut self) -> Self {
         let invalid = self
             .claim_reminder_secs
             .is_some_and(|reminder| reminder <= 0 || reminder >= self.claim_window_secs);
-        if self.mode != Mode::Async || invalid {
+        if self.mode != Mode::Queue || invalid {
             self.claim_reminder_secs = None;
         }
         self
@@ -266,17 +278,17 @@ impl EventSettings {
         {
             return Err(SettingsError::HandoffPolicy);
         }
-        if let Some(songs) = self.async_expected_songs
+        if let Some(songs) = self.queue_expected_songs
             && !(1..=1000).contains(&songs)
         {
-            return Err(SettingsError::AsyncSongs);
+            return Err(SettingsError::QueueSongs);
         }
-        if let Some(claims) = self.async_claims_per_participant
+        if let Some(claims) = self.queue_claims_per_participant
             && !(1..=40).contains(&claims)
         {
-            return Err(SettingsError::AsyncClaims);
+            return Err(SettingsError::QueueClaims);
         }
-        if let Some(time) = &self.async_release_time {
+        if let Some(time) = &self.queue_release_time {
             let valid = time.len() == 5
                 && time.as_bytes()[2] == b':'
                 && time
@@ -288,18 +300,18 @@ impl EventSettings {
                     .and_then(|minute| minute.parse::<u8>().ok())
                     .is_some_and(|minute| minute < 60);
             if !valid {
-                return Err(SettingsError::AsyncReleaseTime);
+                return Err(SettingsError::QueueReleaseTime);
             }
         }
-        if self.async_wave_offset_secs <= 0 {
-            return Err(SettingsError::AsyncWaveOffset);
+        if self.queue_wave_offset_secs <= 0 {
+            return Err(SettingsError::QueueWaveOffset);
         }
         if let Some(timezone) = &self.host_timezone
             && timezone.parse::<chrono_tz::Tz>().is_err()
         {
             return Err(SettingsError::HostTimezone);
         }
-        if self.mode == Mode::Async
+        if self.mode == Mode::Queue
             && let Some(reminder) = self.claim_reminder_secs
             && (reminder <= 0 || reminder >= self.claim_window_secs)
         {
@@ -440,6 +452,36 @@ mod tests {
         ] {
             assert!(!saved.contains(gone), "{gone} in {saved}");
         }
+    }
+
+    // D-119: the queue mode keeps its stored `async` names, so an older app
+    // reads a new event. The `queue` names also read.
+    #[test]
+    fn the_queue_mode_keeps_its_stored_async_names() {
+        let settings = EventSettings {
+            mode: Mode::Queue,
+            queue_expected_songs: Some(5),
+            queue_claims_per_participant: Some(3),
+            queue_release_time: Some("18:00".to_string()),
+            queue_wave_offset_secs: 60,
+            ..EventSettings::default()
+        };
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["mode"], "async");
+        assert_eq!(saved["async_expected_songs"], 5);
+        assert_eq!(saved["async_claims_per_participant"], 3);
+        assert_eq!(saved["async_release_time"], "18:00");
+        assert_eq!(saved["async_wave_offset_secs"], 60);
+        assert!(!saved.to_string().contains("queue"));
+        let renamed: EventSettings = serde_json::from_str(
+            r#"{"mode": "queue", "queue_expected_songs": 5,
+                "queue_claims_per_participant": 3,
+                "queue_release_time": "18:00", "queue_wave_offset_secs": 60}"#,
+        )
+        .unwrap();
+        assert_eq!(renamed, settings);
+        let old: EventSettings = serde_json::from_value(saved).unwrap();
+        assert_eq!(old, settings);
     }
 
     #[test]
@@ -623,7 +665,7 @@ mod tests {
             (6 * 3_600, Some(5 * 3_600)),
         ] {
             let settings = EventSettings {
-                mode: Mode::Async,
+                mode: Mode::Queue,
                 claim_window_secs: window,
                 claim_reminder_secs: reminder,
                 ..EventSettings::default()
@@ -647,7 +689,7 @@ mod tests {
             (6 * 3_600, Some(5 * 3_600), true),
         ] {
             let settings = EventSettings {
-                mode: Mode::Async,
+                mode: Mode::Queue,
                 claim_window_secs: window,
                 claim_reminder_secs: reminder,
                 ..EventSettings::default()
@@ -661,7 +703,7 @@ mod tests {
     }
 
     #[test]
-    fn a_classic_event_ignores_the_async_claim_reminder() {
+    fn a_classic_event_ignores_the_queue_claim_reminder() {
         let settings = EventSettings {
             mode: Mode::Classic,
             claim_window_secs: 6 * 3_600,
@@ -683,7 +725,7 @@ mod tests {
     #[test]
     fn an_old_event_disables_a_reminder_that_is_not_before_the_window() {
         let settings = EventSettings {
-            mode: Mode::Async,
+            mode: Mode::Queue,
             claim_window_secs: 6 * 3_600,
             claim_reminder_secs: Some(12 * 3_600),
             ..EventSettings::default()
@@ -693,7 +735,7 @@ mod tests {
         normalized.validate().unwrap();
 
         let settings = EventSettings {
-            mode: Mode::Async,
+            mode: Mode::Queue,
             claim_window_secs: 24 * 3_600,
             claim_reminder_secs: Some(12 * 3_600),
             ..EventSettings::default()

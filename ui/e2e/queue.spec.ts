@@ -2,7 +2,7 @@ import { expect, test, bridgeToken, control, waitEvent, waitAssignment } from ".
 
 const PEOPLE = ["mira", "jonas", "selma", "theo"];
 
-test("the host runs an async queue from intake to the reveal", async ({
+test("the host runs a queue from intake to the reveal", async ({
   page,
   bridge,
 }) => {
@@ -25,17 +25,17 @@ test("the host runs an async queue from intake to the reveal", async ({
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
 
-  // Create the async event.
+  // Create the queue event.
   await page.getByRole("button", { name: "Setup", exact: true }).click();
-  await page.locator("#event-name").fill("Browser Async");
+  await page.locator("#event-name").fill("Browser Queue");
   await page.getByText("Advanced", { exact: true }).click();
   await page.getByRole("radio", { name: /Queue/ }).click();
-  await page.locator("#async-songs").fill("4");
-  await page.locator("#async-claims").fill("2");
+  await page.locator("#queue-songs").fill("4");
+  await page.locator("#queue-claims").fill("2");
   await page.getByRole("button", { name: "Review settings" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
   await expect(
-    page.getByRole("heading", { name: "Browser Async", exact: true }),
+    page.getByRole("heading", { name: "Browser Queue", exact: true }),
   ).toBeVisible();
 
   // Open seed intake and collect four seeds.
@@ -49,7 +49,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await waitRoster(bridge, 4, 4);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Browser Async", exact: true }),
+    page.getByRole("heading", { name: "Browser Queue", exact: true }),
   ).toBeVisible();
 
   // Close joining and start the queue.
@@ -76,7 +76,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await expect(page.getByRole("button", { name: "Send offers now" })).toHaveCount(0);
   await expect(page.getByText(/Nothing needs you\. Batch \d+ releases/)).toBeVisible();
 
-  // The async language at every review width and theme (MSW-204).
+  // The queue language at every review width and theme (MSW-204).
   const widths: Array<[number, number]> = [
     [1280, 800],
     [1024, 700],
@@ -90,7 +90,7 @@ test("the host runs an async queue from intake to the reveal", async ({
         page.getByRole("heading", { name: "Queue", exact: true }),
       ).toBeVisible();
       await page.screenshot({
-        path: `../target/e2e/screens/async-mission-${theme}-${width}.png`,
+        path: `../target/e2e/screens/queue-mission-${theme}-${width}.png`,
         fullPage: true,
       });
 
@@ -98,7 +98,7 @@ test("the host runs an async queue from intake to the reveal", async ({
       const releaseCard = page.getByRole("region", { name: "Notifications" });
       await expect(releaseCard).toBeVisible();
       await releaseCard.screenshot({
-        path: `../target/e2e/screens/async-release-card-${theme}-${width}.png`,
+        path: `../target/e2e/screens/queue-release-card-${theme}-${width}.png`,
       });
 
       await page.goto(`${bridge.url}?theme=${theme}&view=plan`);
@@ -110,7 +110,7 @@ test("the host runs an async queue from intake to the reveal", async ({
       ).toBeVisible();
       await expect(page.getByText("The queue runs in batches")).toBeVisible();
       await page.screenshot({
-        path: `../target/e2e/screens/async-queue-page-${theme}-${width}.png`,
+        path: `../target/e2e/screens/queue-page-${theme}-${width}.png`,
         fullPage: true,
       });
     }
@@ -135,7 +135,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await expect(page.getByText(/4 of 8/).first()).toBeVisible();
   await expect(page.getByText(/claims? wait for an offer/).first()).toBeVisible();
   await page.screenshot({
-    path: "../target/e2e/screens/async-queue-1280.png",
+    path: "../target/e2e/screens/queue-1280.png",
     fullPage: true,
   });
 
@@ -147,7 +147,7 @@ test("the host runs an async queue from intake to the reveal", async ({
     .getByRole("button", { name: "Publish reveal" })
     .click();
   await expect(page.getByText("Published", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Browser Async/).first()).toBeVisible();
+  await expect(page.getByText(/Browser Queue/).first()).toBeVisible();
 
   // The minimum width still fits the reveal screen.
   await page.setViewportSize({ width: 1024, height: 700 });
@@ -156,7 +156,7 @@ test("the host runs an async queue from intake to the reveal", async ({
     page.getByRole("heading", { name: "Queue", exact: true }),
   ).toBeVisible();
   await page.screenshot({
-    path: "../target/e2e/screens/async-queue-1024.png",
+    path: "../target/e2e/screens/queue-1024.png",
     fullPage: true,
   });
   await page.getByRole("button", { name: "Reveal", exact: true }).click();
@@ -168,7 +168,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   );
   expect(overflow).toBeLessThanOrEqual(1);
   await page.screenshot({
-    path: "../target/e2e/screens/async-reveal-1024.png",
+    path: "../target/e2e/screens/queue-reveal-1024.png",
     fullPage: true,
   });
 
@@ -185,13 +185,13 @@ test("the host runs an async queue from intake to the reveal", async ({
         page.getByRole("heading", { name: "Reveal show" }),
       ).toBeVisible();
       await page.screenshot({
-        path: `../target/e2e/screens/async-reveal-${theme}-${width}.png`,
+        path: `../target/e2e/screens/queue-reveal-${theme}-${width}.png`,
         fullPage: true,
       });
       const exportNote = page.locator(".reveal-header");
       await expect(exportNote.getByRole("button", { name: "Export ZIP" })).toBeVisible();
       await exportNote.screenshot({
-        path: `../target/e2e/screens/async-export-note-${theme}-${width}.png`,
+        path: `../target/e2e/screens/queue-export-note-${theme}-${width}.png`,
       });
     }
   }
@@ -213,5 +213,5 @@ async function waitRoster(
     }
     await new Promise((done) => setTimeout(done, 40));
   }
-  throw new Error("the async roster did not become ready");
+  throw new Error("the queue roster did not become ready");
 }

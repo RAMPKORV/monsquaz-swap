@@ -8,7 +8,7 @@ import type { EventSummary } from "./types";
  */
 export function phaseSteps(event: EventSummary): { labels: string[]; current: number } {
   const labels =
-    event.mode === "Async"
+    event.mode === "Queue"
       ? ["Setup", "Joining", "Queue", "Reveal"]
       : ["Setup", "Round 1 · joining", "Rounds", "Reveal"];
   let current = 2;

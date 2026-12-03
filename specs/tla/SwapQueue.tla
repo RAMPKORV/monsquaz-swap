@@ -1,5 +1,5 @@
----------------------------- MODULE SwapAsync ----------------------------
-\* Design model for the async queue: the Ready gate, the claim window, the
+---------------------------- MODULE SwapQueue ----------------------------
+\* Design model for the queue: the Ready gate, the claim window, the
 \* fixed expiry rule (D-117, D-118), pause/resume, the per-participant claim
 \* target, and one wave of offers.
 \*
@@ -9,7 +9,7 @@
 \* fill-in list, which this model does not cover.
 \*
 \* The model abstracts the wave selection to any injective assignment from
-\* ready participants to eligible tracks. The real `choose_async_offers` uses
+\* ready participants to eligible tracks. The real `choose_queue_offers` uses
 \* a deterministic hash and a maximum matching; every real choice is one of
 \* the modelled choices, so a safety invariant that holds here holds there.
 \*
@@ -63,7 +63,7 @@ Init ==
     /\ now = 0
 
 \* The number of tracks that one participant has claimed or skipped after a
-\* claim. `seen` is the engine's seen ledger for the async queue.
+\* claim. `seen` is the engine's seen ledger for the queue.
 Claims(p) == Cardinality({t \in Tracks : <<t, p>> \in seen})
 
 \* The pairs that the wave assigns. One track per matched participant.
@@ -72,7 +72,7 @@ NewOffers(f) ==
 
 \* The engine's base candidate rule: an active, ready person who holds no
 \* active assignment, does not own the track, and has not
-\* seen or expired the pair. A fill-in is not a candidate because the async
+\* seen or expired the pair. A fill-in is not a candidate because the queue
 \* queue admits role Participant only. A person at the claim target is not a
 \* candidate (MSW-153).
 OtherCanTake(t, p) ==

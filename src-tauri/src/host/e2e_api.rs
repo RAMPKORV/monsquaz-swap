@@ -390,11 +390,11 @@ impl E2eHost {
         _args: &Value,
     ) -> Option<Result<Value, String>> {
         Some(match command {
-            "host_async_dispatch" => {
-                (|| -> Result<Value, String> { to_value(dispatch_host_async_wave(db)?) })()
+            "host_queue_dispatch" => {
+                (|| -> Result<Value, String> { to_value(dispatch_host_queue_wave(db)?) })()
             }
-            "host_start_async_event" => {
-                (|| -> Result<Value, String> { to_value(start_host_async(db)?) })()
+            "host_start_queue_event" => {
+                (|| -> Result<Value, String> { to_value(start_host_queue(db)?) })()
             }
             _ => return None,
         })

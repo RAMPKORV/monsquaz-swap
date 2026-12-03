@@ -1,5 +1,5 @@
 {
-  "note": "One async offer expired. The host got a notice and the track went back to the queue.",
+  "note": "One queue offer expired. The host got a notice and the track went back to the queue.",
   "now": 1795636800,
   "state": "expiry",
   "views": {
@@ -273,7 +273,7 @@
             }
           ],
           "id": "audit-27",
-          "reason": "The bot sent an async release batch.",
+          "reason": "The bot sent a queue release batch.",
           "subject": "Batch 2"
         },
         {
@@ -431,7 +431,7 @@
             }
           ],
           "id": "audit-15",
-          "reason": "The host sent a batch of async offers.",
+          "reason": "The host sent a batch of queue offers.",
           "subject": "R00"
         },
         {
@@ -724,15 +724,15 @@
               "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
             },
             {
-              "label": "Async claims per participant",
+              "label": "Claim cap",
               "value": "4"
             },
             {
-              "label": "Async expected songs",
+              "label": "Expected tracks",
               "value": "10"
             },
             {
-              "label": "Async release time",
+              "label": "Release time",
               "value": "18:00"
             },
             {
@@ -814,7 +814,7 @@
           ],
           "id": "audit-1",
           "reason": "The host created the event.",
-          "subject": "Async Autumn Queue"
+          "subject": "Autumn Queue"
         }
       ],
       "hasMore": false,
@@ -866,7 +866,106 @@
           "subject": "SHCB7Z"
         }
       ],
-      "asyncOverview": {
+      "audio": {
+        "available": true,
+        "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
+        "origin": "bundled",
+        "version": "openmpt123 v0.8.9"
+      },
+      "bot": {
+        "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
+        "label": "Monsquaz Bot",
+        "lastSeen": "25 Nov, 20:59",
+        "status": "Online"
+      },
+      "decisions": [],
+      "event": {
+        "claimCap": 4,
+        "exchangeCap": null,
+        "exchangeRounds": 9,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "fillIns": 0,
+        "handoffPolicy": "Flexible",
+        "hasPack": true,
+        "hostTimezone": "Europe/Stockholm",
+        "id": "evt-1794852000000000013",
+        "lateSeedCount": 0,
+        "mode": "Queue",
+        "name": "Autumn Queue",
+        "nextRound": 3,
+        "openSchedule": false,
+        "packId": "pc1b1548da9c0cfa9",
+        "participants": 10,
+        "pausedAt": null,
+        "pausedSecs": null,
+        "phase": "between-rounds",
+        "revealEstimateAt": 1797019200,
+        "rotation": "Participants",
+        "round": 2,
+        "roundDeadlineAt": null,
+        "rounds": 10,
+        "seedDeadlineAt": 1795456800,
+        "seedRoundOpen": false,
+        "seeded": 10,
+        "stage": "Active",
+        "totalRounds": 10,
+        "tracks": 10
+      },
+      "facts": [
+        {
+          "label": "Mode",
+          "value": "Queue"
+        },
+        {
+          "label": "People",
+          "value": "10 active"
+        },
+        {
+          "label": "Tracks",
+          "value": "10 anonymous tracks"
+        },
+        {
+          "label": "Expected tracks",
+          "value": "10"
+        },
+        {
+          "label": "Claim cap",
+          "value": "4"
+        },
+        {
+          "label": "Release",
+          "value": "18:00 and 20:00 Europe/Stockholm, two batches"
+        },
+        {
+          "label": "Timezone",
+          "value": "Europe/Stockholm"
+        },
+        {
+          "label": "Audio previews",
+          "value": "Bundled copy"
+        }
+      ],
+      "firstRun": false,
+      "holes": [],
+      "join": {
+        "formats": [
+          "mptm"
+        ],
+        "maxFileMib": 20
+      },
+      "lateSeeds": [],
+      "nextAction": {
+        "actionLabel": "Send now",
+        "detail": "The queue sends each batch by itself at its release time. Send now makes 10 offers sooner.",
+        "eyebrow": "Next batch",
+        "secondaryLabel": null,
+        "title": "Send the next batch now",
+        "tone": "info"
+      },
+      "passedTurns": [],
+      "queueOverview": {
         "claimedHandoffs": 0,
         "expectedSongs": 10,
         "exposedPairs": 0,
@@ -1143,105 +1242,6 @@
         "tracks": 10,
         "waitingClaims": 40
       },
-      "audio": {
-        "available": true,
-        "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
-        "origin": "bundled",
-        "version": "openmpt123 v0.8.9"
-      },
-      "bot": {
-        "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
-        "label": "Monsquaz Bot",
-        "lastSeen": "25 Nov, 20:59",
-        "status": "Online"
-      },
-      "decisions": [],
-      "event": {
-        "claimCap": 4,
-        "exchangeCap": null,
-        "exchangeRounds": 9,
-        "fillInClaimWindowHours": 6,
-        "fillInFlow": "host_appoints",
-        "fillInWindowHours": 24,
-        "fillIns": 0,
-        "handoffPolicy": "Flexible",
-        "hasPack": true,
-        "hostTimezone": "Europe/Stockholm",
-        "id": "evt-1794852000000000013",
-        "lateSeedCount": 0,
-        "mode": "Async",
-        "name": "Async Autumn Queue",
-        "nextRound": 3,
-        "openSchedule": false,
-        "packId": "pc1b1548da9c0cfa9",
-        "participants": 10,
-        "pausedAt": null,
-        "pausedSecs": null,
-        "phase": "between-rounds",
-        "revealEstimateAt": 1797019200,
-        "rotation": "Participants",
-        "round": 2,
-        "roundDeadlineAt": null,
-        "rounds": 10,
-        "seedDeadlineAt": 1795456800,
-        "seedRoundOpen": false,
-        "seeded": 10,
-        "stage": "Active",
-        "totalRounds": 10,
-        "tracks": 10
-      },
-      "facts": [
-        {
-          "label": "Mode",
-          "value": "Queue"
-        },
-        {
-          "label": "People",
-          "value": "10 active"
-        },
-        {
-          "label": "Tracks",
-          "value": "10 anonymous tracks"
-        },
-        {
-          "label": "Expected tracks",
-          "value": "10"
-        },
-        {
-          "label": "Claim cap",
-          "value": "4"
-        },
-        {
-          "label": "Release",
-          "value": "18:00 and 20:00 Europe/Stockholm, two batches"
-        },
-        {
-          "label": "Timezone",
-          "value": "Europe/Stockholm"
-        },
-        {
-          "label": "Audio previews",
-          "value": "Bundled copy"
-        }
-      ],
-      "firstRun": false,
-      "holes": [],
-      "join": {
-        "formats": [
-          "mptm"
-        ],
-        "maxFileMib": 20
-      },
-      "lateSeeds": [],
-      "nextAction": {
-        "actionLabel": "Send now",
-        "detail": "The queue sends each batch by itself at its release time. Send now makes 10 offers sooner.",
-        "eyebrow": "Next batch",
-        "secondaryLabel": null,
-        "title": "Send the next batch now",
-        "tone": "info"
-      },
-      "passedTurns": [],
       "rounds": [],
       "seedReviews": [],
       "timeline": [
@@ -1314,8 +1314,8 @@
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
-        "mode": "Async",
-        "name": "Async Autumn Queue",
+        "mode": "Queue",
+        "name": "Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
@@ -1623,8 +1623,8 @@
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
-        "mode": "Async",
-        "name": "Async Autumn Queue",
+        "mode": "Queue",
+        "name": "Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
@@ -2028,10 +2028,10 @@
         }
       ],
       "albumBytes": null,
-      "eventName": "Async Autumn Queue",
+      "eventName": "Autumn Queue",
       "eventState": "Active",
       "posts": [
-        "Async Autumn Queue — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep\n**Untitled · Sofía's seed**\nStarted by Sofía\n**Untitled · Lena K's seed**\nStarted by Lena K\n**Untitled · Ilya's seed**\nStarted by Ilya\n**Untitled · Kwame's seed**\nStarted by Kwame\n**Untitled · Noor's seed**\nStarted by Noor\n**Untitled · Priya's seed**\nStarted by Priya\n**Untitled · Mateus' seed**\nStarted by Mateus\n**Untitled · Jonas' seed**\nStarted by Jonas\n**Untitled · Aiko's seed**\nStarted by Aiko"
+        "Autumn Queue — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep\n**Untitled · Sofía's seed**\nStarted by Sofía\n**Untitled · Lena K's seed**\nStarted by Lena K\n**Untitled · Ilya's seed**\nStarted by Ilya\n**Untitled · Kwame's seed**\nStarted by Kwame\n**Untitled · Noor's seed**\nStarted by Noor\n**Untitled · Priya's seed**\nStarted by Priya\n**Untitled · Mateus' seed**\nStarted by Mateus\n**Untitled · Jonas' seed**\nStarted by Jonas\n**Untitled · Aiko's seed**\nStarted by Aiko"
       ],
       "publishBlockers": [],
       "published": false,
@@ -2064,9 +2064,6 @@
     },
     "setup": {
       "draft": {
-        "asyncClaimsPerParticipant": 4,
-        "asyncExpectedSongs": 10,
-        "asyncReleaseTime": "18:00",
         "autoSkipGraceHours": null,
         "claimReminderHours": null,
         "claimWindowHours": 24,
@@ -2080,8 +2077,11 @@
         "groupSize": 7,
         "handoffPolicy": "Flexible",
         "hostTimezone": "Europe/Stockholm",
-        "mode": "Async",
-        "name": "Async Autumn Queue",
+        "mode": "Queue",
+        "name": "Autumn Queue",
+        "queueClaimsPerParticipant": 4,
+        "queueExpectedSongs": 10,
+        "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
         "roundWindowHours": 48,
@@ -2106,8 +2106,8 @@
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
-        "mode": "Async",
-        "name": "Async Autumn Queue",
+        "mode": "Queue",
+        "name": "Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",

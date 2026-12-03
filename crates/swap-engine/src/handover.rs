@@ -240,7 +240,7 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
             }
         }
         None => {
-            // Async events have no plan. Each offer is a row, in wave order.
+            // Queue events have no plan. Each offer is a row, in wave order.
             let mut live: Vec<&AssignmentRecord> = assignments.iter().collect();
             live.sort_by(|left, right| {
                 (left.round, left.track_code.as_str(), left.created_at).cmp(&(
@@ -334,7 +334,7 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
         event_name: event.name.clone(),
         mode: match settings.mode {
             Mode::Classic => "Classic".to_string(),
-            Mode::Async => "Async".to_string(),
+            Mode::Queue => "Queue".to_string(),
         },
         schedule_version: plan.as_ref().map(|plan| plan.version).unwrap_or(0),
         exported_at: now,

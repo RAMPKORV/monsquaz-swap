@@ -55,8 +55,8 @@ const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";
  * follows the number of people; the host can set a maximum.
  */
 export function shapeSummary(draft: EventDraft): string {
-  if (draft.mode === "Async") {
-    const cap = draft.asyncClaimsPerParticipant;
+  if (draft.mode === "Queue") {
+    const cap = draft.queueClaimsPerParticipant;
     return cap === null
       ? "Each person edits as many tracks as the queue allows."
       : `Each person edits up to ${countOf(cap, "track")}.`;
@@ -71,7 +71,7 @@ export function shapeSummary(draft: EventDraft): string {
 
 function claimReminderInvalid(draft: EventDraft): boolean {
   return (
-    draft.mode === "Async" &&
+    draft.mode === "Queue" &&
     draft.claimReminderHours !== null &&
     (!Number.isInteger(draft.claimReminderHours) ||
       draft.claimReminderHours < 1 ||
@@ -94,7 +94,7 @@ function claimReminderFailure(draft: EventDraft): string | null {
 }
 
 function releaseTimeInvalid(draft: EventDraft): boolean {
-  return draft.mode === "Async" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.asyncReleaseTime);
+  return draft.mode === "Queue" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.queueReleaseTime);
 }
 
 /** True when a value is not a whole number in the allowed range (MSW-276). */
@@ -124,18 +124,18 @@ function roundsRangeFailure(draft: EventDraft, derivedRounds: number | null): st
 
 /** The claim cap is the per-person limit. Enter 1 to 40. */
 function claimCapFailure(draft: EventDraft): string | null {
-  return outOfRange(draft.asyncClaimsPerParticipant, 1, 40)
+  return outOfRange(draft.queueClaimsPerParticipant, 1, 40)
     ? "Enter a claim cap from 1 to 40."
     : null;
 }
 
 function expectedTracksFailure(draft: EventDraft): string | null {
-  return outOfRange(draft.asyncExpectedSongs, 1, 1000) ? "Enter 1 to 1000 expected tracks." : null;
+  return outOfRange(draft.queueExpectedSongs, 1, 1000) ? "Enter 1 to 1000 expected tracks." : null;
 }
 
 /** Manual groups: 1 to 4 groups, 2 to 20 people in each group. */
 function groupCountFailure(draft: EventDraft): string | null {
-  return draft.mode !== "Async" &&
+  return draft.mode !== "Queue" &&
     draft.groupMode === "Manual" &&
     outOfRange(draft.groupCount, 1, 4)
     ? "Enter 1 to 4 groups."
@@ -143,7 +143,7 @@ function groupCountFailure(draft: EventDraft): string | null {
 }
 
 function groupSizeFailure(draft: EventDraft): string | null {
-  return draft.mode !== "Async" &&
+  return draft.mode !== "Queue" &&
     draft.groupMode === "Manual" &&
     outOfRange(draft.groupSize, 2, 20)
     ? "Enter 2 to 20 people in each group."
@@ -156,7 +156,7 @@ function groupsFailure(draft: EventDraft): string | null {
 
 /** The time windows that the event stores in hours. */
 function claimWindowFailure(draft: EventDraft): string | null {
-  return draft.mode === "Async" && outOfRange(draft.claimWindowHours, 1, 48)
+  return draft.mode === "Queue" && outOfRange(draft.claimWindowHours, 1, 48)
     ? "Enter a claim window from 1 to 48 hours."
     : null;
 }
@@ -167,7 +167,7 @@ function roundWindowFailure(draft: EventDraft): string | null {
   // when the save will refuse it.
   const min = draft.mode === "Classic" ? Math.max(24, draft.claimWindowHours) : 1;
   return outOfRange(draft.roundWindowHours, min, 336)
-    ? `Enter ${draft.mode === "Async" ? "an edit window" : "a round window"} from ${min} to 336 hours.`
+    ? `Enter ${draft.mode === "Queue" ? "an edit window" : "a round window"} from ${min} to 336 hours.`
     : null;
 }
 
@@ -194,7 +194,7 @@ function timingFailure(draft: EventDraft): string | null {
 
 /** A round count below the plan's exchange rounds would drop a planned round. */
 function roundsBelowPlan(draft: EventDraft, minimum: number): boolean {
-  return draft.mode !== "Async" && minimum > 0 && draft.rounds !== null && draft.rounds < minimum;
+  return draft.mode !== "Queue" && minimum > 0 && draft.rounds !== null && draft.rounds < minimum;
 }
 
 /** The refusal in one sentence: the field and the button repeat it. */
@@ -309,12 +309,12 @@ export function SetupView({
   }
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("focus") === "async-settings") {
-      document.getElementById("async-settings")?.scrollIntoView?.({ block: "start" });
+    if (new URLSearchParams(window.location.search).get("focus") === "queue-settings") {
+      document.getElementById("queue-settings")?.scrollIntoView?.({ block: "start" });
     }
   }, [draft.mode]);
   const activeSteps =
-    draft.mode === "Async"
+    draft.mode === "Queue"
       ? stepEntries(editing).map((entry) =>
           entry.id === "groups"
             ? { ...entry, label: "Queue", detail: "Claims, batches, late seeds" }
@@ -353,7 +353,7 @@ export function SetupView({
     locked &&
     editable.has("round_length") &&
     outOfRange(draft.roundWindowHours, data.roundLengthMinHours, data.roundLengthMaxHours)
-      ? `Enter ${draft.mode === "Async" ? "an edit window" : "a round window"} from ${
+      ? `Enter ${draft.mode === "Queue" ? "an edit window" : "a round window"} from ${
           data.roundLengthMinHours
         } to ${data.roundLengthMaxHours} hours.`
       : null;
@@ -365,7 +365,7 @@ export function SetupView({
   const stepComplete = [
     !nameMissing && !reminderFailure && !releaseInvalid && !draftFailure,
     true,
-    draft.mode === "Async" ||
+    draft.mode === "Queue" ||
       draft.groupMode !== "Manual" ||
       (draft.groupCount >= 1 && draft.groupSize >= 2),
     false,
@@ -496,7 +496,7 @@ export function SetupView({
                     ? step === 0
                       ? "Give the event a name. The defaults work for most groups. Open Advanced to change the shape."
                       : "Check what will happen, then create the event."
-                    : step === 2 && draft.mode === "Async"
+                    : step === 2 && draft.mode === "Queue"
                       ? "The queue has one list for everyone. Claims, release batches, and late seeds are set in Basics. There are no groups."
                       : stepIntro(step, editing)}
                 </p>
@@ -541,7 +541,7 @@ export function SetupView({
             ) : null}
             {editing && step === 1 ? <FilesStep /> : null}
             {editing && step === 2 ? (
-              draft.mode === "Async" ? (
+              draft.mode === "Queue" ? (
                 <div className="wizard-grid">
                   <p className="field-help">
                     The queue has no rounds and no groups. The claim window, edit window, expected
@@ -552,10 +552,10 @@ export function SetupView({
                     {draft.claimReminderHours === null
                       ? "none"
                       : `${draft.claimReminderHours} hours after the offer`}
-                    . Release time: {draft.asyncReleaseTime}.
+                    . Release time: {draft.queueReleaseTime}.
                   </p>
                   <Button variant="secondary" onClick={() => setStep(0)}>
-                    Edit async settings
+                    Edit queue settings
                   </Button>
                 </div>
               ) : (
@@ -674,7 +674,7 @@ function LockedSetup({
   const maxHours = data.roundLengthMaxHours;
   const fromRound = data.roundLengthFromRound;
   const lengthHelp = lengthEditable
-    ? draft.mode === "Async"
+    ? draft.mode === "Queue"
       ? `Hours to edit and submit after a claim. The shortest is ${countOf(minHours, "hour")}. A claim that is open keeps its deadline.`
       : `New rounds use this length. The shortest is ${countOf(minHours, "hour")}: the claim window. A round that is open keeps its deadline.`
     : (lengthReason ?? "");
@@ -698,7 +698,7 @@ function LockedSetup({
           {showLength ? (
             <div className="form-grid">
               <Field
-                label={draft.mode === "Async" ? "Edit window" : "Round window"}
+                label={draft.mode === "Queue" ? "Edit window" : "Round window"}
                 htmlFor="locked-round-window"
                 helpId="locked-round-help"
                 help={lengthHelp}
@@ -880,7 +880,7 @@ function ModeField({
     <fieldset className="choice-field">
       <legend className="field-label">How do tracks move?</legend>
       <div className="choice-row" role="radiogroup" aria-label="Event mode">
-        {(["Classic", "Async"] as const).map((mode) => (
+        {(["Classic", "Queue"] as const).map((mode) => (
           <button
             key={mode}
             type="button"
@@ -889,7 +889,7 @@ function ModeField({
             className={`choice-card ${draft.mode === mode ? "choice-card--active" : ""}`}
             onClick={() => {
               update("mode", mode);
-              if (mode === "Async" && draft.claimReminderHours === null) {
+              if (mode === "Queue" && draft.claimReminderHours === null) {
                 update("claimReminderHours", 6);
               }
             }}
@@ -1032,7 +1032,7 @@ function BasicsFields({
       {showMode ? <ModeField draft={draft} update={update} /> : null}
 
       <div className="form-grid form-grid--pairs">
-        {draft.mode !== "Async" ? (
+        {draft.mode !== "Queue" ? (
           <Field
             label={
               derivedRounds === null
@@ -1071,7 +1071,7 @@ function BasicsFields({
             ) : null}
           </Field>
         ) : null}
-        {draft.mode !== "Async" ? (
+        {draft.mode !== "Queue" ? (
           <Field
             label="Participation"
             htmlFor="handoff-policy"
@@ -1123,7 +1123,7 @@ function BasicsFields({
           </select>
         </Field>
       </div>
-      {draft.mode !== "Async" ? (
+      {draft.mode !== "Queue" ? (
         <fieldset className="choice-field">
           <legend className="field-label">Fill-ins</legend>
           <p className="field-help">
@@ -1242,7 +1242,7 @@ function BasicsFields({
           rhythm.
         </p>
         <div className="form-grid">
-          {draft.mode === "Async" ? (
+          {draft.mode === "Queue" ? (
             <Field
               label="Claim window"
               htmlFor="claim-window"
@@ -1274,11 +1274,11 @@ function BasicsFields({
             </Field>
           ) : null}
           <Field
-            label={draft.mode === "Async" ? "Edit window" : "Round window"}
+            label={draft.mode === "Queue" ? "Edit window" : "Round window"}
             htmlFor="round-window"
             helpId="round-help"
             help={
-              draft.mode === "Async"
+              draft.mode === "Queue"
                 ? "Hours to edit and submit after the person claims a track."
                 : "Hours from when the round opens. The whole round shares one deadline, and everyone editing sees it."
             }
@@ -1304,7 +1304,7 @@ function BasicsFields({
               </div>
             ) : null}
           </Field>
-          {draft.mode !== "Async" ? (
+          {draft.mode !== "Queue" ? (
             // D-118: the last round can run longer, for the final mix.
             <Field
               label="Final round length"
@@ -1333,89 +1333,89 @@ function BasicsFields({
         </div>
         <TurnRulesFields draft={draft} update={update} />
       </details>
-      {draft.mode === "Async" ? (
-        <div className="form-grid" id="async-settings">
+      {draft.mode === "Queue" ? (
+        <div className="form-grid" id="queue-settings">
           <Field
             label="Expected tracks"
-            htmlFor="async-songs"
-            helpId="async-songs-help"
+            htmlFor="queue-songs"
+            helpId="queue-songs-help"
             help="The planned number of seeded tracks. One track per seeded participant. The queue starts only when this number is reached. Enter 1 to 1000."
           >
             <input
-              id="async-songs"
-              data-field="async-songs"
+              id="queue-songs"
+              data-field="queue-songs"
               className="input"
               type="number"
               min={1}
               max={1000}
               aria-describedby={
-                expectedTracksError ? "async-songs-help async-songs-error" : "async-songs-help"
+                expectedTracksError ? "queue-songs-help queue-songs-error" : "queue-songs-help"
               }
               aria-invalid={expectedTracksError ? true : undefined}
-              value={draft.asyncExpectedSongs ?? ""}
+              value={draft.queueExpectedSongs ?? ""}
               placeholder="From the seeded tracks"
               onChange={(event) =>
-                update("asyncExpectedSongs", event.target.value ? Number(event.target.value) : null)
+                update("queueExpectedSongs", event.target.value ? Number(event.target.value) : null)
               }
             />
             {expectedTracksError ? (
-              <div className="field-error" id="async-songs-error" role="alert">
+              <div className="field-error" id="queue-songs-error" role="alert">
                 {expectedTracksError}
               </div>
             ) : null}
           </Field>
           <Field
             label="Claim cap"
-            htmlFor="async-claims"
-            helpId="async-claims-help"
+            htmlFor="queue-claims"
+            helpId="queue-claims-help"
             help={`${
               claimCapError
                 ? "The claim cap is the most tracks that one person edits."
                 : claimCapSentence({
-                    cap: draft.asyncClaimsPerParticipant,
+                    cap: draft.queueClaimsPerParticipant,
                     people,
-                    tracks: draft.asyncExpectedSongs ?? tracks,
+                    tracks: draft.queueExpectedSongs ?? tracks,
                   })
             } Enter 1 to 40.`}
           >
             <input
-              id="async-claims"
-              data-field="async-claims"
+              id="queue-claims"
+              data-field="queue-claims"
               className="input"
               type="number"
               min={1}
               max={40}
               aria-describedby={
-                claimCapError ? "async-claims-help async-claims-error" : "async-claims-help"
+                claimCapError ? "queue-claims-help queue-claims-error" : "queue-claims-help"
               }
               aria-invalid={claimCapError ? true : undefined}
-              value={draft.asyncClaimsPerParticipant ?? ""}
+              value={draft.queueClaimsPerParticipant ?? ""}
               placeholder="From the participants"
               onChange={(event) =>
                 update(
-                  "asyncClaimsPerParticipant",
+                  "queueClaimsPerParticipant",
                   event.target.value ? Number(event.target.value) : null,
                 )
               }
             />
             {claimCapError ? (
-              <div className="field-error" id="async-claims-error" role="alert">
+              <div className="field-error" id="queue-claims-error" role="alert">
                 {claimCapError}
               </div>
             ) : null}
           </Field>
           <Field
             label="Release time"
-            htmlFor="async-release"
-            helpId="async-release-help"
+            htmlFor="queue-release"
+            helpId="queue-release-help"
             help={`The first daily batch starts at this time in ${zone}. The second batch follows two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
           >
             {/* A text field keeps the 24-hour form that every other host
                 time uses; the browser time control shows AM/PM in some
                 locales and then two formats sit on one screen. */}
             <input
-              id="async-release"
-              data-field="async-release"
+              id="queue-release"
+              data-field="queue-release"
               className="input"
               type="text"
               inputMode="numeric"
@@ -1424,38 +1424,38 @@ function BasicsFields({
               placeholder="18:00"
               aria-invalid={releaseInvalid ? true : undefined}
               aria-describedby={
-                releaseInvalid ? "async-release-help async-release-error" : "async-release-help"
+                releaseInvalid ? "queue-release-help queue-release-error" : "queue-release-help"
               }
-              value={draft.asyncReleaseTime}
-              onChange={(event) => update("asyncReleaseTime", event.target.value)}
+              value={draft.queueReleaseTime}
+              onChange={(event) => update("queueReleaseTime", event.target.value)}
             />
             {releaseInvalid ? (
-              <div className="field-error" id="async-release-error" role="alert">
+              <div className="field-error" id="queue-release-error" role="alert">
                 {RELEASE_FAILURE}
               </div>
             ) : null}
           </Field>
           {/* D-117/D-118: late tracks and expiry are fixed behaviour, so the
               host reads one line instead of three controls. */}
-          <p className="field-help" id="async-fixed-rules">
+          <p className="field-help" id="queue-fixed-rules">
             A late first track waits for your approval until you close joining. An expired offer
             goes back to the queue, you get a card, and the same person gets it again only as a last
             resort.
           </p>
           <Field
             label="Claim reminder"
-            htmlFor="async-claim-reminder"
-            helpId="async-claim-reminder-help"
+            htmlFor="queue-claim-reminder"
+            helpId="queue-claim-reminder-help"
             help={`The bot sends one reminder to the person editing before the claim window ends. Choose 6 or 12 hours after the offer, or enter a custom time.`}
           >
             <select
-              id="async-claim-reminder"
-              data-field="async-claim-reminder"
+              id="queue-claim-reminder"
+              data-field="queue-claim-reminder"
               className="input"
               aria-describedby={
                 reminderFailure
-                  ? "async-claim-reminder-help async-claim-reminder-error"
-                  : "async-claim-reminder-help"
+                  ? "queue-claim-reminder-help queue-claim-reminder-error"
+                  : "queue-claim-reminder-help"
               }
               aria-invalid={reminderFailure ? true : undefined}
               value={reminderMode}
@@ -1483,10 +1483,10 @@ function BasicsFields({
             {reminderMode === "custom" ? (
               <div className="number-control">
                 <input
-                  id="async-claim-reminder-custom"
-                  data-field="async-claim-reminder-custom"
+                  id="queue-claim-reminder-custom"
+                  data-field="queue-claim-reminder-custom"
                   aria-label="Custom claim reminder hours"
-                  aria-describedby={reminderFailure ? "async-claim-reminder-error" : undefined}
+                  aria-describedby={reminderFailure ? "queue-claim-reminder-error" : undefined}
                   aria-invalid={reminderFailure ? true : undefined}
                   className="input"
                   type="number"
@@ -1501,7 +1501,7 @@ function BasicsFields({
               </div>
             ) : null}
             {reminderFailure ? (
-              <div className="field-error" id="async-claim-reminder-error" role="alert">
+              <div className="field-error" id="queue-claim-reminder-error" role="alert">
                 {reminderFailure}
               </div>
             ) : null}
@@ -1579,7 +1579,7 @@ function CreateStartStep({
         <h3>Starter pack and files</h3>
         <FilesStep />
         <h3>Groups</h3>
-        {draft.mode === "Async" ? (
+        {draft.mode === "Queue" ? (
           <p className="field-help">
             The queue has no rounds and no groups. The claim window, edit window, expected tracks,
             claim cap, release time, and late-seed policy are above.
@@ -1951,7 +1951,7 @@ function ReadinessCheck({
             packReady
               ? "Uploaded."
               : eventExists
-                ? draft.mode === "Async"
+                ? draft.mode === "Queue"
                   ? "Optional. Upload it before you open joining, or people start from nothing."
                   : "Optional. Upload it before you open Round 1, or people start from nothing."
                 : "Optional. You can add it after you create the event."
@@ -1996,7 +1996,7 @@ function CreateReviewStep({
   onStatusPost: (statusPost: boolean) => void;
 }) {
   const editing = draft.rounds;
-  const cap = draft.asyncClaimsPerParticipant ?? editing;
+  const cap = draft.queueClaimsPerParticipant ?? editing;
   const derivedRounds = data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
   const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds, derivedRounds);
   const claimCapError = claimCapFailure(draft);
@@ -2013,14 +2013,14 @@ function CreateReviewStep({
           value={
             roundsErrorMessage
               ? roundsErrorMessage
-              : draft.mode === "Async"
+              : draft.mode === "Queue"
                 ? "No rounds. A shared queue."
                 : editing === null
                   ? "One per other track, set when you close joining"
                   : countOf(editing + 1, "round")
           }
         />
-        {draft.mode === "Async" ? null : (
+        {draft.mode === "Queue" ? null : (
           <ReviewRow
             label="Editing rounds"
             value={
@@ -2043,7 +2043,7 @@ function CreateReviewStep({
                 : claimCapSentence({
                     cap,
                     people: data.event?.participants ?? null,
-                    tracks: draft.asyncExpectedSongs ?? data.event?.tracks ?? null,
+                    tracks: draft.queueExpectedSongs ?? data.event?.tracks ?? null,
                   })
           }
         />
@@ -2053,7 +2053,7 @@ function CreateReviewStep({
         />
         <ReviewRow label="Lock" value="The settings lock when you start the event." />
         <ReviewRow
-          label={draft.mode === "Async" ? "Edit window" : "Round window"}
+          label={draft.mode === "Queue" ? "Edit window" : "Round window"}
           value={`${draft.roundWindowHours} hours`}
         />
       </ReviewSection>
@@ -2203,8 +2203,8 @@ function ReviewStep({
           and one Edit jumps back to that step. */}
       <ReviewSection title="Basics" step={0} onEdit={onEdit}>
         <ReviewRow label="Event name" value={draft.name || "No name yet"} />
-        <ReviewRow label="Event mode" value={draft.mode === "Async" ? "Queue" : "Rounds"} />
-        {draft.mode !== "Async" ? (
+        <ReviewRow label="Event mode" value={draft.mode === "Queue" ? "Queue" : "Rounds"} />
+        {draft.mode !== "Queue" ? (
           <>
             <ReviewRow
               label="Editing rounds"
@@ -2224,25 +2224,25 @@ function ReviewStep({
             />
           </>
         ) : null}
-        {hideRoundWindow && draft.mode !== "Async" ? null : (
+        {hideRoundWindow && draft.mode !== "Queue" ? null : (
           <ReviewRow
-            label={draft.mode === "Async" ? "Claim window" : "Round window"}
+            label={draft.mode === "Queue" ? "Claim window" : "Round window"}
             value={
               claimWindowError
                 ? claimWindowError
-                : draft.mode === "Async"
+                : draft.mode === "Queue"
                   ? `${draft.claimWindowHours} hours`
                   : `${draft.roundWindowHours} hours from when the round opens`
             }
           />
         )}
-        {draft.mode === "Async" && !hideRoundWindow ? (
+        {draft.mode === "Queue" && !hideRoundWindow ? (
           <ReviewRow
             label="Edit window"
             value={roundWindowError ?? `${draft.roundWindowHours} hours`}
           />
         ) : null}
-        {draft.mode !== "Async" ? (
+        {draft.mode !== "Queue" ? (
           <>
             <ReviewRow label="Participation" value={participationLabel[draft.handoffPolicy]} />
             <ReviewRow label="Fill-in flow" value={fillInFlowLabel[draft.fillInFlow]} />
@@ -2265,20 +2265,20 @@ function ReviewStep({
               label="Expected tracks"
               value={
                 expectedTracksError ??
-                (draft.asyncExpectedSongs === null
+                (draft.queueExpectedSongs === null
                   ? "From the seeded tracks"
-                  : countOf(draft.asyncExpectedSongs, "expected track"))
+                  : countOf(draft.queueExpectedSongs, "expected track"))
               }
             />
             <ReviewRow
               label="Claim cap"
               value={
                 claimCapError ??
-                (draft.asyncClaimsPerParticipant
+                (draft.queueClaimsPerParticipant
                   ? claimCapSentence({
-                      cap: draft.asyncClaimsPerParticipant,
+                      cap: draft.queueClaimsPerParticipant,
                       people: data.event?.participants ?? null,
-                      tracks: draft.asyncExpectedSongs ?? data.event?.tracks ?? null,
+                      tracks: draft.queueExpectedSongs ?? data.event?.tracks ?? null,
                     })
                   : "From the seeded tracks")
               }
@@ -2288,7 +2288,7 @@ function ReviewStep({
               value={
                 releaseInvalid
                   ? RELEASE_FAILURE
-                  : `${draft.asyncReleaseTime} ${timezone || draft.hostTimezone}, two batches`
+                  : `${draft.queueReleaseTime} ${timezone || draft.hostTimezone}, two batches`
               }
             />
             <ReviewRow
@@ -2338,7 +2338,7 @@ function ReviewStep({
           }
         />
       </ReviewSection>
-      {draft.mode !== "Async" ? (
+      {draft.mode !== "Queue" ? (
         <ReviewSection title="Groups" step={2} onEdit={onEdit}>
           <ReviewRow
             label="Groups"

@@ -3,7 +3,7 @@
 This file lists every event setting that exists, each one time (D-118). Each
 row gives the default, the values that the app accepts, and when the host can
 change the setting. All instants are UTC in the database and local in the UI.
-The async release time is a wall-clock time in the host IANA zone (D-042).
+The queue release time is a wall-clock time in the host IANA zone (D-042).
 
 The section "Fixed behaviour" lists rules that have no setting. Do not add a
 row for a rule that the code does not read.
@@ -34,12 +34,12 @@ The app never accepts a change that breaks stored data:
 | Setting | Default | Values | Can change |
 |---|---|---|---|
 | Event name | `Monsquaz Swap <n>` | Free text, not empty | Open |
-| Mode | Classic | Classic (rounds); Async (queue). The host picks the mode | Open; not after a seed exists |
+| Mode | Classic | Classic (rounds); Queue. The host picks the mode | Open; not after a seed exists |
 | Rounds | Automatic: every person can edit every other track (`N-1` exchange rounds) | Automatic, or a number of exchange rounds. Round 1 is the seed round and is not counted here | Open; never below the planned or opened rounds |
 | Round length | 24 hours | Above zero, at most 336 hours. In classic mode at least the claim window | Open and roster locked (rounds that did not open) |
 | Final round length | 48 hours | Above zero | Open |
 | Claim window | 24 hours | Above zero | Open |
-| Claim reminder (async) | 12 hours after the offer | Off, or a time before the end of the claim window. A classic event keeps no reminder | Open |
+| Claim reminder (queue) | 12 hours after the offer | Off, or a time before the end of the claim window. A classic event keeps no reminder | Open |
 | Extension policy | Always ask the host | Always ask the host; approve the first 6 hours at once | Open and roster locked |
 | Auto-skip grace | Off | Off, or 1 to 336 hours | Open and roster locked |
 | Participation | Strict | Strict (full exposure); Flexible (earliest rounds, with gaps for the host to fill) | Open |
@@ -49,9 +49,9 @@ The app never accepts a change that breaks stored data:
 | Group size (classic) | Balanced | 2 to 20. Manual mode only | Open |
 | Rotation (classic) | Participants | Participants; track pools; merge and re-split. The app refuses rotate both (D-012) | Open |
 | Scheduler (classic) | Balanced | Balanced; random matching; cyclic. Event settings API only | Open |
-| Expected songs (async) | From the participants | 1 to 1000. The queue starts only when the count is reached | Open |
-| Claims per person (async) | From the participants | 1 to 40, below the track count | Open |
-| Release time (async) | 18:00 | Any `HH:MM` in the host IANA zone | Open |
+| Expected songs (queue) | From the participants | 1 to 1000. The queue starts only when the count is reached | Open |
+| Claims per person (queue) | From the participants | 1 to 40, below the track count | Open |
+| Release time (queue) | 18:00 | Any `HH:MM` in the host IANA zone | Open |
 | Host time zone | Not set: the release uses UTC | Any IANA zone | Open |
 | Fill-in flow | Host appoints | Host appoints; auto chain; host list | Open |
 | Fill-in claim window | 6 hours | 1 to 48 hours | Open |
@@ -107,7 +107,7 @@ These rules have no setting (D-117, D-118):
   There is no participant cap and no waitlist.
 - **Round 1.** Round 1 uses the round length. It needs at least 2 tracks. A
   late Round 1 track waits for host approval until the host closes Round 1,
-  in both modes. A running async queue takes no new seeds.
+  in both modes. A running queue takes no new seeds.
 - **A signup with no Round 1 track.** The roster lock drops the signup. The bot
   sends one DM: "Round 1 closed without your track, so you are not in this
   swap. Ask the host if you want to help." The host can add the person again

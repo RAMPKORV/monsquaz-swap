@@ -290,9 +290,9 @@ describe("App", () => {
   });
 
   it("names a queue event Mode Queue", async () => {
-    setUrl("?demo=1&state=async&view=mission");
+    setUrl("?demo=1&state=queue&view=mission");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
     const facts = screen.getByRole("complementary", { name: "Event facts" });
     const mode = within(facts).getByText("Mode").closest("div")!;
     expect(within(mode).getByText("Queue")).toBeInTheDocument();
@@ -413,7 +413,7 @@ describe("App", () => {
   });
 
   it("uses the event claim cap for a queue event", async () => {
-    setUrl("?demo=1&view=people&state=async");
+    setUrl("?demo=1&view=people&state=queue");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     // MSW-285: the queue event's own cap is 4, never the stored 20.
@@ -534,7 +534,7 @@ describe("App", () => {
       "The person joins now. A seed file is optional.",
     );
     unmount();
-    setUrl("?demo=1&view=people&state=async");
+    setUrl("?demo=1&view=people&state=queue");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     expect(screen.getByRole("button", { name: "Add a person" })).toBeEnabled();
@@ -1733,7 +1733,7 @@ describe("App", () => {
   });
 
   it("ties the claim reminder and round deadline errors to their fields", async () => {
-    setUrl("?demo=1&view=setup&state=seed-setup&mode=Async");
+    setUrl("?demo=1&view=setup&state=seed-setup&mode=Queue");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const reminder = screen.getByLabelText("Claim reminder");
@@ -1741,7 +1741,7 @@ describe("App", () => {
     fireEvent.change(reminder, { target: { value: "custom" } });
     const custom = screen.getByLabelText("Custom claim reminder hours");
     fireEvent.change(custom, { target: { value: "999" } });
-    const error = document.getElementById("async-claim-reminder-error")!;
+    const error = document.getElementById("queue-claim-reminder-error")!;
     expect(error).toHaveTextContent(/The claim reminder must be before the end/);
     expect(reminder.getAttribute("aria-describedby")).toContain(error.id);
     expect(custom).toHaveAttribute("aria-invalid", "true");
@@ -2336,8 +2336,8 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
   });
 
-  // scenario: A classic event ignores the async claim reminder
-  it("saves a classic event after an invalid async reminder", async () => {
+  // scenario: A classic event ignores the queue claim reminder
+  it("saves a classic event after an invalid queue reminder", async () => {
     setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
@@ -2526,7 +2526,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/back to the queue/i)).toBeNull();
     unmount();
-    setUrl("?demo=1&state=async&view=people");
+    setUrl("?demo=1&state=queue&view=people");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
@@ -3448,9 +3448,9 @@ describe("flexible participation", () => {
   });
 });
 
-describe("async queue", () => {
+describe("queue", () => {
   it("shows the queue coverage and dispatches a wave", async () => {
-    setUrl("?demo=1&state=async&view=mission");
+    setUrl("?demo=1&state=queue&view=mission");
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Queue" })).toBeInTheDocument();
     // Claims, offers out, and waiting come from one coverage count and add up

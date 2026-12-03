@@ -139,7 +139,7 @@ Each route has a tracker issue. Do not start a route without its issue.
 | TLA+ trace validation | MSW-106 | Engine traces from tests replay as legal steps of the TLA+ model. |
 | Planner checker and certificates | MSW-107 | An untrusted planner proposes; a small checker verifies; an infeasible plan gets a Hall certificate. The flat checker and the certificate verifier are proved; product integration is open. |
 | Apalache inductive invariants | MSW-108 | The claim and delivery invariants are inductive, not only true within the TLC bounds. Implemented: `scripts/formal/apalache.sh`. |
-| Schedule, async, reveal models | MSW-037, MSW-038, MSW-041 | New TLA+ models for the classic schedule, the async queue, and the reveal gate. |
+| Schedule, queue, reveal models | MSW-037, MSW-038, MSW-041 | New TLA+ models for the classic schedule, the queue, and the reveal gate. |
 | cargo-mutants nightly | MSW-097 | The Rust tests kill mutants in the modeled code. |
 
 New models stay on TLA+.

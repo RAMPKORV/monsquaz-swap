@@ -13,12 +13,13 @@ disagree, stop and decide which is wrong; record the decision.
 | **Participant** | A guild member who joins and seeds a track. |
 | **Fill-in** | A person the host adds to cover a stranded slot, or an eligible seeded participant. Never receives a track twice. |
 | **Seed** | The participant's initial track submission (Round 1 / version 1). |
-| **Seed intake** | The async name for the seed phase. Async has no rounds, so "Round 1" is wrong there. |
-| **Late seed** | A Round 1 track sent after the Round 1 deadline while Round 1 is still open, in both modes (D-117). The host accepts or declines it. A pending late seed blocks the roster lock. A running async queue takes no new seeds. |
+| **Seed intake** | The queue-mode name for the seed phase. Queue mode has no rounds, so "Round 1" is wrong there. |
+| **Late seed** | A Round 1 track sent after the Round 1 deadline while Round 1 is still open, in both modes (D-117). The host accepts or declines it. A pending late seed blocks the roster lock. A running queue takes no new seeds. |
 | **Track / lineage** | The evolving file, identified by an opaque code; versions are append-only. |
 | **Owner** | The participant who seeded the track. Never assigned their own track. |
-| **Wave** | One async handoff cycle, numbered from 1. User-facing text says **batch** (D-099). Not a release: the daily dispatch is a **release**. |
+| **Wave** | One queue-mode handoff cycle, numbered from 1. User-facing text says **batch** (D-099). Not a release: the daily dispatch is a **release**. |
 | **Round** | In classic mode, one synchronized handoff cycle. `R1` is Round 1, where each person makes a first track; `R2..RN` are exchange rounds. A file version is `v1..vN`, where `v1` is the seed. `R#` never means a file version. |
+| **Queue mode** | The second event mode: one global queue, claim-first offers in release batches, and no rounds (D-119). Code, docs, and UI say "queue". The stored event settings keep the old `async` names, so an older app still reads them. |
 | **Round 1 is a normal round** | Owner rule (D-116). Round 1 is not a different kind of step. In every round a person gets an input, makes a track, and sends it back. In Round 1 the input is the host's starter pack (or nothing); in Round 2 and later it is a handover from the round before. Joining happens while Round 1 is open, so "joining" names the signup, not a replacement for Round 1. Do not renumber rounds, do not call Round 1 "not a round", and do not treat the seed as fundamentally unlike an edit: the reveal credits a seed like any other touch. |
 | **Phase** | A run of rounds with fixed group membership/pools. |
 | **Handoff** | One participant's turn with one track, as the engine holds it. |
@@ -26,7 +27,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Assignment** | The schedule cell that names the track, the round, and the holder. |
 | **Offer** | A claim-first notification with a track code and deadline; no file yet. |
 | **Claim** | The participant actively accepts the offer; the file is sent and the pair becomes "seen". |
-| **Claim cap** | The most tracks one participant claims, in classic and async events. Classic: the join sets it to the event's exchange rounds (`max_handoffs`); the participant can lower it with Change limit or `/swap status`. A dedicated fill-in edit counts toward it, a tier-2 extra turn does not. Async: the host sets it in Basics. Do not say "handoff cap" or "handoff budget". |
+| **Claim cap** | The most tracks one participant claims, in classic and queue events. Classic: the join sets it to the event's exchange rounds (`max_handoffs`); the participant can lower it with Change limit or `/swap status`. A dedicated fill-in edit counts toward it, a tier-2 extra turn does not. Queue mode: the host sets it in Basics. Do not say "handoff cap" or "handoff budget". |
 | **Claim reminder** | One DM before the claim window ends. It states the remaining time. A claim cancels it. |
 | **Expiry** | The claim window ends before a claim. The pair is not seen. |
 | **Expiry count** | The number of expired offers of one participant in one event. It only orders the fill-in list (D-117). It never blocks an offer, and a resume keeps it. There are no strikes and no cooldowns. |
@@ -53,7 +54,7 @@ table as history.
 | roster | participants | "Lock the participants", "The participants are fixed", "Everyone who joined" |
 | hole, gap, empty cell | empty spot | "N empty spots" in the queue, the planner, the handover, coverage, and the reveal blockers |
 | stranded | no one can take it | "No one can take this track now. It goes on unchanged." |
-| wave | batch | "Next batch Thu 26 Nov", "Batch 1 of 3" in the queue card, the async release copy, and the status post |
+| wave | batch | "Next batch Thu 26 Nov", "Batch 1 of 3" in the queue card, the queue release copy, and the status post |
 | holder, holds | the person editing it, is editing | "Hana is editing it." |
 
 ## Hard invariants
@@ -149,8 +150,8 @@ OFFERED ──claim──► CLAIMED/WORKING ──submit──► SUBMITTED
 EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 ```
 
-- Async claim window default **24h** (host-set). On expiry, the track goes
-  back to the async queue. The person stays ready, gets one DM, and moves down
+- Queue-mode claim window default **24h** (host-set). On expiry, the track goes
+  back to the queue. The person stays ready, gets one DM, and moves down
   the fill-in list. The host is told (D-117, D-118).
 - Classic has one shared deadline for each round. The offer expires at that
   deadline and a claim uses the same deadline. Round 1 has its own deadline,
@@ -201,9 +202,9 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   the open mode currently exposes owners, titles, and comments. The join card
   discloses it.
 
-### Async
+### Queue mode
 
-- No formal groups in async. Use one global queue and a social-diversity
+- No formal groups in queue mode. Use one global queue and a social-diversity
   objective. Prefer unfamiliar owners/editors and low-reach people. Avoid
   repeat pairs. Do not add group membership, migration, barriers, or queues.
   Optional genre/mood content tags can come later.
@@ -245,13 +246,13 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   seen. At the deadline, notify the host and show a decision card; target a 6h
   response. Do not auto-advance, unless the host set an auto-skip grace.
 - Late Round 1 tracks wait for host approval until the host closes Round 1, in
-  both modes (D-117). A running async queue takes no new seeds.
+  both modes (D-117). A running queue takes no new seeds.
 - Participant progress: a personal season view (tracks seen, tracks edited,
   days remaining, current offer). Do not show group labels or a global queue.
 
 ### Classic groups
 
-- Groups apply to classic mode only. Async uses the global diversity objective.
+- Groups apply to classic mode only. Queue mode uses the global diversity objective.
 - There is no fun score and no fun stats (D-117). `GROUPS_SIMULATION.md` stays
   as background for the group lookup.
 - Simulation lookup (for an 8-round event): 1 group ≤9; 2 for 10–13; 3 for
@@ -290,12 +291,12 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   active holder blocks it.
 - Credit: the badge marks a rescued turn, whoever did it. Planned turns of a
   person with the fill-in role are plain credits (D-065).
-- No eligible fill-in: classic passes the track unchanged; async returns it to
-  the pool. Never relax the no-repeat invariant to rescue a slot.
+- No eligible fill-in: classic passes the track unchanged; queue mode returns it
+  to the pool. Never relax the no-repeat invariant to rescue a slot.
 
 ## Deadlines, reminders, extensions
 
-- Classic default: 24h per round. Async default: 24h from claim.
+- Classic default: 24h per round. Queue-mode default: 24h from claim.
 - Soft deadline: reminders, a final prompt, and a host alert; no automatic move
   while assignments are pending.
 - Reminders: percentage-based at 50%, 80%, 95% of the window + at the deadline.

@@ -72,13 +72,13 @@ The models describe the event rules, not the implementation. See
   reachable.
 - `SwapHoleMutation.tla`: the hole mutation wrapper. It checks that a hole is
   never offered to the track seeder and never marks the pair seen.
-- `SwapAsync.tla`: the Ready gate, the claim window, the fixed expiry rule
+- `SwapQueue.tla`: the Ready gate, the claim window, the fixed expiry rule
   (no pause, no cooldown, last-resort re-offer; D-117, D-118), pause/resume,
   the claim target, and one wave.
-- `SwapAsyncPR.tla`: 2 participants × 2 tracks, 3 ticks, one claim each.
-- `SwapAsyncNightly.tla`: 3 participants × 2 tracks, 6 ticks, one claim each,
+- `SwapQueuePR.tla`: 2 participants × 2 tracks, 3 ticks, one claim each.
+- `SwapQueueNightly.tla`: 3 participants × 2 tracks, 6 ticks, one claim each,
   with a left participant.
-- `SwapAsyncMutation.tla` and `.cfg`: the 4 × 4 structural mutation set.
+- `SwapQueueMutation.tla` and `.cfg`: the 4 × 4 structural mutation set.
 - `SwapWriter.tla`: the single-writer guard, the fencing epoch, the lease
   heartbeat, takeover, and fenced sends.
 - `SwapWriterPR.cfg`: 2 machines, epoch 4, 4 ticks.
@@ -121,7 +121,7 @@ Claim properties:
 | `AtMostOneOfferPerTrack` | A track has at most one open offer. | PRD REQ-SCHED-003 |
 | `AtMostOneOfferPerPerson` | A participant has at most one open offer. | PRD REQ-SCHED-003 |
 | `AtMostOneActivePerPerson` | A participant has at most one open offer or held track. | PRD REQ-SCHED-003 |
-| `NoExpiredReoffer` | This model never offers an expired pair again. The last-resort re-offer (D-118) is in `SwapAsync`; a stricter model is still safe for these invariants. | PRD REQ-DELIVERY-002 |
+| `NoExpiredReoffer` | This model never offers an expired pair again. The last-resort re-offer (D-118) is in `SwapQueue`; a stricter model is still safe for these invariants. | PRD REQ-DELIVERY-002 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Delivery properties:
@@ -176,7 +176,7 @@ Reveal properties:
 | `PublishedImpliesPlanComplete` | A reveal is published only after the plan is complete. | PRD REQ-REVEAL-001 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
-Async properties:
+Queue properties:
 
 | Property | Meaning | Requirement |
 |---|---|---|
@@ -189,7 +189,7 @@ Async properties:
 | `ClaimsWithinCap` | A participant sees at most the per-participant claim target. | PRD REQ-ASYNC-004 |
 | `ReadyGate` | An offer is created only for a Ready participant. A later pause does not close an existing offer. | PRD REQ-ASYNC-006 |
 | `EligibilityGate` | An offer goes only to an Active Participant. A left participant and a fill-in are not eligible. | PRD REQ-ASYNC-006 |
-| `NoPausedWave` | A wave creates offers only while the event is Active. | `async_queue.feature` |
+| `NoPausedWave` | A wave creates offers only while the event is Active. | `queue.feature` |
 | `ClaimWithinWindow` | A claim occurs no later than the claim deadline. | PRD REQ-ASYNC-002 |
 | `LastResortOnlyNeeded` | An expired pair returns only when no other eligible person can take the track. | PRD REQ-ASYNC-006, D-118 |
 | `NoExpiryPause` | Only a person's own pause makes them not ready. An expiry never pauses anyone. | PRD REQ-ASYNC-006, D-117 |
@@ -266,7 +266,7 @@ the exchange matching), `NoRepeat`, `NoOwnTrack`, `NoSeenRepeat`,
 `NoIdentityBeforeReveal` (a hidden-mode assignment leak, open-mode owner, title,
 and comment leaks, and a seed owner as an open assignment),
 `StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
-`NoBlockedPressPublishes`, and `PublishedImpliesPlanComplete`. The async
+`NoBlockedPressPublishes`, and `PublishedImpliesPlanComplete`. The queue
 mutation set breaks `NoExpiryPause`, `ReadyGate`, `ClaimWithinWindow`,
 `LastResortOnlyNeeded`, `NoPausedWave`, `ClaimsWithinCap`,
 `AtMostOneOfferPerPerson`, `AtMostOneOfferPerTrack`,
@@ -305,7 +305,7 @@ different last-round window, and a re-offer policy other than `never`.
 **Trusted gap.** The checker is a hand transcription. A wrong transcription can
 accept a bad trace. TLC still checks the models. The self-test removes the
 invariant check and requires the gate to fail. Three model mutations also make
-a golden trace fail. Delivery, fill-in, leave, restore, the async queue, group
+a golden trace fail. Delivery, fill-in, leave, restore, the queue, group
 plans, fallback phases, away ranges, capped flexible plans, manual edits, host
 deadline actions, `Reject`, `Pause`, `Resume`, the UI, Discord, wall-clock time,
 the reveal text, the message split, redaction, and the ZIP export are outside
@@ -380,14 +380,14 @@ table below and `mapping.json` in sync.
 | `bad_ready_offer`, `bad_paused_wave`, `bad_last_resort` | offer-time gate violations; no product column |
 
 The `banned` set is the expired-pair rule under `reoffer_after_expiry = never`.
-`SwapClaim.tla` models that default setting only. `SwapAsync.tla` models the
-async `never`, `after_cooldown`, and `last_resort` rules. The host-decides
+`SwapClaim.tla` models that default setting only. `SwapQueue.tla` models the
+queue `never`, `after_cooldown`, and `last_resort` rules. The host-decides
 option is not modeled. `expired_pairs` stores the backing rows (MSW-085). The
 engine has regression tests for the host-decides option.
 
 ## Gaps
 
-`SwapAsync.tla` models the async queue. It covers the Ready gate, the claim
+`SwapQueue.tla` models the queue. It covers the Ready gate, the claim
 window including the early-expiry guard `now >= due`, the expiry ban and
 cooldown, pause/resume, the re-offer policy (`never`, `after_cooldown`,
 `last_resort`), the per-participant claim target, one release wave, and the
@@ -409,11 +409,11 @@ tests; the model checks the queue safety invariants, not the audit or report
 text.
 
 The model abstracts wave selection to any injective assignment from eligible
-participants to eligible tracks. The real `choose_async_offers` uses a
+participants to eligible tracks. The real `choose_queue_offers` uses a
 deterministic hash and a maximum matching. Every real choice is modeled modulo
 the known gaps, the hash ranking, and the diversity preference. Safety over
 every modelled wave therefore covers the real wave except for the known gaps
-below. The async queue admits role Participant only, so a fill-in is not
+below. The queue admits role Participant only, so a fill-in is not
 eligible; the classic fill-in flows are out of scope. The model does not
 require a bijection between participants and tracks; a participant can own no
 track. The participant and track sets are finite. The model does not prove a
@@ -424,21 +424,21 @@ and the cooldown are symbolic ticks, not wall-clock durations. It counts a
 claim and a skip after a claim toward the claim target, as the engine's
 `claims_by_person` does. `OtherCanTake` follows the engine's base candidate
 rule, which excludes a person at the claim target. `ClaimsWithinCap` records
-REQ-ASYNC-004; `dispatch_async_wave_in` enforces it (MSW-153).
+REQ-ASYNC-004; `dispatch_queue_wave_in` enforces it (MSW-153).
 
 The model treats one wave as one atomic step. The engine matches this:
-`dispatch_async_wave_in` reads every input after BEGIN IMMEDIATE, in the
+`dispatch_queue_wave_in` reads every input after BEGIN IMMEDIATE, in the
 transaction that inserts the offers (MSW-156).
 
 The model fixes the claim window and claim target to one constant for the
 event. The engine can edit these settings mid-event; a mid-event change is not
 modeled. The model starts after the start gate: it does not check the
-`people == tracks` and `claims < tracks` preconditions of `start_async_event`.
+`people == tracks` and `claims < tracks` preconditions of `start_queue_event`.
 `expire_offer` is test/sim-only and has a check-then-update between its status
 read and the transaction; the production expiry path in `tick_deadlines` reads
 inside the transaction, and the model follows the production path.
 
-The async Gherkin scenarios and Rust tests are the evidence for the excluded
+The queue Gherkin scenarios and Rust tests are the evidence for the excluded
 parts. Do not claim formal coverage for the diversity preference, the release
 waves, DST, reminders, the non-default expiry presets, the host-decides
 re-offer, or the coverage report.
@@ -504,8 +504,8 @@ The reveal PR model is 2 participants × 2 tracks with a hidden schedule and
 with an open schedule and 27,651 distinct states; both finish in about one
 second.
 
-The async PR model is 2 participants × 2 tracks with 87,712 distinct states
-(539,685 generated) and finishes in about two seconds on 4 workers. The async
+The queue PR model is 2 participants × 2 tracks with 87,712 distinct states
+(539,685 generated) and finishes in about two seconds on 4 workers. The queue
 nightly model is 3 participants × 2 tracks with 3,413,280 distinct states
 (22,996,901 generated) and finishes in 1 minute 4 seconds on 4 workers. The
 full PR script, with all models and 84 mutations, finishes in 3 minutes 48

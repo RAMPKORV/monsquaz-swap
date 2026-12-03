@@ -24,7 +24,7 @@
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_for_participant", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::auto_skip", "skip_in", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry", "pause_event", "resume_event"]
+          "functions": ["open_round", "dispatch_queue_wave", "dispatch_queue_wave_in", "dispatch_queue_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_for_participant", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::auto_skip", "skip_in", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry", "pause_event", "resume_event"]
         },
         {
           "path": "crates/swap-core/src/ledger.rs",
@@ -35,7 +35,7 @@
           "functions": ["Assignment::claim", "Assignment::submit", "Assignment::skip", "Assignment::expire", "Assignment::mark_overdue", "Assignment::records_seen", "Readiness::can_receive_offer"]
         },
         {
-          "path": "crates/swap-core/src/async_queue.rs",
+          "path": "crates/swap-core/src/queue.rs",
           "functions": ["offer selection"]
         },
         {
@@ -311,18 +311,18 @@
       ]
     },
     {
-      "name": "SwapAsync",
-      "spec": "specs/tla/SwapAsync.tla",
-      "configs": ["specs/tla/SwapAsyncPR.cfg", "specs/tla/SwapAsyncNightly.cfg", "specs/tla/SwapAsyncMutation.cfg"],
+      "name": "SwapQueue",
+      "spec": "specs/tla/SwapQueue.tla",
+      "configs": ["specs/tla/SwapQueuePR.cfg", "specs/tla/SwapQueueNightly.cfg", "specs/tla/SwapQueueMutation.cfg"],
       "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "MissClaimed", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["dispatch_async_wave", "dispatch_async_wave_in", "claims_by_person", "dispatch_async_release", "record_failed_wave", "async_coverage", "set_participant_ready", "claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::miss_claimed", "apply_expiry_policy", "decide_expiry"]
+          "functions": ["dispatch_queue_wave", "dispatch_queue_wave_in", "claims_by_person", "dispatch_queue_release", "record_failed_wave", "queue_coverage", "set_participant_ready", "claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::miss_claimed", "apply_expiry_policy", "decide_expiry"]
         },
         {
-          "path": "crates/swap-core/src/async_queue.rs",
-          "functions": ["choose_async_offers", "assign_person", "AsyncCandidate", "AsyncChoice"]
+          "path": "crates/swap-core/src/queue.rs",
+          "functions": ["choose_queue_offers", "assign_person", "QueueCandidate", "QueueChoice"]
         },
         {
           "path": "crates/swap-core/src/state.rs",
@@ -330,7 +330,7 @@
         },
         {
           "path": "crates/swap-engine/src/settings.rs",
-          "functions": ["EventSettings::validate", "claim_window_secs", "async_claims_per_participant"]
+          "functions": ["EventSettings::validate", "claim_window_secs", "queue_claims_per_participant"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",
@@ -341,12 +341,12 @@
           "functions": ["assignments.status", "seen_pairs primary key", "expired_pairs primary key", "participant_expiry_state"]
         },
         {
-          "path": "crates/swap-engine/tests/async_expiry.rs",
-          "functions": ["async expiry, re-offer, pause, and resume tests"]
+          "path": "crates/swap-engine/tests/queue_expiry.rs",
+          "functions": ["queue expiry, re-offer, pause, and resume tests"]
         },
         {
-          "path": "crates/swap-e2e/tests/async_journey.rs",
-          "functions": ["the full async journey reaches a reveal"]
+          "path": "crates/swap-e2e/tests/queue_journey.rs",
+          "functions": ["the full queue journey reaches a reveal"]
         }
       ]
     },

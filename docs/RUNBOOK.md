@@ -30,8 +30,8 @@ The app stores the token in the OS keychain. It never shows the token again.
 ## 3. Create the event
 
 1. Choose a preset or start custom.
-2. Set the mode: classic or async.
-3. Set the length. Default: N-1 for classic; N-1 for async up to 12, then 6–8.
+2. Set the mode: classic or queue.
+3. Set the length. Default: N-1 for classic; N-1 for queue up to 12, then 6–8.
 4. Attach the host pack. It is a module template with samples.
 5. Set the allowlist. Default: modules, audio, zip.
 6. Set deadlines, claim window, release time, and reminders.
@@ -118,7 +118,7 @@ pages. It has no script.
 
 1. A skip returns the track unchanged.
 2. If a fill-in is eligible, offer the slot.
-3. If no fill-in is eligible, classic passes the track; async returns it to
+3. If no fill-in is eligible, classic passes the track; queue returns it to
    the pool.
 4. Never repeat a track to the same person to rescue a slot.
 

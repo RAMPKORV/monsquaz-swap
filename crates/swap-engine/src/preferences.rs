@@ -56,10 +56,10 @@ pub fn maximum_tracks(settings: &EventSettings) -> u32 {
         .unwrap_or(MAX_TRACKS)
 }
 
-/// True when the participant picks a claim cap. In async mode the host
+/// True when the participant picks a claim cap. In queue mode the host
 /// sets it.
 pub fn picks_tracks(settings: &EventSettings) -> bool {
-    settings.mode != Mode::Async
+    settings.mode != Mode::Queue
 }
 
 fn button(

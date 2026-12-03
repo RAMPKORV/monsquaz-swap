@@ -180,7 +180,7 @@ class World:
         self.invitation_valid_h = z3.Int("invitation_valid_h")
         self.replan_allowed = z3.Bool("replan_allowed")
 
-        # Async expiry, re-offer, reminder, and release (MSW-084..087). D-117
+        # Queue expiry, re-offer, reminder, and release (MSW-084..087). D-117
         # and D-118 fix the expiry rule: the count only orders the fill-in list.
         # The cooldown and pause variables stay so that a rule can state that
         # an expiry never sets them.
@@ -351,7 +351,7 @@ class World:
     def _domain_constraints(self) -> list:
         constraints: list = [
             self.mode >= Mode.CLASSIC,
-            self.mode <= Mode.ASYNC,
+            self.mode <= Mode.QUEUE,
             self.participation_mode >= Participation.STRICT,
             self.participation_mode <= Participation.FLEXIBLE,
             self.fill_in_flow >= Flow.HOST_APPOINTS,
@@ -615,7 +615,7 @@ def build_rules(world: World) -> list[Rule]:
                 _decision("D-025"),
                 _prd("REQ-DELIVERY-002"),
                 _setting("Claim window"),
-                _scenario("A claim delivers the file and starts the deadline", "async_queue.feature"),
+                _scenario("A claim delivers the file and starts the deadline", "queue.feature"),
             ),
             paraphrase="The default regular claim window must be 24 hours.",
             formula=world.default_claim_window_h == DEFAULT_REGULAR_CLAIM_WINDOW_H,
@@ -644,7 +644,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-041"),
                 _setting("Claim reminder"),
-                _scenario("The bot reminds the participant to claim", "async_queue.feature"),
+                _scenario("The bot reminds the participant to claim", "queue.feature"),
             ),
             paraphrase=(
                 "The default claim reminder must be 12 hours. "
@@ -679,7 +679,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _prd("REQ-ASYNC-002"),
                 _decision("D-033"),
-                _scenario("A claim delivers the file and starts the deadline", "async_queue.feature"),
+                _scenario("A claim delivers the file and starts the deadline", "queue.feature"),
             ),
             paraphrase="A claimed assignment must start the edit due time at the claim.",
             formula=z3.And(
@@ -998,7 +998,7 @@ def build_rules(world: World) -> list[Rule]:
             ),
             paraphrase=(
                 "When no eligible fill-in exists, classic must pass the track unchanged. "
-                "Async must return the track to the pool."
+                "Queue must return the track to the pool."
             ),
             formula=z3.And(
                 z3.Implies(
@@ -1006,7 +1006,7 @@ def build_rules(world: World) -> list[Rule]:
                     world.track_outcome == TrackOutcome.PASSED,
                 ),
                 z3.Implies(
-                    z3.And(world.no_eligible_fill_in, world.mode == Mode.ASYNC),
+                    z3.And(world.no_eligible_fill_in, world.mode == Mode.QUEUE),
                     world.track_outcome == TrackOutcome.RETURNED,
                 ),
             ),
@@ -1405,7 +1405,7 @@ def build_rules(world: World) -> list[Rule]:
             tags=("restore",),
         )
     )
-    # Async expiry, re-offer, reminder, and release (MSW-084..087). D-117 and
+    # Queue expiry, re-offer, reminder, and release (MSW-084..087). D-117 and
     # D-118 fix the expiry rule.
     rules.append(
         Rule(
@@ -1416,7 +1416,7 @@ def build_rules(world: World) -> list[Rule]:
                 _prd("REQ-DELIVERY-002"),
                 _scenario(
                     "An expired offer lowers the fill-in rank and tells the host",
-                    "async_queue.feature",
+                    "queue.feature",
                 ),
             ),
             paraphrase=(
@@ -1436,7 +1436,7 @@ def build_rules(world: World) -> list[Rule]:
                     for person in range(PARTICIPANTS)
                 ]
             ),
-            tags=("async", "expiry"),
+            tags=("queue", "expiry"),
         )
     )
     rules.append(
@@ -1447,7 +1447,7 @@ def build_rules(world: World) -> list[Rule]:
                 _prd("REQ-DELIVERY-002"),
                 _scenario(
                     "An expired offer lowers the fill-in rank and tells the host",
-                    "async_queue.feature",
+                    "queue.feature",
                 ),
             ),
             paraphrase="The app must tell the host about every expiry.",
@@ -1457,7 +1457,7 @@ def build_rules(world: World) -> list[Rule]:
                     for person in range(PARTICIPANTS)
                 ]
             ),
-            tags=("async", "expiry", "host"),
+            tags=("queue", "expiry", "host"),
         )
     )
     rules.append(
@@ -1466,7 +1466,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-117"),
                 _prd("REQ-ASYNC-006"),
-                _scenario("A resume keeps the expiry count", "async_queue.feature"),
+                _scenario("A resume keeps the expiry count", "queue.feature"),
             ),
             paraphrase=(
                 "A release wave and a resume must keep the expiry count of each "
@@ -1486,7 +1486,7 @@ def build_rules(world: World) -> list[Rule]:
                 ]
             ),
             kind="invariant",
-            tags=("async", "expiry", "invariant"),
+            tags=("queue", "expiry", "invariant"),
         )
     )
     rules.append(
@@ -1495,7 +1495,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-041"),
                 _prd("REQ-DELIVERY-002"),
-                _scenario("An expiry returns the track without a seen mark", "async_queue.feature"),
+                _scenario("An expiry returns the track without a seen mark", "queue.feature"),
             ),
             paraphrase="An expired pair must not enter the seen ledger.",
             formula=z3.And(
@@ -1508,7 +1508,7 @@ def build_rules(world: World) -> list[Rule]:
                     for track in range(TRACKS)
                 ]
             ),
-            tags=("async", "expiry", "seen"),
+            tags=("queue", "expiry", "seen"),
         )
     )
     rules.append(
@@ -1518,7 +1518,7 @@ def build_rules(world: World) -> list[Rule]:
                 _decision("D-117"),
                 _decision("D-118"),
                 _prd("REQ-ASYNC-006"),
-                _scenario("The last-resort rule uses the pair only when nobody else can take it", "async_queue.feature"),
+                _scenario("The last-resort rule uses the pair only when nobody else can take it", "queue.feature"),
             ),
             paraphrase=(
                 "The app must offer an expired pair again only when no other "
@@ -1535,7 +1535,7 @@ def build_rules(world: World) -> list[Rule]:
                     for track in range(TRACKS)
                 ]
             ),
-            tags=("async", "reoffer"),
+            tags=("queue", "reoffer"),
         )
     )
     rules.append(
@@ -1551,7 +1551,7 @@ def build_rules(world: World) -> list[Rule]:
             ),
             paraphrase=(
                 "A classic fill-in offer must obey the same expired-pair rule "
-                "as an async offer."
+                "as a queue offer."
             ),
             formula=z3.And(
                 [
@@ -1573,7 +1573,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-041"),
                 _setting("Claim reminder"),
-                _scenario("The claim reminder presets are 6, 12, none, and custom", "async_queue.feature"),
+                _scenario("The claim reminder presets are 6, 12, none, and custom", "queue.feature"),
             ),
             paraphrase=(
                 "An accepted claim reminder must be none, 6, 12, or a custom "
@@ -1602,7 +1602,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-041"),
                 _setting("Claim reminder"),
-                _scenario("The bot reminds the participant to claim", "async_queue.feature"),
+                _scenario("The bot reminds the participant to claim", "queue.feature"),
             ),
             paraphrase="The app must send at most one claim reminder for each offer.",
             formula=z3.And(
@@ -1623,7 +1623,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-041"),
                 _setting("Claim reminder"),
-                _scenario("A claim cancels the claim reminder", "async_queue.feature"),
+                _scenario("A claim cancels the claim reminder", "queue.feature"),
             ),
             paraphrase="A claim must cancel the claim reminder for that offer.",
             formula=z3.And(
@@ -1644,7 +1644,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-042"),
                 _setting("Release time"),
-                _scenario("The release uses the stored host zone", "async_queue.feature"),
+                _scenario("The release uses the stored host zone", "queue.feature"),
             ),
             paraphrase=(
                 "The release must use the stored host IANA zone. "
@@ -1659,7 +1659,7 @@ def build_rules(world: World) -> list[Rule]:
                     world.winter_offset_h,
                 ),
             ),
-            tags=("async", "release", "timezone"),
+            tags=("queue", "release", "timezone"),
         )
     )
     rules.append(
@@ -1668,7 +1668,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-042"),
                 _setting("Release time"),
-                _scenario("A release time in the spring-forward gap moves forward", "async_queue.feature"),
+                _scenario("A release time in the spring-forward gap moves forward", "queue.feature"),
             ),
             paraphrase=(
                 "A release time in a spring-forward gap must move forward by "
@@ -1685,7 +1685,7 @@ def build_rules(world: World) -> list[Rule]:
                     == world.release_hour + world.release_gap_width_h,
                 ),
             ),
-            tags=("async", "release", "timezone"),
+            tags=("queue", "release", "timezone"),
         )
     )
     rules.append(
@@ -1694,7 +1694,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-042"),
                 _setting("Release time"),
-                _scenario("A release time in the fall-back overlap uses the earlier offset", "async_queue.feature"),
+                _scenario("A release time in the fall-back overlap uses the earlier offset", "queue.feature"),
             ),
             paraphrase=(
                 "A release time in a fall-back overlap must use the earlier offset."
@@ -1706,7 +1706,7 @@ def build_rules(world: World) -> list[Rule]:
                 ),
                 world.release_earlier_offset,
             ),
-            tags=("async", "release", "timezone"),
+            tags=("queue", "release", "timezone"),
         )
     )
     rules.append(
@@ -1715,7 +1715,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-042"),
                 _setting("Release time"),
-                _scenario("An old event uses UTC for the release", "async_queue.feature"),
+                _scenario("An old event uses UTC for the release", "queue.feature"),
             ),
             paraphrase=(
                 "An event without a stored zone must use UTC for the release."
@@ -1727,7 +1727,7 @@ def build_rules(world: World) -> list[Rule]:
                 ),
                 world.release_offset_h == 0,
             ),
-            tags=("async", "release", "timezone"),
+            tags=("queue", "release", "timezone"),
         )
     )
     rules.append(
@@ -1736,22 +1736,22 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-041"),
                 _decision("D-117"),
-                _scenario("An old event keeps its expiry protection", "async_queue.feature"),
+                _scenario("An old event keeps its expiry protection", "queue.feature"),
                 _scenario(
                     "An old classic event records no expiry state",
-                    "async_queue.feature",
+                    "queue.feature",
                 ),
             ),
             paraphrase=(
                 "The upgrade must backfill the expiry strikes, the pause, and "
-                "the last expiry time from the expired history of an async event. "
+                "the last expiry time from the expired history of a queue event. "
                 "The upgrade must not add expiry state to a classic event."
             ),
             formula=z3.Implies(
                 world.migration_backfill,
                 z3.And(
                     z3.Implies(
-                        world.mode == Mode.ASYNC,
+                        world.mode == Mode.QUEUE,
                         z3.And(
                             [
                                 z3.And(
@@ -1785,7 +1785,7 @@ def build_rules(world: World) -> list[Rule]:
                 ),
             ),
             kind="invariant",
-            tags=("async", "expiry", "migration"),
+            tags=("queue", "expiry", "migration"),
         )
     )
 
@@ -1986,10 +1986,10 @@ def build_scenarios(world: World) -> list[Scenario]:
     )
     scenarios.append(
         Scenario(
-            id="S-FILL-PASS-ASYNC",
+            id="S-FILL-PASS-QUEUE",
             name="No eligible fill-in exists",
             feature="specs/features/fill_ins.feature",
-            precondition=z3.And(world.mode == Mode.ASYNC, world.no_eligible_fill_in),
+            precondition=z3.And(world.mode == Mode.QUEUE, world.no_eligible_fill_in),
             action=z3.BoolVal(True),
             postcondition=world.track_outcome == TrackOutcome.RETURNED,
             rules=("R-FILL-PASS-UNCHANGED",),
@@ -2286,7 +2286,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-CLAIM-24",
             name="A claim starts the edit due time",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             source_name="A claim delivers the file and starts the deadline",
             precondition=z3.And(
                 world.offer_kind == OfferKind.REGULAR,
@@ -2315,7 +2315,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-CLAIM-REMINDER",
             name="The bot reminds the participant to claim",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
                 world.offer_kind == OfferKind.REGULAR,
                 world.claim_window_h[OfferKind.REGULAR] == world.default_claim_window_h,
@@ -2381,12 +2381,12 @@ def build_scenarios(world: World) -> list[Scenario]:
             rules=("R-STRICT-REFUSAL",),
         )
     )
-    # Async expiry, re-offer, reminder, and release (MSW-084..087).
+    # Queue expiry, re-offer, reminder, and release (MSW-084..087).
     scenarios.append(
         Scenario(
             id="S-EXPIRY-FIXED",
             name="An expired offer lowers the fill-in rank and tells the host",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=world.strikes[0] == 1,
             action=z3.BoolVal(True),
             postcondition=z3.And(
@@ -2403,7 +2403,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-EXPIRY-COUNT-KEPT",
             name="A resume keeps the expiry count",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(world.resume_action[0], world.prev_strikes[0] == 1),
             action=z3.BoolVal(True),
             postcondition=world.strikes[0] == 1,
@@ -2415,7 +2415,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-EXPIRY-NOT-SEEN",
             name="An expiry returns the track without a seen mark",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=world.pair_expired[0][0],
             action=z3.BoolVal(True),
             postcondition=z3.Not(world.seen[0][0]),
@@ -2427,7 +2427,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-REOFFER-LAST",
             name="The last-resort rule uses the pair only when nobody else can take it",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
                 world.pair_expired[0][0],
                 z3.Not(world.pair_other_candidate[0][0]),
@@ -2442,7 +2442,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-REOFFER-LAST-OTHER",
             name="The last-resort rule uses the pair only when nobody else can take it",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
                 world.pair_expired[0][0],
                 world.pair_other_candidate[0][0],
@@ -2489,7 +2489,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-REMINDER-PRESET-6",
             name="The claim reminder presets are 6, 12, none, and custom",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=world.claim_reminder_h == 6,
             action=z3.BoolVal(True),
             postcondition=world.claim_reminder_preset_allowed,
@@ -2501,7 +2501,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-REMINDER-PRESET-NONE",
             name="The claim reminder presets are 6, 12, none, and custom",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=world.claim_reminder_h == 0,
             action=z3.BoolVal(True),
             postcondition=world.claim_reminder_preset_allowed,
@@ -2513,7 +2513,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-REMINDER-ONE",
             name="The bot reminds the participant to claim",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=world.reminder_tick,
             action=z3.BoolVal(True),
             postcondition=world.turn_claim_reminder_count[0] <= 1,
@@ -2525,7 +2525,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-REMINDER-CANCEL",
             name="A claim cancels the claim reminder",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=world.turn_claimed[0],
             action=z3.BoolVal(True),
             postcondition=z3.Not(world.turn_claim_reminder_sent[0]),
@@ -2537,7 +2537,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-RELEASE-WINTER",
             name="The release uses the stored host zone",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
                 world.host_timezone_present,
                 z3.Not(world.dst_summer),
@@ -2553,7 +2553,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-RELEASE-SUMMER",
             name="The release uses the stored host zone",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
                 world.host_timezone_present,
                 world.dst_summer,
@@ -2569,7 +2569,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-RELEASE-GAP",
             name="A release time in the spring-forward gap moves forward",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
                 world.host_timezone_present,
                 world.dst_kind == DstKind.GAP,
@@ -2589,7 +2589,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-RELEASE-OVERLAP",
             name="A release time in the fall-back overlap uses the earlier offset",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
                 world.host_timezone_present,
                 world.dst_kind == DstKind.OVERLAP,
@@ -2604,7 +2604,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-RELEASE-PRE014",
             name="An old event uses UTC for the release",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
                 world.pre_014_event,
                 z3.Not(world.host_timezone_present),
@@ -2619,9 +2619,9 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-MIGRATION-BACKFILL",
             name="An old event keeps its expiry protection",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
-                world.mode == Mode.ASYNC,
+                world.mode == Mode.QUEUE,
                 world.migration_backfill,
                 world.expired_count[0] == 2,
                 world.last_expiry_time[0] == 9_000,
@@ -2640,7 +2640,7 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-MIGRATION-CLASSIC",
             name="An old classic event records no expiry state",
-            feature="specs/features/async_queue.feature",
+            feature="specs/features/queue.feature",
             precondition=z3.And(
                 world.mode == Mode.CLASSIC,
                 world.migration_backfill,
@@ -2665,7 +2665,7 @@ def build_premises(world: World) -> list[Premise]:
     """Reachable modes that every rule set must stay consistent under."""
     return [
         Premise("P-CLASSIC", "Classic mode is reachable.", world.mode == Mode.CLASSIC),
-        Premise("P-ASYNC", "Async mode is reachable.", world.mode == Mode.ASYNC),
+        Premise("P-QUEUE", "Queue mode is reachable.", world.mode == Mode.QUEUE),
         Premise(
             "P-REGULAR-OFFER",
             "A regular offer is reachable.",

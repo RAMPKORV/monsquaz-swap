@@ -1,15 +1,14 @@
--------------------------- MODULE SwapAsyncPR ----------------------------
-\* PR bound: 2 participants, 2 tracks, one claim per participant, and 3
-\* logical ticks. The expiry rule is fixed (D-117, D-118). The mutation bound in
-\* SwapAsyncMutation is larger and exercises the third-person and claim-target
-\* cases.
+------------------------ MODULE SwapQueueNightly --------------------------
+\* Nightly bound: 3 participants, 2 tracks, one left participant, one claim
+\* per participant, and 6 logical ticks. The extra ticks reach a second
+\* expiry, a pause and resume, and a last-resort re-offer.
 EXTENDS Naturals, TLC
 CONSTANTS Participants, Tracks, NoTrack, ClaimWindow,
           ClaimsPerParticipant, MaxTime, Left, FillIns
 VARIABLES offered, claimed, seen, expired, due, claim_at, self_paused,
           readiness, bad_ready_offer, bad_paused_wave, bad_last_resort,
           eventState, now
-INSTANCE SwapAsync WITH
+INSTANCE SwapQueue WITH
     Owner <-
         [t \in Tracks |->
             CASE t = "t1" -> "p1"

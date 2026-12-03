@@ -1,4 +1,4 @@
-//! The full async journey: intake, two waves, expiry, the host decision, pause,
+//! The full queue journey: intake, two waves, expiry, the host decision, pause,
 //! and reveal.
 
 use std::time::Duration;
@@ -24,11 +24,11 @@ fn next_midnight() -> i64 {
 
 // scenario: A participant reads every time in their own timezone
 #[tokio::test(flavor = "multi_thread")]
-async fn the_full_async_journey_reaches_a_reveal() {
+async fn the_full_queue_journey_reaches_a_reveal() {
     let app = HeadlessApp::start().await.expect("the app must start");
     let event = app
-        .create_event_with("Async all the way", app.async_setting())
-        .expect("the async event must be created");
+        .create_event_with("Queue all the way", app.queue_setting())
+        .expect("the queue event must be created");
     let pack = pack_zip(&[
         ("01-pack.mod", &mod_track("Pack one", 0, 0)),
         ("02-pack.mod", &mod_track("Pack two", 4, 0)),
@@ -54,7 +54,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
         app.send_file(
             user,
             &format!("seed-{index}.mod"),
-            &mod_track(&format!("Async seed {index}"), index as u8, 0),
+            &mod_track(&format!("Queue seed {index}"), index as u8, 0),
             "my seed",
         )
         .expect("the seed must send");
@@ -83,8 +83,8 @@ async fn the_full_async_journey_reaches_a_reveal() {
     let lock = app.lock_roster(&event).expect("the roster must lock");
     assert_eq!(lock.active, 4);
     assert_eq!(lock.dropped, 0);
-    app.start_async_event(&event)
-        .expect("the async event must start");
+    app.start_queue_event(&event)
+        .expect("the queue event must start");
     assert_eq!(
         app.with_db(|db| {
             swap_db::EventRepo::get(db.conn(), &event)
@@ -100,7 +100,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
     // offer DMs from the start wave are still in flight.
     let first_wave = next_midnight() + 30 * 60;
     app.advance(first_wave - app.now());
-    app.dispatch_async_release(&event)
+    app.dispatch_queue_release(&event)
         .expect("the release must dispatch");
     for user in people {
         app.wait_for_dm(user, "A track for you.", timeout())
@@ -130,7 +130,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
             .await
             .expect("the expiry DM must arrive");
     }
-    let coverage = app.async_coverage(&event).expect("coverage must build");
+    let coverage = app.queue_coverage(&event).expect("coverage must build");
     assert_eq!(coverage.participants, 4);
     assert_eq!(coverage.tracks, 4);
     assert!(coverage.claimed_handoffs >= 1);
@@ -138,7 +138,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
 
     // The next day: the daily release offers again.
     app.advance(day());
-    app.dispatch_async_release(&event)
+    app.dispatch_queue_release(&event)
         .expect("the second day must dispatch");
     for user in people {
         app.wait_for_dm(user, "A track for you.", timeout())
@@ -239,7 +239,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
     // attempts, in case the release boundary is still ahead.
     let mut offered = false;
     for _ in 0..3 {
-        app.dispatch_async_wave(&event)
+        app.dispatch_queue_wave(&event)
             .expect("the queue must offer again");
         offered = app.with_db(|db| {
             swap_db::AssignmentRepo::latest_for_participant(db.conn(), &event, jonas)
@@ -286,10 +286,10 @@ async fn the_full_async_journey_reaches_a_reveal() {
         .expect("the edit must land");
 
     // Two people still hold the wave's offer and never claim it. An unclaimed
-    // async offer cannot be marked missed, so the host stops the queue and
+    // queue offer cannot be marked missed, so the host stops the queue and
     // lets both claim windows close. An unclaimed offer is not seen, so the tracks stay
     // free for the reveal. D-118: the expiries open no card.
-    app.with_db(|db| swap_engine::stop_async_event(db, &event, app.now()))
+    app.with_db(|db| swap_engine::stop_queue_event(db, &event, app.now()))
         .expect("the host must stop the queue");
     let open = app.with_db(|db| swap_db::AssignmentRepo::list_active(db.conn(), &event).unwrap());
     assert_eq!(
@@ -374,7 +374,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
         .iter()
         .flat_map(|user| app.sim.bot_messages_for(user))
         .filter(|text| {
-            !swap_e2e::copy::participant_dm_defects(text, "Async all the way").is_empty()
+            !swap_e2e::copy::participant_dm_defects(text, "Queue all the way").is_empty()
         })
         .collect();
     assert!(

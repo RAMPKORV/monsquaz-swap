@@ -21,9 +21,9 @@ describe("claim cap copy in the host UI", () => {
       } as EventSummary,
       draft: {
         ...base.draft,
-        mode: "Async" as const,
-        asyncClaimsPerParticipant: 2,
-        asyncExpectedSongs: 20,
+        mode: "Queue" as const,
+        queueClaimsPerParticipant: 2,
+        queueExpectedSongs: 20,
       },
     };
     const expected = claimCapSentence({ cap: 2, people: 10, tracks: 20 });

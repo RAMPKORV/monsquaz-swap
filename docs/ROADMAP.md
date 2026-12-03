@@ -1,6 +1,6 @@
 # Roadmap
 
-v1 ships both classic and async events on Windows and Linux. Each milestone has
+v1 ships both classic and queue events on Windows and Linux. Each milestone has
 an exit criterion. Do not start a milestone before its dependencies pass.
 
 ## M0 — Spec and scaffold (current)
@@ -92,9 +92,9 @@ skip, and reveal credits are wired.
 **Exit:** an 8-person classic event completes end-to-end on Windows and Linux.
 The invariant suite is green.
 
-## M6 — Async, groups, and fill-ins
+## M6 — Queue, groups, and fill-ins
 
-- Async global queue with the social-diversity objective.
+- Queue mode: one global queue with the social-diversity objective.
 - 24h claim window, 12h reminder, two daily waves.
 - Ready gate, expiry protection, gap report.
 - Exposure length rules (N-1 small, 6–8 above 12).
@@ -102,7 +102,7 @@ The invariant suite is green.
 - Two-tier fill-ins, sequential offers, separate claim and edit windows, and automatic tier escalation.
 - Host deadline decision cards.
 
-**Exit:** a 20-person async event with two skips, one fill-in, one late seed,
+**Exit:** a 20-person queue event with two skips, one fill-in, one late seed,
 and one unresponsive participant completes without an invariant violation. A
 classic grouped event completes with a mid-event swap.
 
@@ -120,7 +120,7 @@ package. No owner/title leaks before the reveal.
 
 ## M8 — Hardening
 
-- Full simulation suite (churn, groups, async, outages, restore, adversarial).
+- Full simulation suite (churn, groups, queue, outages, restore, adversarial).
 - Anonymity leak audit.
 - File-security fuzzing and parser isolation.
 - Idempotency and crash-recovery tests.
@@ -138,7 +138,7 @@ no hard fail; a clean-machine restore drill passes.
 - Windows NSIS + Linux `.deb`/AppImage release.
 - README, quick start, host runbook, known limits.
 - Signed tag, draft release, smoke test, publish.
-- At least two real events (one classic, one async).
+- At least two real events (one classic, one queue).
 - Feedback triage and a patch release if needed.
 
 **Exit:** two real events complete; no critical bug; release assets verify.
@@ -152,7 +152,7 @@ no hard fail; a clean-machine restore drill passes.
 | Discord voice listening party | After the reveal presenter ships |
 | Auto-update | After a manual updater-capable release |
 | Windows signing | If SmartScreen blocks adoption; SignPath/Certum |
-| Async content tags | After v1; optional genre/mood tags |
+| Queue content tags | After v1; optional genre/mood tags |
 | Old-site import | If the old data is available and requested |
 | Spectator role | Not planned; the reveal is whole-server |
 | In-app chat/ratings | Not planned |
@@ -164,7 +164,7 @@ v1 is complete when:
 
 - a clean Windows 11 or Ubuntu 22.04 host can install the app, connect a bot,
   create an event, run it end-to-end, and publish the reveal;
-- classic and async both work, including one skip and one fill-in;
+- classic and queue both work, including one skip and one fill-in;
 - the seen ledger, own-track, anonymity, and file-safety suites are green;
 - `SHA256SUMS` and the GitHub Release assets verify;
 - the runbook is usable by a host who did not build the app.

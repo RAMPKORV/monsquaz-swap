@@ -248,13 +248,13 @@ impl HeadlessApp {
         }
     }
 
-    pub fn async_setting(&self) -> EventSettings {
+    pub fn queue_setting(&self) -> EventSettings {
         EventSettings {
-            mode: Mode::Async,
-            async_expected_songs: Some(4),
-            async_claims_per_participant: Some(2),
-            async_release_time: Some("00:00".to_string()),
-            async_wave_offset_secs: 2 * 60 * 60,
+            mode: Mode::Queue,
+            queue_expected_songs: Some(4),
+            queue_claims_per_participant: Some(2),
+            queue_release_time: Some("00:00".to_string()),
+            queue_wave_offset_secs: 2 * 60 * 60,
             handoff_policy: Some("Flexible".to_string()),
             ..EventSettings::default()
         }
@@ -325,26 +325,26 @@ impl HeadlessApp {
         .map_err(|error| error.to_string())
     }
 
-    pub fn start_async_event(&self, event_id: &str) -> Result<(), String> {
-        swap_engine::start_async_event(&self.db(), event_id, self.now())
+    pub fn start_queue_event(&self, event_id: &str) -> Result<(), String> {
+        swap_engine::start_queue_event(&self.db(), event_id, self.now())
             .map(|_| ())
             .map_err(|error| error.to_string())
     }
 
-    pub fn dispatch_async_release(&self, event_id: &str) -> Result<usize, String> {
-        swap_engine::dispatch_async_release(&self.db(), event_id, self.now())
+    pub fn dispatch_queue_release(&self, event_id: &str) -> Result<usize, String> {
+        swap_engine::dispatch_queue_release(&self.db(), event_id, self.now())
             .map(|outcome| outcome.offers)
             .map_err(|error| error.to_string())
     }
 
-    pub fn dispatch_async_wave(&self, event_id: &str) -> Result<usize, String> {
-        swap_engine::dispatch_async_wave(&self.db(), event_id, self.now())
+    pub fn dispatch_queue_wave(&self, event_id: &str) -> Result<usize, String> {
+        swap_engine::dispatch_queue_wave(&self.db(), event_id, self.now())
             .map(|outcome| outcome.offers)
             .map_err(|error| error.to_string())
     }
 
-    pub fn async_coverage(&self, event_id: &str) -> Result<swap_engine::AsyncCoverage, String> {
-        swap_engine::async_coverage(&self.db(), event_id).map_err(|error| error.to_string())
+    pub fn queue_coverage(&self, event_id: &str) -> Result<swap_engine::QueueCoverage, String> {
+        swap_engine::queue_coverage(&self.db(), event_id).map_err(|error| error.to_string())
     }
 
     pub fn tick(&self) -> Result<(), String> {

@@ -634,7 +634,7 @@ fn migration_fourteen_backfills_expired_pairs_and_strikes() {
     connection
         .execute_batch(
             "INSERT INTO events (id, name, state, seed, settings_json, created_at, updated_at)
-             VALUES ('evt-1', 'Old Async', 'active', 42, '{\"mode\":\"async\"}', 1, 1);
+             VALUES ('evt-1', 'Old Queue', 'active', 42, '{\"mode\":\"async\"}', 1, 1);
              INSERT INTO participants
                 (event_id, user_id, display_name, role, membership, readiness, timezone,
                  max_handoffs, created_at, updated_at)

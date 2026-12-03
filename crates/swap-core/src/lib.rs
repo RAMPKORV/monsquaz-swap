@@ -10,17 +10,16 @@
 //! them; the UI and the bot do not invent their own states.
 
 pub mod anonymity;
-pub mod async_queue;
 pub mod groups;
 pub mod hole;
 pub mod ids;
 pub mod ledger;
+pub mod queue;
 pub mod reveal;
 pub mod schedule;
 pub mod state;
 
 pub use anonymity::{ClaimPayload, HeldTurn, HostOnly, RevealDmText, Revealed};
-pub use async_queue::{AsyncCandidate, AsyncChoice, choose_async_offers};
 pub use groups::{
     GroupConflict, GroupLevel, GroupPhase, GroupRecommendation, GroupRotation, GroupSchedule,
     GroupScheduleError, GroupShape, GroupWarning, LevelMovement, MAX_CHILD_COUNT, MAX_GROUP_COUNT,
@@ -32,6 +31,7 @@ pub use groups::{
 pub use hole::{HoleReason, round_hole_reason};
 pub use ids::{ParticipantId, TrackCode};
 pub use ledger::{LedgerError, SeenLedger, Touch};
+pub use queue::{QueueCandidate, QueueChoice, choose_queue_offers};
 pub use reveal::album_order;
 pub use schedule::{
     BalanceReport, Schedule, ScheduleError, ScheduleStrategy, ScheduledAssignment, TrackSpec,

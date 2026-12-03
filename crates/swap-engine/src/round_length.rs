@@ -7,7 +7,7 @@
 //!
 //! The length must hold the phase chain of a round. In classic mode the claim
 //! deadline of an offer is the round deadline, so the round must last at least
-//! the claim window. In async mode the round is the edit window after a claim,
+//! the claim window. In queue mode the round is the edit window after a claim,
 //! so one hour is enough.
 
 use swap_core::{RoundKind, RoundStatus};
@@ -20,7 +20,7 @@ use crate::settings::EventSettings;
 use crate::settings_update::SettingsLock;
 use crate::status_post;
 
-/// The shortest async round: one hour to edit and submit after a claim.
+/// The shortest queue round: one hour to edit and submit after a claim.
 pub const MIN_ROUND_SECS: i64 = 60 * 60;
 
 /// The longest allowed round. The setup range ends at fourteen days.
@@ -91,23 +91,23 @@ pub struct RoundLengthBound {
 pub fn min_length(settings: &EventSettings) -> i64 {
     match settings.mode {
         crate::settings::Mode::Classic => settings.claim_window_secs.max(MIN_ROUND_SECS),
-        crate::settings::Mode::Async => MIN_ROUND_SECS,
+        crate::settings::Mode::Queue => MIN_ROUND_SECS,
     }
 }
 
-/// The async claim and edit windows lock when the queue starts (D-033,
+/// The queue claim and edit windows lock when the queue starts (D-033,
 /// MSW-279). A classic round length stays editable from the next round.
 pub fn require_unlocked(
     state: swap_core::EventState,
     settings: &EventSettings,
 ) -> Result<(), EngineError> {
-    if settings.mode == crate::settings::Mode::Async
+    if settings.mode == crate::settings::Mode::Queue
         && matches!(
             state,
             swap_core::EventState::Active | swap_core::EventState::Paused
         )
     {
-        return Err(EngineError::AsyncWindowLocked);
+        return Err(EngineError::QueueWindowLocked);
     }
     Ok(())
 }
@@ -491,9 +491,9 @@ mod tests {
     }
 
     #[test]
-    fn an_async_round_needs_one_hour() {
+    fn an_queue_round_needs_one_hour() {
         let settings = EventSettings {
-            mode: crate::settings::Mode::Async,
+            mode: crate::settings::Mode::Queue,
             ..EventSettings::default()
         };
         assert_eq!(min_length(&settings), MIN_ROUND_SECS);

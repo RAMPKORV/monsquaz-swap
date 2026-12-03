@@ -15,9 +15,9 @@ live.
 | DB integration | `rusqlite` in-memory + temp files | migrations, constraints, transactions, ledger projection | every PR |
 | Acceptance | `cucumber-rs` + fake Discord | user journeys and error paths against app services | every PR |
 | Adapter contract | recorded Discord JSON / `wiremock` | Twilight request shapes, custom IDs, rate-limit handling | every PR |
-| Simulation | `swap-sim` + fake clock/FS | long events, churn, groups, async queues, adversarial leaks | manual before a release |
+| Simulation | `swap-sim` + fake clock/FS | long events, churn, groups, queue mode, adversarial leaks | manual before a release |
 | UI component | Vitest + Testing Library | views, states, accessibility basics | every PR |
-| E2E engine | `swap-e2e` + local Discord simulator | classic and async journeys through Twilight, SQLite, files, and the scheduler | every PR |
+| E2E engine | `swap-e2e` + local Discord simulator | classic and queue journeys through Twilight, SQLite, files, and the scheduler | every PR |
 | E2E browser | Playwright + HTTP bridge | the real React UI with real host commands, state, and Discord transport | every PR + release gate |
 | Undefined behaviour | Miri | dependency and future-unsafe backstop; aliasing and out-of-bounds use in pure and codec code | manual before a release + path-filtered PR |
 | Bounded safety | Kani | no panic, overflow, or out-of-bounds use inside an explicit input bound | manual before a release + path-filtered PR |
@@ -118,7 +118,7 @@ operators and 15 mutants from this triage.
 The triage added tests for:
 
 - the ledger `mark` return value and the `is_empty` lifecycle;
-- the async tie-break seed, participant, and track dependence;
+- the queue tie-break seed, participant, and track dependence;
 - group lookup, size overflow, cadence, warning boundaries, three-group
   rotation, short final phases, and the global-pool fallback;
 - the scheduler balance report, cyclic fallback, balanced choice, ordered
@@ -151,7 +151,7 @@ in `ci-gate`.
 
 | Tool | Scope | Bound | Trust boundary |
 |---|---|---|---|
-| Miri | `swap-core` ledger, state, reveal, async queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and intake policy | fixed cases and the ledger, reveal, async, and scrub proptests; 4 proptest cases | The pinned nightly and Miri. The product has no unsafe code (the e2e bridge is the only unsafe block), so Miri is the dependency and future-unsafe backstop. Miri runs with `-Zmiri-disable-isolation` because proptest reads the current directory. SQLite FFI and child processes are outside Miri. |
+| Miri | `swap-core` ledger, state, reveal, queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and intake policy | fixed cases and the ledger, reveal, queue, and scrub proptests; 4 proptest cases | The pinned nightly and Miri. The product has no unsafe code (the e2e bridge is the only unsafe block), so Miri is the dependency and future-unsafe backstop. Miri runs with `-Zmiri-disable-isolation` because proptest reads the current directory. SQLite FFI and child processes are outside Miri. |
 | Kani | custom-ID segment predicate; `detect_kind`; checked size arithmetic; the in-bounds range clear; group sizes and cadence | 8-byte segment, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice | Kani 0.68.0, CBMC 6.11.0, the pinned toolchain, and the harness bounds. It proves safety, not functional correctness at scale. |
 | cargo-fuzz | module-header scrub, zip intake, custom-ID parse | 60 seconds per target locally, 120 seconds nightly | In-memory bytes only. The targets read no file and open no socket. |
 | Loom | `QueueRegistry` registration, stop, and drain | 2 threads | The product type is compiled with `--cfg loom` and uses Loom's `Arc`, `Mutex`, and `AtomicBool`. Tokio tasks, `Notify`, and SQLite are outside the model; `SwapDelivery.tla` covers the durable outbox. |
@@ -181,7 +181,7 @@ is much slower.
 `swap-sim` is both a test harness and (later) a host dry-run.
 
 - The endgame matrix (`crates/swap-sim/src/matrix.rs`) runs classic strict,
-  flexible, group, capped, away, reminder, fill-in, leave, restore, and async
+  flexible, group, capped, away, reminder, fill-in, leave, restore, and queue
   shapes. It asserts the hard invariants at the scripted checkpoints and again
   at the end of the run, and writes a JSON report and a Markdown summary. The
   smoke sizes are 2, 3, 5, and 8. The full sizes add 12, 20, and 40. The
@@ -194,7 +194,7 @@ is much slower.
 - Profiles: fast, slow, forgetful, DM-closed, mobile-only, skipper, leaver,
   late seed, fill-in, adversarial, colluder, duplicate uploader, huge/corrupt
   file, timezone edge, lurker, spammer.
-- Scenarios: classic, async, groups/pool swaps, hidden/visible schedule,
+- Scenarios: classic, queue, groups/pool swaps, hidden/visible schedule,
   extensions, bot downtime, crash/restart, restore, mass dropout, duplicates,
   hostile files, tiny pool, double-host, partial reveal.
 - Every failure gets a seed and a minimized scenario committed as a regression.

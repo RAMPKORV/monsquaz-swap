@@ -80,7 +80,7 @@ describe("a copy that another computer owns", () => {
   });
 
   it("names the read-only reason on a disabled control", async () => {
-    setUrl("?demo=1&state=async&backup=foreign");
+    setUrl("?demo=1&state=queue&backup=foreign");
     render(<App />);
     await screen.findByTestId("read-only-banner");
     const action = await screen.findByRole("button", {

@@ -389,7 +389,7 @@ shot setup-review-dark-640 "view=setup&state=seed-setup&step=review" 640 900
 shot mission-seed-past-dark-1280 "view=mission&state=seed-setup&seedPast=1" 1280 800
 shot mission-seed-past-light-1280 "view=mission&state=seed-setup&seedPast=1" 1280 800
 shot mission-seed-past-dark-640 "view=mission&state=seed-setup&seedPast=1" 640 900
-shot setup-async-basics-dark-640 "view=setup&state=seed-setup&mode=Async" 640 900
+shot setup-queue-basics-dark-640 "view=setup&state=seed-setup&mode=Queue" 640 900
 shot plan-dense-dark-640 "view=plan&state=dense" 640 900
 shot plan-populated-dark-640 "view=plan" 640 900
 shot shell-command-palette-dark-1280 "view=mission&palette=1" 1280 800
@@ -449,15 +449,15 @@ shot setup-review-ready-light-1024 "view=setup&step=review&state=seed-setup&read
 shot setup-review-ready-light-640 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 640 1400
 shot setup-review-pack-info-dark-1280 "view=setup&step=review&state=seed-setup&readiness=ready" 1280 1400
 shot setup-review-pack-info-light-1280 "view=setup&step=review&state=seed-setup&readiness=ready" 1280 1400
-shot setup-async-review-dark-1280 "view=setup&state=seed-setup&mode=Async&step=review" 1280 800
-shot setup-async-review-dark-1024 "view=setup&state=seed-setup&mode=Async&step=review" 1024 700
-shot setup-async-review-light-1280 "view=setup&state=seed-setup&mode=Async&step=review&theme=light" 1280 800
-shot setup-async-basics-dark-1280 "view=setup&state=seed-setup&mode=Async&focus=async-settings" 1280 800
-shot setup-async-basics-dark-1024 "view=setup&state=seed-setup&mode=Async&focus=async-settings" 1024 700
-shot setup-async-basics-light-1280 "view=setup&state=seed-setup&mode=Async&focus=async-settings" 1280 800
-shot setup-async-validation-dark-1280 "view=setup&state=seed-setup&mode=Async&asyncInvalid=1&focus=async-settings" 1280 800
-shot setup-async-validation-dark-1024 "view=setup&state=seed-setup&mode=Async&asyncInvalid=1&focus=async-settings" 1024 700
-shot setup-async-validation-light-1280 "view=setup&state=seed-setup&mode=Async&asyncInvalid=1&focus=async-settings" 1280 800
+shot setup-queue-review-dark-1280 "view=setup&state=seed-setup&mode=Queue&step=review" 1280 800
+shot setup-queue-review-dark-1024 "view=setup&state=seed-setup&mode=Queue&step=review" 1024 700
+shot setup-queue-review-light-1280 "view=setup&state=seed-setup&mode=Queue&step=review&theme=light" 1280 800
+shot setup-queue-basics-dark-1280 "view=setup&state=seed-setup&mode=Queue&focus=queue-settings" 1280 800
+shot setup-queue-basics-dark-1024 "view=setup&state=seed-setup&mode=Queue&focus=queue-settings" 1024 700
+shot setup-queue-basics-light-1280 "view=setup&state=seed-setup&mode=Queue&focus=queue-settings" 1280 800
+shot setup-queue-validation-dark-1280 "view=setup&state=seed-setup&mode=Queue&queueInvalid=1&focus=queue-settings" 1280 800
+shot setup-queue-validation-dark-1024 "view=setup&state=seed-setup&mode=Queue&queueInvalid=1&focus=queue-settings" 1024 700
+shot setup-queue-validation-light-1280 "view=setup&state=seed-setup&mode=Queue&queueInvalid=1&focus=queue-settings" 1280 800
 shot setup-review-dark-1024 "view=setup&state=seed-setup&step=review" 1024 700
 shot setup-review-light-1280 "view=setup&state=seed-setup&step=review&theme=light" 1280 800
 shot setup-review-dark-1280x1400 "view=setup&state=seed-setup&step=review" 1280 1400
@@ -523,18 +523,18 @@ shot mission-seed-setup-no-pack-dark-1280 "view=mission&state=seed-setup&packTyp
 shot mission-seed-setup-no-pack-dark-1024 "view=mission&state=seed-setup&packType=None" 1024 700
 shot mission-seed-setup-reference-dark-1280 "view=mission&state=seed-setup&packType=Reference%20track" 1280 800
 shot mission-seed-setup-reference-light-1280 "view=mission&state=seed-setup&packType=Reference%20track&theme=light" 1280 800
-shot mission-async-dark-1280 "view=mission&state=async" 1280 800
-shot mission-async-dark-1024 "view=mission&state=async" 1024 700
-shot mission-async-light-1280 "view=mission&state=async&theme=light" 1280 800
-shot mission-async-dark-zoom200 "view=mission&state=async" 640 400
-shot mission-async-late-dark-1280 "view=mission&state=async-late" 1280 800
-shot mission-async-late-dark-1024 "view=mission&state=async-late" 1024 700
-shot mission-async-late-light-1280 "view=mission&state=async-late&theme=light" 1280 800
-shot mission-async-late-dark-640 "view=mission&state=async-late" 640 900
-shot mission-async-late-light-640 "view=mission&state=async-late&theme=light" 640 900
-shot mission-async-late-light-1024 "view=mission&state=async-late&theme=light" 1024 700
-shot mission-async-late-dark-zoom200 "view=mission&state=async-late" 640 400
-shot mission-async-late-light-zoom200 "view=mission&state=async-late&theme=light" 640 400
+shot mission-queue-dark-1280 "view=mission&state=queue" 1280 800
+shot mission-queue-dark-1024 "view=mission&state=queue" 1024 700
+shot mission-queue-light-1280 "view=mission&state=queue&theme=light" 1280 800
+shot mission-queue-dark-zoom200 "view=mission&state=queue" 640 400
+shot mission-queue-late-dark-1280 "view=mission&state=queue-late" 1280 800
+shot mission-queue-late-dark-1024 "view=mission&state=queue-late" 1024 700
+shot mission-queue-late-light-1280 "view=mission&state=queue-late&theme=light" 1280 800
+shot mission-queue-late-dark-640 "view=mission&state=queue-late" 640 900
+shot mission-queue-late-light-640 "view=mission&state=queue-late&theme=light" 640 900
+shot mission-queue-late-light-1024 "view=mission&state=queue-late&theme=light" 1024 700
+shot mission-queue-late-dark-zoom200 "view=mission&state=queue-late" 640 400
+shot mission-queue-late-light-zoom200 "view=mission&state=queue-late&theme=light" 640 400
 shot mission-paused-dark-1280 "view=mission&paused=1" 1280 800
 shot mission-paused-dark-1024 "view=mission&paused=1" 1024 700
 shot mission-paused-light-1280 "view=mission&paused=1&theme=light" 1280 800
@@ -1095,7 +1095,7 @@ assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
 assert_text people-delivery-risk "view=people&risk=1" "participants did not get the join DM"
 assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
-assert_text setup-async-basics "view=setup&state=async" "Claim reminder"
+assert_text setup-queue-basics "view=setup&state=queue" "Claim reminder"
 assert_text setup-locked "view=setup" "What you can still change"
 assert_text setup-locked "view=setup" "Locked settings"
 # MSW-233: the capture asserts the real label of every control that copy names.

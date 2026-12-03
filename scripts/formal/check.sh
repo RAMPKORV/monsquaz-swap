@@ -180,18 +180,18 @@ run_link_mutation() {
     "$3" "$4"
 }
 
-run_async_mutation_in() {
+run_queue_mutation_in() {
   local config="$1"
   shift
   run_named_mutation "$1" "$2" \
-    specs/tla/SwapAsync.tla \
+    specs/tla/SwapQueue.tla \
     "$config" \
-    specs/tla/SwapAsyncMutation.tla \
+    specs/tla/SwapQueueMutation.tla \
     "$3" "$4"
 }
 
-run_async_mutation() {
-  run_async_mutation_in specs/tla/SwapAsyncMutation.cfg "$@"
+run_queue_mutation() {
+  run_queue_mutation_in specs/tla/SwapQueueMutation.cfg "$@"
 }
 
 # Like run_named_mutation, for a temporal property. The temporary config
@@ -651,50 +651,50 @@ run_named_mutation "a hole marks its pair seen" "NoHoleSeen" \
                           restore_at, restore_answer_at, restored_round>>' \
   "specs/tla/SwapHolePR.tla"
 
-echo "TLA+ async PR model"
-run_tlc specs/tla/SwapAsyncPR.cfg specs/tla/SwapAsyncPR.tla
-run_async_mutation "an expiry pauses the person" "NoExpiryPause" \
+echo "TLA+ queue PR model"
+run_tlc specs/tla/SwapQueuePR.cfg specs/tla/SwapQueuePR.tla
+run_queue_mutation "an expiry pauses the person" "NoExpiryPause" \
   "    /\ UNCHANGED <<claimed, seen, due, claim_at, self_paused, readiness," \
   "    /\ readiness' = [readiness EXCEPT ![p] = \"paused\"]
     /\ UNCHANGED <<claimed, seen, due, claim_at, self_paused,"
-run_async_mutation "ready gate removed" "ReadyGate" \
+run_queue_mutation "ready gate removed" "ReadyGate" \
   '            /\ readiness[p] = "ready"' \
   '            /\ TRUE'
-run_async_mutation "claim window ignored" "ClaimWithinWindow" \
+run_queue_mutation "claim window ignored" "ClaimWithinWindow" \
   '    /\ now <= due[t][p]' \
   '    /\ TRUE'
-run_async_mutation "last-resort guard ignored" "LastResortOnlyNeeded" \
+run_queue_mutation "last-resort guard ignored" "LastResortOnlyNeeded" \
   'ReofferAllowed(t, p) == ~OtherCanTake(t, p)' \
   'ReofferAllowed(t, p) == TRUE'
-run_async_mutation "event pause ignored" "NoPausedWave" \
+run_queue_mutation "event pause ignored" "NoPausedWave" \
   'Wave(f) ==
     /\ eventState = "active"' \
   'Wave(f) ==
     /\ TRUE'
-run_async_mutation "claim target ignored" "ClaimsWithinCap" \
+run_queue_mutation "claim target ignored" "ClaimsWithinCap" \
   '            /\ Claims(p) < ClaimsPerParticipant' \
   '            /\ TRUE'
-run_async_mutation "two active offers" "AtMostOneOfferPerPerson" \
+run_queue_mutation "two active offers" "AtMostOneOfferPerPerson" \
   '            /\ \A t \in Tracks : <<t, p>> \notin offered /\ <<t, p>> \notin claimed' \
   '            /\ TRUE'
-run_async_mutation "a person holds two active tracks" "AtMostOneActivePerPerson" \
+run_queue_mutation "a person holds two active tracks" "AtMostOneActivePerPerson" \
   '            /\ \A t \in Tracks : <<t, p>> \notin offered /\ <<t, p>> \notin claimed' \
   '            /\ TRUE'
-run_async_mutation "wave gives one track to two people" "AtMostOneOfferPerTrack" \
+run_queue_mutation "wave gives one track to two people" "AtMostOneOfferPerTrack" \
   '    /\ \A p, q \in Participants :
          (p /= q /\ f[p] /= NoTrack /\ f[q] /= NoTrack) => f[p] /= f[q]' \
   '    /\ TRUE'
-run_async_mutation "a track is claimed by two people" "AtMostOneClaimPerTrack" \
+run_queue_mutation "a track is claimed by two people" "AtMostOneClaimPerTrack" \
   '    /\ \A p, q \in Participants :
          (p /= q /\ f[p] /= NoTrack /\ f[q] /= NoTrack) => f[p] /= f[q]' \
   '    /\ TRUE'
-run_async_mutation "wave repeats a seen pair" "NoRepeat" \
+run_queue_mutation "wave repeats a seen pair" "NoRepeat" \
   '    /\ <<t, p>> \notin seen' \
   '    /\ TRUE'
-run_async_mutation "left participant gets an offer" "EligibilityGate" \
+run_queue_mutation "left participant gets an offer" "EligibilityGate" \
   '/\ p \notin Left' \
   '/\ TRUE'
-run_async_mutation "own track offered" "NoOwnOffer" \
+run_queue_mutation "own track offered" "NoOwnOffer" \
   '    /\ Owner[t] /= p' \
   '    /\ TRUE'
 
@@ -945,8 +945,8 @@ if [ "$MODE" = "nightly" ]; then
   run_tlc specs/tla/SwapRevealNightly.cfg specs/tla/SwapRevealNightly.tla
   echo "TLA+ fill-in nightly model"
   run_tlc specs/tla/SwapFillInNightly.cfg specs/tla/SwapFillInNightly.tla
-  echo "TLA+ async nightly model"
-  run_tlc specs/tla/SwapAsyncNightly.cfg specs/tla/SwapAsyncNightly.tla
+  echo "TLA+ queue nightly model"
+  run_tlc specs/tla/SwapQueueNightly.cfg specs/tla/SwapQueueNightly.tla
   echo "TLA+ single-writer nightly model"
   run_tlc specs/tla/SwapWriterNightly.cfg specs/tla/SwapWriter.tla
   echo "TLA+ inbound nightly model"

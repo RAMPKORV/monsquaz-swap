@@ -344,7 +344,7 @@ export function PlannerView({
     );
   }
 
-  if (data.event?.mode === "Async") {
+  if (data.event?.mode === "Queue") {
     const releaseLine = release
       ? `Batch ${release.wave} releases ${formatInstant(release.at, timezone)}.`
       : "The bot sends offers in daily batches.";

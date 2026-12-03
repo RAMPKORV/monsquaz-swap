@@ -36,7 +36,7 @@ describe("engine fixtures", () => {
       "schedule-review",
       "active",
       "dense",
-      "async",
+      "queue",
       "reveal-ready",
       "published",
     ]) {

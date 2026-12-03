@@ -188,7 +188,7 @@ fn the_runbook_carries_the_real_settings_and_deadlines() {
     assert!(markdown.contains("| Claim window | 30 minutes (1800 s) |"));
     assert!(markdown.contains("| Turn window | 2 hours (7200 s) |"));
     assert!(markdown.contains("| Final turn window | 1 hour (3600 s) |"));
-    // The claim reminder is an async setting; a classic event keeps it off.
+    // The claim reminder is a queue setting; a classic event keeps it off.
     assert!(markdown.contains("| Claim reminder | off |"));
     // D-118: Round 1 uses the round length; the runbook names no seed window.
     assert!(!markdown.contains("Seed window"));
@@ -484,18 +484,18 @@ fn the_runbook_zip_has_one_markdown_and_one_printable_page() {
 }
 
 #[test]
-fn the_runbook_lists_the_async_waves() {
+fn the_runbook_lists_the_queue_waves() {
     let fixture = Fixture::new(
         3,
         EventSettings {
-            mode: Mode::Async,
-            async_release_time: Some("19:00".to_string()),
+            mode: Mode::Queue,
+            queue_release_time: Some("19:00".to_string()),
             ..EventSettings::default()
         },
     );
     let data = runbook(&fixture.db, EVENT, T0 + 5).unwrap();
     let markdown = runbook_markdown(&data);
-    assert_eq!(data.mode, "Async");
+    assert_eq!(data.mode, "Queue");
     assert!(markdown.contains("Every day at 19:00"));
     assert!(markdown.contains("Release batches"));
 }

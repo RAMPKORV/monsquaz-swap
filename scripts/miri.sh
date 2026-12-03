@@ -6,7 +6,7 @@
 # scheduled CI job runs --all; a pull request runs the path-filtered job.
 #
 # Usage:
-#   scripts/miri.sh --core     domain, scheduler, ledger, reveal, async queue
+#   scripts/miri.sh --core     domain, scheduler, ledger, reveal, queue
 #   scripts/miri.sh --db       SQLite value codec (no SQLite FFI calls)
 #   scripts/miri.sh --parser   custom-ID codec, module and audio scrub, intake policy
 #   scripts/miri.sh --all      every mode
@@ -46,11 +46,11 @@ run() {
 core() {
   # The generated schedule set and the model-based state machine are too slow
   # under the interpreter. Run the single full-event case instead. The ledger,
-  # reveal, and async property tests stay in scope with four cases.
+  # reveal, and queue property tests stay in scope with four cases.
   run -p swap-core --lib -- ledger::
   run -p swap-core --lib -- state::
   run -p swap-core --lib -- reveal::
-  run -p swap-core --lib -- async_queue::
+  run -p swap-core --lib -- queue::
   run -p swap-core --lib -- groups::
   run -p swap-core --lib -- a_full_event_has_no_repeats_or_own_tracks
 }

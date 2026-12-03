@@ -45,11 +45,11 @@ export function CommandPalette({
       { id: "people", label: "Go to participants", hint: "Event tools", icon: "users", aliases: ["people", "everyone", "participants"], run: () => onNavigate("people") },
       {
         id: "plan",
-        label: mode === "Async" ? "Go to queue" : "Go to schedule planner",
+        label: mode === "Queue" ? "Go to queue" : "Go to schedule planner",
         hint: "Event tools",
         icon: "shuffle",
         aliases:
-          mode === "Async"
+          mode === "Queue"
             ? ["queue", "batches", "release"]
             : ["schedule", "planner", "matrix"],
         run: () => onNavigate("plan"),

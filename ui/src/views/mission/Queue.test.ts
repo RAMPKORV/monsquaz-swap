@@ -82,7 +82,7 @@ function mission(decisions: Decision[], rounds: RoundRow[] = []): MissionControl
     facts: [],
     join: { formats: ["it"], maxFileMib: 20 },
     lateSeeds: [],
-    asyncOverview: null,
+    queueOverview: null,
     audio: {
       available: true,
       origin: "bundled",
@@ -114,11 +114,11 @@ describe("buildQueue", () => {
     // And an online gateway shows no bot card, whatever the snapshot says.
     expect(build({ ...base, bot: { ...base.bot!, status: "Reconnecting" } })).toEqual([]);
   });
-  it("asks the host to review an async late seed with its quotas", () => {
+  it("asks the host to review a queue late seed with its quotas", () => {
     const base = mission([]);
-    const asyncMission: MissionControl = {
+    const queueMission: MissionControl = {
       ...base,
-      event: { ...base.event!, mode: "Async" },
+      event: { ...base.event!, mode: "Queue" },
       lateSeeds: [
         {
           id: "late-1",
@@ -150,7 +150,7 @@ describe("buildQueue", () => {
         },
       ],
     };
-    const queue = build(asyncMission);
+    const queue = build(queueMission);
     expect(queue.map((item) => item.kind)).toEqual(["Late seed", "Late seed"]);
     expect(queue[0].consequence).toContain("Accept adds a track and Lou to the queue.");
     expect(queue[0].consequence).toContain(
@@ -163,8 +163,8 @@ describe("buildQueue", () => {
     expect(queue[0].consequence).toContain("Decline sends Lou a short note.");
     expect(queue[1].consequence).toContain("You cannot accept this seed.");
     const refused = build({
-      ...asyncMission,
-      lateSeeds: asyncMission.lateSeeds.slice(1),
+      ...queueMission,
+      lateSeeds: queueMission.lateSeeds.slice(1),
     });
     const onLateSeed = vi.fn();
     const handlers = { onLateSeed } as unknown as QueueHandlers;
@@ -419,9 +419,9 @@ describe("buildQueue", () => {
   // after approval.
   it("offers Accept first and keeps Decline secondary", () => {
     const base = mission([]);
-    const asyncMission: MissionControl = {
+    const queueMission: MissionControl = {
       ...base,
-      event: { ...base.event!, mode: "Async" },
+      event: { ...base.event!, mode: "Queue" },
       lateSeeds: [
         {
           id: "late-1",
@@ -439,7 +439,7 @@ describe("buildQueue", () => {
         },
       ],
     };
-    const items = build(asyncMission);
+    const items = build(queueMission);
     const handlers = {} as unknown as QueueHandlers;
     render(createElement(Queue, { items, handlers, empty: null }));
     const buttons = screen.getAllByRole("button").map((button) => button.textContent?.trim());

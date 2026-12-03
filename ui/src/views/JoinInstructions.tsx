@@ -24,7 +24,7 @@ export function joinMessageText({
   openSchedule?: boolean;
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
-  mode?: "Classic" | "Async";
+  mode?: "Classic" | "Queue";
   botOnline?: boolean;
   /** D-117: the event has an uploaded starter pack. */
   hasPack?: boolean;
@@ -84,7 +84,7 @@ export function JoinInstructions({
   showOpenBanner?: boolean;
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
-  mode?: "Classic" | "Async";
+  mode?: "Classic" | "Queue";
   /** D-117: the event has an uploaded starter pack. */
   hasPack?: boolean;
   /**
@@ -206,7 +206,7 @@ export function JoinInstructions({
             ) : null}
           </ol>
           <p className="field-help">
-            {mode === "Async" ? messages.join.asyncNext : messages.join.next}
+            {mode === "Queue" ? messages.join.queueNext : messages.join.next}
           </p>
           <p className="field-help">{messages.join.samePerson}</p>
         </blockquote>

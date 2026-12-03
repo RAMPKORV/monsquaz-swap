@@ -1256,7 +1256,7 @@ impl InboundService {
                 }
                 // The seed round is closed, but the person is still in the
                 // event. Their file is not a new seed; say so and keep their
-                // state. A late-seed async event is checked next.
+                // state. A late-seed queue event is checked next.
                 let closed_event = {
                     let db = self.lock();
                     EventRepo::open_for_user(db.conn(), user_id)
@@ -1653,7 +1653,7 @@ impl InboundService {
             pack_ask,
             open_schedule,
             seed_due_passed,
-            settings.mode == crate::settings::Mode::Async,
+            settings.mode == crate::settings::Mode::Queue,
         );
         let raw_content = content;
         let content = crate::copy::name_event(&event.name, &raw_content);
@@ -2882,7 +2882,7 @@ impl InboundService {
             status_text(
                 &view,
                 event.state == swap_core::EventState::ScheduleReview,
-                settings.mode == crate::settings::Mode::Async,
+                settings.mode == crate::settings::Mode::Queue,
             )
         );
         let message = OutboundMessage {
@@ -3194,7 +3194,7 @@ impl InboundService {
                 // D-090: the return is a DM, so a restore check can read it.
                 let queue = self
                     .event_settings(event_id)
-                    .is_ok_and(|settings| settings.mode == crate::settings::Mode::Async);
+                    .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue);
                 let db = self.lock();
                 enqueue_pending(
                     db.conn(),

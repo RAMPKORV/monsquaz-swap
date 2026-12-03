@@ -23,11 +23,11 @@ use swap_db::{
 use swap_discord::FakeDiscord;
 use swap_engine::{
     DeliveryWorker, Effect, EngineError, EventSettings, FillInFlow, JoinRequest, LeaveActor, Mode,
-    PassthroughPreparer, SubmitRequest, add_track_comment, answer_restore, async_coverage, claim,
-    create_event_with_secret, dispatch_async_release, expire_offer, fill_in_candidates,
+    PassthroughPreparer, SubmitRequest, add_track_comment, answer_restore, claim,
+    create_event_with_secret, dispatch_queue_release, expire_offer, fill_in_candidates,
     generate_schedule, join_with_seed, leave_event, lock_roster, open_round, open_seed_round,
-    pass_fill_in_unchanged, request_restore, reveal_with_channel, set_track_title, skip,
-    start_async_event, start_event, start_event_accepting_gaps, submit, tick_deadlines,
+    pass_fill_in_unchanged, queue_coverage, request_restore, reveal_with_channel, set_track_title,
+    skip, start_event, start_event_accepting_gaps, start_queue_event, submit, tick_deadlines,
     unresolved_turns,
 };
 use swap_files::BlobStore;
@@ -59,8 +59,8 @@ pub enum Shape {
     ClassicReminders,
     ClassicChurn,
     ClassicAutoChain,
-    AsyncWaves,
-    AsyncClaimWindow,
+    QueueWaves,
+    QueueClaimWindow,
 }
 
 impl Shape {
@@ -75,8 +75,8 @@ impl Shape {
         Shape::ClassicReminders,
         Shape::ClassicChurn,
         Shape::ClassicAutoChain,
-        Shape::AsyncWaves,
-        Shape::AsyncClaimWindow,
+        Shape::QueueWaves,
+        Shape::QueueClaimWindow,
     ];
 
     pub fn name(self) -> &'static str {
@@ -91,13 +91,13 @@ impl Shape {
             Shape::ClassicReminders => "classic_reminders",
             Shape::ClassicChurn => "classic_churn",
             Shape::ClassicAutoChain => "classic_auto_chain",
-            Shape::AsyncWaves => "async_waves",
-            Shape::AsyncClaimWindow => "async_claim_window",
+            Shape::QueueWaves => "queue_waves",
+            Shape::QueueClaimWindow => "queue_claim_window",
         }
     }
 
-    pub fn is_async(self) -> bool {
-        matches!(self, Shape::AsyncWaves | Shape::AsyncClaimWindow)
+    pub fn is_queue(self) -> bool {
+        matches!(self, Shape::QueueWaves | Shape::QueueClaimWindow)
     }
 
     pub fn min_participants(self) -> usize {
@@ -301,7 +301,7 @@ impl MatrixReport {
             "Anonymity: no pre-reveal message names a person, a user id, a title, or a comment, and every participant view stays closed.",
             "Outbox: every delivery is terminal or sent once; a second drain sends nothing.",
             "Deadlines: round deadlines, offer claim windows, and fill-in claim and edit windows match the settings; each reminder step reaches every holder once.",
-            "No silent auto-advance: a worker tick never changes the event state or the round count, and an async release never changes the event state.",
+            "No silent auto-advance: a worker tick never changes the event state or the round count, and a queue release never changes the event state.",
         ] {
             let _ = writeln!(text, "- {line}");
         }
@@ -326,7 +326,7 @@ impl MatrixReport {
         );
         let _ = writeln!(
             text,
-            "- Async release waves and claim windows run at sizes 2 and larger."
+            "- Queue release waves and claim windows run at sizes 2 and larger."
         );
         let _ = writeln!(text);
         let _ = writeln!(text, "## Seeds");
@@ -399,8 +399,8 @@ fn short_shape_name(shape: &str) -> String {
         "classic_reminders" => "reminders".to_string(),
         "classic_churn" => "churn".to_string(),
         "classic_auto_chain" => "auto-chain".to_string(),
-        "async_waves" => "async".to_string(),
-        "async_claim_window" => "async-window".to_string(),
+        "queue_waves" => "queue".to_string(),
+        "queue_claim_window" => "queue-window".to_string(),
         other => other.to_string(),
     }
 }
@@ -816,12 +816,12 @@ impl<'a> CaseRunner<'a> {
         if self.spec.shape == Shape::ClassicFlexibleAway {
             self.add_away_range()?;
         }
-        if self.spec.shape.is_async() {
+        if self.spec.shape.is_queue() {
             {
                 let db = self.db();
                 self.step(
-                    "start async event",
-                    start_async_event(&db, &event_id, self.now + 1),
+                    "start queue event",
+                    start_queue_event(&db, &event_id, self.now + 1),
                 )?;
             }
             self.now += 2;
@@ -892,8 +892,8 @@ impl<'a> CaseRunner<'a> {
         Ok(())
     }
 
-    fn setup_was_async(&self) -> bool {
-        self.spec.shape.is_async()
+    fn setup_was_queue(&self) -> bool {
+        self.spec.shape.is_queue()
     }
 
     fn max_handoffs_for(&self, _index: usize) -> u32 {
@@ -911,8 +911,8 @@ impl<'a> CaseRunner<'a> {
             Shape::ClassicFlexible
             | Shape::ClassicFlexibleGroups
             | Shape::ClassicFlexibleAway
-            | Shape::AsyncWaves
-            | Shape::AsyncClaimWindow => 0,
+            | Shape::QueueWaves
+            | Shape::QueueClaimWindow => 0,
         }
     }
 
@@ -922,7 +922,7 @@ impl<'a> CaseRunner<'a> {
             Shape::ClassicStrictCapped => max.min(3),
             Shape::ClassicChurn => 4.min(max),
             Shape::ClassicAutoChain | Shape::ClassicReminders => max.min(2),
-            Shape::AsyncWaves | Shape::AsyncClaimWindow => 0,
+            Shape::QueueWaves | Shape::QueueClaimWindow => 0,
             _ => max,
         }
     }
@@ -982,8 +982,8 @@ impl<'a> CaseRunner<'a> {
     }
 
     fn run(&mut self) -> Result<(), CaseError> {
-        if self.setup_was_async() {
-            self.run_async()
+        if self.setup_was_queue() {
+            self.run_queue()
         } else {
             self.run_classic()
         }
@@ -1691,7 +1691,7 @@ impl<'a> CaseRunner<'a> {
         Ok(())
     }
 
-    fn run_async(&mut self) -> Result<(), CaseError> {
+    fn run_queue(&mut self) -> Result<(), CaseError> {
         let first_midnight = (MATRIX_BASE_TIME / DAY + 1) * DAY;
         let claim_window = self.settings.claim_window_secs;
         let days = 3;
@@ -1701,38 +1701,38 @@ impl<'a> CaseRunner<'a> {
             let outcome = {
                 let db = self.db();
                 self.step(
-                    "async release one",
-                    dispatch_async_release(&db, &self.event_id, self.now),
+                    "queue release one",
+                    dispatch_queue_release(&db, &self.event_id, self.now),
                 )?
             };
-            self.record_effects("async release one", &outcome.effects);
-            self.check_state("async release one", EventState::Active)?;
-            self.resolve_async_offers(day)?;
+            self.record_effects("queue release one", &outcome.effects);
+            self.check_state("queue release one", EventState::Active)?;
+            self.resolve_queue_offers(day)?;
 
             let wave_two = first_midnight + day * DAY + 2 * HOUR + 10 * 60;
             self.now = wave_two;
             let outcome = {
                 let db = self.db();
                 self.step(
-                    "async release two",
-                    dispatch_async_release(&db, &self.event_id, self.now),
+                    "queue release two",
+                    dispatch_queue_release(&db, &self.event_id, self.now),
                 )?
             };
-            self.record_effects("async release two", &outcome.effects);
-            self.check_state("async release two", EventState::Active)?;
-            self.resolve_async_offers(day)?;
+            self.record_effects("queue release two", &outcome.effects);
+            self.check_state("queue release two", EventState::Active)?;
+            self.resolve_queue_offers(day)?;
 
             // Mid-window: a claim reminder exists for an offered row.
             self.now = wave_one + claim_window / 2;
             if self.now < wave_two {
                 self.now = wave_two;
             }
-            self.tick_without_advance("async reminder tick", self.now)?;
-            self.check_state("async reminder tick", EventState::Active)?;
+            self.tick_without_advance("queue reminder tick", self.now)?;
+            self.check_state("queue reminder tick", EventState::Active)?;
 
             self.now = wave_one + claim_window + 60;
-            self.tick_without_advance("async expiry tick", self.now)?;
-            self.check_state("async expiry tick", EventState::Active)?;
+            self.tick_without_advance("queue expiry tick", self.now)?;
+            self.check_state("queue expiry tick", EventState::Active)?;
             self.check_active(&format!("day {day}"))?;
         }
         // Resolve any offer that outlived the scripted days.
@@ -1747,13 +1747,13 @@ impl<'a> CaseRunner<'a> {
                 .max()
                 .unwrap_or(self.now);
             self.now = due.max(self.now) + 1;
-            self.tick_without_advance("async final tick", self.now)?;
+            self.tick_without_advance("queue final tick", self.now)?;
         }
-        self.check_active("async end")?;
-        self.finish_async()
+        self.check_active("queue end")?;
+        self.finish_queue()
     }
 
-    fn resolve_async_offers(&mut self, _day: i64) -> Result<(), CaseError> {
+    fn resolve_queue_offers(&mut self, _day: i64) -> Result<(), CaseError> {
         let active = self.active_assignments()?;
         let mut ordered = active;
         ordered.sort_by(|left, right| {
@@ -1782,22 +1782,22 @@ impl<'a> CaseRunner<'a> {
         Ok(())
     }
 
-    fn finish_async(&mut self) -> Result<(), CaseError> {
+    fn finish_queue(&mut self) -> Result<(), CaseError> {
         let coverage = {
             let db = self.db();
-            self.step("async coverage", async_coverage(&db, &self.event_id))?
+            self.step("queue coverage", queue_coverage(&db, &self.event_id))?
         };
-        self.expect(coverage.tracks == self.spec.participants, "async coverage")?;
+        self.expect(coverage.tracks == self.spec.participants, "queue coverage")?;
         self.expect(
             coverage.participants == self.spec.participants,
-            "async coverage",
+            "queue coverage",
         )?;
         let seen = self.seen.len();
-        self.expect(coverage.exposed_pairs == seen, "async coverage")?;
-        let target = self.settings.async_claims_per_participant.unwrap_or(0) as usize;
+        self.expect(coverage.exposed_pairs == seen, "queue coverage")?;
+        let target = self.settings.queue_claims_per_participant.unwrap_or(0) as usize;
         self.expect(
             coverage.target_handoffs == self.spec.participants * target,
-            "async coverage",
+            "queue coverage",
         )?;
         // Every ready person with a gap must have a reported reason.
         let db = self.db();
@@ -1824,8 +1824,8 @@ impl<'a> CaseRunner<'a> {
             });
             if !explained {
                 self.push(
-                    "async.coverage_gap",
-                    "async coverage",
+                    "queue.coverage_gap",
+                    "queue coverage",
                     format!("{} has no reported gap", participant.user_id),
                 );
             }
@@ -2427,7 +2427,7 @@ impl<'a> CaseRunner<'a> {
     }
 
     fn check_plan_policy(&mut self) -> Result<(), CaseError> {
-        if self.spec.shape.is_async() {
+        if self.spec.shape.is_queue() {
             return Ok(());
         }
         let rounds = self.plan_rounds;
@@ -2669,7 +2669,7 @@ impl<'a> CaseRunner<'a> {
     }
 
     fn check_plan_coverage(&mut self) -> Result<(), CaseError> {
-        if self.spec.shape.is_async() {
+        if self.spec.shape.is_queue() {
             return Ok(());
         }
         let db = self.db();
@@ -2864,7 +2864,7 @@ impl<'a> CaseRunner<'a> {
                         assignment.round,
                         &assignment.track_code,
                     );
-                if self.spec.shape.is_async() {
+                if self.spec.shape.is_queue() {
                     let expected = assignment.offered_at + self.settings.claim_window_secs;
                     if assignment.claim_deadline_at != Some(expected) {
                         self.push(
@@ -3248,7 +3248,7 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
         Shape::ClassicStrictCapped => max_rounds.min(3),
         Shape::ClassicChurn => max_rounds.min(4),
         Shape::ClassicAutoChain | Shape::ClassicReminders => max_rounds.min(2),
-        Shape::AsyncWaves | Shape::AsyncClaimWindow => max_rounds,
+        Shape::QueueWaves | Shape::QueueClaimWindow => max_rounds,
         _ => max_rounds,
     };
     let mut settings = EventSettings {
@@ -3278,16 +3278,16 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
         Shape::ClassicAutoChain => {
             settings.fill_in_flow = FillInFlow::AutoChain;
         }
-        Shape::AsyncWaves | Shape::AsyncClaimWindow => {
-            settings.mode = Mode::Async;
+        Shape::QueueWaves | Shape::QueueClaimWindow => {
+            settings.mode = Mode::Queue;
             settings.rounds = None;
             settings.group_mode = None;
             settings.handoff_policy = Some("Flexible".to_string());
-            settings.async_expected_songs = Some(participants as u32);
-            settings.async_claims_per_participant = Some(if participants <= 2 { 1 } else { 2 });
-            settings.async_release_time = Some("00:00".to_string());
-            settings.async_wave_offset_secs = 2 * HOUR;
-            settings.claim_window_secs = if shape == Shape::AsyncClaimWindow {
+            settings.queue_expected_songs = Some(participants as u32);
+            settings.queue_claims_per_participant = Some(if participants <= 2 { 1 } else { 2 });
+            settings.queue_release_time = Some("00:00".to_string());
+            settings.queue_wave_offset_secs = 2 * HOUR;
+            settings.claim_window_secs = if shape == Shape::QueueClaimWindow {
                 24 * HOUR
             } else {
                 12 * HOUR
@@ -3333,7 +3333,7 @@ mod tests {
     fn a_case_runs_the_real_engine() {
         let report = run_matrix(&MatrixConfig {
             sizes: vec![3],
-            shapes: vec![Shape::ClassicStrict, Shape::AsyncWaves],
+            shapes: vec![Shape::ClassicStrict, Shape::QueueWaves],
         });
         assert_eq!(report.summary.cases, 2);
         assert!(report.all_passed(), "{:#?}", report.cases);

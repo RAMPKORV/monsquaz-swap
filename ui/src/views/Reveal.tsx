@@ -360,13 +360,13 @@ export function RevealView({
       <div className="view">
         <PageHeader
           title="Reveal show"
-          description={`The host-only presenter appears after the event has tracks. Start the event and open ${mode === "Async" ? "the queue" : "a round"} first.`}
+          description={`The host-only presenter appears after the event has tracks. Start the event and open ${mode === "Queue" ? "the queue" : "a round"} first.`}
         />
         {data.eventName ? (
           <EmptyState
             icon="play"
             title="The album is not ready"
-            detail={`The reveal show appears after the event has tracks. Start the event and open ${mode === "Async" ? "the queue" : "a round"} first.`}
+            detail={`The reveal show appears after the event has tracks. Start the event and open ${mode === "Queue" ? "the queue" : "a round"} first.`}
             action={
               <Button
                 variant="primary"
@@ -450,7 +450,7 @@ export function RevealView({
       {roundsRemain ? (
         <p className="reveal-gate" role="status">
           <Icon name="clock" size={16} />
-          {event?.mode === "Async"
+          {event?.mode === "Queue"
             ? "Preview. The queue is still running. You can check titles and credits now. Publish opens when the queue is done."
             : `Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now. Publish opens after the last round.`}
         </p>
@@ -461,7 +461,7 @@ export function RevealView({
             ? `${countOf(blockedTurns, "track")} still ${
                 blockedTurns === 1 ? "needs" : "need"
               } a decision; marked in the album.`
-            : mode === "Async"
+            : mode === "Queue"
               ? "You can publish when the queue is done."
               : "You can publish when every round is done."}
         </p>
@@ -625,7 +625,7 @@ export function RevealView({
                     preview fails. A missing preview says nothing here. */}
                 {seedVersion ? (
                   <AudioPlayer
-                    label={mode === "Async" ? "Seed" : "Seed (Round 1)"}
+                    label={mode === "Queue" ? "Seed" : "Seed (Round 1)"}
                     version={seedVersion}
                     audio={audio}
                     name={roleFor(seedVersion.holderId, seedVersion.holderName)}
@@ -697,7 +697,7 @@ export function RevealView({
               <div className="card__header">
                 <h2 id="reveal-credits-title">Credits</h2>
                 <span className="card__meta">
-                  Seed owner and every {mode === "Async" ? "batch" : "round"}
+                  Seed owner and every {mode === "Queue" ? "batch" : "round"}
                 </span>
               </div>
               <ol className="reveal-credits" role="list">
@@ -976,7 +976,7 @@ export function RevealView({
         >
           <p>
             Missed turn: {missTarget.holderName ?? "this person"} never gets this track again;{" "}
-            {mode === "Async"
+            {mode === "Queue"
               ? "it goes back to the queue."
               : "it moves on unchanged or to a fill-in."}{" "}
             This cannot be undone.

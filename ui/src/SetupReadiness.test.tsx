@@ -145,7 +145,7 @@ describe("Setup Review readiness", () => {
   // scenario: A new event adds the pack after it is created
 
   it("says joining for a queue event with no pack", async () => {
-    setUrl("?demo=1&view=setup&step=review&state=seed-setup&mode=Async");
+    setUrl("?demo=1&view=setup&step=review&state=seed-setup&mode=Queue");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
@@ -331,7 +331,7 @@ describe("Setup consistency", () => {
   });
 
   it("shows the release time in 24-hour form and rejects 12-hour input", async () => {
-    setUrl("?demo=1&view=setup&state=seed-setup&mode=Async&focus=async-settings");
+    setUrl("?demo=1&view=setup&state=seed-setup&mode=Queue&focus=queue-settings");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
@@ -348,7 +348,7 @@ describe("Setup consistency", () => {
   });
 
   it("shows the review release time in 24-hour form", async () => {
-    setUrl("?demo=1&view=setup&state=async&step=review");
+    setUrl("?demo=1&view=setup&state=queue&step=review");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
@@ -357,7 +357,7 @@ describe("Setup consistency", () => {
   });
 
   it("names the claim reminder failure one way", async () => {
-    setUrl("?demo=1&view=setup&state=seed-setup&mode=Async&asyncInvalid=1&step=review");
+    setUrl("?demo=1&view=setup&state=seed-setup&mode=Queue&queueInvalid=1&step=review");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 

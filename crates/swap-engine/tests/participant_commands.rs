@@ -1651,7 +1651,7 @@ fn the_lower_limit_starts_at_the_minimum_that_fills_the_schedule() {
         ..EventSettings::default()
     };
     let asynchronous = EventSettings {
-        mode: Mode::Async,
+        mode: Mode::Queue,
         rounds: Some(4),
         ..EventSettings::default()
     };
@@ -1859,17 +1859,17 @@ async fn an_old_timezone_button_says_the_bot_needs_no_timezone() {
     assert_eq!(participant(&db, user_id).timezone, before);
 }
 
-fn async_signup() -> Fixture {
+fn queue_signup() -> Fixture {
     signup_open_with(EventSettings {
-        mode: swap_engine::Mode::Async,
+        mode: swap_engine::Mode::Queue,
         ..EventSettings::default()
     })
 }
 
-// scenario: An async join skips the claim cap step
+// scenario: A queue join skips the claim cap step
 #[tokio::test]
-async fn an_async_join_asks_nothing_and_names_the_host() {
-    let (service, discord, _db, _directory) = service(async_signup());
+async fn an_queue_join_asks_nothing_and_names_the_host() {
+    let (service, discord, _db, _directory) = service(queue_signup());
     command(&service, "user-09", SlashCommand::Join).await;
     let join = last_dm_message(&discord, "user-09");
     assert!(join.buttons.is_empty(), "{}", join.content);
@@ -1936,7 +1936,7 @@ async fn status_offers_no_change_after_close_or_in_the_queue() {
         Vec::<String>::new()
     );
 
-    let (service, discord, _db, _directory) = service(async_signup());
+    let (service, discord, _db, _directory) = service(queue_signup());
     command(&service, "user-09", SlashCommand::Join).await;
     command(&service, "user-09", SlashCommand::Status).await;
     assert_eq!(

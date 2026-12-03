@@ -26,8 +26,8 @@ export type Scenario =
   | "seed-setup"
   | "infeasible"
   | "flexible"
-  | "async"
-  | "async-invalid"
+  | "queue"
+  | "queue-invalid"
   | "expiry"
   | "outage"
   | "quiet"
@@ -50,7 +50,7 @@ export type MissionControl = {
   facts: EventFact[];
   join: JoinInfo;
   lateSeeds: LateSeed[];
-  asyncOverview: AsyncOverview | null;
+  queueOverview: QueueOverview | null;
   rounds: RoundRow[];
   /** Slots the host passed unchanged; their gap cards stay hidden (MSW-243). */
   passedTurns?: { round: number; trackCode: string }[];
@@ -128,7 +128,7 @@ export type RoundRow = {
   trackCodes: string[];
 };
 
-export type AsyncOverview = {
+export type QueueOverview = {
   expectedSongs: number | null;
   tracks: number;
   people: number;
@@ -156,7 +156,7 @@ export type JoinInfo = {
 export type EventSummary = {
   id: string;
   name: string;
-  mode: "Classic" | "Async";
+  mode: "Classic" | "Queue";
   /** The event's stored IANA zone for every displayed deadline. */
   hostTimezone?: string;
   stage: "Setup" | "Join phase" | "Schedule review" | "Active" | "Paused" | "Reveal";
@@ -470,7 +470,7 @@ export type BotSetupInput = {
   allowSessionOnly: boolean;
 };
 
-export type EventMode = "Classic" | "Async";
+export type EventMode = "Classic" | "Queue";
 
 export type SetupWarning = {
   id: string;
@@ -493,9 +493,9 @@ export type EventDraft = {
   rotation: "Participants" | "Track pools" | "Merge/re-split";
   scheduleVisibility: "Hidden" | "Open";
   handoffPolicy: "Strict" | "Flexible";
-  asyncExpectedSongs: number | null;
-  asyncClaimsPerParticipant: number | null;
-  asyncReleaseTime: string;
+  queueExpectedSongs: number | null;
+  queueClaimsPerParticipant: number | null;
+  queueReleaseTime: string;
   /** The host IANA zone for the release wall-clock time (MSW-087). */
   hostTimezone: string;
   /** `null` disables the claim reminder (MSW-086). */
@@ -810,7 +810,7 @@ export type PlanData = {
 
 export type HandoverHeader = {
   eventName: string;
-  mode: "Classic" | "Async";
+  mode: "Classic" | "Queue";
   scheduleVersion: number;
   exportedAt: number;
   rounds: number;

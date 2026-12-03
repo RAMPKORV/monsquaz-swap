@@ -12,7 +12,7 @@ the acceptance coverage.
 | DB | rusqlite in-memory + temp files | migrations, constraints, transactions, ledger |
 | Acceptance | `cucumber-rs` + fake Discord | user journeys and error paths |
 | Contract | recorded Discord payloads / `wiremock` | Twilight request shapes and rate limits |
-| Simulation | `swap-sim` | classic profiles, invariants, leaks, fuzzing; groups/async/outages next |
+| Simulation | `swap-sim` | classic profiles, invariants, leaks, fuzzing; groups/queue/outages next |
 | UI | Vitest + Testing Library | views, states, accessibility basics |
 | E2E | WebdriverIO/Tauri driver | packaged app boot and one full journey |
 | Live smoke | real test guild + consenting humans | Discord accepts the real flow |
@@ -54,7 +54,7 @@ No live bot in pull-request CI. Use fake adapters and recorded payloads.
 | Area | Feature file |
 |---|---|
 | Classic scheduling | `specs/features/scheduling.feature` |
-| Async queue | `specs/features/async_queue.feature` |
+| Queue | `specs/features/queue.feature` |
 | Groups | `specs/features/groups.feature` |
 | Join and seed | `specs/features/join_and_seed.feature` |
 | Claim and submit | `specs/features/delivery.feature` |
@@ -74,8 +74,8 @@ No live bot in pull-request CI. Use fake adapters and recorded payloads.
 | Classic 12, 3 rounds | baseline |
 | Classic hidden/visible | anonymity and UI |
 | Groups with swap | rotation, feasibility |
-| Async 20, 6 rounds | queue, claim, deadlines |
-| Async with unresponsive participant | Ready gate, strikes, gap report |
+| Queue 20, 6 rounds | queue, claim, deadlines |
+| Queue with unresponsive participant | Ready gate, strikes, gap report |
 | Late seed | quotas, roster changes |
 | Mass dropout | fill-ins, orphans, reveal gaps |
 | DM closed / no mutual guild | fallback and host alert |

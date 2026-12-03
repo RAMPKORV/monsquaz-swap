@@ -15,7 +15,7 @@ class Mode(IntEnum):
     """Event mode."""
 
     CLASSIC = 0
-    ASYNC = 1
+    QUEUE = 1
 
 
 class Role(IntEnum):

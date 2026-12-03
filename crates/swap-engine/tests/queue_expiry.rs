@@ -1,4 +1,4 @@
-//! Async expiry (D-118), the last-resort re-offer, claim reminder, and the zoned release
+//! Queue expiry (D-118), the last-resort re-offer, claim reminder, and the zoned release
 //! (MSW-084..MSW-087).
 
 use swap_core::{AssignmentStatus, Readiness, TrackState};
@@ -7,14 +7,14 @@ use swap_db::{
     PackRecord, PackRepo, ParticipantRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
-    Effect, EventSettings, JoinRequest, PassthroughPreparer, async_coverage, claim,
-    create_event_with_secret, dispatch_async_wave, dispatch_pending, join_with_seed, lock_roster,
-    next_async_release, open_seed_round, set_participant_ready, skip, start_async_event,
+    Effect, EventSettings, JoinRequest, PassthroughPreparer, claim, create_event_with_secret,
+    dispatch_pending, dispatch_queue_wave, join_with_seed, lock_roster, next_queue_release,
+    open_seed_round, queue_coverage, set_participant_ready, skip, start_queue_event,
     tick_deadlines,
 };
 use swap_files::BlobStore;
 
-const EVENT: &str = "evt-async";
+const EVENT: &str = "evt-queue";
 const SECRET: &str = "0000000000000000000000000000002b";
 const T0: i64 = 1_000;
 const T1: i64 = 2_000;
@@ -28,7 +28,7 @@ struct Fixture {
     _directory: tempfile::TempDir,
     /// The wave that the start dispatched (MSW-279). The first call to
     /// `offers` reads it instead of dispatching an empty second wave.
-    first_wave: std::cell::RefCell<Option<swap_engine::AsyncWaveOutcome>>,
+    first_wave: std::cell::RefCell<Option<swap_engine::QueueWaveOutcome>>,
 }
 
 impl Fixture {
@@ -36,7 +36,7 @@ impl Fixture {
         let directory = tempfile::tempdir().unwrap();
         let db = Db::open(directory.path().join("swap.db")).unwrap();
         let store = BlobStore::new(directory.path().join("blobs"));
-        create_event_with_secret(&db, EVENT, "Async Swap", 42, &settings, Some(SECRET), T0)
+        create_event_with_secret(&db, EVENT, "Queue Swap", 42, &settings, Some(SECRET), T0)
             .unwrap();
         MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
         let blob = store.store(b"IMPMtest-pack").unwrap();
@@ -76,7 +76,7 @@ impl Fixture {
             .unwrap();
         }
         lock_roster(&db, EVENT, T1).unwrap();
-        let first_wave = start_async_event(&db, EVENT, T2).unwrap();
+        let first_wave = start_queue_event(&db, EVENT, T2).unwrap();
         Self {
             db,
             store,
@@ -85,7 +85,7 @@ impl Fixture {
         }
     }
 
-    fn first_wave(&self) -> swap_engine::AsyncWaveOutcome {
+    fn first_wave(&self) -> swap_engine::QueueWaveOutcome {
         self.first_wave
             .borrow_mut()
             .take()
@@ -96,7 +96,7 @@ impl Fixture {
         if self.first_wave.borrow().is_some() {
             return offers(&self.first_wave().effects);
         }
-        offers(&dispatch_async_wave(&self.db, EVENT, now).unwrap().effects)
+        offers(&dispatch_queue_wave(&self.db, EVENT, now).unwrap().effects)
     }
 
     fn expire_all(&self, now: i64) {
@@ -141,9 +141,9 @@ fn offers(effects: &[Effect]) -> Vec<(String, String, String)> {
         .collect()
 }
 
-fn async_settings() -> EventSettings {
+fn queue_settings() -> EventSettings {
     EventSettings {
-        mode: swap_engine::Mode::Async,
+        mode: swap_engine::Mode::Queue,
         handoff_policy: Some("Flexible".to_string()),
         ..EventSettings::default()
     }
@@ -153,7 +153,7 @@ fn async_settings() -> EventSettings {
 // scenario: A missed offer tells the person that nothing is needed
 #[test]
 fn an_expiry_counts_tells_the_host_and_never_pauses() {
-    let fixture = Fixture::new(3, async_settings());
+    let fixture = Fixture::new(3, queue_settings());
     let first = fixture.offers(T3);
     assert_eq!(first.len(), 3);
     fixture.expire_all(T3 + DAY + 1);
@@ -200,7 +200,7 @@ fn an_expiry_counts_tells_the_host_and_never_pauses() {
         );
     }
     // The next wave offers again at once: nobody is blocked.
-    let wave = dispatch_async_wave(&fixture.db, EVENT, T3 + DAY + 2).unwrap();
+    let wave = dispatch_queue_wave(&fixture.db, EVENT, T3 + DAY + 2).unwrap();
     assert_eq!(wave.offers, 3);
     assert!(
         wave.skips
@@ -218,7 +218,7 @@ fn an_expiry_counts_tells_the_host_and_never_pauses() {
 // scenario: A resume keeps the expiry count
 #[test]
 fn a_resume_keeps_the_expiry_count() {
-    let fixture = Fixture::new(3, async_settings());
+    let fixture = Fixture::new(3, queue_settings());
     let first = fixture.offers(T3);
     fixture.expire_all(T3 + DAY + 1);
     let person = &first[0].0;
@@ -230,12 +230,12 @@ fn a_resume_keeps_the_expiry_count() {
 // scenario: The last-resort rule uses the pair only when nobody else can take it
 #[test]
 fn last_resort_does_not_use_the_pair_when_someone_else_can_take_it() {
-    let fixture = Fixture::new(3, async_settings());
+    let fixture = Fixture::new(3, queue_settings());
     let first = fixture.offers(T3);
     assert_eq!(first.len(), 3);
     fixture.expire_all(T3 + DAY + 1);
 
-    let wave = dispatch_async_wave(&fixture.db, EVENT, T3 + DAY + 2).unwrap();
+    let wave = dispatch_queue_wave(&fixture.db, EVENT, T3 + DAY + 2).unwrap();
     for (person, _, track) in &first {
         assert!(
             !offers(&wave.effects)
@@ -249,7 +249,7 @@ fn last_resort_does_not_use_the_pair_when_someone_else_can_take_it() {
 // scenario: The last-resort rule uses the pair only when nobody else can take it
 #[test]
 fn last_resort_returns_the_pair_when_no_other_person_can() {
-    let fixture = Fixture::new(2, async_settings());
+    let fixture = Fixture::new(2, queue_settings());
     let first = fixture.offers(T3);
     assert_eq!(first.len(), 2);
     fixture.expire_all(T3 + DAY + 1);
@@ -288,7 +288,7 @@ fn last_resort_returns_the_pair_when_no_other_person_can() {
 async fn the_claim_reminder_fires_once_with_the_remaining_time() {
     let settings = EventSettings {
         claim_reminder_secs: Some(6 * 60 * 60),
-        ..async_settings()
+        ..queue_settings()
     };
     let fixture = Fixture::new(3, settings);
     fixture.offers(T3);
@@ -353,7 +353,7 @@ async fn the_claim_reminder_fires_once_with_the_remaining_time() {
 fn a_claim_cancels_the_reminder_and_a_reoffer_gets_a_new_one() {
     let settings = EventSettings {
         claim_reminder_secs: Some(6 * 60 * 60),
-        ..async_settings()
+        ..queue_settings()
     };
     let fixture = Fixture::new(3, settings);
     let first = fixture.offers(T3);
@@ -400,7 +400,7 @@ fn a_claim_cancels_the_reminder_and_a_reoffer_gets_a_new_one() {
 async fn a_claim_cancels_a_queued_reminder() {
     let settings = EventSettings {
         claim_reminder_secs: Some(6 * 60 * 60),
-        ..async_settings()
+        ..queue_settings()
     };
     let fixture = Fixture::new(3, settings);
     let first = fixture.offers(T3);
@@ -441,7 +441,7 @@ async fn a_claim_cancels_a_queued_reminder() {
 fn a_disabled_claim_reminder_sends_nothing() {
     let settings = EventSettings {
         claim_reminder_secs: None,
-        ..async_settings()
+        ..queue_settings()
     };
     let fixture = Fixture::new(3, settings);
     fixture.offers(T3);
@@ -454,16 +454,16 @@ fn a_disabled_claim_reminder_sends_nothing() {
 #[test]
 fn the_release_uses_the_host_zone_in_winter_and_summer() {
     let settings = EventSettings {
-        mode: swap_engine::Mode::Async,
-        async_release_time: Some("18:00".to_string()),
+        mode: swap_engine::Mode::Queue,
+        queue_release_time: Some("18:00".to_string()),
         host_timezone: Some("Europe/Stockholm".to_string()),
-        async_wave_offset_secs: 2 * 60 * 60,
+        queue_wave_offset_secs: 2 * 60 * 60,
         ..EventSettings::default()
     };
     let fixture = Fixture::new(2, settings);
-    let winter = next_async_release(&fixture.db, EVENT, 1_768_435_200).unwrap();
+    let winter = next_queue_release(&fixture.db, EVENT, 1_768_435_200).unwrap();
     assert_eq!(winter.next_at, 1_768_496_400);
-    let summer = next_async_release(&fixture.db, EVENT, 1_784_073_600).unwrap();
+    let summer = next_queue_release(&fixture.db, EVENT, 1_784_073_600).unwrap();
     assert_eq!(summer.next_at, 1_784_131_200);
 }
 
@@ -471,15 +471,15 @@ fn the_release_uses_the_host_zone_in_winter_and_summer() {
 #[test]
 fn a_release_time_in_the_spring_forward_gap_moves_forward() {
     let settings = EventSettings {
-        mode: swap_engine::Mode::Async,
-        async_release_time: Some("02:30".to_string()),
+        mode: swap_engine::Mode::Queue,
+        queue_release_time: Some("02:30".to_string()),
         host_timezone: Some("Europe/Stockholm".to_string()),
         ..EventSettings::default()
     };
     let fixture = Fixture::new(2, settings);
     // 2026-03-29 00:00 UTC is before the gap. 02:30 does not exist and moves
     // to 03:30 local, which is 01:30 UTC.
-    let release = next_async_release(&fixture.db, EVENT, 1_774_742_400).unwrap();
+    let release = next_queue_release(&fixture.db, EVENT, 1_774_742_400).unwrap();
     assert_eq!(release.next_at, 1_774_747_800);
 }
 
@@ -487,14 +487,14 @@ fn a_release_time_in_the_spring_forward_gap_moves_forward() {
 #[test]
 fn a_release_time_in_the_fall_back_overlap_uses_the_earlier_offset() {
     let settings = EventSettings {
-        mode: swap_engine::Mode::Async,
-        async_release_time: Some("02:30".to_string()),
+        mode: swap_engine::Mode::Queue,
+        queue_release_time: Some("02:30".to_string()),
         host_timezone: Some("Europe/Stockholm".to_string()),
         ..EventSettings::default()
     };
     let fixture = Fixture::new(2, settings);
     // 2026-10-25 00:00 UTC. 02:30 happens twice; the earlier offset is CEST.
-    let release = next_async_release(&fixture.db, EVENT, 1_792_886_400).unwrap();
+    let release = next_queue_release(&fixture.db, EVENT, 1_792_886_400).unwrap();
     assert_eq!(release.next_at, 1_792_888_200);
 }
 
@@ -502,9 +502,9 @@ fn a_release_time_in_the_fall_back_overlap_uses_the_earlier_offset() {
 #[test]
 fn a_daily_window_runs_two_dispatch_waves() {
     let settings = EventSettings {
-        async_release_time: Some("18:00".to_string()),
+        queue_release_time: Some("18:00".to_string()),
         host_timezone: Some("UTC".to_string()),
-        ..async_settings()
+        ..queue_settings()
     };
     let fixture = Fixture::new(4, settings);
     // The start wave holds every track. Let it expire so the daily window
@@ -514,7 +514,7 @@ fn a_daily_window_runs_two_dispatch_waves() {
     set_participant_ready(&fixture.db, EVENT, &paused, false, T3).unwrap();
     // 2026-01-15 18:00 UTC.
     let first_at = 1_768_500_000;
-    let first = swap_engine::dispatch_async_release(&fixture.db, EVENT, first_at).unwrap();
+    let first = swap_engine::dispatch_queue_release(&fixture.db, EVENT, first_at).unwrap();
     assert_eq!(first.offers, 3);
 
     // One offer is claimed and skipped, so the track returns to the pool. The
@@ -540,7 +540,7 @@ fn a_daily_window_runs_two_dispatch_waves() {
     .unwrap();
     skip(&fixture.db, EVENT, &person, first_at + 120).unwrap();
     set_participant_ready(&fixture.db, EVENT, &paused, true, first_at + 180).unwrap();
-    let second = swap_engine::dispatch_async_release(&fixture.db, EVENT, first_at + 7_200).unwrap();
+    let second = swap_engine::dispatch_queue_release(&fixture.db, EVENT, first_at + 7_200).unwrap();
     assert!(second.offers >= 1);
 }
 
@@ -548,22 +548,22 @@ fn a_daily_window_runs_two_dispatch_waves() {
 #[test]
 fn a_changed_host_zone_moves_the_next_release() {
     let stockholm = EventSettings {
-        mode: swap_engine::Mode::Async,
-        async_release_time: Some("18:00".to_string()),
+        mode: swap_engine::Mode::Queue,
+        queue_release_time: Some("18:00".to_string()),
         host_timezone: Some("Europe/Stockholm".to_string()),
         ..EventSettings::default()
     };
     let fixture = Fixture::new(2, stockholm);
-    let before = next_async_release(&fixture.db, EVENT, 1_768_435_200).unwrap();
+    let before = next_queue_release(&fixture.db, EVENT, 1_768_435_200).unwrap();
 
     let new_york = EventSettings {
-        mode: swap_engine::Mode::Async,
-        async_release_time: Some("18:00".to_string()),
+        mode: swap_engine::Mode::Queue,
+        queue_release_time: Some("18:00".to_string()),
         host_timezone: Some("America/New_York".to_string()),
         ..EventSettings::default()
     };
     let other = Fixture::new(2, new_york);
-    let after = next_async_release(&other.db, EVENT, 1_768_435_200).unwrap();
+    let after = next_queue_release(&other.db, EVENT, 1_768_435_200).unwrap();
     assert_ne!(before.next_at, after.next_at);
 }
 
@@ -571,7 +571,7 @@ fn a_changed_host_zone_moves_the_next_release() {
 // scenario: An expired offer does not mark the pair seen
 #[test]
 fn an_expired_pair_is_not_seen() {
-    let fixture = Fixture::new(3, async_settings());
+    let fixture = Fixture::new(3, queue_settings());
     let first = fixture.offers(T3);
     fixture.expire_all(T3 + DAY + 1);
     let (person, _, track) = first[0].clone();
@@ -598,7 +598,7 @@ fn an_expired_pair_is_not_seen() {
 // scenario: An offer does not deliver a file
 #[tokio::test]
 async fn an_offer_delivers_the_claim_deadline_and_no_file() {
-    let settings = async_settings();
+    let settings = queue_settings();
     let claim_window = settings.claim_window_secs;
     let fixture = Fixture::new(3, settings);
     // A ready participant with no current track gets an offer for a pool track.
@@ -668,7 +668,7 @@ async fn an_offer_delivers_the_claim_deadline_and_no_file() {
 // scenario: A claim delivers the file and starts the deadline
 #[test]
 fn a_claim_delivers_the_file_and_starts_the_deadline() {
-    let settings = async_settings();
+    let settings = queue_settings();
     let window = settings.round_window_secs;
     let fixture = Fixture::new(3, settings);
     let (person, assignment, track) = fixture.offers(T3)[0].clone();
@@ -719,8 +719,8 @@ fn a_claim_delivers_the_file_and_starts_the_deadline() {
 #[test]
 fn the_queue_stops_offers_at_the_claim_cap() {
     let settings = EventSettings {
-        async_claims_per_participant: Some(1),
-        ..async_settings()
+        queue_claims_per_participant: Some(1),
+        ..queue_settings()
     };
     let fixture = Fixture::new(4, settings);
     let first = fixture.offers(T3);
@@ -737,7 +737,7 @@ fn the_queue_stops_offers_at_the_claim_cap() {
     // A skip after a claim counts as seen, so it uses the one claim.
     skip(&fixture.db, EVENT, &person, T3 + 2).unwrap();
 
-    let next = dispatch_async_wave(&fixture.db, EVENT, T3 + 3).unwrap();
+    let next = dispatch_queue_wave(&fixture.db, EVENT, T3 + 3).unwrap();
     assert!(
         offers(&next.effects)
             .iter()
@@ -750,7 +750,7 @@ fn the_queue_stops_offers_at_the_claim_cap() {
             .any(|skip| skip.participant_id == person && skip.reason.contains("claim cap"))
     );
     // A later wave sends no offer and no second claim cap message.
-    let later = dispatch_async_wave(&fixture.db, EVENT, T3 + 4).unwrap();
+    let later = dispatch_queue_wave(&fixture.db, EVENT, T3 + 4).unwrap();
     assert!(
         offers(&later.effects)
             .iter()
@@ -770,7 +770,7 @@ fn the_queue_stops_offers_at_the_claim_cap() {
 // scenario: A pause during a release wave stops the offer
 #[test]
 fn a_pause_during_a_wave_stops_the_offer() {
-    let settings = EventSettings { ..async_settings() };
+    let settings = EventSettings { ..queue_settings() };
     let fixture = Fixture::new(3, settings);
     // The start wave expires, so the next wave has tracks to offer.
     fixture.expire_all(T2 + DAY + 1);
@@ -779,7 +779,7 @@ fn a_pause_during_a_wave_stops_the_offer() {
     let wave_db = Db::open(&path).unwrap();
     let host = Db::open(&path).unwrap();
     host.conn().execute_batch("BEGIN IMMEDIATE").unwrap();
-    let wave = std::thread::spawn(move || dispatch_async_wave(&wave_db, EVENT, wave_at));
+    let wave = std::thread::spawn(move || dispatch_queue_wave(&wave_db, EVENT, wave_at));
     // Give the wave time to reach the write lock. A slow start only reads the
     // pause after the commit, so the test cannot fail on a correct engine.
     std::thread::sleep(std::time::Duration::from_millis(300));
@@ -810,8 +810,8 @@ fn a_pause_during_a_wave_stops_the_offer() {
 #[test]
 fn exposure_completeness_reports_the_unexposed_pairs_and_never_forces_them() {
     let settings = EventSettings {
-        async_claims_per_participant: Some(6),
-        ..async_settings()
+        queue_claims_per_participant: Some(6),
+        ..queue_settings()
     };
     let fixture = Fixture::new(20, settings);
     let wave = fixture.first_wave();
@@ -829,7 +829,7 @@ fn exposure_completeness_reports_the_unexposed_pairs_and_never_forces_them() {
     .unwrap();
     fixture.expire_all(T3 + DAY + 1);
 
-    let coverage = async_coverage(&fixture.db, EVENT).unwrap();
+    let coverage = queue_coverage(&fixture.db, EVENT).unwrap();
     assert_eq!(coverage.participants, 20);
     assert_eq!(coverage.tracks, 20);
     assert_eq!(coverage.possible_pairs, 20 * 19);
@@ -867,7 +867,7 @@ fn exposure_completeness_reports_the_unexposed_pairs_and_never_forces_them() {
     assert!(!expired.is_empty());
     for day in 1..=3 {
         let later = offers(
-            &dispatch_async_wave(&fixture.db, EVENT, T3 + day * DAY + 2)
+            &dispatch_queue_wave(&fixture.db, EVENT, T3 + day * DAY + 2)
                 .unwrap()
                 .effects,
         );
@@ -885,7 +885,7 @@ fn exposure_completeness_reports_the_unexposed_pairs_and_never_forces_them() {
 // scenario: A failed release wave sends nothing and runs again
 #[test]
 fn the_tick_reports_a_failed_release_wave() {
-    let settings = EventSettings { ..async_settings() };
+    let settings = EventSettings { ..queue_settings() };
     let fixture = Fixture::new(3, settings);
     // The start wave expires, so the next daily wave has ready people.
     fixture.expire_all(T2 + DAY + 1);

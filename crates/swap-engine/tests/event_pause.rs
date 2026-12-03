@@ -1,7 +1,7 @@
 //! Event pause and resume (MSW-113, D-055).
 //!
 //! A pause freezes the event clock: no offer expires, no reminder fires, and
-//! no async wave releases. Resume moves every open deadline forward by the
+//! no queue wave releases. Resume moves every open deadline forward by the
 //! pause length, computed from the pause interval and not from "now".
 
 use swap_core::{AssignmentStatus, EventState};
@@ -10,9 +10,9 @@ use swap_db::{
 };
 use swap_engine::{
     EventSettings, JoinRequest, Mode, PassthroughPreparer, claim, create_event_with_secret,
-    dispatch_async_release, generate_schedule, join_with_seed, lock_roster, next_async_release,
+    dispatch_queue_release, generate_schedule, join_with_seed, lock_roster, next_queue_release,
     open_round, open_seed_round, pause_event, paused_since, post_join_message, resume_event,
-    start_async_event, start_event, status_post::status_post_text, tick_deadlines,
+    start_event, start_queue_event, status_post::status_post_text, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -89,7 +89,7 @@ impl Fixture {
         fixture
     }
 
-    fn async_event(settings: EventSettings) -> Self {
+    fn queue_event(settings: EventSettings) -> Self {
         let fixture = Self::new(2, settings);
         lock_roster(&fixture.db, EVENT, T1).unwrap();
         // The start dispatches the first wave (MSW-279). The test sends its
@@ -97,7 +97,7 @@ impl Fixture {
         for index in 0..2 {
             set_readiness(&fixture.db, &user(index), swap_core::Readiness::Paused);
         }
-        start_async_event(&fixture.db, EVENT, T2).unwrap();
+        start_queue_event(&fixture.db, EVENT, T2).unwrap();
         for index in 0..2 {
             set_readiness(&fixture.db, &user(index), swap_core::Readiness::Ready);
         }
@@ -364,26 +364,26 @@ fn the_seed_deadline_moves_by_the_pause_length() {
     assert_eq!(seed.status, swap_core::RoundStatus::Open);
 }
 
-// MSW-113: An async release wall time moves by the pause length
+// MSW-113: A queue release wall time moves by the pause length
 #[test]
-fn an_async_release_moves_by_the_pause_length() {
+fn an_queue_release_moves_by_the_pause_length() {
     let settings = EventSettings {
-        mode: Mode::Async,
-        async_release_time: Some("18:00".to_string()),
+        mode: Mode::Queue,
+        queue_release_time: Some("18:00".to_string()),
         host_timezone: Some("UTC".to_string()),
-        async_wave_offset_secs: 2 * 60 * 60,
+        queue_wave_offset_secs: 2 * 60 * 60,
         ..EventSettings::default()
     };
-    let fixture = Fixture::async_event(settings);
+    let fixture = Fixture::queue_event(settings);
     // 2026-01-15 17:00 UTC, two hours before the 18:00 release.
     let paused_at = 1_768_496_400;
     let resumed_at = paused_at + 7_200;
     pause_event(&fixture.db, EVENT, paused_at).unwrap();
     resume_event(&fixture.db, EVENT, resumed_at).unwrap();
-    let release = next_async_release(&fixture.db, EVENT, resumed_at).unwrap();
+    let release = next_queue_release(&fixture.db, EVENT, resumed_at).unwrap();
     assert_eq!(release.next_wave, 1);
     assert_eq!(release.next_at, 1_768_507_200, "18:00 plus two hours");
-    let wave = dispatch_async_release(&fixture.db, EVENT, release.next_at).unwrap();
+    let wave = dispatch_queue_release(&fixture.db, EVENT, release.next_at).unwrap();
     assert_eq!(wave.offers, 2);
 }
 

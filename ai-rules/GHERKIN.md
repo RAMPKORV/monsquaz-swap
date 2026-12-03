@@ -11,11 +11,11 @@ step, and the exact terms in `ai-rules/DOMAIN.md`. Do not use `should`; use
 
 ## Organization
 
-- One feature per domain area: scheduling, async queue, join/seed, delivery,
+- One feature per domain area: scheduling, queue, join/seed, delivery,
   fill-ins, deadlines, anonymity, files, groups, reveal, ops, privacy, security.
 - One scenario = one observable behaviour. Cover the happy path plus the error,
   permission, duplicate, boundary, and retry paths that matter.
-- Tags: `@pending`, `@v1`, `@scheduler`, `@async`, `@anonymity`, `@delivery`, `@files`,
+- Tags: `@pending`, `@v1`, `@scheduler`, `@queue`, `@anonymity`, `@delivery`, `@files`,
   `@groups`, `@reveal`, `@ops`, `@privacy`, `@security`, `@simulation`.
 - Use `Scenario Outline` only for genuine data tables; avoid brittle examples.
 

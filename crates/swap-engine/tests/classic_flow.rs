@@ -9,15 +9,16 @@ use swap_db::{
 use swap_engine::{
     DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, LeaveActor, Mode,
     PassthroughPreparer, PreparedBytes, SubmitRequest, accept_late_seed, add_availability,
-    add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, claim,
-    create_event, create_event_with_secret, dispatch, dispatch_async_release, dispatch_async_wave,
-    dispatch_pending, event_status, expire_offer, fill_in_candidates, generate_schedule,
-    join_with_seed, leave_event, list_availability, lock_roster, move_round_deadline,
-    next_async_release, open_round, open_seed_round, participant_schedule, pending_late_seeds,
-    plan_lock_check, redact_track_comment, reject_late_seed, reopen_seed_round, reveal,
+    add_track_comment, assign_fill_in, claim, create_event, create_event_with_secret, dispatch,
+    dispatch_pending, dispatch_queue_release, dispatch_queue_wave, event_status, expire_offer,
+    fill_in_candidates, generate_schedule, join_with_seed, leave_event, list_availability,
+    lock_roster, move_round_deadline, next_queue_release, open_round, open_seed_round,
+    participant_schedule, pending_late_seeds, plan_lock_check, queue_coverage,
+    queue_release_wall_times, redact_track_comment, reject_late_seed, reopen_seed_round, reveal,
     reveal_package, reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
-    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
-    start_event, start_event_accepting_gaps, start_event_with_channel, submit, tick_deadlines,
+    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_event,
+    start_event_accepting_gaps, start_event_with_channel, start_queue_event, submit,
+    tick_deadlines,
 };
 use swap_files::{BlobStore, FileError, FileKind, NameGuard, PrepareError, sha256_hex};
 
@@ -2419,11 +2420,11 @@ async fn newcomer_seed(fixture: Fixture) -> Newcomer {
     (db, discord, _directory)
 }
 
-// scenario: A running async event takes no new seeds
+// scenario: A running queue event takes no new seeds
 #[tokio::test]
-async fn a_seed_dm_to_an_async_event_without_late_seeds_is_refused() {
-    let fixture = async_fixture(EventSettings {
-        mode: Mode::Async,
+async fn a_seed_dm_to_an_queue_event_without_late_seeds_is_refused() {
+    let fixture = queue_fixture(EventSettings {
+        mode: Mode::Queue,
         ..EventSettings::default()
     });
     let (db, discord, _directory) = newcomer_seed(fixture).await;
@@ -3441,15 +3442,15 @@ fn group_repair_merges_an_underfilled_group_only_when_needed() {
 // scenario: The bot reminds the participant to claim
 // scenario: An expiry returns the track without a seen mark
 #[test]
-fn async_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
+fn queue_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
     let settings = EventSettings {
-        mode: Mode::Async,
+        mode: Mode::Queue,
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(4, 0, settings);
     lock_roster(&fixture.db, EVENT, T1).unwrap();
     // The start dispatches the first wave (MSW-279).
-    let wave = start_async_event(&fixture.db, EVENT, T2).unwrap();
+    let wave = start_queue_event(&fixture.db, EVENT, T2).unwrap();
     assert_eq!(wave.offers, 4);
     assert_eq!(
         SeenRepo::list_for_event(fixture.db.conn(), EVENT)
@@ -3511,7 +3512,7 @@ fn async_dispatch_offers_without_files_and_expiry_pauses_without_seen() {
     participant.updated_at = T2 + 48 * 60 * 60 + 3;
     ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
 
-    let next = dispatch_async_wave(&fixture.db, EVENT, T2 + 48 * 60 * 60 + 3).unwrap();
+    let next = dispatch_queue_wave(&fixture.db, EVENT, T2 + 48 * 60 * 60 + 3).unwrap();
     assert!(next.offers >= 1);
     let assignments = AssignmentRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
     assert!(!assignments.iter().any(|assignment| {
@@ -5474,11 +5475,11 @@ fn participant_schedule_redacts_by_default_and_opens_on_request() {
     assert!(full.iter().all(|cell| cell.round_no >= 2));
 }
 
-fn async_fixture(settings: EventSettings) -> Fixture {
+fn queue_fixture(settings: EventSettings) -> Fixture {
     let fixture = Fixture::with_settings(3, 0, settings);
     let mut event = EventRepo::get(fixture.db.conn(), EVENT).unwrap().unwrap();
     event.settings_json = serde_json::to_string(&EventSettings {
-        mode: Mode::Async,
+        mode: Mode::Queue,
         ..serde_json::from_str(&event.settings_json).unwrap()
     })
     .unwrap();
@@ -5496,7 +5497,7 @@ fn async_fixture(settings: EventSettings) -> Fixture {
     for index in 0..3 {
         set_readiness(&fixture.db, &user(index), Readiness::Paused);
     }
-    start_async_event(&fixture.db, EVENT, T3).unwrap();
+    start_queue_event(&fixture.db, EVENT, T3).unwrap();
     for index in 0..3 {
         set_readiness(&fixture.db, &user(index), Readiness::Ready);
     }
@@ -5537,9 +5538,9 @@ fn late_join(
 }
 
 #[test]
-fn an_active_async_event_refuses_a_seed_when_late_seeds_are_off() {
-    let fixture = async_fixture(EventSettings {
-        mode: Mode::Async,
+fn an_active_queue_event_refuses_a_seed_when_late_seeds_are_off() {
+    let fixture = queue_fixture(EventSettings {
+        mode: Mode::Queue,
         ..EventSettings::default()
     });
     assert!(matches!(
@@ -5583,15 +5584,15 @@ fn late_seeds_get_distinct_codes_and_block_the_roster_lock() {
 }
 
 #[test]
-fn async_coverage_reports_exposed_pairs_and_expired_gaps() {
-    let fixture = async_fixture(EventSettings {
-        mode: Mode::Async,
+fn queue_coverage_reports_exposed_pairs_and_expired_gaps() {
+    let fixture = queue_fixture(EventSettings {
+        mode: Mode::Queue,
         claim_window_secs: 100,
         claim_reminder_secs: None,
         round_window_secs: 86_400,
         ..EventSettings::default()
     });
-    let offers = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    let offers = dispatch_queue_wave(&fixture.db, EVENT, T4).unwrap();
     assert_eq!(offers.offers, 3);
     let (user_id, assignment_id, track_code) = offers
         .effects
@@ -5616,7 +5617,7 @@ fn async_coverage_reports_exposed_pairs_and_expired_gaps() {
     )
     .unwrap();
     tick_deadlines(&fixture.db, T4 + 101).unwrap();
-    let coverage = async_coverage(&fixture.db, EVENT).unwrap();
+    let coverage = queue_coverage(&fixture.db, EVENT).unwrap();
     assert_eq!(coverage.participants, 3);
     assert_eq!(coverage.tracks, 3);
     assert_eq!(coverage.exposed_pairs, 1);
@@ -5631,14 +5632,14 @@ fn async_coverage_reports_exposed_pairs_and_expired_gaps() {
 }
 
 #[test]
-fn async_coverage_counts_open_offers() {
-    let fixture = async_fixture(EventSettings {
-        mode: Mode::Async,
+fn queue_coverage_counts_open_offers() {
+    let fixture = queue_fixture(EventSettings {
+        mode: Mode::Queue,
         ..EventSettings::default()
     });
-    let offers = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    let offers = dispatch_queue_wave(&fixture.db, EVENT, T4).unwrap();
     assert!(offers.offers > 0);
-    let coverage = async_coverage(&fixture.db, EVENT).unwrap();
+    let coverage = queue_coverage(&fixture.db, EVENT).unwrap();
     assert_eq!(
         coverage.offered_pairs, offers.offers,
         "an open offer is an offered pair"
@@ -5650,32 +5651,32 @@ fn async_coverage_counts_open_offers() {
 }
 
 #[test]
-fn async_release_fact_shows_both_wave_times_from_one_setting() {
+fn queue_release_fact_shows_both_wave_times_from_one_setting() {
     let settings = EventSettings {
-        mode: Mode::Async,
-        async_release_time: Some("18:00".to_string()),
+        mode: Mode::Queue,
+        queue_release_time: Some("18:00".to_string()),
         ..EventSettings::default()
     };
     assert_eq!(
-        async_release_wall_times(&settings),
+        queue_release_wall_times(&settings),
         ("18:00".to_string(), "20:00".to_string())
     );
     let late = EventSettings {
-        mode: Mode::Async,
-        async_release_time: Some("23:30".to_string()),
+        mode: Mode::Queue,
+        queue_release_time: Some("23:30".to_string()),
         ..EventSettings::default()
     };
     assert_eq!(
-        async_release_wall_times(&late),
+        queue_release_wall_times(&late),
         ("23:30".to_string(), "01:30".to_string()),
         "the second wave wraps past midnight"
     );
 }
 
 #[test]
-fn an_async_wave_does_not_abort_on_a_pre_existing_seen_pair() {
-    let fixture = async_fixture(EventSettings {
-        mode: Mode::Async,
+fn an_queue_wave_does_not_abort_on_a_pre_existing_seen_pair() {
+    let fixture = queue_fixture(EventSettings {
+        mode: Mode::Queue,
         ..EventSettings::default()
     });
     let tracks = TrackRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
@@ -5695,7 +5696,7 @@ fn an_async_wave_does_not_abort_on_a_pre_existing_seen_pair() {
         T3,
     )
     .unwrap();
-    let wave = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    let wave = dispatch_queue_wave(&fixture.db, EVENT, T4).unwrap();
     assert!(wave.offers > 0, "the wave still offers other pairs");
     assert!(
         AssignmentRepo::list_for_event(fixture.db.conn(), EVENT)
@@ -5708,37 +5709,37 @@ fn an_async_wave_does_not_abort_on_a_pre_existing_seen_pair() {
 }
 
 #[test]
-fn async_release_waves_are_daily_and_deduplicated() {
-    let fixture = async_fixture(EventSettings {
-        mode: Mode::Async,
-        async_release_time: Some("00:00".to_string()),
+fn queue_release_waves_are_daily_and_deduplicated() {
+    let fixture = queue_fixture(EventSettings {
+        mode: Mode::Queue,
+        queue_release_time: Some("00:00".to_string()),
         ..EventSettings::default()
     });
     let day = 40 * 86_400;
-    let first = dispatch_async_release(&fixture.db, EVENT, day).unwrap();
+    let first = dispatch_queue_release(&fixture.db, EVENT, day).unwrap();
     assert_eq!(first.offers, 3);
-    let again = dispatch_async_release(&fixture.db, EVENT, day + 60).unwrap();
+    let again = dispatch_queue_release(&fixture.db, EVENT, day + 60).unwrap();
     assert_eq!(again.offers, 0);
-    let next = next_async_release(&fixture.db, EVENT, day + 60).unwrap();
+    let next = next_queue_release(&fixture.db, EVENT, day + 60).unwrap();
     assert_eq!(next.next_wave, 2);
     assert_eq!(next.next_at, day + 7_200);
 }
 
 #[test]
 fn a_paused_participant_gets_no_offer_until_ready() {
-    let fixture = async_fixture(EventSettings {
-        mode: Mode::Async,
+    let fixture = queue_fixture(EventSettings {
+        mode: Mode::Queue,
         ..EventSettings::default()
     });
     set_participant_ready(&fixture.db, EVENT, &user(0), false, T4).unwrap();
-    let offered = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    let offered = dispatch_queue_wave(&fixture.db, EVENT, T4).unwrap();
     assert!(
         offered.effects.iter().all(|effect| {
             !matches!(effect, Effect::Offer { user_id, .. } if user_id == &user(0))
         })
     );
     set_participant_ready(&fixture.db, EVENT, &user(0), true, T4 + 10).unwrap();
-    let again = dispatch_async_wave(&fixture.db, EVENT, T4 + 10).unwrap();
+    let again = dispatch_queue_wave(&fixture.db, EVENT, T4 + 10).unwrap();
     assert!(
         again.effects.iter().any(|effect| {
             matches!(effect, Effect::Offer { user_id, .. } if user_id == &user(0))
@@ -5923,14 +5924,14 @@ fn the_reveal_dismisses_a_414_day_old_fill_in_card() {
 }
 
 #[test]
-fn the_async_reveal_zip_uses_wave_language() {
+fn the_queue_reveal_zip_uses_wave_language() {
     let settings = EventSettings {
-        mode: Mode::Async,
-        async_claims_per_participant: Some(2),
+        mode: Mode::Queue,
+        queue_claims_per_participant: Some(2),
         ..EventSettings::default()
     };
-    let fixture = async_fixture(settings);
-    let wave = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    let fixture = queue_fixture(settings);
+    let wave = dispatch_queue_wave(&fixture.db, EVENT, T4).unwrap();
     assert_eq!(wave.offers, 3);
     for effect in &wave.effects {
         if let Effect::Offer {
@@ -8706,7 +8707,7 @@ fn a_queue_event_takes_a_host_seed_before_the_start() {
         3,
         0,
         EventSettings {
-            mode: Mode::Async,
+            mode: Mode::Queue,
             ..EventSettings::default()
         },
     );

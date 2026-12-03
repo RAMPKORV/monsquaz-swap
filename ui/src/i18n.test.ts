@@ -61,8 +61,8 @@ describe("i18n", () => {
     expect(text).not.toContain("blocks");
   });
 
-  it("uses mode-specific copy in async", () => {
-    const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
+  it("uses mode-specific copy in queue", () => {
+    const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Queue");
     expect(text).toContain("The host sets how many tracks you claim.");
     // D-117: no participant timezone picker and no quiet hours.
     expect(text).not.toMatch(/quiet hours|Change timezone/);

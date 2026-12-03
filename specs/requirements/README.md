@@ -4,7 +4,7 @@ This directory holds the finite Z3 model for the normative rules (D-076).
 `scripts/requirements-check.sh` is the gate. The generated report is
 `docs/generated/REQUIREMENT_CONSISTENCY.md`.
 
-The pilot scope is the fill-in, leave, handoff, scheduling, async expiry,
+The pilot scope is the fill-in, leave, handoff, scheduling, queue expiry,
 re-offer, claim reminder, zoned release, and outage hold rules. The model
 has 44 formalized scenarios and 52 rules. The other scenarios are outside
 the modeled scope. PASS means model satisfiability and

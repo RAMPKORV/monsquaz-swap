@@ -181,8 +181,8 @@ export function initialScenario(): Scenario {
     "flexible",
     "stranded",
     "stranded-round",
-    "async",
-    "async-invalid",
+    "queue",
+    "queue-invalid",
     "expiry",
     "outage",
     "quiet",
@@ -621,20 +621,20 @@ export async function skipForParticipant(userId: string): Promise<PeopleData> {
 }
 
 /** Start the queue. The start sends the first batch (MSW-279). */
-export async function startAsyncEvent(): Promise<EventSummary & { offers: number }> {
+export async function startQueueEvent(): Promise<EventSummary & { offers: number }> {
   if (isDemoMode()) {
     await pause(300);
     return { ...demoEventSummary({ stage: "Active" }), offers: 8 };
   }
-  return invoke<EventSummary & { offers: number }>("host_start_async_event");
+  return invoke<EventSummary & { offers: number }>("host_start_queue_event");
 }
 
-export async function dispatchAsyncWave(): Promise<{ offers: number }> {
+export async function dispatchQueueWave(): Promise<{ offers: number }> {
   if (isDemoMode()) {
     await pause(320);
     return { offers: 4 };
   }
-  return invoke<{ offers: number }>("host_async_dispatch");
+  return invoke<{ offers: number }>("host_queue_dispatch");
 }
 
 /** MSW-201: the host adds a file for a participant who cannot send it. */

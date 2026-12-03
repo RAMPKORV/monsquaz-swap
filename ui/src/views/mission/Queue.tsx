@@ -105,7 +105,7 @@ const priority: Record<QueueKind, number> = {
 
 function fromDecision(
   decision: Decision,
-  mode: "Classic" | "Async",
+  mode: "Classic" | "Queue",
   fillInFlow: "host_appoints" | "auto_chain" | "host_list",
   timezone?: string,
 ): QueueItem {
@@ -317,10 +317,10 @@ export function buildQueue(
     items.push(item);
   }
   // A late seed waits for the host. Classic: before the seed round can
-  // close. Async: once intake has closed (MSW-091); while it is open the
+  // close. Queue: once intake has closed (MSW-091); while it is open the
   // seed card lists them.
   for (const seed of mission.lateSeeds ?? []) {
-    if (event.mode === "Async") {
+    if (event.mode === "Queue") {
       if (!event.seedRoundOpen) {
         items.push(lateSeedItem(seed, names));
       }

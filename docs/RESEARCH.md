@@ -12,10 +12,10 @@ We used six research passes:
 2. Scheduling, Latin squares, module formats, and metadata.
 3. Desktop stack comparison (Electron vs Tauri vs alternatives).
 4. Quality-of-life and failure-mode brainstorm.
-5. Availability and async queue design.
+5. Availability and queue design.
 6. Adversarial and simulation review.
 
-We also ran two group/async scheduling simulations and one release-pipeline
+We also ran two group/queue scheduling simulations and one release-pipeline
 study. The simulations are design evidence, not user research.
 
 ## Discord findings
@@ -126,7 +126,7 @@ Group simulation (classic):
 - Merge/re-split is a repair, not a routine phase.
 - Group membership is hidden from participants.
 
-Async simulation:
+Queue simulation:
 
 - Formal groups do not help. Per-person migration adds p95 wait and reduces
   cross-group handoffs. Use one global queue with a social-diversity objective.
@@ -209,7 +209,7 @@ still need a live test guild and a human.
 
 - The fun metric and group weights are a design proxy, not validated human
   preference. Calibrate after two real events.
-- The async simulation uses synthetic editing times. Real hosts should measure
+- The queue simulation uses synthetic editing times. Real hosts should measure
   completion and wait time.
 - The group simulation assumes uniform social mixing. Real cliques may change
   the value of cross-group surprise.

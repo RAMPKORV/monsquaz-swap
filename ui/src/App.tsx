@@ -71,7 +71,7 @@ import {
   sendOutageNote,
   decideExtension,
   decideLateSeed,
-  dispatchAsyncWave,
+  dispatchQueueWave,
   extendSeedDeadline,
   uploadPack,
   openSeedRound,
@@ -88,7 +88,7 @@ import {
   loadHandover,
   demoHandoverFile,
   repairGroups,
-  startAsyncEvent,
+  startQueueEvent,
   startEvent,
   loadAllAuditLog,
   loadAuditLog,
@@ -846,7 +846,7 @@ export default function App() {
       return;
     }
     if (label === "Open participation settings" || label === "Open claim cap settings") {
-      const target = label === "Open participation settings" ? "handoff-policy" : "async-claims";
+      const target = label === "Open participation settings" ? "handoff-policy" : "queue-claims";
       setView("setup");
       setToast(
         label === "Open participation settings"
@@ -918,7 +918,7 @@ export default function App() {
     }
     if (label === "Start queue") {
       try {
-        const started = await startAsyncEvent();
+        const started = await startQueueEvent();
         // MSW-279: the start sends the first batch, so the toast says what
         // went out instead of asking for a batch that already left.
         setToast(
@@ -933,9 +933,9 @@ export default function App() {
       return;
     }
     if (label === "Send the next batch" || label === "Send now") {
-      // The action id stays `dispatchAsyncWave`; only the toast text says batch.
+      // The action id stays `dispatchQueueWave`; only the toast text says batch.
       try {
-        const result = await dispatchAsyncWave();
+        const result = await dispatchQueueWave();
         setToast(
           result.offers > 0
             ? `Batch sent: ${countOf(result.offers, "offer")}.`
@@ -1333,7 +1333,7 @@ export default function App() {
         );
         setToast(
           action === "missed"
-            ? mission?.event?.mode === "Async"
+            ? mission?.event?.mode === "Queue"
               ? `${track} goes back to the queue.`
               : flow === "auto_chain"
                 ? `${track} moves on to its next person.`
@@ -1549,7 +1549,7 @@ export default function App() {
 
   async function handleOpenSeedRound(deadlineAt: number, channelId: string | null) {
     // D-116: classic names the round; queue mode names the signup.
-    const step = mission?.event?.mode === "Async" ? "joining" : "Round 1";
+    const step = mission?.event?.mode === "Queue" ? "joining" : "Round 1";
     try {
       await openSeedRound(deadlineAt, channelId);
       setToast(
@@ -1565,7 +1565,7 @@ export default function App() {
   }
 
   async function handleReopenSeedRound(deadlineAt: number) {
-    const step = mission?.event?.mode === "Async" ? "joining" : "Round 1";
+    const step = mission?.event?.mode === "Queue" ? "joining" : "Round 1";
     try {
       await reopenSeedRound(deadlineAt);
       setToast(`${capital(step)} is open again. The join message works until the new deadline.`);
@@ -1860,10 +1860,10 @@ export default function App() {
         onLoadHandover={handleLoadHandover}
         onExportHandover={handleExportHandover}
         release={
-          mission?.asyncOverview
+          mission?.queueOverview
             ? {
-                wave: mission.asyncOverview.nextWave,
-                at: mission.asyncOverview.nextReleaseAt,
+                wave: mission.queueOverview.nextWave,
+                at: mission.queueOverview.nextReleaseAt,
               }
             : null
         }
@@ -2447,7 +2447,7 @@ export function phaseLabel(mission: MissionControl | null): string | null {
     case "Paused":
       return "Paused";
     default:
-      if (event.mode === "Async") {
+      if (event.mode === "Queue") {
         return "Queue";
       }
       return `Round ${event.round}`;
@@ -2527,7 +2527,7 @@ function Sidebar({
           {lifecycleItems.map((entry, index) => {
             const state = states[index];
             const label =
-              entry.view === "plan" && mission?.event?.mode === "Async" ? "Queue" : entry.label;
+              entry.view === "plan" && mission?.event?.mode === "Queue" ? "Queue" : entry.label;
             return (
               <button
                 key={entry.view}

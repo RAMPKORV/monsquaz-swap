@@ -28,9 +28,9 @@ port 4173, captures each state, and writes to this directory.
 
 Additional states:
 
-- `setup-async-basics-*` — the Async Basics controls at 1280 and 1024, dark
+- `setup-queue-basics-*` — the Queue Basics controls at 1280 and 1024, dark
   and light, scrolled to the expiry, re-offer, reminder, and release fields.
-- `setup-async-validation-*` — the invalid claim reminder at 1280 and 1024,
+- `setup-queue-validation-*` — the invalid claim reminder at 1280 and 1024,
   dark and light.
 - `people-expiry-*` — one paused person with two expired offers and one
   ready person with an active cooldown.

@@ -223,7 +223,7 @@ pub fn run() {
             host::host_plan,
             host::host_generate_plan,
             host::host_repair_groups,
-            host::host_async_dispatch,
+            host::host_queue_dispatch,
             host::host_plan_edit_candidates,
             host::host_edit_plan_assignment,
             host::host_lock_roster,
@@ -261,7 +261,7 @@ pub fn run() {
             host::host_send_outage_note,
             host::host_decide_expiry,
             host::host_start_event,
-            host::host_start_async_event,
+            host::host_start_queue_event,
             host::host_create_event,
             host::host_delete_event,
             host::host_update_event,
@@ -331,7 +331,7 @@ mod tests {
     // A recorded chore check, not a Gherkin scenario: the owner dropped the
     // "window does not freeze" scenario and kept this guard.
     #[test]
-    fn every_command_with_io_is_async() {
+    fn every_command_with_io_is_queue() {
         let sources = [
             ("lib.rs", include_str!("lib.rs")),
             ("host.rs", include_str!("host.rs")),

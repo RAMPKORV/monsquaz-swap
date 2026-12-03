@@ -47,8 +47,8 @@ describe("lengthSummary", () => {
     });
   });
 
-  it("has no rounds text for async", () => {
-    expect(lengthSummary(6, null, "Async")).toBeNull();
+  it("has no rounds text for queue", () => {
+    expect(lengthSummary(6, null, "Queue")).toBeNull();
   });
 
   it("never exceeds seeds minus one", () => {

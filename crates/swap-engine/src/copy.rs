@@ -55,7 +55,7 @@ pub(crate) fn turn_name(
         .ok()
         .flatten()
         .and_then(|event| crate::engine::parse_settings(&event).ok())
-        .is_some_and(|settings| settings.mode == crate::settings::Mode::Async);
+        .is_some_and(|settings| settings.mode == crate::settings::Mode::Queue);
     if !queue {
         return TurnName::Round(assignment.round + 2);
     }
@@ -293,8 +293,8 @@ pub fn seed_in(filename: &str) -> String {
 
 /// What happens after joining, one sentence per mode (S7). Every message that
 /// says what comes next uses it, so the words never drift.
-pub fn what_happens_next(async_mode: bool) -> &'static str {
-    if async_mode {
+pub fn what_happens_next(queue_mode: bool) -> &'static str {
+    if queue_mode {
         "When joining closes, tracks start arriving in this chat one at a time."
     } else {
         "When joining closes, the host shares out the tracks. Your Round 2 track arrives in this chat."
@@ -311,7 +311,7 @@ pub fn join_invite_for(
     pack: bool,
     open_schedule: bool,
     seed_due_passed: bool,
-    async_mode: bool,
+    queue_mode: bool,
 ) -> String {
     let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org.";
     let pack_line = "Your starter pack arrives in this chat. It tells you what to make.";
@@ -341,7 +341,7 @@ pub fn join_invite_for(
     format!(
         "You're in. {}\n{action}\n{}{cap}\n{}\n{}",
         about_line(open_schedule),
-        what_happens_next(async_mode),
+        what_happens_next(queue_mode),
         join_rules(open_schedule),
         second_account_rule()
     )

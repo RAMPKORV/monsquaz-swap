@@ -78,7 +78,7 @@ function renderSettings({
   mode = "Classic" as const,
   onRestored = vi.fn(),
 }: {
-  mode?: "Classic" | "Async";
+  mode?: "Classic" | "Queue";
   onRestored?: () => void;
 } = {}) {
   return render(

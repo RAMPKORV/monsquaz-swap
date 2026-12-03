@@ -80,8 +80,8 @@ const scenarioFixture: Record<Scenario, string> = {
   "seed-setup": "draft",
   infeasible: "infeasible",
   flexible: "flexible",
-  async: "async",
-  "async-invalid": "async",
+  queue: "queue",
+  "queue-invalid": "queue",
   expiry: "expiry",
   outage: "outage",
   stranded: "active",
@@ -317,7 +317,7 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
 export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   const setup = (await loadFixture(scenario)).views.setup;
   const params = new URLSearchParams(window.location.search);
-  if (scenario === "async-invalid" || params.get("asyncInvalid") === "1") {
+  if (scenario === "queue-invalid" || params.get("queueInvalid") === "1") {
     setup.draft.claimReminderHours = setup.draft.claimWindowHours;
   }
   const query = new URLSearchParams(window.location.search);
@@ -328,10 +328,10 @@ export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   if (query.get("pack") === "uploaded" && setup.event) {
     setup.event.packId = "pack-demo";
   }
-  // Review-only overlay: show the async form on an event under edit. No
-  // engine fixture keeps an async event before the roster lock.
-  if (params.get("mode") === "Async") {
-    setup.draft.mode = "Async";
+  // Review-only overlay: show the queue form on an event under edit. No
+  // engine fixture keeps a queue event before the roster lock.
+  if (params.get("mode") === "Queue") {
+    setup.draft.mode = "Queue";
   }
   // The engine sends the exchange rounds that a plan or an open round needs.
   setup.minExchangeRounds = Math.max(

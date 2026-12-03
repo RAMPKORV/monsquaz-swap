@@ -228,13 +228,13 @@
       "contrast": true
     },
     {
-      "id": "mission-async-late",
-      "query": "demo=1&static=1&view=mission&state=async-late",
+      "id": "mission-queue-late",
+      "query": "demo=1&static=1&view=mission&state=queue-late",
       "contrast": true
     },
     {
-      "id": "mission-async-late-light",
-      "query": "demo=1&static=1&view=mission&state=async-late&theme=light",
+      "id": "mission-queue-late-light",
+      "query": "demo=1&static=1&view=mission&state=queue-late&theme=light",
       "contrast": true
     },
     {

@@ -1,17 +1,17 @@
-//! The async queue start, its frozen windows, its stop, and a claimed miss
+//! The queue start, its frozen windows, its stop, and a claimed miss
 //! (MSW-279, MSW-280).
 
 use swap_core::{AssignmentStatus, TrackState};
 use swap_db::{AssignmentRepo, Db, PackRecord, PackRepo, SeenRepo, TrackRepo};
 use swap_engine::{
-    Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason,
-    async_coverage, claim, create_event_with_secret, dispatch_async_release, dispatch_async_wave,
-    join_with_seed, lock_roster, open_seed_round, start_async_event, stop_async_event,
+    Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, claim,
+    create_event_with_secret, dispatch_queue_release, dispatch_queue_wave, join_with_seed,
+    lock_roster, open_seed_round, queue_coverage, start_queue_event, stop_queue_event,
     tick_deadlines, update_event_settings,
 };
 use swap_files::BlobStore;
 
-const EVENT: &str = "evt-async-start";
+const EVENT: &str = "evt-queue-start";
 const SECRET: &str = "0000000000000000000000000000002c";
 const T0: i64 = 1_000;
 const T1: i64 = 2_000;
@@ -26,12 +26,12 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A locked async roster in schedule review: the queue has not started.
+    /// A locked queue roster in schedule review: the queue has not started.
     fn locked(people: usize, settings: EventSettings) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let db = Db::open(directory.path().join("swap.db")).unwrap();
         let store = BlobStore::new(directory.path().join("blobs"));
-        create_event_with_secret(&db, EVENT, "Async Swap", 42, &settings, Some(SECRET), T0)
+        create_event_with_secret(&db, EVENT, "Queue Swap", 42, &settings, Some(SECRET), T0)
             .unwrap();
         let blob = store.store(b"IMPMtest-pack").unwrap();
         PackRepo::insert(
@@ -77,10 +77,10 @@ impl Fixture {
         }
     }
 
-    /// A started async queue. The start dispatches the first wave.
+    /// A started queue. The start dispatches the first wave.
     fn started(people: usize, settings: EventSettings) -> Self {
         let fixture = Self::locked(people, settings);
-        start_async_event(&fixture.db, EVENT, T2).unwrap();
+        start_queue_event(&fixture.db, EVENT, T2).unwrap();
         fixture
     }
 
@@ -100,9 +100,9 @@ fn seed_bytes(tag: u8) -> Vec<u8> {
     bytes
 }
 
-fn async_settings() -> EventSettings {
+fn queue_settings() -> EventSettings {
     EventSettings {
-        mode: swap_engine::Mode::Async,
+        mode: swap_engine::Mode::Queue,
         handoff_policy: Some("Flexible".to_string()),
         // No cooldown or pause, so one tick can empty the queue.
         ..EventSettings::default()
@@ -112,8 +112,8 @@ fn async_settings() -> EventSettings {
 // scenario: The host starts and stops the queue explicitly
 #[test]
 fn the_start_dispatches_the_first_wave() {
-    let fixture = Fixture::locked(3, async_settings());
-    let wave = start_async_event(&fixture.db, EVENT, T2).unwrap();
+    let fixture = Fixture::locked(3, queue_settings());
+    let wave = start_queue_event(&fixture.db, EVENT, T2).unwrap();
     assert_eq!(wave.offers, 3, "the start sends one offer for each track");
     assert!(
         wave.effects
@@ -135,14 +135,14 @@ fn the_start_dispatches_the_first_wave() {
 // scenario: The host starts and stops the queue explicitly
 #[test]
 fn the_edit_window_is_frozen_after_the_start() {
-    let fixture = Fixture::locked(3, async_settings());
-    let mut longer = async_settings();
+    let fixture = Fixture::locked(3, queue_settings());
+    let mut longer = queue_settings();
     longer.round_window_secs = 48 * 60 * 60;
     // Before the start the host can still set the edit window.
     update_event_settings(
         &fixture.db,
         EVENT,
-        "Async Swap",
+        "Queue Swap",
         &longer,
         "Host",
         RoundLengthReason::GroupNeedsTime,
@@ -150,48 +150,48 @@ fn the_edit_window_is_frozen_after_the_start() {
     )
     .unwrap();
 
-    start_async_event(&fixture.db, EVENT, T2).unwrap();
+    start_queue_event(&fixture.db, EVENT, T2).unwrap();
     let mut later = longer.clone();
     later.round_window_secs = 72 * 60 * 60;
     let error = update_event_settings(
         &fixture.db,
         EVENT,
-        "Async Swap",
+        "Queue Swap",
         &later,
         "Host",
         RoundLengthReason::GroupNeedsTime,
         T3,
     )
     .unwrap_err();
-    assert!(matches!(error, EngineError::AsyncWindowLocked));
+    assert!(matches!(error, EngineError::QueueWindowLocked));
     assert_eq!(
         error.to_string(),
-        "The async claim and edit windows lock when the queue starts. Extend one offer to give a participant more time."
+        "The queue claim and edit windows lock when the queue starts. Extend one offer to give a participant more time."
     );
 }
 
 // scenario: The host starts and stops the queue explicitly
 #[test]
 fn the_stop_freezes_further_dispatch() {
-    let fixture = Fixture::started(4, async_settings());
+    let fixture = Fixture::started(4, queue_settings());
     // The start wave expires, so four ready people wait for the queue.
     tick_deadlines(&fixture.db, T2 + DAY + 1).unwrap();
     assert!(fixture.active().is_empty());
 
-    stop_async_event(&fixture.db, EVENT, T3).unwrap();
+    stop_queue_event(&fixture.db, EVENT, T3).unwrap();
     assert!(matches!(
-        dispatch_async_wave(&fixture.db, EVENT, T3).unwrap_err(),
-        EngineError::AsyncQueueStopped
+        dispatch_queue_wave(&fixture.db, EVENT, T3).unwrap_err(),
+        EngineError::QueueStopped
     ));
-    let release = dispatch_async_release(&fixture.db, EVENT, 86_460).unwrap();
+    let release = dispatch_queue_release(&fixture.db, EVENT, 86_460).unwrap();
     assert_eq!(release.offers, 0, "a stopped queue sends no wave");
     assert!(fixture.active().is_empty(), "the stop sends no offer");
 }
 
-// scenario: An async claimed deadline miss counts as seen
+// scenario: A queue claimed deadline miss counts as seen
 #[test]
 fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
-    let fixture = Fixture::started(3, async_settings());
+    let fixture = Fixture::started(3, queue_settings());
     let offer = fixture
         .active()
         .into_iter()
@@ -251,7 +251,7 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
         "the track returns to the pool"
     );
 
-    let coverage = async_coverage(&fixture.db, EVENT).unwrap();
+    let coverage = queue_coverage(&fixture.db, EVENT).unwrap();
     assert_eq!(coverage.missed_edits, 1, "the gap report names the miss");
     assert_eq!(
         coverage.exposed_pairs, 1,
@@ -259,7 +259,7 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
     );
 
     // The next wave hands the track to another person.
-    let wave = dispatch_async_wave(&fixture.db, EVENT, due + 1).unwrap();
+    let wave = dispatch_queue_wave(&fixture.db, EVENT, due + 1).unwrap();
     let next = fixture
         .active()
         .into_iter()
@@ -270,7 +270,7 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
     assert!(wave.offers >= 1);
 }
 
-// The host's next call for an async queue must name a batch that would send
+// The host's next call for a queue must name a batch that would send
 // something. Right after the start, every ready person holds an offer, so a
 // batch sent then makes no offer. The preview runs the real batch and rolls it
 // back, so its count is the batch's count and it changes nothing.
@@ -278,14 +278,14 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
 #[test]
 fn the_wave_preview_counts_the_batch_and_changes_nothing() {
     use swap_db::DeliveryRepo;
-    use swap_engine::async_wave_preview;
+    use swap_engine::queue_wave_preview;
 
-    let fixture = Fixture::locked(3, async_settings());
+    let fixture = Fixture::locked(3, queue_settings());
     // Before the start, no batch can go out.
-    assert!(async_wave_preview(&fixture.db, EVENT, T2).is_err());
-    start_async_event(&fixture.db, EVENT, T2).unwrap();
+    assert!(queue_wave_preview(&fixture.db, EVENT, T2).is_err());
+    start_queue_event(&fixture.db, EVENT, T2).unwrap();
     // The start sent the first batch: a batch now would send nothing.
-    assert_eq!(async_wave_preview(&fixture.db, EVENT, T3).unwrap(), 0);
+    assert_eq!(queue_wave_preview(&fixture.db, EVENT, T3).unwrap(), 0);
 
     // Two people submit. Each track they free is one that the other has not
     // seen, so an offer can go out. The preview counts it and leaves the
@@ -316,7 +316,7 @@ fn the_wave_preview_counts_the_batch_and_changes_nothing() {
     }
     let active_before = fixture.active().len();
     let outbox_before = DeliveryRepo::count_pending(fixture.db.conn()).unwrap();
-    let preview = async_wave_preview(&fixture.db, EVENT, T3 + 20).unwrap();
+    let preview = queue_wave_preview(&fixture.db, EVENT, T3 + 20).unwrap();
     assert!(preview >= 1, "a person who submitted is ready: {preview}");
     assert_eq!(fixture.active().len(), active_before, "no offer was made");
     assert_eq!(
@@ -325,10 +325,10 @@ fn the_wave_preview_counts_the_batch_and_changes_nothing() {
         "no message was queued"
     );
     // The real batch sends what the preview counted.
-    let sent = dispatch_async_wave(&fixture.db, EVENT, T3 + 20).unwrap();
+    let sent = dispatch_queue_wave(&fixture.db, EVENT, T3 + 20).unwrap();
     assert_eq!(sent.offers, preview);
 
     // A stopped queue sends no batch, so the preview counts none.
-    stop_async_event(&fixture.db, EVENT, T3 + 30).unwrap();
-    assert_eq!(async_wave_preview(&fixture.db, EVENT, T3 + 40).unwrap(), 0);
+    stop_queue_event(&fixture.db, EVENT, T3 + 30).unwrap();
+    assert_eq!(queue_wave_preview(&fixture.db, EVENT, T3 + 40).unwrap(), 0);
 }

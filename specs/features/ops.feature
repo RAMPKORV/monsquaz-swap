@@ -167,7 +167,7 @@ Feature: Host operations and recovery
     And the outbox contains no effect for the failed command
 
   Scenario: The audit log shows the offer reason
-    Given an async offer with a re-offer reason
+    Given a queue offer with a re-offer reason
     When the host opens the audit log
     Then the app shows the reason
     And the CSV export contains the reason

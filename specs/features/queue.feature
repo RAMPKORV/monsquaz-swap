@@ -1,6 +1,6 @@
-@v1 @async
-Feature: Async per-person queue
-  Async mode uses one global queue.
+@v1 @queue
+Feature: Queue mode per-person queue
+  Queue mode uses one global queue.
   It does not use participant groups.
 
   Scenario: An offer does not deliver a file
@@ -34,7 +34,7 @@ Feature: Async per-person queue
     And the bot does not send another claim reminder
 
   Scenario: The host starts and stops the queue explicitly
-    Given a locked async roster that reaches the expected track count
+    Given a locked queue roster that reaches the expected track count
     When the host starts the queue
     Then the app freezes the claim and edit windows
     And the app opens the first release wave
@@ -93,7 +93,7 @@ Feature: Async per-person queue
     Then the next release uses the new zone
 
   Scenario: The last-resort rule uses the pair only when nobody else can take it
-    Given an async event
+    Given a queue event
     And an expired pair
     When another ready person can take the track
     Then the app does not offer the pair
@@ -101,7 +101,7 @@ Feature: Async per-person queue
     Then the app can offer the pair
 
   Scenario: An expired offer lowers the fill-in rank and tells the host
-    Given an async event
+    Given a queue event
     When an offer expires
     Then the app counts the expiry for the participant
     And the participant stays ready
@@ -127,7 +127,7 @@ Feature: Async per-person queue
     Then the bot sends no claim reminder
 
   Scenario: The claim reminder presets are 6, 12, none, and custom
-    Given an async event
+    Given a queue event
     When the host chooses the 6-hour, 12-hour, none, or a custom reminder
     Then the app accepts each valid choice
 
@@ -138,14 +138,14 @@ Feature: Async per-person queue
     When the host sets a 5-hour claim reminder
     Then the app accepts the setting
 
-  Scenario: A classic event ignores the async claim reminder
+  Scenario: A classic event ignores the queue claim reminder
     Given a classic event with a 6-hour claim window
     When the host creates the event with a stale 6-hour claim reminder
     Then the app creates the event
     And the event has no claim reminder
 
   Scenario: An old event keeps its expiry protection
-    Given an async event with expired offers from before the upgrade
+    Given a queue event with expired offers from before the upgrade
     When the app opens the event
     Then the app keeps the expiry count
     And the app pauses a participant with two expiries
@@ -157,26 +157,26 @@ Feature: Async per-person queue
     And the app does not pause a participant with two expiries
 
   Scenario: Exposure completeness is reported, not forced
-    Given an async event with a 6-round cap and 20 participants
+    Given a queue event with a 6-round cap and 20 participants
     When the event ends
     Then the app reports the exposed pairs and the unexposed pairs
     And the app lists each unexposed pair with a reason
     And the app does not re-offer a track forever to an unresponsive participant
 
   @pending
-  Scenario: A small async event uses N-1 rounds
-    Given an async event with 10 participants
+  Scenario: A small queue event uses N-1 rounds
+    Given a queue event with 10 participants
     When the host creates the event with defaults
     Then the event uses N-1 rounds
 
   @pending
-  Scenario: A large async event uses a capped length
-    Given an async event with 20 participants
+  Scenario: A large queue event uses a capped length
+    Given a queue event with 20 participants
     When the host creates the event with defaults
     Then the event uses a 6 to 8 round cap
     And the planner shows the projected duration and coverage
 
-  Scenario: An async claimed deadline miss counts as seen
+  Scenario: A queue claimed deadline miss counts as seen
     Given a participant who claimed a track
     When the participant misses the edit deadline
     Then the app records the pair as seen
@@ -192,7 +192,7 @@ Feature: Async per-person queue
     And the host decides to extend, skip, or reassign
 
   Scenario: The queue stops offers at the claim cap
-    Given an async event with a claim cap of 1
+    Given a queue event with a claim cap of 1
     And a participant who claimed one track and then skipped it
     When the release wave runs
     Then the queue sends no offer to the participant
@@ -200,25 +200,25 @@ Feature: Async per-person queue
     And the bot tells the participant that they have no claims left in this event
 
   Scenario: A pause during a release wave stops the offer
-    Given an async event with three ready participants
+    Given a queue event with three ready participants
     When the host pauses one participant while a release wave runs
     Then the queue sends no offer to the paused participant
 
   Scenario: A failed release wave sends nothing and runs again
-    Given an async event with a release wave that is due
+    Given a queue event with a release wave that is due
     When the release wave fails
     Then the queue sends no offer for that wave
     And the host log shows the failed wave
     And the app runs the wave again at the next check
 
-  Scenario: The async queue counts exposed, offered, and possible pairs
-    Given an async event with 8 exposed pairs, 2 offered pairs, and 90 possible pairs
+  Scenario: The queue counts exposed, offered, and possible pairs
+    Given a queue event with 8 exposed pairs, 2 offered pairs, and 90 possible pairs
     When the host opens mission control
     Then the queue facts name the three counts
 
   @pending
   Scenario: The event facts name both wave times
-    Given an async event with two release waves
+    Given a queue event with two release waves
     When the host opens mission control
     Then the app names the first wave time and the second wave time
     And the two times are two hours apart

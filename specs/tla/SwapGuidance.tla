@@ -22,7 +22,7 @@
 \* - RefusalCleared: a seed refusal alert exists only while the person still
 \*   waits for a seed. The accepted seed clears it.
 \*
-\* Outside the model: the async queue, pause and resume, quiet hours, the
+\* Outside the model: the queue, pause and resume, quiet hours, the
 \* reminder percentages, the claim cap, groups, the outbox (SwapDelivery owns
 \* delivery), real time, and the message text. A stale button on an old
 \* message is outside the model; the engine answers it with an ephemeral

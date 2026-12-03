@@ -4,7 +4,7 @@
 // round; R2..RN are exchanges. The event phase is explicit in the host DTO, so
 // "seed complete before R2" never reads as "not started".
 
-import type { AsyncOverview, EventSummary } from "../../types";
+import type { QueueOverview, EventSummary } from "../../types";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
 import { countOf, messages } from "../../i18n";
 import { capital } from "../../trackNames";
@@ -136,7 +136,7 @@ export function joinCard(event: EventSummary): JoinCardCopy {
  * bot when it opens. The count says how many signed up so far.
  */
 export function earlySignupLine(event: EventSummary): string {
-  const when = event.mode === "Async" ? "when you open joining" : "when Round 1 opens";
+  const when = event.mode === "Queue" ? "when you open joining" : "when Round 1 opens";
   return `People who join now hear from the bot ${when}. ${countOf(
     event.participants,
     "person",
@@ -158,11 +158,11 @@ export function allSeedsIn(event: EventSummary): boolean {
 export function missionPhaseLine(
   event: EventSummary,
   timezone?: string,
-  overview?: AsyncOverview | null,
+  overview?: QueueOverview | null,
 ): string {
   const relative = (at: number) => formatRelative(at);
   const instant = (at: number) => formatInstant(at, timezone);
-  if (event.mode === "Async") {
+  if (event.mode === "Queue") {
     if (event.phase === "paused") {
       return "Paused · no deadline runs";
     }
@@ -236,8 +236,8 @@ export function timelineLine(event: EventSummary, timezone?: string): string | n
   if (event.phase === "paused") {
     return "Paused · every time is on hold until you resume.";
   }
-  if (event.mode === "Async") {
-    // Async has one queue and one release time. A wave is not a round.
+  if (event.mode === "Queue") {
+    // Queue mode has one queue and one release time. A wave is not a round.
     if (event.seedDeadlineAt !== null) {
       parts.push(
         event.seedDeadlineAt <= nowSecs()
@@ -280,10 +280,10 @@ export function timelineLine(event: EventSummary, timezone?: string): string | n
 export function quietLine(
   event: EventSummary,
   timezone?: string,
-  overview?: AsyncOverview | null,
+  overview?: QueueOverview | null,
 ): string {
   const instant = (at: number) => formatInstant(at, timezone);
-  if (event.mode === "Async") {
+  if (event.mode === "Queue") {
     if (event.phase === "paused") {
       return "Nothing needs you. The event is paused.";
     }
@@ -337,7 +337,7 @@ const gapReasonLabels: Record<string, string> = {
 };
 
 /** The seed track count with its target, or the fact that none is set. */
-export function seedTracksLine(overview: AsyncOverview): string {
+export function seedTracksLine(overview: QueueOverview): string {
   return overview.expectedSongs == null
     ? `${overview.tracks} · no target set`
     : `${overview.tracks} of ${overview.expectedSongs}`;
@@ -347,7 +347,7 @@ export function seedTracksLine(overview: AsyncOverview): string {
  * R1 #7: one noun, three labelled counts that add up to the total. Taken,
  * offered, and not yet offered sum to the turns the claim caps allow.
  */
-export function turnsLine(overview: AsyncOverview): string {
+export function turnsLine(overview: QueueOverview): string {
   return `Taken ${overview.exposedPairs} · Offered ${overview.offeredPairs} · Not yet offered ${overview.waitingClaims} (of ${overview.targetHandoffs} turns)`;
 }
 
@@ -356,7 +356,7 @@ export function turnsLine(overview: AsyncOverview): string {
  * null when no pair is open. A pair is one person and one track they have not
  * edited.
  */
-export function gapReasonsLine(overview: AsyncOverview): string | null {
+export function gapReasonsLine(overview: QueueOverview): string | null {
   if (overview.gapReasons.length === 0) {
     return null;
   }

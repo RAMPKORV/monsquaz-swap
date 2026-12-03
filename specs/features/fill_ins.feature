@@ -135,7 +135,7 @@ Feature: Skips and fill-ins
     Given a skipped slot with no eligible fill-in
     When the fill-in offers end
     Then the classic mode passes the track unchanged to the next holder
-    And the async mode returns the track to the pool
+    And the queue mode returns the track to the pool
     And the app does not repeat a track to rescue the slot
 
   Scenario: A fill-in rescue is credited

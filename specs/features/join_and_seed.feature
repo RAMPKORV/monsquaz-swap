@@ -107,8 +107,8 @@ Feature: Joining and seeding
     Then the app does not change the member
     And the bot answers that every time shows in the local time of the member
 
-  Scenario: An async join skips the claim cap step
-    Given an async event that is open for signups
+  Scenario: A queue join skips the claim cap step
+    Given a queue event that is open for signups
     When a guild member uses the join command
     Then the app records the host claim cap for the member
     And the DM says that the host sets how many tracks the member edits
@@ -393,8 +393,8 @@ Feature: Joining and seeding
     Then the app refuses the lock
     And the app tells the host to accept or reject the late seed first
 
-  Scenario: A running async event takes no new seeds
-    Given an active async event
+  Scenario: A running queue event takes no new seeds
+    Given an active queue event
     When a new member sends a seed
     Then the app refuses the seed
     And the bot does not hold the seed for review

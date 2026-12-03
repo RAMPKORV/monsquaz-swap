@@ -328,9 +328,9 @@ impl World {
             "rotation": "Participants",
             "scheduleVisibility": "Hidden",
             "handoffPolicy": shape.policy,
-            "asyncExpectedSongs": if shape.mode == "Async" { json!(shape.seeded) } else { Value::Null },
-            "asyncClaimsPerParticipant": if shape.mode == "Async" { json!(4) } else { Value::Null },
-            "asyncReleaseTime": "18:00",
+            "queueExpectedSongs": if shape.mode == "Queue" { json!(shape.seeded) } else { Value::Null },
+            "queueClaimsPerParticipant": if shape.mode == "Queue" { json!(4) } else { Value::Null },
+            "queueReleaseTime": "18:00",
             "hostTimezone": "Europe/Stockholm",
         });
         let summary = self.call(
@@ -1019,8 +1019,8 @@ fn outage() -> Result<Value> {
 /// decision.
 fn expiry_active() -> Result<Value> {
     let shape = Shape {
-        name: "Async Autumn Queue",
-        mode: "Async",
+        name: "Autumn Queue",
+        mode: "Queue",
         seeded: 10,
         fill_ins: 0,
         rounds: None,
@@ -1038,30 +1038,30 @@ fn expiry_active() -> Result<Value> {
     world.at(CREATED + 7 * DAY)?;
     world.call("host_lock_roster", json!({}))?;
     world.at(CREATED + 7 * DAY + HOUR)?;
-    world.call("host_start_async_event", json!({}))?;
+    world.call("host_start_queue_event", json!({}))?;
     for person in world.people.clone() {
         let _ = set_participant_ready(&world.db, &world.event, &person.id, true, world.now);
     }
     world.at(CREATED + 8 * DAY)?;
-    world.call("host_async_dispatch", json!({}))?;
+    world.call("host_queue_dispatch", json!({}))?;
     // Leave every offer unclaimed past the 24-hour claim window.
     world.at(CREATED + 9 * DAY + 2 * HOUR)?;
     tick_deadlines(&world.db, world.now).map_err(err)?;
     world.snapshot(
         "expiry",
-        "One async offer expired. The host got a notice and the track went back to the queue.",
+        "One queue offer expired. The host got a notice and the track went back to the queue.",
     )
 }
 
-fn async_active() -> Result<Value> {
-    let mut world = async_world()?;
-    world.snapshot("async", "An async queue after the first release batch.")
+fn queue_active() -> Result<Value> {
+    let mut world = queue_world()?;
+    world.snapshot("queue", "A queue after the first release batch.")
 }
 
-fn async_world() -> Result<World> {
+fn queue_world() -> Result<World> {
     let shape = Shape {
-        name: "Async Autumn Queue",
-        mode: "Async",
+        name: "Autumn Queue",
+        mode: "Queue",
         seeded: 10,
         fill_ins: 0,
         rounds: None,
@@ -1079,14 +1079,14 @@ fn async_world() -> Result<World> {
     world.at(CREATED + 7 * DAY)?;
     world.call("host_lock_roster", json!({}))?;
     world.at(CREATED + 7 * DAY + HOUR)?;
-    world.call("host_start_async_event", json!({}))?;
+    world.call("host_start_queue_event", json!({}))?;
     for person in world.people.clone() {
         let _ = set_participant_ready(&world.db, &world.event, &person.id, true, world.now);
     }
     // MSW-279: the start releases the first batch, and each offer has a
     // 24-hour claim window from that moment. The claims must follow the
     // start, not a dispatch one day later.
-    world.call("host_async_dispatch", json!({}))?;
+    world.call("host_queue_dispatch", json!({}))?;
     let active = AssignmentRepo::list_active(world.db.conn(), &world.event).map_err(err)?;
     for (index, assignment) in active.iter().enumerate() {
         let at = CREATED + 7 * DAY + 2 * HOUR + index as i64 * 1_200;
@@ -1291,7 +1291,7 @@ fn run(out: &Path) -> Result<()> {
         ("round-ready", round_ready),
         ("long", long),
         ("dense", dense),
-        ("async", async_active),
+        ("queue", queue_active),
         ("expiry", expiry_active),
         ("reveal-ready", reveal_ready),
         ("outage", outage),

@@ -39,7 +39,7 @@ exclude_re = [
   # them.
   "(replace \\^ with [|&]|replace >> with <<) in SplitMix64::next_u64$",
 
-  # The async-queue tie-break uses a private SplitMix64 function and an FNV
+  # The queue tie-break uses a private SplitMix64 function and an FNV
   # hash only to order candidates. The contract is a deterministic, fair
   # choice. These operator mutants produce a different valid order, so they
   # are equivalent and are not a test gap. The constant-return mutants stay in

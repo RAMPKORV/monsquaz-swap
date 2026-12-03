@@ -65,7 +65,7 @@ user (Discord is the mobile client).
 | Host setup time (token → bot online) | ≤ 5 minutes |
 | Invariant violations in simulation (10k seeds) | 0 |
 | Event completion (active assignments resolved) | ≥ 95% |
-| Async exposure coverage for active participants | ≥ 95% of the planned pairs, with gaps reported |
+| Queue exposure coverage for active participants | ≥ 95% of the planned pairs, with gaps reported |
 | Participants reporting they would join again | ≥ 90% |
 | Critical anonymity leak in the red-team review | 0 |
 | Host interventions per round | ≤ 2 (excluding deliberate extensions) |
@@ -99,8 +99,8 @@ user (Discord is the mobile client).
 lock roster → generate a classic schedule → one offer/claim/submit round →
 reveal one track with credits. This proves the Tauri ↔ bot ↔ SQLite ↔ file loop.
 
-**v1 scope:** both classic and async modes; classic groups/participant rotation;
-async global queue with the diversity objective; claim-first delivery;
+**v1 scope:** both classic and queue modes; classic groups/participant rotation;
+one global queue for queue mode, with the diversity objective; claim-first delivery;
 skips/fill-ins; deadlines/extensions; starter pack and file pipeline; anonymity and
 reveal presenter; exports; Windows + Linux installers.
 
@@ -142,7 +142,7 @@ named command. IDs are stable.
 | REQ-JOIN-004 | must | When the host locks the roster, a signup with no Round 1 track SHALL leave the swap and SHALL get one DM that says so (D-117). The host CAN add the person again as a fill-in. | `join_and_seed.feature` |
 | REQ-JOIN-005 | must | A participant SHALL leave at any time after one confirmation. A claimed or overdue track SHALL become skipped_after_claim and count as seen. An unclaimed offer SHALL become skipped_before_claim and SHALL NOT count as seen. The track SHALL return unchanged. The seed SHALL stay in the event. Past credits SHALL keep the name. Future planned turns SHALL become gaps and SHALL NOT be removed. | `join_and_seed.feature` |
 | REQ-JOIN-006 | must | Only the host SHALL start a return. The person SHALL confirm it. A confirmed return SHALL make the person active with their previous readiness and role, and SHALL give planned turns from the next round that opens. A skipped turn SHALL stay skipped. The invitation SHALL expire after 7 days. In schedule review, a confirmed return SHALL void the draft plan and the host SHALL generate the schedule again. | `join_and_seed.feature` |
-| REQ-JOIN-007 | must | A Round 1 track after the Round 1 deadline SHALL be held for host approval while Round 1 is open, in both modes (D-117). A track after the host closes Round 1 SHALL be refused until the host reopens Round 1. A running async queue SHALL take no new seeds. | `join_and_seed.feature` |
+| REQ-JOIN-007 | must | A Round 1 track after the Round 1 deadline SHALL be held for host approval while Round 1 is open, in both modes (D-117). A track after the host closes Round 1 SHALL be refused until the host reopens Round 1. A running queue SHALL take no new seeds. | `join_and_seed.feature` |
 | REQ-JOIN-009 | must | The host SHALL be able to add a person on their behalf in any phase except Reveal and Archived. Before joining closes the person SHALL be signed up; a seed file SHALL make the person seeded at once. After joining closes the person SHALL become a fill-in. The host SHALL be able to claim, submit, skip, ask for an extension, and set a title for a person who cannot use Discord. Every host submission SHALL write one audit entry with the host as actor and the person as subject, and SHALL send one receipt to the person. A blocked person and a person in another open event SHALL be refused. | `join_and_seed.feature`, `deadlines_and_extensions.feature` |
 | REQ-JOIN-010 | must | A guild member SHALL be able to sign up before Round 1 opens and SHALL get one DM when Round 1 opens. Members SHALL also be able to join while Round 1 is open. A seed file before Round 1 opens SHALL NOT be stored; the bot SHALL say that it tells the member when Round 1 starts. | `join_and_seed.feature` |
 | REQ-JOIN-008 | must | The host SHALL be able to remove a participant (kick), to ban a participant, and to block a person in advance (D-110). A block SHALL cover every event of the host or one event, as the host chooses, and SHALL cover every account linked to the person. A ban SHALL remove the person, revoke the turn they hold, and keep their seed and edits; the host SHALL choose whether the public credits name the person. A blocked person SHALL NOT join, store a seed, receive an offer or a fill-in offer, be added by the host, or be restored until the host unblocks them. A blocked person SHALL get one neutral reply to a command and no answer to a DM or a file. | `join_and_seed.feature` |
@@ -162,19 +162,19 @@ named command. IDs are stable.
 | REQ-SCHED-005 | removed | Removed by D-117: no schedule commitment, no `verify.txt`, and no `/swap verify`. | none |
 | REQ-SCHED-006 | should | The planner SHALL show feasibility, group balance, and swap-cadence warnings, and explain infeasibility with the conflicted people/tracks. | `groups.feature` |
 
-### Scheduling (async)
+### Scheduling (queue)
 
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
-| REQ-ASYNC-001 | must | Async mode SHALL use one global queue with a social-diversity objective. It SHALL NOT use participant groups, group migration, barriers, or reserved queues. | `async_queue.feature` |
-| REQ-ASYNC-002 | must | Offers SHALL be claim-first. The claim window SHALL be 24 hours by default. The claim reminder SHALL be a setting (6h, 12h, none, custom) with a 12-hour default (D-041). One reminder SHALL go to the holder for each offer. A claim SHALL cancel it. The edit deadline SHALL start at claim. One daily release window SHALL run two dispatch waves at a wall-clock time in the stored host IANA zone (D-042). The release SHALL keep its local time across DST. | `async_queue.feature` |
-| REQ-ASYNC-003 | must | The dispatcher SHALL support a deficit-ordered hybrid (default), strict precomputed queues, and an opportunistic pool. Each strategy SHALL preserve the seen ledger. | `async_queue.feature` |
-| REQ-ASYNC-004 | must | Completeness SHALL mean exposure: every participant claims every track that the event plans to expose to them. Full N-1 exposure is the special case. Capped events report coverage and gaps. The app SHALL NOT promise edit completeness. The default length SHALL be N-1 for 12 or fewer participants and 6–8 rounds above 12. The host can choose full exposure after the planner shows the projected duration. | `async_queue.feature` |
-| REQ-ASYNC-005 | should | The host SHALL be able to change the release time. Unclaimed offers SHALL shift. Claimed assignments SHALL keep their stated due date. | `async_queue.feature` |
-| REQ-ASYNC-006 | must | The app SHALL protect against repeated unclaimed offers. It SHALL offer only to a Ready participant and SHALL report exposure gaps without looping. An expiry SHALL NOT start a cooldown or pause the person (D-117). The app SHALL offer an expired pair again only as a last resort, when no other eligible person can take the track (D-118). The app SHALL keep the expiry count of each person; the count only orders the fill-in list. | `async_queue.feature` |
-| REQ-ASYNC-007 | must | The app SHALL show each participant a personal season view: tracks seen, tracks edited, days remaining, and the current offer. It SHALL NOT show group labels or a global queue. | `async_queue.feature` |
-| REQ-ASYNC-008 | must | At the deadline the bot SHALL notify the host and show a decision card with a 6-hour response target. It SHALL NOT auto-advance. | `async_queue.feature` |
-| REQ-ASYNC-009 | could | Async mode MAY add optional genre or mood content tags to the diversity score after v1. It SHALL NOT add participant groups. | deferred |
+| REQ-ASYNC-001 | must | Queue mode SHALL use one global queue with a social-diversity objective. It SHALL NOT use participant groups, group migration, barriers, or reserved queues. | `queue.feature` |
+| REQ-ASYNC-002 | must | Offers SHALL be claim-first. The claim window SHALL be 24 hours by default. The claim reminder SHALL be a setting (6h, 12h, none, custom) with a 12-hour default (D-041). One reminder SHALL go to the holder for each offer. A claim SHALL cancel it. The edit deadline SHALL start at claim. One daily release window SHALL run two dispatch waves at a wall-clock time in the stored host IANA zone (D-042). The release SHALL keep its local time across DST. | `queue.feature` |
+| REQ-ASYNC-003 | must | The dispatcher SHALL support a deficit-ordered hybrid (default), strict precomputed queues, and an opportunistic pool. Each strategy SHALL preserve the seen ledger. | `queue.feature` |
+| REQ-ASYNC-004 | must | Completeness SHALL mean exposure: every participant claims every track that the event plans to expose to them. Full N-1 exposure is the special case. Capped events report coverage and gaps. The app SHALL NOT promise edit completeness. The default length SHALL be N-1 for 12 or fewer participants and 6–8 rounds above 12. The host can choose full exposure after the planner shows the projected duration. | `queue.feature` |
+| REQ-ASYNC-005 | should | The host SHALL be able to change the release time. Unclaimed offers SHALL shift. Claimed assignments SHALL keep their stated due date. | `queue.feature` |
+| REQ-ASYNC-006 | must | The app SHALL protect against repeated unclaimed offers. It SHALL offer only to a Ready participant and SHALL report exposure gaps without looping. An expiry SHALL NOT start a cooldown or pause the person (D-117). The app SHALL offer an expired pair again only as a last resort, when no other eligible person can take the track (D-118). The app SHALL keep the expiry count of each person; the count only orders the fill-in list. | `queue.feature` |
+| REQ-ASYNC-007 | must | The app SHALL show each participant a personal season view: tracks seen, tracks edited, days remaining, and the current offer. It SHALL NOT show group labels or a global queue. | `queue.feature` |
+| REQ-ASYNC-008 | must | At the deadline the bot SHALL notify the host and show a decision card with a 6-hour response target. It SHALL NOT auto-advance. | `queue.feature` |
+| REQ-ASYNC-009 | could | Queue mode MAY add optional genre or mood content tags to the diversity score after v1. It SHALL NOT add participant groups. | deferred |
 
 ### Groups
 
@@ -190,7 +190,7 @@ named command. IDs are stable.
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
 | REQ-DELIVERY-001 | must | The bot SHALL offer a track with its opaque code and deadline; the file SHALL be sent only after the participant claims. | `delivery.feature` |
-| REQ-DELIVERY-002 | must | An unclaimed offer SHALL expire after the claim window (default 24h) without marking the pair seen. The track SHALL go back to the queue. The person SHALL stay ready, SHALL get one DM, and SHALL move down the fill-in list. The host SHALL be told. No cooldown, strike, or automatic pause SHALL apply (D-117, D-118). | `async_queue.feature` |
+| REQ-DELIVERY-002 | must | An unclaimed offer SHALL expire after the claim window (default 24h) without marking the pair seen. The track SHALL go back to the queue. The person SHALL stay ready, SHALL get one DM, and SHALL move down the fill-in list. The host SHALL be told. No cooldown, strike, or automatic pause SHALL apply (D-117, D-118). | `queue.feature` |
 | REQ-DELIVERY-003 | must | A claimed submission SHALL be downloaded immediately, hashed, validated, and stored; a receipt SHALL confirm what happens next. | `files.feature` |
 | REQ-DELIVERY-004 | must | A participant SHALL resubmit before the deadline; the latest valid version wins and all versions are retained. | `delivery.feature` |
 | REQ-DELIVERY-005 | must | If a DM is blocked, the bot SHALL use a host-approved private thread and alert the host; it SHALL never silently drop a delivery. | `delivery.feature` |
@@ -214,7 +214,7 @@ named command. IDs are stable.
 | REQ-FILL-002 | must | A fill-in SHALL be a dedicated person that the host adds or an eligible seeded participant. A seeded participant SHALL take at most one extra turn in a round. A seeded participant SHALL be eligible only after they submit their own turn and only when the plan never gives them the stranded track. A fill-in SHALL never receive a track twice. Inside a tier, fewer expired offers rank first. | `fill_ins.feature` |
 | REQ-FILL-003 | must | Fill-in offers SHALL be sequential first-accept. The flow SHALL be host appointment, automatic chain, or an ordered host list. The auto-chain SHALL offer tier 2 while the 3-offer budget remains. A host decision SHALL open after the 3-offer budget or both tiers are exhausted, whichever comes first. Each chain or list offer SHALL have a claim window (default 6h) and an edit due time that starts at the claim (default 24h). A host appointment SHALL keep the due time that the host sets. The host list SHALL have no size limit. | `fill_ins.feature` |
 | REQ-FILL-004 | must | A dedicated fill-in edit SHALL count toward the claim cap. A seeded participant's extra turn SHALL NOT count toward the claim cap. | `fill_ins.feature` |
-| REQ-FILL-005 | must | If no eligible fill-in exists, classic SHALL pass the track unchanged; async SHALL return it to the pool. | `fill_ins.feature` |
+| REQ-FILL-005 | must | If no eligible fill-in exists, classic SHALL pass the track unchanged; queue SHALL return it to the pool. | `fill_ins.feature` |
 | REQ-FILL-006 | should | Credits SHALL mark a rescued turn with a fill-in badge, whoever did it (D-065). A fill-in SHALL be able to name the track if they are the final editor.  | `fill_ins.feature` |
 
 ### Files, pack, scrub
@@ -302,7 +302,7 @@ named command. IDs are stable.
 
 ## 9. Milestones
 
-See `docs/ROADMAP.md`. v1 is complete when classic + async + groups + fill-ins +
+See `docs/ROADMAP.md`. v1 is complete when classic + queue + groups + fill-ins +
 reveal + exports work end-to-end on Windows and Linux, with the invariant and
 anonymity test suites green.
 
@@ -316,7 +316,7 @@ anonymity test suites green.
 | 4 | Render pipeline (openmpt123 vs WASM) | openmpt123 sidecar; preview v1, render later. | Before REQ-FILES-008 |
 | 5 | Release stream integration depth | Discord scheduled event + countdown; OBS external. | Before REQ-REVEAL-003 |
 | 6 | Participant name changes between join and reveal | Join-time display name snapshot; refresh with host review. | Before REQ-REVEAL-002 |
-| 7 | Async content tags | Optional later; no participant groups. | After v1 |
+| 7 | Queue content tags | Optional later; no participant groups. | After v1 |
 | 8 | Expiry strike defaults | Closed by D-117: no strikes, cooldowns, or automatic pauses. An expiry only lowers the fill-in rank. | Closed |
 
 **Assumptions**
@@ -336,7 +336,7 @@ anonymity test suites green.
 - A host on a clean Windows 11 or Ubuntu 22.04 machine can install, connect a
   bot, create an event, run a classic event end-to-end, and publish the reveal
   without editing a file or database.
-- The same flow works for an async event with at least one skip and one fill-in.
+- The same flow works for a queue event with at least one skip and one fill-in.
 - `scripts/check.sh`, the Gherkin suite, the property tests, and the release
   build are green.
 - One real 8–12 person game day completes with no hard-fail in the red-team

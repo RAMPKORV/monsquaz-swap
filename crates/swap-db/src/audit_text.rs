@@ -10,14 +10,14 @@ use serde_json::Value;
 /// when the caller gives none, the second is the reason.
 fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
     Some(match action {
-        "Async empty spot skipped" => ("Async queue", "The async queue skipped an empty spot."),
-        "Async offer" => ("Async queue", "The async queue offered a track."),
-        "Async release batch" => ("Async release", "The bot sent an async release batch."),
+        "Async empty spot skipped" => ("Queue", "The queue skipped an empty spot."),
+        "Async offer" => ("Queue", "The queue offered a track."),
+        "Async release batch" => ("Queue release", "The bot sent a queue release batch."),
         "Async release batch failed" => (
-            "Async release",
+            "Queue release",
             "The release batch failed. The bot retries the pending deliveries.",
         ),
-        "Async batch sent" => ("Async release", "The host sent a batch of async offers."),
+        "Async batch sent" => ("Queue release", "The host sent a batch of queue offers."),
         "Availability added" => ("Away range", "The host added an away range."),
         "Availability removed" => ("Away range", "The host removed an away range."),
         "Backup restored" => ("Backup", "The host restored the event from a backup."),

@@ -1,6 +1,6 @@
-//! Pure async queue selection.
+//! Pure queue selection.
 //!
-//! Async mode uses one global queue. A participant can receive a track only
+//! Queue mode uses one global queue. A participant can receive a track only
 //! when they are Ready and hold no active offer. The queue prefers tracks that
 //! the participant has not worked on and whose people they have not met.
 
@@ -12,7 +12,7 @@ use crate::ids::{ParticipantId, TrackCode};
 
 /// One eligible track for one participant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AsyncCandidate {
+pub struct QueueCandidate {
     pub track: TrackCode,
     /// Meetings between this participant and the track owner or past holders.
     pub pair_meetings: u32,
@@ -24,7 +24,7 @@ pub struct AsyncCandidate {
 
 /// One selected offer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AsyncChoice {
+pub struct QueueChoice {
     pub participant: ParticipantId,
     pub track: TrackCode,
 }
@@ -35,12 +35,12 @@ pub struct AsyncChoice {
 /// participants with fewer candidates first. Each track is used at most once
 /// in the wave. The score prefers fewer pair meetings; the tie-break is a
 /// stable hash, never a group label.
-pub fn choose_async_offers(
+pub fn choose_queue_offers(
     participants: &[ParticipantId],
-    candidates: &BTreeMap<ParticipantId, Vec<AsyncCandidate>>,
+    candidates: &BTreeMap<ParticipantId, Vec<QueueCandidate>>,
     seed: u64,
-) -> Vec<AsyncChoice> {
-    let mut ordered: Vec<(ParticipantId, Vec<AsyncCandidate>)> = participants
+) -> Vec<QueueChoice> {
+    let mut ordered: Vec<(ParticipantId, Vec<QueueCandidate>)> = participants
         .iter()
         .filter_map(|participant| {
             let mut options = candidates.get(participant)?.clone();
@@ -65,16 +65,16 @@ pub fn choose_async_offers(
             .cmp(&right.1.len())
             .then_with(|| left.0.0.cmp(&right.0.0))
     });
-    let options: Vec<Vec<AsyncCandidate>> =
+    let options: Vec<Vec<QueueCandidate>> =
         ordered.iter().map(|(_, options)| options.clone()).collect();
     let mut track_owner: HashMap<String, usize> = HashMap::new();
     for person in 0..ordered.len() {
         let mut visited = HashSet::new();
         assign_person(person, &options, &mut visited, &mut track_owner);
     }
-    let mut choices: Vec<AsyncChoice> = track_owner
+    let mut choices: Vec<QueueChoice> = track_owner
         .into_iter()
-        .map(|(track, person)| AsyncChoice {
+        .map(|(track, person)| QueueChoice {
             participant: ordered[person].0.clone(),
             track: TrackCode::new(track),
         })
@@ -85,7 +85,7 @@ pub fn choose_async_offers(
 
 fn assign_person(
     person: usize,
-    options: &[Vec<AsyncCandidate>],
+    options: &[Vec<QueueCandidate>],
     visited: &mut HashSet<String>,
     track_owner: &mut HashMap<String, usize>,
 ) -> bool {
@@ -134,8 +134,8 @@ mod tests {
         ParticipantId::new(format!("P{index:02}"))
     }
 
-    fn candidate(track: &str, pair_meetings: u32) -> AsyncCandidate {
-        AsyncCandidate {
+    fn candidate(track: &str, pair_meetings: u32) -> QueueCandidate {
+        QueueCandidate {
             track: TrackCode::new(track),
             pair_meetings,
             below_minimum: false,
@@ -150,13 +150,13 @@ mod tests {
             people[0].clone(),
             vec![
                 candidate("CALM", 0),
-                AsyncCandidate {
+                QueueCandidate {
                     below_minimum: true,
                     ..candidate("LATE", 9)
                 },
             ],
         );
-        let choices = choose_async_offers(&people, &candidates, 7);
+        let choices = choose_queue_offers(&people, &candidates, 7);
         assert_eq!(choices[0].track.0, "LATE");
     }
 
@@ -169,7 +169,7 @@ mod tests {
             people[0].clone(),
             vec![candidate("FAMILIAR", 3), candidate("FRESH", 0)],
         );
-        let choices = choose_async_offers(&people, &candidates, 7);
+        let choices = choose_queue_offers(&people, &candidates, 7);
         assert_eq!(choices.len(), 1);
         assert_eq!(choices[0].track.0, "FRESH");
     }
@@ -180,7 +180,7 @@ mod tests {
         let mut candidates = BTreeMap::new();
         candidates.insert(people[0].clone(), vec![candidate("ONLY", 0)]);
         candidates.insert(people[1].clone(), vec![candidate("ONLY", 0)]);
-        let choices = choose_async_offers(&people, &candidates, 7);
+        let choices = choose_queue_offers(&people, &candidates, 7);
         assert_eq!(choices.len(), 1);
     }
 
@@ -193,7 +193,7 @@ mod tests {
             vec![candidate("A", 0), candidate("B", 0)],
         );
         candidates.insert(people[1].clone(), vec![candidate("A", 0)]);
-        let choices = choose_async_offers(&people, &candidates, 7);
+        let choices = choose_queue_offers(&people, &candidates, 7);
         assert_eq!(choices.len(), 2);
         assert!(choices.iter().any(|choice| choice.participant == people[0]));
         assert!(choices.iter().any(|choice| choice.participant == people[1]));
@@ -210,8 +210,8 @@ mod tests {
                 vec![candidate("A", 1), candidate("B", 0), candidate("C", 0)],
             );
         }
-        let first = choose_async_offers(&people, &candidates, 99);
-        let second = choose_async_offers(&people, &candidates, 99);
+        let first = choose_queue_offers(&people, &candidates, 99);
+        let second = choose_queue_offers(&people, &candidates, 99);
         assert_eq!(first, second);
     }
 
@@ -243,7 +243,7 @@ mod tests {
                 .collect();
             candidates.insert(person.clone(), options);
         }
-        let choices = choose_async_offers(&people, &candidates, 7);
+        let choices = choose_queue_offers(&people, &candidates, 7);
         assert_eq!(choices.len(), 4);
         let tracks: std::collections::HashSet<&str> = choices
             .iter()

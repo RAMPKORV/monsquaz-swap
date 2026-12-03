@@ -35,15 +35,15 @@ function exchangeSpan(exchange: number): string {
 
 /**
  * Summarize the live length for the classic seed-round card. Returns null for
- * an async event, which has no rounds.
+ * a queue event, which has no rounds.
  */
 export function lengthSummary(
   seeds: number,
   cap: number | null,
-  mode: "Classic" | "Async",
+  mode: "Classic" | "Queue",
   counts?: { exchangeRounds: number; totalRounds: number },
 ): LengthSummary | null {
-  if (mode === "Async") {
+  if (mode === "Queue") {
     return null;
   }
   const possible = Math.max(0, seeds - 1);

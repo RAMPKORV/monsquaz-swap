@@ -19,16 +19,16 @@ use swap_db::{
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, FillInFlow, LeaveActor, Mode, RemoveReason,
     SettingsLock, TrackCredits, accept_late_seed, add_availability, add_track_comment,
-    assign_fill_in, async_coverage, async_release_wall_times, cancel_restore, claim,
-    create_event_in, decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
-    extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
-    handover_sheet, late_seed_feasibility, leave_event, link_accounts, lock_roster,
-    move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
-    pause_event, paused_since, pending_late_seeds, plan_edit_candidates, redact_track_comment,
+    assign_fill_in, cancel_restore, claim, create_event_in, decide_expiry, dispatch_queue_wave,
+    edit_plan_assignment, editable_fields, extend_seed_deadline, fill_in_available,
+    fill_in_candidates, fill_in_review, generate_schedule, handover_sheet, late_seed_feasibility,
+    leave_event, link_accounts, lock_roster, move_round_deadline, next_queue_release, open_round,
+    open_seed_round, pass_fill_in_unchanged, pause_event, paused_since, pending_late_seeds,
+    plan_edit_candidates, queue_coverage, queue_release_wall_times, redact_track_comment,
     reject_late_seed, remove_availability, remove_event, reopen_seed_round, repair_group_schedule,
     request_extension, request_restore, resume_event, reveal_delivering, reveal_package,
-    reveal_zip, set_track_title, skip_for_participant, start_async_event,
-    start_event_accepting_gaps, start_event_with_channel, unlink_accounts, unresolved_turns,
+    reveal_zip, set_track_title, skip_for_participant, start_event_accepting_gaps,
+    start_event_with_channel, start_queue_event, unlink_accounts, unresolved_turns,
     unresolved_turns_for_rounds, update_event_settings, upload_pack,
 };
 
@@ -51,7 +51,7 @@ pub struct MissionControlDto {
     facts: Vec<EventFactDto>,
     join: JoinInfoDto,
     late_seeds: Vec<LateSeedDto>,
-    async_overview: Option<AsyncOverviewDto>,
+    queue_overview: Option<QueueOverviewDto>,
     rounds: Vec<RoundRowDto>,
     audio: crate::audio::AudioStatusDto,
     /// Slots the host passed unchanged. The queue hides their gap cards, so a
@@ -79,7 +79,7 @@ fn your_track(db: &Db, event_id: &str, round: u32) -> String {
         .ok()
         .flatten()
         .and_then(|event| serde_json::from_str::<EventSettings>(&event.settings_json).ok())
-        .is_some_and(|settings| settings.mode == Mode::Async);
+        .is_some_and(|settings| settings.mode == Mode::Queue);
     if queue {
         "your track".to_string()
     } else {
@@ -182,7 +182,7 @@ pub struct RoundRowDto {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AsyncOverviewDto {
+pub struct QueueOverviewDto {
     expected_songs: Option<u32>,
     tracks: usize,
     people: usize,
@@ -196,14 +196,14 @@ pub struct AsyncOverviewDto {
     paused: usize,
     gap_count: usize,
     gap_reasons: Vec<GapReasonDto>,
-    gaps: Vec<AsyncGapDto>,
+    gaps: Vec<QueueGapDto>,
     next_wave: u32,
     next_release_at: i64,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AsyncGapDto {
+pub struct QueueGapDto {
     track_code: String,
     participant_id: String,
     reason: String,
@@ -258,7 +258,7 @@ pub struct EventSummaryDto {
     rounds: u32,
     /// The exchange cap from the event settings, when the host set one.
     exchange_cap: Option<u32>,
-    /// The most tracks one person can claim. The async cap wins when set.
+    /// The most tracks one person can claim. The queue cap wins when set.
     claim_cap: usize,
     seed_round_open: bool,
     seed_deadline_at: Option<i64>,
@@ -724,9 +724,9 @@ pub struct EventDraftDto {
     rotation: String,
     schedule_visibility: String,
     handoff_policy: String,
-    async_expected_songs: Option<u32>,
-    async_claims_per_participant: Option<u32>,
-    async_release_time: String,
+    queue_expected_songs: Option<u32>,
+    queue_claims_per_participant: Option<u32>,
+    queue_release_time: String,
     /// The host IANA zone for the release wall-clock time (MSW-087).
     #[serde(default)]
     host_timezone: String,
@@ -1088,8 +1088,8 @@ struct PlannerWarningDto {
 /// schedule, the pack, and the queue settings. A field that the form does not
 /// show keeps its value from `base` (MSW-202).
 fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSettings {
-    let mode = if draft.mode == "Async" {
-        Mode::Async
+    let mode = if draft.mode == "Queue" {
+        Mode::Queue
     } else {
         Mode::Classic
     };
@@ -1104,16 +1104,16 @@ fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSett
         rotation: Some(draft.rotation.clone()),
         schedule_visibility: Some(draft.schedule_visibility.clone()),
         handoff_policy: Some(draft.handoff_policy.clone()),
-        async_expected_songs: draft.async_expected_songs,
-        async_claims_per_participant: draft.async_claims_per_participant,
-        async_release_time: Some(draft.async_release_time.clone()),
+        queue_expected_songs: draft.queue_expected_songs,
+        queue_claims_per_participant: draft.queue_claims_per_participant,
+        queue_release_time: Some(draft.queue_release_time.clone()),
         host_timezone: (!draft.host_timezone.trim().is_empty())
             .then(|| draft.host_timezone.clone()),
-        // The claim reminder is an async setting. A classic draft can still
+        // The claim reminder is a queue setting. A classic draft can still
         // carry a stale value after the host switches the mode (MSW-086).
         claim_reminder_secs: draft
             .claim_reminder_hours
-            .filter(|_| mode == Mode::Async)
+            .filter(|_| mode == Mode::Queue)
             .map(|hours| hours * 3600),
         final_round_window_secs: draft
             .final_round_window_hours
@@ -1144,9 +1144,9 @@ fn default_draft() -> EventDraftDto {
         rotation: "Participants".to_string(),
         schedule_visibility: "Hidden".to_string(),
         handoff_policy: "Strict".to_string(),
-        async_expected_songs: None,
-        async_claims_per_participant: None,
-        async_release_time: "18:00".to_string(),
+        queue_expected_songs: None,
+        queue_claims_per_participant: None,
+        queue_release_time: "18:00".to_string(),
         host_timezone: "Europe/Stockholm".to_string(),
         claim_reminder_hours: Some(12),
         extension_policy: swap_engine::ExtensionPolicy::AskHost,
@@ -1165,7 +1165,7 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
         name: event.name.clone(),
         mode: match settings.mode {
             Mode::Classic => "Classic".to_string(),
-            Mode::Async => "Async".to_string(),
+            Mode::Queue => "Queue".to_string(),
         },
         rounds: settings.rounds,
         claim_window_hours: settings.claim_window_secs / 3600,
@@ -1189,10 +1189,10 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
             .handoff_policy
             .clone()
             .unwrap_or_else(|| "Strict".to_string()),
-        async_expected_songs: settings.async_expected_songs,
-        async_claims_per_participant: settings.async_claims_per_participant,
-        async_release_time: settings
-            .async_release_time
+        queue_expected_songs: settings.queue_expected_songs,
+        queue_claims_per_participant: settings.queue_claims_per_participant,
+        queue_release_time: settings
+            .queue_release_time
             .clone()
             .unwrap_or_else(|| "18:00".to_string()),
         host_timezone: settings
@@ -1414,8 +1414,8 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         settings.rounds,
     );
     let claim_cap = match settings.mode {
-        Mode::Async => {
-            swap_engine::counts::claim_cap(settings.async_claims_per_participant, tracks.len())
+        Mode::Queue => {
+            swap_engine::counts::claim_cap(settings.queue_claims_per_participant, tracks.len())
         }
         // A classic person edits one track per editing round.
         Mode::Classic if exchange_rounds > 0 => exchange_rounds.min(20) as usize,
@@ -1495,7 +1495,7 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         name: event.name.clone(),
         mode: match settings.mode {
             Mode::Classic => "Classic".to_string(),
-            Mode::Async => "Async".to_string(),
+            Mode::Queue => "Queue".to_string(),
         },
         host_timezone: settings
             .host_timezone
@@ -1711,10 +1711,10 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
     // is left, the control is read-only and names the reason.
     let mut round_length_locked_reason = None;
     if editable.iter().any(|key| key == "round_length")
-        && settings.mode == Mode::Async
+        && settings.mode == Mode::Queue
         && matches!(event.state, EventState::Active | EventState::Paused)
     {
-        // D-033: an async claim and edit window lock when the queue starts.
+        // D-033: a queue claim and edit window lock when the queue starts.
         editable.retain(|key| key != "round_length");
         round_length_locked_reason =
             Some("The queue has started, so the claim and edit windows stay.".to_string());
@@ -2907,7 +2907,7 @@ pub async fn host_add_person(
         let queue_prestart = serde_json::from_str::<EventSettings>(&event.settings_json)
             .unwrap_or_default()
             .mode
-            == Mode::Async
+            == Mode::Queue
             && event.state == EventState::ScheduleReview;
         if queue_prestart && seed_path.is_none() {
             return Err(
@@ -2921,7 +2921,7 @@ pub async fn host_add_person(
                     serde_json::from_str(&event.settings_json).unwrap_or_default();
                 let seed_allowed = match event.state {
                     EventState::Draft | EventState::Signup => true,
-                    EventState::ScheduleReview => settings.mode == Mode::Async,
+                    EventState::ScheduleReview => settings.mode == Mode::Queue,
                     _ => false,
                 };
                 if !seed_allowed {
@@ -4003,15 +4003,15 @@ pub async fn host_repair_groups(app: AppHandle) -> Result<PlanDataDto, String> {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AsyncWaveDto {
+pub struct QueueWaveDto {
     offers: usize,
 }
 
 #[tauri::command]
-pub async fn host_async_dispatch(app: AppHandle) -> Result<AsyncWaveDto, String> {
+pub async fn host_queue_dispatch(app: AppHandle) -> Result<QueueWaveDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
-        let result = dispatch_host_async_wave(&db);
+        let result = dispatch_host_queue_wave(&db);
         if result.as_ref().is_ok_and(|wave| wave.offers > 0) {
             #[cfg(feature = "live")]
             app.state::<crate::live_runtime::LiveRuntime>().wake();
@@ -4021,11 +4021,11 @@ pub async fn host_async_dispatch(app: AppHandle) -> Result<AsyncWaveDto, String>
     .await
 }
 
-fn dispatch_host_async_wave(db: &Db) -> Result<AsyncWaveDto, String> {
+fn dispatch_host_queue_wave(db: &Db) -> Result<QueueWaveDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
-    let outcome = dispatch_async_wave(db, &event.id, now).map_err(|error| error.to_string())?;
-    Ok(AsyncWaveDto {
+    let outcome = dispatch_queue_wave(db, &event.id, now).map_err(|error| error.to_string())?;
+    Ok(QueueWaveDto {
         offers: outcome.offers,
     })
 }
@@ -4068,10 +4068,10 @@ fn plan_error_copy(error: &EngineError) -> String {
 }
 
 #[tauri::command]
-pub async fn host_start_async_event(app: AppHandle) -> Result<AsyncStartDto, String> {
+pub async fn host_start_queue_event(app: AppHandle) -> Result<QueueStartDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
-        let started = start_host_async(&db)?;
+        let started = start_host_queue(&db)?;
         // The first batch queued its offers: the bot sends them now, not at
         // its next tick.
         if started.offers > 0 {
@@ -4085,11 +4085,11 @@ pub async fn host_start_async_event(app: AppHandle) -> Result<AsyncStartDto, Str
 
 /// Start the queue. The one path for the app and for the e2e bridge, so the
 /// two cannot disagree about what the start returns.
-pub(crate) fn start_host_async(db: &Db) -> Result<AsyncStartDto, String> {
+pub(crate) fn start_host_queue(db: &Db) -> Result<QueueStartDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-    let wave = start_async_event(db, &event.id, now_secs()).map_err(action_error)?;
+    let wave = start_queue_event(db, &event.id, now_secs()).map_err(action_error)?;
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-    Ok(AsyncStartDto {
+    Ok(QueueStartDto {
         event: summary(db, &event)?,
         offers: wave.offers,
     })
@@ -4099,7 +4099,7 @@ pub(crate) fn start_host_async(db: &Db) -> Result<AsyncStartDto, String> {
 /// batch, so the host learns how many offers went out.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AsyncStartDto {
+pub struct QueueStartDto {
     #[serde(flatten)]
     event: EventSummaryDto,
     offers: usize,
@@ -4962,7 +4962,7 @@ fn unresolved_dtos(
 
 /// A pending assignment that blocks the reveal. Assignment rounds are
 /// zero-based exchange indexes, so Round = index + 2. The host can see
-/// titles, so a titled track reads "Title (Mira's seed)" (D-113). An async
+/// titles, so a titled track reads "Title (Mira's seed)" (D-113). A queue
 /// event speaks of batches, not rounds.
 /// One blocker line, naming the exact turn and what resolves it.
 fn blocker_message(
@@ -4975,7 +4975,7 @@ fn blocker_message(
 ) -> String {
     let cycle = match mode {
         Mode::Classic => format!("Round {round}"),
-        Mode::Async => format!("Batch {}", round.saturating_sub(1)),
+        Mode::Queue => format!("Batch {}", round.saturating_sub(1)),
     };
     let subject = match title {
         Some(title) => format!("{title} ({track})"),
@@ -5543,8 +5543,8 @@ fn start_host_event_with_channel(
         serde_json::from_str(&event.settings_json).unwrap_or_default();
     // The engine writes the state change and the "Event started" audit entry
     // in one transaction (MSW-147).
-    if settings.mode == swap_engine::Mode::Async {
-        start_async_event(db, &event.id, now).map_err(action_error)?;
+    if settings.mode == swap_engine::Mode::Queue {
+        start_queue_event(db, &event.id, now).map_err(action_error)?;
     } else if accept_gaps {
         start_event_accepting_gaps(db, &event.id, channel_id, now).map_err(action_error)?;
     } else {
@@ -5621,7 +5621,7 @@ fn mission_control_with_health(
                 max_file_mib: swap_files::DEFAULT_MAX_SIZE / (1024 * 1024),
             },
             late_seeds: Vec::new(),
-            async_overview: None,
+            queue_overview: None,
             rounds: Vec::new(),
             passed_turns: Vec::new(),
             unresolved: Vec::new(),
@@ -5672,7 +5672,7 @@ fn mission_control_with_health(
         .iter()
         .any(|participant| participant.membership == Membership::Active);
     let planned = plan.is_some();
-    let async_mode = settings_json.mode == Mode::Async;
+    let queue_mode = settings_json.mode == Mode::Queue;
     let mut timeline = vec![
         TimelineStepDto {
             id: "seeds".to_string(),
@@ -5709,12 +5709,12 @@ fn mission_control_with_health(
         },
         TimelineStepDto {
             id: "rounds".to_string(),
-            label: if async_mode {
+            label: if queue_mode {
                 "Batches".to_string()
             } else {
                 "Rounds".to_string()
             },
-            caption: if async_mode {
+            caption: if queue_mode {
                 "Claim-first".to_string()
             } else {
                 format!("{} planned", event_summary.total_rounds)
@@ -5731,7 +5731,7 @@ fn mission_control_with_health(
         TimelineStepDto {
             id: "reveal".to_string(),
             label: "Reveal".to_string(),
-            caption: if async_mode {
+            caption: if queue_mode {
                 "When the queue ends".to_string()
             } else {
                 "After the final round".to_string()
@@ -5761,19 +5761,19 @@ fn mission_control_with_health(
     } else if matches!(event.state, EventState::Draft) {
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
-            title: if settings_json.mode == Mode::Async {
+            title: if settings_json.mode == Mode::Queue {
                 "Open joining".to_string()
             } else {
                 "Open Round 1".to_string()
             },
             // D-117: the starter pack is optional, so the step names only the
             // deadline.
-            detail: if settings_json.mode == Mode::Async {
+            detail: if settings_json.mode == Mode::Queue {
                 "Set the seed deadline. During joining, each person sends one first track, their seed.".to_string()
             } else {
                 "Set the seed deadline. In Round 1, each person makes a seed.".to_string()
             },
-            action_label: if settings_json.mode == Mode::Async {
+            action_label: if settings_json.mode == Mode::Queue {
                 "Set up joining".to_string()
             } else {
                 "Set up Round 1".to_string()
@@ -5795,13 +5795,13 @@ fn mission_control_with_health(
                 .iter()
                 .all(|turn| turn_is_stranded(db, &event.id, turn));
         let unresolved_here = !turns.is_empty() && !only_stranded;
-        if settings_json.mode == Mode::Async {
+        if settings_json.mode == Mode::Queue {
             // The queue sends each batch by itself at the release time. The
             // host can send one sooner, but only a batch that makes an offer
             // is a call: right after the start every ready person holds an
             // offer, and a button that sends nothing is a dead end (MSW-279).
             let now = now_secs();
-            let offers = swap_engine::async_wave_preview(db, &event.id, now).unwrap_or(0);
+            let offers = swap_engine::queue_wave_preview(db, &event.id, now).unwrap_or(0);
             // The release time is on the queue card in the host's format, so
             // this line does not repeat it in a second format.
             // R1 #8: the batch goes by itself, so this is optional. The UI
@@ -5856,7 +5856,7 @@ fn mission_control_with_health(
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
             title: "Close joining".to_string(),
-            detail: if settings_json.mode == Mode::Async {
+            detail: if settings_json.mode == Mode::Queue {
                 if missing == 0 {
                     "All seeds are in. Close joining to lock the participants, then start the queue."
                         .to_string()
@@ -5889,7 +5889,7 @@ fn mission_control_with_health(
                 eyebrow: "Next action".to_string(),
                 title: "Invite the first people".to_string(),
                 detail: "The event exists. Share the join instructions so people can send one seed track to the bot.".to_string(),
-                action_label: if settings_json.mode == Mode::Async {
+                action_label: if settings_json.mode == Mode::Queue {
                 "Set up joining".to_string()
             } else {
                 "Set up Round 1".to_string()
@@ -5898,13 +5898,13 @@ fn mission_control_with_health(
                 tone: "info".to_string(),
             })
         }
-    } else if settings_json.mode == Mode::Async {
+    } else if settings_json.mode == Mode::Queue {
         let active_participants = event_summary
             .participants
             .saturating_sub(event_summary.fill_ins);
         let target_ok = active_participants == event_summary.tracks
             && settings_json
-                .async_expected_songs
+                .queue_expected_songs
                 .is_none_or(|expected| expected as usize == event_summary.tracks);
         if target_ok {
             Some(NextActionDto {
@@ -5985,7 +5985,7 @@ fn mission_control_with_health(
     // track, and reason. The card names the reason and the fix, and never the
     // track code. An accepted seed resolves the row, so the card goes. The
     // card lives while the app still takes seeds: the open seed round, or an
-    // async event that accepts late seeds.
+    // queue event that accepts late seeds.
     // D-117: late tracks wait for the host only until joining closes.
     if !roster_locked
         && event_summary.seed_round_open
@@ -6100,7 +6100,7 @@ fn mission_control_with_health(
                     "Fill-in",
                     format!("{} needs someone to take it", capital(&track)),
                     if next.is_empty() {
-                        if settings_json.mode == Mode::Async {
+                        if settings_json.mode == Mode::Queue {
                             "No person can take the track now. If you send the next batch, the track passes unchanged.".to_string()
                         } else {
                             "No person can take the track now. If you open the next round, the track passes unchanged.".to_string()
@@ -6192,7 +6192,7 @@ fn mission_control_with_health(
                             .map(|participant| participant.display_name.as_str())
                             .unwrap_or("A participant")
                     ),
-                    if settings_json.mode == Mode::Async {
+                    if settings_json.mode == Mode::Queue {
                         "The track stays with the person editing it until you choose. Mark missed: it goes back to the queue."
                     } else {
                         "The track stays with the person editing it until you choose. Mark missed: the host decides what happens next."
@@ -6255,7 +6255,7 @@ fn mission_control_with_health(
             // The two names the host chose on the setup card (MSW-238).
             value: match settings_json.mode {
                 Mode::Classic => "Rounds".to_string(),
-                Mode::Async => "Queue".to_string(),
+                Mode::Queue => "Queue".to_string(),
             },
         },
         EventFactDto {
@@ -6342,14 +6342,14 @@ fn mission_control_with_health(
             });
         }
     }
-    if settings_json.mode == Mode::Async {
+    if settings_json.mode == Mode::Queue {
         facts.retain(|fact| fact.label != "Round length");
         facts.insert(
             3,
             EventFactDto {
                 label: "Expected tracks".to_string(),
                 value: settings_json
-                    .async_expected_songs
+                    .queue_expected_songs
                     .map(|songs| songs.to_string())
                     .unwrap_or_else(|| event_summary.tracks.to_string()),
             },
@@ -6359,12 +6359,12 @@ fn mission_control_with_health(
             EventFactDto {
                 label: "Claim cap".to_string(),
                 value: settings_json
-                    .async_claims_per_participant
+                    .queue_claims_per_participant
                     .map(|claims| claims.to_string())
                     .unwrap_or_else(|| "From the participants".to_string()),
             },
         );
-        let (first_wave, second_wave) = async_release_wall_times(&settings_json);
+        let (first_wave, second_wave) = queue_release_wall_times(&settings_json);
         facts.insert(
             5,
             EventFactDto {
@@ -6383,16 +6383,16 @@ fn mission_control_with_health(
         .into_iter()
         .map(|seed| late_seed_dto(db, seed, now_secs()))
         .collect::<Result<Vec<_>, _>>()?;
-    let async_overview = if settings_json.mode == Mode::Async {
-        let coverage = async_coverage(db, &event.id).map_err(|error| error.to_string())?;
-        let release = next_async_release(db, &event.id, now_secs()).ok();
+    let queue_overview = if settings_json.mode == Mode::Queue {
+        let coverage = queue_coverage(db, &event.id).map_err(|error| error.to_string())?;
+        let release = next_queue_release(db, &event.id, now_secs()).ok();
         let mut counts: std::collections::BTreeMap<String, usize> =
             std::collections::BTreeMap::new();
         for gap in &coverage.gaps {
             *counts.entry(gap.reason.clone()).or_default() += 1;
         }
-        Some(AsyncOverviewDto {
-            expected_songs: settings_json.async_expected_songs,
+        Some(QueueOverviewDto {
+            expected_songs: settings_json.queue_expected_songs,
             tracks: coverage.tracks,
             people: coverage.participants,
             exposed_pairs: coverage.exposed_pairs,
@@ -6414,7 +6414,7 @@ fn mission_control_with_health(
                 .gaps
                 .iter()
                 .take(50)
-                .map(|gap| AsyncGapDto {
+                .map(|gap| QueueGapDto {
                     track_code: gap.track_code.clone(),
                     participant_id: gap.participant_id.clone(),
                     reason: gap.reason.clone(),
@@ -6475,7 +6475,7 @@ fn mission_control_with_health(
             max_file_mib: settings_json.max_file_bytes / (1024 * 1024),
         },
         late_seeds,
-        async_overview,
+        queue_overview,
         rounds,
         audio,
         passed_turns,
@@ -6538,7 +6538,7 @@ fn round_rows(
     let tracks =
         TrackRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
-    if tracks.is_empty() || settings.mode == Mode::Async {
+    if tracks.is_empty() || settings.mode == Mode::Queue {
         return Ok(Vec::new());
     }
     let seed_round = RoundRepo::get(db.conn(), &event.id, 1).map_err(|error| error.to_string())?;
@@ -6821,7 +6821,7 @@ fn audit_entries(
         .ok()
         .flatten()
         .and_then(|event| serde_json::from_str::<EventSettings>(&event.settings_json).ok())
-        .is_some_and(|settings| settings.mode == Mode::Async);
+        .is_some_and(|settings| settings.mode == Mode::Queue);
     // A deadline row names its assignment: the track, the holder, and the round.
     let assignment_subjects: std::collections::HashMap<String, String> =
         AssignmentRepo::list_for_event(db.conn(), event_id)
@@ -7098,7 +7098,11 @@ fn audit_label(key: &str) -> String {
         "fill_in_window_secs" => "Fill-in window (seconds)",
         "fill_in_claim_window_secs" => "Fill-in claim window (seconds)",
         "max_file_bytes" => "Maximum file size (bytes)",
+        // The queue settings keep their stored `async_` keys (D-119).
         "async_wave_offset_secs" => "Batch offset (seconds)",
+        "async_release_time" => "Release time",
+        "async_expected_songs" => "Expected tracks",
+        "async_claims_per_participant" => "Claim cap",
         "pack_id" => "Starter pack",
         "participant_id" => "Participant",
         "fill_ins" => "Fill-ins",
@@ -7647,7 +7651,7 @@ mod tests {
             "Round 2, Mira's seed: the offer expired."
         );
         assert_eq!(
-            blocker_message(&Mode::Async, 2, "Mira's seed", None, "Ana", true),
+            blocker_message(&Mode::Queue, 2, "Mira's seed", None, "Ana", true),
             "Batch 1, Mira's seed: the offer expired."
         );
         assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
@@ -8313,15 +8317,29 @@ mod tests {
         );
     }
 
+    // D-119: the audit names a stored `async_` key in queue words.
     #[test]
-    fn the_async_settings_round_trip_through_the_host_dto() {
-        let (db, _directory) = test_db("async-expiry-settings");
+    fn the_audit_names_the_stored_queue_keys_without_async() {
+        for key in [
+            "async_wave_offset_secs",
+            "async_release_time",
+            "async_expected_songs",
+            "async_claims_per_participant",
+        ] {
+            let label = audit_label(key);
+            assert!(!label.to_lowercase().contains("async"), "{key}: {label}");
+        }
+    }
+
+    #[test]
+    fn the_queue_settings_round_trip_through_the_host_dto() {
+        let (db, _directory) = test_db("queue-expiry-settings");
         let draft = EventDraftDto {
-            name: "Async Settings".to_string(),
-            mode: "Async".to_string(),
+            name: "Queue Settings".to_string(),
+            mode: "Queue".to_string(),
             host_timezone: "America/New_York".to_string(),
             claim_reminder_hours: Some(6),
-            async_release_time: "21:30".to_string(),
+            queue_release_time: "21:30".to_string(),
             ..default_draft()
         };
         let created = create_host_event(&db, draft).unwrap();
@@ -8336,7 +8354,7 @@ mod tests {
 
         let bad = EventDraftDto {
             name: "Bad Reminder".to_string(),
-            mode: "Async".to_string(),
+            mode: "Queue".to_string(),
             claim_window_hours: 6,
             claim_reminder_hours: Some(6),
             ..default_draft()
@@ -8597,7 +8615,7 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
-    // scenario: A classic event ignores the async claim reminder
+    // scenario: A classic event ignores the queue claim reminder
     #[test]
     fn a_classic_event_ignores_a_stale_invalid_reminder() {
         let (db, directory) = test_db("classic-reminder");
@@ -8631,7 +8649,7 @@ mod tests {
             &db,
             EventDraftDto {
                 name: "Audit Reason".to_string(),
-                mode: "Async".to_string(),
+                mode: "Queue".to_string(),
                 ..default_draft()
             },
         )
@@ -8666,13 +8684,13 @@ mod tests {
 
     // scenario: An old event uses UTC for the release
     #[test]
-    fn a_pre_014_async_event_uses_the_utc_release_anchor() {
-        let (db, _directory) = test_db("old-async-event");
+    fn a_pre_014_queue_event_uses_the_utc_release_anchor() {
+        let (db, _directory) = test_db("old-queue-event");
         let created = create_host_event(
             &db,
             EventDraftDto {
-                name: "Old Async".to_string(),
-                mode: "Async".to_string(),
+                name: "Old Queue".to_string(),
+                mode: "Queue".to_string(),
                 host_timezone: "Europe/Stockholm".to_string(),
                 ..default_draft()
             },
@@ -8693,7 +8711,7 @@ mod tests {
         let setup = setup_data(&db, "Europe/Stockholm").unwrap();
         assert_eq!(setup.draft.host_timezone, "UTC");
         assert_eq!(setup.draft.claim_reminder_hours, None);
-        let release = next_async_release(&db, &created.id, 1_768_435_200).unwrap();
+        let release = next_queue_release(&db, &created.id, 1_768_435_200).unwrap();
         assert_eq!(release.next_wave, 1);
         assert_eq!(
             release.next_at, 1_768_500_000,
@@ -9015,13 +9033,13 @@ mod tests {
     }
 
     #[test]
-    fn async_start_and_dispatch_write_offers() {
-        let (db, directory) = test_db("async-dispatch");
+    fn queue_start_and_dispatch_write_offers() {
+        let (db, directory) = test_db("queue-dispatch");
         let created = create_host_event(
             &db,
             EventDraftDto {
-                name: "Async Batch".to_string(),
-                mode: "Async".to_string(),
+                name: "Queue Batch".to_string(),
+                mode: "Queue".to_string(),
                 rounds: Some(3),
                 ..default_draft()
             },
@@ -9046,9 +9064,9 @@ mod tests {
                 .any(|entry| entry.action == "Async batch sent")
         );
         assert!(entries.iter().any(|entry| entry.action == "Event started"
-            && entry.detail_json.contains("async")));
+            && entry.detail_json.contains("\"mode\":\"async\"")));
         // A second wave finds every track held and sends nothing.
-        let wave = dispatch_host_async_wave(&db).unwrap();
+        let wave = dispatch_host_queue_wave(&db).unwrap();
         assert_eq!(wave.offers, 0);
 
         drop(db);
@@ -9157,13 +9175,13 @@ mod tests {
 
     // scenario: A failed audit entry leaves no partial change
     #[test]
-    fn a_failed_audit_entry_leaves_an_async_event_unstarted() {
-        let (db, directory) = test_db("partial-async-start");
+    fn a_failed_audit_entry_leaves_an_queue_event_unstarted() {
+        let (db, directory) = test_db("partial-queue-start");
         let created = create_host_event(
             &db,
             EventDraftDto {
-                name: "Atomic Async".to_string(),
-                mode: "Async".to_string(),
+                name: "Atomic Queue".to_string(),
+                mode: "Queue".to_string(),
                 rounds: Some(3),
                 ..default_draft()
             },
@@ -9193,13 +9211,13 @@ mod tests {
     }
 
     #[test]
-    fn an_active_async_event_offers_the_next_wave_as_its_call() {
-        let (db, directory) = test_db("async-next-call");
+    fn an_active_queue_event_offers_the_next_wave_as_its_call() {
+        let (db, directory) = test_db("queue-next-call");
         let created = create_host_event(
             &db,
             EventDraftDto {
-                name: "Async Call".to_string(),
-                mode: "Async".to_string(),
+                name: "Queue Call".to_string(),
+                mode: "Queue".to_string(),
                 ..default_draft()
             },
         )
@@ -11026,8 +11044,8 @@ mod tests {
         let store = swap_files::BlobStore::new(directory.path().join("blobs"));
         let db = Db::open_in_memory().unwrap();
         let settings = EventSettings {
-            mode: Mode::Async,
-            async_claims_per_participant: Some(2),
+            mode: Mode::Queue,
+            queue_claims_per_participant: Some(2),
             ..EventSettings::default()
         };
         swap_engine::create_event_with_secret(
@@ -11063,13 +11081,13 @@ mod tests {
             .unwrap();
         }
         lock_roster(&db, "evt-numbers", 1_100).unwrap();
-        start_async_event(&db, "evt-numbers", 1_200).unwrap();
-        dispatch_async_wave(&db, "evt-numbers", 1_300).unwrap();
+        start_queue_event(&db, "evt-numbers", 1_200).unwrap();
+        dispatch_queue_wave(&db, "evt-numbers", 1_300).unwrap();
 
         let event = current_event(&db).unwrap().unwrap();
         let summary = summary(&db, &event).unwrap();
         let people = people_data(&db).unwrap();
-        let coverage = async_coverage(&db, "evt-numbers").unwrap();
+        let coverage = queue_coverage(&db, "evt-numbers").unwrap();
         let text = swap_engine::status_post::status_post_text(&db, "evt-numbers", 1_300)
             .unwrap()
             .unwrap();

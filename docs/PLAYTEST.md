@@ -84,7 +84,7 @@ Start 14 days before the first seed. The seed round takes 7 days.
 
 ### 1.1 Choose the shape
 
-1. Use classic mode. Do not use async for this beta.
+1. Use classic mode. Do not use queue mode for this beta.
 2. Use 8 to 12 people. Fewer than 8 does not test the group and fill-in paths.
    More than 12 adds a second group and a longer plan.
 3. Keep the automatic length, or read the duration in the Schedule view before
@@ -225,7 +225,7 @@ Open Setup. The wizard has four steps: "Basics", "Pack and files", "Groups",
 The classic wizard does not show these settings. The build uses these
 values:
 
-- expiry protection: async only. A classic expiry only records the pair.
+- expiry protection: queue only. A classic expiry only records the pair.
 - DM fallback: private thread, on in Settings.
 - comments: note and questionnaire, host and reveal.
 - final naming: last holder.
@@ -389,7 +389,7 @@ Rules for every decision:
   asks.
 - Do not open the next round while a fill-in offer or a fill-in turn is active.
 
-The "Review expiry" dialog is async-only in this build. A classic event never
+The "Review expiry" dialog is queue-only in this build. A classic event never
 shows it.
 
 ### 2.4 Protect anonymity

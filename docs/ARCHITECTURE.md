@@ -62,7 +62,7 @@ loop deterministic in tests and makes retries explicit.
 The current slice ships `swap-core`, `swap-db`, `swap-files`, `swap-discord`,
 `swap-engine`, and `src-tauri`. The live gateway, durable delivery loop,
 restart recovery, classic production loop, and gateway health are in place. The
-async queue, deadline automation, reveal presenter and exports, and remaining
+queue, deadline automation, reveal presenter and exports, and remaining
 UI screens land with their issues.
 
 ## Data flow
@@ -137,9 +137,9 @@ with an underfilled or unequal group. The repair merges or re-splits the
 groups, writes a new plan version with the reason `group repair`, and records
 an audit entry. A routine plan generation does not merge groups.
 
-## Async queue
+## Queue
 
-Async mode uses one global queue and no participant groups. The host starts
+Queue mode uses one global queue and no participant groups. The host starts
 the event without a classic plan. Each dispatch wave chooses one track for each
 Ready participant who holds no active offer. The choice excludes the person's
 own track, every track they have seen, tracks with an active offer, and tracks
@@ -160,7 +160,7 @@ Reliable, Expires, SkipBeforeClaim, and SkipAfterClaim. Each run checks the
 schedule, per-round uniqueness, own-track exclusion, no-repeat pairs, seen
 semantics, retained versions, claim/file effect counts, reveal completeness,
 and opaque outbound names. The fuzz tests feed random containers, hostile
-header counts, and malformed WAV chunks. Groups, async, and outage profiles are
+header counts, and malformed WAV chunks. Groups, queue, and outage profiles are
 next.
 
 ## Persistence

@@ -6,10 +6,10 @@ use std::collections::HashSet;
 use swap_core::{AssignmentStatus, Membership};
 use swap_db::{AssignmentRepo, Db, EventRepo, ParticipantRepo, PlanRepo, SeenRepo, TrackRepo};
 use swap_engine::{
-    EventSettings, JoinRequest, LeaveActor, Mode, PassthroughPreparer, async_coverage, claim,
-    counts, create_event_with_secret, generate_schedule, handover_sheet, join_with_seed,
-    leave_event, lock_roster, open_seed_round, set_participant_ready, start_async_event,
-    start_event, status_post_text,
+    EventSettings, JoinRequest, LeaveActor, Mode, PassthroughPreparer, claim, counts,
+    create_event_with_secret, generate_schedule, handover_sheet, join_with_seed, leave_event,
+    lock_roster, open_seed_round, queue_coverage, set_participant_ready, start_event,
+    start_queue_event, status_post_text,
 };
 use swap_files::BlobStore;
 
@@ -203,8 +203,8 @@ fn the_queue_lines_use_one_denominator_and_survive_a_leaver() {
     let fixture = Fixture::new(10, 0, classic);
     let mut event = EventRepo::get(fixture.db.conn(), EVENT).unwrap().unwrap();
     event.settings_json = serde_json::to_string(&EventSettings {
-        mode: Mode::Async,
-        async_claims_per_participant: Some(4),
+        mode: Mode::Queue,
+        queue_claims_per_participant: Some(4),
         ..serde_json::from_str(&event.settings_json).unwrap()
     })
     .unwrap();
@@ -218,7 +218,7 @@ fn the_queue_lines_use_one_denominator_and_survive_a_leaver() {
         .unwrap();
     lock_roster(&fixture.db, EVENT, T1).unwrap();
     // The start dispatches the first wave (MSW-279).
-    let offers = start_async_event(&fixture.db, EVENT, T2).unwrap();
+    let offers = start_queue_event(&fixture.db, EVENT, T2).unwrap();
     let (user_id, assignment_id) = offers
         .effects
         .iter()
@@ -241,7 +241,7 @@ fn the_queue_lines_use_one_denominator_and_survive_a_leaver() {
     )
     .unwrap();
 
-    let before = async_coverage(&fixture.db, EVENT).unwrap();
+    let before = queue_coverage(&fixture.db, EVENT).unwrap();
     let participants = ParticipantRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
     let seen = SeenRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
     let cap = counts::claim_cap(Some(4), before.tracks);
@@ -270,7 +270,7 @@ fn the_queue_lines_use_one_denominator_and_survive_a_leaver() {
         T3 + 20,
     )
     .unwrap();
-    let after = async_coverage(&fixture.db, EVENT).unwrap();
+    let after = queue_coverage(&fixture.db, EVENT).unwrap();
     assert!(after.waiting_claims < before.waiting_claims);
     assert_ne!(after.gaps.len(), before.gaps.len());
     assert_eq!(

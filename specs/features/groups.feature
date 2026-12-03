@@ -1,7 +1,7 @@
 @v1 @groups
 Feature: Classic group swaps
   Groups apply to classic mode only.
-  Async mode uses one global queue.
+  Queue mode uses one global queue.
 
   Scenario: The host chooses a schedule strategy
     Given a classic event with a seeded track for every participant

@@ -199,7 +199,7 @@ fn runbook_settings(settings: &EventSettings, exchange_rounds: u32) -> Vec<Runbo
         value,
     };
     let rounds = match (settings.mode, exchange_rounds) {
-        (Mode::Async, rounds) => format!("{rounds} offer rounds after the seed intake"),
+        (Mode::Queue, rounds) => format!("{rounds} offer rounds after the seed intake"),
         (Mode::Classic, 0) => "1 in total: R1 is the seed round".to_string(),
         (Mode::Classic, rounds) => format!(
             "{} in total: R1 is the seed round, R2–R{} are the exchange rounds",
@@ -337,7 +337,7 @@ fn runbook_steps(
             number: steps.len() as u32 + 1,
             title: "Release batches".to_string(),
             when: settings
-                .async_release_time
+                .queue_release_time
                 .clone()
                 .map(|time| format!("Every day at {time} in the host time zone."))
                 .unwrap_or_else(|| "On each release batch.".to_string()),
@@ -348,7 +348,7 @@ fn runbook_steps(
                     .claim_reminder_secs
                     .map(duration_with_seconds)
                     .unwrap_or_else(|| "never".to_string()),
-                duration_with_seconds(settings.async_wave_offset_secs)
+                duration_with_seconds(settings.queue_wave_offset_secs)
             ),
             host: "Run the batches. Help anyone who did not receive an offer. Answer each deadline decision. Do not auto-advance.".to_string(),
         });
@@ -374,7 +374,7 @@ fn runbook_steps(
 
 fn seed_instruction(settings: &EventSettings) -> String {
     let send = "send one track to the bot in a direct message";
-    let opening = if settings.mode == Mode::Async {
+    let opening = if settings.mode == Mode::Queue {
         "Joining is open."
     } else {
         "Round 1 is open."
@@ -442,7 +442,7 @@ fn runbook_recovery(settings: &EventSettings) -> Vec<RunbookRecovery> {
 fn mode_label(mode: Mode) -> &'static str {
     match mode {
         Mode::Classic => "Classic",
-        Mode::Async => "Async",
+        Mode::Queue => "Queue",
     }
 }
 
@@ -995,7 +995,7 @@ struct TrackCredit {
 fn turn_label(mode: Mode, round: u32) -> u32 {
     match mode {
         Mode::Classic => round + 2,
-        Mode::Async => round + 1,
+        Mode::Queue => round + 1,
     }
 }
 
@@ -1011,7 +1011,7 @@ fn keepsake_markdown(
     text.push_str("This folder is your personal copy of the event. It contains your own turns.\n");
     text.push_str(&format!("Built: {}.\n\n", utc_iso(now)));
     text.push_str("## Your turns\n\n");
-    let turn_word = if mode == Mode::Async {
+    let turn_word = if mode == Mode::Queue {
         "Batch"
     } else {
         "Round"

@@ -2,7 +2,7 @@
 # Run every end-to-end layer and keep the evidence in target/e2e.
 #
 # Layers:
-#   1. Rust: harness, simulator, classic journey, async journey.
+#   1. Rust: harness, simulator, classic journey, queue journey.
 #   2. Browser: the real React UI, the HTTP bridge, and the simulator.
 #
 # Requirements: pnpm, cargo, openmpt123, a Chromium build (or Playwright's).

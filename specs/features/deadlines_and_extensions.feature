@@ -104,7 +104,7 @@ Feature: Deadlines, reminders, and extensions
     And the bot says that no extension is left and names the deadline
 
   Scenario: A missed offer tells the person that nothing is needed
-    Given an async event
+    Given a queue event
     When an offer to a participant expires
     Then the bot sends the participant one DM
     And the DM says that the participant must do nothing

@@ -51,7 +51,7 @@ import { useTrackName } from "../trackNames";
 
 /**
  * The most tracks one person can edit. The event states its own cap: the
- * async claim cap, or one turn for each classic editing round (MSW-285).
+ * queue claim cap, or one turn for each classic editing round (MSW-285).
  */
 export function claimCapLimit(event: PeopleData["event"]): number {
   return event?.claimCap ?? 20;
@@ -309,7 +309,7 @@ export function PeopleView({
   const addSeedPhase =
     addStage === "Setup" ||
     addStage === "Join phase" ||
-    (addStage === "Schedule review" && data.event?.mode === "Async");
+    (addStage === "Schedule review" && data.event?.mode === "Queue");
   useEffect(() => {
     if (addOpen && !addSeedPhase) {
       setSeedPath(null);
@@ -745,7 +745,7 @@ export function PeopleView({
         </p>
       ) : null}
       <p className="field-help">
-        Holding shows whose seed it is, {data.event?.mode === "Async" ? "the batch" : "the round"},
+        Holding shows whose seed it is, {data.event?.mode === "Queue" ? "the batch" : "the round"},
         and the due time.{" "}
         <button
           type="button"
@@ -1039,7 +1039,7 @@ export function PeopleView({
                       <div>
                         <span>
                           {track.name(row.offer.trackCode)} ·{" "}
-                          {data.event?.mode === "Async"
+                          {data.event?.mode === "Queue"
                             ? `Batch ${Math.max(1, row.offer.roundNo - 1)}`
                             : `Round ${row.offer.roundNo}`}
                         </span>
@@ -1053,7 +1053,7 @@ export function PeopleView({
                       <div>
                         <span>
                           {track.name(row.holding.trackCode)} ·{" "}
-                          {data.event?.mode === "Async"
+                          {data.event?.mode === "Queue"
                             ? `Batch ${Math.max(1, row.holding.roundNo - 1)}`
                             : `Round ${row.holding.roundNo}`}
                         </span>
@@ -1081,7 +1081,7 @@ export function PeopleView({
                       <div>
                         <span>
                           {track.name(row.submitted.trackCode)} ·{" "}
-                          {data.event?.mode === "Async"
+                          {data.event?.mode === "Queue"
                             ? `Batch ${Math.max(1, row.submitted.roundNo - 1)}`
                             : `Round ${row.submitted.roundNo}`}
                         </span>
@@ -1127,7 +1127,7 @@ export function PeopleView({
                         row.seedTrack === null &&
                         (data.event?.stage === "Setup" ||
                           data.event?.stage === "Join phase" ||
-                          (data.event?.stage === "Schedule review" && data.event.mode === "Async"))
+                          (data.event?.stage === "Schedule review" && data.event.mode === "Queue"))
                           ? () => void addSeedFor(row)
                           : undefined
                       }
@@ -1234,7 +1234,7 @@ export function PeopleView({
                       {track.name(leaveFor.row.holding.trackCode, leaveFor.row.holding.roundNo)}.
                     </li>
                     <li>
-                      {data.event?.mode === "Async"
+                      {data.event?.mode === "Queue"
                         ? `After: ${track.name(leaveFor.row.holding.trackCode)} goes back to the queue unchanged.`
                         : `After: ${track.name(leaveFor.row.holding.trackCode)} has no one editing it in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
                     </li>
@@ -1260,7 +1260,7 @@ export function PeopleView({
             ) : (
               <p>
                 The bot sends one DM with Confirm and Decline.{" "}
-                {data.event?.mode === "Async"
+                {data.event?.mode === "Queue"
                   ? "Only a confirm returns the person to the queue. Offers resume at the next batch. A skipped turn stays skipped."
                   : "Only a confirm returns the person, with planned turns from the next round that opens. A skipped turn stays skipped."}{" "}
                 The invitation expires after 7 days.
@@ -1307,7 +1307,7 @@ export function PeopleView({
             </>
           }
         >
-          {data.event?.mode === "Async" ? (
+          {data.event?.mode === "Queue" ? (
             <p>
               This event sends offers in batches, so an away range does not change a plan. Use Pause
               to stop this person&apos;s offers until they are ready again.
@@ -1526,7 +1526,7 @@ export function PeopleView({
                 <li>
                   {personDialog.row.holding
                     ? `Their turn on ${track.name(personDialog.row.holding.trackCode, personDialog.row.holding.roundNo)} is revoked. ${
-                        data.event?.mode === "Async"
+                        data.event?.mode === "Queue"
                           ? "The track goes back to the queue."
                           : (data.event?.fillInFlow ?? "host_appoints") === "auto_chain"
                             ? "The track goes on to its next person unchanged."
@@ -1768,7 +1768,7 @@ export function PeopleView({
           />
           {data.event?.stage === "Setup" ||
           data.event?.stage === "Join phase" ||
-          (data.event?.stage === "Schedule review" && data.event.mode === "Async") ? (
+          (data.event?.stage === "Schedule review" && data.event.mode === "Queue") ? (
             <Field
               label="Seed file (optional)"
               htmlFor="add-person-seed"
@@ -1808,7 +1808,7 @@ export function PeopleView({
                 </strong>
               </li>
               <li>
-                {data.event?.stage === "Schedule review" && data.event.mode === "Async"
+                {data.event?.stage === "Schedule review" && data.event.mode === "Queue"
                   ? `${addCheck.name} can take queue offers when the queue starts.`
                   : addCheck.fillIn
                     ? `${addCheck.name} takes fill-in turns, because the plan is set.`
@@ -1856,7 +1856,7 @@ export function addPersonLead(event: PeopleData["event"], hasSeed = false): stri
         ? "The person joins now with this seed."
         : "The person joins now. A seed file is optional.";
     case "Schedule review":
-      return event.mode === "Async"
+      return event.mode === "Queue"
         ? "The person joins the queue. A seed file is required before the queue starts."
         : "The person joins as a fill-in.";
     case "Paused":

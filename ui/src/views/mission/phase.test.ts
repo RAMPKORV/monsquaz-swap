@@ -67,23 +67,23 @@ describe("mission phase line", () => {
     expect(missionPhaseLine(joining, "Europe/Stockholm")).toBe(
       "Round 1 is open · joining · seed deadline in 6h",
     );
-    expect(missionPhaseLine({ ...joining, mode: "Async" }, "Europe/Stockholm")).toBe(
+    expect(missionPhaseLine({ ...joining, mode: "Queue" }, "Europe/Stockholm")).toBe(
       "Joining is open · seed deadline in 6h",
     );
   });
 
   // MSW-113: a paused event says so in the phase line. No deadline runs.
-  it("says Paused for a paused event, classic and async", () => {
+  it("says Paused for a paused event, classic and queue", () => {
     expect(missionPhaseLine(event({ phase: "paused", stage: "Paused" }))).toBe(
       "Paused · no deadline runs",
     );
-    expect(missionPhaseLine(event({ mode: "Async", phase: "paused", stage: "Paused" }))).toBe(
+    expect(missionPhaseLine(event({ mode: "Queue", phase: "paused", stage: "Paused" }))).toBe(
       "Paused · no deadline runs",
     );
     expect(quietLine(event({ phase: "paused", stage: "Paused" }))).toBe(
       "Nothing needs you. The event is paused.",
     );
-    expect(quietLine(event({ mode: "Async", phase: "paused", stage: "Paused" }))).toBe(
+    expect(quietLine(event({ mode: "Queue", phase: "paused", stage: "Paused" }))).toBe(
       "Nothing needs you. The event is paused.",
     );
   });
@@ -255,7 +255,7 @@ describe("join card phase", () => {
 
   // scenario: The join card stays open after the seed deadline until the host closes joining
   it("keeps the join card open after the seed deadline in both modes", () => {
-    for (const mode of ["Classic", "Async"] as const) {
+    for (const mode of ["Classic", "Queue"] as const) {
       const card = joinCard(event({ ...joining, mode, seedDeadlineAt: now - 3 * 3600 }));
       expect(card.open).toBe(true);
       expect(card.meta).toBe("Seed deadline passed");
@@ -279,11 +279,11 @@ describe("join card phase", () => {
     expect(card.note).toBe(
       "People who join now hear from the bot when Round 1 opens. 3 people signed up so far.",
     );
-    expect(joinCard({ ...draft, mode: "Async" }).note).toContain("when you open joining");
+    expect(joinCard({ ...draft, mode: "Queue" }).note).toContain("when you open joining");
   });
 
-  it("keeps an async join open while intake runs", () => {
-    const card = joinCard(event({ ...joining, mode: "Async" }));
+  it("keeps a queue join open while intake runs", () => {
+    const card = joinCard(event({ ...joining, mode: "Queue" }));
     expect(card.open).toBe(true);
     expect(card.open).toBe(true);
   });
@@ -334,7 +334,7 @@ describe("join card phase", () => {
   });
 });
 
-describe("async wave lines", () => {
+describe("queue wave lines", () => {
   const overview = {
     expectedSongs: null,
     tracks: 10,
@@ -352,20 +352,20 @@ describe("async wave lines", () => {
     nextWave: 2,
     nextReleaseAt: 1_795_798_800,
   };
-  const async = event({ mode: "Async", phase: "exchange-round" });
+  const queue = event({ mode: "Queue", phase: "exchange-round" });
 
   it("names the wave, not a bare number", () => {
-    expect(quietLine(async, "Europe/Stockholm", overview)).toMatch(
+    expect(quietLine(queue, "Europe/Stockholm", overview)).toMatch(
       /^Nothing needs you\. Batch 2 goes out by itself on /,
     );
-    expect(missionPhaseLine(async, "Europe/Stockholm", overview)).toMatch(
+    expect(missionPhaseLine(queue, "Europe/Stockholm", overview)).toMatch(
       /^Queue · batch 2 · next release /,
     );
   });
 });
 
 describe("queue turn counts (R1 #7)", () => {
-  // scenario: The async queue counts exposed, offered, and possible pairs
+  // scenario: The queue counts exposed, offered, and possible pairs
   it("uses one noun and three counts that add up to the total", () => {
     expect(
       turnsLine({

@@ -4,11 +4,11 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 
 | Concept | Use | Do not use |
 |---|---|---|
-| The most tracks one person claims (classic and async) | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs, handoff cap, handoff budget |
+| The most tracks one person claims (classic and queue) | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs, handoff cap, handoff budget |
 | Two tracks that edit each other | Pair | pairing |
 | A fill-in offer of any flow | an offer | chain or list offer |
 | Tracks one person worked on (People column) | Tracks | Handoffs |
-| The planned number of seeded tracks (async setup) | Expected tracks | Expected songs |
+| The planned number of seeded tracks (queue setup) | Expected tracks | Expected songs |
 | Which computer runs the bot (Settings row) | Bot runs on | bot lock |
 | Read where the bot runs again | Check again | Check bot lock |
 | The phase where people join and seed | Join | signup phase |
@@ -16,7 +16,7 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 | The group of participants (was roster) | participants | ~roster, ~the people |
 | A turn with no person | empty spot | ~empty cell |
 | A track that no person can take | no one can take it | ~stranded |
-| One async handoff cycle | batch | ~wave |
+| One queue handoff cycle | batch | ~wave |
 | The person who has the track now | the person editing it | ~holder, ~holds |
 | A person who joined | person, participant | Signups without |
 | Hours to claim an offer | claim window | claim period, claim deadline |
@@ -37,7 +37,7 @@ a domain word or a DTO value:
 - Planner status chip: "Locked", not "Committed". `Committed` stays the DTO value.
 - Settings row for the computer that runs the bot: "Bot runs on", not "Bot lock".
 - Bot state in the top-bar pill only. The round shows in Mission control.
-- Mode choice labels are "Rounds" and "Queue". `Classic` and `Async` stay the
+- Mode choice labels are "Rounds" and "Queue". `Classic` and `Queue` are the
   DTO values, and the mode name appears only when the consequence differs.
   Event facts and phase lines use the same two labels.
 - The join step names the most tracks the person can edit and offers one
@@ -71,7 +71,7 @@ Rules:
 - The mode name appears only when the consequence differs. Both modes call the
   signup "joining" (D-115). Classic keeps "Round 1" as a normal round (D-116);
   queue mode has no rounds and calls its intake "joining".
-- Async host copy says queue, batch, and release. It never says round. Classic
+- Queue host copy says queue, batch, and release. It never says round. Classic
   host copy keeps round numbers (R01..RN). MSW-204.
 - Fix a banned term in the copy catalog, not at the call site.
 - An exception needs a reason and an expiry in `docs/ui/terms-allow.json`.

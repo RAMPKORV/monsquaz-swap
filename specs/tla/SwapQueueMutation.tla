@@ -1,4 +1,4 @@
------------------------ MODULE SwapAsyncMutation ------------------------
+----------------------- MODULE SwapQueueMutation ------------------------
 \* Mutation bound: 4 participants, 4 tracks, one left person, one fill-in,
 \* two claims per participant, and 5 logical ticks. It is small enough for a
 \* fast violation and large enough for a third claim, a repeated pair, and a
@@ -9,7 +9,7 @@ CONSTANTS Participants, Tracks, NoTrack, ClaimWindow,
 VARIABLES offered, claimed, seen, expired, due, claim_at, self_paused,
           readiness, bad_ready_offer, bad_paused_wave, bad_last_resort,
           eventState, now
-INSTANCE SwapAsync WITH
+INSTANCE SwapQueue WITH
     Owner <-
         [t \in Tracks |->
             CASE t = "t1" -> "p1"

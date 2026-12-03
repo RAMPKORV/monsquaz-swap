@@ -4,9 +4,9 @@ use chrono::{Duration as ChronoDuration, NaiveDate, Offset, TimeZone, Utc};
 use chrono_tz::Tz;
 use serde::Serialize;
 use swap_core::{
-    AssignmentStatus, AsyncCandidate, EventState, HoleReason, Membership, ParticipantId, Readiness,
+    AssignmentStatus, EventState, HoleReason, Membership, ParticipantId, QueueCandidate, Readiness,
     Role, RoundKind, RoundStatus, Schedule, StateError, TrackCode, TrackSpec, TrackState,
-    album_order, choose_async_offers, round_hole_reason,
+    album_order, choose_queue_offers, round_hole_reason,
 };
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, CoHostRepo,
@@ -277,18 +277,18 @@ pub enum EngineError {
     GroupSchedule(#[from] swap_core::GroupScheduleError),
     #[error("the groups do not need repair")]
     GroupRepairNotNeeded,
-    #[error("the event is not in async mode")]
-    NotAsyncMode,
+    #[error("the event is not in queue mode")]
+    NotQueueMode,
     #[error(
-        "the async event has {tracks} tracks and {people} seeded participants; expected {expected:?} songs"
+        "the queue event has {tracks} tracks and {people} seeded participants; expected {expected:?} songs"
     )]
-    AsyncTargetMismatch {
+    QueueTargetMismatch {
         people: usize,
         tracks: usize,
         expected: Option<u32>,
     },
     #[error("claims per participant {claims} exceeds the {tracks} available tracks")]
-    AsyncClaimTarget { claims: u32, tracks: usize },
+    QueueClaimTarget { claims: u32, tracks: usize },
     #[error("the comment is already redacted")]
     CommentAlreadyRedacted,
     #[error("the participant did not work on this track")]
@@ -352,12 +352,12 @@ pub enum EngineError {
     RoundLengthRoundOpen { round: u32 },
     /// MSW-279: D-033 freezes the claim and edit windows at queue start.
     #[error(
-        "The async claim and edit windows lock when the queue starts. Extend one offer to give a participant more time."
+        "The queue claim and edit windows lock when the queue starts. Extend one offer to give a participant more time."
     )]
-    AsyncWindowLocked,
+    QueueWindowLocked,
     /// MSW-279: a stopped queue sends no offers until the host acts.
-    #[error("The async queue is stopped, so no offers are sent.")]
-    AsyncQueueStopped,
+    #[error("The queue is stopped, so no offers are sent.")]
+    QueueStopped,
     #[error("The mode cannot change because seeds exist.")]
     ModeHasSeeds,
     #[error("The allowlist cannot change because files are stored.")]
@@ -428,16 +428,16 @@ pub struct GroupRepairOutcome {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AsyncWaveOutcome {
+pub struct QueueWaveOutcome {
     pub offers: usize,
     pub effects: Vec<Effect>,
     /// Ready people that the wave passed over, with the reason.
-    pub skips: Vec<AsyncSkip>,
+    pub skips: Vec<QueueSkip>,
 }
 
 /// One ready participant that the queue did not offer a track this wave.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AsyncSkip {
+pub struct QueueSkip {
     pub participant_id: String,
     pub reason: String,
 }
@@ -609,7 +609,7 @@ pub struct DeadlineReport {
     pub reminders: usize,
     pub decisions: usize,
     pub expired_offers: usize,
-    /// Claimed async turns that the tick resolved as seen (MSW-280).
+    /// Claimed queue turns that the tick resolved as seen (MSW-280).
     pub missed_edits: usize,
 }
 
@@ -1120,7 +1120,7 @@ pub fn open_seed_round(
         event_id,
         now,
         "Host",
-        if settings.mode == Mode::Async {
+        if settings.mode == Mode::Queue {
             "Seed intake opened"
         } else {
             "Seed round opened"
@@ -1151,7 +1151,7 @@ pub fn open_seed_round(
         let about =
             crate::copy::about_line(settings.schedule_visibility.as_deref() == Some("Open"));
         // D-116: Round 1 is a normal round; the queue has no rounds.
-        let opening = if settings.mode == Mode::Async {
+        let opening = if settings.mode == Mode::Queue {
             "Joining is open."
         } else {
             "Round 1 is open."
@@ -1299,7 +1299,7 @@ pub fn reopen_seed_round(
         event_id,
         now,
         "Host",
-        if settings.mode == Mode::Async {
+        if settings.mode == Mode::Queue {
             "Seed intake reopened"
         } else {
             "Seed round reopened"
@@ -1313,7 +1313,7 @@ pub fn reopen_seed_round(
 }
 
 /// The host adds a person with a seed file on their behalf. This works in
-/// Draft, in an open seed round, and before an async queue starts. It does not
+/// Draft, in an open seed round, and before a queue starts. It does not
 /// use the participant join path, so the audit names the host.
 pub fn add_seeded_person_as(
     db: &Db,
@@ -1333,7 +1333,7 @@ pub fn add_seeded_person_as(
             .is_some_and(|record| record.previous_state == EventState::Signup);
     let allowed = match event.state {
         EventState::Draft | EventState::Signup => true,
-        EventState::ScheduleReview => settings.mode == crate::settings::Mode::Async,
+        EventState::ScheduleReview => settings.mode == crate::settings::Mode::Queue,
         EventState::Paused => paused_signup,
         _ => false,
     };
@@ -1398,16 +1398,16 @@ pub fn add_seeded_person_as(
         now,
     );
     file.source = "host_added".to_string();
-    let membership = if settings.mode == crate::settings::Mode::Async {
+    let membership = if settings.mode == crate::settings::Mode::Queue {
         Membership::Active
     } else {
         Membership::Seeded
     };
-    let async_mode = settings.mode == crate::settings::Mode::Async;
+    let queue_mode = settings.mode == crate::settings::Mode::Queue;
     let next = match event.state {
         EventState::Draft => "Round 1 has not started yet. The bot tells you here when it starts.",
         EventState::ScheduleReview => "The host starts the queue when the intake is ready.",
-        _ => crate::copy::what_happens_next(async_mode),
+        _ => crate::copy::what_happens_next(queue_mode),
     };
     let can_change = crate::preferences::picks_tracks(&settings)
         && request.max_handoffs > crate::preferences::minimum_tracks(&settings);
@@ -1820,7 +1820,7 @@ pub fn join_with_seed_from(
         content: format!(
             "{} If your name is in the file, send a fixed file{replace_due}. A new file replaces the old one.\n{}\n{cap}\n{}\n{}",
             crate::copy::seed_in(request.filename),
-            crate::copy::what_happens_next(settings.mode == crate::settings::Mode::Async),
+            crate::copy::what_happens_next(settings.mode == crate::settings::Mode::Queue),
             crate::copy::join_rules(open_schedule),
             crate::copy::second_account_rule()
         ),
@@ -1957,7 +1957,7 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
         event_id,
         now,
         "Host",
-        if settings.mode == Mode::Async {
+        if settings.mode == Mode::Queue {
             "Seed intake closed and participants fixed"
         } else {
             "Seed round closed and participants fixed"
@@ -1988,11 +1988,11 @@ pub struct LateSeedFeasibility {
     /// The event claim cap, when the event has one. The screen shows it with
     /// the quota so the host can read "cap plus one allowance".
     pub claim_cap: Option<u32>,
-    /// The claims of the late joiner in a capped async event: the claim cap
+    /// The claims of the late joiner in a capped queue event: the claim cap
     /// plus one.
     pub late_joiner_quota: Option<u32>,
     /// The minimum number of other people who edit the late track in a
-    /// capped async event.
+    /// capped queue event.
     pub track_min_editors: Option<u32>,
 }
 
@@ -2023,7 +2023,7 @@ fn late_seed_feasibility_on(
         allowed: false,
         reason_code: Some(code),
         reason: Some(reason),
-        claim_cap: settings.async_claims_per_participant,
+        claim_cap: settings.queue_claims_per_participant,
         late_joiner_quota: None,
         track_min_editors: None,
     };
@@ -2034,7 +2034,7 @@ fn late_seed_feasibility_on(
             allowed: true,
             reason_code: None,
             reason: None,
-            claim_cap: settings.async_claims_per_participant,
+            claim_cap: settings.queue_claims_per_participant,
             late_joiner_quota: None,
             track_min_editors: None,
         }
@@ -2171,7 +2171,7 @@ pub fn accept_late_seed_as(
             content: format!(
                 "{} You're in. {}\n{cap}\n{}\n{rules}\n{}",
                 lead,
-                crate::copy::what_happens_next(settings.mode == Mode::Async),
+                crate::copy::what_happens_next(settings.mode == Mode::Queue),
                 crate::copy::NAME_RULE,
                 crate::copy::second_account_rule(),
             ),
@@ -3583,23 +3583,23 @@ fn start_event_inner(
     })
 }
 
-/// Open the async queue. The start freezes the claim and edit windows
+/// Open the queue. The start freezes the claim and edit windows
 /// (D-033) and sends the first wave, so no participant waits for the daily
 /// release.
-pub fn start_async_event(
+pub fn start_queue_event(
     db: &Db,
     event_id: &str,
     now: i64,
-) -> Result<AsyncWaveOutcome, EngineError> {
+) -> Result<QueueWaveOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(
         &event,
         EventState::ScheduleReview,
-        "async event start",
+        "queue event start",
         "schedule review",
     )?;
-    if parse_settings(&event)?.mode != Mode::Async {
-        return Err(EngineError::NotAsyncMode);
+    if parse_settings(&event)?.mode != Mode::Queue {
+        return Err(EngineError::NotQueueMode);
     }
     let settings = parse_settings(&event)?;
     let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
@@ -3612,33 +3612,33 @@ pub fn start_async_event(
     let tracks = TrackRepo::list_for_event(db.conn(), event_id)?.len();
     if people != tracks
         || settings
-            .async_expected_songs
+            .queue_expected_songs
             .is_some_and(|expected| expected as usize != tracks)
     {
-        return Err(EngineError::AsyncTargetMismatch {
+        return Err(EngineError::QueueTargetMismatch {
             people,
             tracks,
-            expected: settings.async_expected_songs,
+            expected: settings.queue_expected_songs,
         });
     }
-    if let Some(claims) = settings.async_claims_per_participant
+    if let Some(claims) = settings.queue_claims_per_participant
         && claims as usize >= tracks
     {
-        return Err(EngineError::AsyncClaimTarget { claims, tracks });
+        return Err(EngineError::QueueClaimTarget { claims, tracks });
     }
     let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::ScheduleReview {
         return Err(EngineError::WrongEventState {
-            action: "async event start",
+            action: "queue event start",
             state: current.state,
             expected: "schedule review",
         });
     }
     EventRepo::set_state(&transaction, event_id, EventState::Active, now)?;
-    MetaRepo::remove(&transaction, &async_release_stop_key(event_id))?;
-    let wave = dispatch_async_wave_in(&transaction, event_id, now, "Host")?;
+    MetaRepo::remove(&transaction, &queue_release_stop_key(event_id))?;
+    let wave = dispatch_queue_wave_in(&transaction, event_id, now, "Host")?;
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -3652,26 +3652,26 @@ pub fn start_async_event(
     Ok(wave)
 }
 
-/// Stop the async queue. The host keeps the event active, but the queue sends
+/// Stop the queue. The host keeps the event active, but the queue sends
 /// no further offers until a new start. Open offers and claimed turns finish
 /// (D-033).
-pub fn stop_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineError> {
+pub fn stop_queue_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Active, "async queue stop", "active")?;
-    if parse_settings(&event)?.mode != Mode::Async {
-        return Err(EngineError::NotAsyncMode);
+    require_state(&event, EventState::Active, "queue stop", "active")?;
+    if parse_settings(&event)?.mode != Mode::Queue {
+        return Err(EngineError::NotQueueMode);
     }
     let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::Active {
         return Err(EngineError::WrongEventState {
-            action: "async queue stop",
+            action: "queue stop",
             state: current.state,
             expected: "active",
         });
     }
-    MetaRepo::set(&transaction, &async_release_stop_key(event_id), "1")?;
+    MetaRepo::set(&transaction, &queue_release_stop_key(event_id), "1")?;
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -3685,23 +3685,23 @@ pub fn stop_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineE
     Ok(())
 }
 
-fn async_release_stop_key(event_id: &str) -> String {
+fn queue_release_stop_key(event_id: &str) -> String {
     format!("async-stop:{event_id}")
 }
 
-fn async_queue_stopped(conn: &Connection, event_id: &str) -> Result<bool, EngineError> {
-    Ok(MetaRepo::get(conn, &async_release_stop_key(event_id))?.is_some())
+fn queue_stopped(conn: &Connection, event_id: &str) -> Result<bool, EngineError> {
+    Ok(MetaRepo::get(conn, &queue_release_stop_key(event_id))?.is_some())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AsyncGap {
+pub struct QueueGap {
     pub track_code: String,
     pub participant_id: String,
     pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AsyncCoverage {
+pub struct QueueCoverage {
     pub tracks: usize,
     pub participants: usize,
     pub exposed_pairs: usize,
@@ -3716,10 +3716,10 @@ pub struct AsyncCoverage {
     pub missed_edits: usize,
     /// Claims a person can still take. Every queue line reads this number.
     pub waiting_claims: usize,
-    pub gaps: Vec<AsyncGap>,
+    pub gaps: Vec<QueueGap>,
 }
 
-/// Coverage and gaps for the async queue. A pair is exposed when the seen
+/// Coverage and gaps for the queue. A pair is exposed when the seen
 /// ledger has a claim or a claimed miss. Expired offers and pre-claim skips
 /// are gaps. Full pair coverage is T*(P-1) when nobody touches their own
 /// track.
@@ -3770,10 +3770,10 @@ pub fn set_participant_ready(
     Ok(())
 }
 
-pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineError> {
+pub fn queue_coverage(db: &Db, event_id: &str) -> Result<QueueCoverage, EngineError> {
     let event = load_event(db, event_id)?;
-    if parse_settings(&event)?.mode != Mode::Async {
-        return Err(EngineError::NotAsyncMode);
+    if parse_settings(&event)?.mode != Mode::Queue {
+        return Err(EngineError::NotQueueMode);
     }
     let settings = parse_settings(&event)?;
     let participants: Vec<ParticipantRecord> =
@@ -3788,7 +3788,7 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
     let seen = SeenRepo::list_for_event(db.conn(), event_id)?;
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
     let target_claims =
-        crate::counts::claim_cap(settings.async_claims_per_participant, tracks.len());
+        crate::counts::claim_cap(settings.queue_claims_per_participant, tracks.len());
     let seen_per_person = claims_by_person(&seen);
     let mut gaps = Vec::new();
     for track in &tracks {
@@ -3834,7 +3834,7 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
                     }
                 }
             };
-            gaps.push(AsyncGap {
+            gaps.push(QueueGap {
                 track_code: track.code.clone(),
                 participant_id: participant.user_id.clone(),
                 reason: reason.to_string(),
@@ -3856,7 +3856,7 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
     // Measured from the same pairs the gaps enumerate, so a leaver moves both
     // the waiting line and the gap line (MSW-285).
     let possible_pairs = gaps.len() + claims + offered_pairs;
-    Ok(AsyncCoverage {
+    Ok(QueueCoverage {
         tracks: tracks.len(),
         participants: participants.len(),
         exposed_pairs: claims,
@@ -3886,14 +3886,14 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AsyncRelease {
+pub struct QueueRelease {
     pub next_wave: u32,
     pub next_at: i64,
 }
 
-fn async_release_parts(settings: &EventSettings) -> (u32, u32) {
+fn queue_release_parts(settings: &EventSettings) -> (u32, u32) {
     settings
-        .async_release_time
+        .queue_release_time
         .as_deref()
         .and_then(|value| {
             let hour = value.get(..2)?.parse::<u32>().ok()?;
@@ -3904,12 +3904,12 @@ fn async_release_parts(settings: &EventSettings) -> (u32, u32) {
 }
 
 /// The two daily wave labels for a screen, from the one release setting and
-/// the one wave offset. `next_async_release` uses the same settings.
-pub fn async_release_wall_times(settings: &EventSettings) -> (String, String) {
-    let (hour, minute) = async_release_parts(settings);
+/// the one wave offset. `next_queue_release` uses the same settings.
+pub fn queue_release_wall_times(settings: &EventSettings) -> (String, String) {
+    let (hour, minute) = queue_release_parts(settings);
     let minutes_in_day = 24 * 60;
     let first = i64::from(hour) * 60 + i64::from(minute);
-    let offset = settings.async_wave_offset_secs / 60;
+    let offset = settings.queue_wave_offset_secs / 60;
     let second = (first + offset).rem_euclid(minutes_in_day);
     let label = |total: i64| format!("{:02}:{:02}", total / 60, total % 60);
     (label(first), label(second))
@@ -3966,8 +3966,8 @@ fn local_release_instant(date: NaiveDate, hour: u32, minute: u32, zone: Tz) -> i
 }
 
 /// The first wave of the release day that contains `now`, and that local day.
-fn async_release_anchor(settings: &EventSettings, now: i64) -> (i64, NaiveDate) {
-    let (hour, minute) = async_release_parts(settings);
+fn queue_release_anchor(settings: &EventSettings, now: i64) -> (i64, NaiveDate) {
+    let (hour, minute) = queue_release_parts(settings);
     let zone = release_zone(settings);
     let local_now = Utc
         .timestamp_opt(now, 0)
@@ -3981,14 +3981,14 @@ fn async_release_anchor(settings: &EventSettings, now: i64) -> (i64, NaiveDate) 
 /// The next release wave after `now`, with the local date that names its
 /// wave key (MSW-113).
 fn next_release_after(settings: &EventSettings, now: i64) -> (u32, i64, NaiveDate) {
-    let (first, date) = async_release_anchor(settings, now);
-    let second = first + settings.async_wave_offset_secs;
+    let (first, date) = queue_release_anchor(settings, now);
+    let second = first + settings.queue_wave_offset_secs;
     if now < first {
         (1, first, date)
     } else if now < second {
         (2, second, date)
     } else {
-        let (hour, minute) = async_release_parts(settings);
+        let (hour, minute) = queue_release_parts(settings);
         let tomorrow = date.succ_opt().unwrap_or(date);
         (
             1,
@@ -4001,14 +4001,14 @@ fn next_release_after(settings: &EventSettings, now: i64) -> (u32, i64, NaiveDat
 /// The next release wave at or after `now`. A pause that starts exactly on a
 /// release instant still owes that wave.
 fn release_at_or_after(settings: &EventSettings, now: i64) -> (u32, i64, NaiveDate) {
-    let (first, date) = async_release_anchor(settings, now);
-    let second = first + settings.async_wave_offset_secs;
+    let (first, date) = queue_release_anchor(settings, now);
+    let second = first + settings.queue_wave_offset_secs;
     if now <= first {
         (1, first, date)
     } else if now <= second {
         (2, second, date)
     } else {
-        let (hour, minute) = async_release_parts(settings);
+        let (hour, minute) = queue_release_parts(settings);
         let tomorrow = date.succ_opt().unwrap_or(date);
         (
             1,
@@ -4022,21 +4022,21 @@ fn release_meta_key(event_id: &str, wave: u32, date: &str) -> String {
     format!("async-release:{event_id}:{date}:{wave}")
 }
 
-pub fn next_async_release(db: &Db, event_id: &str, now: i64) -> Result<AsyncRelease, EngineError> {
+pub fn next_queue_release(db: &Db, event_id: &str, now: i64) -> Result<QueueRelease, EngineError> {
     let event = load_event(db, event_id)?;
     let settings = parse_settings(&event)?;
-    if settings.mode != Mode::Async {
-        return Err(EngineError::NotAsyncMode);
+    if settings.mode != Mode::Queue {
+        return Err(EngineError::NotQueueMode);
     }
     // A paused release keeps its moved wall time until the next tick sends it.
     if let Some(pending) = paused_release(db, event_id)? {
-        return Ok(AsyncRelease {
+        return Ok(QueueRelease {
             next_wave: pending.wave,
             next_at: pending.at,
         });
     }
     let (next_wave, next_at, _) = next_release_after(&settings, now);
-    Ok(AsyncRelease { next_wave, next_at })
+    Ok(QueueRelease { next_wave, next_at })
 }
 
 /// One release wave that the pause moved forward. The record survives until
@@ -4058,47 +4058,47 @@ fn paused_release(db: &Db, event_id: &str) -> Result<Option<PausedRelease>, Engi
 
 /// Dispatch the release wave that is due now. The host can call this from the
 /// periodic worker. It never sends the same wave twice for one local day.
-pub fn dispatch_async_release(
+pub fn dispatch_queue_release(
     db: &Db,
     event_id: &str,
     now: i64,
-) -> Result<AsyncWaveOutcome, EngineError> {
+) -> Result<QueueWaveOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     let settings = parse_settings(&event)?;
-    if settings.mode != Mode::Async {
-        return Err(EngineError::NotAsyncMode);
+    if settings.mode != Mode::Queue {
+        return Err(EngineError::NotQueueMode);
     }
     // A moved release keeps its own wave and its own day key. It never
     // dispatches before the moved wall time (MSW-113).
     if let Some(pending) = paused_release(db, event_id)? {
         if now < pending.at {
-            return Ok(AsyncWaveOutcome {
+            return Ok(QueueWaveOutcome {
                 offers: 0,
                 effects: Vec::new(),
                 skips: Vec::new(),
             });
         }
-        require_state(&event, EventState::Active, "async release", "active")?;
+        require_state(&event, EventState::Active, "queue release", "active")?;
         let key = release_meta_key(event_id, pending.wave, &pending.date);
         let outcome = dispatch_release_wave(db, event_id, now, pending.wave, &key)?;
         MetaRepo::remove(db.conn(), &pause_release_key(event_id))?;
         return Ok(outcome.unwrap_or_default());
     }
-    let (first, date) = async_release_anchor(&settings, now);
-    let second = first + settings.async_wave_offset_secs;
+    let (first, date) = queue_release_anchor(&settings, now);
+    let second = first + settings.queue_wave_offset_secs;
     let wave = if now >= second {
         2
     } else if now >= first {
         1
     } else {
-        return Ok(AsyncWaveOutcome {
+        return Ok(QueueWaveOutcome {
             offers: 0,
             effects: Vec::new(),
             skips: Vec::new(),
         });
     };
     let key = release_meta_key(event_id, wave, &date.format("%Y-%m-%d").to_string());
-    require_state(&event, EventState::Active, "async release", "active")?;
+    require_state(&event, EventState::Active, "queue release", "active")?;
     Ok(dispatch_release_wave(db, event_id, now, wave, &key)?.unwrap_or_default())
 }
 
@@ -4110,7 +4110,7 @@ fn dispatch_release_wave(
     now: i64,
     wave: u32,
     key: &str,
-) -> Result<Option<AsyncWaveOutcome>, EngineError> {
+) -> Result<Option<QueueWaveOutcome>, EngineError> {
     // The wave, the wave mark, and the audit commit together, so a failure
     // cannot send a wave twice or lose its mark.
     let transaction = begin(db)?;
@@ -4119,10 +4119,10 @@ fn dispatch_release_wave(
     }
     // A stopped queue sends no wave. The check reads the stop mark after
     // BEGIN IMMEDIATE, so a stop that commits first wins (MSW-279).
-    if async_queue_stopped(&transaction, event_id)? {
+    if queue_stopped(&transaction, event_id)? {
         return Ok(None);
     }
-    let sent = dispatch_async_wave_in(&transaction, event_id, now, "worker").and_then(|outcome| {
+    let sent = dispatch_queue_wave_in(&transaction, event_id, now, "worker").and_then(|outcome| {
         MetaRepo::set(&transaction, key, "1")?;
         AuditRepo::insert(
             &transaction,
@@ -4176,21 +4176,21 @@ fn record_failed_wave(
     commit(transaction)
 }
 
-pub fn dispatch_async_wave(
+pub fn dispatch_queue_wave(
     db: &Db,
     event_id: &str,
     now: i64,
-) -> Result<AsyncWaveOutcome, EngineError> {
+) -> Result<QueueWaveOutcome, EngineError> {
     let event = load_event(db, event_id)?;
-    require_open_event(&event, "async dispatch")?;
-    if parse_settings(&event)?.mode != Mode::Async {
-        return Err(EngineError::NotAsyncMode);
+    require_open_event(&event, "queue dispatch")?;
+    if parse_settings(&event)?.mode != Mode::Queue {
+        return Err(EngineError::NotQueueMode);
     }
     let transaction = begin(db)?;
-    if async_queue_stopped(&transaction, event_id)? {
-        return Err(EngineError::AsyncQueueStopped);
+    if queue_stopped(&transaction, event_id)? {
+        return Err(EngineError::QueueStopped);
     }
-    let outcome = dispatch_async_wave_in(&transaction, event_id, now, "Host")?;
+    let outcome = dispatch_queue_wave_in(&transaction, event_id, now, "Host")?;
     commit(transaction)?;
     Ok(outcome)
 }
@@ -4200,25 +4200,25 @@ pub fn dispatch_async_wave(
 /// batch, never a guess (D-079), and nothing changes. A stopped queue sends no
 /// batch, so its preview is 0. The host's next call reads it: a call to send a
 /// batch that sends nothing is a dead end.
-pub fn async_wave_preview(db: &Db, event_id: &str, now: i64) -> Result<usize, EngineError> {
+pub fn queue_wave_preview(db: &Db, event_id: &str, now: i64) -> Result<usize, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Active, "async batch preview", "active")?;
-    if parse_settings(&event)?.mode != Mode::Async {
-        return Err(EngineError::NotAsyncMode);
+    require_state(&event, EventState::Active, "queue batch preview", "active")?;
+    if parse_settings(&event)?.mode != Mode::Queue {
+        return Err(EngineError::NotQueueMode);
     }
     // Deferred: the mission poll reads this, and a read must not wait for the
     // write lock before it writes the rows that it rolls back.
     let transaction = Transaction::new_unchecked(db.conn(), TransactionBehavior::Deferred)
         .map_err(DbError::from)?;
-    if async_queue_stopped(&transaction, event_id)? {
+    if queue_stopped(&transaction, event_id)? {
         return Ok(0);
     }
-    let offers = dispatch_async_wave_in(&transaction, event_id, now, "preview")?.offers;
+    let offers = dispatch_queue_wave_in(&transaction, event_id, now, "preview")?.offers;
     transaction.rollback().map_err(DbError::from)?;
     Ok(offers)
 }
 
-/// The readiness pass of an async wave: who can receive an offer now, and
+/// The readiness pass of a queue wave: who can receive an offer now, and
 /// why each other person waits.
 struct ReadinessPass<'a> {
     conn: &'a Connection,
@@ -4231,9 +4231,9 @@ struct ReadinessPass<'a> {
 }
 
 impl<'a> ReadinessPass<'a> {
-    fn run(&self) -> Result<(Vec<&'a ParticipantRecord>, Vec<AsyncSkip>), EngineError> {
+    fn run(&self) -> Result<(Vec<&'a ParticipantRecord>, Vec<QueueSkip>), EngineError> {
         let mut ready: Vec<&ParticipantRecord> = Vec::new();
-        let mut skips: Vec<AsyncSkip> = Vec::new();
+        let mut skips: Vec<QueueSkip> = Vec::new();
         for participant in self.participants {
             if participant.membership != Membership::Active
                 || participant.readiness != Readiness::Ready
@@ -4241,7 +4241,7 @@ impl<'a> ReadinessPass<'a> {
                 continue;
             }
             if crate::blocks::is_blocked(self.conn, self.event_id, &participant.user_id)? {
-                skips.push(AsyncSkip {
+                skips.push(QueueSkip {
                     participant_id: participant.user_id.clone(),
                     reason: "the person is on the block list".to_string(),
                 });
@@ -4251,7 +4251,7 @@ impl<'a> ReadinessPass<'a> {
             // who joined with a late seed has one more claim (MSW-091).
             if let Some(cap) = self
                 .settings
-                .async_claims_per_participant
+                .queue_claims_per_participant
                 .map(|cap| cap + u32::from(participant.created_at > self.locked_at))
                 && self
                     .claims
@@ -4260,7 +4260,7 @@ impl<'a> ReadinessPass<'a> {
                     .unwrap_or(0)
                     >= cap as usize
             {
-                skips.push(AsyncSkip {
+                skips.push(QueueSkip {
                     participant_id: participant.user_id.clone(),
                     reason: format!("the claim cap of {cap} is reached"),
                 });
@@ -4288,27 +4288,27 @@ impl<'a> ReadinessPass<'a> {
     }
 }
 
-/// One async wave inside the caller's write transaction. Every input is read
+/// One queue wave inside the caller's write transaction. Every input is read
 /// here, after BEGIN IMMEDIATE, so a pause, a leave, or an expiry that
 /// another writer commits first is visible to the wave (MSW-156).
-fn dispatch_async_wave_in(
+fn dispatch_queue_wave_in(
     conn: &Connection,
     event_id: &str,
     now: i64,
     actor: &str,
-) -> Result<AsyncWaveOutcome, EngineError> {
+) -> Result<QueueWaveOutcome, EngineError> {
     let event = EventRepo::get(conn, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if event.state != EventState::Active {
         return Err(EngineError::WrongEventState {
-            action: "async dispatch",
+            action: "queue dispatch",
             state: event.state,
             expected: "active",
         });
     }
     let settings = parse_settings(&event)?;
-    if settings.mode != Mode::Async {
-        return Err(EngineError::NotAsyncMode);
+    if settings.mode != Mode::Queue {
+        return Err(EngineError::NotQueueMode);
     }
     let participants = ParticipantRepo::list_for_event(conn, event_id)?;
     // A person or a track that came after the roster lock is late (MSW-091).
@@ -4326,7 +4326,7 @@ fn dispatch_async_wave_in(
     }
     .run()?;
     if ready.is_empty() {
-        return Ok(AsyncWaveOutcome {
+        return Ok(QueueWaveOutcome {
             offers: 0,
             effects: Vec::new(),
             skips,
@@ -4420,7 +4420,7 @@ fn dispatch_async_wave_in(
     // A late track in a capped event goes first until it has its minimum
     // editors (MSW-091). A late track is one that joined after the roster
     // lock.
-    let below_minimum: HashSet<&str> = match settings.async_claims_per_participant {
+    let below_minimum: HashSet<&str> = match settings.queue_claims_per_participant {
         Some(cap) => {
             let minimum = (cap as usize).min(participants.len().saturating_sub(1));
             tracks
@@ -4441,7 +4441,7 @@ fn dispatch_async_wave_in(
     // The base options exclude every expired pair. D-117/D-118: an expired
     // pair comes back only as a last resort, when no other person can take
     // the track (fixed behaviour, no setting).
-    let mut base: BTreeMap<ParticipantId, Vec<AsyncCandidate>> = BTreeMap::new();
+    let mut base: BTreeMap<ParticipantId, Vec<QueueCandidate>> = BTreeMap::new();
     for participant in &ready_people {
         let mut options = Vec::new();
         for track in &tracks {
@@ -4451,7 +4451,7 @@ fn dispatch_async_wave_in(
             {
                 continue;
             }
-            options.push(AsyncCandidate {
+            options.push(QueueCandidate {
                 track: TrackCode::new(track.code.clone()),
                 pair_meetings: pair_meetings(&participant.0, track.code.as_str()),
                 below_minimum: below_minimum.contains(track.code.as_str()),
@@ -4489,7 +4489,7 @@ fn dispatch_async_wave_in(
             {
                 continue;
             }
-            options.push(AsyncCandidate {
+            options.push(QueueCandidate {
                 track: TrackCode::new(track.code.clone()),
                 pair_meetings: pair_meetings(&participant.0, track.code.as_str()),
                 below_minimum: below_minimum.contains(track.code.as_str()),
@@ -4501,7 +4501,7 @@ fn dispatch_async_wave_in(
         }
     }
 
-    let choices = choose_async_offers(
+    let choices = choose_queue_offers(
         &ready_people,
         &candidates,
         event.seed.wrapping_add(now as u64),
@@ -4512,7 +4512,7 @@ fn dispatch_async_wave_in(
         .collect();
     for participant in &ready_people {
         if !chosen.contains(participant.0.as_str()) {
-            skips.push(AsyncSkip {
+            skips.push(QueueSkip {
                 participant_id: participant.0.clone(),
                 reason: "no eligible track; an expired pair returns only as a last resort"
                     .to_string(),
@@ -4520,7 +4520,7 @@ fn dispatch_async_wave_in(
         }
     }
     if choices.is_empty() {
-        return Ok(AsyncWaveOutcome {
+        return Ok(QueueWaveOutcome {
             offers: 0,
             effects: Vec::new(),
             skips,
@@ -4618,9 +4618,9 @@ fn dispatch_async_wave_in(
             "offers": effects.len(),
             "round": round,
             "reason": if actor == "Host" {
-                "The host sent a batch of async offers."
+                "The host sent a batch of queue offers."
             } else {
-                "The bot sent a batch of async offers."
+                "The bot sent a batch of queue offers."
             },
             "skips": skips.iter().map(|skip| serde_json::json!({
                 "participantId": skip.participant_id,
@@ -4629,7 +4629,7 @@ fn dispatch_async_wave_in(
         })
         .to_string(),
     )?;
-    Ok(AsyncWaveOutcome {
+    Ok(QueueWaveOutcome {
         offers: effects.len(),
         effects,
         skips,
@@ -6201,8 +6201,8 @@ pub fn skip_turn(
     let next_offer = match ParticipantRepo::get(db.conn(), event_id, user_id)? {
         Some(participant) if participant.membership == Membership::Active => {
             match settings
-                .async_claims_per_participant
-                .filter(|_| settings.mode == Mode::Async)
+                .queue_claims_per_participant
+                .filter(|_| settings.mode == Mode::Queue)
             {
                 Some(cap) => {
                     let claims = SeenRepo::list_for_event(db.conn(), event_id)?
@@ -6284,8 +6284,8 @@ pub fn skip_for_participant(
     let next_offer = match ParticipantRepo::get(db.conn(), event_id, user_id)? {
         Some(participant) if participant.membership == Membership::Active => {
             match settings
-                .async_claims_per_participant
-                .filter(|_| settings.mode == Mode::Async)
+                .queue_claims_per_participant
+                .filter(|_| settings.mode == Mode::Queue)
             {
                 Some(cap) => {
                     let claims = SeenRepo::list_for_event(db.conn(), event_id)?
@@ -6940,11 +6940,11 @@ fn reveal_messages(
 }
 
 /// The label of one pass in the public reveal post (MSW-282). Classic rounds
-/// start at R2 because R1 is the seed round; async waves start at wave 1.
+/// start at R2 because R1 is the seed round; queue waves start at wave 1.
 fn pass_label(mode: Mode, round: u32) -> String {
     match mode {
         Mode::Classic => format!("R{}", round + 2),
-        Mode::Async => format!("Batch {}", round + 1),
+        Mode::Queue => format!("Batch {}", round + 1),
     }
 }
 
@@ -7260,14 +7260,14 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
     let package = reveal_package(db, event_id)?;
     let event = load_event(db, event_id)?;
     let mode = parse_settings(&event)?.mode;
-    // Classic credits name the round index; async credits name the wave.
+    // Classic credits name the round index; queue credits name the wave.
     let credit_json = |credit: &CreditEntry| {
         let mut entry = serde_json::json!({
             "name": credit.display_name,
             "status": format!("{:?}", credit.status),
             "fillIn": credit.fill_in,
         });
-        if mode == Mode::Async {
+        if mode == Mode::Queue {
             entry["wave"] = serde_json::json!(credit.round + 1);
         } else {
             entry["round"] = serde_json::json!(credit.round);
@@ -8249,7 +8249,7 @@ pub fn decide_deadline(
 /// Where a track goes after a missed turn. The host-appoints flow leaves an
 /// empty spot for the host; saying "the next person" there is false.
 fn missed_track_line(settings: &EventSettings) -> &'static str {
-    if settings.mode == crate::settings::Mode::Async {
+    if settings.mode == crate::settings::Mode::Queue {
         "The track goes back to the queue."
     } else if settings.fill_in_flow == crate::settings::FillInFlow::AutoChain {
         "The track goes on to its next person."
@@ -9212,7 +9212,7 @@ pub fn post_join_message(
     Ok(true)
 }
 
-/// Run the deadline work of every active event: the async release wave,
+/// Run the deadline work of every active event: the queue release wave,
 /// offer expiry, overdue marks, and reminders. One failing event does not
 /// stop the others. The tick returns the first error after every event ran,
 /// so no error is lost (MSW-147).
@@ -9448,7 +9448,7 @@ struct PauseRecord {
 }
 
 /// Pause the whole event (D-055, MSW-113). No offer, reminder, expiry, nudge,
-/// or async wave runs while the event is paused. The state and the pause start
+/// or queue wave runs while the event is paused. The state and the pause start
 /// commit together, so a crash cannot pause half the event.
 pub fn pause_event(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, EngineError> {
     let outcome = pause_event_in(db, event_id, now)?;
@@ -9579,7 +9579,7 @@ fn resume_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, En
     let next = current.state.transition_to(previous)?;
     let rounds = RoundRepo::shift_open_deadline(&transaction, event_id, shift)?;
     let moved_turns = AssignmentRepo::shift_open_deadlines(&transaction, event_id, shift, now)?;
-    shift_async_release(&transaction, event_id, paused_at, shift, now)?;
+    shift_queue_release(&transaction, event_id, paused_at, shift, now)?;
     // D-055: every holder gets one DM with the new deadline. The card is
     // refreshed by the host command; this message is the durable record.
     let mut told = std::collections::BTreeSet::new();
@@ -9643,9 +9643,9 @@ pub fn paused_since(db: &Db, event_id: &str) -> Result<Option<i64>, EngineError>
     Ok(record.map(|record| record.paused_at))
 }
 
-/// Move the pending async release wall time by the pause length. The wave
+/// Move the pending queue release wall time by the pause length. The wave
 /// keeps its own day key, so it still sends once (MSW-113).
-fn shift_async_release(
+fn shift_queue_release(
     conn: &Connection,
     event_id: &str,
     paused_at: i64,
@@ -9655,7 +9655,7 @@ fn shift_async_release(
     let event = EventRepo::get(conn, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     let settings = parse_settings(&event)?;
-    if settings.mode != Mode::Async {
+    if settings.mode != Mode::Queue {
         return Ok(());
     }
     let key = pause_release_key(event_id);
@@ -9688,10 +9688,10 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
     let mut report = DeadlineReport::default();
     let mut first_error = None;
     for event in EventRepo::list_active(db.conn())? {
-        let async_mode = parse_settings(&event).map(|settings| settings.mode == Mode::Async);
+        let queue_mode = parse_settings(&event).map(|settings| settings.mode == Mode::Queue);
         let results = [
-            match async_mode {
-                Ok(true) => dispatch_async_release(db, &event.id, now).map(|_| ()),
+            match queue_mode {
+                Ok(true) => dispatch_queue_release(db, &event.id, now).map(|_| ()),
                 Ok(false) => Ok(()),
                 Err(error) => Err(error),
             },
@@ -9743,7 +9743,7 @@ fn tick_event(db: &Db, event_id: &str, now: i64) -> Result<DeadlineReport, Engin
     let classic_seeded = settings.mode == Mode::Classic && tick.round_model == 1;
     for assignment in &assignments {
         if assignment.status == AssignmentStatus::Offered {
-            if classic_seeded || settings.mode == Mode::Async {
+            if classic_seeded || settings.mode == Mode::Queue {
                 tick.offer(assignment, &mut report)?;
             }
         } else {
@@ -9768,7 +9768,7 @@ struct EventTick<'a> {
 }
 
 impl EventTick<'_> {
-    /// Expire an open offer at its claim deadline, or send the async claim
+    /// Expire an open offer at its claim deadline, or send the queue claim
     /// reminder.
     fn offer(
         &self,
@@ -9840,7 +9840,7 @@ impl EventTick<'_> {
         Ok(())
     }
 
-    /// Resolve a claimed async turn whose edit deadline passed (MSW-280).
+    /// Resolve a claimed queue turn whose edit deadline passed (MSW-280).
     /// Seen means seen: the pair is recorded, the turn becomes a claimed skip,
     /// and the track goes back to the queue for the next holder.
     fn miss_claimed(
@@ -9888,7 +9888,7 @@ impl EventTick<'_> {
             self.event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: match self.settings.async_claims_per_participant {
+                content: match self.settings.queue_claims_per_participant {
                     Some(cap) => format!(
                         "Your time on this track ran out, so the queue offers it to the next person. You do not need to send a file. This turn counts as one of your {cap} tracks."
                     ),
@@ -10001,10 +10001,10 @@ impl EventTick<'_> {
             assignment.claimed_at.unwrap_or(assignment.offered_at)
         };
         if self.now >= due_at {
-            // MSW-280: an async claimed miss ends the turn at the deadline.
+            // MSW-280: a queue claimed miss ends the turn at the deadline.
             // The pair counts as seen and the track returns to the pool. The
             // host hears about it, but no open decision holds the track.
-            if self.settings.mode == Mode::Async && assignment.status == AssignmentStatus::Claimed {
+            if self.settings.mode == Mode::Queue && assignment.status == AssignmentStatus::Claimed {
                 self.miss_claimed(assignment, report)?;
                 return Ok(());
             }

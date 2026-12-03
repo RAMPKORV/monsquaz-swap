@@ -315,7 +315,7 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
         "mode",
         match settings.mode {
             Mode::Classic => "Classic",
-            Mode::Async => "Async",
+            Mode::Queue => "Queue",
         }
         .to_string(),
     );
@@ -364,19 +364,19 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
     );
     values.insert(
         "async_expected_songs",
-        count(settings.async_expected_songs, "From the participants"),
+        count(settings.queue_expected_songs, "From the participants"),
     );
     values.insert(
         "claim_cap",
         count(
-            settings.async_claims_per_participant,
+            settings.queue_claims_per_participant,
             "From the participants",
         ),
     );
     values.insert(
         "release_time",
         settings
-            .async_release_time
+            .queue_release_time
             .clone()
             .unwrap_or_else(|| "18:00".to_string()),
     );

@@ -41,7 +41,6 @@ test("the host runs a queue from intake to the reveal", async ({
   await expect(page.getByRole("radio", { name: /Queue/ })).toBeChecked();
   // The queue numbers sit in Advanced.
   await page.getByText("Advanced", { exact: true }).click();
-  await page.locator("#queue-songs").fill("4");
   await page.locator("#queue-claims").fill("2");
   await page.getByRole("button", { name: "Review settings" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
@@ -144,7 +143,7 @@ test("the host runs a queue from intake to the reveal", async ({
   await page.reload();
   await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
   await expect(
-    page.getByText(/Taken 4 · Offered 0 · Not yet offered 4 \(of 8 turns\)/),
+    page.getByText(/4 claimed · 0 offered, not claimed yet · 4 still to offer · 8 in all/),
   ).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/queue-1280.png",

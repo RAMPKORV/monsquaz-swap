@@ -1066,9 +1066,9 @@ impl InboundService {
     }
 
     /// D-121: a link counts as a file only while Round 1 is open (a seed or
-    /// a join by seed) or from a person who holds an open turn. The check
-    /// runs before any download, so a stranger cannot make the host computer
-    /// contact a server.
+    /// a join by seed) or from a person who holds a turn that takes a file.
+    /// The check runs before any download, so a stranger cannot make the
+    /// host computer contact a server.
     fn link_allowed(&self, user_id: &str) -> Result<bool, String> {
         let db = self.lock();
         let conn = db.conn();
@@ -1093,16 +1093,30 @@ impl InboundService {
         else {
             return Ok(false);
         };
-        Ok(AssignmentRepo::list_active(conn, &event.id)
+        if AssignmentRepo::list_active(conn, &event.id)
             .map_err(|error| error.to_string())?
             .iter()
-            .any(|assignment| assignment.participant_id == user_id))
+            .any(|assignment| assignment.participant_id == user_id)
+        {
+            return Ok(true);
+        }
+        // A submitted turn takes a newer file while its track waits (D-121
+        // amendment), so a link for it can download too.
+        let Some(latest) = AssignmentRepo::latest_for_participant(conn, &event.id, user_id)
+            .map_err(|error| error.to_string())?
+        else {
+            return Ok(false);
+        };
+        Ok(latest.status == swap_core::AssignmentStatus::Submitted
+            && !AssignmentRepo::has_later_turn(conn, &event.id, &latest.track_code, latest.round)
+                .map_err(|error| error.to_string())?)
     }
 
     /// A message with no visible file in a private fallback thread (D-121).
     /// Discord hides a guild message's file from the bot unless the message
-    /// mentions the bot, so the person gets one hint for each thread. Any
-    /// other channel, and a thread of someone else, gets nothing.
+    /// mentions the bot, so the person gets a hint, at most once a day for
+    /// each thread (D-122). Any other channel, and a thread of someone else,
+    /// gets nothing.
     async fn handle_thread_message(
         &self,
         user_id: &DiscordUserId,
@@ -1120,9 +1134,11 @@ impl InboundService {
             if owner != user_id.0 || !event_takes_files(db.conn(), &event_id)? {
                 return Ok(());
             }
+            // D-122: at most one hint a day for each thread.
             if MetaRepo::get(db.conn(), &hint_key)
                 .map_err(|error| error.to_string())?
-                .is_some()
+                .and_then(|raw| raw.parse::<i64>().ok())
+                .is_some_and(|last| self.now() - last < HINT_EVERY_SECS)
             {
                 return Ok(());
             }
@@ -1144,11 +1160,43 @@ impl InboundService {
         {
             Ok(_) => {
                 let db = self.lock();
-                MetaRepo::set(db.conn(), &hint_key, "1").map_err(|error| error.to_string())?;
+                MetaRepo::set(db.conn(), &hint_key, &self.now().to_string())
+                    .map_err(|error| error.to_string())?;
                 Ok(())
             }
             Err(error) => Err(error.to_string()),
         }
+    }
+
+    /// D-122: a DM with text and no file gets one hint a day for each
+    /// person. A blocked person with no event of their own gets nothing
+    /// (D-110). The outbox key is the day, so the same text can go again the
+    /// next day.
+    async fn handle_dm_text(&self, user_id: &str) -> Result<(), String> {
+        let key = format!("dm_text_hint:{user_id}");
+        {
+            let db = self.lock();
+            let last = MetaRepo::get(db.conn(), &key)
+                .map_err(|error| error.to_string())?
+                .and_then(|raw| raw.parse::<i64>().ok());
+            if last.is_some_and(|last| self.now() - last < HINT_EVERY_SECS) {
+                return Ok(());
+            }
+            if crate::blocks::is_blocked_anywhere(db.conn(), user_id)
+                .map_err(|error| error.to_string())?
+            {
+                return Ok(());
+            }
+            MetaRepo::set(db.conn(), &key, &self.now().to_string())
+                .map_err(|error| error.to_string())?;
+        }
+        self.notify_once(
+            user_id,
+            crate::copy::DM_TEXT_HINT,
+            &format!("dm_text_hint:{}", self.now() / HINT_EVERY_SECS),
+        )
+        .await;
+        Ok(())
     }
 
     /// Download one file. An attachment comes from the Discord CDN. A link
@@ -1268,14 +1316,9 @@ impl InboundService {
                 return Ok(());
             }
         }
-        // D-121: a link is a file only from a person who can send one now.
-        // Any other link is a normal chat message and gets no answer.
-        if attachment.is_link() && !self.link_allowed(user_id)? {
-            self.mark_processed(user_id, message_id, &attachment.id)?;
-            record(message_id)?;
-            return Ok(());
-        }
-
+        // D-122 (amends D-121): a link takes the same path as an attachment
+        // and gets the same answer. Only a person who can send a file now
+        // makes the bot download it; the guard is before the edit download.
         // D-110: a blocked person with no event of their own to send to gets
         // no answer at all, whatever the file. A person who is in another
         // event still sends its file normally; the event's own check below
@@ -1547,6 +1590,23 @@ impl InboundService {
             return Ok(());
         }
 
+        // D-121, D-122: the bot downloads a link only for a turn that can
+        // take a file. A submitted turn whose track went on gets the answer
+        // that an attachment gets, with no download.
+        if attachment.is_link() && !self.link_allowed(user_id)? {
+            let turn = {
+                let db = self.lock();
+                crate::copy::turn_name(db.conn(), &assignment)
+            };
+            self.notify(
+                user_id,
+                &submit_message(&EngineError::TurnMovedOn(turn), &settings),
+            )
+            .await;
+            self.mark_processed(user_id, message_id, &attachment.id)?;
+            record(message_id)?;
+            return Ok(());
+        }
         let (bytes, filename) = match self
             .download(user_id, &event.id, attachment, &settings)
             .await
@@ -1658,10 +1718,20 @@ impl InboundService {
                             .find(|track| track.owner_id == user_id)
                     };
                     let content = match (participant.membership, owned) {
-                        (_, Some(_)) => "You're in. Your seed is in. The host is building the schedule.".to_string(),
-                        (swap_core::Membership::SignedUp, None) => "You're in. Joining is closed and your seed is not in, so you can step in when no one else can take a track.".to_string(),
-                        _ => "You're in this event. /swap status shows your turns."
-                            .to_string(),
+                        (_, Some(_)) => {
+                            "You're in. Your seed is in. The host is building the schedule."
+                                .to_string()
+                        }
+                        (swap_core::Membership::SignedUp, None) => format!(
+                            "You're in. {} and your seed is not in, so you can step in when no one else can take a track.",
+                            crate::copy::first_step_closed(
+                                serde_json::from_str::<EventSettings>(&open.settings_json)
+                                    .is_ok_and(
+                                        |settings| settings.mode == crate::settings::Mode::Queue
+                                    )
+                            )
+                        ),
+                        _ => "You're in this event. /swap status shows your turns.".to_string(),
                     };
                     self.notify(user_id, &crate::copy::name_event(&open.name, &content))
                         .await;
@@ -2615,13 +2685,14 @@ impl InboundService {
                 crate::engine::ExtensionStatus::PendingHost => {
                     let due = outcome.due_at.unwrap_or(due_at);
                     // S6: a deadline that already passed does not "stay".
-                    if due > self.now() {
+                    let asked = if due > self.now() {
                         format!(
                             "Your request for 6 more hours went to the host. Your deadline stays <t:{due}:f> until they answer."
                         )
                     } else {
                         "Your request for 6 more hours went to the host. Send your file here as soon as you can.".to_string()
-                    }
+                    };
+                    format!("{asked}{}", self.pending_skip_line(event_id, due))
                 }
                 crate::engine::ExtensionStatus::Refused => crate::copy::no_more_extensions(
                     self.turn_of(&turn),
@@ -2635,6 +2706,19 @@ impl InboundService {
             .await;
         self.refresh_track_card(event_id, user_id).await;
         Ok(())
+    }
+
+    /// R3 S6: with auto-skip on, a pending request does not stop the skip.
+    /// The answer names the skip time, or nothing when auto-skip is off.
+    fn pending_skip_line(&self, event_id: &str, due_at: i64) -> String {
+        let at = {
+            let db = self.lock();
+            crate::engine::auto_skip_at(&db, event_id, due_at)
+                .ok()
+                .flatten()
+        };
+        at.map(crate::copy::pending_extension_skip)
+            .unwrap_or_default()
     }
 
     /// Pause or resume offers from the track card.
@@ -2780,8 +2864,9 @@ impl InboundService {
                 crate::engine::ExtensionStatus::PendingHost => {
                     let due = outcome.due_at.unwrap_or(due_at);
                     format!(
-                        "Your request for {hours} more {unit} went to the host. {} is due <t:{due}:f> until they answer.",
-                        track.your_start()
+                        "Your request for {hours} more {unit} went to the host. {} is due <t:{due}:f> until they answer.{}",
+                        track.your_start(),
+                        self.pending_skip_line(event_id, due)
                     )
                 }
                 crate::engine::ExtensionStatus::Refused => crate::copy::no_more_extensions(
@@ -3033,8 +3118,8 @@ impl InboundService {
     }
 
     /// `/swap status`: the turns the participant holds, the due times, and
-    /// the open schedule when the host made it visible. The first call sends
-    /// one DM; later calls edit that same DM (D-07x).
+    /// the open schedule when the host made it visible. Every call sends a
+    /// new DM and retires the one before (R3 S2).
     async fn handle_status(&self, user_id: &str) -> Result<(), String> {
         let event = {
             let db = self.lock();
@@ -3095,10 +3180,13 @@ impl InboundService {
                             .and_then(|round| round.deadline_at)
                     };
                     match deadline {
-                        Some(at) if at <= self.now() => {
-                            "The seed deadline passed. A seed you send now waits for the host. "
-                                .to_string()
-                        }
+                        // R3 S7: the D-116 name of the deadline.
+                        Some(at) if at <= self.now() => format!(
+                            "The {} passed. A seed you send now waits for the host. ",
+                            crate::copy::first_deadline(
+                                settings.mode == crate::settings::Mode::Queue
+                            )
+                        ),
                         Some(at) => {
                             format!("Send one track file in this DM before <t:{at}:f>. ")
                         }
@@ -3140,30 +3228,39 @@ impl InboundService {
             let db = self.lock();
             MetaRepo::get(db.conn(), &key).map_err(|error| error.to_string())?
         };
-        if let Some(message_id) = previous
-            && self
-                .discord
-                .edit_dm(
-                    &DiscordUserId::new(user_id),
-                    &MessageId::new(message_id),
-                    message.clone(),
-                )
-                .await
-                .is_ok()
-        {
-            return Ok(());
-        }
         let raw_content = message.content.clone();
         let buttons = message.buttons.clone();
+        // R3 S2: the answer is always a new message at the end of the chat.
+        // An edit far up the chat looks like no answer. The old message
+        // points to the new one and loses its buttons.
         match self
             .discord
             .send_dm(&DiscordUserId::new(user_id), message)
             .await
         {
             Ok(message_id) => {
-                let db = self.lock();
-                if let Err(error) = MetaRepo::set(db.conn(), &key, &message_id.0) {
-                    eprintln!("status message seed failed: {error}");
+                {
+                    let db = self.lock();
+                    if let Err(error) = MetaRepo::set(db.conn(), &key, &message_id.0) {
+                        eprintln!("status message seed failed: {error}");
+                    }
+                }
+                if let Some(old) = previous
+                    && old != message_id.0
+                {
+                    let retired = OutboundMessage {
+                        selects: Vec::new(),
+                        nonce: None,
+                        content: crate::copy::name_event(&event.name, STATUS_RETIRED),
+                        buttons: Vec::new(),
+                    };
+                    if let Err(error) = self
+                        .discord
+                        .edit_dm(&DiscordUserId::new(user_id), &MessageId::new(old), retired)
+                        .await
+                    {
+                        eprintln!("old status message edit failed: {error}");
+                    }
                 }
             }
             Err(swap_discord::DiscordError::DmClosed) => {
@@ -3293,7 +3390,9 @@ impl InboundService {
                 self.update_cursor(&user_id.0, &channel_id.0, &message_id.0)?;
                 Ok(())
             }
-            InboundEvent::ThreadMessage { .. } | InboundEvent::MemberJoin { .. } => Ok(()),
+            InboundEvent::ThreadMessage { .. }
+            | InboundEvent::DmText { .. }
+            | InboundEvent::MemberJoin { .. } => Ok(()),
         }
     }
 
@@ -3747,9 +3846,26 @@ impl InboundService {
         self.notify_with(user_id, content, Vec::new()).await;
     }
 
+    /// A DM whose outbox key is `intent`, not its text (R3 S3), so the same
+    /// text can go again for a new reason.
+    async fn notify_once(&self, user_id: &str, content: &str, intent: &str) {
+        self.notify_keyed(user_id, content, Vec::new(), Some(intent))
+            .await;
+    }
+
     /// A durable DM: the outbox delivers it with a nonce. Without an open
     /// event the bot sends it at once.
     async fn notify_with(&self, user_id: &str, content: &str, buttons: Vec<Button>) {
+        self.notify_keyed(user_id, content, buttons, None).await;
+    }
+
+    async fn notify_keyed(
+        &self,
+        user_id: &str,
+        content: &str,
+        buttons: Vec<Button>,
+        intent: Option<&str>,
+    ) {
         let delivery = if buttons.is_empty() {
             PendingDelivery::Dm {
                 user_id: user_id.to_string(),
@@ -3772,8 +3888,17 @@ impl InboundService {
                 .map_err(|error| error.to_string());
             match event {
                 Ok(Some(event)) => (
-                    enqueue_pending(db.conn(), &event.id, &delivery, self.now())
-                        .map_err(|error| error.to_string()),
+                    match intent {
+                        Some(intent) => crate::delivery::enqueue_pending_once(
+                            db.conn(),
+                            &event.id,
+                            &delivery,
+                            intent,
+                            self.now(),
+                        ),
+                        None => enqueue_pending(db.conn(), &event.id, &delivery, self.now()),
+                    }
+                    .map_err(|error| error.to_string()),
                     event.name,
                 ),
                 Ok(None) => (Ok(false), String::new()),
@@ -3976,6 +4101,7 @@ impl InboundService {
                 channel_id,
                 ..
             } => self.handle_thread_message(&user_id, &channel_id).await,
+            InboundEvent::DmText { user_id, .. } => self.handle_dm_text(&user_id.0).await,
             InboundEvent::Button {
                 interaction,
                 user_id,
@@ -4486,6 +4612,7 @@ impl InboundHandler for InboundService {
             InboundEvent::DmAttachment { .. }
             | InboundEvent::ThreadAttachment { .. }
             | InboundEvent::ThreadMessage { .. }
+            | InboundEvent::DmText { .. }
             | InboundEvent::MemberJoin { .. } => None,
         };
         if let Some(interaction) = interaction
@@ -4645,12 +4772,19 @@ fn display_name(
 
 const UNNAMED_PARTICIPANT: &str = "Unnamed participant";
 
+/// D-122: a hint for a text DM or a thread message comes at most once a day.
+const HINT_EVERY_SECS: i64 = 24 * 60 * 60;
+
+/// The text of an older status message after a newer one is sent (R3 S2).
+const STATUS_RETIRED: &str = "See the newer status below.";
+
 fn terminal_join(error: &EngineError) -> bool {
     matches!(
         error,
         EngineError::AlreadySeeded
             | EngineError::ParticipantLeft
             | EngineError::SeedRoundClosed
+            | EngineError::SeedDeadlinePassed
             | EngineError::SeedRoundNotOpen
             | EngineError::WrongEventState { .. }
             | EngineError::WrongTrackFormat { .. }
@@ -4683,6 +4817,15 @@ fn seed_round_closed(queue: bool) -> String {
     format!(
         "{}, so this file was not stored. Ask the host if you need to change your track.",
         crate::copy::first_step_closed(queue)
+    )
+}
+
+/// A seeded person sends a fix after the first deadline while Round 1 is
+/// still open (R3 M3). The first file stays.
+fn seed_deadline_passed(queue: bool) -> String {
+    format!(
+        "The {} passed, so this file was not stored. Your first file stays. Ask the host if you must change it.",
+        crate::copy::first_deadline(queue)
     )
 }
 
@@ -4975,6 +5118,10 @@ fn join_message(error: &EngineError, settings: &EventSettings) -> String {
         EngineError::SeedRoundNotOpen => {
             seed_round_not_open(settings.mode == crate::settings::Mode::Queue).to_string()
         }
+        // R3 M3: Round 1 is still open; only its deadline passed.
+        EngineError::SeedDeadlinePassed => {
+            seed_deadline_passed(settings.mode == crate::settings::Mode::Queue)
+        }
         // The event settings refused the file, so the file is not the cause.
         EngineError::Settings(_) => SEED_SETTINGS_BLOCKED.to_string(),
         // Every file reason is in `seed_refusal`. Anything else is a storage
@@ -5004,6 +5151,7 @@ fn terminal_submit(error: &EngineError) -> bool {
             | EngineError::OfferExpired
             | EngineError::WrongAssignmentState(_)
             | EngineError::DeadlinePassed
+            | EngineError::TurnMovedOn(_)
     )
 }
 
@@ -5071,6 +5219,8 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
             "The deadline for this track passed, so this file was not stored. The file you sent before still counts."
                 .to_string()
         }
+        // R3 M1: the next holder edits the stored file.
+        EngineError::TurnMovedOn(turn) => crate::copy::turn_moved_on(*turn),
         EngineError::WrongAssignmentState(_) => {
             "That track cannot take a file now. Check your track card for what you hold."
                 .to_string()
@@ -5130,6 +5280,11 @@ fn status_text(
         );
         if claimed {
             claims += 1;
+        }
+        // R3 S5: a pass before a claim is not a turn, so it has no number.
+        if queue && turn.status == swap_core::AssignmentStatus::SkippedBeforeClaim {
+            content.push_str("You passed on an offer.\n");
+            continue;
         }
         let name = if queue {
             crate::copy::TurnName::Turn(claims.max(1))
@@ -5232,6 +5387,17 @@ mod tests {
         assert_eq!(
             text,
             "Keep the same file format. This track uses .it, not .xm."
+        );
+    }
+
+    // scenario: A submitted turn cannot take a newer file after the track goes on
+    #[test]
+    fn a_file_after_the_track_moved_says_the_earlier_file_counts() {
+        let error = EngineError::TurnMovedOn(crate::copy::TurnName::Turn(2));
+        assert!(terminal_submit(&error));
+        assert_eq!(
+            submit_message(&error, &EventSettings::default()),
+            "Your turn 2 already went on to the next person, so this file was not stored. The file you sent before counts."
         );
     }
 
@@ -5553,6 +5719,7 @@ mod tests {
         let settings = EventSettings::default();
         let terminal = [
             EngineError::SeedRoundClosed,
+            EngineError::SeedDeadlinePassed,
             EngineError::SeedRoundNotOpen,
             EngineError::WrongEventState {
                 action: "joining",
@@ -5581,6 +5748,20 @@ mod tests {
             join_message(&EngineError::SeedRoundClosed, &settings),
             "Round 1 is closed, so this file was not stored. Ask the host if you need to change your track."
         );
+        // R3 M3: Round 1 is still open; the bot states that the deadline
+        // passed and that the first seed stays.
+        assert_eq!(
+            join_message(&EngineError::SeedDeadlinePassed, &settings),
+            "The Round 1 deadline passed, so this file was not stored. Your first file stays. Ask the host if you must change it."
+        );
+        let queue = EventSettings {
+            mode: crate::settings::Mode::Queue,
+            ..EventSettings::default()
+        };
+        assert!(
+            join_message(&EngineError::SeedDeadlinePassed, &queue)
+                .starts_with("The joining deadline passed")
+        );
         assert_eq!(
             join_message(&EngineError::SeedRoundNotOpen, &settings),
             "Round 1 has not started yet, so this file was not stored. The bot tells you here when it starts."
@@ -5605,6 +5786,39 @@ mod tests {
         assert!(text.contains("Your offers are paused."), "{text}");
         assert!(text.contains("/swap status"), "{text}");
         assert!(!text.contains("strike"), "{text}");
+    }
+
+    // R3 S5: a pass before a claim has no turn number, so no two lines
+    // share one.
+    // scenario: The queue status names each turn once
+    #[test]
+    fn the_queue_status_never_repeats_a_turn_number() {
+        let turn = |status, round_no| crate::ParticipantTurn {
+            round_no,
+            track_code: "T".to_string(),
+            status,
+            due_at: None,
+        };
+        let view = crate::ParticipantScheduleView {
+            open: false,
+            own: vec![
+                turn(swap_core::AssignmentStatus::SkippedBeforeClaim, 2),
+                turn(swap_core::AssignmentStatus::Submitted, 3),
+                turn(swap_core::AssignmentStatus::Claimed, 4),
+            ],
+            future: Vec::new(),
+            full: None,
+            seen: 0,
+            edited: 1,
+            days_remaining: 3,
+            current_offer: None,
+            readiness: swap_core::Readiness::Ready,
+        };
+        let text = status_text(&view, false, true);
+        assert!(text.contains("You passed on an offer.\n"), "{text}");
+        assert!(text.contains("Your turn 1: done\n"), "{text}");
+        assert!(text.contains("Your turn 2: working\n"), "{text}");
+        assert_eq!(text.matches("Your turn 1").count(), 1, "{text}");
     }
 
     // scenario: The help names the status and the resume commands

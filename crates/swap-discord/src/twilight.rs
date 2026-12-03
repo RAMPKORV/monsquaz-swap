@@ -461,7 +461,8 @@ struct MessageAuthor {
 /// The inbound events of one message from a person.
 ///
 /// A DM is the normal path: its files, or one direct link when the whole
-/// text is a link (D-120, D-121). A guild message can only matter in a
+/// text is a link (D-120, D-121). Any other DM text is one `DmText`, so the
+/// engine can send its daily hint (D-122). A guild message can only matter in a
 /// private fallback thread; the engine checks the thread map and drops
 /// anything else. The bot has no Message Content intent, so Discord shows a
 /// guild message's files only when the message mentions the bot (D-121). A
@@ -492,6 +493,14 @@ fn message_events(
         }
         .files()
     };
+    // D-122: a DM with no file and no single link gets one hint a day.
+    if files.is_empty() {
+        return vec![InboundEvent::DmText {
+            user_id: author.user_id,
+            channel_id,
+            message_id,
+        }];
+    }
     files
         .into_iter()
         .map(|attachment| {
@@ -1096,8 +1105,15 @@ mod tests {
             events(" <https://files.example.com/a.it> ", Vec::new()).as_slice(),
             [InboundEvent::DmAttachment { attachment, .. }] if attachment.is_link()
         ));
-        assert!(events("see https://files.example.com/a.it", Vec::new()).is_empty());
-        assert!(events("hello", Vec::new()).is_empty());
+        // D-122: text with no file and no single link is one DmText event.
+        assert!(matches!(
+            events("see https://files.example.com/a.it", Vec::new()).as_slice(),
+            [InboundEvent::DmText { .. }]
+        ));
+        assert!(matches!(
+            events("hello", Vec::new()).as_slice(),
+            [InboundEvent::DmText { .. }]
+        ));
     }
     use crate::SlashCommand;
 

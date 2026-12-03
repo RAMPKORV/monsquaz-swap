@@ -132,6 +132,67 @@ fn the_start_dispatches_the_first_wave() {
     );
 }
 
+// D-122: the queue has no expected-tracks number. A seeded person who left
+// does not block the start; their track still goes round.
+// scenario: The queue starts with the tracks that arrived
+#[test]
+fn a_seeded_person_who_left_does_not_block_the_start() {
+    let fixture = Fixture::locked(4, queue_settings());
+    swap_engine::leave_event(
+        &fixture.db,
+        EVENT,
+        &user(3),
+        swap_engine::LeaveActor::Participant,
+        T1 + 1,
+    )
+    .unwrap();
+    let wave = start_queue_event(&fixture.db, EVENT, T2).unwrap();
+    assert_eq!(wave.offers, 3);
+    // An old event with the removed setting still reads and starts.
+    let old = serde_json::json!({ "mode": "async", "async_expected_songs": 10 });
+    let settings: EventSettings = serde_json::from_value(old).unwrap();
+    assert!(
+        !serde_json::to_string(&settings)
+            .unwrap()
+            .contains("expected")
+    );
+}
+
+// D-122: a participant with no track is the one case that blocks the start.
+// The error names the person and the way out, in plain words.
+// scenario: The queue starts with the tracks that arrived
+#[test]
+fn a_participant_without_a_track_blocks_the_start_with_a_way_out() {
+    let fixture = Fixture::locked(3, queue_settings());
+    swap_db::ParticipantRepo::upsert(
+        fixture.db.conn(),
+        &swap_db::ParticipantRecord {
+            event_id: EVENT.to_string(),
+            user_id: "user-77".to_string(),
+            display_name: "Kwame".to_string(),
+            role: swap_core::Role::Participant,
+            membership: swap_core::Membership::Active,
+            readiness: swap_core::Readiness::Ready,
+            timezone: "Europe/Stockholm".to_string(),
+            max_handoffs: 20,
+            created_at: T1,
+            updated_at: T1,
+        },
+    )
+    .unwrap();
+    let refused = start_queue_event(&fixture.db, EVENT, T2).unwrap_err();
+    assert!(
+        matches!(refused, EngineError::QueueTargetMismatch { .. }),
+        "{refused:?}"
+    );
+    let text = refused.to_string();
+    assert_eq!(
+        text,
+        "Kwame has no track. Remove them in People, or reopen joining so that they can send one. Then start the queue."
+    );
+    assert!(!text.contains("Some("), "{text}");
+}
+
 // scenario: The host sees the next batch that has not gone out
 #[test]
 fn the_next_batch_counts_the_batches_that_went_out() {

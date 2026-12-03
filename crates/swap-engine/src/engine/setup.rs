@@ -547,6 +547,10 @@ pub fn add_availability(
     if starts_at >= ends_at {
         return Err(EngineError::InvalidAvailability);
     }
+    // R3 M4: the queue reads no away dates. A pause is the queue tool.
+    if parse_settings(&event)?.mode == Mode::Queue {
+        return Err(EngineError::AwayInQueue);
+    }
     if ParticipantRepo::get(db.conn(), event_id, participant_id)?.is_none() {
         return Err(EngineError::ParticipantNotFound(participant_id.to_string()));
     }
@@ -742,6 +746,32 @@ fn start_event_inner(
         }
     }
     EventRepo::set_reveal_at(&transaction, event_id, Some(cursor))?;
+    // D-117, R3 M4: a person with away dates learns the rounds in which the
+    // plan gives them no turn.
+    let away: std::collections::BTreeSet<String> =
+        AvailabilityRepo::list_for_event(&transaction, event_id)?
+            .into_iter()
+            .map(|range| range.participant_id)
+            .collect();
+    for person in away.iter().filter(|person| active.contains(*person)) {
+        let rounds: Vec<u32> = (0..plan.rounds)
+            .filter(|round| {
+                !assignments.iter().any(|cell| {
+                    cell.round == *round && cell.participant_id.as_str() == person.as_str()
+                })
+            })
+            .map(|round| round + 2)
+            .collect();
+        enqueue_effect(
+            &transaction,
+            event_id,
+            &Effect::Dm {
+                user_id: person.clone(),
+                content: crate::copy::away_rounds(&rounds),
+            },
+            now,
+        )?;
+    }
     let next = current.state.transition_to(EventState::Active)?;
     EventRepo::set_state(&transaction, event_id, next, now)?;
     let effect = channel_id
@@ -799,24 +829,26 @@ pub fn start_queue_event(
         return Err(EngineError::NotQueueMode);
     }
     let settings = parse_settings(&event)?;
+    // D-122: no expected-tracks number. The queue starts with the tracks
+    // that arrived. A track whose owner left still goes round (D-051). Only
+    // an active participant with no track blocks the start, and the error
+    // names the way out.
     let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
-    let people = participants
+    let all_tracks = TrackRepo::list_for_event(db.conn(), event_id)?;
+    let tracks = all_tracks.len();
+    let missing: Vec<String> = participants
         .iter()
         .filter(|participant| {
-            participant.membership == Membership::Active && participant.role == Role::Participant
+            participant.membership == Membership::Active
+                && participant.role == Role::Participant
+                && !all_tracks
+                    .iter()
+                    .any(|track| track.owner_id == participant.user_id)
         })
-        .count();
-    let tracks = TrackRepo::list_for_event(db.conn(), event_id)?.len();
-    if people != tracks
-        || settings
-            .queue_expected_songs
-            .is_some_and(|expected| expected as usize != tracks)
-    {
-        return Err(EngineError::QueueTargetMismatch {
-            people,
-            tracks,
-            expected: settings.queue_expected_songs,
-        });
+        .map(|participant| participant.display_name.clone())
+        .collect();
+    if !missing.is_empty() {
+        return Err(EngineError::QueueTargetMismatch { missing });
     }
     if let Some(claims) = settings.queue_claims_per_participant
         && claims as usize >= tracks

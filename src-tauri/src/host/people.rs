@@ -968,7 +968,7 @@ fn add_person_check(
                 name,
                 start_round: 0,
                 fill_in: false,
-                reason: Some("The event is revealed. The participants are fixed.".to_string()),
+                reason: Some("The event is revealed. Nobody can join now.".to_string()),
             });
         }
     };

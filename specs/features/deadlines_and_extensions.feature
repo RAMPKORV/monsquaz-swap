@@ -353,3 +353,28 @@ Feature: Deadlines, reminders, and extensions
     And a participant with a claimed track
     When the edit deadline passes
     Then the bot tells the participant the time when it skips the turn
+
+  # R3 M2: both participant approval paths reset the reminders.
+  Scenario: An approved extension warns again at the new deadline
+    Given an event with auto-skip after 2 hours
+    And a participant whose edit deadline passed
+    When the participant asks for an extension and the host approves it
+    And the new edit deadline passes
+    Then the bot sends a new deadline message
+    And the message gives the time when the bot skips the turn
+
+  # R3 S6: a pending request does not stop auto-skip.
+  Scenario: A pending extension states that auto-skip can still skip the turn
+    Given an event with auto-skip after 2 hours
+    And an extension policy that always asks the host
+    When a participant asks for an extension
+    Then the bot states that the deadline stays until the host answers
+    And the bot gives the time when it skips the turn if the host does not answer
+
+  # R3 host #3: auto-skip acts only on deadlines after the change.
+  Scenario: Auto-skip turned on mid-event spares a turn that is already overdue
+    Given a participant whose edit deadline passed
+    When the host turns on auto-skip
+    And the grace period passes
+    Then the turn stays overdue
+    And the host decides the turn

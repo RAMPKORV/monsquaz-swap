@@ -549,6 +549,15 @@ Feature: Host operations and recovery
     And the app stores the file once
     And the app sends a receipt
 
+  # R3 host #4: after joining closes, /swap join refuses everyone.
+  Scenario: The outage note about /swap join is only for an open joining step
+    Given a bot outage while the rounds run
+    When the host asks the bot to post the note about /swap join
+    Then the app refuses the post
+    And the bot posts nothing in the channel
+    When the outage happens while joining is open
+    Then the bot posts the note one time
+
   Scenario: A message outside an active event gets one answer
     Given a person who is not in an active event
     And the person sent a file to the bot

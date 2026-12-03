@@ -207,13 +207,13 @@ test("Tomas joins a five-person classic swap from his phone", async ({ page, bri
 
   await page.reload();
   await page
-    .getByRole("button", { name: /^(Lock the participants|Close joining)$/ })
+    .getByRole("button", { name: /^(Lock the participants|Close Round 1|Close joining)$/ })
     .first()
     .click({ timeout: 20_000 });
   await note("roster-lock-dialog");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close joining", exact: true })
+    .getByRole("button", { name: /^Close (Round 1|joining)$/ })
     .click();
   // The toast is brief; the state it names is the assertion.
   await expect(page.getByText(/Round 1 complete/)).toBeVisible();

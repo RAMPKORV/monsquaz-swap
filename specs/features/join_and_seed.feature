@@ -170,13 +170,26 @@ Feature: Joining and seeding
     And the app keeps the old file in the host vault
     And the app records the replacement in the audit log
 
+  # R3 S1, D-117: the first messages state the drop rule.
+  Scenario: The first messages say that a signup with no track is dropped
+    Given a person who joins or signs up early
+    When the bot sends the join message or the Round 1 start message
+    Then the message states that a person with no track when Round 1 closes is not in the swap
+
+  # R3 S3: the outbox key is the file, not the text of the receipt.
+  Scenario: Every new seed file gets its own receipt
+    Given a participant who sends two seed files with the same name
+    When the app stores each file
+    Then the bot sends one receipt for each file
+    And the receipt for a second late file states that it replaces the file before
+
   Scenario: A participant replaces a seed after the deadline
     Given a seeded participant
     And an open Round 1 after the seed deadline
     When the participant submits another seed
     Then the app refuses the replacement
     And the app keeps the first seed
-    And the bot states that the seed deadline passed
+    And the bot states that the Round 1 deadline passed
 
   # D-051: a leave is immediate after one explicit confirmation. Only the
   # host can start a return, and only the person's confirm completes it.

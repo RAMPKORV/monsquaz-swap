@@ -122,7 +122,7 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({ page, bri
 
     // Close the roster.
     const closeJoining = page.getByRole("button", {
-      name: "Close joining",
+      name: "Close Round 1",
       exact: true,
     });
     if ((await closeJoining.count()) > 0) {
@@ -135,7 +135,7 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({ page, bri
     }
     const lockDialog = page.getByRole("dialog");
     const closeLock = lockDialog.getByRole("button", {
-      name: /^(Close joining|Close and lock the participants|Lock the participants)$/,
+      name: /^(Close Round 1|Close joining|Close and lock the participants|Lock the participants)$/,
     });
     await closeLock.first().click();
     // The toast is brief; the state it names is the assertion.

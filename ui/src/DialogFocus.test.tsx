@@ -44,7 +44,7 @@ beforeEach(() => {
 describe("Dialog focus returns to the page", () => {
   const urlDialogs = [
     { query: "view=people&dialog=away", title: /^Away dates for / },
-    { query: "view=people&dialog=claim", title: /^Claim cap for / },
+    { query: "view=people&dialog=claim", title: /^Tracks to edit for / },
     { query: "view=people&dialog=remove", title: /^Remove / },
     { query: "view=people&dialog=link", title: /^Link another account to / },
     { query: "view=people&dialog=leave", title: /^Mark .* as left$/ },

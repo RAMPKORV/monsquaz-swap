@@ -511,7 +511,7 @@ describe("buildQueue", () => {
     expect(
       screen.getByText(/Outage window for \/swap join: Fri 27 Nov · 17:30 to Fri 27 Nov · 20:30\./),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Send them the message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Post in the announcement channel" }));
     expect(onSendRejoinNote).toHaveBeenCalledWith(outage);
     fireEvent.click(screen.getByRole("button", { name: "Extend 3 hours" }));
     expect(onDecision).toHaveBeenCalledWith(outage, "extend");

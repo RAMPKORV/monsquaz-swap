@@ -106,7 +106,6 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   await shot(page, dir, 4, "setup-queue-fields-defaults");
   await read(page, "setup queue fields defaults");
 
-  await page.locator("#queue-songs").fill("4");
   await page.locator("#queue-claims").fill("2");
   await page.locator("#queue-release").fill("19:00");
   // D-117 removed the late-seed switch and the expiry protection choice.

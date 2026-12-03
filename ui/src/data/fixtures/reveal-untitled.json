@@ -28,7 +28,7 @@
             "Zeynep"
           ],
           "reason": "The person editing added a comment to the track.",
-          "subject": "Tomáš's seed"
+          "subject": "Tomáš's track"
         },
         {
           "action": "Round opened",
@@ -237,7 +237,7 @@
             "Sofía"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Lena K's seed · Sofía"
+          "subject": "Lena K's track · Sofía"
         },
         {
           "action": "Round opened",
@@ -385,7 +385,7 @@
             "Hana"
           ],
           "reason": "The host named the track.",
-          "subject": "Hana's seed"
+          "subject": "Hana's track"
         },
         {
           "action": "Track title set",
@@ -413,7 +413,7 @@
             "Mateus"
           ],
           "reason": "The host named the track.",
-          "subject": "Mateus's seed"
+          "subject": "Mateus's track"
         },
         {
           "action": "Track title set",
@@ -441,7 +441,7 @@
             "Sofía"
           ],
           "reason": "The host named the track.",
-          "subject": "Sofía's seed"
+          "subject": "Sofía's track"
         },
         {
           "action": "Track title set",
@@ -469,7 +469,7 @@
             "Zeynep"
           ],
           "reason": "The host named the track.",
-          "subject": "Zeynep's seed"
+          "subject": "Zeynep's track"
         },
         {
           "action": "Track title set",
@@ -497,7 +497,7 @@
             "Lena K"
           ],
           "reason": "The host named the track.",
-          "subject": "Lena K's seed"
+          "subject": "Lena K's track"
         },
         {
           "action": "Track title set",
@@ -525,7 +525,7 @@
             "Kwame"
           ],
           "reason": "The host named the track.",
-          "subject": "Kwame's seed"
+          "subject": "Kwame's track"
         },
         {
           "action": "Track title set",
@@ -553,7 +553,7 @@
             "Jonas"
           ],
           "reason": "The host named the track.",
-          "subject": "Jonas's seed"
+          "subject": "Jonas's track"
         },
         {
           "action": "Track title set",
@@ -581,7 +581,7 @@
             "Priya"
           ],
           "reason": "The host named the track.",
-          "subject": "Priya's seed"
+          "subject": "Priya's track"
         },
         {
           "action": "Track title set",
@@ -609,7 +609,7 @@
             "Noor"
           ],
           "reason": "The host named the track.",
-          "subject": "Noor's seed"
+          "subject": "Noor's track"
         },
         {
           "action": "Track title set",
@@ -637,7 +637,7 @@
             "Ilya"
           ],
           "reason": "The host named the track.",
-          "subject": "Ilya's seed"
+          "subject": "Ilya's track"
         },
         {
           "action": "Track title set",
@@ -665,7 +665,7 @@
             "Aiko"
           ],
           "reason": "The host named the track.",
-          "subject": "Aiko's seed"
+          "subject": "Aiko's track"
         },
         {
           "action": "Track title set",
@@ -693,7 +693,7 @@
             "Tomáš"
           ],
           "reason": "The host named the track.",
-          "subject": "Tomáš's seed"
+          "subject": "Tomáš's track"
         },
         {
           "action": "Participant skipped",
@@ -722,7 +722,7 @@
             "Jonas"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Jonas's seed · Ilya"
+          "subject": "Jonas's track · Ilya"
         },
         {
           "action": "Round opened",
@@ -978,7 +978,7 @@
             "Tomáš",
             "Zeynep"
           ],
-          "subject": "Tomáš's seed"
+          "subject": "Tomáš's track"
         },
         {
           "action": "Round opened",
@@ -1092,7 +1092,7 @@
         },
         {
           "label": "Audio previews",
-          "value": "Bundled copy"
+          "value": "Built into the app"
         }
       ],
       "firstRun": false,
@@ -7551,7 +7551,7 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
       "posts": [
-        "Night Shift Vol. 2 — reveal\n**Ninth Order**\nStarted by Zeynep · edited by R2 Noor · R3 Priya · R4 Tomáš · R5 Lena K · R6 Hana · R7 Aiko · R8 Jonas · R9 Mateus · R10 Sofía · R11 Ilya · R12 Kwame\n**Sawtooth Sunrise**\nStarted by Sofía · edited by R2 Priya · R3 Zeynep · R4 Noor · R5 Kwame · R6 Tomáš · R7 Mateus · R8 Hana · R9 Ilya · R10 Aiko · R11 Lena K · R12 Jonas\n**Chip Lullaby**\nStarted by Lena K · edited by R2 Hana · R3 Jonas · R4 Ilya · R5 Mateus · R7 Tomáš · R8 Priya · R9 Noor · R10 Kwame · R11 Zeynep · R12 Aiko · 1 skipped turn\n**Pattern Zero**\nStarted by Hana · edited by R2 Kwame · R3 Ilya · R4 Jonas · R5 Priya · R6 Zeynep · R7 Sofía · R8 Noor · R9 Aiko · R10 Mateus · R11 Tomáš · R12 Lena K\n**Untitled · Tomáš's seed**\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor · R4 Sofía · R5 Ilya · R6 Aiko · R7 Kwame · R8 Mateus · R9 Priya · R10 Lena K · R11 Jonas · R12 Hana\n  Zeynep: The bassline answer in the second half is the best thing I heard all week.\n**Paper Lanterns**\nStarted by Ilya · edited by R2 Mateus · R3 Aiko · R4 Lena K · R5 Noor · R6 Jonas · R7 Hana · R8 Sofía · R9 Kwame · R10 Zeynep · R11 Priya · R12 Tomáš\n**Vector Rain**\nStarted by Kwame · edited by R2 Jonas · R3 Hana · R4 Mateus · R5 Aiko · R6 Lena K · R7 Noor · R8 Zeynep · R9 Tomáš · R10 Ilya · R11 Sofía · R12 Priya\n**Low Tide Loader**\nStarted by Noor · edited by R2 Sofía · R3 Tomáš · R4 Priya · R5 Zeynep · R6 Mateus · R7 Lena K · R8 Kwame · R9 Jonas · R10 Hana · R11 Aiko · R12 Ilya\n**Static Bloom**\nStarted by Priya · edited by R2 Tomáš · R3 Sofía · R4 Zeynep · R5 Hana · R6 Noor · R7 Ilya · R8 Aiko · R9 Lena K · R10 Jonas · R11 Kwame · R12 Mateus",
+        "Night Shift Vol. 2 — reveal\n**Ninth Order**\nStarted by Zeynep · edited by R2 Noor · R3 Priya · R4 Tomáš · R5 Lena K · R6 Hana · R7 Aiko · R8 Jonas · R9 Mateus · R10 Sofía · R11 Ilya · R12 Kwame\n**Sawtooth Sunrise**\nStarted by Sofía · edited by R2 Priya · R3 Zeynep · R4 Noor · R5 Kwame · R6 Tomáš · R7 Mateus · R8 Hana · R9 Ilya · R10 Aiko · R11 Lena K · R12 Jonas\n**Chip Lullaby**\nStarted by Lena K · edited by R2 Hana · R3 Jonas · R4 Ilya · R5 Mateus · R7 Tomáš · R8 Priya · R9 Noor · R10 Kwame · R11 Zeynep · R12 Aiko · 1 skipped turn\n**Pattern Zero**\nStarted by Hana · edited by R2 Kwame · R3 Ilya · R4 Jonas · R5 Priya · R6 Zeynep · R7 Sofía · R8 Noor · R9 Aiko · R10 Mateus · R11 Tomáš · R12 Lena K\n**Untitled · Tomáš's track**\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor · R4 Sofía · R5 Ilya · R6 Aiko · R7 Kwame · R8 Mateus · R9 Priya · R10 Lena K · R11 Jonas · R12 Hana\n  Zeynep: The bassline answer in the second half is the best thing I heard all week.\n**Paper Lanterns**\nStarted by Ilya · edited by R2 Mateus · R3 Aiko · R4 Lena K · R5 Noor · R6 Jonas · R7 Hana · R8 Sofía · R9 Kwame · R10 Zeynep · R11 Priya · R12 Tomáš\n**Vector Rain**\nStarted by Kwame · edited by R2 Jonas · R3 Hana · R4 Mateus · R5 Aiko · R6 Lena K · R7 Noor · R8 Zeynep · R9 Tomáš · R10 Ilya · R11 Sofía · R12 Priya\n**Low Tide Loader**\nStarted by Noor · edited by R2 Sofía · R3 Tomáš · R4 Priya · R5 Zeynep · R6 Mateus · R7 Lena K · R8 Kwame · R9 Jonas · R10 Hana · R11 Aiko · R12 Ilya\n**Static Bloom**\nStarted by Priya · edited by R2 Tomáš · R3 Sofía · R4 Zeynep · R5 Hana · R6 Noor · R7 Ilya · R8 Aiko · R9 Lena K · R10 Jonas · R11 Kwame · R12 Mateus",
         "Night Shift Vol. 2 — reveal (continued)\n**Tracker Ghosts**\nStarted by Mateus · edited by R2 Aiko · R3 Lena K · R4 Kwame · R5 Sofía · R6 Ilya · R7 Jonas · R8 Tomáš · R9 Hana · R10 Priya · R11 Noor · R12 Zeynep\n**Neon Orchard**\nStarted by Jonas · edited by R3 Mateus · R4 Aiko · R5 Tomáš · R6 Kwame · R7 Priya · R8 Lena K · R9 Zeynep · R10 Noor · R11 Hana · R12 Sofía · 1 skipped turn\n**Glass Elevator**\nStarted by Aiko · edited by R2 Lena K · R3 Kwame · R4 Hana · R5 Jonas · R6 Priya · R7 Zeynep · R8 Ilya · R9 Sofía · R10 Tomáš · R11 Mateus · R12 Noor"
       ],
       "publishBlockers": [],
@@ -7600,7 +7600,6 @@
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
         "queueClaimsPerParticipant": null,
-        "queueExpectedSongs": null,
         "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
@@ -7654,7 +7653,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the participants are fixed",
+      "lockedWhen": "after Round 1 closes",
       "maxFileMib": 20,
       "minExchangeRounds": 11,
       "notice": null,

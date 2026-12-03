@@ -28,7 +28,7 @@
             "Zeynep"
           ],
           "reason": "The person editing added a comment to the track.",
-          "subject": "Tomáš's seed"
+          "subject": "Tomáš's track"
         },
         {
           "action": "Round opened",
@@ -237,7 +237,7 @@
             "Sofía"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Lena K's seed · Sofía"
+          "subject": "Lena K's track · Sofía"
         },
         {
           "action": "Round opened",
@@ -385,7 +385,7 @@
             "Hana"
           ],
           "reason": "The host named the track.",
-          "subject": "Hana's seed"
+          "subject": "Hana's track"
         },
         {
           "action": "Track title set",
@@ -413,7 +413,7 @@
             "Mateus"
           ],
           "reason": "The host named the track.",
-          "subject": "Mateus's seed"
+          "subject": "Mateus's track"
         },
         {
           "action": "Track title set",
@@ -441,7 +441,7 @@
             "Sofía"
           ],
           "reason": "The host named the track.",
-          "subject": "Sofía's seed"
+          "subject": "Sofía's track"
         },
         {
           "action": "Track title set",
@@ -469,7 +469,7 @@
             "Zeynep"
           ],
           "reason": "The host named the track.",
-          "subject": "Zeynep's seed"
+          "subject": "Zeynep's track"
         },
         {
           "action": "Track title set",
@@ -497,7 +497,7 @@
             "Lena K"
           ],
           "reason": "The host named the track.",
-          "subject": "Lena K's seed"
+          "subject": "Lena K's track"
         },
         {
           "action": "Track title set",
@@ -525,7 +525,7 @@
             "Kwame"
           ],
           "reason": "The host named the track.",
-          "subject": "Kwame's seed"
+          "subject": "Kwame's track"
         },
         {
           "action": "Track title set",
@@ -553,7 +553,7 @@
             "Jonas"
           ],
           "reason": "The host named the track.",
-          "subject": "Jonas's seed"
+          "subject": "Jonas's track"
         },
         {
           "action": "Track title set",
@@ -581,7 +581,7 @@
             "Priya"
           ],
           "reason": "The host named the track.",
-          "subject": "Priya's seed"
+          "subject": "Priya's track"
         },
         {
           "action": "Track title set",
@@ -609,7 +609,7 @@
             "Noor"
           ],
           "reason": "The host named the track.",
-          "subject": "Noor's seed"
+          "subject": "Noor's track"
         },
         {
           "action": "Track title set",
@@ -637,7 +637,7 @@
             "Ilya"
           ],
           "reason": "The host named the track.",
-          "subject": "Ilya's seed"
+          "subject": "Ilya's track"
         },
         {
           "action": "Track title set",
@@ -665,7 +665,7 @@
             "Aiko"
           ],
           "reason": "The host named the track.",
-          "subject": "Aiko's seed"
+          "subject": "Aiko's track"
         },
         {
           "action": "Track title set",
@@ -693,7 +693,7 @@
             "Tomáš"
           ],
           "reason": "The host named the track.",
-          "subject": "Tomáš's seed"
+          "subject": "Tomáš's track"
         },
         {
           "action": "Participant skipped",
@@ -722,7 +722,7 @@
             "Jonas"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Jonas's seed · Ilya"
+          "subject": "Jonas's track · Ilya"
         },
         {
           "action": "Round opened",
@@ -978,7 +978,7 @@
             "Tomáš",
             "Zeynep"
           ],
-          "subject": "Tomáš's seed"
+          "subject": "Tomáš's track"
         },
         {
           "action": "Round opened",
@@ -1092,7 +1092,7 @@
         },
         {
           "label": "Audio previews",
-          "value": "Bundled copy"
+          "value": "Built into the app"
         }
       ],
       "firstRun": false,
@@ -7600,7 +7600,6 @@
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
         "queueClaimsPerParticipant": null,
-        "queueExpectedSongs": null,
         "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
@@ -7654,7 +7653,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the participants are fixed",
+      "lockedWhen": "after Round 1 closes",
       "maxFileMib": 20,
       "minExchangeRounds": 11,
       "notice": null,

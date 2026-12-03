@@ -57,6 +57,28 @@ export function claimCapSentence({ cap, people, tracks }: ClaimCapFacts): string
 /** The People column. It names the limit, not a used count. */
 export const CLAIM_CAP_COLUMN = "Claim cap";
 
+/**
+ * R3 #11: "claim cap" is a queue word. In rounds mode each person picks how
+ * many tracks to edit (D-117), so the host reads "tracks to edit".
+ */
+export function capWords(mode: "Classic" | "Queue" | undefined) {
+  return mode === "Queue"
+    ? {
+        column: CLAIM_CAP_COLUMN,
+        total: (cap: number) => `claim cap ${cap}`,
+        action: "Change claim cap…",
+        set: "Set claim cap",
+        unchanged: "The claim cap was not changed.",
+      }
+    : {
+        column: "Tracks to edit",
+        total: (cap: number) => `edits up to ${cap} ${cap === 1 ? "track" : "tracks"}`,
+        action: "Change tracks to edit…",
+        set: "Set tracks to edit",
+        unchanged: "The number of tracks was not changed.",
+      };
+}
+
 /** The People cell. */
 export function claimCapColumnValue(cap: number): string {
   return `at most ${cap}`;

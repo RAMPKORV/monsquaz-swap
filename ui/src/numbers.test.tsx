@@ -47,7 +47,7 @@ describe("the numbers agree across surfaces", () => {
   it("uses the same waiting number for both queue lines", () => {
     const mission = view<{ queueOverview: QueueOverview }>(queueFixture, "mission");
     const overview = mission.queueOverview;
-    const waiting = turnsLine(overview).match(/Not yet offered (\d+) /)![1];
+    const waiting = turnsLine(overview).match(/(\d+) still to offer/)![1];
     expect(waiting).toBe(String(overview.waitingClaims));
     // Waiting is the claims still reachable, not the whole pair space.
     expect(overview.waitingClaims).toBe(

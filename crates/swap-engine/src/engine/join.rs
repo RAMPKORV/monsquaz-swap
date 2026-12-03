@@ -625,7 +625,7 @@ pub fn join_with_seed_from(
         .find(|track| track.owner_id == request.user_id)
         .cloned();
     if owned.is_some() && late {
-        return Err(EngineError::SeedRoundClosed);
+        return Err(EngineError::SeedDeadlinePassed);
     }
 
     let guard = NameGuard::for_sender(
@@ -673,12 +673,14 @@ pub fn join_with_seed_from(
         }
         let current_round = RoundRepo::get(&transaction, request.event_id, 1)?
             .ok_or(EngineError::SeedRoundNotOpen)?;
-        if current_round.status != RoundStatus::Open
-            || current_round
-                .deadline_at
-                .is_some_and(|deadline| now > deadline)
-        {
+        if current_round.status != RoundStatus::Open {
             return Err(EngineError::SeedRoundClosed);
+        }
+        if current_round
+            .deadline_at
+            .is_some_and(|deadline| now > deadline)
+        {
+            return Err(EngineError::SeedDeadlinePassed);
         }
         if !FileRepo::replace_v1(&transaction, request.event_id, &track.code, &file)? {
             return Err(EngineError::NoFile(track.code.clone()));
@@ -693,7 +695,14 @@ pub fn join_with_seed_from(
             &serde_json::json!({ "userId": request.user_id, "sha256": original_blob.sha256 })
                 .to_string(),
         )?;
-        enqueue_effect(&transaction, request.event_id, &receipt, now)?;
+        // R3 S3: one receipt per stored file, even when the text repeats.
+        crate::delivery::enqueue_pending_once(
+            &transaction,
+            request.event_id,
+            &crate::delivery::PendingDelivery::from_effect(&receipt),
+            &format!("seed:{}:{}:{now}", track.code, &original_blob.sha256[..16]),
+            now,
+        )?;
         commit(transaction)?;
         status_post::refresh_quietly(db, request.event_id, None, now);
         return Ok(JoinOutcome {
@@ -733,10 +742,20 @@ pub fn join_with_seed_from(
                 [..16]
         );
         let arrived = "after the deadline";
+        // R3 S3: a second late file replaces the first pending one, and the
+        // receipt says so.
+        let replaces = if LateSeedRepo::list_pending(db.conn(), request.event_id)?
+            .iter()
+            .any(|seed| seed.user_id == request.user_id)
+        {
+            " It replaces the file you sent before."
+        } else {
+            ""
+        };
         let receipt = Effect::Dm {
             user_id: request.user_id.to_string(),
             content: format!(
-                "Your seed arrived {arrived}: `{}`. The host must approve it. You get a message here when the host decides.",
+                "Your seed arrived {arrived}: `{}`.{replaces} The host must approve it. You get a message here when the host decides.",
                 request.filename.replace('`', "")
             ),
         };
@@ -798,7 +817,13 @@ pub fn join_with_seed_from(
             },
             now,
         )?;
-        enqueue_effect(&transaction, request.event_id, &receipt, now)?;
+        crate::delivery::enqueue_pending_once(
+            &transaction,
+            request.event_id,
+            &crate::delivery::PendingDelivery::from_effect(&receipt),
+            &format!("late_seed:{late_id}"),
+            now,
+        )?;
         commit(transaction)?;
         status_post::refresh_quietly(db, request.event_id, None, now);
         return Ok(JoinOutcome {

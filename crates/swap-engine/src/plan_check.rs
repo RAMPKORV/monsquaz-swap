@@ -38,7 +38,7 @@ pub struct PlanHole {
     /// The round number as people see it (R2 is the first exchange round).
     pub round_no: u32,
     pub track_code: String,
-    /// The host name of the track, "Mira's seed" (D-113).
+    /// The host name of the track, "Mira's track" (D-113, D-122).
     pub label: String,
 }
 
@@ -47,8 +47,8 @@ fn label_of(lock: &LockInput<'_>, track: &str) -> String {
     lock.owners
         .get(track)
         .and_then(|owner| lock.names.get(owner))
-        .map(|name| crate::copy::possessive_seed(name))
-        .unwrap_or_else(|| "a track with no known seed owner".to_string())
+        .map(|name| crate::copy::possessive_track(name))
+        .unwrap_or_else(|| "a track with no known owner".to_string())
 }
 
 impl std::fmt::Display for PlanBlock {
@@ -410,7 +410,7 @@ mod tests {
         assert_eq!(block.round_no, 3);
         assert_eq!(block.holes.len(), 1);
         assert_eq!(block.holes[0].track_code, "SC");
-        assert!(block.to_string().contains("R03 Cy's seed"), "{block}");
+        assert!(block.to_string().contains("R03 Cy's track"), "{block}");
 
         let active: BTreeSet<String> = ["a", "b", "c"].iter().map(|id| id.to_string()).collect();
         let owners: BTreeMap<String, String> = OWNERS
@@ -465,7 +465,7 @@ mod tests {
         // D-113: the host list names each track by its seed owner.
         assert_eq!(
             tracks,
-            vec!["Ann's seed", "Ann's seed", "Bo's seed", "Cy's seed"]
+            vec!["Ann's track", "Ann's track", "Bo's track", "Cy's track"]
         );
         let mut eligible = block.eligible.clone();
         eligible.sort();

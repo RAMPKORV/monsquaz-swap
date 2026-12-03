@@ -139,8 +139,9 @@ function JoinPage() {
         host can invite them back.
       </p>
       <p>
-        The <Term term="claimCap" /> is the most tracks one person can edit.
-        The bot states the cap, and the person can lower it.
+        In a rounds event, the bot asks each person how many tracks they want
+        to edit. In a <Term term="queue">queue</Term> event, the{" "}
+        <Term term="claimCap" /> is the most tracks one person can claim.
       </p>
     </>
   );
@@ -153,14 +154,14 @@ function RoundsPage() {
         A turn has one person, one track, and one deadline.
       </p>
       <p>
-        A classic event counts each <Term term="round">round</Term>.{" "}
+        A rounds event counts each <Term term="round">round</Term>.{" "}
         <Term term="round">Round 1</Term> holds every{" "}
         <Term term="seed">seed</Term>. Later{" "}
         <Term term="round">rounds</Term> move each track to a new person.
       </p>
       <p>
         In a <Term term="queue">queue</Term> event, a person claims a track and edits
-        it. The same <Term term="claimCap" /> applies.
+        it. A <Term term="claimCap" /> sets how many tracks each person claims.
       </p>
       <p>
         The bot sends offers in a <Term term="batch">batch</Term>. On a release day,
@@ -189,7 +190,8 @@ function RevealPage() {
       </p>
       <p>
         Before the <Term term="reveal">reveal</Term>, no participant sees who seeded a
-        track, who edited it, or the original title.
+        track, who edited it, or the original title, unless you turn on the open
+        schedule.
       </p>
       <p>
         At the <Term term="reveal">reveal</Term>, the album is published with the titles,

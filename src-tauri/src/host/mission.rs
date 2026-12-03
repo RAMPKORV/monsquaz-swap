@@ -17,7 +17,7 @@ use super::{
     RoundRowDto, SeedReviewDto, SettingsDto, TimelineStepDto, assignment_state_label,
     audit_entries, capital, current_event, current_exchange_index, first_tracks_line,
     format_local_time, late_seed_dto, now_secs, open_db_read, outage_length, read_settings,
-    seed_label, track_owners, turn_is_stranded, unresolved_dtos,
+    track_label, track_owners, turn_is_stranded, unresolved_dtos,
 };
 
 pub(super) fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
@@ -219,6 +219,16 @@ pub(super) fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, S
 
 /// The next action after the last round: the reveal, or the channel map
 /// when no reveal channel is mapped yet.
+/// D-122: the host's close step. Rounds mode ends Round 1 (and joining with
+/// it); the queue has no rounds, so it closes joining.
+pub(super) fn close_label(mode: Mode) -> &'static str {
+    if mode == Mode::Queue {
+        "Close joining"
+    } else {
+        "Close Round 1"
+    }
+}
+
 fn reveal_next_action(reveal_channel_mapped: bool) -> NextActionDto {
     if reveal_channel_mapped {
         NextActionDto {
@@ -597,27 +607,28 @@ pub(super) fn mission_control_with_health(
         let missing = missing_seeds;
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
-            title: "Close joining".to_string(),
+            // D-122: rounds mode closes Round 1, and joining with it; the
+            // queue has no rounds, so it closes joining.
+            title: close_label(settings_json.mode).to_string(),
             detail: if settings_json.mode == Mode::Queue {
                 if missing == 0 {
-                    "All seeds are in. Close joining to lock the participants, then start the queue."
-                        .to_string()
+                    "All seeds are in. Close joining, then start the queue.".to_string()
                 } else {
                     format!(
-                        "{} Close joining locks the participants, then you start the queue.",
+                        "{} Close joining, then start the queue.",
                         first_tracks_line(event_summary.tracks, missing)
                     )
                 }
             } else if missing == 0 {
-                "All seeds are in. Close joining locks the participants. Then build the schedule."
+                "All seeds are in. Close Round 1, then build the schedule. This also closes joining."
                     .to_string()
             } else {
                 format!(
-                    "{} After that, a person without one leaves the event and gets one message.",
+                    "{} After you close Round 1, a person without one leaves the event and gets one message.",
                     first_tracks_line(event_summary.tracks, missing)
                 )
             },
-            action_label: "Close joining".to_string(),
+            action_label: close_label(settings_json.mode).to_string(),
             secondary_label: None,
             tone: "attention".to_string(),
         })
@@ -641,35 +652,16 @@ pub(super) fn mission_control_with_health(
             })
         }
     } else if settings_json.mode == Mode::Queue {
-        let active_participants = event_summary
-            .participants
-            .saturating_sub(event_summary.fill_ins);
-        let target_ok = active_participants == event_summary.tracks
-            && settings_json
-                .queue_expected_songs
-                .is_none_or(|expected| expected as usize == event_summary.tracks);
-        if target_ok {
-            Some(NextActionDto {
-                eyebrow: "Next action".to_string(),
-                title: "Start the queue".to_string(),
-                detail: "The participants are fixed. Starting the queue freezes the claim and edit windows and opens the first batch.".to_string(),
-                action_label: "Start queue".to_string(),
-                secondary_label: None,
-                tone: "attention".to_string(),
-            })
-        } else {
-            Some(NextActionDto {
-                eyebrow: "Next action".to_string(),
-                title: "Match the tracks to the participants".to_string(),
-                detail: format!(
-                    "The queue needs one track for each of the {} active participants, and the event has {}. Change the expected tracks or the seeds before you start.",
-                    active_participants, event_summary.tracks
-                ),
-                action_label: "Open event setup".to_string(),
-                secondary_label: None,
-                tone: "attention".to_string(),
-            })
-        }
+        // D-122: no expected-tracks number. The queue starts with the tracks
+        // that arrived.
+        Some(NextActionDto {
+            eyebrow: "Next action".to_string(),
+            title: "Start the queue".to_string(),
+            detail: "Joining is closed. Starting the queue sets the claim and edit windows and sends the first batch.".to_string(),
+            action_label: "Start queue".to_string(),
+            secondary_label: None,
+            tone: "attention".to_string(),
+        })
     } else if !planned {
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
@@ -788,7 +780,7 @@ pub(super) fn mission_control_with_health(
                 .unwrap_or_default();
             // D-113: the host reads the seed owner, never the code.
             let track = assignment
-                .map(|assignment| seed_label(&owners, &assignment.track_code))
+                .map(|assignment| track_label(&owners, &assignment.track_code))
                 .unwrap_or_else(|| "the track".to_string());
             let participant = assignment
                 .and_then(|assignment| {
@@ -859,13 +851,18 @@ pub(super) fn mission_control_with_health(
                     .as_ref()
                     .map(|hold| outage_length(hold.offline_to - hold.offline_from))
                     .unwrap_or_else(|| "an unknown time".to_string());
-                outage_window = hold.map(|hold| (hold.offline_from, hold.offline_to));
+                // R3 #4: the rejoin window and its post matter only while
+                // people can still join.
+                let joining_open = matches!(event.state, EventState::Draft | EventState::Signup);
+                outage_window = hold
+                    .filter(|_| joining_open)
+                    .map(|hold| (hold.offline_from, hold.offline_to));
                 outage_shift = length.clone();
                 let tracks = swap_engine::outage_held_tracks(db, &event.id, &decision.id)
                     .unwrap_or_default();
                 let tracks: Vec<String> = tracks
                     .iter()
-                    .map(|code| seed_label(&owners, code))
+                    .map(|code| track_label(&owners, code))
                     .collect();
                 let held = match tracks.as_slice() {
                     [] => "No deadline fell inside the window.".to_string(),
@@ -886,12 +883,21 @@ pub(super) fn mission_control_with_health(
                     .into_iter()
                     .map(|record| record.line)
                     .collect::<Vec<_>>();
-                let messages = if undelivered.is_empty() {
-                    "People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again."
+                let messages = if !joining_open {
+                    if undelivered.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "These messages did not leave the bot: {}. A queued offer is offered again with a new claim window.",
+                            undelivered.join("; ")
+                        )
+                    }
+                } else if undelivered.is_empty() {
+                    "People whose join command never reached the bot cannot be listed. Post in the announcement channel: anyone who ran /swap join in the outage window runs it again."
                         .to_string()
                 } else {
                     format!(
-                        "These messages did not leave the bot: {}. A queued offer is offered again with a new claim window. Everyone in the window must run /swap join again.",
+                        "These messages did not leave the bot: {}. A queued offer is offered again with a new claim window. Post in the announcement channel: anyone who ran /swap join in the outage window runs it again.",
                         undelivered.join("; ")
                     )
                 };
@@ -900,7 +906,9 @@ pub(super) fn mission_control_with_health(
                     format!("The bot was offline for {length}"),
                     format!(
                         "{held} Extend {length} gives the time back, and the bot tells each person editing the new deadline. {messages}"
-                    ),
+                    )
+                    .trim_end()
+                    .to_string(),
                 )
             } else if decision.kind == "restore" {
                 (
@@ -1036,9 +1044,10 @@ pub(super) fn mission_control_with_health(
         EventFactDto {
             label: "Audio previews".to_string(),
             value: match audio.origin.as_str() {
-                "bundled" => "Bundled copy".to_string(),
-                "path" => "openmpt123 on PATH".to_string(),
-                _ => "Off: A/B check unverified".to_string(),
+                // R3 #10: plain words, not the install detail.
+                "bundled" => "Built into the app".to_string(),
+                "path" => "From this computer".to_string(),
+                _ => "Off: no previews".to_string(),
             },
         },
     ];
@@ -1073,7 +1082,7 @@ pub(super) fn mission_control_with_health(
                 };
                 format!(
                     "{} ({name}, {when})",
-                    capital(&seed_label(&owners, &assignment.track_code))
+                    capital(&track_label(&owners, &assignment.track_code))
                 )
             })
             .collect();
@@ -1086,18 +1095,9 @@ pub(super) fn mission_control_with_health(
     }
     if settings_json.mode == Mode::Queue {
         facts.retain(|fact| fact.label != "Round length");
+        // D-122: no expected-tracks fact; the Tracks fact is the live count.
         facts.insert(
             3,
-            EventFactDto {
-                label: "Expected tracks".to_string(),
-                value: settings_json
-                    .queue_expected_songs
-                    .map(|songs| songs.to_string())
-                    .unwrap_or_else(|| event_summary.tracks.to_string()),
-            },
-        );
-        facts.insert(
-            4,
             EventFactDto {
                 label: "Claim cap".to_string(),
                 value: settings_json
@@ -1108,7 +1108,7 @@ pub(super) fn mission_control_with_health(
         );
         let (first_wave, second_wave) = queue_release_wall_times(&settings_json);
         facts.insert(
-            5,
+            4,
             EventFactDto {
                 label: "Release".to_string(),
                 value: format!(
@@ -1134,7 +1134,6 @@ pub(super) fn mission_control_with_health(
             *counts.entry(gap.reason.clone()).or_default() += 1;
         }
         Some(QueueOverviewDto {
-            expected_songs: settings_json.queue_expected_songs,
             tracks: coverage.tracks,
             people: coverage.participants,
             exposed_pairs: coverage.exposed_pairs,
@@ -1473,7 +1472,7 @@ mod tests {
     use crate::host::{
         AUDIT_PAGE_SIZE, EventDraftDto, RevealShowVersionDto, SettingsDto, audit_log, audit_page,
         create_host_event, current_event, default_draft, generate_host_plan, lock_host_roster,
-        now_secs, people_data, seed_label, start_host_event_with_channel, track_owners,
+        now_secs, people_data, start_host_event_with_channel, track_label, track_owners,
     };
     use std::fs;
 
@@ -2074,7 +2073,8 @@ mod tests {
         assert_eq!(event.participants, 4);
         assert_eq!(event.seeded, 2);
         let action = mission.next_action.unwrap();
-        assert_eq!(action.action_label, "Close joining");
+        // D-122: rounds mode closes Round 1 (and joining with it).
+        assert_eq!(action.action_label, "Close Round 1");
         // R1 #6: one count with its total, no "invite another seed".
         assert!(
             action.detail.starts_with(
@@ -2199,7 +2199,7 @@ mod tests {
             decision.title,
             format!(
                 "{name} missed the deadline for {}",
-                seed_label(&track_owners(&db, &event.id), &assignment.track_code)
+                track_label(&track_owners(&db, &event.id), &assignment.track_code)
             )
         );
         let people = mission

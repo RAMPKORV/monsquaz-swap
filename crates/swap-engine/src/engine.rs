@@ -113,6 +113,10 @@ pub enum EngineError {
     SeedRoundNotOpen,
     #[error("the seed round is closed")]
     SeedRoundClosed,
+    /// R3 M3: Round 1 is open, but its deadline passed, and the person has a
+    /// seed. The first file stays; only the host can change it.
+    #[error("the Round 1 deadline passed")]
+    SeedDeadlinePassed,
     #[error("the event needs at least {minimum} seeds; it has {seeds}")]
     SeedMinimum { seeds: usize, minimum: u32 },
     #[error("a .{extension} file cannot be a starter pack")]
@@ -139,6 +143,11 @@ pub enum EngineError {
     LateSeedsPending { count: usize },
     #[error("the availability range is invalid")]
     InvalidAvailability,
+    /// R3 M4: the queue has no rounds, so away dates would change nothing.
+    #[error(
+        "queue mode has no away dates. Pause the person instead: a paused person gets no offers"
+    )]
+    AwayInQueue,
     #[error("participant {participant} has already seen track {track}; the offer is refused")]
     SeenPairOffer { track: String, participant: String },
     #[error("participant {participant} owns track {track}; the offer is refused")]
@@ -185,6 +194,10 @@ pub enum EngineError {
     OfferExpired,
     #[error("the edit deadline has passed")]
     DeadlinePassed,
+    /// D-121 amendment: a submitted turn takes no newer file once a later
+    /// turn exists on its track.
+    #[error("the track already went on to the next person")]
+    TurnMovedOn(crate::copy::TurnName),
     #[error("the offer is not due yet")]
     OfferNotDue,
     #[error("the participant has no active assignment")]
@@ -218,6 +231,9 @@ pub enum EngineError {
     CoHostRevoked,
     #[error("{0}")]
     PersonCannotJoin(String),
+    /// R3 host #4: the re-join note only makes sense while joining is open.
+    #[error("Joining is closed, so the bot posts no note about /swap join.")]
+    JoiningClosed,
     #[error("the attachment was already processed")]
     AttachmentAlreadyProcessed,
     #[error("That file is already the current version.")]
@@ -282,14 +298,14 @@ pub enum EngineError {
     GroupRepairNotNeeded,
     #[error("the event is not in queue mode")]
     NotQueueMode,
+    /// D-122: the queue starts with the tracks that arrived. Only an active
+    /// participant without a track blocks the start; the text names them
+    /// and the way out.
     #[error(
-        "the queue event has {tracks} tracks and {people} seeded participants; expected {expected:?} songs"
+        "{} no track. Remove them in People, or reopen joining so that they can send one. Then start the queue.",
+        crate::engine::names_have(missing)
     )]
-    QueueTargetMismatch {
-        people: usize,
-        tracks: usize,
-        expected: Option<u32>,
-    },
+    QueueTargetMismatch { missing: Vec<String> },
     #[error("claims per participant {claims} exceeds the {tracks} available tracks")]
     QueueClaimTarget { claims: u32, tracks: usize },
     #[error("the comment is already redacted")]
@@ -687,6 +703,15 @@ pub(crate) fn insert_offer(conn: &Connection, offer: &AssignmentRecord) -> Resul
     }
     AssignmentRepo::insert(conn, offer)?;
     Ok(())
+}
+
+/// "Kwame has" or "Kwame and Mira have", for a host error.
+pub(crate) fn names_have(names: &[String]) -> String {
+    match names {
+        [] => "Nobody has".to_string(),
+        [only] => format!("{only} has"),
+        [rest @ .., last] => format!("{} and {last} have", rest.join(", ")),
+    }
 }
 
 pub(crate) fn move_track(

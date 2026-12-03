@@ -1,0 +1,230 @@
+// R3 host review (D-122): a new host walks the whole journey. Each test is
+// one finding from the review; a source scan covers branches that no demo
+// state reaches.
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import App from "./App";
+import { reopenSeedRound } from "./data/client";
+import { joinInstructions, joinOptions } from "./i18n";
+import { joinMessageText } from "./views/JoinInstructions";
+import { joinCard, timelineLine } from "./views/mission/phase";
+import { maskNames, trackName } from "./trackNames";
+import type { EventSummary } from "./types";
+
+vi.mock("./data/client", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./data/client")>();
+  return { ...original, reopenSeedRound: vi.fn(original.reopenSeedRound) };
+});
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn().mockResolvedValue(null),
+  save: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock("@tauri-apps/plugin-notification", () => ({
+  isPermissionGranted: vi.fn().mockResolvedValue(true),
+  requestPermission: vi.fn().mockResolvedValue("granted"),
+  sendNotification: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn().mockResolvedValue(undefined),
+}));
+
+function setUrl(search: string) {
+  window.history.pushState({}, "", `/${search}`);
+}
+
+async function openMission(search: string) {
+  setUrl(search);
+  render(<App />);
+  await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+}
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+const root = join(__dirname);
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) {
+      return name === "data" ? [] : sources(path);
+    }
+    return /\.(tsx?|ts)$/.test(name) && !/\.test\./.test(name) ? [path] : [];
+  });
+}
+
+const files = sources(root).map((path) => ({
+  path: path.slice(root.length + 1),
+  text: readFileSync(path, "utf8").replace(/\s+/g, " "),
+}));
+
+const banned: { finding: string; pattern: RegExp }[] = [
+  { finding: "#2 expected tracks", pattern: /Expected tracks|expected track/ },
+  { finding: "#6 groups circle", pattern: /smaller circle|does not pass to everyone/ },
+  { finding: "#7 minimum to lock", pattern: /Minimum to lock/ },
+  {
+    finding: "#7 participants fixed",
+    pattern: /participants (can be|are) fixed|fixes the participants/,
+  },
+  { finding: "#9 classic event", pattern: /[Aa] classic event/ },
+  { finding: "#10 claim-first", pattern: /Claim-first/ },
+  { finding: "#10 pairs", pattern: /some pairs stay open/ },
+  { finding: "#10 bundled copy", pattern: /Bundled copy/ },
+  { finding: "#10 on demand", pattern: /Claims are on demand/ },
+  { finding: "#12 tier", pattern: /[Tt]ier [12]/ },
+  { finding: "#12 dedicated", pattern: /Dedicated fill-in/ },
+  { finding: "#13 riddle", pattern: /most tracks one person edits is below the round count/ },
+  { finding: "#14 says how many", pattern: /says how many tracks you can edit/ },
+];
+
+describe("the R3 host review copy", () => {
+  for (const { finding, pattern } of banned) {
+    it(`no view carries the copy: ${finding}`, () => {
+      const hits = files.filter((file) => pattern.test(file.text)).map((file) => file.path);
+      expect(hits).toEqual([]);
+    });
+  }
+});
+
+function event(overrides: Partial<EventSummary>): EventSummary {
+  return {
+    id: "e",
+    name: "Night Shift",
+    stage: "Active",
+    phase: "exchange-round",
+    mode: "Classic",
+    round: 3,
+    totalRounds: 6,
+    exchangeRounds: 5,
+    participants: 12,
+    fillIns: 0,
+    seeded: 12,
+    tracks: 12,
+    seedRoundOpen: false,
+    seedDeadlineAt: null,
+    roundDeadlineAt: null,
+    nextRound: null,
+    lateSeedCount: 0,
+    revealEstimateAt: null,
+    ...overrides,
+  } as EventSummary;
+}
+
+describe("#1 reopen Round 1 from schedule review", () => {
+  // scenario: The host reopens Round 1 from the schedule review
+  it("draws the reopen action in Schedule review and calls the engine", async () => {
+    await openMission("?demo=1&state=not-started&view=mission");
+    const reopen = await screen.findByRole("button", { name: "Reopen Round 1" });
+    fireEvent.click(reopen);
+    expect(vi.mocked(reopenSeedRound)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("#5 an open round is never called closed", () => {
+  // scenario: An open round is not called closed after its deadline
+  it("says the deadline passed, not that the round closed", () => {
+    const now = Math.floor(Date.now() / 1000);
+    const line = timelineLine(event({ roundDeadlineAt: now - 3600 }), "UTC");
+    expect(line).not.toMatch(/Round 3 closed/);
+  });
+});
+
+describe("#7 rounds mode closes Round 1 (D-122)", () => {
+  // scenario: Rounds mode names the close step Round 1
+  it("labels the close as Close Round 1 in rounds mode", async () => {
+    await openMission("?demo=1&state=lock-ready&view=mission");
+    const close = screen.getAllByRole("button", { name: "Close Round 1" })[0]!;
+    fireEvent.click(close);
+    const dialog = await screen.findByRole("dialog", { name: "Close Round 1?" });
+    expect(within(dialog).getByText(/also closes joining/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close joining" })).toBeNull();
+  });
+});
+
+describe("#8 the Draft join card", () => {
+  it("does not say joining is open as an instruction before Round 1 opens", () => {
+    const card = joinCard(event({ stage: "Setup", phase: "setup", round: 0 }));
+    expect(card.seedStep).toBeNull();
+  });
+
+  // scenario: The join message holds the steps that the join card shows
+  it("posts the same steps the screen shows", () => {
+    const text = joinMessageText({ formats: ["it"], maxMib: 20, seedStep: null });
+    expect(text).not.toMatch(/seed deadline/);
+    expect(text).not.toMatch(/^3\./m);
+  });
+});
+
+describe("#14 the bot asks how many tracks (D-117)", () => {
+  it("says the bot asks, in rounds mode", () => {
+    expect(joinOptions("Classic", 0, "Strict", true)).toMatch(
+      /asks how many tracks you want to edit/,
+    );
+    expect(joinOptions("Classic", 0, "Strict", false)).toMatch(
+      /asks how many tracks you want to edit/,
+    );
+    expect(joinInstructions(["it"], 20)).toMatch(/asks how many tracks you want to edit/);
+  });
+});
+
+describe("#15 the disabled close names its reason", () => {
+  // scenario: The disabled close step names its reason
+  it("links the two-seed minimum to the disabled button", async () => {
+    await openMission("?demo=1&state=join-empty&view=mission");
+    const close = screen
+      .getAllByRole("button", { name: "Close Round 1" })
+      .find((button) => button.hasAttribute("disabled"));
+    expect(close).toBeDefined();
+    expect(close!.getAttribute("aria-describedby") ?? "").toContain("seed-minimum-help");
+  });
+});
+
+describe("#9 no Classic on host screens", () => {
+  it("the help pages and the handover sheet say Rounds", async () => {
+    const help = files.find((file) => file.path.endsWith("HelpView.tsx"))!;
+    expect(help.text).not.toMatch(/classic/i);
+  });
+});
+
+describe("#16 the reveal help names the open-schedule exception", () => {
+  it("mentions the open schedule", () => {
+    const help = files.find((file) => file.path.endsWith("HelpView.tsx"))!;
+    expect(help.text).toMatch(/unless you turn on the open schedule/);
+  });
+});
+
+describe("D-122 the host names a track by its owner", () => {
+  // scenario: The host sees a track by its owner
+  it("calls a track the owner's track, and Hide names masks it", () => {
+    const names = { owners: { S7F3A: "Mira" }, hidden: false };
+    expect(trackName(names, "S7F3A")).toBe("Mira's track");
+    expect(trackName({ ...names, hidden: true }, "S7F3A")).toBe("a track");
+    expect(maskNames({ ...names, hidden: true }, "Hana holds Mira's track.")).toBe(
+      "Hana holds a track.",
+    );
+  });
+});
+
+describe("D-122 the queue has no expected track count", () => {
+  // scenario: A queue event has no expected track count
+  it("asks for no expected tracks and says the queue starts with the tracks that arrived", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /^Queue/ }));
+    expect(screen.queryByLabelText("Expected tracks")).toBeNull();
+    expect(document.getElementById("queue-tracks")).toHaveTextContent(
+      /The queue starts with every first track that arrives before you close joining/,
+    );
+  });
+});

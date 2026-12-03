@@ -270,7 +270,7 @@ pub fn quarantine_preview(
         empty_round,
         becomes_hole: basis_after.is_none(),
         consequence: consequence_text(
-            &crate::copy::seed_label(db.conn(), event_id, track_code),
+            &crate::copy::track_label(db.conn(), event_id, track_code),
             version,
             basis_before,
             basis_after,
@@ -323,7 +323,11 @@ pub fn quarantine(
         now,
         "Host",
         "Track quarantined",
-        Some(&crate::copy::seed_label(&transaction, event_id, track_code)),
+        Some(&crate::copy::track_label(
+            &transaction,
+            event_id,
+            track_code,
+        )),
         &serde_json::json!({
             "trackCode": track_code,
             "version": version,
@@ -373,7 +377,11 @@ pub fn unquarantine(
         now,
         "Host",
         "Track unquarantined",
-        Some(&crate::copy::seed_label(&transaction, event_id, track_code)),
+        Some(&crate::copy::track_label(
+            &transaction,
+            event_id,
+            track_code,
+        )),
         &serde_json::json!({
             "trackCode": track_code,
             "version": version,
@@ -411,16 +419,16 @@ mod tests {
 
     #[test]
     fn the_confirm_names_the_new_basis() {
-        let text = consequence_text("Mira's seed", 3, Some(3), Some(2), None);
+        let text = consequence_text("Mira's track", 3, Some(3), Some(2), None);
         assert_eq!(
             text,
-            "Mira's seed, version 3, leaves the album. Version 2 becomes the current basis. The reveal package and the keepsakes leave version 3 out."
+            "Mira's track, version 3, leaves the album. Version 2 becomes the current basis. The reveal package and the keepsakes leave version 3 out."
         );
     }
 
     #[test]
     fn the_confirm_names_the_empty_round() {
-        let text = consequence_text("Mira's seed", 1, Some(1), None, Some(2));
+        let text = consequence_text("Mira's track", 1, Some(1), None, Some(2));
         assert!(text.contains("No previous version: this track becomes empty in round 2."));
     }
 

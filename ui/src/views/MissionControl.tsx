@@ -29,7 +29,6 @@ import { HandoverSheetDialog } from "../HandoverSheet";
 import { Icon } from "../icons";
 import {
   formatDuration,
-  formatInstant,
   formatStamp,
   formatWeekdayDay,
   nowSecs,
@@ -55,9 +54,10 @@ import {
   turnsLine,
   quietLine,
   roundName,
-  seedTracksLine,
   timelineLine,
   deadlineNoun,
+  closeLabel,
+  closeVerb,
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 import { capital, maskPeople, useTrackName, useTrackNames } from "../trackNames";
@@ -259,7 +259,7 @@ export function MissionControlView({
     ? null
     : seedClosed || everySeedIn
       ? {
-          label: "Close joining",
+          label: closeLabel(event),
           icon: "lock",
           run: () => setCloseRequest((count) => count + 1),
           disabled: !canClose,
@@ -287,6 +287,7 @@ export function MissionControlView({
                   mode: event.mode,
                   botOnline: true,
                   hasPack: event.hasPack,
+                  seedStep: join.seedStep,
                 }),
               ).then((sent) => setJoinPost(sent ? "posted" : "failed"));
             },
@@ -319,7 +320,7 @@ export function MissionControlView({
       : quietAction(event);
   // A join card and this next step would offer the same Close control.
   const joinCardOwnsClose =
-    stepAction?.label === "Close joining" &&
+    stepAction?.label === closeLabel(event) &&
     (data.decisions.some((decision) => decision.kind === "Seeds") || data.lateSeeds.length > 0);
   // R1 #8: the queue sends each batch by itself. "Send now" is optional, so
   // the card reads as the quiet line with a secondary button.
@@ -373,7 +374,7 @@ export function MissionControlView({
         setConfirmReveal(true);
         return;
       }
-      if (label === "Close joining") {
+      if (label === closeLabel(event)) {
         setCloseRequest((count) => count + 1);
         return;
       }
@@ -576,7 +577,7 @@ export function MissionControlView({
           // The seed round card beside it carries the state as a chip: one
           // status, one place, one drawing (visual review, cycle 5).
           meta=""
-          detail={join.open ? undefined : messages.join.closedDetail}
+          detail={join.open ? join.detail : messages.join.closedDetail}
           seedStep={join.seedStep}
           note={join.note}
           open={join.open}
@@ -595,14 +596,18 @@ export function MissionControlView({
         />
       ) : null}
 
-      {event.stage === "Setup" || event.stage === "Join phase" ? (
+      {/* R3 #1: the card stays in Schedule review, where the host can reopen
+          Round 1 (or joining) before the schedule starts. */}
+      {event.stage === "Setup" ||
+      event.stage === "Join phase" ||
+      event.stage === "Schedule review" ? (
         <SeedRoundCard
           event={event}
           lateSeeds={data.lateSeeds}
           zone={zone}
           uploadRequest={uploadRequest}
           closeRequest={closeRequest}
-          closeInNextStep={joinPrimary?.label === "Close joining"}
+          closeInNextStep={joinPrimary?.label === closeLabel(event)}
           onUploadPack={onUploadPack}
           onOpenSeedRound={onOpenSeedRound}
           onCloseSeedRound={onCloseSeedRound}
@@ -613,7 +618,7 @@ export function MissionControlView({
 
       <div className="mission-grid">
         <div className="mission-main">
-          {data.queueOverview ? <QueueCard data={data} zone={zone} /> : null}
+          {data.queueOverview ? <QueueCard data={data} /> : null}
 
           {data.rounds.length > 0 ? (
             <section className="card rounds-card" aria-labelledby="rounds-title">
@@ -936,7 +941,7 @@ function quietAction(event: EventSummary): { label: string; detail: string | nul
   }
 }
 
-function QueueCard({ data, zone }: { data: MissionControl; zone?: string }) {
+function QueueCard({ data }: { data: MissionControl }) {
   const overview = data.queueOverview;
   const event = data.event;
   if (!overview || !event) {
@@ -947,29 +952,23 @@ function QueueCard({ data, zone }: { data: MissionControl; zone?: string }) {
       <div className="card__header">
         <div>
           <h2 id="queue-overview-title">Queue</h2>
+          {/* R3 #10: plain words. The next call states the next batch time. */}
           <p className="card__subtitle">
-            One global queue. Claims are on demand. A <Term term="batch">batch</Term> is one group
-            of offers the bot sends.
+            Everyone shares one queue. The bot offers a track to a person, and they claim it when
+            they are ready. A <Term term="batch">batch</Term> is one group of offers the bot sends.
           </p>
         </div>
-        <StatusChip tone="info">Claim-first</StatusChip>
       </div>
       <dl className="review-grid">
         <div>
-          <dt>Seed tracks</dt>
-          <dd>{seedTracksLine(overview)}</dd>
+          <dt>Tracks</dt>
+          <dd>{overview.tracks}</dd>
         </div>
         <div>
           <dt>Turns</dt>
           <dd>{turnsLine(overview)}</dd>
         </div>
       </dl>
-      {/* Each batch goes out by itself. The next call offers "Send offers
-          now" only when a batch would make an offer (MSW-279). */}
-      <p className="field-help">
-        Next batch {overview.nextWave} goes out by itself{" "}
-        {formatInstant(overview.nextReleaseAt, zone)}.
-      </p>
       {overview.paused > 0 ? (
         <p className="field-help">
           {overview.paused} paused. They get no offers until they use /swap resume, or you resume
@@ -978,10 +977,10 @@ function QueueCard({ data, zone }: { data: MissionControl; zone?: string }) {
       ) : null}
       {gapReasonsLine(overview) ? (
         <details className="page-help-disclosure">
-          <summary>Why some pairs stay open</summary>
+          <summary>Why some people do not get a track</summary>
           <p className="field-help">
-            A pair is one person and one track they have not edited. There are more pairs than
-            turns, because each person takes only some tracks. {gapReasonsLine(overview)}
+            Each person edits only some of the tracks, so many person-and-track matches never
+            happen. {gapReasonsLine(overview)}
           </p>
         </details>
       ) : null}
@@ -1204,9 +1203,12 @@ function SeedRoundCard({
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
   // `null` means the field shows the default, which is computed at render and
-  // can never be in the past.
+  // can never be in the past. A stored deadline that passed starts the
+  // field at the default too (R3 #1: reopen needs a future time).
   const [deadline, setDeadline] = useState<string | null>(() =>
-    event.seedDeadlineAt !== null ? formatZonedField(event.seedDeadlineAt, zone) : null,
+    event.seedDeadlineAt !== null && event.seedDeadlineAt > nowSecs()
+      ? formatZonedField(event.seedDeadlineAt, zone)
+      : null,
   );
   const [replacingDeadline, setReplacingDeadline] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1241,7 +1243,10 @@ function SeedRoundCard({
   // A stored deadline that already passed is not a live choice: it is history.
   // One action replaces it with a future default.
   const storedDeadlinePassed = event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
-  const showDeadlineField = event.seedRoundOpen || !storedDeadlinePassed || replacingDeadline;
+  // R3 #1: in Schedule review the card exists to reopen, so the field shows.
+  const reviewing = event.stage === "Schedule review";
+  const showDeadlineField =
+    event.seedRoundOpen || !storedDeadlinePassed || replacingDeadline || reviewing;
 
   useEffect(() => {
     if (extending) {
@@ -1354,7 +1359,7 @@ function SeedRoundCard({
   // The card reads its own phase: intake can close before the host does.
   const seedClosed = event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
   // People who joined but did not send a seed. They leave (D-117) when the
-  // participants are fixed, so the close dialog names them.
+  // host closes Round 1 (or joining), so the close dialog names them.
   const missingSeeds = Math.max(0, event.participants - event.fillIns - event.seeded);
   // The chip reads the same state as the join card and the next step.
   const seedState = !event.seedRoundOpen
@@ -1390,19 +1395,32 @@ function SeedRoundCard({
       <div className="card__header">
         <div>
           <h2 id="seed-round-title" tabIndex={-1}>
-            {queueMode ? "Joining" : "Round 1 · joining"}
+            {reviewing
+              ? queueMode
+                ? "Joining is closed"
+                : "Round 1 is closed"
+              : queueMode
+                ? "Joining"
+                : "Round 1 · joining"}
           </h2>
-          <p className="card__subtitle">
-            {/* R1 #5: the first use of a term links its definition. */}
-            {queueMode ? "Each person sends one first track" : "Each person makes one track"}, their{" "}
-            <Term term="seed">seed</Term>
-            {make}.{" "}
-            {queueMode
-              ? "After you close joining, you lock the schedule and open the queue."
-              : `${passOnLine(event.totalRounds)} A person without a first track leaves the event when you close joining and gets one message.`}
-          </p>
+          {reviewing ? (
+            <p className="card__subtitle">
+              Reopen {queueMode ? "joining" : "Round 1"} to take more first tracks before the
+              schedule starts. People who left need to join again.
+            </p>
+          ) : (
+            <p className="card__subtitle">
+              {/* R1 #5: the first use of a term links its definition. */}
+              {queueMode ? "Each person sends one first track" : "Each person makes one track"},
+              their <Term term="seed">seed</Term>
+              {make}.{" "}
+              {queueMode
+                ? "After you close joining, you lock the schedule and open the queue."
+                : `${passOnLine(event.totalRounds)} A person without a first track leaves the event when you close Round 1 and gets one message.`}
+            </p>
+          )}
         </div>
-        <StatusChip tone={seedTone}>{seedState}</StatusChip>
+        {reviewing ? null : <StatusChip tone={seedTone}>{seedState}</StatusChip>}
       </div>
 
       {problem ? (
@@ -1421,43 +1439,45 @@ function SeedRoundCard({
         <>
           {/* D-117: pack or no pack. The upload is optional and never blocks
               the round; an upload makes the event a pack event. */}
-          <div className="seed-round-row">
-            <div>
-              <strong>Starter pack (optional)</strong>
-              <p className="field-help">
-                People start from it in Round 1. Without one, they start from nothing.
-              </p>
-              {/* The same chip list as the join card's formats. */}
-              <div className="join-formats">
-                <span>Allowed files:</span>
-                <ul role="list">
-                  {packExtensions.map((item) => (
-                    <li key={item}>
-                      <code>.{item}</code>
-                    </li>
-                  ))}
-                </ul>
+          {reviewing ? null : (
+            <div className="seed-round-row">
+              <div>
+                <strong>Starter pack (optional)</strong>
+                <p className="field-help">
+                  People start from it in Round 1. Without one, they start from nothing.
+                </p>
+                {/* The same chip list as the join card's formats. */}
+                <div className="join-formats">
+                  <span>Allowed files:</span>
+                  <ul role="list">
+                    {packExtensions.map((item) => (
+                      <li key={item}>
+                        <code>.{item}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <p className="card__meta">
+                  {pack
+                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
+                    : event.packId
+                      ? `The ${noun} is uploaded`
+                      : `No ${noun} uploaded`}
+                </p>
               </div>
-              <p className="card__meta">
-                {pack
-                  ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
-                  : event.packId
-                    ? `The ${noun} is uploaded`
-                    : `No ${noun} uploaded`}
-              </p>
+              <Button
+                id="upload-host-pack"
+                variant="secondary"
+                icon="file"
+                onClick={choosePack}
+                disabled={busy}
+              >
+                {pack !== null || event.packId !== null
+                  ? `Replace the ${noun}…`
+                  : `Upload a ${noun}…`}
+              </Button>
             </div>
-            <Button
-              id="upload-host-pack"
-              variant="secondary"
-              icon="file"
-              onClick={choosePack}
-              disabled={busy}
-            >
-              {pack !== null || event.packId !== null
-                ? `Replace the ${noun}…`
-                : `Upload a ${noun}…`}
-            </Button>
-          </div>
+          )}
 
           {showDeadlineField ? (
             <>
@@ -1466,7 +1486,11 @@ function SeedRoundCard({
                   label={capital(deadlineName)}
                   htmlFor="seed-deadline"
                   helpId="seed-deadline-help"
-                  help={`${queueMode ? "Joining" : "Round 1"} uses your ${queueMode ? "edit window" : "round window"} of ${event.roundWindowHours} hours. You can move it. A late seed waits for you to accept it.`}
+                  help={
+                    reviewing
+                      ? `${queueMode ? "Joining" : "Round 1"} takes first tracks again until this time. A late seed waits for you to accept it.`
+                      : `${queueMode ? "Joining" : "Round 1"} uses your ${queueMode ? "edit window" : "round window"} of ${event.roundWindowHours} hours. You can move it. A late seed waits for you to accept it.`
+                  }
                 >
                   <ZonedDateTimeInput
                     id="seed-deadline"
@@ -1543,7 +1567,7 @@ function SeedRoundCard({
           {lateSeeds.length > 0 ? (
             <p className="field-help field-help--danger" id="late-seed-help">
               Accept or decline the late {lateSeeds.length === 1 ? "seed" : "seeds"} from{" "}
-              {lateSeedNames} before you close joining.
+              {lateSeedNames} before you {closeVerb(event)}.
             </p>
           ) : null}
           {extending ? (
@@ -1587,10 +1611,18 @@ function SeedRoundCard({
                   disabled={busy || event.seeded < 2 || lateSeeds.length > 0}
                   // Only a reason that is on the page: the old ids lived in
                   // Setup, so the button was disabled with no explanation
-                  // (cold-start review, cycle 5).
-                  describedBy={lateSeeds.length > 0 ? "late-seed-help" : undefined}
+                  // (cold-start review, cycle 5). R3 #15: the two-seed
+                  // minimum is a reason too.
+                  describedBy={
+                    [
+                      lateSeeds.length > 0 ? "late-seed-help" : null,
+                      event.seeded < 2 ? "seed-minimum-help" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  }
                 >
-                  Close joining
+                  {closeLabel(event)}
                 </Button>
               )}
               <Button
@@ -1604,17 +1636,15 @@ function SeedRoundCard({
               </Button>
             </div>
           )}
+          {/* D-122: one verb for the roster, "close". */}
           <p className="field-help">
-            {seedClosed
-              ? "Close joining fixes the participants. "
-              : "Close joining stops new seeds and fixes the participants. "}
             {queueMode
-              ? "Build the schedule, lock it, then open the queue."
-              : "New people cannot join after this. Then build the schedule."}
+              ? `Close joining stops new ${seedClosed ? "" : "seeds and new "}people. Then start the queue.`
+              : `Close Round 1 ${seedClosed ? "" : "stops new seeds and "}also closes joining: new people cannot join after this. Then build the schedule.`}
           </p>
           {event.seeded < 2 ? (
             <p className="field-help" id="seed-minimum-help">
-              At least two seeds are needed before the participants can be fixed.
+              You need at least two seeds before you can {closeVerb(event)}.
             </p>
           ) : null}
           {length ? (
@@ -1630,7 +1660,7 @@ function SeedRoundCard({
             <div>
               <dt>Seeds in</dt>
               <dd aria-live="polite">
-                {event.seeded} of {event.participants} participants. Minimum to lock: 2.
+                {event.seeded} of {event.participants} participants. You need at least 2.
               </dd>
             </div>
             <div>
@@ -1643,7 +1673,7 @@ function SeedRoundCard({
 
       {confirmClose ? (
         <Dialog
-          title="Close joining?"
+          title={`${closeLabel(event)}?`}
           onClose={() => setConfirmClose(false)}
           footer={
             <>
@@ -1657,14 +1687,17 @@ function SeedRoundCard({
                 onClick={closeRound}
                 disabled={busy}
               >
-                Close joining
+                {closeLabel(event)}
               </Button>
             </>
           }
         >
           <p>
-            New seeds stop and the participants are fixed. {event.seeded} of {event.participants}{" "}
-            people seeded a track. New people cannot join after this.
+            {queueMode
+              ? "New seeds stop and joining closes."
+              : "New seeds stop. This also closes joining."}{" "}
+            {event.seeded} of {event.participants} people seeded a track. New people cannot join
+            after this.
             {missingSeeds > 0
               ? ` ${missingSeeds === 1 ? "One person without a first track leaves the event and gets one message." : `${missingSeeds} people without a first track leave the event and get one message.`}`
               : ""}{" "}

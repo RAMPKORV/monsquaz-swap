@@ -17,10 +17,8 @@ export const messages = {
     retryShort: "Run it again if the bot does not answer within a minute.",
     command: "/swap join",
     retry: "If the bot does not answer within a minute, you can run /swap join again.",
-    options: "The bot then sends your starter pack and says how many tracks you can edit.",
+    options: "The bot then sends your starter pack and asks how many tracks you want to edit.",
     queueOptions: "The bot then sends your starter pack. The host sets how many tracks you claim.",
-    seedLabel:
-      "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline.",
     formats: "Allowed formats:",
     size: "Maximum size: {size} MB.",
     /**
@@ -30,14 +28,14 @@ export const messages = {
      */
     samePerson:
       "A second account counts as you only after the host links it. Ask the host before you join with another account.",
-    next: "The host closes joining, builds the schedule, and opens Round 2. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
+    next: "The host closes Round 1, builds the schedule, and opens Round 2. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     queueNext:
       "The swap starts when joining closes. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     copy: "Copy join instructions",
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",
     copyFallback: "Select this text and copy it:",
-    closed: "The participants are fixed. Nobody can join now.",
+    closed: "Joining is closed. Nobody can join now.",
     closedDetail: "Nobody can join now. These are the formats this event used.",
     open: "Joining is open",
     preview: "Draft preview",
@@ -112,15 +110,15 @@ export const messages = {
    */
   copy: {
     lock: {
-      message: "Close joining locks the participants. Then build the schedule.",
-      label: "Close joining",
-      change: "locks the participants; you then build the schedule",
+      message: "Close Round 1 also closes joining. Then build the schedule.",
+      label: "Close Round 1",
+      change: "closes Round 1 and joining; you then build the schedule",
     },
     waitSeeds: {
       message: "Nothing needs you. Round 1 is open.",
     },
     start: {
-      message: "The participants are fixed. Lock the schedule when it is ready; then open Round 2.",
+      message: "Round 1 is closed. Lock the schedule when it is ready; then open Round 2.",
       label: "Lock the schedule",
       change: "locks the schedule; Round 2 opens next",
     },
@@ -225,7 +223,7 @@ export function joinPackLine(hasPack: boolean): string {
   // D-117: pack or no pack.
   return hasPack
     ? "The bot then sends your starter pack"
-    : "The bot then says how many tracks you can edit";
+    : "The bot then asks how many tracks you want to edit";
 }
 
 /** Step 3: what to make, with or without a starter pack. */
@@ -244,13 +242,15 @@ export function joinInstructions(
   /** The gateway answers now, so retrying the command would join twice. */
   botOnline = false,
   hasPack = true,
+  /** R3 #8: step 3, or null when the screen shows no seed step. */
+  seedStep: string | null = joinSeedLine(hasPack),
 ): string {
   const queueMode = mode === "Queue";
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel}${botOnline ? "" : ` ${messages.join.retry}`}`,
     `2. ${joinOptions(mode, exchangeRounds, handoffPolicy, hasPack)}`,
-    `3. ${joinSeedLine(hasPack)}`,
+    ...(seedStep ? [`3. ${seedStep}`] : []),
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
     messages.join.samePerson,
@@ -270,5 +270,5 @@ export function joinOptions(
     return `${packLine}. The host sets how many tracks you claim.`;
   }
   // Without a pack the pack line already names the cap; say it once.
-  return hasPack ? `${packLine} and says how many tracks you can edit.` : `${packLine}.`;
+  return hasPack ? `${packLine} and asks how many tracks you want to edit.` : `${packLine}.`;
 }

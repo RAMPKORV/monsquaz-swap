@@ -580,7 +580,7 @@ pub async fn recover(
             &PendingDelivery::HostAlert {
                 key: format!("{NOTICE_PREFIX}restore-check:{now}"),
                 content: summary_text_with(&summary, &reconciliation, &|delta| {
-                    crate::copy::seed_label(&transaction, &delta.event_id, &delta.track_code)
+                    crate::copy::track_label(&transaction, &delta.event_id, &delta.track_code)
                 }),
             },
             now,
@@ -1049,7 +1049,7 @@ pub fn choose_version(
             now,
             "Host",
             "Restore reconciliation: backup version kept",
-            Some(&crate::copy::seed_label(
+            Some(&crate::copy::track_label(
                 &transaction,
                 &event_id,
                 track_code,
@@ -1086,7 +1086,7 @@ pub fn choose_version(
             now,
             "Host",
             "Restore reconciliation: backup version kept",
-            Some(&crate::copy::seed_label(
+            Some(&crate::copy::track_label(
                 &transaction,
                 &event_id,
                 track_code,
@@ -1105,7 +1105,7 @@ pub fn choose_version(
             now,
             "Host",
             "Restore reconciliation: choice kept",
-            Some(&crate::copy::seed_label(
+            Some(&crate::copy::track_label(
                 &transaction,
                 &event_id,
                 track_code,

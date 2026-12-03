@@ -681,7 +681,7 @@ fn seen_conflict(
         active
             .iter()
             .find(|person| person.user_id == track.owner_id)
-            .map(|person| crate::copy::possessive_seed(&person.display_name))
+            .map(|person| crate::copy::possessive_track(&person.display_name))
             .unwrap_or_else(|| "a track whose seed owner left".to_string())
     };
     // One exchange round needs every track and every person. Hall's theorem

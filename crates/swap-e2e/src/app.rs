@@ -251,7 +251,6 @@ impl HeadlessApp {
     pub fn queue_setting(&self) -> EventSettings {
         EventSettings {
             mode: Mode::Queue,
-            queue_expected_songs: Some(4),
             queue_claims_per_participant: Some(2),
             queue_release_time: Some("00:00".to_string()),
             queue_wave_offset_secs: 2 * 60 * 60,

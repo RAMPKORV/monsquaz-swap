@@ -24,19 +24,19 @@ describe("i18n", () => {
     // D-086: the join command takes no option and asks for no number. The
     // bot sends the pack and offers Change limit (MSW-251).
     expect(text).toContain(
-      "2. The bot then sends your starter pack and says how many tracks you can edit.",
+      "2. The bot then sends your starter pack and asks how many tracks you want to edit.",
     );
     expect(text).not.toContain("timezone");
     // Without a pack, step 2 says the cap once.
     const noPack = joinInstructions(["it"], 20, "Classic", 0, "Strict", false, false);
-    expect(noPack).toContain("2. The bot then says how many tracks you can edit.");
-    expect(noPack).not.toMatch(/edit and says/);
+    expect(noPack).toContain("2. The bot then asks how many tracks you want to edit.");
+    expect(noPack).not.toMatch(/edit and asks/);
     expect(text).not.toMatch(/\(\d+–20\)/);
     expect(text).not.toContain("{minimum}");
     expect(text).not.toMatch(/Set your timezone|option/);
     expect(text).not.toContain("Round 1 is the seed round");
     expect(text).toContain(
-      "The host closes joining, builds the schedule, and opens Round 2. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
+      "The host closes Round 1, builds the schedule, and opens Round 2. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     );
     expect(text).toContain("3. Make one track from the starter pack");
     expect(text).toContain(".it, .xm");

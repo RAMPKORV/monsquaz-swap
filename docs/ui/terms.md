@@ -4,15 +4,14 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 
 | Concept | Use | Do not use |
 |---|---|---|
-| The most tracks one person claims (classic and queue) | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs, handoff cap, handoff budget |
+| The most tracks one person claims (queue) | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs, handoff cap, handoff budget |
 | Two tracks that edit each other | Pair | pairing |
 | A fill-in offer of any flow | an offer | chain or list offer |
 | Tracks one person worked on (People column) | Tracks | Handoffs |
-| The planned number of seeded tracks (queue setup) | Expected tracks | Expected songs |
 | Which computer runs the bot (Settings row) | Bot runs on | bot lock |
 | Read where the bot runs again | Check again | Check bot lock |
 | The phase where people join and seed | Join | signup phase |
-| The end of the Join phase | the participants are fixed | ~roster locks, signups close |
+| The end of the Join phase (D-122) | Close Round 1 (rounds), Close joining (queue) | ~roster locks, signups close |
 | The group of participants (was roster) | participants | ~roster, ~the people |
 | A turn with no person | empty spot | ~empty cell |
 | A track that no person can take | no one can take it | ~stranded |
@@ -40,9 +39,11 @@ a domain word or a DTO value:
 - Mode choice labels are "Rounds" and "Queue". `Classic` and `Queue` are the
   DTO values, and the mode name appears only when the consequence differs.
   Event facts and phase lines use the same two labels.
-- The join step names the most tracks the person can edit and offers one
-  Change limit button; it asks for no number (MSW-251). "Claim cap" stays the
-  host term for the limit; the participant reads the plain number.
+- The bot asks each person how many tracks they want to edit (D-117). "Claim
+  cap" stays the queue host term; rounds host copy says "tracks to edit"
+  (R3 #11).
+- A host screen names a track by its owner: "Mira's track" (D-122). "Seed"
+  names only the Round 1 file. Hide names shows "a track".
 - The value the host pastes is a "bot key". Discord calls it a token, so one
   help line says "Discord calls this a token." and the step quotes Discord's
   own "Reset Token" button. No other interface copy uses "token" (the gate

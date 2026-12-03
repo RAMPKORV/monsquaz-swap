@@ -284,7 +284,7 @@
         },
         {
           "label": "Audio previews",
-          "value": "Bundled copy"
+          "value": "Built into the app"
         }
       ],
       "firstRun": false,
@@ -820,7 +820,6 @@
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
         "queueClaimsPerParticipant": null,
-        "queueExpectedSongs": null,
         "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
@@ -843,7 +842,6 @@
         "rotation",
         "schedule_visibility",
         "handoff_policy",
-        "async_expected_songs",
         "claim_cap",
         "release_time",
         "host_timezone",

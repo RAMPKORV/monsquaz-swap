@@ -36,11 +36,15 @@ impl SettingsLock {
         }
     }
 
-    /// The plain phrase that says when the settings locked.
-    pub fn when(self) -> Option<&'static str> {
+    /// The plain phrase that says when the settings locked: the step the
+    /// host closed (D-122).
+    pub fn when(self, mode: Mode) -> Option<&'static str> {
         match self {
             Self::Open => None,
-            Self::RosterLocked => Some("after the participants are fixed"),
+            Self::RosterLocked => Some(match mode {
+                Mode::Classic => "after Round 1 closes",
+                Mode::Queue => "after joining closes",
+            }),
             Self::Revealed => Some("after the reveal"),
         }
     }
@@ -48,8 +52,9 @@ impl SettingsLock {
 
 /// The fields that stay editable after the roster lock. A round length
 /// applies to the rounds that are not open (MSW-114). The final round length
-/// applies while the final round is not open. The extension policy and the
-/// auto-skip grace act on later deadlines only (D-118).
+/// applies while the final round is not open. The extension policy acts on
+/// later requests only. Auto-skip turned on after the lock acts only on the
+/// deadlines that pass after the change (D-118, R3 host #3).
 pub const EDITABLE_AFTER_LOCK: &[&str] = &[
     "round_length",
     "final_round_length",
@@ -73,7 +78,6 @@ const FIELDS: &[(&str, &str)] = &[
     ("rotation", "The rotation"),
     ("schedule_visibility", "The schedule visibility"),
     ("handoff_policy", "The participation"),
-    ("async_expected_songs", "The expected songs"),
     ("claim_cap", "The claim cap"),
     ("release_time", "The release time"),
     ("host_timezone", "The host time zone"),
@@ -153,7 +157,7 @@ pub fn update_event_settings(
         });
     }
 
-    if let Some(when) = lock.when() {
+    if let Some(when) = lock.when(current.mode) {
         for (key, _, _) in &changed {
             let editable = lock == SettingsLock::RosterLocked && EDITABLE_AFTER_LOCK.contains(key);
             if !editable {
@@ -243,6 +247,21 @@ pub fn update_event_settings(
         )?;
     }
 
+    // R3 host #3: auto-skip turned on after the lock acts only on the
+    // deadlines that pass after this moment. A turn that is already overdue
+    // stays with the host.
+    if changed_key("auto_skip") {
+        let key = crate::engine::auto_skip_since_key(event_id);
+        match (current.auto_skip_grace_hours, next.auto_skip_grace_hours) {
+            (None, Some(_)) if lock == SettingsLock::RosterLocked => {
+                swap_db::MetaRepo::set(&transaction, &key, &now.to_string())?;
+            }
+            (_, None) => {
+                swap_db::MetaRepo::remove(&transaction, &key)?;
+            }
+            _ => {}
+        }
+    }
     let settings_json = serde_json::to_string(next)?;
     EventRepo::set_setup(&transaction, event_id, name.trim(), &settings_json, now)?;
     // The length change already moved every planned round. A final round
@@ -395,10 +414,6 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
             .handoff_policy
             .clone()
             .unwrap_or_else(|| "Strict".to_string()),
-    );
-    values.insert(
-        "async_expected_songs",
-        count(settings.queue_expected_songs, "From the participants"),
     );
     values.insert(
         "claim_cap",

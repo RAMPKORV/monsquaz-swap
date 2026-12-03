@@ -119,7 +119,8 @@ describe("One-step event setup", () => {
     expect(within(advanced()).queryByRole("radio", { name: /^Rounds/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("radio", { name: /^Queue/ }));
-    expect(screen.getByLabelText("Expected tracks")).toBeInTheDocument();
+    // D-122: no expected-tracks number.
+    expect(screen.queryByLabelText("Expected tracks")).toBeNull();
     expect(screen.getByLabelText("Claim cap")).toBeInTheDocument();
     expect(screen.getByLabelText("Release time")).toBeInTheDocument();
     // D-117/D-118: no pack type, quiet hours, late-seed, expiry, or re-offer control.

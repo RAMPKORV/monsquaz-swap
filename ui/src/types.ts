@@ -129,7 +129,6 @@ export type RoundRow = {
 };
 
 export type QueueOverview = {
-  expectedSongs: number | null;
   tracks: number;
   people: number;
   exposedPairs: number;
@@ -498,7 +497,6 @@ export type EventDraft = {
   rotation: "Participants" | "Track pools" | "Merge/re-split";
   scheduleVisibility: "Hidden" | "Open";
   handoffPolicy: "Strict" | "Flexible";
-  queueExpectedSongs: number | null;
   queueClaimsPerParticipant: number | null;
   queueReleaseTime: string;
   /** The host IANA zone for the release wall-clock time (MSW-087). */

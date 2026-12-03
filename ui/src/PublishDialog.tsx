@@ -4,7 +4,7 @@ import { Button, Dialog, Field } from "./components";
 import { countOf } from "./i18n";
 import type { PublishBlocker, RevealAlbumTrack } from "./types";
 import { untitledTracks } from "./untitled";
-import { seedOf } from "./trackNames";
+import { trackOf } from "./trackNames";
 import { lateSeedWait } from "./views/mission/lateSeeds";
 
 export interface PublishResult {
@@ -274,7 +274,7 @@ export function PublishDialog({
                         find it, unless names are hidden (D-113). */}
                     <span>
                       Track {track.position}
-                      {maskPosts ? "" : ` · ${seedOf(track.seedOwnerName)}`}
+                      {maskPosts ? "" : ` · ${trackOf(track.seedOwnerName)}`}
                     </span>
                     <Button
                       variant="quiet"

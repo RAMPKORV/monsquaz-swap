@@ -311,6 +311,21 @@ fn submit_inner(
     ) {
         return Err(EngineError::NoActiveAssignment);
     }
+    // D-121 amendment (R3 M1): a submitted turn takes a newer file only
+    // while its track waits. The next holder edits the stored version.
+    if assignment.status == AssignmentStatus::Submitted
+        && AssignmentRepo::has_later_turn(
+            db.conn(),
+            request.event_id,
+            &assignment.track_code,
+            assignment.round,
+        )?
+    {
+        return Err(EngineError::TurnMovedOn(crate::copy::turn_name(
+            db.conn(),
+            &assignment,
+        )));
+    }
     // Judge lateness by the time the participant sent the file. The bot can
     // read a file after the deadline when it was offline.
     let sent_at = source
@@ -450,7 +465,7 @@ fn submit_inner(
         user_id: request.user_id.to_string(),
         content: match submitter {
             Submitter::Participant => {
-                crate::delivery::receipt_content(turn, version, assignment.due_at, late)
+                crate::delivery::receipt_content(turn, resolved, assignment.due_at, late)
             }
             Submitter::Host => crate::delivery::host_added_file(turn, assignment.due_at),
         },
@@ -464,6 +479,20 @@ fn submit_inner(
             state: current.state,
             expected: "active or paused",
         });
+    }
+    // A wave can move the track while the file is prepared.
+    if resolved
+        && AssignmentRepo::has_later_turn(
+            &transaction,
+            request.event_id,
+            &assignment.track_code,
+            assignment.round,
+        )?
+    {
+        return Err(EngineError::TurnMovedOn(crate::copy::turn_name(
+            &transaction,
+            &assignment,
+        )));
     }
     FileRepo::insert(&transaction, &file)?;
     if !AssignmentRepo::submit(&transaction, &assignment.id, now, now, late_by_host)? {
@@ -502,7 +531,7 @@ fn submit_inner(
         let subject = format!(
             "{} · {}",
             name,
-            crate::copy::seed_label(&transaction, request.event_id, &assignment.track_code)
+            crate::copy::track_label(&transaction, request.event_id, &assignment.track_code)
         );
         match applied {
             // MSW-118: the audit records who, what, which rule, the size and
@@ -573,6 +602,8 @@ fn submit_inner(
         &assignment.track_code,
         // D-117: one optional note per submitted turn, shown at the reveal.
         crate::delivery::note_button(request.event_id, &assignment.id),
+        // R3 S3: one receipt per stored version, whatever its text.
+        &format!("receipt:{}:v{version}", assignment.id),
         now,
     )?;
     let (title_request, fallback_request) = if assignment.status != AssignmentStatus::Submitted
@@ -792,7 +823,11 @@ pub fn rewind_track(
         now,
         "Host",
         "Track rewound",
-        Some(&crate::copy::seed_label(&transaction, event_id, track_code)),
+        Some(&crate::copy::track_label(
+            &transaction,
+            event_id,
+            track_code,
+        )),
         &serde_json::json!({
             "trackCode": track_code,
             "basisVersion": basis.version,
@@ -838,6 +873,8 @@ pub(super) fn title_fallback_holder(
 }
 
 /// Queue a receipt DM with the sealed token of its track (D-090, D-113).
+/// `intent` is its outbox key (R3 S3).
+#[allow(clippy::too_many_arguments)]
 fn enqueue_receipt(
     conn: &Connection,
     event_id: &str,
@@ -845,12 +882,21 @@ fn enqueue_receipt(
     kind: crate::restore_recovery::Evidence,
     track_code: &str,
     extra: Vec<swap_discord::Button>,
+    intent: &str,
     now: i64,
 ) -> Result<(), EngineError> {
     match receipt {
         Effect::Dm { user_id, content } => {
             crate::delivery::enqueue_evidence_dm(
-                conn, event_id, user_id, content, kind, track_code, extra, now,
+                conn,
+                event_id,
+                user_id,
+                content,
+                kind,
+                track_code,
+                extra,
+                Some(intent),
+                now,
             )?;
         }
         other => {
@@ -935,6 +981,7 @@ pub fn skip_turn(
         crate::restore_recovery::Evidence::Skipped,
         &assignment.track_code,
         Vec::new(),
+        &format!("skip:{}", assignment.id),
         now,
     )?;
     let status = skip_in(&transaction, &assignment, "the participant skipped", now)?;
@@ -1016,6 +1063,7 @@ pub fn skip_for_participant(
         crate::restore_recovery::Evidence::Skipped,
         &assignment.track_code,
         Vec::new(),
+        &format!("skip:{}", assignment.id),
         now,
     )?;
     let status = skip_in(&transaction, &assignment, "the host skipped the turn", now)?;

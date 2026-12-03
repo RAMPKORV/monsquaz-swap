@@ -1,5 +1,5 @@
 import type { RevealAlbumTrack } from "./types";
-import { seedOf } from "./trackNames";
+import { trackOf } from "./trackNames";
 
 /**
  * The tracks that still have no title (MSW-285). The publish dialog, the
@@ -18,6 +18,6 @@ export function untitledTracks(album: RevealAlbumTrack[]): RevealAlbumTrack[] {
 export function trackLabel(track: RevealAlbumTrack, hideNames = false): string {
   return (
     track.title?.trim() ||
-    (hideNames ? `Untitled track ${track.position}` : `Untitled · ${seedOf(track.seedOwnerName)}`)
+    (hideNames ? `Untitled track ${track.position}` : `Untitled · ${trackOf(track.seedOwnerName)}`)
   );
 }

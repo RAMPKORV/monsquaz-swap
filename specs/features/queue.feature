@@ -34,13 +34,25 @@ Feature: Queue mode per-person queue
     And the bot does not send another claim reminder
 
   Scenario: The host starts and stops the queue explicitly
-    Given a locked queue roster that reaches the expected track count
+    Given a locked queue roster in which every participant has a track
     When the host starts the queue
     Then the app freezes the claim and edit windows
     And the app opens the first release wave
     And no timer changes the roster or the policy
     When the host stops the queue
     Then the app sends no further offer
+
+  # D-122: the queue has no expected-tracks number.
+  Scenario: The queue starts with the tracks that arrived
+    Given a locked queue roster
+    And a participant with a track left after the roster lock
+    When the host starts the queue
+    Then the app starts the queue with every track that arrived
+    And the track of the person who left goes to the other participants
+    When an active participant has no track
+    Then the app refuses the start
+    And the error names the participant
+    And the error tells the host to remove the participant or to reopen joining
 
   Scenario: The host sees the next batch that has not gone out
     Given a started queue
@@ -221,3 +233,10 @@ Feature: Queue mode per-person queue
     When the host reads the event facts
     Then the app names the first wave time and the second wave time
     And the two times are two hours apart
+
+  # R3 S5: the status names a turn by the claim count, as the card does.
+  Scenario: The queue status names each turn once
+    Given a queue participant who passed on an offer and then claimed two tracks
+    When the participant uses the status command
+    Then the status names turn 1 and turn 2 one time each
+    And the status lists the pass with no turn number

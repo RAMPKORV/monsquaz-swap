@@ -714,6 +714,89 @@ fn a_claim_delivers_the_file_and_starts_the_deadline() {
     assert_eq!(window, 24 * 60 * 60, "the default edit window is 24 hours");
 }
 
+fn submit_as(fixture: &Fixture, person: &str, tag: u8, now: i64) -> swap_engine::SubmitOutcome {
+    try_submit_as(fixture, person, tag, now).unwrap()
+}
+
+fn try_submit_as(
+    fixture: &Fixture,
+    person: &str,
+    tag: u8,
+    now: i64,
+) -> Result<swap_engine::SubmitOutcome, swap_engine::EngineError> {
+    swap_engine::submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &swap_engine::SubmitRequest {
+            event_id: EVENT,
+            user_id: person,
+            filename: "edit.it",
+            bytes: &seed_bytes(tag),
+        },
+        now,
+    )
+}
+
+// R3 M1 (D-121 amendment): once the track went on, the earlier editor
+// cannot replace their submitted file.
+// scenario: A submitted turn cannot take a newer file after the track goes on
+#[test]
+fn a_submitted_queue_turn_refuses_a_file_after_the_track_moved() {
+    let fixture = Fixture::new(3, queue_settings());
+    let (person, assignment, track) = fixture.offers(T3)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment,
+        &person,
+        T3 + 1,
+    )
+    .unwrap();
+    submit_as(&fixture, &person, 40, T3 + 2);
+    // Before the track moves, a newer file replaces the first one.
+    submit_as(&fixture, &person, 41, T3 + 3);
+    // The person pauses, so the submitted turn stays their latest turn.
+    set_participant_ready(&fixture.db, EVENT, &person, false, T3 + 4).unwrap();
+    // The other first offers expire, so the next wave can move this track.
+    fixture.expire_all(T3 + DAY + 1);
+    let wave = dispatch_queue_wave(&fixture.db, EVENT, T3 + DAY + 2).unwrap();
+    let (next, next_assignment, _) = offers(&wave.effects)
+        .into_iter()
+        .find(|offer| offer.2 == track)
+        .expect("the next wave offers the submitted track");
+    assert_ne!(next, person);
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &next_assignment,
+        &next,
+        T3 + DAY + 3,
+    )
+    .unwrap();
+    let before = swap_db::FileRepo::list_for_track(fixture.db.conn(), EVENT, &track)
+        .unwrap()
+        .len();
+    let refused = try_submit_as(&fixture, &person, 42, T3 + DAY + 4).unwrap_err();
+    assert!(
+        matches!(refused, swap_engine::EngineError::TurnMovedOn(_)),
+        "{refused:?}"
+    );
+    assert_eq!(
+        swap_db::FileRepo::list_for_track(fixture.db.conn(), EVENT, &track)
+            .unwrap()
+            .len(),
+        before,
+        "no version is stored"
+    );
+    let row = TrackRepo::get(fixture.db.conn(), EVENT, &track)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.state, TrackState::InCustody, "the next holder keeps it");
+}
+
 // MSW-153: the queue stops at the claim cap (REQ-ASYNC-004, ClaimsWithinCap).
 // scenario: The queue stops offers at the claim cap
 #[test]

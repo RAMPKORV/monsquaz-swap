@@ -57,7 +57,7 @@
             "Mateus"
           ],
           "reason": "The host named the track.",
-          "subject": "Mateus's seed"
+          "subject": "Mateus's track"
         },
         {
           "action": "Track title set",
@@ -85,7 +85,7 @@
             "Sofía"
           ],
           "reason": "The host named the track.",
-          "subject": "Sofía's seed"
+          "subject": "Sofía's track"
         },
         {
           "action": "Track title set",
@@ -113,7 +113,7 @@
             "Lena K"
           ],
           "reason": "The host named the track.",
-          "subject": "Lena K's seed"
+          "subject": "Lena K's track"
         },
         {
           "action": "Track title set",
@@ -141,7 +141,7 @@
             "Kwame"
           ],
           "reason": "The host named the track.",
-          "subject": "Kwame's seed"
+          "subject": "Kwame's track"
         },
         {
           "action": "Track title set",
@@ -169,7 +169,7 @@
             "Priya"
           ],
           "reason": "The host named the track.",
-          "subject": "Priya's seed"
+          "subject": "Priya's track"
         },
         {
           "action": "Track title set",
@@ -197,7 +197,7 @@
             "Noor"
           ],
           "reason": "The host named the track.",
-          "subject": "Noor's seed"
+          "subject": "Noor's track"
         },
         {
           "action": "Track title set",
@@ -225,7 +225,7 @@
             "Aiko"
           ],
           "reason": "The host named the track.",
-          "subject": "Aiko's seed"
+          "subject": "Aiko's track"
         },
         {
           "action": "Track title set",
@@ -253,7 +253,7 @@
             "Tomáš"
           ],
           "reason": "The host named the track.",
-          "subject": "Tomáš's seed"
+          "subject": "Tomáš's track"
         },
         {
           "action": "Participant skipped",
@@ -282,7 +282,7 @@
             "Zeynep"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Sofía's seed · Zeynep"
+          "subject": "Sofía's track · Zeynep"
         },
         {
           "action": "Extension requested",
@@ -311,7 +311,7 @@
             "Zeynep"
           ],
           "reason": "A participant asked for more time.",
-          "subject": "Zeynep's seed · Priya (Round 3)"
+          "subject": "Zeynep's track · Priya (Round 3)"
         },
         {
           "action": "Participant skipped",
@@ -340,7 +340,7 @@
             "Tomáš"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Noor's seed · Tomáš"
+          "subject": "Noor's track · Tomáš"
         },
         {
           "action": "Round opened",
@@ -399,7 +399,7 @@
             "Jonas"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Jonas's seed · Ilya"
+          "subject": "Jonas's track · Ilya"
         },
         {
           "action": "Round opened",
@@ -662,7 +662,7 @@
           "people": [
             "Mateus"
           ],
-          "subject": "Mateus's seed"
+          "subject": "Mateus's track"
         },
         {
           "action": "Track title set",
@@ -672,7 +672,7 @@
           "people": [
             "Sofía"
           ],
-          "subject": "Sofía's seed"
+          "subject": "Sofía's track"
         },
         {
           "action": "Track title set",
@@ -682,7 +682,7 @@
           "people": [
             "Lena K"
           ],
-          "subject": "Lena K's seed"
+          "subject": "Lena K's track"
         },
         {
           "action": "Track title set",
@@ -692,7 +692,7 @@
           "people": [
             "Kwame"
           ],
-          "subject": "Kwame's seed"
+          "subject": "Kwame's track"
         },
         {
           "action": "Track title set",
@@ -702,7 +702,7 @@
           "people": [
             "Priya"
           ],
-          "subject": "Priya's seed"
+          "subject": "Priya's track"
         }
       ],
       "audio": {
@@ -724,7 +724,7 @@
           "canReoffer": false,
           "deadline": "27 Nov, 18:00",
           "decisionId": "abd73651dfdebebb1:extension:1795762800",
-          "detail": "Zeynep's seed keeps the person editing it until the host decides. The deadline does not move yet.",
+          "detail": "Zeynep's track keeps the person editing it until the host decides. The deadline does not move yet.",
           "due": "Awaiting host",
           "dueAt": 1795798800,
           "extensionsUsed": 0,
@@ -749,7 +749,7 @@
           "canReoffer": false,
           "deadline": "27 Nov, 20:00",
           "decisionId": "evt-1794852000000000015:outage:1795795200",
-          "detail": "2 deadlines passed while the bot was offline: Kwame's seed, Zeynep's seed. They are on hold, so nothing expired. Extend 3 hours gives the time back, and the bot tells each person editing the new deadline. People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again.",
+          "detail": "2 deadlines passed while the bot was offline: Kwame's track, Zeynep's track. They are on hold, so nothing expired. Extend 3 hours gives the time back, and the bot tells each person editing the new deadline.",
           "due": "Awaiting host",
           "dueAt": 1795806000,
           "extensionsUsed": null,
@@ -760,8 +760,8 @@
           "kind": "Outage",
           "newDeadline": "28 Nov, 02:00",
           "newDeadlineAt": 1795827600,
-          "outageFrom": 1795795200,
-          "outageTo": 1795806000,
+          "outageFrom": null,
+          "outageTo": null,
           "passOnly": false,
           "requestedHours": null,
           "roundNo": null,
@@ -827,11 +827,11 @@
         },
         {
           "label": "Audio previews",
-          "value": "Bundled copy"
+          "value": "Built into the app"
         },
         {
           "label": "Next round waits on",
-          "value": "Kwame's seed (Hana, due 27 Nov, 18:00); Zeynep's seed (Priya, due 27 Nov, 18:00)"
+          "value": "Kwame's track (Hana, due 27 Nov, 18:00); Zeynep's track (Priya, due 27 Nov, 18:00)"
         }
       ],
       "firstRun": false,
@@ -4170,16 +4170,16 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
       "posts": [
-        "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep · edited by R2 Noor\n**Sawtooth Sunrise**\nStarted by Sofía · edited by R2 Priya · 1 skipped turn\n**Chip Lullaby**\nStarted by Lena K · edited by R2 Hana · R3 Jonas\n**Untitled · Hana's seed**\nStarted by Hana · edited by R2 Kwame · R3 Ilya\n**Midnight Draft**\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor\n**Untitled · Ilya's seed**\nStarted by Ilya · edited by R2 Mateus · R3 Aiko\n**Vector Rain**\nStarted by Kwame · edited by R2 Jonas\n**Low Tide Loader**\nStarted by Noor · edited by R2 Sofía · 1 skipped turn\n**Static Bloom**\nStarted by Priya · edited by R2 Tomáš · R3 Sofía\n**Tracker Ghosts**\nStarted by Mateus · edited by R2 Aiko · R3 Lena K\n**Untitled · Jonas' seed**\nStarted by Jonas · edited by R3 Mateus · 1 skipped turn\n**Glass Elevator**\nStarted by Aiko · edited by R2 Lena K · R3 Kwame"
+        "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep · edited by R2 Noor\n**Sawtooth Sunrise**\nStarted by Sofía · edited by R2 Priya · 1 skipped turn\n**Chip Lullaby**\nStarted by Lena K · edited by R2 Hana · R3 Jonas\n**Untitled · Hana's track**\nStarted by Hana · edited by R2 Kwame · R3 Ilya\n**Midnight Draft**\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor\n**Untitled · Ilya's track**\nStarted by Ilya · edited by R2 Mateus · R3 Aiko\n**Vector Rain**\nStarted by Kwame · edited by R2 Jonas\n**Low Tide Loader**\nStarted by Noor · edited by R2 Sofía · 1 skipped turn\n**Static Bloom**\nStarted by Priya · edited by R2 Tomáš · R3 Sofía\n**Tracker Ghosts**\nStarted by Mateus · edited by R2 Aiko · R3 Lena K\n**Untitled · Jonas' track**\nStarted by Jonas · edited by R3 Mateus · 1 skipped turn\n**Glass Elevator**\nStarted by Aiko · edited by R2 Lena K · R3 Kwame"
       ],
       "publishBlockers": [
         {
-          "message": "Round 3, Vector Rain (Kwame's seed): no final file from Hana.",
+          "message": "Round 3, Vector Rain (Kwame's track): no final file from Hana.",
           "roundNo": 3,
           "trackCode": "SP6SB8"
         },
         {
-          "message": "Round 3, Zeynep's seed: no final file from Priya.",
+          "message": "Round 3, Zeynep's track: no final file from Priya.",
           "roundNo": 3,
           "trackCode": "SUENNZ"
         },
@@ -4234,7 +4234,6 @@
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
         "queueClaimsPerParticipant": null,
-        "queueExpectedSongs": null,
         "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
@@ -4289,7 +4288,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the participants are fixed",
+      "lockedWhen": "after Round 1 closes",
       "maxFileMib": 20,
       "minExchangeRounds": 11,
       "notice": null,

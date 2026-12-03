@@ -159,7 +159,7 @@ describe("addPersonRefusal", () => {
     expect(addPersonRefusal(event({ stage: "Setup" }))).toBeNull();
     expect(addPersonRefusal(event({ stage: "Join phase" }))).toBeNull();
     expect(addPersonRefusal(event({ stage: "Reveal" }))).toBe(
-      "The event is revealed. The participants are fixed.",
+      "The event is revealed. Nobody can join now.",
     );
     expect(addPersonRefusal(event({ round: 11, totalRounds: 11 }))).toBeNull();
     expect(addPersonRefusal(event({ stage: "Schedule review", round: 0 }))).toBeNull();

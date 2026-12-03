@@ -15,9 +15,12 @@ export function joinMessageText({
   mode = "Classic",
   botOnline = false,
   hasPack = true,
+  seedStep = joinSeedLine(hasPack),
 }: {
   formats: string[];
   maxMib: number;
+  /** R3 #8: the same step 3 the screen shows; null leaves it out. */
+  seedStep?: string | null;
   openSchedule?: boolean;
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
@@ -27,7 +30,16 @@ export function joinMessageText({
   hasPack?: boolean;
 }): string {
   return [
-    joinInstructions(formats, maxMib, mode, exchangeRounds, handoffPolicy, botOnline, hasPack),
+    joinInstructions(
+      formats,
+      maxMib,
+      mode,
+      exchangeRounds,
+      handoffPolicy,
+      botOnline,
+      hasPack,
+      seedStep,
+    ),
     openSchedule
       ? // D-114: no participant message promises secrecy in the open schedule.
         "Open schedule: this event is not anonymous. Everyone can see who edits which track in each round."
@@ -109,6 +121,7 @@ export function JoinInstructions({
     mode,
     botOnline,
     hasPack,
+    seedStep,
   });
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const state =

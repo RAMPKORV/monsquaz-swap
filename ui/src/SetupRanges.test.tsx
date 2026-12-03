@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import App from "./App";
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
@@ -93,24 +93,17 @@ describe("Setup refuses an impossible plan", () => {
     setUrl("?demo=1&view=setup&state=lock-ready&step=review");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    fireEvent.click(
-      within(screen.getByRole("list", { name: "Setup steps" })).getByRole("button", {
-        name: /Basics/,
-      }),
-    );
+    // D-122: edit uses the create page; Back leads to the fields.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
     fireEvent.change(await screen.findByLabelText("Maximum rounds (optional)"), {
       target: { value: "999" },
     });
     expect(
       (await screen.findAllByText("Enter 2 to 12 rounds, or leave the field empty."))[0],
     ).toBeVisible();
-    fireEvent.click(
-      within(screen.getByRole("list", { name: "Setup steps" })).getByRole("button", {
-        name: /^Review/,
-      }),
-    );
     expect(screen.queryByText(/1000 rounds/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review settings" })).toBeDisabled();
   });
 
   it("refuses a claim cap above the allowed range", async () => {

@@ -946,8 +946,8 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
     use swap_engine::copy::TurnName;
     for current in [
         swap_engine::delivery::track_file_caption(TurnName::Round(2), T0),
-        swap_engine::delivery::receipt_content(TurnName::Round(2), 2, Some(T0), false),
-        swap_engine::delivery::receipt_content(TurnName::Turn(1), 3, None, true),
+        swap_engine::delivery::receipt_content(TurnName::Round(2), false, Some(T0), false),
+        swap_engine::delivery::receipt_content(TurnName::Turn(1), true, None, true),
         swap_engine::delivery::skip_receipt(TurnName::Round(2), true, true),
         swap_engine::delivery::skip_receipt(TurnName::Turn(2), false, false),
     ] {

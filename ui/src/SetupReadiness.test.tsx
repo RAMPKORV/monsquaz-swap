@@ -323,10 +323,8 @@ describe("Setup consistency", () => {
     const maximum = screen.getByLabelText("Maximum rounds (optional)");
     expect(maximum).toHaveValue(null);
     expect(maximum).toHaveAttribute("placeholder", "Follows the participants");
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByText("One per track, set when you close joining")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
+    expect(screen.getByText("One per track, set when you close Round 1")).toBeInTheDocument();
     expect(screen.queryByText(/Automatic:/)).toBeNull();
   });
 
@@ -341,18 +339,21 @@ describe("Setup consistency", () => {
 
     fireEvent.change(release, { target: { value: "6:00 PM" } });
     expect(screen.getAllByText("Use a 24-hour time, for example 18:00.").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review settings" })).toBeDisabled();
 
     fireEvent.change(release, { target: { value: "19:30" } });
-    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Review settings" })).toBeEnabled();
   });
 
-  it("shows the review release time in 24-hour form", async () => {
+  it("shows the locked release time in 24-hour form", async () => {
     setUrl("?demo=1&view=setup&state=queue&step=review");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
-    expect(screen.getByText("18:00 Europe/Stockholm, two batches")).toBeInTheDocument();
+    // D-122: a locked event shows the same field, read-only.
+    const release = screen.getByLabelText("Release time");
+    expect(release).toHaveValue("18:00");
+    expect(release).toBeDisabled();
     expect(screen.queryByText(/AM|PM/)).not.toBeInTheDocument();
   });
 

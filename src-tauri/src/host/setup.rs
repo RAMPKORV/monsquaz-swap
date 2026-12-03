@@ -44,7 +44,6 @@ fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSett
         rotation: Some(draft.rotation.clone()),
         schedule_visibility: Some(draft.schedule_visibility.clone()),
         handoff_policy: Some(draft.handoff_policy.clone()),
-        queue_expected_songs: draft.queue_expected_songs,
         queue_claims_per_participant: draft.queue_claims_per_participant,
         queue_release_time: Some(draft.queue_release_time.clone()),
         host_timezone: (!draft.host_timezone.trim().is_empty())
@@ -84,7 +83,6 @@ pub(super) fn default_draft() -> EventDraftDto {
         rotation: "Participants".to_string(),
         schedule_visibility: "Hidden".to_string(),
         handoff_policy: "Strict".to_string(),
-        queue_expected_songs: None,
         queue_claims_per_participant: None,
         queue_release_time: "18:00".to_string(),
         host_timezone: "Europe/Stockholm".to_string(),
@@ -130,7 +128,6 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
             .handoff_policy
             .clone()
             .unwrap_or_else(|| "Strict".to_string()),
-        queue_expected_songs: settings.queue_expected_songs,
         queue_claims_per_participant: settings.queue_claims_per_participant,
         queue_release_time: settings
             .queue_release_time
@@ -225,7 +222,7 @@ pub(super) fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, S
         draft: draft_from(&event, &settings),
         warnings: Vec::new(),
         locked: lock != SettingsLock::Open,
-        locked_when: lock.when().map(str::to_string),
+        locked_when: lock.when(settings.mode).map(str::to_string),
         editable,
         notice: None,
         min_exchange_rounds: min_exchange_rounds(db, &event)?,
@@ -1175,10 +1172,7 @@ mod tests {
 
         let setup = setup_data(&db, "Europe/Stockholm").unwrap();
         assert!(setup.locked);
-        assert_eq!(
-            setup.locked_when.as_deref(),
-            Some("after the participants are fixed")
-        );
+        assert_eq!(setup.locked_when.as_deref(), Some("after Round 1 closes"));
         assert_eq!(
             setup.editable,
             vec![
@@ -1199,10 +1193,7 @@ mod tests {
             "Europe/Stockholm",
         )
         .unwrap_err();
-        assert_eq!(
-            error,
-            "The rounds cannot change after the participants are fixed."
-        );
+        assert_eq!(error, "The rounds cannot change after Round 1 closes.");
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

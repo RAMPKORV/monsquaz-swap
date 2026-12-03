@@ -625,7 +625,7 @@ function Actions({
               icon="mail"
               onClick={() => handlers.onSendRejoinNote?.(item)}
             >
-              Send them the message
+              Post in the announcement channel
             </Button>
           ) : null}
         </>

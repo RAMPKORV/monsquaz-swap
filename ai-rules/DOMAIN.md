@@ -195,7 +195,12 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   exchange round. Flexible participation gives the earliest rounds up to the
   cap and reports coverage gaps. The seed is not an edit.
 - An away range removes the participant from overlapping projected rounds. The
-  gap stays visible. Strict participation refuses the plan.
+  gap stays visible. Strict participation refuses the plan. At the start the
+  bot names the rounds without a turn. Queue mode has no away dates (R3 M4).
+- A submitted turn takes a newer file only until a later turn exists on its
+  track (D-121 amendment). After that the next holder edits the stored file.
+- The host names a track by its owner: "Mira's track". "Seed" names only the
+  Round 1 file (D-122).
 - The default participant view is the caller's own assignments. Open schedule
   shows who edits which track code in each round. It must never show owners,
   titles, or comments before the reveal (D-045). Decided, building in MSW-120:
@@ -232,8 +237,10 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   Capped events report coverage and gaps. Edit completeness is not promised
   because a claim-then-skip or a claimed deadline miss counts as seen. Report
   exposure gaps; do not loop forever.
-- Length: the host sets expected songs and claims per participant. One track per
-  seeder, so the seeded track count equals the participant count. The app
+- Length: the host sets claims per participant. The queue starts with the
+  tracks that arrived (D-122): no expected-tracks number. One track per
+  seeder. A track whose owner left still goes round. Only an active
+  participant with no track blocks the start. The app
   computes editors per track and warns when the value is fractional. Full
   exposure needs claims equal to tracks minus one.
 - Release: one daily window at 18:00 wall-clock time in the stored host IANA

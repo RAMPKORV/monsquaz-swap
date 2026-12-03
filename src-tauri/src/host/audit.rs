@@ -119,9 +119,9 @@ pub(super) fn audit_page(
     })
 }
 
-/// Every entry of the current event. The e2e driver and the tests use it; the
-/// audit view loads one page at a time through `audit_page`.
-#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
+/// Every entry of the current event, for the tests. The audit view loads one
+/// page at a time through `audit_page`.
+#[cfg(test)]
 pub(super) fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, String> {
     let Some(event) = current_event(db)? else {
         return Ok(Vec::new());
@@ -153,7 +153,7 @@ pub(super) fn audit_entries(
         .flatten()
         .and_then(|event| serde_json::from_str::<EventSettings>(&event.settings_json).ok())
         .is_some_and(|settings| settings.mode == Mode::Queue);
-    // D-113: a track reads as its seed owner ("Mira's seed"), never as a code.
+    // D-113: a track reads as its seed owner ("Mira's track"), never as a code.
     let owners = super::track_owners(db, event_id);
     // A deadline row names its assignment: the seed owner, the holder, and the
     // round (rounds mode) or the track's step (queue mode). The code stays in
@@ -177,7 +177,7 @@ pub(super) fn audit_entries(
                     (
                         format!(
                             "{} · {name} ({step})",
-                            super::seed_label(&owners, &assignment.track_code)
+                            super::track_label(&owners, &assignment.track_code)
                         ),
                         assignment.track_code,
                     ),
@@ -203,7 +203,7 @@ pub(super) fn audit_entries(
                 .or_else(|| owners.contains_key(&subject).then(|| subject.clone()));
             let shown = |subject: &str| {
                 if owners.contains_key(subject) {
-                    super::seed_label(&owners, subject)
+                    super::track_label(&owners, subject)
                 } else {
                     round_subject(subject, queue_event).unwrap_or_else(|| subject.to_string())
                 }
@@ -517,7 +517,8 @@ fn audit_label(key: &str) -> String {
         // The queue settings keep their stored `async_` keys (D-119).
         "async_wave_offset_secs" => "Batch offset (seconds)",
         "async_release_time" => "Release time",
-        "async_expected_songs" => "Expected tracks",
+        // D-122 retired the setting; an old audit row keeps a plain name.
+        "async_expected_songs" => "Track target (retired setting)",
         "async_claims_per_participant" => "Claim cap",
         "pack_id" => "Starter pack",
         "participant_id" => "Participant",
@@ -864,7 +865,7 @@ mod tests {
             .iter()
             .find(|entry| entry.action == "Track returned")
             .unwrap();
-        assert_eq!(returned.subject, "Mira's seed");
+        assert_eq!(returned.subject, "Mira's track");
         // Mission control's Recent activity reads the same subjects and lists
         // the same names, so Hide names can mask them there too.
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
@@ -881,7 +882,7 @@ mod tests {
             mission
                 .activity
                 .iter()
-                .any(|row| row.subject == "Mira's seed")
+                .any(|row| row.subject == "Mira's track")
         );
         let entry = entries
             .into_iter()
@@ -950,7 +951,7 @@ mod tests {
     #[test]
     fn an_audit_subject_names_the_seed_owner_and_never_the_track_code() {
         let rounds = deadline_row("Classic");
-        assert_eq!(rounds.subject, "Mira's seed · Kwame (Round 3)");
+        assert_eq!(rounds.subject, "Mira's track · Kwame (Round 3)");
         assert!(
             rounds
                 .details
@@ -961,7 +962,7 @@ mod tests {
         assert!(rounds.people.contains(&"Kwame".to_string()));
 
         let queue = deadline_row("Queue");
-        assert_eq!(queue.subject, "Mira's seed · Kwame (step 2)");
+        assert_eq!(queue.subject, "Mira's track · Kwame (step 2)");
         assert!(!queue.subject.contains("S7F3A") && !queue.subject.contains("(R"));
     }
 

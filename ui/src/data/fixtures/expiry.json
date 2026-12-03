@@ -32,7 +32,7 @@
             "Noor"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Mateus's seed · Noor (step 1)"
+          "subject": "Mateus's track · Noor (step 1)"
         },
         {
           "action": "Offer expired",
@@ -61,7 +61,7 @@
             "Sofía"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Sofía's seed · Kwame (step 1)"
+          "subject": "Sofía's track · Kwame (step 1)"
         },
         {
           "action": "Offer expired",
@@ -90,7 +90,7 @@
             "Zeynep"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Zeynep's seed · Priya (step 1)"
+          "subject": "Zeynep's track · Priya (step 1)"
         },
         {
           "action": "Offer expired",
@@ -119,7 +119,7 @@
             "Lena K"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Lena K's seed · Ilya (step 1)"
+          "subject": "Lena K's track · Ilya (step 1)"
         },
         {
           "action": "Offer expired",
@@ -148,7 +148,7 @@
             "Lena K"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Kwame's seed · Lena K (step 1)"
+          "subject": "Kwame's track · Lena K (step 1)"
         },
         {
           "action": "Offer expired",
@@ -177,7 +177,7 @@
             "Zeynep"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Jonas's seed · Zeynep (step 1)"
+          "subject": "Jonas's track · Zeynep (step 1)"
         },
         {
           "action": "Offer expired",
@@ -206,7 +206,7 @@
             "Priya"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Priya's seed · Mateus (step 1)"
+          "subject": "Priya's track · Mateus (step 1)"
         },
         {
           "action": "Offer expired",
@@ -235,7 +235,7 @@
             "Noor"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Noor's seed · Jonas (step 1)"
+          "subject": "Noor's track · Jonas (step 1)"
         },
         {
           "action": "Offer expired",
@@ -264,7 +264,7 @@
             "Ilya"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Ilya's seed · Aiko (step 1)"
+          "subject": "Ilya's track · Aiko (step 1)"
         },
         {
           "action": "Offer expired",
@@ -293,7 +293,7 @@
             "Sofía"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Aiko's seed · Sofía (step 1)"
+          "subject": "Aiko's track · Sofía (step 1)"
         },
         {
           "action": "Queue release batch",
@@ -530,7 +530,7 @@
             "Zeynep"
           ],
           "reason": "eligible track",
-          "subject": "Jonas's seed · Zeynep"
+          "subject": "Jonas's track · Zeynep"
         },
         {
           "action": "Queue offer",
@@ -555,7 +555,7 @@
             "Noor"
           ],
           "reason": "eligible track",
-          "subject": "Noor's seed · Jonas"
+          "subject": "Noor's track · Jonas"
         },
         {
           "action": "Queue offer",
@@ -580,7 +580,7 @@
             "Zeynep"
           ],
           "reason": "eligible track",
-          "subject": "Zeynep's seed · Priya"
+          "subject": "Zeynep's track · Priya"
         },
         {
           "action": "Queue offer",
@@ -605,7 +605,7 @@
             "Lena K"
           ],
           "reason": "eligible track",
-          "subject": "Lena K's seed · Ilya"
+          "subject": "Lena K's track · Ilya"
         },
         {
           "action": "Queue offer",
@@ -630,7 +630,7 @@
             "Sofía"
           ],
           "reason": "eligible track",
-          "subject": "Aiko's seed · Sofía"
+          "subject": "Aiko's track · Sofía"
         },
         {
           "action": "Queue offer",
@@ -655,7 +655,7 @@
             "Sofía"
           ],
           "reason": "eligible track",
-          "subject": "Sofía's seed · Kwame"
+          "subject": "Sofía's track · Kwame"
         },
         {
           "action": "Queue offer",
@@ -680,7 +680,7 @@
             "Lena K"
           ],
           "reason": "eligible track",
-          "subject": "Kwame's seed · Lena K"
+          "subject": "Kwame's track · Lena K"
         },
         {
           "action": "Queue offer",
@@ -705,7 +705,7 @@
             "Ilya"
           ],
           "reason": "eligible track",
-          "subject": "Ilya's seed · Aiko"
+          "subject": "Ilya's track · Aiko"
         },
         {
           "action": "Queue offer",
@@ -730,7 +730,7 @@
             "Priya"
           ],
           "reason": "eligible track",
-          "subject": "Priya's seed · Mateus"
+          "subject": "Priya's track · Mateus"
         },
         {
           "action": "Queue offer",
@@ -755,7 +755,7 @@
             "Noor"
           ],
           "reason": "eligible track",
-          "subject": "Mateus's seed · Noor"
+          "subject": "Mateus's track · Noor"
         },
         {
           "action": "Joining closed and participants fixed",
@@ -842,10 +842,6 @@
             {
               "label": "Claim cap",
               "value": "4"
-            },
-            {
-              "label": "Expected tracks",
-              "value": "10"
             },
             {
               "label": "Release time",
@@ -945,7 +941,7 @@
             "Mateus",
             "Noor"
           ],
-          "subject": "Mateus's seed · Noor (step 1)"
+          "subject": "Mateus's track · Noor (step 1)"
         },
         {
           "action": "Offer expired",
@@ -956,7 +952,7 @@
             "Kwame",
             "Sofía"
           ],
-          "subject": "Sofía's seed · Kwame (step 1)"
+          "subject": "Sofía's track · Kwame (step 1)"
         },
         {
           "action": "Offer expired",
@@ -967,7 +963,7 @@
             "Priya",
             "Zeynep"
           ],
-          "subject": "Zeynep's seed · Priya (step 1)"
+          "subject": "Zeynep's track · Priya (step 1)"
         },
         {
           "action": "Offer expired",
@@ -978,7 +974,7 @@
             "Ilya",
             "Lena K"
           ],
-          "subject": "Lena K's seed · Ilya (step 1)"
+          "subject": "Lena K's track · Ilya (step 1)"
         },
         {
           "action": "Offer expired",
@@ -989,7 +985,7 @@
             "Kwame",
             "Lena K"
           ],
-          "subject": "Kwame's seed · Lena K (step 1)"
+          "subject": "Kwame's track · Lena K (step 1)"
         },
         {
           "action": "Offer expired",
@@ -1000,7 +996,7 @@
             "Jonas",
             "Zeynep"
           ],
-          "subject": "Jonas's seed · Zeynep (step 1)"
+          "subject": "Jonas's track · Zeynep (step 1)"
         }
       ],
       "audio": {
@@ -1065,10 +1061,6 @@
           "value": "10 anonymous tracks"
         },
         {
-          "label": "Expected tracks",
-          "value": "10"
-        },
-        {
           "label": "Claim cap",
           "value": "4"
         },
@@ -1082,7 +1074,7 @@
         },
         {
           "label": "Audio previews",
-          "value": "Bundled copy"
+          "value": "Built into the app"
         }
       ],
       "firstRun": false,
@@ -1105,7 +1097,6 @@
       "passedTurns": [],
       "queueOverview": {
         "claimedHandoffs": 0,
-        "expectedSongs": 10,
         "exposedPairs": 0,
         "gapCount": 90,
         "gapReasons": [
@@ -2171,7 +2162,7 @@
       "eventName": "Autumn Queue",
       "eventState": "Active",
       "posts": [
-        "Autumn Queue — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep\n**Untitled · Sofía's seed**\nStarted by Sofía\n**Untitled · Lena K's seed**\nStarted by Lena K\n**Untitled · Ilya's seed**\nStarted by Ilya\n**Untitled · Kwame's seed**\nStarted by Kwame\n**Untitled · Noor's seed**\nStarted by Noor\n**Untitled · Priya's seed**\nStarted by Priya\n**Untitled · Mateus' seed**\nStarted by Mateus\n**Untitled · Jonas' seed**\nStarted by Jonas\n**Untitled · Aiko's seed**\nStarted by Aiko"
+        "Autumn Queue — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep\n**Untitled · Sofía's track**\nStarted by Sofía\n**Untitled · Lena K's track**\nStarted by Lena K\n**Untitled · Ilya's track**\nStarted by Ilya\n**Untitled · Kwame's track**\nStarted by Kwame\n**Untitled · Noor's track**\nStarted by Noor\n**Untitled · Priya's track**\nStarted by Priya\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Jonas' track**\nStarted by Jonas\n**Untitled · Aiko's track**\nStarted by Aiko"
       ],
       "publishBlockers": [],
       "published": false,
@@ -2219,7 +2210,6 @@
         "mode": "Queue",
         "name": "Autumn Queue",
         "queueClaimsPerParticipant": 4,
-        "queueExpectedSongs": 10,
         "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
@@ -2273,7 +2263,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the participants are fixed",
+      "lockedWhen": "after joining closes",
       "maxFileMib": 20,
       "minExchangeRounds": 0,
       "notice": null,

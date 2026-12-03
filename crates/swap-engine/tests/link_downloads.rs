@@ -243,7 +243,7 @@ async fn a_link_edit_is_stored_like_an_attachment() {
 
     let dms = harness.dms_to(&user(0));
     assert!(
-        dms.iter().any(|dm| dm.contains("Got version 2 of your")),
+        dms.iter().any(|dm| dm.contains("Got your file for your")),
         "{dms:?}"
     );
     for dm in harness.discord.sent_dms() {
@@ -399,19 +399,51 @@ fn button(user_id: &str, custom_id: &str) -> InboundEvent {
     }
 }
 
-// scenario: The bot ignores a link from a person who cannot send a file now
+// D-122 (amends D-121): a link at a time with no open turn gets the answer
+// that an attachment gets, and the bot downloads nothing.
+// scenario: The bot answers a link from a person who cannot send a file now
 #[tokio::test]
-async fn a_link_from_a_person_without_an_open_turn_is_ignored() {
+async fn a_link_without_an_open_turn_gets_the_attachment_answer() {
     let (harness, _) = Harness::claimed();
     let url = "https://files.example.com/a.it";
     harness.fetcher.add(url, &seed_bytes(5));
     harness
-        .service
-        .process(link_event("user-stranger", "m-x", url))
-        .await
-        .unwrap();
-    harness.service.drain_pending().await.unwrap();
-    assert!(harness.dms_to("user-stranger").is_empty(), "no answer");
+        .fetcher
+        .add("https://cdn.example/a.it", &seed_bytes(6));
+    // A stranger, and user 1 who holds an offer but no claimed turn.
+    for (person, attached) in [("user-stranger", "user-other"), ("user-01", "user-02")] {
+        harness
+            .service
+            .process(link_event(person, &format!("m-{person}"), url))
+            .await
+            .unwrap();
+        harness
+            .service
+            .process(InboundEvent::DmAttachment {
+                user_id: DiscordUserId::new(attached),
+                channel_id: DiscordChannelId::new("dm-2"),
+                message_id: MessageId::new(format!("m-{attached}")),
+                author_name: None,
+                author_handle: None,
+                attachment: DmAttachment {
+                    id: "a-1".to_string(),
+                    filename: "a.it".to_string(),
+                    url: "https://cdn.example/a.it".to_string(),
+                    size: 64,
+                },
+            })
+            .await
+            .unwrap();
+        harness.service.drain_pending().await.unwrap();
+        let link = harness.dms_to(person);
+        let file = harness.dms_to(attached);
+        assert_eq!(link.last(), file.last(), "the same answer: {link:?}");
+        assert!(
+            link.iter()
+                .all(|dm| !dm.ends_with(swap_engine::copy::LINK_DOWNLOADING)),
+            "{link:?}"
+        );
+    }
     assert!(harness.link_audit().is_empty(), "no download");
 }
 
@@ -429,7 +461,7 @@ async fn a_link_download_starts_with_a_short_answer() {
         .unwrap_or_else(|| panic!("{dms:?}"));
     let receipt = dms
         .iter()
-        .position(|dm| dm.contains("Got version 2 of your"))
+        .position(|dm| dm.contains("Got your file for your"))
         .unwrap_or_else(|| panic!("{dms:?}"));
     assert!(ack < receipt, "{dms:?}");
     assert_eq!(harness.versions(&track), 2);

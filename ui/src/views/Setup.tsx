@@ -3,54 +3,46 @@ import type { EventDraft, EventSummary, SetupData, SetupReadiness } from "../typ
 import { Button, Field, PageHeader, Skeleton, Toggle } from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
-import { earlySignupLine } from "./mission/phase";
+import { closeVerb, earlySignupLine } from "./mission/phase";
 import { claimCapSentence } from "../components/claimCap";
 import { StatusPostToggle } from "../StatusPostToggle";
 import { countOf, messages } from "../i18n";
 
-function stepEntries(editing: boolean) {
+/**
+ * D-122: one page for create and edit. The name and the shape come first,
+ * the rest is in Advanced; then one review. A locked event shows the same
+ * page with the locked fields read-only.
+ */
+export function createSteps(editing = false) {
   return [
-    { id: "basics", label: "Basics", detail: "Name, mode, windows" },
     {
-      id: "files",
-      label: "Starter pack",
-      detail: "Optional",
+      id: "start",
+      label: editing ? "Event settings" : "Name the event",
+      detail: "Name and size",
     },
-    { id: "groups", label: "Groups", detail: "Rotation and cadence" },
-    {
-      id: "review",
-      label: "Review",
-      detail: editing ? "Check and save" : "Check and create",
-    },
+    { id: "review", label: "Review", detail: editing ? "Check and save" : "Check and create" },
   ];
-}
-
-/** The create path keeps the name first and puts the rest in Advanced. */
-export function createSteps() {
-  return [
-    { id: "start", label: "Name the event", detail: "Name and size" },
-    { id: "review", label: "Review", detail: "Check and create" },
-  ];
-}
-
-function stepIntro(index: number, editing: boolean): string {
-  return [
-    "Set the name, mode, and deadline windows.",
-    "Choose the starter pack and how its samples are reviewed.",
-    "Decide how people rotate for a large classic event.",
-    editing
-      ? "Check the shape, then save your changes."
-      : "Check the shape, then create the event.",
-  ][index]!;
 }
 
 /** The formats an event without a starter pack takes (D-087). */
 const DEFAULT_FORMATS = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3"];
 
 const NAME_FAILURE = "Add an event name to continue.";
-/** S9: the engine locks the settings when the host closes joining. */
-const LOCK_SENTENCE =
-  "The settings lock when you close joining. After that you can still change the round length, the extension rule, and auto-skip.";
+/**
+ * S9: the engine locks the settings at the close step. D-122: rounds mode
+ * closes Round 1; the queue closes joining.
+ */
+function lockSentence(mode: EventDraft["mode"]): string {
+  return `The settings lock when you ${closeVerb({ mode })}. After that you can still change the round length, the extension rule, and auto-skip.`;
+}
+
+/** What the engine lets the host change on a locked event (MSW-202). */
+type SetupLock = {
+  data: SetupData;
+  editable: Set<string>;
+  /** A round length outside the phase chain's bound (MSW-276). */
+  lengthFailure: string | null;
+};
 const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";
 
 /**
@@ -69,7 +61,7 @@ export function shapeSummary(draft: EventDraft): string {
   }
   return draft.handoffPolicy === "Strict"
     ? "The round count follows the number of people. Each person edits every other track once."
-    : "The round count follows the number of people. Each person edits up to their claim cap.";
+    : "The round count follows the number of people. Each person picks how many tracks to edit.";
 }
 
 function claimReminderInvalid(draft: EventDraft): boolean {
@@ -134,10 +126,6 @@ function claimCapFailure(draft: EventDraft): string | null {
   return outOfRange(draft.queueClaimsPerParticipant, 1, 40)
     ? "Enter a claim cap from 1 to 40."
     : null;
-}
-
-function expectedTracksFailure(draft: EventDraft): string | null {
-  return outOfRange(draft.queueExpectedSongs, 1, 1000) ? "Enter 1 to 1000 expected tracks." : null;
 }
 
 /** Manual groups: 1 to 4 groups, 2 to 20 people in each group. */
@@ -252,16 +240,15 @@ export function SetupView({
   onSave: (draft: EventDraft) => void;
 }) {
   const editing = data.event !== null;
+  const locked = editing && data.locked;
   const [step, setStep] = useState(() => {
-    const initial = new URLSearchParams(window.location.search).get("step");
-    // The create path has two steps: name, then the consequence summary. The
-    // edit path keeps its four steps.
-    const last = editing ? 3 : 1;
-    if (initial === "review") {
-      return last;
+    // D-122: create and edit share two steps: the settings, then the review.
+    // A locked event has one page and no review.
+    if (locked) {
+      return 0;
     }
-    const numeric = Number(initial);
-    return Number.isInteger(numeric) && numeric >= 0 && numeric <= last ? numeric : 0;
+    const initial = new URLSearchParams(window.location.search).get("step");
+    return initial === "review" || initial === "1" ? 1 : 0;
   });
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const footerRef = useRef<HTMLDivElement | null>(null);
@@ -320,15 +307,7 @@ export function SetupView({
       document.getElementById("queue-settings")?.scrollIntoView?.({ block: "start" });
     }
   }, [draft.mode]);
-  const activeSteps =
-    draft.mode === "Queue"
-      ? stepEntries(editing).map((entry) =>
-          entry.id === "groups"
-            ? { ...entry, label: "Queue", detail: "Claims and releases" }
-            : entry,
-        )
-      : stepEntries(editing);
-  const steps = editing ? activeSteps : createSteps();
+  const steps = createSteps(editing);
 
   function update<K extends keyof EventDraft>(key: K, value: EventDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -341,17 +320,15 @@ export function SetupView({
   const releaseInvalid = releaseTimeInvalid(draft);
   const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds, derivedRounds);
   // Every impossible number is refused where the host typed it (MSW-276).
-  const draftFailure =
-    roundsErrorMessage ??
-    claimCapFailure(draft) ??
-    expectedTracksFailure(draft) ??
-    groupsFailure(draft) ??
-    timingFailure(draft);
+  // A locked field cannot change, so only the editable ones can fail.
+  const draftFailure = locked
+    ? null
+    : (roundsErrorMessage ??
+      claimCapFailure(draft) ??
+      groupsFailure(draft) ??
+      timingFailure(draft));
   const nameMissing = draft.name.trim().length === 0;
-  const canContinue =
-    !(step === 0 && nameMissing) && !reminderFailure && !releaseInvalid && !draftFailure;
-  const isLast = step === steps.length - 1;
-  const locked = editing && data.locked;
+  const isLast = locked || step === steps.length - 1;
   // A refused round length belongs at its field, where the fix is.
   const roundsProblem = problem && /(exchange|editing) rounds/i.test(problem) ? problem : null;
   const pageProblem = problem && !(roundsProblem && step === 0 && !locked) ? problem : null;
@@ -364,37 +341,27 @@ export function SetupView({
           data.roundLengthMinHours
         } to ${data.roundLengthMaxHours} hours.`
       : null;
-  const canSave =
-    draft.name.trim().length > 0 && !reminderFailure && !draftFailure && !lengthFailure;
+  const lock: SetupLock | undefined = locked ? { data, editable, lengthFailure } : undefined;
   const readinessBlock = readinessFailure(readiness);
-  // A step is complete by its own state, not by its position: a host can jump
-  // straight to Review, and an empty name is not a finished Basics step.
-  const stepComplete = [
-    !nameMissing && !reminderFailure && !releaseInvalid && !draftFailure,
-    true,
-    draft.mode === "Queue" ||
-      draft.groupMode !== "Manual" ||
-      (draft.groupCount >= 1 && draft.groupSize >= 2),
-    false,
-  ];
-  const stepState = (index: number) =>
-    index === step ? "current" : stepComplete[index] ? "done" : "next";
-  // A disabled Continue or Create says why, next to the button. Each failure
+  // A disabled Review or Create says why, next to the button. Each failure
   // has one sentence, and the field and the button repeat that same sentence.
   // Readiness gates the event that does not exist yet; editing an existing
   // event saves its settings without asking for the bot again.
-  const blocker =
-    (step === 0 || isLast) && nameMissing
+  const blocker = locked
+    ? lengthFailure
+    : nameMissing
       ? NAME_FAILURE
-      : draftFailure
-        ? draftFailure
-        : reminderFailure
-          ? reminderFailure
-          : releaseInvalid
-            ? RELEASE_FAILURE
-            : isLast && !editing
-              ? readinessBlock
-              : null;
+      : (draftFailure ??
+        reminderFailure ??
+        (releaseInvalid ? RELEASE_FAILURE : isLast && !editing ? readinessBlock : null));
+  const saveDisabled = locked
+    ? Boolean(lengthFailure)
+    : nameMissing ||
+      Boolean(draftFailure) ||
+      Boolean(reminderFailure) ||
+      releaseInvalid ||
+      (!editing && Boolean(readinessBlock));
+  const closeStep = closeVerb({ mode: draft.mode });
 
   return (
     <div
@@ -406,13 +373,13 @@ export function SetupView({
         description={
           !editing
             ? data.firstRun
-              ? "Set the shape before anyone sends a first track (seed). These choices lock when you close joining."
-              : "Set the shape for a new event. These choices lock when you close joining."
+              ? `Set the shape before anyone sends a first track (seed). These choices lock when you ${closeStep}.`
+              : `Set the shape for a new event. These choices lock when you ${closeStep}.`
             : locked && editable.size === 0
               ? "The event is revealed."
               : locked
-                ? "Joining is closed, so most settings are locked. You can still change the round lengths, the extension rule, and auto-skip."
-                : `Change the settings of ${data.event?.name}. These choices lock when you close joining.`
+                ? `You closed ${draft.mode === "Queue" ? "joining" : "Round 1"}, so most settings are locked. You can still change the round lengths, the extension rule, and auto-skip.`
+                : `Change the settings of ${data.event?.name}. These choices lock when you ${closeStep}.`
         }
         actions={editing ? null : <span className="page-header__note">New event draft</span>}
       />
@@ -445,240 +412,137 @@ export function SetupView({
         </div>
       ) : null}
 
-      {locked ? (
-        <LockedSetup
-          data={data}
-          draft={draft}
-          update={update}
-          timezone={timezone}
-          editable={editable}
-          canSave={canSave}
-          lengthFailure={lengthFailure}
-          readiness={readiness}
-          onAction={onAction}
-          onSave={() => onSave(draft)}
-        />
-      ) : (
-        <>
-          {editing ? (
-            <ol className="wizard-steps" aria-label="Setup steps" role="list">
-              {activeSteps.map((entry, index) => {
-                const state = stepState(index);
-                return (
-                  <li key={entry.id}>
-                    <button
-                      type="button"
-                      className={`wizard-step wizard-step--${state}`}
-                      data-state={state}
-                      aria-current={index === step ? "step" : undefined}
-                      onClick={() => setStep(index)}
-                    >
-                      {state === "done" ? (
-                        <span className="wizard-step__mark" aria-hidden="true">
-                          <Icon name="check" size={14} />
-                        </span>
-                      ) : null}
-                      <span>
-                        {state === "done" ? (
-                          <span className="visually-hidden">Completed </span>
-                        ) : null}
-                        <strong>{entry.label}</strong>
-                        <small>{entry.detail}</small>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          ) : null}
-
-          <section className="card wizard-card" aria-labelledby="wizard-title">
-            <div className="card__header">
-              <div>
-                <h2 id="wizard-title" ref={titleRef} tabIndex={-1}>
-                  {steps[step]?.label}
-                </h2>
-                <p className="card__subtitle">
-                  {!editing
-                    ? step === 0
-                      ? "Give the event a name. The defaults work for most groups. Open Advanced to change the shape."
-                      : "Check what will happen, then create the event."
-                    : step === 2 && draft.mode === "Queue"
-                      ? "The queue has one list for everyone. Claims and releases are set in Basics. There are no groups."
-                      : stepIntro(step, editing)}
-                </p>
-              </div>
-            </div>
-
-            {!editing ? (
-              step === 0 ? (
-                <CreateStartStep
-                  draft={draft}
-                  update={update}
-                  timezone={timezone}
-                  minExchangeRounds={data.minExchangeRounds}
-                  derivedRounds={derivedRounds}
-                  roundsProblem={roundsProblem}
-                  people={data.event?.participants ?? null}
-                  tracks={data.event?.tracks ?? null}
-                  maxMib={data.maxFileMib}
-                />
+      <section className="card wizard-card" aria-labelledby="wizard-title">
+        <div className="card__header">
+          <div>
+            <h2 id="wizard-title" ref={titleRef} tabIndex={-1}>
+              {steps[step]?.label}
+            </h2>
+            <p className="card__subtitle">
+              {locked ? (
+                // The banner above states when the settings locked.
+                <>
+                  <Icon name="lock" size={14} />{" "}
+                  {editable.size > 0
+                    ? "Fields you can still change are open; the rest are read-only."
+                    : "Every field is read-only."}
+                </>
+              ) : step === 0 ? (
+                editing ? (
+                  "Change the name and the mode here. Open Advanced to change the rounds, the pack, the groups, and the timing."
+                ) : (
+                  "Give the event a name. The defaults work for most groups. Open Advanced to change the shape."
+                )
+              ) : editing ? (
+                "Check what will happen, then save your changes."
               ) : (
-                <CreateReviewStep
-                  data={data}
-                  draft={draft}
-                  readiness={readiness}
-                  onEdit={setStep}
-                  onAction={onAction}
-                  onStatusPost={(statusPost) => update("statusPost", statusPost)}
-                />
-              )
-            ) : null}
-            {editing && step === 0 ? (
-              <BasicsStep
-                draft={draft}
-                update={update}
-                timezone={timezone}
-                minExchangeRounds={data.minExchangeRounds}
-                derivedRounds={derivedRounds}
-                roundsProblem={roundsProblem}
-                people={data.event?.participants ?? null}
-                tracks={data.event?.tracks ?? null}
-              />
-            ) : null}
-            {editing && step === 1 ? <FilesStep maxMib={data.maxFileMib} /> : null}
-            {editing && step === 2 ? (
-              draft.mode === "Queue" ? (
-                <div className="wizard-grid">
-                  <p className="field-help">
-                    The queue has no rounds and no groups. The claim window, edit window, expected
-                    tracks, claim cap, and release time are in Basics.
+                "Check what will happen, then create the event."
+              )}
+            </p>
+          </div>
+        </div>
+
+        {step === 0 ? (
+          <CreateStartStep
+            draft={draft}
+            update={update}
+            timezone={timezone}
+            minExchangeRounds={data.minExchangeRounds}
+            derivedRounds={derivedRounds}
+            roundsProblem={roundsProblem}
+            people={data.event?.participants ?? null}
+            tracks={data.event?.tracks ?? null}
+            maxMib={data.maxFileMib}
+            lock={lock}
+          />
+        ) : (
+          <CreateReviewStep
+            data={data}
+            draft={draft}
+            readiness={readiness}
+            onEdit={setStep}
+            onAction={onAction}
+            onStatusPost={(statusPost) => update("statusPost", statusPost)}
+          />
+        )}
+        {locked ? <AnnouncementSection locked draft={draft} onStatusPost={() => {}} /> : null}
+
+        {locked && editable.size === 0 ? null : (
+          <div className="wizard-actions" ref={footerRef}>
+            {step === 0 ? (
+              <span />
+            ) : (
+              <Button variant="secondary" onClick={() => setStep(0)}>
+                Back
+              </Button>
+            )}
+            {/* The reason sits beside the button it describes, inside the
+                same row, so a short window never separates the two (MSW-278). */}
+            <div className="wizard-actions__submit">
+              {blocker ? (
+                <div className="wizard-actions__blocker">
+                  <p className="field-help" id="wizard-blocker">
+                    {blocker}
                   </p>
-                  <p className="field-help">
-                    Claim reminder:{" "}
-                    {draft.claimReminderHours === null
-                      ? "none"
-                      : `${draft.claimReminderHours} hours after the offer`}
-                    . Release time: {draft.queueReleaseTime}.
-                  </p>
-                  <Button variant="secondary" onClick={() => setStep(0)}>
-                    Edit queue settings
-                  </Button>
+                  {isLast && !editing && readiness?.botConfigured === false ? (
+                    // The way out sits beside the dead button, not only in
+                    // the readiness list below the fold (cold-start review,
+                    // cycle 5).
+                    <Button variant="secondary" onClick={() => onAction("Connect the bot")}>
+                      Connect the bot
+                    </Button>
+                  ) : null}
                 </div>
+              ) : null}
+              {isLast ? (
+                <Button
+                  variant="primary"
+                  actionId={editing ? "save-event-settings" : "create-event"}
+                  icon="check"
+                  onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
+                  disabled={saveDisabled}
+                  describedBy={blocker ? "wizard-blocker" : undefined}
+                >
+                  {editing ? "Save changes" : "Create event"}
+                </Button>
               ) : (
-                <GroupsStep draft={draft} update={update} />
-              )
-            ) : null}
-            {editing && step === 3 ? (
-              <ReviewStep
-                data={data}
-                draft={draft}
-                timezone={timezone}
-                readiness={readiness}
-                onEdit={setStep}
-                onAction={onAction}
-                onStatusPost={(statusPost) => update("statusPost", statusPost)}
-              />
-            ) : null}
-
-            <div className="wizard-actions" ref={footerRef}>
-              {step === 0 ? <span /> : null}
-              {step === 0 ? null : (
-                <Button variant="secondary" onClick={() => setStep(Math.max(0, step - 1))}>
-                  Back
+                <Button
+                  variant="primary"
+                  actionId="continue-setup"
+                  icon="arrow-right"
+                  onClick={() => setStep(1)}
+                  disabled={Boolean(blocker)}
+                  describedBy={blocker ? "wizard-blocker" : undefined}
+                >
+                  Review settings
                 </Button>
               )}
-              {/* The reason sits beside the button it describes, inside the
-                  same row, so a short window never separates the two (MSW-278). */}
-              <div className="wizard-actions__submit">
-                {blocker ? (
-                  <div className="wizard-actions__blocker">
-                    <p className="field-help" id="wizard-blocker">
-                      {blocker}
-                    </p>
-                    {isLast && !editing && readiness?.botConfigured === false ? (
-                      // The way out sits beside the dead button, not only in
-                      // the readiness list below the fold (cold-start review,
-                      // cycle 5).
-                      <Button variant="secondary" onClick={() => onAction("Connect the bot")}>
-                        Connect the bot
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-                {isLast ? (
-                  <Button
-                    variant="primary"
-                    actionId={editing ? "save-event-settings" : "create-event"}
-                    icon="check"
-                    onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
-                    disabled={
-                      nameMissing ||
-                      Boolean(draftFailure) ||
-                      Boolean(reminderFailure) ||
-                      releaseInvalid ||
-                      (!editing && Boolean(readinessBlock))
-                    }
-                    describedBy={blocker ? "wizard-blocker" : undefined}
-                  >
-                    {editing ? "Save changes" : "Create event"}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    actionId="continue-setup"
-                    icon="arrow-right"
-                    onClick={() => setStep(step + 1)}
-                    disabled={!canContinue}
-                    describedBy={blocker ? "wizard-blocker" : undefined}
-                  >
-                    {editing ? "Continue" : "Review settings"}
-                  </Button>
-                )}
-              </div>
             </div>
-          </section>
-        </>
-      )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
 
-/// The locked setup. The safe subset stays editable; every other setting is a
-/// read-only summary with the lock time (MSW-202).
-function LockedSetup({
-  data,
+/**
+ * The round window on a locked event: the bound the phase chain allows, the
+ * reason for the change, and the round it applies from. It says why it is
+ * read-only when no round can change (MSW-114, MSW-202).
+ */
+function LockedRoundWindow({
   draft,
   update,
-  timezone,
-  editable,
-  canSave,
-  lengthFailure,
-  readiness,
-  onAction,
-  onSave,
+  lock,
 }: {
-  data: SetupData;
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
-  timezone?: string;
-  editable: Set<string>;
-  canSave: boolean;
-  /** A round length outside the phase chain's bound (MSW-276). */
-  lengthFailure: string | null;
-  readiness: SetupReadiness | null;
-  onAction: (label: string) => void;
-  onSave: () => void;
+  lock: SetupLock;
 }) {
-  // MSW-114: the control shows the bound that the phase chain allows, and it
-  // says why it is read-only when no round can change.
+  const { data, editable, lengthFailure } = lock;
   const lengthEditable = editable.has("round_length");
-  // The final round length follows the round window when it is empty.
-  const finalEditable = draft.mode !== "Queue" && editable.has("final_round_length");
   // The reason belongs to the next length change, so the select starts empty.
   const [reasonPicked, setReasonPicked] = useState(false);
-  const lengthReason = data.roundLengthLockedReason;
-  const showLength = lengthEditable || lengthReason !== null;
   const minHours = data.roundLengthMinHours;
   const maxHours = data.roundLengthMaxHours;
   const fromRound = data.roundLengthFromRound;
@@ -686,184 +550,113 @@ function LockedSetup({
     ? draft.mode === "Queue"
       ? `Hours to edit and submit after a claim. The shortest is ${countOf(minHours, "hour")}. A claim that is open keeps its deadline.`
       : `New rounds use this length. The shortest is ${countOf(minHours, "hour")}: the claim window. A round that is open keeps its deadline.`
-    : (lengthReason ?? "");
-
+    : (data.roundLengthLockedReason ?? "The round length is locked.");
   return (
     <>
-      {/* After the reveal nothing changes, so an empty change card is noise. */}
-      {editable.size > 0 || showLength ? (
-        <section className="card wizard-card" aria-labelledby="locked-change-title">
-          <div className="card__header">
-            <div>
-              <h2 id="locked-change-title" tabIndex={-1}>
-                What you can still change
-              </h2>
-              <p className="card__subtitle">
-                These settings keep the plan, the participants, and the stored files as they are.
-              </p>
-            </div>
-          </div>
-
-          {showLength ? (
-            <div className="form-grid">
-              <Field
-                label={draft.mode === "Queue" ? "Edit window" : "Round window"}
-                htmlFor="locked-round-window"
-                helpId="locked-round-help"
-                help={lengthHelp}
-              >
-                <div className="number-control">
-                  <input
-                    id="locked-round-window"
-                    data-field="locked-round-window"
-                    aria-describedby={
-                      lengthFailure
-                        ? "locked-round-help locked-round-window-error"
-                        : "locked-round-help"
-                    }
-                    aria-invalid={lengthFailure ? true : undefined}
-                    className="input"
-                    type="number"
-                    min={minHours}
-                    max={maxHours}
-                    disabled={!lengthEditable}
-                    value={draft.roundWindowHours}
-                    onChange={(event) =>
-                      update("roundWindowHours", Number(event.target.value) || minHours)
-                    }
-                  />
-                  <span>hours</span>
-                </div>
-                {lengthFailure ? (
-                  <div className="field-error" id="locked-round-window-error" role="alert">
-                    {lengthFailure}
-                  </div>
-                ) : null}
-              </Field>
-              {lengthEditable ? (
-                <Field
-                  label="Why the length changes"
-                  htmlFor="locked-round-reason"
-                  helpId="locked-round-reason-help"
-                  help="This reason goes in the event log."
-                >
-                  <select
-                    id="locked-round-reason"
-                    data-field="locked-round-reason"
-                    aria-describedby="locked-round-reason-help"
-                    className="input"
-                    value={reasonPicked ? draft.roundLengthReason : ""}
-                    onChange={(event) => {
-                      setReasonPicked(true);
-                      update(
-                        "roundLengthReason",
-                        event.target.value as EventDraft["roundLengthReason"],
-                      );
-                    }}
-                  >
-                    <option value="" disabled>
-                      Choose a reason
-                    </option>
-                    <option value="too_short">The round was too short</option>
-                    <option value="holiday">A holiday</option>
-                    <option value="group_needs_time">The group needs time</option>
-                    <option value="other">Other</option>
-                  </select>
-                </Field>
-              ) : null}
-              {fromRound !== null && lengthEditable ? (
-                <p className="field-help" id="locked-round-scope">
-                  This length applies from Round {fromRound} onward.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          {finalEditable ? (
-            <div className="form-grid">
-              <Field
-                label="Final round length"
-                htmlFor="locked-final-round-window"
-                helpId="locked-final-round-help"
-                help="Hours for the last round. Leave it empty to use the round window. Once the final round opens, its deadline stays."
-              >
-                <div className="number-control">
-                  <input
-                    id="locked-final-round-window"
-                    data-field="locked-final-round-window"
-                    aria-describedby="locked-final-round-help"
-                    className="input"
-                    type="number"
-                    min={12}
-                    max={336}
-                    placeholder={String(draft.roundWindowHours)}
-                    value={draft.finalRoundWindowHours ?? ""}
-                    onChange={(event) =>
-                      update(
-                        "finalRoundWindowHours",
-                        event.target.value === "" ? null : Number(event.target.value) || 12,
-                      )
-                    }
-                  />
-                  <span>hours</span>
-                </div>
-              </Field>
-            </div>
-          ) : null}
-          {/* D-118: the engine keeps these editable after the lock. */}
-          {editable.has("extension_policy") || editable.has("auto_skip") ? (
-            <TurnRulesFields draft={draft} update={update} />
-          ) : null}
-
-          {editable.size > 0 ? (
-            <div className="wizard-actions">
-              <Button
-                variant="primary"
-                actionId="save-event-settings"
-                icon="check"
-                onClick={onSave}
-                disabled={!canSave}
-                describedBy={lengthFailure ? "locked-round-window-error" : undefined}
-              >
-                Save changes
-              </Button>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      <section className="card" aria-labelledby="locked-settings-title">
-        <div className="card__header">
-          <div>
-            <h2 id="locked-settings-title">Locked settings</h2>
-            <p className="card__subtitle">
-              <Icon name="lock" size={14} /> Locked {data.lockedWhen}.
-              {editable.size > 0 ? " These values stay as they are." : null}
-            </p>
-          </div>
+      <Field
+        label={draft.mode === "Queue" ? "Edit window" : "Round window"}
+        htmlFor="locked-round-window"
+        helpId="locked-round-help"
+        help={lengthHelp}
+      >
+        <div className="number-control">
+          <input
+            id="locked-round-window"
+            data-field="locked-round-window"
+            aria-describedby={
+              lengthFailure ? "locked-round-help locked-round-window-error" : "locked-round-help"
+            }
+            aria-invalid={lengthFailure ? true : undefined}
+            className="input"
+            type="number"
+            min={minHours}
+            max={maxHours}
+            disabled={!lengthEditable}
+            value={draft.roundWindowHours}
+            onChange={(event) => update("roundWindowHours", Number(event.target.value) || minHours)}
+          />
+          <span>hours</span>
         </div>
-        <ReviewStep
-          data={data}
-          draft={draft}
-          timezone={timezone}
-          readiness={readiness}
-          onEdit={undefined}
-          onAction={onAction}
-          showReadiness={false}
-          hideRoundWindow={showLength}
-          hideFinalRound={finalEditable}
-          onStatusPost={(statusPost) => update("statusPost", statusPost)}
-        />
-      </section>
+        {lengthFailure ? (
+          <div className="field-error" id="locked-round-window-error" role="alert">
+            {lengthFailure}
+          </div>
+        ) : null}
+      </Field>
+      {lengthEditable ? (
+        <Field
+          label="Why the length changes"
+          htmlFor="locked-round-reason"
+          helpId="locked-round-reason-help"
+          help="This reason goes in the event log."
+        >
+          <select
+            id="locked-round-reason"
+            data-field="locked-round-reason"
+            aria-describedby="locked-round-reason-help"
+            className="input"
+            value={reasonPicked ? draft.roundLengthReason : ""}
+            onChange={(event) => {
+              setReasonPicked(true);
+              update("roundLengthReason", event.target.value as EventDraft["roundLengthReason"]);
+            }}
+          >
+            <option value="" disabled>
+              Choose a reason
+            </option>
+            <option value="too_short">The round was too short</option>
+            <option value="holiday">A holiday</option>
+            <option value="group_needs_time">The group needs time</option>
+            <option value="other">Other</option>
+          </select>
+        </Field>
+      ) : null}
+      {fromRound !== null && lengthEditable ? (
+        <p className="field-help" id="locked-round-scope">
+          This length applies from Round {fromRound} onward.
+        </p>
+      ) : null}
     </>
+  );
+}
+
+/** The status post switch, or its locked value. */
+function AnnouncementSection({
+  locked,
+  draft,
+  onStatusPost,
+}: {
+  locked: boolean;
+  draft: EventDraft;
+  onStatusPost: (statusPost: boolean) => void;
+}) {
+  return (
+    <section className="review-section" aria-label="Announcement">
+      <div className="review-section__head">
+        <h3>Announcement</h3>
+      </div>
+      {locked ? (
+        <dl className="review-grid">
+          <ReviewRow
+            label="Status post"
+            value={draft.statusPost ? "On. The setting is locked." : "Off. The setting is locked."}
+          />
+        </dl>
+      ) : (
+        <StatusPostToggle checked={draft.statusPost} onChange={onStatusPost} />
+      )}
+    </section>
   );
 }
 
 function NameField({
   draft,
   update,
+  disabled = false,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  disabled?: boolean;
 }) {
   return (
     <Field
@@ -878,31 +671,11 @@ function NameField({
         aria-describedby="event-name-help"
         className="input"
         value={draft.name}
+        disabled={disabled}
         placeholder="For example, Spring Swap 2027"
         onChange={(event) => update("name", event.target.value)}
       />
     </Field>
-  );
-}
-
-function BasicsStep(props: {
-  draft: EventDraft;
-  update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
-  timezone?: string;
-  minExchangeRounds: number;
-  /** Editing rounds derived from the seeded tracks, when the event has them. */
-  derivedRounds: number | null;
-  /** The engine's refusal of a round length, at the field that causes it. */
-  roundsProblem: string | null;
-  /** MSW-206: the roster facts that the claim cap sentence needs. */
-  people: number | null;
-  tracks: number | null;
-}) {
-  return (
-    <div className="wizard-grid">
-      <NameField draft={props.draft} update={props.update} />
-      <BasicsFields {...props} />
-    </div>
   );
 }
 
@@ -913,12 +686,14 @@ function BasicsStep(props: {
 function ModeField({
   draft,
   update,
+  disabled = false,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  disabled?: boolean;
 }) {
   return (
-    <fieldset className="choice-field">
+    <fieldset className="choice-field" disabled={disabled}>
       <legend className="field-label">How do tracks move?</legend>
       <div className="choice-row" role="radiogroup" aria-label="Event mode">
         {/* S14: native radios give one tab stop and arrow keys (WAI-ARIA). */}
@@ -965,13 +740,15 @@ function ModeField({
 function TurnRulesFields({
   draft,
   update,
+  disabled = false,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  disabled?: boolean;
 }) {
   const grace = draft.autoSkipGraceHours ?? null;
   return (
-    <div className="form-grid" id="turn-rules">
+    <fieldset className="form-grid" id="turn-rules" disabled={disabled}>
       <Field
         label="More time"
         htmlFor="extension-policy"
@@ -1029,7 +806,7 @@ function TurnRulesFields({
           </Field>
         ) : null}
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -1044,11 +821,14 @@ function BasicsFields({
   people,
   tracks,
   showMode = true,
+  lock,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
   /** False where the page already shows the mode choice above. */
   showMode?: boolean;
+  /** D-122: a locked event shows the same fields; only the open ones change. */
+  lock?: SetupLock;
   timezone?: string;
   minExchangeRounds: number;
   /** Editing rounds derived from the seeded tracks, when the event has them. */
@@ -1059,11 +839,11 @@ function BasicsFields({
   tracks: number | null;
 }) {
   const zone = timezone || draft.hostTimezone || "UTC";
+  const locked = lock !== undefined;
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
   const roundsErrorMessage = roundsFailure(draft, minExchangeRounds, derivedRounds);
   const claimCapError = claimCapFailure(draft);
-  const expectedTracksError = expectedTracksFailure(draft);
   const claimWindowError = claimWindowFailure(draft);
   const roundWindowError = roundWindowFailure(draft);
   const fillInClaimWindowError = fillInClaimWindowFailure(draft);
@@ -1080,9 +860,9 @@ function BasicsFields({
           : "custom";
   return (
     <div className="wizard-grid">
-      {showMode ? <ModeField draft={draft} update={update} /> : null}
+      {showMode ? <ModeField draft={draft} update={update} disabled={locked} /> : null}
 
-      <div className="form-grid form-grid--pairs">
+      <fieldset className="form-grid form-grid--pairs" disabled={locked}>
         {draft.mode !== "Queue" ? (
           <Field
             label="Maximum rounds (optional)"
@@ -1125,8 +905,8 @@ function BasicsFields({
             helpId="handoff-policy-help"
             help={
               draft.handoffPolicy === "Strict"
-                ? "If the most tracks one person edits is below the round count, the schedule cannot fill."
-                : "Missing turns become gaps in the schedule."
+                ? "Everyone must edit in every round. If someone picks fewer tracks than there are rounds, the schedule cannot be built. Choose “Gaps allowed” to allow it."
+                : "Each person picks how many tracks to edit. A round where someone does not edit gets a gap in the schedule."
             }
           >
             <select
@@ -1169,9 +949,9 @@ function BasicsFields({
             <option value="Open">Open schedule (not anonymous)</option>
           </select>
         </Field>
-      </div>
+      </fieldset>
       {draft.mode !== "Queue" ? (
-        <fieldset className="choice-field">
+        <fieldset className="choice-field" disabled={locked}>
           <legend className="field-label">Fill-ins</legend>
           <p className="field-help">
             A fill-in covers a track that no one can take. The bot checks eligibility again before
@@ -1186,8 +966,8 @@ function BasicsFields({
                 draft.fillInFlow === "host_appoints"
                   ? "You appoint one eligible person. A decline or an expiry opens a host decision."
                   : draft.fillInFlow === "auto_chain"
-                    ? "The bot offers the track to ranked people, one at a time, for up to 3 offers. Tier 1 comes before tier 2."
-                    : "You order a list. The bot offers the track down the list, one person at a time. The list has no size limit. Tier 1 still comes first; your order applies inside each tier."
+                    ? "The bot offers the track to one person at a time, for up to 3 offers. People who joined to fill in come before participants who take an extra turn."
+                    : "You order a list. The bot offers the track down the list, one person at a time. People who joined to fill in still come first; your order applies inside each part."
               }
             >
               <select
@@ -1280,14 +1060,13 @@ function BasicsFields({
           )}
         </fieldset>
       ) : null}
-      <details className="advanced-settings">
+      <details className="advanced-settings" open={locked || undefined}>
         <summary>
           <Icon name="chevron-down" size={16} /> Advanced timing
         </summary>
-        <p className="field-help">
-          Keep the defaults for a normal event. Change these only when the group needs a different
-          rhythm.
-        </p>
+        {locked ? null : (
+          <p className="field-help">Change these only when the group needs a different rhythm.</p>
+        )}
         <div className="form-grid">
           {draft.mode === "Queue" ? (
             <Field
@@ -1308,6 +1087,7 @@ function BasicsFields({
                   type="number"
                   min={1}
                   max={48}
+                  disabled={locked}
                   value={draft.claimWindowHours}
                   onChange={(event) => update("claimWindowHours", Number(event.target.value) || 1)}
                 />
@@ -1320,97 +1100,114 @@ function BasicsFields({
               ) : null}
             </Field>
           ) : null}
-          <Field
-            label={draft.mode === "Queue" ? "Edit window" : "Round window"}
-            htmlFor="round-window"
-            helpId="round-help"
-            help={
-              draft.mode === "Queue"
-                ? "Hours to edit and submit after the person claims a track."
-                : "Hours from when the round opens. The whole round shares one deadline, and everyone editing sees it."
-            }
-          >
-            <div className="number-control">
-              <input
-                id="round-window"
-                data-field="round-window"
-                aria-describedby={roundWindowError ? "round-help round-window-error" : "round-help"}
-                aria-invalid={roundWindowError ? true : undefined}
-                className="input"
-                type="number"
-                min={12}
-                max={336}
-                value={draft.roundWindowHours}
-                onChange={(event) => update("roundWindowHours", Number(event.target.value) || 12)}
-              />
-              <span>hours</span>
-            </div>
-            {roundWindowError ? (
-              <div className="field-error" id="round-window-error" role="alert">
-                {roundWindowError}
+          {lock ? (
+            <LockedRoundWindow draft={draft} update={update} lock={lock} />
+          ) : (
+            <Field
+              label={draft.mode === "Queue" ? "Edit window" : "Round window"}
+              htmlFor="round-window"
+              helpId="round-help"
+              help={
+                draft.mode === "Queue"
+                  ? "Hours to edit and submit after the person claims a track."
+                  : "Hours from when the round opens. The whole round shares one deadline, and everyone editing sees it."
+              }
+            >
+              <div className="number-control">
+                <input
+                  id="round-window"
+                  data-field="round-window"
+                  aria-describedby={
+                    roundWindowError ? "round-help round-window-error" : "round-help"
+                  }
+                  aria-invalid={roundWindowError ? true : undefined}
+                  className="input"
+                  type="number"
+                  min={12}
+                  max={336}
+                  value={draft.roundWindowHours}
+                  onChange={(event) => update("roundWindowHours", Number(event.target.value) || 12)}
+                />
+                <span>hours</span>
               </div>
-            ) : null}
-          </Field>
+              {roundWindowError ? (
+                <div className="field-error" id="round-window-error" role="alert">
+                  {roundWindowError}
+                </div>
+              ) : null}
+            </Field>
+          )}
           {draft.mode !== "Queue" ? (
             // D-118: the last round can run longer, for the final mix.
             <Field
               label="Final round length"
               htmlFor="final-round-window"
               helpId="final-round-help"
-              help="Hours for the last round. Leave it the same as the round window for equal rounds."
+              help={
+                lock
+                  ? "Hours for the last round. Leave it empty to use the round window. Once the final round opens, its deadline stays."
+                  : "Hours for the last round. Leave it the same as the round window for equal rounds."
+              }
             >
               <div className="number-control">
-                <input
-                  id="final-round-window"
-                  data-field="final-round-window"
-                  aria-describedby="final-round-help"
-                  className="input"
-                  type="number"
-                  min={12}
-                  max={336}
-                  value={draft.finalRoundWindowHours ?? draft.roundWindowHours}
-                  onChange={(event) =>
-                    update("finalRoundWindowHours", Number(event.target.value) || 12)
-                  }
-                />
+                {lock ? (
+                  // Empty follows the round window. Once the final round
+                  // opens, its deadline stays.
+                  <input
+                    id="final-round-window"
+                    data-field="final-round-window"
+                    aria-describedby="final-round-help"
+                    className="input"
+                    type="number"
+                    min={12}
+                    max={336}
+                    disabled={!lock.editable.has("final_round_length")}
+                    placeholder={String(draft.roundWindowHours)}
+                    value={draft.finalRoundWindowHours ?? ""}
+                    onChange={(event) =>
+                      update(
+                        "finalRoundWindowHours",
+                        event.target.value === "" ? null : Number(event.target.value) || 12,
+                      )
+                    }
+                  />
+                ) : (
+                  <input
+                    id="final-round-window"
+                    data-field="final-round-window"
+                    aria-describedby="final-round-help"
+                    className="input"
+                    type="number"
+                    min={12}
+                    max={336}
+                    value={draft.finalRoundWindowHours ?? draft.roundWindowHours}
+                    onChange={(event) =>
+                      update("finalRoundWindowHours", Number(event.target.value) || 12)
+                    }
+                  />
+                )}
                 <span>hours</span>
               </div>
             </Field>
           ) : null}
         </div>
-        <TurnRulesFields draft={draft} update={update} />
+        <TurnRulesFields
+          draft={draft}
+          update={update}
+          disabled={
+            locked && !(lock!.editable.has("extension_policy") || lock!.editable.has("auto_skip"))
+          }
+        />
       </details>
       {draft.mode === "Queue" ? (
-        <div className="form-grid" id="queue-settings">
-          <Field
-            label="Expected tracks"
-            htmlFor="queue-songs"
-            helpId="queue-songs-help"
-            help="The planned number of seeded tracks. One track per seeded participant. The queue starts only when this number is reached. Enter 1 to 1000."
-          >
-            <input
-              id="queue-songs"
-              data-field="queue-songs"
-              className="input"
-              type="number"
-              min={1}
-              max={1000}
-              aria-describedby={
-                expectedTracksError ? "queue-songs-help queue-songs-error" : "queue-songs-help"
-              }
-              aria-invalid={expectedTracksError ? true : undefined}
-              value={draft.queueExpectedSongs ?? ""}
-              placeholder="From the seeded tracks"
-              onChange={(event) =>
-                update("queueExpectedSongs", event.target.value ? Number(event.target.value) : null)
-              }
-            />
-            {expectedTracksError ? (
-              <div className="field-error" id="queue-songs-error" role="alert">
-                {expectedTracksError}
-              </div>
-            ) : null}
-          </Field>
+        <fieldset className="form-grid" id="queue-settings" disabled={locked}>
+          {/* D-122: no expected-tracks number; the queue starts with the
+              tracks that arrived. */}
+          <p className="field-help" id="queue-tracks">
+            {tracks === null
+              ? "The queue starts with every first track that arrives before you close joining."
+              : `The queue starts with every first track that arrives before you close joining: ${countOf(tracks, "track")} so far.`}
+          </p>
           <Field
             label="Claim cap"
             htmlFor="queue-claims"
@@ -1421,7 +1218,7 @@ function BasicsFields({
                 : claimCapSentence({
                     cap: draft.queueClaimsPerParticipant,
                     people,
-                    tracks: draft.queueExpectedSongs ?? tracks,
+                    tracks,
                   })
             } Enter 1 to 40.`}
           >
@@ -1553,7 +1350,7 @@ function BasicsFields({
               </div>
             ) : null}
           </Field>
-        </div>
+        </fieldset>
       ) : null}
     </div>
   );
@@ -1574,6 +1371,7 @@ function CreateStartStep({
   people,
   tracks,
   maxMib,
+  lock,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
@@ -1584,36 +1382,40 @@ function CreateStartStep({
   people: number | null;
   tracks: number | null;
   maxMib: number;
+  lock?: SetupLock;
 }) {
-  const shapeFailure =
-    roundsProblem ??
-    roundsFailure(draft, minExchangeRounds, derivedRounds) ??
-    claimCapFailure(draft) ??
-    expectedTracksFailure(draft) ??
-    groupsFailure(draft) ??
-    timingFailure(draft) ??
-    claimReminderFailure(draft) ??
-    (releaseTimeInvalid(draft) ? RELEASE_FAILURE : null);
+  const locked = lock !== undefined;
+  const shapeFailure = locked
+    ? null
+    : (roundsProblem ??
+      roundsFailure(draft, minExchangeRounds, derivedRounds) ??
+      claimCapFailure(draft) ??
+      groupsFailure(draft) ??
+      timingFailure(draft) ??
+      claimReminderFailure(draft) ??
+      (releaseTimeInvalid(draft) ? RELEASE_FAILURE : null));
   const shapeError = shapeFailure !== null;
 
   return (
     <div className="wizard-grid">
-      <NameField draft={draft} update={update} />
+      <NameField draft={draft} update={update} disabled={locked} />
 
-      <ModeField draft={draft} update={update} />
+      <ModeField draft={draft} update={update} disabled={locked} />
 
       <p className="field-help" aria-live="polite" id="event-shape">
         {shapeFailure ? "Fix the field marked in Advanced." : shapeSummary(draft)}
       </p>
 
-      <details className="advanced-settings" open={shapeError || undefined}>
+      <details className="advanced-settings" open={shapeError || locked || undefined}>
         <summary>
           <Icon name="chevron-down" size={16} /> Advanced
         </summary>
-        <p className="field-help">
-          Keep the defaults for a normal event. Open this to change the rounds, the pack, the
-          groups, and the timing.
-        </p>
+        {locked ? null : (
+          <p className="field-help">
+            Keep the defaults for a normal event. Open this to change the rounds, the pack, the
+            groups, and the timing.
+          </p>
+        )}
         <BasicsFields
           draft={draft}
           update={update}
@@ -1624,17 +1426,20 @@ function CreateStartStep({
           roundsProblem={roundsProblem}
           people={people}
           tracks={tracks}
+          lock={lock}
         />
         <h3>Starter pack and files</h3>
         <FilesStep maxMib={maxMib} />
         <h3>Groups</h3>
         {draft.mode === "Queue" ? (
           <p className="field-help">
-            The queue has no rounds and no groups. The claim window, edit window, expected tracks,
-            claim cap, and release time are above.
+            The queue has no rounds and no groups. The claim window, edit window, claim cap, and
+            release time are above.
           </p>
         ) : (
-          <GroupsStep draft={draft} update={update} />
+          <fieldset disabled={locked}>
+            <GroupsStep draft={draft} update={update} />
+          </fieldset>
         )}
       </details>
     </div>
@@ -1704,7 +1509,8 @@ function GroupsStep({
     <div className="wizard-grid">
       {/* D-115: one sentence on why groups exist, where they first appear. */}
       <p className="field-help" id="groups-why">
-        Groups keep each track inside a smaller circle, so a track does not pass to everyone.
+        Groups decide who gets each track during a stretch of rounds. They limit how far a track
+        travels only when you set a maximum round count.
       </p>
       <div className="form-grid">
         <Field
@@ -1791,7 +1597,7 @@ function GroupsStep({
           helpId="group-size-help"
           help={
             draft.groupMode === "Manual"
-              ? "Between 2 and 20 people. Groups of 5 to 12 people work best."
+              ? "Between 2 and 20 people."
               : draft.groupMode === "Single group"
                 ? "All people."
                 : "Set from the participants."
@@ -1867,13 +1673,7 @@ const rotationHelp: Record<EventDraft["rotation"], string> = {
 
 const participationLabel: Record<EventDraft["handoffPolicy"], string> = {
   Strict: "Everyone edits every round",
-  Flexible: "Each person edits up to their claim cap",
-};
-
-const fillInFlowLabel: Record<EventDraft["fillInFlow"], string> = {
-  host_appoints: "You appoint a person; each appointment sets its own due time",
-  auto_chain: "Automatic chain",
-  host_list: "You order a list",
+  Flexible: "Gaps allowed",
 };
 
 /** One wizard step on the review page, with one Edit back to that step. */
@@ -2067,6 +1867,7 @@ function CreateReviewStep({
         <ReviewRow label="Name" value={draft.name.trim() || "No name yet"} />
       </ReviewSection>
       <ReviewSection title="What will happen" step={0}>
+        <ReviewRow label="Event mode" value={draft.mode === "Queue" ? "Queue" : "Rounds"} />
         <ReviewRow
           label="Rounds"
           value={
@@ -2075,7 +1876,7 @@ function CreateReviewStep({
               : draft.mode === "Queue"
                 ? "No rounds. A shared queue."
                 : editing === null
-                  ? "One per track, set when you close joining"
+                  ? `One per track, set when you ${closeVerb(draft)}`
                   : `Up to ${countOf(editing + 1, "round")}`
           }
         />
@@ -2083,25 +1884,34 @@ function CreateReviewStep({
           label={draft.mode === "Queue" ? "Joining" : "Round 1"}
           value="Each person sends one first track. A late first track waits for you to accept it."
         />
-        <ReviewRow
-          label="Claim cap"
-          value={
-            claimCapError
-              ? claimCapError
-              : cap === null
-                ? "Set from the seeded tracks"
-                : claimCapSentence({
-                    cap,
-                    people: data.event?.participants ?? null,
-                    tracks: draft.queueExpectedSongs ?? data.event?.tracks ?? null,
-                  })
-          }
-        />
+        {/* R3 #11: a claim cap is a queue word. In rounds mode each person
+            picks how many tracks to edit (D-117). */}
+        {draft.mode === "Queue" ? (
+          <ReviewRow
+            label="Claim cap"
+            value={
+              claimCapError
+                ? claimCapError
+                : cap === null
+                  ? "Set from the seeded tracks"
+                  : claimCapSentence({
+                      cap,
+                      people: data.event?.participants ?? null,
+                      tracks: data.event?.tracks ?? null,
+                    })
+            }
+          />
+        ) : (
+          <ReviewRow
+            label="Tracks per person"
+            value="Each person picks how many tracks to edit when they join."
+          />
+        )}
         <ReviewRow
           label="Starter pack"
           value="Optional. Upload one on mission control after you create the event."
         />
-        <ReviewRow label="Lock" value={LOCK_SENTENCE} />
+        <ReviewRow label="Lock" value={lockSentence(draft.mode)} />
         <ReviewRow
           label={draft.mode === "Queue" ? "Edit window" : "Round window"}
           value={`${draft.roundWindowHours} hours`}
@@ -2113,23 +1923,7 @@ function CreateReviewStep({
           />
         )}
       </ReviewSection>
-      <section className="review-section" aria-label="Announcement">
-        <div className="review-section__head">
-          <h3>Announcement</h3>
-        </div>
-        {data.locked ? (
-          <dl className="review-grid">
-            <ReviewRow
-              label="Status post"
-              value={
-                draft.statusPost ? "On. The setting is locked." : "Off. The setting is locked."
-              }
-            />
-          </dl>
-        ) : (
-          <StatusPostToggle checked={draft.statusPost} onChange={onStatusPost} />
-        )}
-      </section>
+      <AnnouncementSection locked={data.locked} draft={draft} onStatusPost={onStatusPost} />
       <ReadinessCheck
         readiness={readiness}
         draft={draft}
@@ -2198,223 +1992,6 @@ function ReviewExtras({ data, draft }: { data: SetupData; draft: EventDraft }) {
   );
 }
 
-function ReviewStep({
-  data,
-  draft,
-  timezone,
-  readiness,
-  onEdit,
-  onAction,
-  onStatusPost,
-  showReadiness = true,
-  hideRoundWindow = false,
-  hideFinalRound = false,
-}: {
-  data: SetupData;
-  draft: EventDraft;
-  timezone?: string;
-  readiness: SetupReadiness | null;
-  onEdit?: (step: number) => void;
-  onAction: (label: string) => void;
-  onStatusPost: (statusPost: boolean) => void;
-  /** The locked page already knows the bot and channels; keep the rows out. */
-  showReadiness?: boolean;
-  /** The change card owns the window when the host can still change it. */
-  hideRoundWindow?: boolean;
-  /** The locked setup edits the final round length in its own field. */
-  hideFinalRound?: boolean;
-}) {
-  const reminderFailure = claimReminderFailure(draft);
-  const releaseInvalid = releaseTimeInvalid(draft);
-  // The same derived count the Basics field prefills.
-  const derivedRounds = data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
-  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds, derivedRounds);
-  const claimCapError = claimCapFailure(draft);
-  const expectedTracksError = expectedTracksFailure(draft);
-  const claimWindowError = claimWindowFailure(draft);
-  const roundWindowError = roundWindowFailure(draft);
-  const fillInClaimWindowError = fillInClaimWindowFailure(draft);
-  const fillInWindowError = fillInWindowFailure(draft);
-  const groupCountError = groupCountFailure(draft);
-  const groupSizeError = groupSizeFailure(draft);
-  const shownRounds = draft.rounds ?? derivedRounds;
-  return (
-    <div className="wizard-grid">
-      {showReadiness ? (
-        <ReadinessCheck
-          readiness={readiness}
-          draft={draft}
-          eventExists={data.event !== null}
-          event={data.event}
-          onAction={onAction}
-        />
-      ) : null}
-      {/* One section per wizard step; the labels match the step's fields,
-          and one Edit jumps back to that step. */}
-      <ReviewSection title="Basics" step={0} onEdit={onEdit}>
-        <ReviewRow label="Event name" value={draft.name || "No name yet"} />
-        <ReviewRow label="Event mode" value={draft.mode === "Queue" ? "Queue" : "Rounds"} />
-        {draft.mode !== "Queue" ? (
-          <>
-            <ReviewRow
-              label="Rounds"
-              value={
-                roundsErrorMessage
-                  ? roundsErrorMessage
-                  : (shownRounds
-                      ? draft.rounds === null
-                        ? `${countOf(shownRounds + 1, "round")}, one per track`
-                        : `Up to ${countOf(shownRounds + 1, "round")}`
-                      : "One per track, set when you close joining") +
-                    (shownRounds && shownRounds > 20 && draft.handoffPolicy === "Strict"
-                      ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
-                      : "")
-              }
-            />
-          </>
-        ) : null}
-        {hideRoundWindow && draft.mode !== "Queue" ? null : (
-          <ReviewRow
-            label={draft.mode === "Queue" ? "Claim window" : "Round window"}
-            value={
-              claimWindowError
-                ? claimWindowError
-                : draft.mode === "Queue"
-                  ? `${draft.claimWindowHours} hours`
-                  : `${draft.roundWindowHours} hours from when the round opens`
-            }
-          />
-        )}
-        {draft.mode === "Queue" || hideFinalRound ? null : (
-          <ReviewRow
-            label="Final round"
-            value={`${draft.finalRoundWindowHours ?? draft.roundWindowHours} hours`}
-          />
-        )}
-        {draft.mode === "Queue" && !hideRoundWindow ? (
-          <ReviewRow
-            label="Edit window"
-            value={roundWindowError ?? `${draft.roundWindowHours} hours`}
-          />
-        ) : null}
-        {draft.mode !== "Queue" ? (
-          <>
-            <ReviewRow label="Participation" value={participationLabel[draft.handoffPolicy]} />
-            <ReviewRow label="Fill-in flow" value={fillInFlowLabel[draft.fillInFlow]} />
-            {draft.fillInFlow === "host_appoints" ? null : (
-              <>
-                <ReviewRow
-                  label="Fill-in claim window"
-                  value={fillInClaimWindowError ?? `${draft.fillInClaimWindowHours} hours`}
-                />
-                <ReviewRow
-                  label="Fill-in edit window"
-                  value={fillInWindowError ?? `${draft.fillInWindowHours} hours`}
-                />
-              </>
-            )}
-          </>
-        ) : (
-          <>
-            <ReviewRow
-              label="Expected tracks"
-              value={
-                expectedTracksError ??
-                (draft.queueExpectedSongs === null
-                  ? "From the seeded tracks"
-                  : countOf(draft.queueExpectedSongs, "expected track"))
-              }
-            />
-            <ReviewRow
-              label="Claim cap"
-              value={
-                claimCapError ??
-                (draft.queueClaimsPerParticipant
-                  ? claimCapSentence({
-                      cap: draft.queueClaimsPerParticipant,
-                      people: data.event?.participants ?? null,
-                      tracks: draft.queueExpectedSongs ?? data.event?.tracks ?? null,
-                    })
-                  : "From the seeded tracks")
-              }
-            />
-            <ReviewRow
-              label="Release time"
-              value={
-                releaseInvalid
-                  ? RELEASE_FAILURE
-                  : `${draft.queueReleaseTime} ${timezone || draft.hostTimezone}, two batches`
-              }
-            />
-            <ReviewRow
-              label="Claim reminder"
-              value={
-                reminderFailure ??
-                (draft.claimReminderHours === null
-                  ? "No reminder"
-                  : `${draft.claimReminderHours} hours after the offer`)
-              }
-            />
-          </>
-        )}
-        <ReviewRow
-          label="Schedule visibility"
-          value={
-            draft.scheduleVisibility === "Open"
-              ? "Open: not anonymous between participants"
-              : "Own assignments only"
-          }
-        />
-      </ReviewSection>
-      <section className="review-section" aria-label="Announcement">
-        <div className="review-section__head">
-          <h3>Announcement</h3>
-        </div>
-        {data.locked ? (
-          <dl className="review-grid">
-            <ReviewRow
-              label="Status post"
-              value={
-                draft.statusPost ? "On. The setting is locked." : "Off. The setting is locked."
-              }
-            />
-          </dl>
-        ) : (
-          <StatusPostToggle checked={draft.statusPost} onChange={onStatusPost} />
-        )}
-      </section>
-      <ReviewSection title="Starter pack" step={1} onEdit={onEdit}>
-        <ReviewRow
-          label="Starter pack"
-          value={
-            data.event?.hasPack
-              ? "Yes. The pack is on mission control."
-              : "None yet. Upload one on mission control before Round 1 opens."
-          }
-        />
-      </ReviewSection>
-      {draft.mode !== "Queue" ? (
-        <ReviewSection title="Groups" step={2} onEdit={onEdit}>
-          <ReviewRow
-            label="Groups"
-            value={
-              groupCountError ??
-              groupSizeError ??
-              (draft.groupMode === "Lookup"
-                ? "From the participants"
-                : draft.groupMode === "Single group"
-                  ? "Single group"
-                  : `${draft.groupCount} groups of ${draft.groupSize}`)
-            }
-          />
-        </ReviewSection>
-      ) : null}
-
-      <ReviewExtras data={data} draft={draft} />
-    </div>
-  );
-}
-
 export function SetupSkeleton() {
   return (
     <div className="view" role="status" aria-busy="true" aria-label="Loading event setup">
@@ -2425,11 +2002,6 @@ export function SetupSkeleton() {
           <Skeleton width="420px" height={44} className="skeleton--title" />
           <Skeleton width="min(100%, 560px)" height={16} />
         </div>
-      </div>
-      <div className="wizard-steps">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} width="100%" height={64} />
-        ))}
       </div>
       <section className="card wizard-card">
         <Skeleton width="180px" height={24} />

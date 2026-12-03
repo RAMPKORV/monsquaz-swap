@@ -15,10 +15,18 @@ Feature: Anonymity until reveal
   Scenario: The outbound file name hides the lineage
     Given a track version with a holder and a version number
     When the bot sends the file to the next participant
-    Then the file name is the opaque track code plus the extension
+    Then the file name is the event name, the turn, and the recipient name, plus the extension
+    And the file name has no track code
     And the file name has no holder name
     And the file name has no version number
     And the file name has no original file name
+
+  # D-122: names with marks become ASCII in a file name.
+  Scenario: A file name uses ASCII letters for the recipient name
+    Given a recipient whose name is Åsa
+    When the bot names the delivered file
+    Then the file name contains Asa
+    And a name with fewer than 2 ASCII letters becomes You
 
   Scenario: Public progress does not expose a person
     Given an active round with one late participant

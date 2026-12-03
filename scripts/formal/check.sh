@@ -657,6 +657,9 @@ run_queue_mutation "an expiry pauses the person" "NoExpiryPause" \
   "    /\ UNCHANGED <<claimed, seen, due, claim_at, self_paused, readiness," \
   "    /\ readiness' = [readiness EXCEPT ![p] = \"paused\"]
     /\ UNCHANGED <<claimed, seen, due, claim_at, self_paused,"
+run_queue_mutation "a newer file replaces a moved track" "NoReplaceAfterMove" \
+  '    /\ t \notin moved' \
+  '    /\ TRUE'
 run_queue_mutation "ready gate removed" "ReadyGate" \
   '            /\ readiness[p] = "ready"' \
   '            /\ TRUE'

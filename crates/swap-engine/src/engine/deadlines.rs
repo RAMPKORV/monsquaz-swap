@@ -4,7 +4,7 @@ use swap_core::{AssignmentStatus, EventState, TrackState};
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, DeadlineRepo, EventRepo,
     ExpiredPairRecord, ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, HostDecisionRecord,
-    HostDecisionRepo, ParticipantRepo, RoundRepo, SeenRepo, TrackRepo,
+    HostDecisionRepo, MetaRepo, ParticipantRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 
 use super::{
@@ -148,6 +148,9 @@ pub fn request_extension(
         if !AssignmentRepo::extend(&transaction, &assignment.id, new_due, now)? {
             return Err(EngineError::NoActiveAssignment);
         }
+        // R3 M2: the new deadline gets its own reminders and, with auto-skip
+        // on, its own skip time.
+        DeadlineRepo::reset_reminders(&transaction, &assignment.id)?;
         DeadlineRepo::increment_extension(&transaction, &assignment.id)?;
         if let Some(open) =
             HostDecisionRepo::open_for_assignment(&transaction, &assignment.id, "overdue")?
@@ -381,6 +384,9 @@ pub fn decide_extension_as(
         if !AssignmentRepo::extend(&transaction, &assignment_id, new_due, now)? {
             return Err(EngineError::NoActiveAssignment);
         }
+        // R3 M2: as the host card path does, so the holder hears about the
+        // new deadline and the new skip time.
+        DeadlineRepo::reset_reminders(&transaction, &assignment_id)?;
         DeadlineRepo::increment_extension(&transaction, &assignment_id)?;
         HostDecisionRepo::close(&transaction, decision_id, "approved", now, reason)?;
         if let Some(open) =
@@ -846,7 +852,7 @@ pub(crate) fn apply_expiry_policy(
             key: format!("{}expiry:{}", crate::delivery::NOTICE_PREFIX, assignment.id),
             content: format!(
                 "{name} let the offer of {} expire. The track goes back to the queue, and {name} moves down the fill-in list.",
-                crate::copy::seed_label(conn, event_id, &assignment.track_code)
+                crate::copy::track_label(conn, event_id, &assignment.track_code)
             ),
         },
         now,
@@ -911,6 +917,7 @@ fn tick_event(db: &Db, event_id: &str, now: i64) -> Result<DeadlineReport, Engin
     let tick = EventTick {
         conn: &transaction,
         event_id,
+        auto_skip_since: auto_skip_since(&transaction, event_id)?,
         round_model: EventRepo::round_model(&transaction, event_id)?,
         // D-054: a deadline inside an outage waits for the host.
         holds: &outage_holds(&transaction, event_id)?,
@@ -940,13 +947,44 @@ fn tick_event(db: &Db, event_id: &str, now: i64) -> Result<DeadlineReport, Engin
 struct EventTick<'a> {
     conn: &'a Connection,
     event_id: &'a str,
+    /// When the host turned auto-skip on after the roster lock (R3 host #3).
+    auto_skip_since: Option<i64>,
     round_model: u32,
     holds: &'a [(String, i64, i64)],
     settings: &'a EventSettings,
     now: i64,
 }
 
+/// The meta key that holds when the host turned auto-skip on mid-event.
+pub(crate) fn auto_skip_since_key(event_id: &str) -> String {
+    format!("event.{event_id}.auto_skip_since")
+}
+
+fn auto_skip_since(conn: &Connection, event_id: &str) -> Result<Option<i64>, EngineError> {
+    Ok(MetaRepo::get(conn, &auto_skip_since_key(event_id))?.and_then(|raw| raw.parse().ok()))
+}
+
+/// The time when auto-skip skips a turn with this deadline, or `None` when
+/// auto-skip does not act on it (R3 S6, host #3).
+pub fn auto_skip_at(db: &Db, event_id: &str, due_at: i64) -> Result<Option<i64>, EngineError> {
+    let settings = parse_settings(&load_event(db, event_id)?)?;
+    let since = auto_skip_since(db.conn(), event_id)?;
+    Ok(settings
+        .auto_skip_grace_hours
+        .filter(|_| since.is_none_or(|since| due_at >= since))
+        .map(|grace| due_at + i64::from(grace) * 3_600))
+}
+
 impl EventTick<'_> {
+    /// The auto-skip grace for a turn with this deadline. Auto-skip that the
+    /// host turned on mid-event acts only on deadlines that pass after the
+    /// change (R3 host #3). An older overdue turn stays with the host.
+    fn auto_skip_grace(&self, due_at: i64) -> Option<u32> {
+        self.settings
+            .auto_skip_grace_hours
+            .filter(|_| self.auto_skip_since.is_none_or(|since| due_at >= since))
+    }
+
     /// Expire an open offer at its claim deadline, or send the queue claim
     /// reminder.
     fn offer(
@@ -1108,7 +1146,7 @@ impl EventTick<'_> {
                     ParticipantRepo::get(self.conn, self.event_id, &assignment.participant_id)?
                         .map(|person| person.display_name)
                         .unwrap_or_else(|| "A participant".to_string()),
-                    crate::copy::seed_label(self.conn, self.event_id, &assignment.track_code)
+                    crate::copy::track_label(self.conn, self.event_id, &assignment.track_code)
                 ),
             },
             self.now,
@@ -1161,7 +1199,7 @@ impl EventTick<'_> {
                 ),
                 content: format!(
                     "{name} did not send {} in time. The bot skipped the turn {grace} hours after the deadline, as your auto-skip setting says.",
-                    crate::copy::seed_label(self.conn, self.event_id, &assignment.track_code)
+                    crate::copy::track_label(self.conn, self.event_id, &assignment.track_code)
                 ),
             },
             self.now,
@@ -1207,7 +1245,7 @@ impl EventTick<'_> {
             // or overdue turn is skipped that many hours after its deadline.
             // It counts as seen, like a skip after a claim. In queue mode the
             // track goes back to the queue (MSW-280, D-120).
-            if let Some(grace) = self.settings.auto_skip_grace_hours
+            if let Some(grace) = self.auto_skip_grace(due_at)
                 && self.now >= due_at + i64::from(grace) * 3_600
             {
                 if self.settings.mode == Mode::Queue {
@@ -1297,7 +1335,7 @@ impl EventTick<'_> {
                     )
                 };
                 // S6: with auto-skip on, say when the bot skips the turn.
-                let content = match self.settings.auto_skip_grace_hours {
+                let content = match self.auto_skip_grace(due_at) {
                     Some(grace) => format!(
                         "{content} If no file arrives by <t:{}:F>, the bot skips this turn.",
                         due_at + i64::from(grace) * 3_600

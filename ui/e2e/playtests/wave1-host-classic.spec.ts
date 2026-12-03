@@ -198,14 +198,14 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await note("back-on-mission-control");
 
   // 5. Close the seed round, lock the roster, plan and lock the schedule.
-  await page.getByRole("button", { name: "Close joining" }).first().click();
+  await page.getByRole("button", { name: "Close Round 1" }).first().click();
   await note("lock-roster-dialog");
   await dumpExtra("lock roster dialog");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close joining", exact: true })
+    .getByRole("button", { name: "Close Round 1", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Joining closed.");
+  await expect(page.locator(".toast")).toContainText("Round 1 closed.");
   await note("roster-locked");
 
   await runNextStep(page, "Open schedule planner");

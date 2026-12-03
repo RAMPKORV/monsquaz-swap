@@ -1,9 +1,10 @@
 import { createContext, useContext } from "react";
 
 /**
- * D-113: the host sees a track by its seed owner ("Mira's seed"), never by its
- * code. The code stays in internal data, exports, and logs. With names hidden
- * for screen sharing, every seed owner reads "a track".
+ * D-113/D-122: the host sees a track by its owner ("Mira's track"), never by
+ * its code; "seed" names only the Round 1 file. The code stays in internal
+ * data, exports, and logs. With names hidden for screen sharing, every owner
+ * reads "a track".
  */
 export type TrackNames = {
   /** Track code to seed owner display name. */
@@ -16,18 +17,18 @@ export type TrackNames = {
 
 export const TrackNamesContext = createContext<TrackNames>({ owners: {}, hidden: false });
 
-/** "Mira's seed" from an owner name. */
-export function seedOf(owner: string): string {
-  return `${owner}'s seed`;
+/** "Mira's track" from an owner name (D-122). */
+export function trackOf(owner: string): string {
+  return `${owner}'s track`;
 }
 
 /**
- * The host label for one track: "Mira's seed", or "Mira's seed · Round 3"
+ * The host label for one track: "Mira's track", or "Mira's track · Round 3"
  * where the round matters. Hidden names read "a track".
  */
 export function trackName(names: TrackNames, code: string, round?: number | null): string {
   const owner = names.owners[code];
-  const base = names.hidden || !owner ? "a track" : seedOf(owner);
+  const base = names.hidden || !owner ? "a track" : trackOf(owner);
   return round != null ? `${base} · Round ${round}` : base;
 }
 
@@ -37,8 +38,9 @@ export function capital(text: string): string {
 }
 
 /**
- * Mask server copy for screen sharing. Each "Mira's seed" becomes "a track",
- * and a sentence that starts with one keeps its capital.
+ * Mask server copy for screen sharing. Each "Mira's track" (or an engine
+ * line's "Mira's seed") becomes "a track", and a sentence that starts with
+ * one keeps its capital.
  */
 export function maskNames(names: TrackNames, text: string): string {
   if (!names.hidden) {
@@ -46,7 +48,7 @@ export function maskNames(names: TrackNames, text: string): string {
   }
   let out = text;
   for (const owner of new Set(Object.values(names.owners))) {
-    out = out.split(seedOf(owner)).join("a track");
+    out = out.split(trackOf(owner)).join("a track").split(`${owner}'s seed`).join("a track");
   }
   return out.replace(/(^|[.!?:]\s+)a track/g, (_match, lead: string) => `${lead}A track`);
 }

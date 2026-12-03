@@ -66,11 +66,15 @@ describe("the create review", () => {
 });
 
 describe("the locked setup", () => {
+  // D-122: one page for create and edit; a locked field is read-only.
+  // scenario: A locked event shows the setup page with read-only fields
   it("shows the round window once, where the host can change it", async () => {
     await renderSetup("default");
-    const lockedSettings = screen.getByRole("region", { name: "Locked settings" });
-    expect(within(lockedSettings).queryByText("Round window")).toBeNull();
     expect(screen.getAllByText("Round window")).toHaveLength(1);
+    expect(screen.getByLabelText("Round window")).toBeEnabled();
+    expect(screen.getByLabelText("Event name")).toBeDisabled();
+    expect(screen.getByLabelText("Maximum rounds (optional)")).toBeDisabled();
+    expect(screen.queryByRole("list", { name: "Setup steps" })).toBeNull();
   });
 
   it("says the settings stay once after the reveal", async () => {

@@ -6,7 +6,7 @@
 
 import type { QueueOverview, EventSummary } from "../../types";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
-import { countOf, messages } from "../../i18n";
+import { countOf, joinSeedLine } from "../../i18n";
 import { capital } from "../../trackNames";
 
 /** D-117: one pack kind. The host uploads a starter pack, or none. */
@@ -56,9 +56,9 @@ export function deadlineNoun(event: Pick<EventSummary, "mode">): string {
   return event.mode === "Queue" ? "joining deadline" : "seed deadline";
 }
 
-/** R2 S11: a passed deadline asks the host to close joining. */
+/** R2 S11: a passed deadline asks the host to close the step (D-122). */
 function deadlinePassedLine(event: EventSummary): string {
-  return `The ${deadlineNoun(event)} passed. Close joining when you are ready.`;
+  return `The ${deadlineNoun(event)} passed. ${closeLabel(event)} when you are ready.`;
 }
 
 /** True when joining is open and its deadline is in the past. */
@@ -97,7 +97,22 @@ export type JoinCardCopy = {
   note: string | null;
   /** The state word and its note, for one-line assertions. */
   headline: string;
+  /** The line under the card title, when the state needs its own. */
+  detail?: string;
 };
+
+/**
+ * D-122: the host's close step. In rounds mode it ends Round 1, and joining
+ * with it; the queue has no rounds, so it closes joining.
+ */
+export function closeLabel(event: Pick<EventSummary, "mode">): string {
+  return event.mode === "Queue" ? "Close joining" : "Close Round 1";
+}
+
+/** The close step inside a sentence: "until you close Round 1". */
+export function closeVerb(event: Pick<EventSummary, "mode">): string {
+  return event.mode === "Queue" ? "close joining" : "close Round 1";
+}
 
 /**
  * The join card state. Seed intake closes on the seed deadline, on the roster
@@ -118,15 +133,26 @@ export function joinCard(event: EventSummary): JoinCardCopy {
   });
   if (event.phase === "setup" || (!event.seedRoundOpen && event.phase === "seed-round")) {
     // People can sign up before Round 1 opens (owner rule, D-117 follow-up).
-    // They get no seed ask yet: the bot writes when the round opens.
-    return card("Joining is open", earlySignupLine(event), null, true);
+    // They get no seed ask yet: the bot writes when the round opens. R3 #8:
+    // the card says what a sign-up does now, not "while joining is open".
+    return {
+      ...card(
+        "Joining is open",
+        `${countOf(event.participants, "person", "people")} signed up so far.`,
+        null,
+        true,
+      ),
+      detail: `People can sign up now. The bot writes to them ${
+        event.mode === "Queue" ? "when you open joining" : "when Round 1 opens"
+      }.`,
+    };
   }
   if (event.phase === "paused") {
     // A paused event takes no seed. The participants are not fixed; the clock waits.
     return card("Joining is closed", "The event is paused.", null);
   }
   if (event.phase !== "seed-round") {
-    return card("Joining is closed", "The participants are fixed. Nobody can join now.", null);
+    return card("Joining is closed", "Nobody can join now.", null);
   }
   if (event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()) {
     // The chip reads the same state as the live close action, so it never
@@ -142,8 +168,8 @@ export function joinCard(event: EventSummary): JoinCardCopy {
         : "A seed sent now waits for your decision.";
     return card(
       `${capital(deadlineNoun(event))} passed`,
-      `${late} People can still join until you close joining.`,
-      messages.join.seedLabel,
+      `${late} People can still join until you ${closeVerb(event)}.`,
+      joinSeedLine(event.hasPack),
     );
   }
   if (allSeedsIn(event)) {
@@ -153,10 +179,10 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     return card(
       "Every seed is in",
       "Every expected seed is in. Joining stays open until you close it.",
-      messages.join.seedLabel,
+      joinSeedLine(event.hasPack),
     );
   }
-  return card("Joining is open", null, messages.join.seedLabel);
+  return card("Joining is open", null, joinSeedLine(event.hasPack));
 }
 
 /**
@@ -185,11 +211,10 @@ export function allSeedsIn(event: EventSummary): boolean {
 
 export function missionPhaseLine(
   event: EventSummary,
-  timezone?: string,
+  _timezone?: string,
   overview?: QueueOverview | null,
 ): string {
   const relative = (at: number) => formatRelative(at);
-  const instant = (at: number) => formatInstant(at, timezone);
   if (event.mode === "Queue") {
     if (event.phase === "paused") {
       return "Paused · no deadline runs";
@@ -209,7 +234,8 @@ export function missionPhaseLine(
         : `Joining is open · closes ${relative(event.seedDeadlineAt)}`;
     }
     if (overview) {
-      return `Queue · batch ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
+      // R3 #10: the next call states the release time; say it once.
+      return `Queue · batch ${overview.nextWave} is next`;
     }
     return "Queue";
   }
@@ -226,7 +252,7 @@ export function missionPhaseLine(
               ? `${countOf(event.lateSeedCount, "late seed")} ${
                   event.lateSeedCount === 1 ? "waits" : "wait"
                 } for the host`
-              : "close joining when you are ready"
+              : `${closeVerb(event)} when you are ready`
           }`
         : `Round 1 is open · joining · seed deadline ${relative(event.seedDeadlineAt)}`;
     case "seed-complete":
@@ -291,9 +317,11 @@ export function timelineLine(event: EventSummary, timezone?: string): string | n
     parts.push("Round 1 is open");
   }
   if (event.phase === "exchange-round" && event.roundDeadlineAt !== null) {
+    // R3 #5: a round stays open after its deadline until every turn
+    // resolves, so a passed deadline is never "closed".
     parts.push(
       `${roundName(event.round)} ${
-        event.roundDeadlineAt <= nowSecs() ? "closed" : "closes"
+        event.roundDeadlineAt <= nowSecs() ? "deadline passed" : "closes"
       } ${instant(event.roundDeadlineAt)}`,
     );
   } else if (event.nextRound !== null) {
@@ -371,19 +399,13 @@ const gapReasonLabels: Record<string, string> = {
   "skipped before claim": "Skipped before claim",
 };
 
-/** The seed track count with its target, or the fact that none is set. */
-export function seedTracksLine(overview: QueueOverview): string {
-  return overview.expectedSongs == null
-    ? `${overview.tracks} · no target set`
-    : `${overview.tracks} of ${overview.expectedSongs}`;
-}
-
 /**
  * R1 #7: one noun, three labelled counts that add up to the total. Taken,
  * offered, and not yet offered sum to the turns the claim caps allow.
  */
 export function turnsLine(overview: QueueOverview): string {
-  return `Taken ${overview.exposedPairs} · Offered ${overview.offeredPairs} · Not yet offered ${overview.waitingClaims} (of ${overview.targetHandoffs} turns)`;
+  // R3 #10: what each count means, in the host's words.
+  return `${overview.exposedPairs} claimed · ${overview.offeredPairs} offered, not claimed yet · ${overview.waitingClaims} still to offer · ${overview.targetHandoffs} in all`;
 }
 
 /**

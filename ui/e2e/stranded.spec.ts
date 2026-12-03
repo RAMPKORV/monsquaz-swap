@@ -60,12 +60,12 @@ test("a round with stranded tracks opens the next round and reveals", async ({ p
   await page.reload();
   // Every seed is in, so the next step locks the roster. The join phase owns
   // the close-and-lock dialog.
-  await page.getByRole("button", { name: "Close joining", exact: true }).click();
+  await page.getByRole("button", { name: "Close Round 1", exact: true }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close joining", exact: true })
+    .getByRole("button", { name: "Close Round 1", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Joining closed");
+  await expect(page.locator(".toast")).toContainText("Round 1 closed");
   await runNextStep(page, "Open schedule planner");
   await page.getByRole("button", { name: "Generate plan" }).click();
   await page.getByRole("button", { name: "Lock schedule", exact: true }).first().click();
@@ -93,7 +93,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({ p
   await expect(page.getByText(/will stay empty\./)).toBeVisible();
   const primary = page.getByRole("button", { name: "Open Round 3" });
   await expect(primary).toBeVisible();
-  const pass = page.getByRole("button", { name: /^Pass .+'s seed unchanged$/ });
+  const pass = page.getByRole("button", { name: /^Pass .+'s track unchanged$/ });
   await expect(pass).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/stranded-next-step-1280.png",
@@ -103,7 +103,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({ p
   // The pass sits on the same card, and the round card still shows the gaps.
   await pass.click();
   await page
-    .getByRole("dialog", { name: /^Pass .+'s seed unchanged\?$/ })
+    .getByRole("dialog", { name: /^Pass .+'s track unchanged\?$/ })
     .getByRole("button", { name: "Pass the track unchanged" })
     .click();
   await expect(page.locator(".toast")).toContainText("Track passed unchanged");

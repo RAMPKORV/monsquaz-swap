@@ -160,7 +160,7 @@ describe("event timeline and the join post (MSW-240)", () => {
     const line = document.querySelector(".timeline-line");
     expect(line).not.toBeNull();
     expect(line).toHaveTextContent(/Seed deadline passed/);
-    expect(line).toHaveTextContent(/Round 3 (closed|closes)/);
+    expect(line).toHaveTextContent(/Round 3 (deadline passed|closes)/);
     expect(line).toHaveTextContent(/Reveal about/);
   });
 
@@ -206,15 +206,15 @@ describe("a hole left by a person who left (MSW-259)", () => {
     await openMission("?demo=1&static=1&view=mission&state=quiet&leftHole=1");
     // D-113: the card names the seed owner, never the track code.
     const card = screen.getByRole("region", {
-      name: "Kwame's seed needs someone",
+      name: "Kwame's track needs someone",
     });
     expect(card).toHaveTextContent(
-      "Kwame left. Round 3 has no one for Kwame's seed. Choose another person, or the track goes on unchanged.",
+      "Kwame left. Round 3 has no one for Kwame's track. Choose another person, or the track goes on unchanged.",
     );
     expect(card).not.toHaveTextContent("SP6SB8");
     fireEvent.click(within(card).getByRole("button", { name: "Appoint a fill-in" }));
     const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
-    expect(within(dialog).getByText("Kwame's seed")).toBeInTheDocument();
+    expect(within(dialog).getByText("Kwame's track")).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent("SP6SB8");
     expect(within(dialog).getByText("Round")).toBeInTheDocument();
     expect(within(dialog).getByText("3")).toBeInTheDocument();
@@ -243,10 +243,14 @@ describe("early joining in Draft", () => {
     await openMission("?demo=1&static=1&view=mission&state=seed-setup");
     const card = screen.getByRole("heading", { name: "Invite participants" }).closest("section")!;
     expect(card).toHaveTextContent("/swap join");
-    expect(card).toHaveTextContent(/People who join now hear from the bot when Round 1 opens\./);
+    expect(card).toHaveTextContent(
+      /People can sign up now\. The bot writes to them when Round 1 opens\./,
+    );
     expect(card).toHaveTextContent(/signed up so far\./);
     expect(card).not.toHaveTextContent(/Nobody can join|has not opened/);
     fireEvent.click(within(card).getByRole("button", { name: "Post the join message" }));
     expect(vi.mocked(postJoinMessage)).toHaveBeenCalledTimes(1);
+    // R3 #8: the post holds the steps the screen shows; no seed deadline yet.
+    expect(vi.mocked(postJoinMessage).mock.calls[0]![0]).not.toMatch(/seed deadline/);
   });
 });

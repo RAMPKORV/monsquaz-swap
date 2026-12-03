@@ -125,7 +125,7 @@ describe("the reveal presenter", () => {
         published: false,
         publishBlockers: [
           {
-            message: "Round 2: Ari's seed has no file and no host pass.",
+            message: "Round 2: Ari's track has no file and no host pass.",
             trackCode: "SAAAA",
             roundNo: 2,
           },

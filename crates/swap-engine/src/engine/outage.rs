@@ -199,7 +199,7 @@ pub fn recover_outage(db: &Db, now: i64) -> Result<Option<OutageReport>, EngineE
         // The host card names each track by its seed owner (D-113).
         tracks.extend(
             held.iter()
-                .map(|code| crate::copy::seed_label(&transaction, &event.id, code)),
+                .map(|code| crate::copy::track_label(&transaction, &event.id, code)),
         );
         undelivered.extend(lines.into_iter().map(|(_, line)| line));
     }
@@ -516,7 +516,8 @@ pub fn rejoin_note(from: i64, to: i64) -> String {
 }
 
 /// Post the re-join note in the given channel. The host sends one note; the
-/// bot cannot list the people it never answered.
+/// bot cannot list the people it never answered. Only while joining is open
+/// (R3 host #4): after that, `/swap join` refuses everyone.
 pub fn send_outage_note(
     db: &Db,
     decision_id: &str,
@@ -535,6 +536,14 @@ pub fn send_outage_note(
     }
     if decision.status != "open" {
         return Err(EngineError::DecisionNotOpen);
+    }
+    // R3 host #4: the note tells people to run /swap join again, so it
+    // makes sense only while joining is open.
+    let state = EventRepo::get(&transaction, &decision.event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(decision.event_id.clone()))?
+        .state;
+    if !matches!(state, EventState::Draft | EventState::Signup) {
+        return Err(EngineError::JoiningClosed);
     }
     let hold = OutageHoldRepo::get(&transaction, decision_id)?
         .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;

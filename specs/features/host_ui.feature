@@ -62,9 +62,9 @@ Feature: Host interface
   Scenario: The join phase closes joining from its primary action
     Given a join phase with open seed intake and missing seeds
     When the host opens mission control
-    Then "Close joining" is the primary action
+    Then "Close Round 1" is the primary action
     And "Copy join instructions" is a secondary action
-    And the app asks the host to confirm before it closes joining
+    And the app asks the host to confirm before it closes Round 1
 
   Scenario: The reveal opens stream-safe
     Given a reveal package that is not published
@@ -130,10 +130,10 @@ Feature: Host interface
     Given an event setup with no event name
     When the host opens event setup
     Then the event name field is empty and shows no sample event name
-    And Continue is not available
+    And "Review settings" is not available
     And the app shows "Name the event to continue."
     When the host types an event name
-    Then Continue is available
+    Then "Review settings" is available
 
   Scenario Outline: A new install uses the time zone of the computer
     Given the computer gives the time zone "<computer>"
@@ -307,7 +307,7 @@ Feature: Host interface
   Scenario: A passed seed deadline asks the host to close joining
     Given an open seed round whose seed deadline passed
     When the host opens mission control
-    Then the page line tells the host to close joining
+    Then the page line tells the host to close Round 1
     And the page line does not say that nothing needs the host
 
   Scenario: The reveal preview says that rounds remain
@@ -336,7 +336,7 @@ Feature: Host interface
   Scenario: People can join a Draft before Round 1 opens
     Given a saved event that has not opened Round 1
     When the host opens mission control
-    Then the join card says that people can join now
+    Then the join card says that people can sign up now
     And the join card says that the bot writes to them when Round 1 opens
     And the join card shows how many people signed up
 
@@ -392,3 +392,66 @@ Feature: Host interface
     And the host can approve the first 6 hours at once
     And the auto-skip of a missed turn is off by default
     And the auto-skip says that it is the only time the app moves a track without the host
+
+  Scenario: The host reopens Round 1 from the schedule review
+    Given a classic event in the schedule review
+    When the host opens mission control
+    Then the app shows "Reopen Round 1" with a future deadline
+    When the host selects "Reopen Round 1"
+    Then the app sends the reopen to the engine
+
+  Scenario: Rounds mode names the close step Round 1
+    Given a classic event in the join phase with two seeds
+    When the host selects "Close Round 1"
+    Then the confirmation is titled "Close Round 1?"
+    And the confirmation says that the step also closes joining
+    And the app shows no "Close joining" control
+
+  Scenario: The disabled close step names its reason
+    Given a classic event in the join phase with fewer than two seeds
+    When the host opens mission control
+    Then "Close Round 1" is not available
+    And the control points to the two-seed minimum
+
+  Scenario: An open round is not called closed after its deadline
+    Given an active classic event whose round deadline passed
+    When the host opens mission control
+    Then the timeline says that the round deadline passed
+    And the timeline does not say that the round closed
+
+  Scenario: The join message holds the steps that the join card shows
+    Given a saved event that has not opened Round 1
+    When the host posts the join message
+    Then the message has no seed step
+    And the message does not name a seed deadline
+
+  Scenario: The outage card offers no join post after joining closed
+    Given an active classic event with an outage decision
+    When the host opens the outage card
+    Then the card shows no join window
+    And the card offers no post to the announcement channel
+
+  Scenario: Event setup uses one page to create and to edit
+    Given an event that is not locked
+    When the host opens event setup
+    Then the app shows the same page as for a new event
+    And the app shows no step list
+    And the host reviews the settings and then saves them
+
+  Scenario: A locked event shows the setup page with read-only fields
+    Given an event whose Round 1 is closed
+    When the host opens event setup
+    Then the locked fields are read-only
+    And the round window stays editable
+
+  Scenario: A queue event has no expected track count
+    Given the host creates a queue event
+    When the host opens the queue settings
+    Then the app asks for no expected track count
+    And the app says that the queue starts with the tracks that arrived
+
+  Scenario: The host sees a track by its owner
+    Given a track that Mira seeded
+    When the host sees the track in a host view
+    Then the app calls the track "Mira's track"
+    And Hide names shows "a track"

@@ -705,8 +705,39 @@ pub(crate) fn enqueue_pending(
         // DM and the reveal DM (D-107) can reach a leaver.
         return Ok(false);
     }
+    insert_pending(conn, event_id, delivery, &delivery.dedupe_key(now), now)
+}
+
+/// Queue one receipt under the key of the event that caused it, not its
+/// text (R3 S3). Two fixes with the same text both get a receipt; a replay
+/// of the same fix still gets one.
+pub(crate) fn enqueue_pending_once(
+    conn: &Connection,
+    event_id: &str,
+    delivery: &PendingDelivery,
+    intent: &str,
+    now: i64,
+) -> Result<bool, DeliveryError> {
+    if blocked_for_leaver(conn, event_id, delivery)? {
+        return Ok(false);
+    }
+    let key = format!(
+        "{}:{}:{intent}",
+        delivery.kind(),
+        delivery.recipient_id().unwrap_or_default()
+    );
+    insert_pending(conn, event_id, delivery, &key, now)
+}
+
+fn insert_pending(
+    conn: &Connection,
+    event_id: &str,
+    delivery: &PendingDelivery,
+    key: &str,
+    now: i64,
+) -> Result<bool, DeliveryError> {
     let payload = delivery.encode()?;
-    let id = format!("{event_id}:{}", delivery.dedupe_key(now));
+    let id = format!("{event_id}:{key}");
     Ok(DeliveryRepo::enqueue(
         conn,
         &id,
@@ -822,7 +853,8 @@ pub(crate) fn offer_text(conn: &Connection, assignment_id: &str, due_at: i64) ->
 /// join DM and the welcome for a person a host adds read the same sentence.
 pub fn change_limit_line(maximum: u32, can_change: bool) -> String {
     if can_change {
-        format!("You will edit up to {maximum} tracks. You can change that until joining closes.")
+        // D-122: only rounds mode lets people pick, and there Round 1 closes.
+        format!("You will edit up to {maximum} tracks. You can change that until Round 1 closes.")
     } else {
         format!("You will edit up to {maximum} tracks. The host sets this number.")
     }
@@ -898,22 +930,22 @@ pub(crate) fn enqueue_evidence_dm(
     kind: crate::restore_recovery::Evidence,
     track_code: &str,
     extra: Vec<Button>,
+    intent: Option<&str>,
     now: i64,
 ) -> Result<bool, DeliveryError> {
     let mut buttons = extra;
     buttons.extend(crate::restore_recovery::evidence_button(
         conn, event_id, user_id, kind, track_code,
     ));
-    enqueue_pending(
-        conn,
-        event_id,
-        &PendingDelivery::ButtonDm {
-            user_id: user_id.to_string(),
-            content: content.to_string(),
-            buttons,
-        },
-        now,
-    )
+    let delivery = PendingDelivery::ButtonDm {
+        user_id: user_id.to_string(),
+        content: content.to_string(),
+        buttons,
+    };
+    match intent {
+        Some(intent) => enqueue_pending_once(conn, event_id, &delivery, intent, now),
+        None => enqueue_pending(conn, event_id, &delivery, now),
+    }
 }
 
 /// The "Add a note" button of a submission receipt (D-117). The token is the
@@ -939,7 +971,7 @@ pub struct HostCard {
 }
 
 /// The card line: the turn that passed its deadline, its round, and the person
-/// editing it. `track` is the host name of the track, "Mira's seed" (D-113).
+/// editing it. `track` is the host name of the track, "Mira's track" (D-113, D-122).
 pub fn host_turn_line(track: &str, person: &str, round_no: u32) -> String {
     format!("{track} passed its deadline in Round {round_no}. {person} can still send a file.")
 }
@@ -982,7 +1014,7 @@ pub fn host_turn_card(
         .map(|participant| participant.display_name)
         .unwrap_or_else(|| "A participant".to_string());
     let round_no = assignment.round + 2;
-    let track = crate::copy::seed_label(conn, &assignment.event_id, &assignment.track_code);
+    let track = crate::copy::track_label(conn, &assignment.event_id, &assignment.track_code);
     let options = host_turn_options(&person, &track, round_no);
     let content = crate::cohost_card::card_text(
         "Host decision.",
@@ -1068,25 +1100,30 @@ pub fn press_host_card(
 /// The receipt for a submission. Restore recovery reads the sealed token on
 /// its button (D-090, D-113); the text names the turn, never a code.
 ///
-/// The receipt names the version that the app stored (MSW-281). A late file is
-/// not the final version: the track still travels (MSW-283).
+/// The receipt does not show the track's version number (R3 S4): the reader
+/// learns only that their file, or their newer file, is in. A late file is
+/// not the final version: the track still travels (MSW-283). A newer file
+/// counts only while the track waits (D-121 amendment).
 pub fn receipt_content(
     turn: crate::copy::TurnName,
-    version: u32,
+    replacement: bool,
     due_at: Option<i64>,
     late: bool,
 ) -> String {
     let track = turn.your();
+    let got = if replacement {
+        format!("Got your newer file for {track}.")
+    } else {
+        format!("Got your file for {track}.")
+    };
     if late {
-        return format!(
-            "Got version {version} of {track}. It arrived late, so the host decides what happens to the track."
-        );
+        return format!("{got} It arrived late, so the host decides what happens to the track.");
     }
     match due_at {
         Some(due) => format!(
-            "Got version {version} of {track}. You can send a newer file before <t:{due}:f>."
+            "{got} You can send a newer file before <t:{due}:f> if the track has not gone on to the next person."
         ),
-        None => format!("Got version {version} of {track}."),
+        None => got,
     }
 }
 
@@ -2875,33 +2912,36 @@ mod tests {
 
     // scenario: A late accepted file gets a receipt that says the track goes on
     #[test]
-    fn a_late_receipt_names_the_version_and_the_next_holder() {
+    fn a_late_receipt_says_the_host_decides() {
         // MSW-283: the track still travels, so the receipt must not say it is
-        // the final version. It names the version and where the track goes.
-        let text = receipt_content(crate::copy::TurnName::Round(3), 3, Some(10), true);
+        // the final version.
+        let text = receipt_content(crate::copy::TurnName::Round(3), false, Some(10), true);
         assert_eq!(
             text,
-            "Got version 3 of your Round 3 track. It arrived late, so the host decides what happens to the track."
+            "Got your file for your Round 3 track. It arrived late, so the host decides what happens to the track."
         );
         assert!(!text.contains("<t:"), "{text}");
         assert!(!text.contains("final"), "{text}");
     }
 
+    // R3 S4: no version number; a replacement says "newer file".
+    // scenario: A submitted turn cannot take a newer file after the track goes on
     #[test]
-    fn an_on_time_receipt_names_the_version_and_one_future_deadline() {
+    fn an_on_time_receipt_names_the_file_and_one_future_deadline() {
         let text = receipt_content(
-            crate::copy::TurnName::Round(3),
-            2,
+            crate::copy::TurnName::Round(4),
+            false,
             Some(1_764_412_800),
             false,
         );
         assert_eq!(
             text,
-            "Got version 2 of your Round 3 track. You can send a newer file before <t:1764412800:f>."
+            "Got your file for your Round 4 track. You can send a newer file before <t:1764412800:f> if the track has not gone on to the next person."
         );
         assert_eq!(text.matches("<t:").count(), 1);
-        let alone = receipt_content(crate::copy::TurnName::Round(3), 1, None, false);
-        assert_eq!(alone, "Got version 1 of your Round 3 track.");
+        assert!(!text.contains("version"), "{text}");
+        let newer = receipt_content(crate::copy::TurnName::Turn(1), true, None, false);
+        assert_eq!(newer, "Got your newer file for your turn 1.");
     }
 
     /// One overdue turn in round 3, held by Mira.
@@ -3008,7 +3048,7 @@ mod tests {
         assert!(!card.content.contains("S7F3A"), "{}", card.content);
         assert!(
             card.content
-                .contains(&crate::copy::seed_label(db.conn(), "evt-1", "S7F3A")),
+                .contains(&crate::copy::track_label(db.conn(), "evt-1", "S7F3A")),
             "{}",
             card.content
         );
@@ -3028,13 +3068,13 @@ mod tests {
         let expected = crate::cohost_card::card_text(
             "Host decision.",
             &host_turn_line(
-                &crate::copy::seed_label(db.conn(), "evt-1", "S7F3A"),
+                &crate::copy::track_label(db.conn(), "evt-1", "S7F3A"),
                 "Mira",
                 3,
             ),
             &host_turn_options(
                 "Mira",
-                &crate::copy::seed_label(db.conn(), "evt-1", "S7F3A"),
+                &crate::copy::track_label(db.conn(), "evt-1", "S7F3A"),
                 3,
             ),
         );

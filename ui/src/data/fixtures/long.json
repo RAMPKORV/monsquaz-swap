@@ -28,7 +28,7 @@
             "Zeynep"
           ],
           "reason": "The deadline arrived with no submission. The host must decide.",
-          "subject": "Zeynep's seed · Oluwaseun Adebayo-Lindqvist (Round 3)"
+          "subject": "Zeynep's track · Oluwaseun Adebayo-Lindqvist (Round 3)"
         },
         {
           "action": "Deadline passed",
@@ -53,7 +53,7 @@
             "Jonas"
           ],
           "reason": "The deadline arrived with no submission. The host must decide.",
-          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's seed · Jonas (Round 3)"
+          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's track · Jonas (Round 3)"
         },
         {
           "action": "Track title set",
@@ -81,7 +81,7 @@
             "Bartholomew \"Bassline\" Kristiansen"
           ],
           "reason": "The host named the track.",
-          "subject": "Bartholomew \"Bassline\" Kristiansen's seed"
+          "subject": "Bartholomew \"Bassline\" Kristiansen's track"
         },
         {
           "action": "Track title set",
@@ -109,7 +109,7 @@
             "Precious Thandiwe Ndlovu-Okonkwo"
           ],
           "reason": "The host named the track.",
-          "subject": "Precious Thandiwe Ndlovu-Okonkwo's seed"
+          "subject": "Precious Thandiwe Ndlovu-Okonkwo's track"
         },
         {
           "action": "Track title set",
@@ -137,7 +137,7 @@
             "Oluwaseun Adebayo-Lindqvist"
           ],
           "reason": "The host named the track.",
-          "subject": "Oluwaseun Adebayo-Lindqvist's seed"
+          "subject": "Oluwaseun Adebayo-Lindqvist's track"
         },
         {
           "action": "Track title set",
@@ -165,7 +165,7 @@
             "Guðmundur Sigurðsson-Haraldsdóttir"
           ],
           "reason": "The host named the track.",
-          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's seed"
+          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's track"
         },
         {
           "action": "Track title set",
@@ -193,7 +193,7 @@
             "Priya"
           ],
           "reason": "The host named the track.",
-          "subject": "Priya's seed"
+          "subject": "Priya's track"
         },
         {
           "action": "Track title set",
@@ -221,7 +221,7 @@
             "Maximiliana Fernández-Oyelaran"
           ],
           "reason": "The host named the track.",
-          "subject": "Maximiliana Fernández-Oyelaran's seed"
+          "subject": "Maximiliana Fernández-Oyelaran's track"
         },
         {
           "action": "Track title set",
@@ -249,7 +249,7 @@
             "Anastasiya Volodymyrivna Shevchenko"
           ],
           "reason": "The host named the track.",
-          "subject": "Anastasiya Volodymyrivna Shevchenko's seed"
+          "subject": "Anastasiya Volodymyrivna Shevchenko's track"
         },
         {
           "action": "Track title set",
@@ -277,7 +277,7 @@
             "Tomáš"
           ],
           "reason": "The host named the track.",
-          "subject": "Tomáš's seed"
+          "subject": "Tomáš's track"
         },
         {
           "action": "Participant skipped",
@@ -306,7 +306,7 @@
             "Zeynep"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Precious Thandiwe Ndlovu-Okonkwo's seed · Zeynep"
+          "subject": "Precious Thandiwe Ndlovu-Okonkwo's track · Zeynep"
         },
         {
           "action": "Extension requested",
@@ -335,7 +335,7 @@
             "Zeynep"
           ],
           "reason": "A participant asked for more time.",
-          "subject": "Zeynep's seed · Oluwaseun Adebayo-Lindqvist (Round 3)"
+          "subject": "Zeynep's track · Oluwaseun Adebayo-Lindqvist (Round 3)"
         },
         {
           "action": "Participant skipped",
@@ -364,7 +364,7 @@
             "Maximiliana Fernández-Oyelaran"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Maximiliana Fernández-Oyelaran's seed · Anastasiya Volodymyrivna Shevchenko"
+          "subject": "Maximiliana Fernández-Oyelaran's track · Anastasiya Volodymyrivna Shevchenko"
         },
         {
           "action": "Round opened",
@@ -423,7 +423,7 @@
             "Jonas"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Jonas's seed · Hana"
+          "subject": "Jonas's track · Hana"
         },
         {
           "action": "Round opened",
@@ -679,7 +679,7 @@
             "Oluwaseun Adebayo-Lindqvist",
             "Zeynep"
           ],
-          "subject": "Zeynep's seed · Oluwaseun Adebayo-Lindqvist (Round 3)"
+          "subject": "Zeynep's track · Oluwaseun Adebayo-Lindqvist (Round 3)"
         },
         {
           "action": "Deadline passed",
@@ -690,7 +690,7 @@
             "Guðmundur Sigurðsson-Haraldsdóttir",
             "Jonas"
           ],
-          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's seed · Jonas (Round 3)"
+          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's track · Jonas (Round 3)"
         },
         {
           "action": "Track title set",
@@ -700,7 +700,7 @@
           "people": [
             "Bartholomew \"Bassline\" Kristiansen"
           ],
-          "subject": "Bartholomew \"Bassline\" Kristiansen's seed"
+          "subject": "Bartholomew \"Bassline\" Kristiansen's track"
         },
         {
           "action": "Track title set",
@@ -710,7 +710,7 @@
           "people": [
             "Precious Thandiwe Ndlovu-Okonkwo"
           ],
-          "subject": "Precious Thandiwe Ndlovu-Okonkwo's seed"
+          "subject": "Precious Thandiwe Ndlovu-Okonkwo's track"
         },
         {
           "action": "Track title set",
@@ -720,7 +720,7 @@
           "people": [
             "Oluwaseun Adebayo-Lindqvist"
           ],
-          "subject": "Oluwaseun Adebayo-Lindqvist's seed"
+          "subject": "Oluwaseun Adebayo-Lindqvist's track"
         },
         {
           "action": "Track title set",
@@ -730,7 +730,7 @@
           "people": [
             "Guðmundur Sigurðsson-Haraldsdóttir"
           ],
-          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's seed"
+          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's track"
         }
       ],
       "audio": {
@@ -752,7 +752,7 @@
           "canReoffer": false,
           "deadline": "27 Nov, 18:00",
           "decisionId": "a5d21dfd72ce41c67:extension:1795762800",
-          "detail": "Zeynep's seed keeps the person editing it until the host decides. The deadline does not move yet.",
+          "detail": "Zeynep's track keeps the person editing it until the host decides. The deadline does not move yet.",
           "due": "Awaiting host",
           "dueAt": 1795798800,
           "extensionsUsed": 0,
@@ -793,7 +793,7 @@
           "passOnly": false,
           "requestedHours": null,
           "roundNo": 3,
-          "title": "Jonas missed the deadline for Guðmundur Sigurðsson-Haraldsdóttir's seed",
+          "title": "Jonas missed the deadline for Guðmundur Sigurðsson-Haraldsdóttir's track",
           "trackCode": "SP6SB8"
         },
         {
@@ -818,7 +818,7 @@
           "passOnly": false,
           "requestedHours": null,
           "roundNo": 3,
-          "title": "Oluwaseun Adebayo-Lindqvist missed the deadline for Zeynep's seed",
+          "title": "Oluwaseun Adebayo-Lindqvist missed the deadline for Zeynep's track",
           "trackCode": "SUENNZ"
         }
       ],
@@ -880,11 +880,11 @@
         },
         {
           "label": "Audio previews",
-          "value": "Bundled copy"
+          "value": "Built into the app"
         },
         {
           "label": "Next round waits on",
-          "value": "Guðmundur Sigurðsson-Haraldsdóttir's seed (Jonas, late); Zeynep's seed (Oluwaseun Adebayo-Lindqvist, late)"
+          "value": "Guðmundur Sigurðsson-Haraldsdóttir's track (Jonas, late); Zeynep's track (Oluwaseun Adebayo-Lindqvist, late)"
         }
       ],
       "firstRun": false,
@@ -4229,16 +4229,16 @@
       "eventName": "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns",
       "eventState": "Active",
       "posts": [
-        "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep · edited by R2 Priya\n**Sawtooth Sunrise**\nStarted by Precious Thandiwe Ndlovu-Okonkwo · edited by R2 Tomáš · 1 skipped turn\n**Chip Lullaby**\nStarted by Oluwaseun Adebayo-Lindqvist · edited by R2 Zeynep · R3 Priya\n**Untitled · Hana's seed**\nStarted by Hana · edited by R2 Maximiliana Fernández-Oyelaran · R3 Bartholomew \"Bassline\" Kristiansen\n**Midnight Draft**\nStarted by Tomáš · edited by R2 Oluwaseun Adebayo-Lindqvist · R3 Precious Thandiwe Ndlovu-Okonkwo\n**Untitled · Ilya's seed**\nStarted by Ilya · edited by R2 Guðmundur Sigurðsson-Haraldsdóttir · R3 Hana\n**Vector Rain**\nStarted by Guðmundur Sigurðsson-Haraldsdóttir · edited by R2 Bartholomew \"Bassline\" Kristiansen\n**Low Tide Loader**\nStarted by Maximiliana Fernández-Oyelaran · edited by R2 Ilya · 1 skipped turn\n**Static Bloom**\nStarted by Priya · edited by R2 Precious Thandiwe Ndlovu-Okonkwo · R3 Tomáš\n**Tracker Ghosts**\nStarted by Bartholomew \"Bassline\" Kristiansen · edited by R2 Anastasiya Volodymyrivna Shevchenko · R3 Maximiliana Fernández-Oyelaran\n**Untitled · Jonas' seed**\nStarted by Jonas · edited by R3 Guðmundur Sigurðsson-Haraldsdóttir · 1 skipped turn\n**Glass Elevator**\nStarted by Anastasiya Volodymyrivna Shevchenko · edited by R2 Jonas · R3 Ilya"
+        "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep · edited by R2 Priya\n**Sawtooth Sunrise**\nStarted by Precious Thandiwe Ndlovu-Okonkwo · edited by R2 Tomáš · 1 skipped turn\n**Chip Lullaby**\nStarted by Oluwaseun Adebayo-Lindqvist · edited by R2 Zeynep · R3 Priya\n**Untitled · Hana's track**\nStarted by Hana · edited by R2 Maximiliana Fernández-Oyelaran · R3 Bartholomew \"Bassline\" Kristiansen\n**Midnight Draft**\nStarted by Tomáš · edited by R2 Oluwaseun Adebayo-Lindqvist · R3 Precious Thandiwe Ndlovu-Okonkwo\n**Untitled · Ilya's track**\nStarted by Ilya · edited by R2 Guðmundur Sigurðsson-Haraldsdóttir · R3 Hana\n**Vector Rain**\nStarted by Guðmundur Sigurðsson-Haraldsdóttir · edited by R2 Bartholomew \"Bassline\" Kristiansen\n**Low Tide Loader**\nStarted by Maximiliana Fernández-Oyelaran · edited by R2 Ilya · 1 skipped turn\n**Static Bloom**\nStarted by Priya · edited by R2 Precious Thandiwe Ndlovu-Okonkwo · R3 Tomáš\n**Tracker Ghosts**\nStarted by Bartholomew \"Bassline\" Kristiansen · edited by R2 Anastasiya Volodymyrivna Shevchenko · R3 Maximiliana Fernández-Oyelaran\n**Untitled · Jonas' track**\nStarted by Jonas · edited by R3 Guðmundur Sigurðsson-Haraldsdóttir · 1 skipped turn\n**Glass Elevator**\nStarted by Anastasiya Volodymyrivna Shevchenko · edited by R2 Jonas · R3 Ilya"
       ],
       "publishBlockers": [
         {
-          "message": "Round 3, Vector Rain (Guðmundur Sigurðsson-Haraldsdóttir's seed): no final file from Jonas.",
+          "message": "Round 3, Vector Rain (Guðmundur Sigurðsson-Haraldsdóttir's track): no final file from Jonas.",
           "roundNo": 3,
           "trackCode": "SP6SB8"
         },
         {
-          "message": "Round 3, Zeynep's seed: no final file from Oluwaseun Adebayo-Lindqvist.",
+          "message": "Round 3, Zeynep's track: no final file from Oluwaseun Adebayo-Lindqvist.",
           "roundNo": 3,
           "trackCode": "SUENNZ"
         },
@@ -4293,7 +4293,6 @@
         "mode": "Classic",
         "name": "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns",
         "queueClaimsPerParticipant": null,
-        "queueExpectedSongs": null,
         "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
@@ -4348,7 +4347,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the participants are fixed",
+      "lockedWhen": "after Round 1 closes",
       "maxFileMib": 20,
       "minExchangeRounds": 11,
       "notice": null,

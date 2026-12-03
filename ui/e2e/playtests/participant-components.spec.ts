@@ -224,20 +224,33 @@ test("join, limit, offer, skip, extension and status use native components", asy
     ),
   ).toEqual([trackCard]);
 
-  // The second status command edits the first status message.
+  // R3 S2: every status command sends a new message and retires the old one.
+  const beforeRoundStatus = (await dms(bridge, "mira")).length;
   await command(bridge, "mira", "status");
-  const status = await waitFor("the edited status DM", async () =>
-    [...(await dms(bridge, "mira"))].reverse().find((dm) => dm.content.includes("You have edited")),
-  );
+  const status = await waitFor("the status DM", async () => {
+    const all = await dms(bridge, "mira");
+    const last = all[all.length - 1];
+    return all.length > beforeRoundStatus && last.content.includes("You have edited")
+      ? last
+      : undefined;
+  });
   record("status", status.content);
   // The signups are closed, so the claim cap is fixed. D-117 removed the
   // timezone picker, so the status offers no change.
   expect(status.buttons).toEqual([]);
   const beforeStatus = (await dms(bridge, "mira")).length;
   await command(bridge, "mira", "status");
-  await new Promise((done) => setTimeout(done, 300));
-  const afterStatus = (await dms(bridge, "mira")).length;
-  expect(afterStatus).toBe(beforeStatus);
+  await waitFor("the new status DM", async () =>
+    (await dms(bridge, "mira")).length === beforeStatus + 1 ? true : undefined,
+  );
+  const mira = await dms(bridge, "mira");
+  expect(mira[mira.length - 1].content).toBe(status.content);
+  const retired = mira.filter((dm) => dm.content.includes("See the newer status below."));
+  // The two older status messages (signup and this round) are retired.
+  expect(retired).toHaveLength(2);
+  for (const old of retired) {
+    expect(old.buttons).toEqual([]);
+  }
 
   // Keep the captured copy for the design review.
   mkdirSync("../target/e2e", { recursive: true });

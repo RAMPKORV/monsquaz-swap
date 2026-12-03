@@ -46,7 +46,7 @@ import { pickFile } from "../pick";
 import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
 import { BanDialog } from "./Blocks";
-import { CLAIM_CAP_COLUMN, claimCapColumnValue, claimCapSentence } from "../components/claimCap";
+import { capWords, claimCapColumnValue, claimCapSentence } from "../components/claimCap";
 import { useTrackName } from "../trackNames";
 
 /**
@@ -767,7 +767,7 @@ export function PeopleView({
       <p className="field-help" aria-label="Participant totals">
         {[
           `${totals.active} active`,
-          sharedCap !== null ? `claim cap ${sharedCap}` : null,
+          sharedCap !== null ? capWords(data.event?.mode).total(sharedCap) : null,
           totals.late > 0 ? `${totals.late} late` : null,
           totals.editing > 0 ? `${totals.editing} editing` : null,
           totals.paused > 0 ? `${totals.paused} paused` : null,
@@ -948,7 +948,7 @@ export function PeopleView({
                 <th scope="col">Seed track</th>
                 {sharedCap === null ? (
                   <th scope="col" className="col-tracks">
-                    {CLAIM_CAP_COLUMN}
+                    {capWords(data.event?.mode).column}
                   </th>
                 ) : null}
                 <th scope="col" className="col-joined">
@@ -1090,7 +1090,7 @@ export function PeopleView({
                   </td>
                   {sharedCap === null ? (
                     <td className="col-tracks">
-                      <span className="cell-label">{CLAIM_CAP_COLUMN}</span>
+                      <span className="cell-label">{capWords(data.event?.mode).column}</span>
                       <span className="handoff-count">
                         {claimCapColumnValue(shownClaimCap(row, data.event))}
                       </span>
@@ -1109,6 +1109,8 @@ export function PeopleView({
                       onAway={() => openAway(row)}
                       onClaimCap={() => openClaim(row)}
                       canSetClaimCap={canChangeClaimCap}
+                      capAction={capWords(data.event?.mode).action}
+                      queueMode={data.event?.mode === "Queue"}
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
@@ -1237,8 +1239,9 @@ export function PeopleView({
                   </li>
                 )}
                 <li>
-                  Claim cap: {claimCapColumnValue(shownClaimCap(leaveFor.row, data.event))} planned
-                  turns. A fill-in turn does not count.
+                  {capWords(data.event?.mode).column}:{" "}
+                  {claimCapColumnValue(shownClaimCap(leaveFor.row, data.event))} planned turns. A
+                  fill-in turn does not count.
                 </li>
                 {leaveFor.row.role === "Participant" ? (
                   <li>This person&apos;s seed track stays in the event and keeps circulating.</li>
@@ -1382,7 +1385,7 @@ export function PeopleView({
 
       {claimFor ? (
         <Dialog
-          title={`Claim cap for ${claimFor.displayName}`}
+          title={`${capWords(data.event?.mode).column} for ${claimFor.displayName}`}
           onClose={() => setClaimFor(null)}
           footer={
             <>
@@ -1412,12 +1415,12 @@ export function PeopleView({
                     setClaimFor(null);
                   } catch (error) {
                     setClaimError(
-                      error instanceof Error ? error.message : "The claim cap was not changed.",
+                      error instanceof Error ? error.message : capWords(data.event?.mode).unchanged,
                     );
                   }
                 }}
               >
-                Set claim cap
+                {capWords(data.event?.mode).set}
               </Button>
             </>
           }
@@ -1428,11 +1431,11 @@ export function PeopleView({
               people: data.event?.participants ?? null,
               tracks: data.event?.tracks ?? null,
             })}{" "}
-            A fill-in turn does not count toward this cap. Full coverage needs every editing round,
-            and a raise can make a strict plan possible.
+            A fill-in turn does not count. Full coverage needs every editing round, and a raise can
+            make a strict plan possible.
           </p>
           <Field
-            label="Claim cap"
+            label={capWords(data.event?.mode).column}
             htmlFor="claim-cap"
             helpId="claim-cap-help"
             help={`The number of tracks this person edits. Enter 1 to ${capLimit}.`}
@@ -1869,7 +1872,7 @@ export function addPersonRefusal(event: PeopleData["event"]): string | null {
     return "There is no event yet.";
   }
   if (event.stage === "Reveal") {
-    return "The event is revealed. The participants are fixed.";
+    return "The event is revealed. Nobody can join now.";
   }
   return null;
 }
@@ -1882,6 +1885,8 @@ function RowActions({
   onAway,
   onClaimCap,
   canSetClaimCap,
+  capAction,
+  queueMode,
   onPause,
   onLeave,
   onRestore,
@@ -1906,6 +1911,10 @@ function RowActions({
   onAway: () => void;
   onClaimCap: () => void;
   canSetClaimCap: boolean;
+  /** R3 #11: the menu label in the event's mode. */
+  capAction: string;
+  /** The queue has no away dates; the engine refuses them (AwayInQueue). */
+  queueMode: boolean;
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
@@ -2136,11 +2145,15 @@ function RowActions({
           ]
       : [
           ...proxyItems,
-          { label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway },
+          // The engine refuses away dates in queue mode: the queue just skips
+          // a person who does not claim.
+          ...(queueMode
+            ? []
+            : [{ label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway }]),
           ...(canSetClaimCap
             ? [
                 {
-                  label: "Change claim cap…",
+                  label: capAction,
                   icon: "settings" as const,
                   run: onClaimCap,
                 },

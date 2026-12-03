@@ -51,7 +51,7 @@ const data: RevealPackage = {
   eventState: "Active",
   published: false,
   publishBlockers: [
-    { message: "Round 3, Ari's seed: no final file from Priya.", trackCode: "S7F3A", roundNo: 3 },
+    { message: "Round 3, Ari's track: no final file from Priya.", trackCode: "S7F3A", roundNo: 3 },
     { message: "Rounds 4 to 12 have not opened yet.", trackCode: null, roundNo: null },
   ],
   album,
@@ -92,7 +92,7 @@ describe("the reveal preview while rounds remain", () => {
     expect(screen.getByText(/· Latest/)).toBeInTheDocument();
     expect(screen.queryByText(/· Final/)).toBeNull();
     // D-113: an untitled track names its seed owner, never its code.
-    expect(screen.getAllByText("Untitled · Ari's seed").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Untitled · Ari's track").length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toContain("S7F3A");
   });
 
@@ -110,7 +110,7 @@ describe("the blocked turns list", () => {
     const decision = {
       id: "host-d1",
       kind: "Deadline" as const,
-      title: "Priya missed the deadline for Ari's seed",
+      title: "Priya missed the deadline for Ari's track",
       detail: "",
       due: "",
       actionLabel: "Review",

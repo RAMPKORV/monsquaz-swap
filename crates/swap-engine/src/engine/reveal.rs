@@ -535,7 +535,7 @@ fn reveal_messages(
                 format!(" · edited by {}", names.join(" · "))
             }
         };
-        // D-113: an untitled track is named by its seed owner, never a code.
+        // D-113, D-122: an untitled track is "<owner>'s track", never a code.
         let title = track
             .title
             .as_deref()
@@ -543,7 +543,7 @@ fn reveal_messages(
             .unwrap_or_else(|| {
                 format!(
                     "Untitled · {}",
-                    crate::copy::possessive_seed(&safe_reveal_text(&track.seed_owner_name))
+                    crate::copy::possessive_track(&safe_reveal_text(&track.seed_owner_name))
                 )
             });
         let skipped = track
@@ -675,8 +675,8 @@ fn reveal_dm_content(
         .map(|track| {
             let label = match &track.title {
                 Some(title) => safe_reveal_text(title).chars().take(80).collect::<String>(),
-                None if track.seed_owner == user_id => "Your seed".to_string(),
-                None => crate::copy::possessive_seed(
+                None if track.seed_owner == user_id => "Your track".to_string(),
+                None => crate::copy::possessive_track(
                     &safe_reveal_text(&track.seed_owner_name)
                         .chars()
                         .take(40)
@@ -1172,15 +1172,16 @@ mod reveal_tests {
             None,
         );
         assert!(
-            content.contains("• **Seed's seed**: Seed (seed) → you"),
+            content.contains("• **Seed's track**: Seed (seed) → you"),
             "{content}"
         );
         assert!(!content.contains("S7F3A"), "{content}");
         assert!(!content.contains("every title"), "{content}");
-        // The seed owner sees their own seed with its whole path.
+        // The seed owner sees their own track with its whole path. D-122:
+        // "seed" names only the Round 1 file, the path step.
         let own = reveal_dm_content("Reveal", "channel-1", &[track], "u1", None);
         assert!(
-            own.contains("• **Your seed**: you (seed) → Editor"),
+            own.contains("• **Your track**: you (seed) → Editor"),
             "{own}"
         );
         assert!(
@@ -1338,6 +1339,16 @@ mod reveal_tests {
             "{post}"
         );
         assert!(!post.contains("Batch"), "{post}");
+    }
+
+    // D-122: the post names an untitled track "<owner>'s track", not a seed.
+    #[test]
+    fn an_untitled_reveal_post_names_the_owner_track() {
+        let mut track = skipped_track(0);
+        track.title = None;
+        let post = reveal_messages("R", &[track], Mode::Classic, None).join("\n");
+        assert!(post.contains("**Untitled · Seed's track**"), "{post}");
+        assert!(!post.contains("'s seed"), "{post}");
     }
 
     #[test]

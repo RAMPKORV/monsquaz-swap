@@ -310,7 +310,12 @@ fn runbook_steps(
                 seed_instruction(settings),
                 settings.seed_min
             ),
-            host: "Post and pin the join message. Watch the intake. Close joining before the deadline. A signup with no Round 1 track is dropped and gets one DM.".to_string(),
+            // D-122: rounds mode closes Round 1, which also closes joining.
+            host: match settings.mode {
+                Mode::Queue => "Post and pin the join message. Watch the intake. Close joining after the deadline. A signup with no track is dropped and gets one DM.",
+                Mode::Classic => "Post and pin the join message. Watch the intake. Close Round 1 after its deadline; this also closes joining. A signup with no Round 1 track is dropped and gets one DM.",
+            }
+            .to_string(),
         },
         RunbookStep {
             number: 3,

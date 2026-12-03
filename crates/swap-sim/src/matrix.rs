@@ -2032,7 +2032,7 @@ impl<'a> CaseRunner<'a> {
             } else {
                 format!(
                     "Untitled · {}",
-                    swap_engine::copy::possessive_seed(&track.seed_owner_name)
+                    swap_engine::copy::possessive_track(&track.seed_owner_name)
                 )
             };
             if !content.contains(&shown) {
@@ -3283,7 +3283,6 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
             settings.rounds = None;
             settings.group_mode = None;
             settings.handoff_policy = Some("Flexible".to_string());
-            settings.queue_expected_songs = Some(participants as u32);
             settings.queue_claims_per_participant = Some(if participants <= 2 { 1 } else { 2 });
             settings.queue_release_time = Some("00:00".to_string());
             settings.queue_wave_offset_secs = 2 * HOUR;

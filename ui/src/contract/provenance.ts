@@ -133,14 +133,8 @@ export const fields: readonly FieldSpec[] = [
     id: "final-round-window",
     provenance: "KEEP",
     control: "text",
-    source: "The host tunes the last round's length. It starts at the round window.",
-    file: "views/Setup.tsx",
-  },
-  {
-    id: "queue-songs",
-    provenance: "KEEP",
-    control: "text",
-    source: "The host sets the expected track count before the participants are fixed.",
+    source:
+      "The host tunes the last round's length. It starts at the round window; on a locked event it changes until the last round opens.",
     file: "views/Setup.tsx",
   },
   {
@@ -204,14 +198,6 @@ export const fields: readonly FieldSpec[] = [
     provenance: "KEEP",
     control: "text",
     source: "The host sets the new round window and records why it changes.",
-    file: "views/Setup.tsx",
-  },
-  {
-    id: "locked-final-round-window",
-    provenance: "KEEP",
-    control: "text",
-    source:
-      "The host changes the last round's length until it opens. Empty follows the round window.",
     file: "views/Setup.tsx",
   },
   {

@@ -35,8 +35,9 @@ type FillInLauncherProps = {
   onPassUnchanged: () => Promise<void>;
 };
 
+// R3 #12: plain words for the two fill-in groups (D-050).
 const tierLabel = (tier: FillInCandidate["tier"]) =>
-  tier === "volunteer" ? "Dedicated fill-in" : "Seeded participant · extra turn";
+  tier === "volunteer" ? "Joined to fill in" : "Participant · extra turn";
 
 /** Read-only subject. Round, track, holder or state, and the round deadline. */
 export function TargetSummary({ target, timezone }: { target: FillInTarget; timezone?: string }) {
@@ -71,7 +72,7 @@ export function TargetSummary({ target, timezone }: { target: FillInTarget; time
 function PersonStats({ person }: { person: Pick<FillInCandidate, "seen" | "cap" | "edits"> }) {
   return (
     <span className="eligible-person__stats">
-      Has edited {countOf(person.edits, "track")} · claim cap {person.cap}
+      Has edited {countOf(person.edits, "track")} · edits up to {countOf(person.cap, "track")}
     </span>
   );
 }
@@ -136,7 +137,7 @@ const reasonCopy: Record<string, string> = {
   "the person owns the track": "Owns this track",
   "the person has seen the track": "Has already worked on this track",
   "the person's offer for this track expired": "Their offer for this track expired",
-  "the person reached the claim cap": "Reached their claim cap",
+  "the person reached the claim cap": "Already edits every track they picked",
   "the person did not submit their own turn in this round":
     "Has not submitted their own turn this round",
   "the person already took a fill-in turn in this round": "Already took a fill-in turn this round",
@@ -269,8 +270,8 @@ export function EligiblePersonPicker({
       {mode === "ordered" ? (
         <>
           <p className="field-help">
-            The bot offers down this list, one person at a time. A dedicated fill-in waits behind no
-            one. An extra turn waits until no dedicated fill-in is eligible.
+            The bot offers down this list, one person at a time. People who joined to fill in come
+            first. A participant&apos;s extra turn waits until none of them can take the track.
           </p>
           {ordered.length === 0 ? (
             <p className="field-help">The list is empty. Add a person.</p>
@@ -343,7 +344,7 @@ export function EligiblePersonPicker({
                     candidate={candidate}
                     selected={selectedId === candidate.participantId}
                     disabled={extraTurnBlocked}
-                    disabledReason="A dedicated fill-in can take the track."
+                    disabledReason="A person who joined to fill in can take the track."
                     onSelect={() => onSelect(candidate.participantId)}
                   />
                 ) : (

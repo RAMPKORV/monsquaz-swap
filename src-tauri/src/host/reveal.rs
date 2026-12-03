@@ -16,15 +16,29 @@ use super::{
     PublishBlockerDto, RevealDto, RevealEntryDto, RevealPackageDto, RevealShowCommentDto,
     RevealShowCreditDto, RevealShowStatsDto, RevealShowTrackDto, RevealShowVersionDto,
     RevealTrackDto, UnresolvedTurnDto, current_event, now_secs, open_db, open_db_read, open_store,
-    read_settings, seed_label, track_owners,
+    read_settings, track_label, track_owners,
 };
+
+/// The handover sheet in host words. R3 #9: the host calls the mode
+/// "Rounds" everywhere (D-119), never the stored "Classic".
+pub(crate) fn host_handover(
+    db: &swap_db::Db,
+    event_id: &str,
+    now: i64,
+) -> Result<swap_engine::HandoverSheet, String> {
+    let mut sheet = handover_sheet(db, event_id, now).map_err(|error| error.to_string())?;
+    if sheet.header.mode == "Classic" {
+        sheet.header.mode = "Rounds".to_string();
+    }
+    Ok(sheet)
+}
 
 #[tauri::command]
 pub async fn host_handover_sheet(app: AppHandle) -> Result<swap_engine::HandoverSheet, String> {
     crate::off_main_thread(move || {
         let db = open_db_read(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        handover_sheet(&db, &event.id, now_secs()).map_err(|error| error.to_string())
+        host_handover(&db, &event.id, now_secs())
     })
     .await
 }
@@ -39,8 +53,7 @@ pub async fn host_export_handover(
     crate::off_main_thread(move || {
         let db = open_db_read(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        let sheet =
-            handover_sheet(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+        let sheet = host_handover(&db, &event.id, now_secs())?;
         let text = match format.as_str() {
             "csv" => crate::handover_export::handover_csv(&sheet),
             "html" => {
@@ -352,7 +365,7 @@ pub(super) fn unresolved_dtos(
 
 /// A pending assignment that blocks the reveal. Assignment rounds are
 /// zero-based exchange indexes, so Round = index + 2. The host can see
-/// titles, so a titled track reads "Title (Mira's seed)" (D-113). A queue
+/// titles, so a titled track reads "Title (Mira's track)" (D-113). A queue
 /// event names a track's step, not a round (R2 S1).
 /// One blocker line, naming the exact turn and what resolves it.
 fn blocker_message(
@@ -421,7 +434,7 @@ pub(super) fn publish_blockers(
                 message: blocker_message(
                     mode,
                     turn.round,
-                    &seed_label(&owners, &turn.track_code),
+                    &track_label(&owners, &turn.track_code),
                     title,
                     &name,
                     turn.reason == "the offer expired",
@@ -687,20 +700,20 @@ mod tests {
             blocker_message(
                 &Mode::Classic,
                 12,
-                "Mira's seed",
+                "Mira's track",
                 Some("Midnight Draft"),
                 "Ana",
                 false
             ),
-            "Round 12, Midnight Draft (Mira's seed): no final file from Ana."
+            "Round 12, Midnight Draft (Mira's track): no final file from Ana."
         );
         assert_eq!(
-            blocker_message(&Mode::Classic, 2, "Mira's seed", None, "Ana", true),
-            "Round 2, Mira's seed: the offer expired."
+            blocker_message(&Mode::Classic, 2, "Mira's track", None, "Ana", true),
+            "Round 2, Mira's track: the offer expired."
         );
         assert_eq!(
-            blocker_message(&Mode::Queue, 2, "Mira's seed", None, "Ana", true),
-            "Step 1, Mira's seed: the offer expired."
+            blocker_message(&Mode::Queue, 2, "Mira's track", None, "Ana", true),
+            "Step 1, Mira's track: the offer expired."
         );
         assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
         assert_eq!(unopened_label(12, 12), "Round 12 has not opened yet.");

@@ -12,7 +12,7 @@ import type {
   TrackDelta,
   WriterStatus,
 } from "../types";
-import { capital, seedOf, useTrackNames, type TrackNames } from "../trackNames";
+import { capital, trackOf, useTrackNames, type TrackNames } from "../trackNames";
 import { Button, Dialog, Field, Skeleton, StatusPill } from "../components";
 import type { BotState } from "../botState";
 import { Icon } from "../icons";
@@ -143,7 +143,7 @@ function restoreTrack(names: TrackNames, code: string, codes: string[]): string 
     return `A track ${order.indexOf(code) + 1}`;
   }
   const owner = names.owners[code];
-  return owner ? capital(seedOf(owner)) : `Track ${code}`;
+  return owner ? capital(trackOf(owner)) : `Track ${code}`;
 }
 
 /** One line per lost change: the track, the person, and the time. */

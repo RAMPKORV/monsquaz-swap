@@ -49,7 +49,6 @@ The app never accepts a change that breaks stored data:
 | Group size (classic) | Balanced | 2 to 20. Manual mode only | Open |
 | Rotation (classic) | Participants | Participants; track pools; merge and re-split. The app refuses rotate both (D-012) | Open |
 | Scheduler (classic) | Balanced | Balanced; random matching; cyclic. Event settings API only | Open |
-| Expected songs (queue) | From the participants | 1 to 1000. The queue starts only when the count is reached | Open |
 | Claims per person (queue) | From the participants | 1 to 40, below the track count | Open |
 | Release time (queue) | 18:00 | Any `HH:MM` in the host IANA zone | Open |
 | Host time zone | Not set: the release uses UTC | Any IANA zone | Open |
@@ -81,7 +80,10 @@ Rules for the settings:
   counts as seen, like a skip after a claim. The host gets one notice and the
   person gets one DM. In queue mode the skipped track goes back to the queue
   (D-120). A paused event skips nothing. When the grace is off, every missed
-  turn waits for the host, in rounds mode and in queue mode.
+  turn waits for the host, in rounds mode and in queue mode. When the host
+  turns auto-skip on after the lock, it acts only on deadlines that pass after
+  the change. A turn that was overdue before stays with the host. An approved
+  extension gives a new deadline, and auto-skip acts on it.
 - **Participation.** Strict participation needs every claim cap to cover every
   exchange round. The host can raise one claim cap during schedule review. The
   raise writes one audit entry.
@@ -116,6 +118,13 @@ These rules have no setting (D-117, D-118):
   as a fill-in.
 - **Mode.** The host picks the mode. There is no size rule and no overcrowding
   warning.
+- **Queue start.** The queue starts with the tracks that arrived. There is no
+  expected-tracks number (D-122). A track whose owner left still goes round.
+  An active participant with no track blocks the start; the host removes the
+  person or reopens joining.
+- **Away dates.** Only rounds mode has away dates. A person gets no turn in a
+  round that overlaps the dates. The bot names those rounds when the schedule
+  starts. Queue mode has no away dates; the host pauses the person instead.
 - **Expiry.** An expired offer goes back to the queue. The pair is not seen.
   The person stays ready, gets one DM, and moves down the fill-in list. The
   host is told. There is no cooldown, no strike, and no automatic pause.

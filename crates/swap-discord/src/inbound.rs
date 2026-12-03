@@ -154,6 +154,13 @@ pub enum InboundEvent {
         channel_id: DiscordChannelId,
         message_id: MessageId,
     },
+    /// A DM with text and no file and no single link (D-122). The engine
+    /// sends one hint per person per day. The text itself is not kept.
+    DmText {
+        user_id: DiscordUserId,
+        channel_id: DiscordChannelId,
+        message_id: MessageId,
+    },
     MemberJoin {
         user_id: DiscordUserId,
         guild_id: DiscordGuildId,
@@ -268,6 +275,16 @@ impl fmt::Debug for InboundEvent {
                 .field("channel_id", channel_id)
                 .field("message_id", message_id)
                 .finish(),
+            Self::DmText {
+                user_id,
+                channel_id,
+                message_id,
+            } => formatter
+                .debug_struct("DmText")
+                .field("user_id", user_id)
+                .field("channel_id", channel_id)
+                .field("message_id", message_id)
+                .finish(),
             Self::MemberJoin { user_id, guild_id } => formatter
                 .debug_struct("MemberJoin")
                 .field("user_id", user_id)
@@ -287,6 +304,7 @@ impl InboundEvent {
             | Self::DmAttachment { user_id, .. }
             | Self::ThreadAttachment { user_id, .. }
             | Self::ThreadMessage { user_id, .. }
+            | Self::DmText { user_id, .. }
             | Self::MemberJoin { user_id, .. } => user_id,
         }
     }
@@ -300,7 +318,8 @@ impl InboundEvent {
             Self::MemberJoin { guild_id, .. } => Some(guild_id),
             Self::DmAttachment { .. }
             | Self::ThreadAttachment { .. }
-            | Self::ThreadMessage { .. } => None,
+            | Self::ThreadMessage { .. }
+            | Self::DmText { .. } => None,
         }
     }
 }

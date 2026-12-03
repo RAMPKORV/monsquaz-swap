@@ -292,7 +292,7 @@
         },
         {
           "label": "Audio previews",
-          "value": "Bundled copy"
+          "value": "Built into the app"
         }
       ],
       "firstRun": false,
@@ -320,11 +320,11 @@
         }
       ],
       "nextAction": {
-        "actionLabel": "Close joining",
-        "detail": "All seeds are in. Close joining locks the participants. Then build the schedule.",
+        "actionLabel": "Close Round 1",
+        "detail": "All seeds are in. Close Round 1, then build the schedule. This also closes joining.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
-        "title": "Close joining",
+        "title": "Close Round 1",
         "tone": "attention"
       },
       "passedTurns": [],
@@ -1537,7 +1537,7 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "Signup",
       "posts": [
-        "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep\n**Untitled · Sofía's seed**\nStarted by Sofía\n**Untitled · Lena K's seed**\nStarted by Lena K\n**Untitled · Tomáš's seed**\nStarted by Tomáš\n**Untitled · Ilya's seed**\nStarted by Ilya\n**Untitled · Kwame's seed**\nStarted by Kwame\n**Untitled · Noor's seed**\nStarted by Noor\n**Untitled · Priya's seed**\nStarted by Priya\n**Untitled · Mateus' seed**\nStarted by Mateus\n**Untitled · Jonas' seed**\nStarted by Jonas\n**Untitled · Aiko's seed**\nStarted by Aiko"
+        "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep\n**Untitled · Sofía's track**\nStarted by Sofía\n**Untitled · Lena K's track**\nStarted by Lena K\n**Untitled · Tomáš's track**\nStarted by Tomáš\n**Untitled · Ilya's track**\nStarted by Ilya\n**Untitled · Kwame's track**\nStarted by Kwame\n**Untitled · Noor's track**\nStarted by Noor\n**Untitled · Priya's track**\nStarted by Priya\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Jonas' track**\nStarted by Jonas\n**Untitled · Aiko's track**\nStarted by Aiko"
       ],
       "publishBlockers": [],
       "published": false,
@@ -1585,7 +1585,6 @@
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
         "queueClaimsPerParticipant": null,
-        "queueExpectedSongs": null,
         "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
@@ -1608,7 +1607,6 @@
         "rotation",
         "schedule_visibility",
         "handoff_policy",
-        "async_expected_songs",
         "claim_cap",
         "release_time",
         "host_timezone",

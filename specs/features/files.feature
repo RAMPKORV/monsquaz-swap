@@ -23,6 +23,15 @@ Feature: Files, packs, and metadata
     Then the app rejects the format change
     And the bot tells the holder to keep the IT format
 
+  # D-121 amendment, R3 M1: the next holder edits the stored file.
+  Scenario: A submitted turn cannot take a newer file after the track goes on
+    Given a participant who submitted a file for a turn
+    And a later turn gives the same track to another participant
+    When the first participant sends a newer file
+    Then the app does not store the file
+    And the next holder keeps the track
+    And the bot states that the turn went on and the file before counts
+
   Scenario: A corrupt file is rejected
     Given a truncated module file
     When a participant submits the file
@@ -236,11 +245,12 @@ Feature: Files, packs, and metadata
     Then the message says that the next person can read the sample names
     And the message tells the person not to write their name in the file
 
-  Scenario: The bot ignores a link from a person who cannot send a file now
+  # D-122 amends D-121: the same answer as a file, and no download.
+  Scenario: The bot answers a link from a person who cannot send a file now
     Given a started event after Round 1 closed
     When a member with no open turn sends a link alone in a DM
     Then the bot does not download the link
-    And the bot does not answer
+    And the bot sends the answer that it sends for an attached file
 
   Scenario: The bot says that it downloads a link
     Given a participant with a claimed track

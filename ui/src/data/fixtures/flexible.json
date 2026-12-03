@@ -352,7 +352,7 @@
         },
         {
           "label": "Audio previews",
-          "value": "Bundled copy"
+          "value": "Built into the app"
         }
       ],
       "firstRun": false,
@@ -1414,7 +1414,7 @@
             "trackCode": "SXPNS2"
           }
         ],
-        "message": "R05 cannot be locked: 15 cells are empty. R05 Kwame's seed, R05 Sofía's seed, R06 Tomáš's seed, R06 Jonas' seed, R07 Tomáš's seed, R08 Noor's seed and 9 more are empty. Fill the cells, or confirm that they stay empty.",
+        "message": "R05 cannot be locked: 15 cells are empty. R05 Kwame's track, R05 Sofía's track, R06 Tomáš's track, R06 Jonas' track, R07 Tomáš's track, R08 Noor's track and 9 more are empty. Fill the cells, or confirm that they stay empty.",
         "reason": "15 cells are empty",
         "round": 5,
         "tracks": []
@@ -3109,7 +3109,7 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "ScheduleReview",
       "posts": [
-        "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep\n**Untitled · Sofía's seed**\nStarted by Sofía\n**Untitled · Lena K's seed**\nStarted by Lena K\n**Untitled · Hana's seed**\nStarted by Hana\n**Untitled · Tomáš's seed**\nStarted by Tomáš\n**Untitled · Ilya's seed**\nStarted by Ilya\n**Untitled · Kwame's seed**\nStarted by Kwame\n**Untitled · Noor's seed**\nStarted by Noor\n**Untitled · Priya's seed**\nStarted by Priya\n**Untitled · Mateus' seed**\nStarted by Mateus\n**Untitled · Jonas' seed**\nStarted by Jonas\n**Untitled · Aiko's seed**\nStarted by Aiko"
+        "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep\n**Untitled · Sofía's track**\nStarted by Sofía\n**Untitled · Lena K's track**\nStarted by Lena K\n**Untitled · Hana's track**\nStarted by Hana\n**Untitled · Tomáš's track**\nStarted by Tomáš\n**Untitled · Ilya's track**\nStarted by Ilya\n**Untitled · Kwame's track**\nStarted by Kwame\n**Untitled · Noor's track**\nStarted by Noor\n**Untitled · Priya's track**\nStarted by Priya\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Jonas' track**\nStarted by Jonas\n**Untitled · Aiko's track**\nStarted by Aiko"
       ],
       "publishBlockers": [
         {
@@ -3163,7 +3163,6 @@
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
         "queueClaimsPerParticipant": null,
-        "queueExpectedSongs": null,
         "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
@@ -3218,7 +3217,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the participants are fixed",
+      "lockedWhen": "after Round 1 closes",
       "maxFileMib": 20,
       "minExchangeRounds": 11,
       "notice": null,

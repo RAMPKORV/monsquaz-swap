@@ -29,6 +29,21 @@ Feature: Participation, availability, and schedule visibility
     And the planner reports the gap
     And strict participation refuses the plan and asks for flexible participation
 
+  # D-117, R3 M4: the person learns which turns the away dates take.
+  Scenario: The away dates name the rounds that the person gives up
+    Given a participant with an away range in a flexible rounds event
+    When the host records the away range
+    Then the bot states that the participant gets no turn in a round that overlaps the range
+    When the host starts the schedule
+    Then the bot names each round in which the participant has no turn
+
+  # R3 M4: the queue has no rounds and reads no away dates.
+  Scenario: Queue mode has no away dates
+    Given a queue event
+    When the host records an away range
+    Then the app refuses the range
+    And the app tells the host to pause the person instead
+
   Scenario: The host records an away range
     Given a participant on the roster
     When the host adds an away range with a start time, an end time, and a note
@@ -90,11 +105,11 @@ Feature: Participation, availability, and schedule visibility
     And the card carries Extend, Pause, Leave, Title, and Step in
     And the card stays in the chat
 
-  Scenario: The second status command edits the first status message
+  Scenario: The second status command sends a new status message
     Given a participant who used the status command
     When the participant uses the status command again
-    Then the bot edits the first status message
-    And the bot does not send a second status message
+    Then the bot sends a new status message at the end of the chat
+    And the bot changes the first status message to point to the new one
 
   Scenario: The pause confirmation states that an open offer survives
     Given a participant with an open offer

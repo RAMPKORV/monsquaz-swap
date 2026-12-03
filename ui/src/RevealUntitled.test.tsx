@@ -95,7 +95,7 @@ describe("the album list names each track", () => {
     const album = screen.getByRole("navigation", { name: "Album order" });
     // Two untitled seeds must never read the same.
     const untitled = within(album).getByRole("button", {
-      name: /Untitled · Ari's seed/,
+      name: /Untitled · Ari's track/,
     });
     expect(within(untitled).getByText(/Ari · 1 edit/)).toBeInTheDocument();
     const titled = within(album).getByRole("button", {

@@ -12,8 +12,8 @@ use tauri::{AppHandle, Manager};
 use super::{
     GraphDto, GraphEdgeDto, MatrixTrackDto, PlanBlockDto, PlanCellDto, PlanDataDto,
     PlanEditCandidateDto, PlannerGroupDto, PlannerPhaseDto, PlannerWarningDto, SeedOwnerDto,
-    action_error, assignment_state_label, current_event, now_secs, open_db, open_db_read,
-    seed_label, summary, total_rounds, track_owners,
+    action_error, assignment_state_label, current_event, now_secs, open_db, open_db_read, summary,
+    total_rounds, track_label, track_owners,
 };
 
 #[tauri::command]
@@ -586,7 +586,7 @@ fn plan_error_copy(error: &EngineError) -> String {
             allowed,
             required,
         } => format!(
-            "{participant}'s claim cap is {allowed}, but full coverage needs {required} turns from everyone. Raise {participant}'s claim cap in Participants, or set Participation to \"Each person edits up to their claim cap\" in Event setup."
+            "{participant} edits up to {allowed} tracks, but full coverage needs {required} turns from everyone. Raise {participant}'s tracks to edit in Participants, or set Participation to \"Gaps allowed\" in Event setup."
         ),
         other => other.to_string(),
     }
@@ -661,7 +661,7 @@ pub(super) fn friendly_plan_error(db: &Db, event_id: &str, error: EngineError) -
         EngineError::PlanRepeat { participant, track } => format!(
             "{} already worked on {} in another round. Choose another person.",
             name(&participant),
-            seed_label(&track_owners(db, event_id), &track)
+            track_label(&track_owners(db, event_id), &track)
         ),
         EngineError::PlanParticipantNotInRound => {
             "That person is not active and ready in this round.".to_string()
@@ -703,7 +703,7 @@ mod tests {
         });
         assert_eq!(
             copy,
-            "Kwame's claim cap is 3, but full coverage needs 11 turns from everyone. Raise Kwame's claim cap in Participants, or set Participation to \"Each person edits up to their claim cap\" in Event setup."
+            "Kwame edits up to 3 tracks, but full coverage needs 11 turns from everyone. Raise Kwame's tracks to edit in Participants, or set Participation to \"Gaps allowed\" in Event setup."
         );
         assert!(!copy.contains("handoff"));
     }

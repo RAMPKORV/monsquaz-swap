@@ -1203,6 +1203,93 @@ async fn a_thread_message_without_a_file_gets_one_mention_hint() {
     );
 }
 
+/// A clock that a test moves forward.
+struct StepClock(std::sync::atomic::AtomicI64);
+
+impl swap_engine::Clock for StepClock {
+    fn now(&self) -> i64 {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl StepClock {
+    fn set(&self, at: i64) {
+        self.0.store(at, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+const DAY: i64 = 24 * 60 * 60;
+
+// D-122: the thread hint comes at most once a day.
+// scenario: A thread message with no visible file gets one hint
+#[tokio::test]
+async fn the_thread_hint_comes_again_the_next_day() {
+    let fixture = signup_open();
+    FallbackThreadRepo::insert(fixture.db.conn(), EVENT, &user(0), "thread-1", T0).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let clock = Arc::new(StepClock(std::sync::atomic::AtomicI64::new(T5)));
+    let service = InboundService::new(
+        Arc::new(Mutex::new(fixture.db)),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        clock.clone(),
+    );
+    for (at, id) in [(T5, "m-1"), (T5 + DAY - 1, "m-2"), (T5 + DAY, "m-3")] {
+        clock.set(at);
+        service
+            .process(InboundEvent::ThreadMessage {
+                user_id: DiscordUserId::new(user(0)),
+                channel_id: DiscordChannelId::new("thread-1"),
+                message_id: MessageId::new(id),
+            })
+            .await
+            .unwrap();
+    }
+    assert_eq!(discord.channel_messages().len(), 2);
+}
+
+// D-122: a DM with text and no file gets one hint a day.
+// scenario: A text DM gets one hint a day
+#[tokio::test]
+async fn a_text_dm_gets_one_hint_a_day() {
+    let fixture = signup_open();
+    let discord = Arc::new(FakeDiscord::new());
+    let clock = Arc::new(StepClock(std::sync::atomic::AtomicI64::new(T5)));
+    let service = InboundService::new(
+        Arc::new(Mutex::new(fixture.db)),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        clock.clone(),
+    );
+    command(&service, "user-09", SlashCommand::Join).await;
+    for (at, id) in [(T5, "m-1"), (T5 + 60, "m-2"), (T5 + DAY, "m-3")] {
+        clock.set(at);
+        service
+            .process(InboundEvent::DmText {
+                user_id: DiscordUserId::new("user-09"),
+                channel_id: DiscordChannelId::new("dm-9"),
+                message_id: MessageId::new(id),
+            })
+            .await
+            .unwrap();
+        service.drain_pending().await.unwrap();
+    }
+    let hints = discord
+        .sent_dms()
+        .into_iter()
+        .filter(|sent| {
+            sent.message
+                .content
+                .ends_with(swap_engine::copy::DM_TEXT_HINT)
+        })
+        .count();
+    assert_eq!(hints, 2, "one hint on each day");
+}
+
 // ---------------------------------------------------------------------------
 // D-086: no command takes an option. Buttons, steps, and one-field modals
 // carry every choice.
@@ -1452,7 +1539,7 @@ async fn the_join_asks_nothing_and_offers_one_limit_change() {
     );
     assert!(
         join.content
-            .contains("You will edit up to 4 tracks. You can change that until joining closes."),
+            .contains("You will edit up to 4 tracks. You can change that until Round 1 closes."),
         "{}",
         join.content
     );
@@ -1564,7 +1651,7 @@ async fn the_join_names_the_same_bounds_as_the_picker() {
         let join = last_dm_message(&discord, "user-09");
         assert!(
             join.content.contains(
-                "You will edit up to 12 tracks. You can change that until joining closes."
+                "You will edit up to 12 tracks. You can change that until Round 1 closes."
             ),
             "{}",
             join.content
@@ -2017,30 +2104,70 @@ async fn status_offers_no_change_after_close_or_in_the_queue() {
         Vec::<String>::new()
     );
 }
-// scenario: The second status command edits the first status message
-
+// R3 S7: the status seed line names the deadline as D-116 does.
+// scenario: Queue mode names joining, never Round 1
 #[tokio::test]
-async fn the_second_status_command_edits_the_same_message() {
+async fn the_status_seed_line_names_the_first_deadline() {
+    for (settings, expected) in [
+        (EventSettings::default(), "The Round 1 deadline passed."),
+        (
+            EventSettings {
+                mode: swap_engine::Mode::Queue,
+                ..EventSettings::default()
+            },
+            "The joining deadline passed.",
+        ),
+    ] {
+        let fixture = signup_open_with(settings);
+        fixture
+            .db
+            .conn()
+            .execute(
+                "UPDATE event_rounds SET deadline_at = ?1 WHERE event_id = ?2 AND round_no = 1",
+                rusqlite::params![T1, EVENT],
+            )
+            .unwrap();
+        let (service, discord, _db, _directory) = service(fixture);
+        command(&service, "user-09", SlashCommand::Join).await;
+        command(&service, "user-09", SlashCommand::Status).await;
+        let status = last_dm_message(&discord, "user-09").content;
+        assert!(status.contains(expected), "{status}");
+        assert!(!status.contains("seed deadline"), "{status}");
+    }
+}
+
+// R3 S2: an edit far up the chat looks like no answer, so every status
+// command sends a new message and retires the old one.
+// scenario: The second status command sends a new status message
+#[tokio::test]
+async fn the_second_status_command_sends_a_new_message() {
     let (service, discord, _db, _directory) = service(signup_open());
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
     command(&service, user_id, SlashCommand::Status).await;
-    let sent = discord
+    let first = discord
         .sent_dms()
-        .iter()
+        .into_iter()
         .filter(|sent| sent.user_id.0 == user_id)
-        .count();
+        .collect::<Vec<_>>();
     command(&service, user_id, SlashCommand::Status).await;
+    let after = discord
+        .sent_dms()
+        .into_iter()
+        .filter(|sent| sent.user_id.0 == user_id)
+        .collect::<Vec<_>>();
+    assert_eq!(after.len(), first.len() + 1, "the second status is new");
     assert_eq!(
-        discord
-            .sent_dms()
-            .iter()
-            .filter(|sent| sent.user_id.0 == user_id)
-            .count(),
-        sent,
-        "the second status must edit, not send"
+        after.last().unwrap().message.content,
+        first.last().unwrap().message.content
     );
-    assert!(!discord.edits().is_empty());
+    let edits = discord.edits();
+    assert_eq!(edits.len(), 1, "{edits:?}");
+    assert_eq!(
+        edits[0].message.content,
+        "Test Swap: See the newer status below."
+    );
+    assert!(edits[0].message.buttons.is_empty());
 }
 
 // scenario: An old limit button does nothing after the signups close
@@ -2641,6 +2768,48 @@ async fn the_reminder_extend_button_asks_then_requests_more_time() {
     );
 }
 
+// R3 S6: a request that waits for the host does not stop auto-skip, so the
+// answer names the skip time.
+// scenario: A pending extension states that auto-skip can still skip the turn
+#[tokio::test]
+async fn a_pending_extension_names_the_auto_skip_time() {
+    let fixture = started_with(EventSettings {
+        auto_skip_grace_hours: Some(2),
+        ..EventSettings::default()
+    });
+    let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    let (service, discord, db, _directory) = service(fixture);
+    let due = due_of(&db, &assignment_id);
+    let ask = swap_discord::CustomId::new(
+        EVENT,
+        swap_discord::Action::ExtendAsk,
+        Some(format!("{assignment_id}-{due}")),
+    )
+    .unwrap();
+    press(&service, &user_id, &ask.to_string()).await;
+    let confirm = button(&last_reply(&discord).buttons, "Confirm")
+        .custom_id
+        .clone();
+    press(&service, &user_id, &confirm).await;
+    let skip_at = due + 2 * 3_600;
+    let texts = participant_texts(&discord);
+    assert!(
+        texts.iter().any(|text| text.contains(&format!(
+            "until they answer. If the host does not answer, the bot skips this turn at <t:{skip_at}:F>."
+        ))),
+        "{texts:?}"
+    );
+}
+
 /// Every text a participant can read: DMs, file captions and names, edits,
 /// private answers, in-place updates, and button labels and custom ids.
 fn participant_texts(discord: &FakeDiscord) -> Vec<String> {
@@ -2916,7 +3085,8 @@ async fn an_early_signup_hears_once_when_round_one_opens() {
     assert_eq!(
         started.content,
         format!(
-            "Test Swap: Round 1 has started. Make one track and send it here before <t:{due}:F>. Use an .it file. {}\n{}",
+            "Test Swap: Round 1 has started. Make one track and send it here before <t:{due}:F>. Use an .it file. {} {}\n{}",
+            swap_engine::copy::drop_rule(false),
             swap_engine::copy::LINK_TIP,
             swap_engine::copy::NAME_RULE
         )
@@ -3092,8 +3262,7 @@ fn a_receipt_names_the_version_and_the_next_action() {
     assert_eq!(
         receipt,
         format!(
-            "Got version {} of your Round 2 track. You can send a newer file before <t:{due}:f>.",
-            outcome.version
+            "Got your file for your Round 2 track. You can send a newer file before <t:{due}:f> if the track has not gone on to the next person."
         )
     );
     assert!(!receipt.contains(&track_code));

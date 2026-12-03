@@ -9,7 +9,6 @@ import {
   missionPhaseLine,
   turnsLine,
   quietLine,
-  seedTracksLine,
   timelineLine,
 } from "./phase";
 import { setNow } from "../../format";
@@ -264,7 +263,7 @@ describe("quiet line", () => {
       expect(line).toBe(
         mode === "Queue"
           ? "The joining deadline passed. Close joining when you are ready."
-          : "The seed deadline passed. Close joining when you are ready.",
+          : "The seed deadline passed. Close Round 1 when you are ready.",
       );
     }
   });
@@ -322,11 +321,7 @@ describe("join card phase", () => {
 
   // Every closed state, with the phrase each one must never show.
   const closed: Array<[string, Partial<EventSummary>, string]> = [
-    [
-      "the participants are fixed",
-      { phase: "seed-complete", seedRoundOpen: false },
-      "participants are fixed",
-    ],
+    ["joining is closed", { phase: "seed-complete", seedRoundOpen: false }, "Nobody can join now"],
   ];
 
   it.each(closed)("closes the join card when %s", (_name, overrides, note) => {
@@ -345,7 +340,9 @@ describe("join card phase", () => {
       const card = joinCard(event({ ...joining, mode, seedDeadlineAt: now - 3 * 3600 }));
       expect(card.open).toBe(true);
       expect(card.meta).toBe(mode === "Queue" ? "Joining deadline passed" : "Seed deadline passed");
-      expect(card.note).toContain("People can still join until you close joining.");
+      expect(card.note).toContain(
+        `People can still join until you ${mode === "Queue" ? "close joining" : "close Round 1"}.`,
+      );
       expect(card.headline).not.toMatch(/Nobody can join|intake is closed/i);
     }
   });
@@ -362,10 +359,10 @@ describe("join card phase", () => {
     const card = joinCard(draft);
     expect(card.open).toBe(true);
     expect(card.seedStep).toBeNull();
-    expect(card.note).toBe(
-      "People who join now hear from the bot when Round 1 opens. 3 people signed up so far.",
-    );
-    expect(joinCard({ ...draft, mode: "Queue" }).note).toContain("when you open joining");
+    // R3 #8: the line under the title says what a sign-up does now.
+    expect(card.detail).toBe("People can sign up now. The bot writes to them when Round 1 opens.");
+    expect(card.note).toBe("3 people signed up so far.");
+    expect(joinCard({ ...draft, mode: "Queue" }).detail).toContain("when you open joining");
   });
 
   it("keeps a queue join open while intake runs", () => {
@@ -409,7 +406,7 @@ describe("join card phase", () => {
     const none = joinCard({ ...closed, lateSeedCount: 0 });
     expect(none.note).not.toMatch(/late seed/i);
     expect(none.note).toBe(
-      "A seed sent now waits for your decision. People can still join until you close joining.",
+      "A seed sent now waits for your decision. People can still join until you close Round 1.",
     );
 
     const one = joinCard({ ...closed, lateSeedCount: 1 });
@@ -422,7 +419,6 @@ describe("join card phase", () => {
 
 describe("queue wave lines", () => {
   const overview = {
-    expectedSongs: null,
     tracks: 10,
     people: 10,
     exposedPairs: 0,
@@ -445,7 +441,7 @@ describe("queue wave lines", () => {
       /^Nothing needs you\. Batch 2 goes out by itself on /,
     );
     expect(missionPhaseLine(queue, "Europe/Stockholm", overview)).toMatch(
-      /^Queue · batch 2 · next release /,
+      /^Queue · batch 2 is next$/,
     );
   });
 });
@@ -460,7 +456,7 @@ describe("queue turn counts (R1 #7)", () => {
         waitingClaims: 30,
         targetHandoffs: 40,
       } as never),
-    ).toBe("Taken 8 · Offered 2 · Not yet offered 30 (of 40 turns)");
+    ).toBe("8 claimed · 2 offered, not claimed yet · 30 still to offer · 40 in all");
   });
 
   it("labels each open-pair reason, or says nothing when no pair is open", () => {
@@ -473,14 +469,6 @@ describe("queue turn counts (R1 #7)", () => {
       } as never),
     ).toBe("Expired: 2 · Claim cap reached: 3");
     expect(gapReasonsLine({ gapReasons: [] } as never)).toBeNull();
-  });
-});
-
-describe("seed tracks line", () => {
-  it("names the target, or says that none is set", () => {
-    // MSW-285: an unset target must not read as 10 of 10.
-    expect(seedTracksLine({ tracks: 10, expectedSongs: null } as never)).toBe("10 · no target set");
-    expect(seedTracksLine({ tracks: 10, expectedSongs: 26 } as never)).toBe("10 of 26");
   });
 });
 
@@ -520,7 +508,7 @@ describe("late seed count after a decision", () => {
   it("drops the late seed sentence from the phase line", () => {
     expect(
       missionPhaseLine(event({ ...closedJoin, lateSeedCount: 0 }), "Europe/Stockholm"),
-    ).toContain("close joining when you are ready");
+    ).toContain("close Round 1 when you are ready");
     expect(
       missionPhaseLine(event({ ...closedJoin, lateSeedCount: 1 }), "Europe/Stockholm"),
     ).toContain("1 late seed waits for the host");

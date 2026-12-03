@@ -991,6 +991,22 @@ impl AssignmentRepo {
         raw.map(AssignmentRecord::try_from).transpose()
     }
 
+    /// True when a later round or queue wave gave the track to someone, in
+    /// any state. The track went on, so the earlier turn is closed.
+    pub fn has_later_turn(
+        conn: &Connection,
+        event_id: &str,
+        track_code: &str,
+        round: u32,
+    ) -> Result<bool, DbError> {
+        Ok(conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM assignments
+                 WHERE event_id = ?1 AND track_code = ?2 AND round > ?3)",
+            params![event_id, track_code, round],
+            |row| row.get(0),
+        )?)
+    }
+
     pub fn list_active(
         conn: &Connection,
         event_id: &str,

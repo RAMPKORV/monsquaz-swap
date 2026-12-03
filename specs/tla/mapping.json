@@ -438,7 +438,7 @@
       "name": "SwapQueue",
       "spec": "specs/tla/SwapQueue.tla",
       "configs": ["specs/tla/SwapQueuePR.cfg", "specs/tla/SwapQueueNightly.cfg", "specs/tla/SwapQueueMutation.cfg"],
-      "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "Deadline", "MissClaimed", "HostExtend", "HostSkip", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
+      "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "Resubmit", "SkipAfter", "Deadline", "MissClaimed", "HostExtend", "HostSkip", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine/",

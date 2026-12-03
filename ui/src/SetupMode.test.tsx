@@ -95,7 +95,7 @@ describe("the open schedule and groups copy", () => {
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
     expect(
       screen.getByText(
-        "Groups keep each track inside a smaller circle, so a track does not pass to everyone.",
+        "Groups decide who gets each track during a stretch of rounds. They limit how far a track travels only when you set a maximum round count.",
       ),
     ).toBeInTheDocument();
   });

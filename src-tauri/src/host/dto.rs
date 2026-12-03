@@ -39,7 +39,7 @@ pub struct MissionControlDto {
     /// leaves a gap with no row, so the card needs the round and the person.
     pub(super) holes: Vec<HoleDto>,
     /// D-113: each track code with its seed owner's display name. The host UI
-    /// names a track "Mira's seed" and never shows the code. Host-only.
+    /// names a track "Mira's track" and never shows the code. Host-only.
     pub(super) track_owners: std::collections::BTreeMap<String, String>,
 }
 
@@ -78,15 +78,16 @@ pub(super) fn track_owners(db: &Db, event_id: &str) -> std::collections::BTreeMa
         .collect()
 }
 
-/// D-113: the host label for a track, "Mira's seed". The code stays out of
-/// host copy; an unknown owner reads "a track".
-pub(super) fn seed_label(
+/// D-113/D-122: the host label for a track, "Mira's track". "Seed" names only
+/// the Round 1 file. The code stays out of host copy; an unknown owner reads
+/// "a track".
+pub(super) fn track_label(
     owners: &std::collections::BTreeMap<String, String>,
     code: &str,
 ) -> String {
     owners
         .get(code)
-        .map(|owner| format!("{owner}'s seed"))
+        .map(|owner| format!("{owner}'s track"))
         .unwrap_or_else(|| "a track".to_string())
 }
 
@@ -158,7 +159,6 @@ pub struct RoundRowDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueOverviewDto {
-    pub(super) expected_songs: Option<u32>,
     pub(super) tracks: usize,
     pub(super) people: usize,
     pub(super) exposed_pairs: usize,
@@ -667,7 +667,6 @@ pub struct EventDraftDto {
     pub(super) rotation: String,
     pub(super) schedule_visibility: String,
     pub(super) handoff_policy: String,
-    pub(super) queue_expected_songs: Option<u32>,
     pub(super) queue_claims_per_participant: Option<u32>,
     pub(super) queue_release_time: String,
     /// The host IANA zone for the release wall-clock time (MSW-087).

@@ -53,16 +53,16 @@ export function planChip(input: {
  * opens the control that changes it, not a rebuild that cannot.
  */
 export function infeasibleFix(detail: string): { label: string; detail: string } {
-  if (/claim cap/i.test(detail)) {
+  if (/claim cap|tracks to edit/i.test(detail)) {
     return {
       label: "Open participants",
-      detail: "Raise the claim cap for the person named in the notice.",
+      detail: "Raise the tracks to edit for the person named in the notice.",
     };
   }
   if (/Participation/i.test(detail)) {
     return {
       label: "Open participation settings",
-      detail: 'Set Participation to "Each person edits up to their claim cap" in Event setup.',
+      detail: 'Set Participation to "Gaps allowed" in Event setup.',
     };
   }
   return {

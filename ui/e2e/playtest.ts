@@ -139,12 +139,12 @@ export async function seedPeople(
 /** Lock the roster, generate and lock the schedule, return to mission control. */
 export async function lockRosterAndPlan(page: Page): Promise<void> {
   await page.reload();
-  await page.getByRole("button", { name: "Close joining" }).first().click();
+  await page.getByRole("button", { name: "Close Round 1" }).first().click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close joining", exact: true })
+    .getByRole("button", { name: "Close Round 1", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Joining closed");
+  await expect(page.locator(".toast")).toContainText("Round 1 closed");
   await runNextStep(page, "Open schedule planner");
   await expect(page.getByRole("heading", { name: "Schedule planner" })).toBeVisible();
   await page.getByRole("button", { name: "Generate plan" }).click();

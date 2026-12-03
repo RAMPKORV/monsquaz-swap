@@ -1,3 +1,4 @@
+import { capWords } from "./components/claimCap";
 import { countOf, plural } from "./i18n";
 import { durationOf } from "./contract/actions";
 import { botState, gatewayFromBotHealth, type BotState } from "./botState";
@@ -850,7 +851,7 @@ export default function App() {
       setView("setup");
       setToast(
         label === "Open participation settings"
-          ? 'Set Participation to "Each person edits up to their claim cap".'
+          ? 'Set Participation to "Gaps allowed".'
           : "Change the claim cap.",
       );
       window.requestAnimationFrame(() => {
@@ -947,21 +948,8 @@ export default function App() {
       }
       return;
     }
-    if (label === "Close joining") {
-      try {
-        const result = await lockRoster();
-        // D-117: a signup with no Round 1 track is dropped at the close.
-        setToast(
-          `Joining closed. ${result.active} active.${
-            result.dropped > 0
-              ? ` ${countOf(result.dropped, "person", "people")} without a first track left the event and got one message.`
-              : ""
-          }`,
-        );
-        void refreshMission();
-      } catch (error) {
-        showError(`Could not close joining. ${errorDetail(error)}`);
-      }
+    if (label === "Close joining" || label === "Close Round 1") {
+      await closeRound1();
       return;
     }
     const round = /^Open Round (\d+)$/.exec(label);
@@ -1165,15 +1153,21 @@ export default function App() {
     }
     try {
       setPeople(await setClaimCap(userId, claimCap));
-      setToast(`Claim cap set to ${claimCap}. Generate the schedule again.`);
+      // R3 #11: rounds mode says "tracks to edit", not the queue's cap.
+      setToast(
+        mission?.event?.mode === "Queue"
+          ? `Claim cap set to ${claimCap}. Generate the schedule again.`
+          : `Tracks to edit set to ${claimCap}. Generate the schedule again.`,
+      );
     } catch (error) {
+      const words = capWords(mission?.event?.mode);
       const detail =
         typeof error === "string"
           ? error
           : error instanceof Error
             ? error.message
-            : "The claim cap was not changed.";
-      showError(`Could not change the claim cap. ${detail}`);
+            : words.unchanged;
+      showError(`Could not change the ${words.column.toLowerCase()}. ${detail}`);
       throw error;
     }
   }
@@ -1575,11 +1569,17 @@ export default function App() {
     }
   }
 
-  async function handleCloseSeedRound() {
+  /**
+   * D-122: rounds mode closes Round 1 (and joining with it); the queue
+   * closes joining. The toast and the error name the same step.
+   */
+  async function closeRound1() {
+    const queue = mission?.event?.mode === "Queue";
     try {
       const result = await lockRoster();
+      // D-117: a signup with no Round 1 track is dropped at the close.
       setToast(
-        `Joining closed. ${result.active} active.${
+        `${queue ? "Joining closed" : "Round 1 closed. Joining is closed too"}. ${result.active} active.${
           result.dropped > 0
             ? ` ${countOf(result.dropped, "person", "people")} without a first track left the event and got one message.`
             : ""
@@ -1587,8 +1587,12 @@ export default function App() {
       );
       void refreshMission();
     } catch (error) {
-      showError(`Could not close joining. ${errorDetail(error)}`);
+      showError(`Could not close ${queue ? "joining" : "Round 1"}. ${errorDetail(error)}`);
     }
+  }
+
+  async function handleCloseSeedRound() {
+    await closeRound1();
   }
 
   async function handleExtendSeedDeadline(deadlineAt: number) {

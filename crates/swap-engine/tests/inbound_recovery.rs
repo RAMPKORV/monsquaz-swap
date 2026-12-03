@@ -461,7 +461,7 @@ async fn an_outage_holds_deadlines_until_the_host_extends_them() {
     for (_, _, track_code) in &setup.offers {
         assert!(!alert.contains(track_code), "{alert}");
     }
-    assert!(alert.contains("'s seed"), "{alert}");
+    assert!(alert.contains("'s track"), "{alert}");
     let card = HostDecisionRepo::list_open(db.lock().unwrap().conn(), EVENT)
         .unwrap()
         .into_iter()
@@ -505,6 +505,7 @@ async fn an_outage_holds_deadlines_until_the_host_extends_them() {
     assert!(extend_after_outage(&db.lock().unwrap(), &card.id, back_at + 6).is_err());
 }
 
+// scenario: The outage note about /swap join is only for an open joining step
 #[tokio::test]
 async fn the_host_posts_one_rejoin_note_for_an_outage() {
     let setup = started_event();
@@ -543,6 +544,26 @@ async fn the_host_posts_one_rejoin_note_for_an_outage() {
         .find(|decision| decision.kind == "outage")
         .expect("one welcome-back card");
 
+    // R3 host #4: the event runs, so joining is closed and the note would
+    // send people to a command that refuses them.
+    assert!(matches!(
+        send_outage_note(&db.lock().unwrap(), &card.id, "announce", back_at + 1),
+        Err(swap_engine::EngineError::JoiningClosed)
+    ));
+    service.drain_pending().await.unwrap();
+    assert!(
+        discord
+            .channel_messages()
+            .iter()
+            .all(|sent| !sent.message.content.contains("Run /swap join again")),
+        "no note while joining is closed"
+    );
+    // While joining is open, the host posts the note.
+    db.lock()
+        .unwrap()
+        .conn()
+        .execute("UPDATE events SET state = 'signup' WHERE id = ?1", [EVENT])
+        .unwrap();
     assert!(send_outage_note(&db.lock().unwrap(), &card.id, "announce", back_at + 1).unwrap());
     service.drain_pending().await.unwrap();
     let notes = discord
@@ -710,7 +731,7 @@ async fn a_reconnect_backfills_dms_sent_during_the_gap() {
     assert_eq!(versions(&db, &track_code), 2);
     service.drain_pending().await.unwrap();
     assert_eq!(
-        dms_containing(&discord, &user_id, "Got version 2 of your"),
+        dms_containing(&discord, &user_id, "Got your file for your"),
         1
     );
 }

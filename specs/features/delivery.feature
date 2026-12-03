@@ -173,5 +173,13 @@ Feature: Claim and submit delivery
     Given a participant with a private thread
     When the participant sends a thread message in which the bot sees no file
     Then the bot sends one hint to mention the bot with the file
-    And the bot sends no second hint for a later message
+    And the bot sends no second hint for a later message on the same day
+    And the bot sends a new hint for a message on a later day
     And the bot does not answer in another channel
+
+  # D-122: a text DM is not silent.
+  Scenario: A text DM gets one hint a day
+    Given a person who sends the bot a DM with text and no file
+    When the person sends more text on the same day
+    Then the bot sends one hint that names the help command
+    And the bot sends a new hint for a text DM on a later day

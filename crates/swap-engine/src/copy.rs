@@ -76,32 +76,42 @@ pub(crate) fn turn_name(
     TurnName::Turn(u32::try_from(number.max(1)).unwrap_or(u32::MAX))
 }
 
-/// How a host-facing text names a track (D-113): by its seed owner, as
-/// "Mira's seed". The host can see who seeded what. Machine fields keep the
-/// code.
-pub fn seed_label(conn: &swap_db::Connection, event_id: &str, track_code: &str) -> String {
+/// How a host-facing text names a track (D-113, D-122): by its owner, as
+/// "Mira's track". "Seed" names only the Round 1 file. The host can see who
+/// owns what. Machine fields keep the code.
+pub fn track_label(conn: &swap_db::Connection, event_id: &str, track_code: &str) -> String {
     swap_db::TrackRepo::get(conn, event_id, track_code)
         .ok()
         .flatten()
         .and_then(|track| swap_db::ParticipantRepo::get(conn, event_id, &track.owner_id).ok())
         .flatten()
-        .map(|owner| possessive_seed(&owner.display_name))
-        .unwrap_or_else(|| "a track with no known seed owner".to_string())
+        .map(|owner| possessive_track(&owner.display_name))
+        .unwrap_or_else(|| "a track with no known owner".to_string())
 }
 
-/// "Mira's seed", or "James' seed" for a name that ends in s.
+/// "Mira's track", or "James' track" for a name that ends in s (D-122).
+pub fn possessive_track(name: &str) -> String {
+    format!("{} track", possessive(name))
+}
+
+/// "Mira's seed": only for the Round 1 file itself, such as the seed review
+/// card and the reveal path (D-115, D-122).
 pub fn possessive_seed(name: &str) -> String {
+    format!("{} seed", possessive(name))
+}
+
+fn possessive(name: &str) -> String {
     let name = name.trim();
     if name.ends_with('s') || name.ends_with('S') {
-        format!("{name}' seed")
+        format!("{name}'")
     } else {
-        format!("{name}'s seed")
+        format!("{name}'s")
     }
 }
 
-/// The host label with the round, when the round helps: "Mira's seed,
+/// The host label with the round, when the round helps: "Mira's track,
 /// Round 3".
-pub fn seed_label_in_round(
+pub fn track_label_in_round(
     conn: &swap_db::Connection,
     event_id: &str,
     track_code: &str,
@@ -109,31 +119,79 @@ pub fn seed_label_in_round(
 ) -> String {
     format!(
         "{}, Round {round_no}",
-        seed_label(conn, event_id, track_code)
+        track_label(conn, event_id, track_code)
     )
 }
 
-/// A part of a file name: ASCII letters, digits, `-`, and `_`; every other
-/// character becomes `-`, and runs of `-` collapse.
+/// A part of a file name: ASCII letters, digits, `-`, and `_`. Common Latin
+/// letters become ASCII first (D-122: "Åsa" becomes "Asa"); every other
+/// character becomes `-`, and runs of `-` collapse. Fewer than 2 letters or
+/// digits give the fallback.
 pub(crate) fn file_part(value: &str, fallback: &str) -> String {
     let mut out = String::new();
     for character in value.trim().chars() {
-        let character = if character.is_ascii_alphanumeric() || character == '_' {
-            character
-        } else {
-            '-'
+        let ascii = ascii_letters(character);
+        let parts: Vec<char> = match ascii {
+            Some(letters) => letters.chars().collect(),
+            None if character.is_ascii_alphanumeric() || character == '_' => vec![character],
+            None => vec!['-'],
         };
-        if character == '-' && (out.is_empty() || out.ends_with('-')) {
-            continue;
+        for character in parts {
+            if character == '-' && (out.is_empty() || out.ends_with('-')) {
+                continue;
+            }
+            out.push(character);
         }
-        out.push(character);
     }
     let out = out.trim_matches('-').to_string();
-    if out.is_empty() {
+    if out.chars().filter(char::is_ascii_alphanumeric).count() < 2 {
         fallback.to_string()
     } else {
         out
     }
+}
+
+/// The ASCII form of a common Latin letter with a mark (D-122). A small local
+/// table; a letter outside it becomes `-`.
+fn ascii_letters(character: char) -> Option<&'static str> {
+    Some(match character {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ą' => "a",
+        'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'Ā' | 'Ą' => "A",
+        'æ' => "ae",
+        'Æ' => "AE",
+        'ç' | 'ć' | 'č' => "c",
+        'Ç' | 'Ć' | 'Č' => "C",
+        'ď' | 'đ' | 'ð' => "d",
+        'Ď' | 'Đ' | 'Ð' => "D",
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ę' | 'ě' => "e",
+        'È' | 'É' | 'Ê' | 'Ë' | 'Ē' | 'Ę' | 'Ě' => "E",
+        'ì' | 'í' | 'î' | 'ï' | 'ī' | 'ı' => "i",
+        'Ì' | 'Í' | 'Î' | 'Ï' | 'Ī' | 'İ' => "I",
+        'ł' => "l",
+        'Ł' => "L",
+        'ñ' | 'ń' | 'ň' => "n",
+        'Ñ' | 'Ń' | 'Ň' => "N",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => "o",
+        'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'Ō' | 'Ő' => "O",
+        'œ' => "oe",
+        'Œ' => "OE",
+        'ř' => "r",
+        'Ř' => "R",
+        'ś' | 'š' | 'ş' => "s",
+        'Ś' | 'Š' | 'Ş' => "S",
+        'ß' => "ss",
+        'ť' | 'ţ' => "t",
+        'Ť' | 'Ţ' => "T",
+        'þ' => "th",
+        'Þ' => "TH",
+        'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => "u",
+        'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ū' | 'Ů' | 'Ű' => "U",
+        'ý' | 'ÿ' => "y",
+        'Ý' | 'Ÿ' => "Y",
+        'ź' | 'ż' | 'ž' => "z",
+        'Ź' | 'Ż' | 'Ž' => "Z",
+        _ => return None,
+    })
 }
 
 /// The delivered file name (D-113): `<Event>-R3-<Recipient>.it` in classic,
@@ -193,12 +251,31 @@ pub const PAUSE_NOT_RUNNING: &str = "This swap is not running now. Nothing chang
 pub const PAUSE_NOT_IN: &str = "You are not in this swap. Nothing changed.";
 pub const PAUSE_FAILED: &str = "That did not work. Nothing changed. Try again in a minute.";
 
-/// The DM when the host sets away dates (D-117). The schedule is not built
-/// yet, so it names the window and what the person gives up in it.
+/// The DM when the host sets away dates (D-117, R3 M4). Away dates exist
+/// only in rounds mode. The schedule is not set yet, so the DM states the
+/// plan rule; the DM at the start names the rounds.
 pub fn away_text(starts_at: i64, ends_at: i64) -> String {
     format!(
-        "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. You give up every turn whose deadline falls in that time. Ask the host if the dates are wrong."
+        "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. You get no turn in a round that overlaps these dates. When the schedule starts, the bot tells you which rounds those are. Ask the host if the dates are wrong."
     )
+}
+
+/// The DM at the start to a person with away dates (D-117, R3 M4). It names
+/// every round in which the person has no turn.
+pub fn away_rounds(rounds: &[u32]) -> String {
+    match rounds {
+        [] => "The schedule has started. You have a turn in every round, so your away dates take no turn.".to_string(),
+        [only] => format!(
+            "The schedule has started. You have no turn in Round {only}, so no track arrives for you in that round."
+        ),
+        [rest @ .., last] => format!(
+            "The schedule has started. You have no turn in Round {} and Round {last}, so no track arrives for you in those rounds.",
+            rest.iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", Round ")
+        ),
+    }
 }
 
 /// The one DM after an auto-skip (D-117). It names the turn and that the
@@ -208,6 +285,21 @@ pub fn auto_skipped(turn: TurnName) -> String {
         "The time for {} ran out, so the bot skipped it. You do not need to send a file. You will not get this track again.",
         turn.your()
     )
+}
+
+/// The answer to a newer file after the track went on (D-121 amendment,
+/// R3 M1). The next person already edits the stored file.
+pub fn turn_moved_on(turn: TurnName) -> String {
+    format!(
+        "{} already went on to the next person, so this file was not stored. The file you sent before counts.",
+        turn.your_start()
+    )
+}
+
+/// The line after a pending extension request when auto-skip is on (R3 S6).
+/// It starts with a space, so it follows the request sentence.
+pub fn pending_extension_skip(skip_at: i64) -> String {
+    format!(" If the host does not answer, the bot skips this turn at <t:{skip_at}:F>.")
 }
 
 /// The answers to the note form (D-117).
@@ -317,7 +409,7 @@ pub fn what_happens_next(queue_mode: bool) -> &'static str {
     if queue_mode {
         "When joining closes, tracks start arriving in this chat one at a time."
     } else {
-        "When joining closes, the host shares out the tracks. Your Round 2 track arrives in this chat."
+        "When Round 1 closes, the host shares out the tracks. Your Round 2 track arrives in this chat."
     }
 }
 
@@ -363,8 +455,9 @@ pub fn join_invite_for(
         format!(" {cap}")
     };
     format!(
-        "You're in. {}\n{action} {LINK_TIP}\n{}{cap}\n{}\n{}",
+        "You're in. {}\n{action} {} {LINK_TIP}\n{}{cap}\n{}\n{}",
         about_line(open_schedule),
+        drop_rule(queue_mode),
         what_happens_next(queue_mode),
         join_rules(open_schedule),
         second_account_rule()
@@ -382,6 +475,16 @@ pub fn first_deadline(queue: bool) -> &'static str {
         "joining deadline"
     } else {
         "Round 1 deadline"
+    }
+}
+
+/// The D-117 drop rule in the first messages (R3 S1): a signup with no
+/// track when the first step closes is not in the swap.
+pub fn drop_rule(queue: bool) -> &'static str {
+    if queue {
+        "Without a track by the time joining closes, you are not in this swap."
+    } else {
+        "Without a track by the time Round 1 closes, you are not in this swap."
     }
 }
 
@@ -404,7 +507,8 @@ pub fn early_signup(open_schedule: bool, queue: bool) -> String {
         "Round 1 has not started yet. The bot tells you here when it starts."
     };
     format!(
-        "You're signed up. {wait}\n{}\n{}\n{}",
+        "You're signed up. {wait} {}\n{}\n{}\n{}",
+        drop_rule(queue),
         about_line(open_schedule),
         join_rules(open_schedule),
         second_account_rule()
@@ -436,8 +540,9 @@ pub fn round_one_started(due_at: i64, format_line: &str, queue: bool) -> String 
         format!(" {format_line}")
     };
     format!(
-        "{} Make one track and send it here before <t:{due_at}:F>.{format_line} {LINK_TIP}\n{NAME_RULE}",
-        first_step_open(queue)
+        "{} Make one track and send it here before <t:{due_at}:F>.{format_line} {} {LINK_TIP}\n{NAME_RULE}",
+        first_step_open(queue),
+        drop_rule(queue)
     )
 }
 
@@ -558,6 +663,9 @@ pub fn thread_file_hint(bot_id: Option<&str>) -> String {
         thread_file_line(bot_id)
     )
 }
+
+/// The one hint a day for a DM with text and no file (D-122).
+pub const DM_TEXT_HINT: &str = "I read files and buttons. Use /swap help.";
 
 /// True when a message asks the person to send a file, so its thread copy
 /// gets the mention line (D-121).
@@ -1018,6 +1126,24 @@ mod tests {
         }
     }
 
+    // R3 S1: the first messages state the D-117 drop rule.
+    // scenario: The first messages say that a signup with no track is dropped
+    #[test]
+    fn the_first_messages_state_the_drop_rule() {
+        for queue in [false, true] {
+            for text in [
+                join_invite_for("x", "", Some(1), false, false, false, queue),
+                join_invite_for("x", "", Some(1), true, false, false, queue),
+                early_signup(false, queue),
+                round_one_started(1, "", queue),
+            ] {
+                assert_eq!(text.matches(drop_rule(queue)).count(), 1, "{text}");
+            }
+        }
+        assert!(drop_rule(false).contains("Round 1 closes"));
+        assert!(drop_rule(true).contains("joining closes"));
+    }
+
     // scenario: The first messages say that a direct download link works
     #[test]
     fn the_join_and_round_one_messages_name_the_link_once() {
@@ -1038,15 +1164,26 @@ mod tests {
     }
 
     // D-113: the delivered file name is safe and names no track code.
+    // scenario: A file name uses ASCII letters for the recipient name
     #[test]
     fn a_delivered_file_name_is_safe_for_every_system() {
         assert_eq!(
             delivered_file_name("Winter Swap 2026", TurnName::Round(3), "Mira", "it"),
             "Winter-Swap-2026-R3-Mira.it"
         );
+        // D-122: transliterate to ASCII, and fall back to "You" when fewer
+        // than 2 letters remain.
         assert_eq!(
             delivered_file_name("Swap / #1!", TurnName::Turn(2), "Åsa ö_x", ".xm"),
-            "Swap-1-T2-sa-_x.xm"
+            "Swap-1-T2-Asa-o_x.xm"
+        );
+        assert_eq!(
+            delivered_file_name("Swap", TurnName::Round(3), "Jürgen Ærø ßé ñ ç", "it"),
+            "Swap-R3-Jurgen-AEro-sse-n-c.it"
+        );
+        assert_eq!(
+            delivered_file_name("Swap", TurnName::Round(3), "李 X", "it"),
+            "Swap-R3-You.it"
         );
         assert_eq!(
             delivered_file_name("  ", TurnName::Round(2), "???", "it"),
@@ -1068,6 +1205,15 @@ mod tests {
             paused_text(&[3, 4, 5])
         );
         assert!(away_text(10, 20).contains("<t:10:f> to <t:20:f>"));
+        // R3 M4: the plan rule, not a deadline rule.
+        assert!(
+            away_text(10, 20).contains("You get no turn in a round that overlaps these dates."),
+            "{}",
+            away_text(10, 20)
+        );
+        assert!(!away_text(10, 20).contains("deadline"));
+        assert!(away_rounds(&[4]).contains("no turn in Round 4,"));
+        assert!(away_rounds(&[3, 5]).contains("no turn in Round 3 and Round 5,"));
     }
 
     #[test]

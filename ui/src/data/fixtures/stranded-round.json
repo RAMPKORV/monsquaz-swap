@@ -36,7 +36,7 @@
             "Noor"
           ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "Mateus's seed · Noor (Round 2)"
+          "subject": "Mateus's track · Noor (Round 2)"
         },
         {
           "action": "Participant skipped",
@@ -65,7 +65,7 @@
             "Noor"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Noor's seed · Aiko"
+          "subject": "Noor's track · Aiko"
         },
         {
           "action": "Participant skipped",
@@ -94,7 +94,7 @@
             "Mateus"
           ],
           "reason": "The participant skipped the turn.",
-          "subject": "Aiko's seed · Mateus"
+          "subject": "Aiko's track · Mateus"
         },
         {
           "action": "Round opened",
@@ -350,7 +350,7 @@
             "Mateus",
             "Noor"
           ],
-          "subject": "Mateus's seed · Noor (Round 2)"
+          "subject": "Mateus's track · Noor (Round 2)"
         },
         {
           "action": "Participant skipped",
@@ -361,7 +361,7 @@
             "Aiko",
             "Noor"
           ],
-          "subject": "Noor's seed · Aiko"
+          "subject": "Noor's track · Aiko"
         },
         {
           "action": "Participant skipped",
@@ -372,7 +372,7 @@
             "Aiko",
             "Mateus"
           ],
-          "subject": "Aiko's seed · Mateus"
+          "subject": "Aiko's track · Mateus"
         },
         {
           "action": "Round opened",
@@ -470,7 +470,7 @@
         },
         {
           "label": "Audio previews",
-          "value": "Bundled copy"
+          "value": "Built into the app"
         }
       ],
       "firstRun": false,
@@ -1018,7 +1018,7 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
       "posts": [
-        "Night Shift Vol. 2 — reveal\n**Untitled · Noor's seed**\nStarted by Noor · 1 skipped turn\n**Untitled · Mateus' seed**\nStarted by Mateus\n**Untitled · Aiko's seed**\nStarted by Aiko · 1 skipped turn"
+        "Night Shift Vol. 2 — reveal\n**Untitled · Noor's track**\nStarted by Noor · 1 skipped turn\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Aiko's track**\nStarted by Aiko · 1 skipped turn"
       ],
       "publishBlockers": [
         {
@@ -1072,7 +1072,6 @@
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
         "queueClaimsPerParticipant": null,
-        "queueExpectedSongs": null,
         "queueReleaseTime": "18:00",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
@@ -1127,7 +1126,7 @@
         "mptm"
       ],
       "locked": true,
-      "lockedWhen": "after the participants are fixed",
+      "lockedWhen": "after Round 1 closes",
       "maxFileMib": 20,
       "minExchangeRounds": 2,
       "notice": null,

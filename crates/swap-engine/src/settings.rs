@@ -77,10 +77,9 @@ pub struct EventSettings {
     pub scheduler: Option<String>,
     pub schedule_visibility: Option<String>,
     pub handoff_policy: Option<String>,
-    // The four queue fields keep their stored `async_` keys from before
-    // D-119, so an older app still reads the event.
-    #[serde(rename = "async_expected_songs", alias = "queue_expected_songs")]
-    pub queue_expected_songs: Option<u32>,
+    // The queue fields keep their stored `async_` keys from before D-119,
+    // so an older app still reads the event. D-122 removed the expected
+    // tracks; an old `async_expected_songs` key is ignored.
     #[serde(
         rename = "async_claims_per_participant",
         alias = "queue_claims_per_participant"
@@ -142,7 +141,6 @@ impl Default for EventSettings {
             scheduler: None,
             schedule_visibility: None,
             handoff_policy: None,
-            queue_expected_songs: None,
             queue_claims_per_participant: None,
             queue_release_time: None,
             queue_wave_offset_secs: 2 * 60 * 60,
@@ -188,8 +186,6 @@ pub enum SettingsError {
     Rotation,
     #[error("the handoff policy must be Strict or Flexible")]
     HandoffPolicy,
-    #[error("the expected song count must be between 1 and 1000")]
-    QueueSongs,
     #[error("the claims per participant must be between 1 and 40")]
     QueueClaims,
     #[error("the release time must use HH:MM")]
@@ -279,11 +275,6 @@ impl EventSettings {
             && !matches!(policy.as_str(), "Strict" | "Flexible")
         {
             return Err(SettingsError::HandoffPolicy);
-        }
-        if let Some(songs) = self.queue_expected_songs
-            && !(1..=1000).contains(&songs)
-        {
-            return Err(SettingsError::QueueSongs);
         }
         if let Some(claims) = self.queue_claims_per_participant
             && !(1..=40).contains(&claims)
@@ -439,7 +430,8 @@ mod tests {
                 "reoffer_after_expiry": "after_cooldown",
                 "quiet_hours_start": 22, "quiet_hours_end": 8,
                 "skip_visibility": "public_named", "async_late_seeds": true,
-                "swap_cadence": "Calendar", "seed_window_secs": 604800}"#,
+                "swap_cadence": "Calendar", "seed_window_secs": 604800,
+                "async_expected_songs": 10}"#,
         )
         .unwrap();
         settings.validate().unwrap();
@@ -456,6 +448,7 @@ mod tests {
             "async_late_seeds",
             "swap_cadence",
             "seed_window_secs",
+            "expected_songs",
         ] {
             assert!(!saved.contains(gone), "{gone} in {saved}");
         }
@@ -467,7 +460,6 @@ mod tests {
     fn the_queue_mode_keeps_its_stored_async_names() {
         let settings = EventSettings {
             mode: Mode::Queue,
-            queue_expected_songs: Some(5),
             queue_claims_per_participant: Some(3),
             queue_release_time: Some("18:00".to_string()),
             queue_wave_offset_secs: 60,
@@ -475,13 +467,12 @@ mod tests {
         };
         let saved = serde_json::to_value(&settings).unwrap();
         assert_eq!(saved["mode"], "async");
-        assert_eq!(saved["async_expected_songs"], 5);
         assert_eq!(saved["async_claims_per_participant"], 3);
         assert_eq!(saved["async_release_time"], "18:00");
         assert_eq!(saved["async_wave_offset_secs"], 60);
         assert!(!saved.to_string().contains("queue"));
         let renamed: EventSettings = serde_json::from_str(
-            r#"{"mode": "queue", "queue_expected_songs": 5,
+            r#"{"mode": "queue",
                 "queue_claims_per_participant": 3,
                 "queue_release_time": "18:00", "queue_wave_offset_secs": 60}"#,
         )

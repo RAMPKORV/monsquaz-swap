@@ -204,7 +204,7 @@ fn a_locked_field_refuses_and_names_when_it_locked() {
     .unwrap_err();
     assert_eq!(
         error.to_string(),
-        "The rounds cannot change after the participants are fixed."
+        "The rounds cannot change after Round 1 closes."
     );
     assert_eq!(fixture.settings().rounds, None);
     assert!(
@@ -525,6 +525,26 @@ fn the_editable_fields_follow_the_lock() {
         ]
     );
     assert!(open.contains(&"final_round_length"));
+}
+
+// The lock time names the step the host closed: Round 1 in Rounds mode,
+// joining in Queue mode.
+#[test]
+fn the_lock_time_names_round_1_or_joining() {
+    use swap_engine::Mode;
+    assert_eq!(
+        SettingsLock::RosterLocked.when(Mode::Classic),
+        Some("after Round 1 closes")
+    );
+    assert_eq!(
+        SettingsLock::RosterLocked.when(Mode::Queue),
+        Some("after joining closes")
+    );
+    assert_eq!(SettingsLock::Open.when(Mode::Queue), None);
+    assert_eq!(
+        SettingsLock::Revealed.when(Mode::Classic),
+        Some("after the reveal")
+    );
 }
 
 fn deadline(fixture: &Fixture, round_no: u32) -> i64 {

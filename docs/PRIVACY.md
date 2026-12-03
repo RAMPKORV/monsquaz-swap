@@ -30,8 +30,10 @@ location.
 A participant can send a direct download link instead of a file (D-120). The
 host computer downloads the file. The server of the link therefore sees the
 IP address of the host computer and the time of the download (D-121). The bot
-reads a link only from a participant with an open turn, or while Round 1 is
-open, so a stranger cannot make the host computer contact a server. The app
+downloads a link only for a participant with a turn that takes a file, or
+while Round 1 is open, so a stranger cannot make the host computer contact a
+server. Any other link gets the answer that an attached file gets, and the
+bot downloads nothing (D-122). The app
 stores the file bytes and the link host in the audit log. It does not store
 the full link.
 

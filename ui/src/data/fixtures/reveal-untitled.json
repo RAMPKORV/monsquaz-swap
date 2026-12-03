@@ -971,16 +971,21 @@
       "activity": [
         {
           "action": "Track comment added",
-          "actor": "284019376583657203",
+          "actor": "Zeynep",
           "at": "19 Dec, 18:00",
           "id": "activity-32",
-          "subject": "S37GD2"
+          "people": [
+            "Tomáš",
+            "Zeynep"
+          ],
+          "subject": "Tomáš's seed"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "13 Dec, 18:00",
           "id": "activity-31",
+          "people": [],
           "subject": "R12"
         },
         {
@@ -988,6 +993,7 @@
           "actor": "Host",
           "at": "11 Dec, 18:00",
           "id": "activity-30",
+          "people": [],
           "subject": "R11"
         },
         {
@@ -995,6 +1001,7 @@
           "actor": "Host",
           "at": "9 Dec, 18:00",
           "id": "activity-29",
+          "people": [],
           "subject": "R10"
         },
         {
@@ -1002,6 +1009,7 @@
           "actor": "Host",
           "at": "7 Dec, 18:00",
           "id": "activity-28",
+          "people": [],
           "subject": "R9"
         },
         {
@@ -1009,6 +1017,7 @@
           "actor": "Host",
           "at": "5 Dec, 18:00",
           "id": "activity-27",
+          "people": [],
           "subject": "R8"
         }
       ],

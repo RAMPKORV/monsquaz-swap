@@ -42,6 +42,14 @@ Feature: Queue mode per-person queue
     When the host stops the queue
     Then the app sends no further offer
 
+  Scenario: The host sees the next batch that has not gone out
+    Given a started queue
+    And the start sent batch 1
+    When the host opens mission control
+    Then the queue card names batch 2 and its release time
+    When the release sends batch 2
+    Then the queue card names batch 3
+
   Scenario: The global queue prefers social diversity
     Given an idle participant and two eligible tracks
     And one track has an owner the participant has worked with before

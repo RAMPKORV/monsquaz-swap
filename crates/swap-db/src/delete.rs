@@ -120,7 +120,8 @@ pub fn purge_event(conn: &Connection, event_id: &str) -> Result<(), DbError> {
             OR key = 'privacy.deletion_salt.' || ?1
             OR key LIKE 'participant.card.' || ?1 || '.%'
             OR key LIKE 'claim-cap-dm:' || ?1 || ':%'
-            OR key LIKE 'async-release:' || ?1 || ':%'",
+            OR key LIKE 'async-release:' || ?1 || ':%'
+            OR key = 'queue-batches:' || ?1",
         params![event_id],
     )?;
     // Every child table references the event row with ON DELETE CASCADE.

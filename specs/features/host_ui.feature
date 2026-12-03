@@ -272,6 +272,21 @@ Feature: Host interface
     And a queue event names the step, not a round
     And the detail view shows the track code
 
+  Scenario: Recent activity names a track by its seed owner
+    Given an audit entry for a track
+    When the host opens mission control
+    Then Recent activity names the seed owner of the track
+    And Recent activity shows no track code
+    When the host turns on Hide names
+    Then Recent activity shows no seed owner and no person name
+
+  Scenario: A queue event names joining, not a seed deadline
+    Given a queue event
+    When the host opens mission control
+    Then the header, the timeline, and the next step name joining
+    And no host line names a seed deadline
+    And the timeline names no joining deadline after the queue starts
+
   Scenario: Hide names hides every name in the audit log
     Given an audit entry that names a seed owner and a person
     When the host turns on Hide names

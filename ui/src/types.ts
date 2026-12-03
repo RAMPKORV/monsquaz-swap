@@ -325,6 +325,8 @@ export type ActivityEntry = {
   actor: string;
   action: string;
   subject: string;
+  /** The participant names this row shows. Hide names masks each one. */
+  people?: string[];
 };
 
 export type TimelineStep = {

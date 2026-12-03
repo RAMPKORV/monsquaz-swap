@@ -1074,7 +1074,7 @@ assert_text() {
 assert_text mission-expiry "view=mission&state=expiry" "Expired: 10"
 assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
 assert_text people-delivery-risk "view=people&risk=1" "participants did not get the join DM"
-assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"
+assert_text plan-infeasible "view=plan&state=infeasible" "set Participation to \"Each person edits up to their claim cap\""
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-queue-basics "view=setup&state=queue" "Claim reminder"
 assert_text setup-locked "view=setup" "What you can still change"

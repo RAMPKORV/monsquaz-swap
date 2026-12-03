@@ -6,8 +6,8 @@ use swap_db::{AssignmentRepo, Db, PackRecord, PackRepo, SeenRepo, TrackRepo};
 use swap_engine::{
     Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, claim,
     create_event_with_secret, dispatch_queue_release, dispatch_queue_wave, join_with_seed,
-    lock_roster, open_decisions, open_seed_round, queue_coverage, start_queue_event,
-    stop_queue_event, tick_deadlines, update_event_settings,
+    lock_roster, next_queue_release, open_decisions, open_seed_round, queue_coverage,
+    start_queue_event, stop_queue_event, tick_deadlines, update_event_settings,
 };
 use swap_files::BlobStore;
 
@@ -130,6 +130,25 @@ fn the_start_dispatches_the_first_wave() {
             .all(|assignment| assignment.status == AssignmentStatus::Offered),
         "the offers wait for a claim"
     );
+}
+
+// scenario: The host sees the next batch that has not gone out
+#[test]
+fn the_next_batch_counts_the_batches_that_went_out() {
+    let fixture = Fixture::started(3, queue_settings());
+    // The start sent batch 1, so the next batch is batch 2.
+    let next = next_queue_release(&fixture.db, EVENT, T3).unwrap();
+    assert_eq!(next.batch, 2);
+    // The release at the next release time sends batch 2.
+    dispatch_queue_release(&fixture.db, EVENT, next.next_at).unwrap();
+    let after = next_queue_release(&fixture.db, EVENT, next.next_at + 1).unwrap();
+    assert_eq!(after.batch, 3);
+    let audit = swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let release = audit
+        .iter()
+        .find(|entry| entry.action == "Async release batch")
+        .expect("the release is audited");
+    assert_eq!(release.subject.as_deref(), Some("Batch 2"));
 }
 
 // scenario: The host starts and stops the queue explicitly

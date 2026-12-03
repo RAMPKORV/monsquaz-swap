@@ -15,9 +15,9 @@ use super::{
     ActivityDto, BotHealthDto, DecisionDto, EventFactDto, EventSummaryDto, GapReasonDto, HoleDto,
     JoinInfoDto, MissionControlDto, NextActionDto, PassedTurnDto, QueueGapDto, QueueOverviewDto,
     RoundRowDto, SeedReviewDto, SettingsDto, TimelineStepDto, assignment_state_label,
-    audit_action_label, capital, current_event, current_exchange_index, first_tracks_line,
+    audit_entries, capital, current_event, current_exchange_index, first_tracks_line,
     format_local_time, late_seed_dto, now_secs, open_db_read, outage_length, read_settings,
-    readable_subject, round_subject, seed_label, track_owners, turn_is_stranded, unresolved_dtos,
+    seed_label, track_owners, turn_is_stranded, unresolved_dtos,
 };
 
 pub(super) fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
@@ -392,40 +392,20 @@ pub(super) fn mission_control_with_health(
     let settings_json: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
         .unwrap_or_default()
         .normalized();
-    let activity_names: std::collections::HashMap<String, String> =
-        ParticipantRepo::list_for_event(db.conn(), &event.id)
-            .map_err(|error| error.to_string())?
-            .into_iter()
-            .map(|participant| (participant.user_id, participant.display_name))
-            .collect();
-    let activity_pack = PackRepo::get_for_event(db.conn(), &event.id)
-        .ok()
-        .flatten()
-        .map(|pack| pack.id);
-    let activity_queue = serde_json::from_str::<EventSettings>(&event.settings_json)
-        .is_ok_and(|settings| settings.mode == Mode::Queue);
-    let activity = AuditRepo::page(db.conn(), &event.id, 6, None)
-        .map_err(|error| error.to_string())?
-        .iter()
+    // D-113: the activity rows use the audit log's mapping, so a track reads
+    // as its seed owner and never as a code.
+    let records =
+        AuditRepo::page(db.conn(), &event.id, 6, None).map_err(|error| error.to_string())?;
+    let activity = audit_entries(db, settings, &event.id, records)?
+        .into_iter()
         .take(6)
         .map(|entry| ActivityDto {
-            id: format!("activity-{}", entry.id),
-            at: format_local_time(entry.at, &settings.timezone),
-            actor: if entry.actor == "worker" {
-                "Bot".to_string()
-            } else {
-                entry.actor.clone()
-            },
-            action: audit_action_label(&entry.action, activity_queue),
-            subject: entry
-                .subject
-                .as_deref()
-                .map(|subject| {
-                    round_subject(subject, activity_queue).unwrap_or_else(|| {
-                        readable_subject(subject, &activity_names, activity_pack.as_deref())
-                    })
-                })
-                .unwrap_or_default(),
+            id: entry.id.replacen("audit-", "activity-", 1),
+            at: entry.at,
+            actor: entry.actor,
+            action: entry.action,
+            subject: entry.subject,
+            people: entry.people,
         })
         .collect();
     let seeded = event_summary.tracks > 0;
@@ -531,7 +511,7 @@ pub(super) fn mission_control_with_health(
             // D-117: the starter pack is optional, so the step names only the
             // deadline.
             detail: if settings_json.mode == Mode::Queue {
-                "Set the seed deadline. During joining, each person sends one first track, their seed.".to_string()
+                "Choose when joining closes. During joining, each person sends one first track, their seed.".to_string()
             } else {
                 "Set the seed deadline. In Round 1, each person makes a seed.".to_string()
             },
@@ -1182,7 +1162,7 @@ pub(super) fn mission_control_with_health(
                     reason: gap.reason.clone(),
                 })
                 .collect(),
-            next_wave: release.map(|release| release.next_wave).unwrap_or(0),
+            next_wave: release.map(|release| release.batch).unwrap_or(0),
             next_release_at: release.map(|release| release.next_at).unwrap_or(0),
         })
     } else {
@@ -1650,6 +1630,32 @@ mod tests {
         assert!(!encoded.contains("files/"), "{encoded}");
     }
 
+    // scenario: A queue event names joining, not a seed deadline
+    #[test]
+    fn a_queue_draft_names_joining_not_a_seed_deadline() {
+        let (db, directory) = test_db("queue-draft-joining");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Queue Draft".to_string(),
+                mode: "Queue".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let action = mission.next_action.expect("a draft has a next action");
+        assert_eq!(action.title, "Open joining");
+        assert!(
+            action.detail.starts_with("Choose when joining closes."),
+            "{}",
+            action.detail
+        );
+        assert!(!action.detail.to_lowercase().contains("seed deadline"));
+        drop(db);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     #[test]
     fn an_active_queue_event_offers_the_next_wave_as_its_call() {
         let (db, directory) = test_db("queue-next-call");
@@ -1703,6 +1709,14 @@ mod tests {
         // offer. A call to send a batch that would send nothing is a dead end:
         // the queue makes no such call (MSW-279).
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        // The start sent batch 1, so the card names batch 2.
+        assert_eq!(
+            mission
+                .queue_overview
+                .as_ref()
+                .map(|overview| overview.next_wave),
+            Some(2)
+        );
         assert!(
             mission.next_action.is_none(),
             "{:?}",

@@ -3,7 +3,7 @@ import type { AuditEntry } from "../types";
 import { Button, Dialog, EmptyState, NoEventState, PageHeader, Skeleton } from "../components";
 import { Icon } from "../icons";
 import { roundWords } from "../format";
-import { maskNames, useTrackNames, type TrackNames } from "../trackNames";
+import { maskPeople, useTrackNames, type TrackNames } from "../trackNames";
 
 /**
  * D-113 / R2 M3: with Hide names on, the log shows no seed owner, no person,
@@ -13,14 +13,7 @@ function maskEntry(names: TrackNames, entry: AuditEntry): AuditEntry {
   if (!names.hidden) {
     return entry;
   }
-  const people = [...(entry.people ?? [])].sort((left, right) => right.length - left.length);
-  const mask = (text: string) => {
-    let out = maskNames(names, text);
-    for (const person of people) {
-      out = out.split(person).join("a person");
-    }
-    return out.replace(/^a person/, "A person");
-  };
+  const mask = (text: string) => maskPeople(names, entry.people, text);
   return {
     ...entry,
     actor: mask(entry.actor),

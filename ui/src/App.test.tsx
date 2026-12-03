@@ -526,6 +526,25 @@ describe("App", () => {
     expect(document.querySelector(".queue")?.textContent ?? "").not.toMatch(/'s seed/);
   });
 
+  // scenario: Recent activity names a track by its seed owner
+  it("names the seed owner in Recent activity and hides it with Hide names", async () => {
+    setUrl("?demo=1");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const list = () => document.querySelector(".activity-list")?.textContent ?? "";
+    expect(list()).toMatch(/'s seed/);
+    expect(list()).not.toMatch(/\bS[0-9A-Z]{5}\b/);
+    unmount();
+    window.sessionStorage.removeItem("msw.hideNames");
+    setUrl("?demo=1&hideNames=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(list()).not.toMatch(/'s seed/);
+    expect(list()).not.toMatch(/Zeynep|Priya|Kwame|Hana/);
+    expect(list()).not.toMatch(/\bS[0-9A-Z]{5}\b/);
+    expect(list()).toMatch(/a track|A track/);
+  });
+
   // TODO(scenario): map "Every disabled mid-event control names its reason" after approval.
   it("adds a person in the join phase and in a live queue", async () => {
     setUrl("?demo=1&view=people&state=join-phase");

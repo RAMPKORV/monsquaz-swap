@@ -241,8 +241,22 @@ pub fn queue_coverage(db: &Db, event_id: &str) -> Result<QueueCoverage, EngineEr
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QueueRelease {
+    /// The release slot of the day: 1 or 2.
     pub next_wave: u32,
     pub next_at: i64,
+    /// The host-facing number of the next batch: the batches sent, plus 1.
+    pub batch: u32,
+}
+
+fn batch_count_key(event_id: &str) -> String {
+    format!("queue-batches:{event_id}")
+}
+
+/// The batches the queue sent: the start, each release, and each Send now.
+fn batches_sent(conn: &Connection, event_id: &str) -> Result<u32, EngineError> {
+    Ok(MetaRepo::get(conn, &batch_count_key(event_id))?
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0))
 }
 
 fn queue_release_parts(settings: &EventSettings) -> (u32, u32) {
@@ -382,15 +396,21 @@ pub fn next_queue_release(db: &Db, event_id: &str, now: i64) -> Result<QueueRele
     if settings.mode != Mode::Queue {
         return Err(EngineError::NotQueueMode);
     }
+    let batch = batches_sent(db.conn(), event_id)? + 1;
     // A paused release keeps its moved wall time until the next tick sends it.
     if let Some(pending) = paused_release(db, event_id)? {
         return Ok(QueueRelease {
             next_wave: pending.wave,
             next_at: pending.at,
+            batch,
         });
     }
     let (next_wave, next_at, _) = next_release_after(&settings, now);
-    Ok(QueueRelease { next_wave, next_at })
+    Ok(QueueRelease {
+        next_wave,
+        next_at,
+        batch,
+    })
 }
 
 /// One release wave that the pause moved forward. The record survives until
@@ -434,7 +454,7 @@ pub fn dispatch_queue_release(
         }
         require_state(&event, EventState::Active, "queue release", "active")?;
         let key = release_meta_key(event_id, pending.wave, &pending.date);
-        let outcome = dispatch_release_wave(db, event_id, now, pending.wave, &key)?;
+        let outcome = dispatch_release_wave(db, event_id, now, &key)?;
         MetaRepo::remove(db.conn(), &pause_release_key(event_id))?;
         return Ok(outcome.unwrap_or_default());
     }
@@ -453,7 +473,7 @@ pub fn dispatch_queue_release(
     };
     let key = release_meta_key(event_id, wave, &date.format("%Y-%m-%d").to_string());
     require_state(&event, EventState::Active, "queue release", "active")?;
-    Ok(dispatch_release_wave(db, event_id, now, wave, &key)?.unwrap_or_default())
+    Ok(dispatch_release_wave(db, event_id, now, &key)?.unwrap_or_default())
 }
 
 /// Send one release wave and record its day key in the same transaction.
@@ -462,7 +482,6 @@ fn dispatch_release_wave(
     db: &Db,
     event_id: &str,
     now: i64,
-    wave: u32,
     key: &str,
 ) -> Result<Option<QueueWaveOutcome>, EngineError> {
     // The wave, the wave mark, and the audit commit together, so a failure
@@ -478,14 +497,16 @@ fn dispatch_release_wave(
     }
     let sent = dispatch_queue_wave_in(&transaction, event_id, now, "worker").and_then(|outcome| {
         MetaRepo::set(&transaction, key, "1")?;
+        // The host reads the running batch number, not the slot of the day.
+        let batch = batches_sent(&transaction, event_id)?;
         AuditRepo::insert(
             &transaction,
             event_id,
             now,
             "worker",
             "Async release batch",
-            Some(&format!("Batch {}", wave)),
-            &serde_json::json!({ "wave": wave, "offers": outcome.offers }).to_string(),
+            Some(&format!("Batch {batch}")),
+            &serde_json::json!({ "wave": batch, "offers": outcome.offers }).to_string(),
         )?;
         Ok(outcome)
     });
@@ -498,7 +519,7 @@ fn dispatch_release_wave(
             // The wave rolls back and runs again at the next tick. The host
             // log gets one entry for each failed wave (MSW-147).
             drop(transaction);
-            record_failed_wave(db, event_id, key, wave, &error, now)?;
+            record_failed_wave(db, event_id, key, &error, now)?;
             Err(error)
         }
     }
@@ -508,7 +529,6 @@ fn record_failed_wave(
     db: &Db,
     event_id: &str,
     key: &str,
-    wave: u32,
     error: &EngineError,
     now: i64,
 ) -> Result<(), EngineError> {
@@ -518,14 +538,16 @@ fn record_failed_wave(
         return Ok(());
     }
     MetaRepo::set(&transaction, &failed_key, "1")?;
+    // The failed batch is the next one the host waits for.
+    let batch = batches_sent(&transaction, event_id)? + 1;
     AuditRepo::insert(
         &transaction,
         event_id,
         now,
         "worker",
         "Async release batch failed",
-        Some(&format!("Batch {}", wave)),
-        &serde_json::json!({ "wave": wave, "error": error.to_string() }).to_string(),
+        Some(&format!("Batch {batch}")),
+        &serde_json::json!({ "wave": batch, "error": error.to_string() }).to_string(),
     )?;
     commit(transaction)
 }
@@ -664,6 +686,12 @@ pub(super) fn dispatch_queue_wave_in(
     if settings.mode != Mode::Queue {
         return Err(EngineError::NotQueueMode);
     }
+    // Each batch counts once, even an empty one. A preview rolls it back.
+    MetaRepo::set(
+        conn,
+        &batch_count_key(event_id),
+        &(batches_sent(conn, event_id)? + 1).to_string(),
+    )?;
     let participants = ParticipantRepo::list_for_event(conn, event_id)?;
     // A person or a track that came after the roster lock is late (MSW-091).
     let locked_at = EventRepo::seed_round_closed_at(conn, event_id)?.unwrap_or(i64::MAX);

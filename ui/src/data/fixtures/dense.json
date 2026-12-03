@@ -437,6 +437,7 @@
           "actor": "Host",
           "at": "2 Dec, 19:00",
           "id": "activity-13",
+          "people": [],
           "subject": "R6"
         },
         {
@@ -444,13 +445,18 @@
           "actor": "Participant",
           "at": "30 Nov, 23:00",
           "id": "activity-12",
-          "subject": "SCZ7MH"
+          "people": [
+            "Dmitri",
+            "Noor"
+          ],
+          "subject": "Noor's seed · Dmitri"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "30 Nov, 19:00",
           "id": "activity-11",
+          "people": [],
           "subject": "R5"
         },
         {
@@ -458,6 +464,7 @@
           "actor": "Host",
           "at": "28 Nov, 19:00",
           "id": "activity-10",
+          "people": [],
           "subject": "R4"
         },
         {
@@ -465,13 +472,18 @@
           "actor": "Participant",
           "at": "26 Nov, 22:00",
           "id": "activity-9",
-          "subject": "SBXSS7"
+          "people": [
+            "Ada",
+            "Elif"
+          ],
+          "subject": "Ada's seed · Elif"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "26 Nov, 19:00",
           "id": "activity-8",
+          "people": [],
           "subject": "R3"
         }
       ],

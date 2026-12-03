@@ -189,6 +189,7 @@
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "id": "activity-4",
+          "people": [],
           "subject": "Round 1"
         },
         {
@@ -196,6 +197,7 @@
           "actor": "Host",
           "at": "16 Nov, 20:01",
           "id": "activity-3",
+          "people": [],
           "subject": "Round 1"
         },
         {
@@ -203,6 +205,7 @@
           "actor": "Host",
           "at": "16 Nov, 20:00",
           "id": "activity-2",
+          "people": [],
           "subject": "Starter pack"
         },
         {
@@ -210,6 +213,7 @@
           "actor": "Host",
           "at": "16 Nov, 19:00",
           "id": "activity-1",
+          "people": [],
           "subject": "Night Shift Vol. 2"
         }
       ],

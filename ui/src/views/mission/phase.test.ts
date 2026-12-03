@@ -70,8 +70,51 @@ describe("mission phase line", () => {
       "Round 1 is open · joining · seed deadline in 6h",
     );
     expect(missionPhaseLine({ ...joining, mode: "Queue" }, "Europe/Stockholm")).toBe(
-      "Joining is open · seed deadline in 6h",
+      "Joining is open · closes in 6h",
     );
+  });
+
+  // D-115/D-116: a queue event has joining, not a seed deadline.
+  // scenario: A queue event names joining, not a seed deadline
+  it("names joining, not a seed deadline, in every queue line", () => {
+    const joining = event({
+      mode: "Queue",
+      stage: "Join phase",
+      phase: "seed-round",
+      round: 1,
+      seedRoundOpen: true,
+      seedDeadlineAt: 1_795_798_800,
+    });
+    expect(timelineLine(joining, "Europe/Stockholm")).toBe("Joining closes Fri 27 Nov · 18:00");
+    expect(quietLine(joining, "Europe/Stockholm")).toBe(
+      "Nothing needs you. Joining closes Fri 27 Nov · 18:00.",
+    );
+    expect(quietLine(event({ mode: "Queue", phase: "setup", stage: "Setup" }))).toBe(
+      "Choose when joining closes, then open joining.",
+    );
+    const passed = { ...joining, seedDeadlineAt: 1_795_798_800 - 9 * 3600 };
+    expect(missionPhaseLine(passed, "Europe/Stockholm")).toBe("Joining deadline passed 3h ago");
+    expect(timelineLine(passed, "Europe/Stockholm")).toBe(
+      "Joining deadline passed Fri 27 Nov · 09:00",
+    );
+    expect(joinCard(passed).meta).toBe("Joining deadline passed");
+    // After the start the old joining deadline is history: the header names the queue.
+    const running = event({
+      mode: "Queue",
+      phase: "exchange-round",
+      seedDeadlineAt: 1_795_700_000,
+    });
+    for (const state of [joining, passed, running]) {
+      for (const line of [
+        missionPhaseLine(state, "Europe/Stockholm"),
+        timelineLine(state, "Europe/Stockholm") ?? "",
+        quietLine(state, "Europe/Stockholm"),
+        joinCard(state).headline,
+      ]) {
+        expect(line).not.toMatch(/seed deadline/i);
+      }
+    }
+    expect(timelineLine(running, "Europe/Stockholm")).toBeNull();
   });
 
   // MSW-113: a paused event says so in the phase line. No deadline runs.
@@ -218,7 +261,11 @@ describe("quiet line", () => {
         }),
         "Europe/Stockholm",
       );
-      expect(line).toBe("The seed deadline passed. Close joining when you are ready.");
+      expect(line).toBe(
+        mode === "Queue"
+          ? "The joining deadline passed. Close joining when you are ready."
+          : "The seed deadline passed. Close joining when you are ready.",
+      );
     }
   });
 
@@ -297,7 +344,7 @@ describe("join card phase", () => {
     for (const mode of ["Classic", "Queue"] as const) {
       const card = joinCard(event({ ...joining, mode, seedDeadlineAt: now - 3 * 3600 }));
       expect(card.open).toBe(true);
-      expect(card.meta).toBe("Seed deadline passed");
+      expect(card.meta).toBe(mode === "Queue" ? "Joining deadline passed" : "Seed deadline passed");
       expect(card.note).toContain("People can still join until you close joining.");
       expect(card.headline).not.toMatch(/Nobody can join|intake is closed/i);
     }

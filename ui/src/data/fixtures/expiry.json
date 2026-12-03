@@ -309,13 +309,13 @@
             },
             {
               "label": "Batch",
-              "value": "2"
+              "value": "3"
             }
           ],
           "id": "audit-27",
           "people": [],
           "reason": "The bot sent a queue release batch.",
-          "subject": "Batch 2"
+          "subject": "Batch 3"
         },
         {
           "action": "Participant ready",
@@ -941,42 +941,66 @@
           "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-37",
-          "subject": "SXPNS2"
+          "people": [
+            "Mateus",
+            "Noor"
+          ],
+          "subject": "Mateus's seed · Noor (step 1)"
         },
         {
           "action": "Offer expired",
           "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-36",
-          "subject": "SV76T6"
+          "people": [
+            "Kwame",
+            "Sofía"
+          ],
+          "subject": "Sofía's seed · Kwame (step 1)"
         },
         {
           "action": "Offer expired",
           "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-35",
-          "subject": "SUENNZ"
+          "people": [
+            "Priya",
+            "Zeynep"
+          ],
+          "subject": "Zeynep's seed · Priya (step 1)"
         },
         {
           "action": "Offer expired",
           "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-34",
-          "subject": "SUDJCA"
+          "people": [
+            "Ilya",
+            "Lena K"
+          ],
+          "subject": "Lena K's seed · Ilya (step 1)"
         },
         {
           "action": "Offer expired",
           "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-33",
-          "subject": "SP6SB8"
+          "people": [
+            "Kwame",
+            "Lena K"
+          ],
+          "subject": "Kwame's seed · Lena K (step 1)"
         },
         {
           "action": "Offer expired",
           "actor": "Bot",
           "at": "25 Nov, 21:00",
           "id": "activity-32",
-          "subject": "SHCB7Z"
+          "people": [
+            "Jonas",
+            "Zeynep"
+          ],
+          "subject": "Jonas's seed · Zeynep (step 1)"
         }
       ],
       "audio": {
@@ -1347,7 +1371,7 @@
           }
         ],
         "nextReleaseAt": 1795712400,
-        "nextWave": 1,
+        "nextWave": 4,
         "offeredPairs": 0,
         "paused": 0,
         "people": 10,

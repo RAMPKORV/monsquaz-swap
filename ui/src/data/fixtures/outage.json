@@ -651,6 +651,7 @@
           "actor": "Bot",
           "at": "27 Nov, 20:00",
           "id": "activity-21",
+          "people": [],
           "subject": "Outage"
         },
         {
@@ -658,35 +659,50 @@
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-20",
-          "subject": "SXPNS2"
+          "people": [
+            "Mateus"
+          ],
+          "subject": "Mateus's seed"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-19",
-          "subject": "SV76T6"
+          "people": [
+            "Sofía"
+          ],
+          "subject": "Sofía's seed"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-18",
-          "subject": "SUDJCA"
+          "people": [
+            "Lena K"
+          ],
+          "subject": "Lena K's seed"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-17",
-          "subject": "SP6SB8"
+          "people": [
+            "Kwame"
+          ],
+          "subject": "Kwame's seed"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-16",
-          "subject": "SG9DBL"
+          "people": [
+            "Priya"
+          ],
+          "subject": "Priya's seed"
         }
       ],
       "audio": {

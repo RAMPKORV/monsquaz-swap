@@ -629,6 +629,9 @@
           "actor": "Participant",
           "at": "23 Nov, 20:00",
           "id": "activity-26",
+          "people": [
+            "Zeynep"
+          ],
           "subject": "Zeynep"
         },
         {
@@ -636,6 +639,9 @@
           "actor": "Participant",
           "at": "23 Nov, 20:00",
           "id": "activity-25",
+          "people": [
+            "Jonas"
+          ],
           "subject": "Jonas"
         },
         {
@@ -643,6 +649,9 @@
           "actor": "Participant",
           "at": "23 Nov, 20:00",
           "id": "activity-24",
+          "people": [
+            "Priya"
+          ],
           "subject": "Priya"
         },
         {
@@ -650,6 +659,9 @@
           "actor": "Participant",
           "at": "23 Nov, 20:00",
           "id": "activity-23",
+          "people": [
+            "Ilya"
+          ],
           "subject": "Ilya"
         },
         {
@@ -657,6 +669,9 @@
           "actor": "Participant",
           "at": "23 Nov, 20:00",
           "id": "activity-22",
+          "people": [
+            "Sofía"
+          ],
           "subject": "Sofía"
         },
         {
@@ -664,6 +679,9 @@
           "actor": "Participant",
           "at": "23 Nov, 20:00",
           "id": "activity-21",
+          "people": [
+            "Kwame"
+          ],
           "subject": "Kwame"
         }
       ],
@@ -1031,7 +1049,7 @@
           }
         ],
         "nextReleaseAt": 1795546800,
-        "nextWave": 2,
+        "nextWave": 3,
         "offeredPairs": 2,
         "paused": 0,
         "people": 10,

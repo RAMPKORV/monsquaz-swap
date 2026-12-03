@@ -51,6 +51,21 @@ export function maskNames(names: TrackNames, text: string): string {
   return out.replace(/(^|[.!?:]\s+)a track/g, (_match, lead: string) => `${lead}A track`);
 }
 
+/**
+ * Mask a host log row for screen sharing: each seed reads "a track" and each
+ * listed person "a person". The server lists the names the row shows.
+ */
+export function maskPeople(names: TrackNames, people: string[] | undefined, text: string): string {
+  if (!names.hidden) {
+    return text;
+  }
+  let out = maskNames(names, text);
+  for (const person of [...(people ?? [])].sort((left, right) => right.length - left.length)) {
+    out = out.split(person).join("a person");
+  }
+  return out.replace(/^a person/, "A person");
+}
+
 export function useTrackNames(): TrackNames {
   return useContext(TrackNamesContext);
 }

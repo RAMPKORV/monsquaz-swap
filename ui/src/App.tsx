@@ -124,6 +124,7 @@ import {
 } from "./data/client";
 import type { PublishResult } from "./PublishDialog";
 import { MissionControlSkeleton, MissionControlView } from "./views/MissionControl";
+import { deadlineNoun } from "./views/mission/phase";
 import { SettingsSkeleton, SettingsView } from "./views/Settings";
 import { BotSetupDialog } from "./views/BotSetup";
 import { AuditLogSkeleton, AuditLogView } from "./views/AuditLog";
@@ -835,7 +836,7 @@ export default function App() {
       heading?.scrollIntoView({ block: "start" });
       setToast(
         label === "Set up joining"
-          ? "Choose the starter pack and the seed deadline, then open joining."
+          ? "Choose the starter pack and when joining closes, then open joining."
           : "Choose the starter pack and the seed deadline, then open Round 1.",
       );
       return;
@@ -1593,10 +1594,12 @@ export default function App() {
   async function handleExtendSeedDeadline(deadlineAt: number) {
     try {
       await extendSeedDeadline(deadlineAt);
-      setToast("Seed deadline moved. The new time is in the audit log.");
+      const noun = mission?.event ? deadlineNoun(mission.event) : "seed deadline";
+      setToast(`${capital(noun)} moved. The new time is in the audit log.`);
       void refreshMission();
     } catch (error) {
-      showError(`Could not move the seed deadline. ${errorDetail(error)}`);
+      const noun = mission?.event ? deadlineNoun(mission.event) : "seed deadline";
+      showError(`Could not move the ${noun}. ${errorDetail(error)}`);
     }
   }
 

@@ -235,6 +235,7 @@
           "actor": "Host",
           "at": "23 Nov, 19:10",
           "id": "activity-6",
+          "people": [],
           "subject": "Plan v1"
         },
         {
@@ -242,6 +243,7 @@
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "id": "activity-5",
+          "people": [],
           "subject": "Round 1"
         },
         {
@@ -249,6 +251,9 @@
           "actor": "Host",
           "at": "20 Nov, 19:00",
           "id": "activity-4",
+          "people": [
+            "Aiko"
+          ],
           "subject": "Aiko"
         },
         {
@@ -256,6 +261,7 @@
           "actor": "Host",
           "at": "16 Nov, 20:01",
           "id": "activity-3",
+          "people": [],
           "subject": "Round 1"
         },
         {
@@ -263,6 +269,7 @@
           "actor": "Host",
           "at": "16 Nov, 20:00",
           "id": "activity-2",
+          "people": [],
           "subject": "Starter pack"
         },
         {
@@ -270,6 +277,7 @@
           "actor": "Host",
           "at": "16 Nov, 19:00",
           "id": "activity-1",
+          "people": [],
           "subject": "Night Shift Vol. 2"
         }
       ],

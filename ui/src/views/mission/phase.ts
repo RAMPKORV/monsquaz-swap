@@ -48,8 +48,18 @@ export function nextSeedDeadline(roundWindowHours: number): number {
   return Math.floor(nowSecs()) + Math.max(1, roundWindowHours) * 60 * 60;
 }
 
-/** R2 S11: a passed seed deadline asks the host to close joining. */
-export const SEED_DEADLINE_PASSED = "The seed deadline passed. Close joining when you are ready.";
+/**
+ * The deadline that ends joining. D-115/D-116: a queue event has joining, not
+ * a seed round, so it names the joining deadline.
+ */
+export function deadlineNoun(event: Pick<EventSummary, "mode">): string {
+  return event.mode === "Queue" ? "joining deadline" : "seed deadline";
+}
+
+/** R2 S11: a passed deadline asks the host to close joining. */
+function deadlinePassedLine(event: EventSummary): string {
+  return `The ${deadlineNoun(event)} passed. Close joining when you are ready.`;
+}
 
 /** True when joining is open and its deadline is in the past. */
 export function seedDeadlinePassed(event: EventSummary): boolean {
@@ -131,7 +141,7 @@ export function joinCard(event: EventSummary): JoinCardCopy {
           } for your decision.`
         : "A seed sent now waits for your decision.";
     return card(
-      "Seed deadline passed",
+      `${capital(deadlineNoun(event))} passed`,
       `${late} People can still join until you close joining.`,
       messages.join.seedLabel,
     );
@@ -189,14 +199,14 @@ export function missionPhaseLine(
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return event.seedDeadlineAt <= nowSecs()
-        ? `Seed deadline passed ${relative(event.seedDeadlineAt)}${
+        ? `Joining deadline passed ${relative(event.seedDeadlineAt)}${
             event.lateSeedCount > 0
               ? ` · ${countOf(event.lateSeedCount, "late seed")} ${
                   event.lateSeedCount === 1 ? "waits" : "wait"
                 } for the host`
               : ""
           }`
-        : `Joining is open · seed deadline ${relative(event.seedDeadlineAt)}`;
+        : `Joining is open · closes ${relative(event.seedDeadlineAt)}`;
     }
     if (overview) {
       return `Queue · batch ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
@@ -256,11 +266,12 @@ export function timelineLine(event: EventSummary, timezone?: string): string | n
   }
   if (event.mode === "Queue") {
     // Queue mode has one queue and one release time. A wave is not a round.
-    if (event.seedDeadlineAt !== null) {
+    // The joining deadline matters only while joining runs.
+    if (event.phase === "seed-round" && event.seedDeadlineAt !== null) {
       parts.push(
         event.seedDeadlineAt <= nowSecs()
-          ? `Seed deadline passed ${instant(event.seedDeadlineAt)}`
-          : `Seed deadline ${instant(event.seedDeadlineAt)}`,
+          ? `Joining deadline passed ${instant(event.seedDeadlineAt)}`
+          : `Joining closes ${instant(event.seedDeadlineAt)}`,
       );
     } else if (event.seedRoundOpen) {
       parts.push("Joining is open");
@@ -306,13 +317,13 @@ export function quietLine(
       return "Nothing needs you. The event is paused.";
     }
     if (event.phase === "setup") {
-      return "Choose the seed deadline, then open joining.";
+      return "Choose when joining closes, then open joining.";
     }
     if (seedDeadlinePassed(event) && event.lateSeedCount === 0) {
-      return SEED_DEADLINE_PASSED;
+      return deadlinePassedLine(event);
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
-      return `Nothing needs you. The seed deadline is ${instant(event.seedDeadlineAt)}.`;
+      return `Nothing needs you. Joining closes ${instant(event.seedDeadlineAt)}.`;
     }
     return overview
       ? `Nothing needs you. Batch ${overview.nextWave} goes out by itself on ${instant(overview.nextReleaseAt)}.`
@@ -326,7 +337,7 @@ export function quietLine(
             ? `The seed deadline passed. ${capital(countOf(event.lateSeedCount, "late seed"))} ${
                 event.lateSeedCount === 1 ? "waits" : "wait"
               } for you.`
-            : SEED_DEADLINE_PASSED
+            : deadlinePassedLine(event)
           : `Nothing needs you. The seed deadline is ${instant(event.seedDeadlineAt)}.`
         : "Nothing needs you. Round 1 is open.";
     case "exchange-round":

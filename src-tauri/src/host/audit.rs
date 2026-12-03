@@ -1,7 +1,9 @@
 //! The audit log view.
 
 use serde::Serialize;
-use swap_db::{AssignmentRepo, AuditRecord, AuditRepo, Db, EventRepo, PackRepo, ParticipantRepo};
+use swap_db::{
+    AssignmentRepo, AuditRecord, AuditRepo, Db, EventRepo, LateSeedRepo, PackRepo, ParticipantRepo,
+};
 use swap_engine::{EventSettings, Mode};
 use tauri::AppHandle;
 
@@ -37,7 +39,7 @@ pub(super) fn audit_action_label(action: &str, queue: bool) -> String {
 /// A stored round subject as the host reads it: "R01", "R1", or "Seed round"
 /// is "Round 1" (D-116). A queue event has no rounds: R1 is its joining step and a later
 /// round code is the queue. Another subject returns `None`.
-pub(super) fn round_subject(subject: &str, queue: bool) -> Option<String> {
+fn round_subject(subject: &str, queue: bool) -> Option<String> {
     if subject == "Seed round" {
         return Some(if queue { "Joining" } else { "Round 1" }.to_string());
     }
@@ -129,7 +131,7 @@ pub(super) fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntr
     audit_entries(db, settings, &event.id, records)
 }
 
-fn audit_entries(
+pub(super) fn audit_entries(
     db: &Db,
     settings: &SettingsDto,
     event_id: &str,
@@ -206,8 +208,20 @@ fn audit_entries(
                     round_subject(subject, queue_event).unwrap_or_else(|| subject.to_string())
                 }
             };
+            // A held late seed has no owner row yet: name its sender (D-113).
+            let late_sender = detail
+                .get("lateSeedId")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|id| LateSeedRepo::get(db.conn(), event_id, id).ok().flatten())
+                .filter(|late| late.track_code == subject && !owners.contains_key(&subject))
+                .map(|late| late.display_name);
             let subject = assignment
                 .map(|(label, _)| label.clone())
+                .or_else(|| {
+                    late_sender
+                        .as_ref()
+                        .map(|name| format!("{name}'s late seed"))
+                })
                 .or_else(|| {
                     // A skipped turn carries the participant in the detail,
                     // not the assignment. Name the person next to the track.
@@ -240,6 +254,7 @@ fn audit_entries(
             // The names this entry shows, so Hide names can mask each one.
             let people = names
                 .values()
+                .chain(late_sender.iter())
                 .filter(|name| {
                     let shows = |text: &str| text.contains(name.as_str());
                     shows(&subject)
@@ -316,7 +331,7 @@ fn audit_actor(actor: &str, names: &std::collections::HashMap<String, String>) -
 
 /// An audit subject the host can read: a participant name instead of a
 /// Discord ID, "Starter pack" instead of the pack ID.
-pub(super) fn readable_subject(
+fn readable_subject(
     subject: &str,
     names: &std::collections::HashMap<String, String>,
     pack_id: Option<&str>,
@@ -850,6 +865,24 @@ mod tests {
             .find(|entry| entry.action == "Track returned")
             .unwrap();
         assert_eq!(returned.subject, "Mira's seed");
+        // Mission control's Recent activity reads the same subjects and lists
+        // the same names, so Hide names can mask them there too.
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        for row in &mission.activity {
+            assert!(!row.subject.contains("S7F3A"), "{}", row.subject);
+            let audit = entries
+                .iter()
+                .find(|entry| entry.action == row.action)
+                .unwrap();
+            assert_eq!(row.subject, audit.subject);
+            assert_eq!(row.people, audit.people);
+        }
+        assert!(
+            mission
+                .activity
+                .iter()
+                .any(|row| row.subject == "Mira's seed")
+        );
         let entry = entries
             .into_iter()
             .find(|entry| entry.action == "Deadline extended")
@@ -857,6 +890,60 @@ mod tests {
         drop(db);
         fs::remove_dir_all(directory).unwrap();
         entry
+    }
+
+    // scenario: Recent activity names a track by its seed owner
+    #[test]
+    fn a_late_seed_row_names_the_sender_and_never_the_track_code() {
+        let (db, directory) = test_db("audit-late-seed");
+        let event_id = synthetic_event(&db, 2);
+        swap_db::LateSeedRepo::insert(
+            db.conn(),
+            &swap_db::LateSeedRecord {
+                id: "late-1".to_string(),
+                event_id: event_id.clone(),
+                user_id: "u-lea".to_string(),
+                display_name: "Lea".to_string(),
+                timezone: "UTC".to_string(),
+                max_handoffs: 3,
+                track_code: "SZCHAD".to_string(),
+                filename: "seed.it".to_string(),
+                sha256: "00".repeat(32),
+                original_sha256: "00".repeat(32),
+                size: 4,
+                extension: "it".to_string(),
+                storage_path: "files/x".to_string(),
+                original_storage_path: None,
+                audio_verified: false,
+                scrub_summary_json: "{}".to_string(),
+                status: "pending".to_string(),
+                created_at: 100,
+                decided_at: None,
+            },
+        )
+        .unwrap();
+        AuditRepo::insert(
+            db.conn(),
+            &event_id,
+            now_secs() + 10,
+            "Participant",
+            "Late seed held",
+            Some("SZCHAD"),
+            &serde_json::json!({ "userId": "u-lea", "lateSeedId": "late-1" }).to_string(),
+        )
+        .unwrap();
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        let held = entries
+            .iter()
+            .find(|entry| entry.action == "Late seed held")
+            .unwrap();
+        assert_eq!(held.subject, "Lea's late seed");
+        assert_eq!(held.people, vec!["Lea".to_string()]);
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        assert_eq!(mission.activity[0].subject, "Lea's late seed");
+        assert_eq!(mission.activity[0].people, vec!["Lea".to_string()]);
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     // scenario: The audit log names a track by its seed owner

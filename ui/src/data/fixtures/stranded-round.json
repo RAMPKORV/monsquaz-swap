@@ -346,27 +346,40 @@
           "actor": "Bot",
           "at": "25 Nov, 18:00",
           "id": "activity-10",
-          "subject": "SXPNS2"
+          "people": [
+            "Mateus",
+            "Noor"
+          ],
+          "subject": "Mateus's seed · Noor (Round 2)"
         },
         {
           "action": "Participant skipped",
           "actor": "Participant",
           "at": "23 Nov, 20:30",
           "id": "activity-9",
-          "subject": "SCZ7MH"
+          "people": [
+            "Aiko",
+            "Noor"
+          ],
+          "subject": "Noor's seed · Aiko"
         },
         {
           "action": "Participant skipped",
           "actor": "Participant",
           "at": "23 Nov, 20:00",
           "id": "activity-8",
-          "subject": "S3HP9J"
+          "people": [
+            "Aiko",
+            "Mateus"
+          ],
+          "subject": "Aiko's seed · Mateus"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "23 Nov, 18:00",
           "id": "activity-7",
+          "people": [],
           "subject": "R2"
         },
         {
@@ -374,6 +387,7 @@
           "actor": "Host",
           "at": "23 Nov, 21:00",
           "id": "activity-6",
+          "people": [],
           "subject": "Plan v1"
         },
         {
@@ -381,6 +395,7 @@
           "actor": "Host",
           "at": "23 Nov, 19:10",
           "id": "activity-5",
+          "people": [],
           "subject": "Plan v1"
         }
       ],

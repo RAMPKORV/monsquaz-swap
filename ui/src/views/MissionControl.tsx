@@ -57,10 +57,11 @@ import {
   roundName,
   seedTracksLine,
   timelineLine,
+  deadlineNoun,
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
+import { capital, maskPeople, useTrackName, useTrackNames } from "../trackNames";
 import { messages } from "../i18n";
-import { useTrackName } from "../trackNames";
 import { Term } from "../components/help/Term";
 import { pickFile } from "../pick";
 
@@ -995,6 +996,8 @@ function ActivityCard({
   data: MissionControl;
   onNavigate: (view: "audit" | "settings" | "setup") => void;
 }) {
+  // D-113: Hide names masks each seed owner and person, as in the audit log.
+  const names = useTrackNames();
   return (
     <section className="card" aria-labelledby="activity-title">
       <div className="card__header">
@@ -1011,8 +1014,10 @@ function ActivityCard({
           <li className="activity" key={entry.id}>
             <span className="activity__time">{entry.at}</span>
             <span className="activity__text">
-              <strong>{entry.actor}</strong> {entry.action}{" "}
-              <span className="activity__subject">{entry.subject}</span>
+              <strong>{maskPeople(names, entry.people, entry.actor)}</strong> {entry.action}{" "}
+              <span className="activity__subject">
+                {maskPeople(names, entry.people, entry.subject)}
+              </span>
             </span>
           </li>
         ))}
@@ -1217,6 +1222,8 @@ function SeedRoundCard({
       : null,
   );
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
+  // D-115: a queue event names the joining deadline, not a seed deadline.
+  const deadlineName = deadlineNoun(event);
   // The field says it is invalid only after the host changes it.
   const [deadlineTouched, setDeadlineTouched] = useState(false);
   const effectiveDeadline =
@@ -1229,7 +1236,7 @@ function SeedRoundCard({
   const shownDeadlineError =
     deadlineError ??
     (deadlineTouched && !seedDeadlineValid
-      ? "Choose a seed deadline from now up to 1 year ahead."
+      ? `Choose a ${deadlineName} from now up to 1 year ahead.`
       : null);
   // A stored deadline that already passed is not a live choice: it is history.
   // One action replaces it with a future default.
@@ -1299,7 +1306,7 @@ function SeedRoundCard({
   async function openRound() {
     const deadlineAt = zonedEpoch(effectiveDeadline, zone);
     if (!seedDeadlineValid) {
-      setDeadlineError("Choose a future seed deadline within the next year.");
+      setDeadlineError(`Choose a future ${deadlineName} within the next year.`);
       return;
     }
     setDeadlineError(null);
@@ -1326,7 +1333,7 @@ function SeedRoundCard({
   async function extend() {
     const deadlineAt = zonedEpoch(effectiveDeadline, zone);
     if (!Number.isFinite(deadlineAt)) {
-      setDeadlineError("Choose a date and a time for the seed deadline.");
+      setDeadlineError(`Choose a date and a time for the ${deadlineName}.`);
       return;
     }
     setDeadlineError(null);
@@ -1456,7 +1463,7 @@ function SeedRoundCard({
             <>
               <div className="seed-round-row seed-round-row--field">
                 <Field
-                  label="Seed deadline"
+                  label={capital(deadlineName)}
                   htmlFor="seed-deadline"
                   helpId="seed-deadline-help"
                   help={`${queueMode ? "Joining" : "Round 1"} uses your ${queueMode ? "edit window" : "round window"} of ${event.roundWindowHours} hours. You can move it. A late seed waits for you to accept it.`}
@@ -1510,7 +1517,7 @@ function SeedRoundCard({
           ) : (
             <div className="seed-round-row seed-round-row--field">
               <div>
-                <strong>Seed deadline passed</strong>
+                <strong>{capital(deadlineName)} passed</strong>
                 <p className="field-help">
                   {formatStamp(event.seedDeadlineAt!, zone)}. Late seeds wait for your review.
                 </p>
@@ -1542,7 +1549,7 @@ function SeedRoundCard({
           {extending ? (
             <div className="seed-round-row">
               <Field
-                label="New seed deadline"
+                label={`New ${deadlineName}`}
                 htmlFor="seed-deadline-move"
                 helpId="seed-deadline-move-help"
                 help="The new deadline applies to late seeds and the end of joining."
@@ -1618,7 +1625,7 @@ function SeedRoundCard({
               ) : null}
             </p>
           ) : null}
-          {/* The page header states the seed deadline once. */}
+          {/* The page header states the deadline once. */}
           <dl className="review-grid">
             <div>
               <dt>Seeds in</dt>

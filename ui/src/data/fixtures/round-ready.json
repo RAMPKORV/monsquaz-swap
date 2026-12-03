@@ -314,6 +314,7 @@
           "actor": "Host",
           "at": "25 Nov, 18:00",
           "id": "activity-9",
+          "people": [],
           "subject": "R3"
         },
         {
@@ -321,13 +322,18 @@
           "actor": "Participant",
           "at": "23 Nov, 21:30",
           "id": "activity-8",
-          "subject": "SHCB7Z"
+          "people": [
+            "Ilya",
+            "Jonas"
+          ],
+          "subject": "Jonas's seed · Ilya"
         },
         {
           "action": "Round opened",
           "actor": "Host",
           "at": "23 Nov, 18:00",
           "id": "activity-7",
+          "people": [],
           "subject": "R2"
         },
         {
@@ -335,6 +341,7 @@
           "actor": "Host",
           "at": "23 Nov, 21:00",
           "id": "activity-6",
+          "people": [],
           "subject": "Plan v1"
         },
         {
@@ -342,6 +349,7 @@
           "actor": "Host",
           "at": "23 Nov, 19:10",
           "id": "activity-5",
+          "people": [],
           "subject": "Plan v1"
         },
         {
@@ -349,6 +357,7 @@
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "id": "activity-4",
+          "people": [],
           "subject": "Round 1"
         }
       ],

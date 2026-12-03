@@ -522,6 +522,8 @@ pub(super) struct ActivityDto {
     pub(super) actor: String,
     pub(super) action: String,
     pub(super) subject: String,
+    /// The participant names this row shows. Hide names masks each one.
+    pub(super) people: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]

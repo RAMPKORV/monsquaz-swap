@@ -23,9 +23,11 @@
             }
           ],
           "id": "audit-4",
-          "people": [],
+          "people": [
+            "Hana"
+          ],
           "reason": "The host held the late seed for a later decision.",
-          "subject": "SZCHAD"
+          "subject": "Hana's late seed"
         },
         {
           "action": "Round 1 opened",
@@ -189,13 +191,17 @@
           "actor": "Participant",
           "at": "23 Nov, 21:00",
           "id": "activity-4",
-          "subject": "SZCHAD"
+          "people": [
+            "Hana"
+          ],
+          "subject": "Hana's late seed"
         },
         {
           "action": "Round 1 opened",
           "actor": "Host",
           "at": "16 Nov, 20:01",
           "id": "activity-3",
+          "people": [],
           "subject": "Round 1"
         },
         {
@@ -203,6 +209,7 @@
           "actor": "Host",
           "at": "16 Nov, 20:00",
           "id": "activity-2",
+          "people": [],
           "subject": "Starter pack"
         },
         {
@@ -210,6 +217,7 @@
           "actor": "Host",
           "at": "16 Nov, 19:00",
           "id": "activity-1",
+          "people": [],
           "subject": "Night Shift Vol. 2"
         }
       ],

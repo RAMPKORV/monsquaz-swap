@@ -675,42 +675,62 @@
           "actor": "Bot",
           "at": "27 Nov, 20:00",
           "id": "activity-22",
-          "subject": "Deadline"
+          "people": [
+            "Oluwaseun Adebayo-Lindqvist",
+            "Zeynep"
+          ],
+          "subject": "Zeynep's seed · Oluwaseun Adebayo-Lindqvist (Round 3)"
         },
         {
           "action": "Deadline passed",
           "actor": "Bot",
           "at": "27 Nov, 20:00",
           "id": "activity-21",
-          "subject": "Deadline"
+          "people": [
+            "Guðmundur Sigurðsson-Haraldsdóttir",
+            "Jonas"
+          ],
+          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's seed · Jonas (Round 3)"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-20",
-          "subject": "SXPNS2"
+          "people": [
+            "Bartholomew \"Bassline\" Kristiansen"
+          ],
+          "subject": "Bartholomew \"Bassline\" Kristiansen's seed"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-19",
-          "subject": "SV76T6"
+          "people": [
+            "Precious Thandiwe Ndlovu-Okonkwo"
+          ],
+          "subject": "Precious Thandiwe Ndlovu-Okonkwo's seed"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-18",
-          "subject": "SUDJCA"
+          "people": [
+            "Oluwaseun Adebayo-Lindqvist"
+          ],
+          "subject": "Oluwaseun Adebayo-Lindqvist's seed"
         },
         {
           "action": "Track title set",
           "actor": "Host",
           "at": "25 Nov, 20:00",
           "id": "activity-17",
-          "subject": "SP6SB8"
+          "people": [
+            "Guðmundur Sigurðsson-Haraldsdóttir"
+          ],
+          "subject": "Guðmundur Sigurðsson-Haraldsdóttir's seed"
         }
       ],
       "audio": {

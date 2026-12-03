@@ -47,6 +47,7 @@ import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
 import { BanDialog } from "./Blocks";
 import { CLAIM_CAP_COLUMN, claimCapColumnValue, claimCapSentence } from "../components/claimCap";
+import { useTrackName } from "../trackNames";
 
 /**
  * The most tracks one person can edit. The event states its own cap: the
@@ -211,10 +212,10 @@ export function PeopleView({
   const [personBusy, setPersonBusy] = useState(false);
   const [personError, setPersonError] = useState<string | null>(null);
 
-  // MSW-246: a shared screen shows "a track", never the code.
-  const [hideCodes, setHideCodes] = useState(
-    () => new URLSearchParams(window.location.search).get("hideCodes") === "1",
-  );
+  // D-113: a track reads as its seed owner, "Mira's seed". The one
+  // screen-sharing switch masks every seed owner as "a track".
+  const track = useTrackName();
+  const hideNames = track.names.hidden;
   const [addOpen, setAddOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "add-person",
   );
@@ -425,13 +426,7 @@ export function PeopleView({
     return rows.filter((row) => {
       const matchesQuery =
         needle.length === 0 ||
-        [
-          row.displayName,
-          row.id,
-          row.seedTrack ?? "",
-          row.timezone,
-          row.deliveryRisk ? "delivery risk" : "",
-        ]
+        [row.displayName, row.id, row.deliveryRisk ? "delivery risk" : ""]
           .join(" ")
           .toLowerCase()
           .includes(needle);
@@ -444,6 +439,10 @@ export function PeopleView({
 
   // Every number comes from the same derived status the row shows.
   const counts = data.counts ?? statusCounts(rows);
+  // R1 #11: a cap that every row shares shows once in the totals line, not
+  // as a column of the same number.
+  const caps = new Set(rows.map((row) => shownClaimCap(row, data.event)));
+  const sharedCap = rows.length > 1 && caps.size === 1 ? [...caps][0]! : null;
   const totals = counts;
   const fillIns = counts.fillIns;
   const risk = rows.filter((row) => row.deliveryRisk).length;
@@ -634,8 +633,6 @@ export function PeopleView({
           ? {
               ...person,
               status: person.status === "Paused" ? "Ready" : "Paused",
-              expiryStrikes: person.status === "Paused" ? 0 : person.expiryStrikes,
-              cooldownUntil: person.status === "Paused" ? null : person.cooldownUntil,
             }
           : person,
       ),
@@ -748,21 +745,21 @@ export function PeopleView({
         </p>
       ) : null}
       <p className="field-help">
-        Editing shows the track, {data.event?.mode === "Async" ? "the batch" : "the round"}, and the
-        due time.{" "}
+        Holding shows whose seed it is, {data.event?.mode === "Async" ? "the batch" : "the round"},
+        and the due time.{" "}
         <button
           type="button"
           data-read-only-allowed="true"
           className="link-button"
-          aria-pressed={hideCodes}
-          onClick={() => setHideCodes((value) => !value)}
+          aria-pressed={hideNames}
+          onClick={() => track.names.setHidden?.(!hideNames)}
         >
-          {hideCodes ? "Show codes" : "Hide codes"}
+          {hideNames ? "Show names" : "Hide names (for screen sharing)"}
         </button>
       </p>
-      {hideCodes ? (
+      {hideNames ? (
         <p className="field-help" role="status">
-          Track codes are hidden for screen sharing. The table says “a track”.
+          Seed owner names are hidden for screen sharing. The app says “a track”.
         </p>
       ) : null}
 
@@ -779,12 +776,9 @@ export function PeopleView({
       <p className="field-help" aria-label="Participant totals">
         {[
           `${totals.active} active`,
-          totals.ready > 0 && totals.ready !== totals.active ? `${totals.ready} ready` : null,
+          sharedCap !== null ? `claim cap ${sharedCap}` : null,
           totals.late > 0 ? `${totals.late} late` : null,
           totals.editing > 0 ? `${totals.editing} editing` : null,
-          totals.expired > 0
-            ? `${totals.expired} ${totals.expired === 1 ? "offer expired" : "offers expired"}`
-            : null,
           totals.paused > 0 ? `${totals.paused} paused` : null,
           totals.fillIns > 0
             ? `${totals.fillIns} ${totals.fillIns === 1 ? "fill-in" : "fill-ins"}`
@@ -865,7 +859,7 @@ export function PeopleView({
             id="people-search"
             data-read-only-allowed="true"
             className="input input--search"
-            placeholder="Search a person, track, or timezone"
+            placeholder="Search a person"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -921,7 +915,7 @@ export function PeopleView({
           detail={
             rows.length === 0
               ? data.event && joinCard(data.event).open
-                ? "Joining is open. Share the join instructions. A person without a seed becomes a fill-in when the participants are fixed."
+                ? "Joining is open. Share the join instructions. A person without a first track leaves the event when you close joining and gets one message."
                 : data.event?.lateSeedCount
                   ? "Join intake is closed. Open mission control to decide a late seed."
                   : "Join intake is closed. Nobody can join now."
@@ -953,7 +947,7 @@ export function PeopleView({
         >
           <table className="people-table">
             <caption className="visually-hidden">
-              Participants, status, seed track, timezone, tracks, join date, and actions
+              Participants, status, seed track, tracks, join date, and actions
             </caption>
             <thead>
               <tr>
@@ -961,12 +955,11 @@ export function PeopleView({
                 <th scope="col">Status</th>
                 <th scope="col">Holding</th>
                 <th scope="col">Seed track</th>
-                <th scope="col" className="col-timezone">
-                  Timezone
-                </th>
-                <th scope="col" className="col-tracks">
-                  {CLAIM_CAP_COLUMN}
-                </th>
+                {sharedCap === null ? (
+                  <th scope="col" className="col-tracks">
+                    {CLAIM_CAP_COLUMN}
+                  </th>
+                ) : null}
                 <th scope="col" className="col-joined">
                   Joined
                 </th>
@@ -1031,15 +1024,6 @@ export function PeopleView({
                         </StatusChip>
                       </small>
                     ) : null}
-                    {row.expiryStrikes > 0 ? (
-                      <small className="muted person-expiry">
-                        {row.expiryStrikes}{" "}
-                        {row.expiryStrikes === 1 ? "expired offer" : "expired offers"}
-                        {row.cooldownUntil
-                          ? ` · cooldown until ${formatInstant(row.cooldownUntil, timezone)}`
-                          : ""}
-                      </small>
-                    ) : null}
                     {row.restorePending ? (
                       <small className="muted person-expiry">
                         Restore asked
@@ -1054,12 +1038,7 @@ export function PeopleView({
                     {row.offer ? (
                       <div>
                         <span>
-                          {hideCodes ? (
-                            <span className="muted">a track</span>
-                          ) : (
-                            <code className="track-code">{row.offer.trackCode}</code>
-                          )}{" "}
-                          ·{" "}
+                          {track.name(row.offer.trackCode)} ·{" "}
                           {data.event?.mode === "Async"
                             ? `Batch ${Math.max(1, row.offer.roundNo - 1)}`
                             : `Round ${row.offer.roundNo}`}
@@ -1073,12 +1052,7 @@ export function PeopleView({
                     ) : row.holding ? (
                       <div>
                         <span>
-                          {hideCodes ? (
-                            <span className="muted">a track</span>
-                          ) : (
-                            <code className="track-code">{row.holding.trackCode}</code>
-                          )}{" "}
-                          ·{" "}
+                          {track.name(row.holding.trackCode)} ·{" "}
                           {data.event?.mode === "Async"
                             ? `Batch ${Math.max(1, row.holding.roundNo - 1)}`
                             : `Round ${row.holding.roundNo}`}
@@ -1106,12 +1080,7 @@ export function PeopleView({
                     ) : row.submitted ? (
                       <div>
                         <span>
-                          {hideCodes ? (
-                            <span className="muted">a track</span>
-                          ) : (
-                            <code className="track-code">{row.submitted.trackCode}</code>
-                          )}{" "}
-                          ·{" "}
+                          {track.name(row.submitted.trackCode)} ·{" "}
                           {data.event?.mode === "Async"
                             ? `Batch ${Math.max(1, row.submitted.roundNo - 1)}`
                             : `Round ${row.submitted.roundNo}`}
@@ -1126,26 +1095,16 @@ export function PeopleView({
                   </td>
                   <td>
                     <span className="cell-label">Seed track</span>
-                    {row.seedTrack ? (
-                      hideCodes ? (
-                        <span className="muted">a track</span>
-                      ) : (
-                        <code className="track-code">{row.seedTrack}</code>
-                      )
-                    ) : (
-                      <span className="muted">No personal track</span>
-                    )}
+                    {row.seedTrack ? "Sent" : <span className="muted">No personal track</span>}
                   </td>
-                  <td className="col-timezone">
-                    <span className="cell-label">Timezone</span>
-                    {row.timezone}
-                  </td>
-                  <td className="col-tracks">
-                    <span className="cell-label">{CLAIM_CAP_COLUMN}</span>
-                    <span className="handoff-count">
-                      {claimCapColumnValue(shownClaimCap(row, data.event))}
-                    </span>
-                  </td>
+                  {sharedCap === null ? (
+                    <td className="col-tracks">
+                      <span className="cell-label">{CLAIM_CAP_COLUMN}</span>
+                      <span className="handoff-count">
+                        {claimCapColumnValue(shownClaimCap(row, data.event))}
+                      </span>
+                    </td>
+                  ) : null}
                   <td className="col-joined">
                     <span className="cell-label">Joined</span>
                     <time>{formatDate(row.joinedAt, timezone)}</time>
@@ -1163,7 +1122,7 @@ export function PeopleView({
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
                       onCancelRestore={() => void cancelRestoreAsk(row)}
-                      hideCodes={hideCodes}
+                      trackLabel={track.name}
                       onAddSeed={
                         row.seedTrack === null &&
                         (data.event?.stage === "Setup" ||
@@ -1271,13 +1230,13 @@ export function PeopleView({
                 {leaveFor.row.holding ? (
                   <>
                     <li>
-                      Before: {leaveFor.row.displayName} is editing track{" "}
-                      {leaveFor.row.holding.trackCode} in Round {leaveFor.row.holding.roundNo}.
+                      Before: {leaveFor.row.displayName} is editing{" "}
+                      {track.name(leaveFor.row.holding.trackCode, leaveFor.row.holding.roundNo)}.
                     </li>
                     <li>
                       {data.event?.mode === "Async"
-                        ? `After: track ${leaveFor.row.holding.trackCode} goes back to the queue unchanged.`
-                        : `After: track ${leaveFor.row.holding.trackCode} has no one editing it in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
+                        ? `After: ${track.name(leaveFor.row.holding.trackCode)} goes back to the queue unchanged.`
+                        : `After: ${track.name(leaveFor.row.holding.trackCode)} has no one editing it in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
                     </li>
                   </>
                 ) : (
@@ -1311,7 +1270,7 @@ export function PeopleView({
             <p>
               {leaveFor.leave
                 ? leaveFor.row.holding
-                  ? `Mark ${leaveFor.row.displayName} as left now? Track ${leaveFor.row.holding.trackCode} then has no one editing it in Round ${leaveFor.row.holding.roundNo}. The chooser opens for that track.`
+                  ? `Mark ${leaveFor.row.displayName} as left now? ${track.Name(leaveFor.row.holding.trackCode)} then has no one editing it in Round ${leaveFor.row.holding.roundNo}. The chooser opens for that track.`
                   : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
@@ -1566,12 +1525,12 @@ export function PeopleView({
               <ul className="dialog-list">
                 <li>
                   {personDialog.row.holding
-                    ? `Their turn on track ${personDialog.row.holding.trackCode} in round ${personDialog.row.holding.roundNo} is revoked. ${
+                    ? `Their turn on ${track.name(personDialog.row.holding.trackCode, personDialog.row.holding.roundNo)} is revoked. ${
                         data.event?.mode === "Async"
                           ? "The track goes back to the queue."
                           : (data.event?.fillInFlow ?? "host_appoints") === "auto_chain"
                             ? "The track goes on to its next person unchanged."
-                            : "The track becomes an empty spot until you choose a fill-in or pass it."
+                            : "The track becomes an empty spot until you choose a fill-in, or pass the track on unchanged."
                       }`
                     : "They hold no turn now, so no track changes."}
                 </li>
@@ -1816,7 +1775,7 @@ export function PeopleView({
               helpId="add-person-seed-help"
               help={
                 data.event?.stage === "Setup"
-                  ? "The app stores the seed now. The seed round includes it when joining opens."
+                  ? "The app stores the seed now. The event includes it when joining opens."
                   : data.event?.stage === "Schedule review"
                     ? "A queue event starts with one active participant for each track. This seed is required."
                     : "Without a seed, the person can still send one until joining closes."
@@ -1833,7 +1792,7 @@ export function PeopleView({
             </Field>
           ) : (
             <p className="field-help">
-              A new seed needs the Reopen seed round path. This add is a fill-in.
+              A new seed needs Round 1 or joining to reopen. This add is a fill-in.
             </p>
           )}
           {checking ? (
@@ -1890,8 +1849,8 @@ export function addPersonLead(event: PeopleData["event"], hasSeed = false): stri
   switch (event?.stage) {
     case "Setup":
       return hasSeed
-        ? "The person is seeded. Joining has not opened yet."
-        : "The person is signed up. Joining has not opened yet.";
+        ? "The person is seeded. The bot writes to them when Round 1 opens."
+        : "The person is signed up. The bot writes to them when Round 1 opens.";
     case "Join phase":
       return hasSeed
         ? "The person joins now with this seed."
@@ -1936,7 +1895,7 @@ function RowActions({
   onLeave,
   onRestore,
   onCancelRestore,
-  hideCodes,
+  trackLabel,
   onAddSeed,
   onClaimFor,
   onExtendFor,
@@ -1960,7 +1919,8 @@ function RowActions({
   onLeave: () => void;
   onRestore: () => void;
   onCancelRestore: () => void;
-  hideCodes: boolean;
+  /** D-113: the host label of a track, "Mira's seed" or "a track". */
+  trackLabel: (code: string) => string;
   onAddSeed?: () => void;
   onClaimFor: () => void;
   onExtendFor: () => void;
@@ -2100,7 +2060,7 @@ function RowActions({
     ...(row.offer
       ? [
           {
-            label: hideCodes ? "Claim their offer" : `Claim offer ${row.offer.trackCode}`,
+            label: `Claim their offer on ${trackLabel(row.offer.trackCode)}`,
             icon: "check" as const,
             run: onClaimFor,
           },
@@ -2161,7 +2121,7 @@ function RowActions({
               run: onRemove,
               danger: true,
             },
-            { label: "Ban…", icon: "lock" as const, run: onBan, danger: true },
+            { label: "Block…", icon: "lock" as const, run: onBan, danger: true },
           ]
         : [
             // D-110: a blocked person cannot come back until the host unblocks them.
@@ -2181,7 +2141,7 @@ function RowActions({
               run: onRemove,
               danger: true,
             },
-            { label: "Ban…", icon: "lock" as const, run: onBan, danger: true },
+            { label: "Block…", icon: "lock" as const, run: onBan, danger: true },
           ]
       : [
           ...proxyItems,
@@ -2233,7 +2193,7 @@ function RowActions({
           },
           // The two actions that take the person out come last, after a divider.
           { label: "Remove from the event…", icon: "trash" as const, run: onRemove, danger: true },
-          { label: "Ban…", icon: "lock" as const, run: onBan, danger: true },
+          { label: "Block…", icon: "lock" as const, run: onBan, danger: true },
         ];
 
   if (!items) {

@@ -484,7 +484,7 @@ export function BotSetupDialog({
         setMappingOpen(true);
         setNotice({
           tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
+          text: "The bot is in no server yet. Select Invite the bot to a server, add the bot, then select Check for new servers.",
         });
         return;
       }
@@ -535,7 +535,7 @@ export function BotSetupDialog({
         setNotice({
           tone: "warn",
           text: "The bot is in no server yet. Add the bot to a server.",
-          action: { label: "Open invite", onClick: () => void handleInvite() },
+          action: { label: "Invite the bot to a server", onClick: () => void handleInvite() },
         });
         return;
       }
@@ -924,14 +924,14 @@ export function BotSetupDialog({
           {preview.inviteUrl && !waitingForJoin ? (
             <div className="bot-identity__actions">
               <Button variant="secondary" icon="arrow-right" onClick={handleInvite}>
-                Open invite
+                Invite the bot to a server
               </Button>
               <Button
                 variant="secondary"
                 onClick={handleRefresh}
                 disabled={busy !== null || (!saved && !token.trim())}
               >
-                Refresh servers
+                Check for new servers
               </Button>
             </div>
           ) : null}
@@ -967,7 +967,7 @@ export function BotSetupDialog({
           </div>
           <div className="bot-wait__actions">
             <Button variant="primary" icon="arrow-right" onClick={handleInvite}>
-              Open invite
+              Invite the bot to a server
             </Button>
             <Button variant="secondary" icon="copy" onClick={handleCopyInvite}>
               Copy invite link
@@ -1070,7 +1070,7 @@ export function BotSetupDialog({
             label="Host channel"
             htmlFor="bot-host"
             helpId="bot-host-help"
-            help="Private channel for host alerts. Optional; the bot posts its status message here."
+            help="Private channel for host alerts. Optional. The bot also keeps a short note here that says which computer runs it."
           >
             <select
               id="bot-host"
@@ -1268,8 +1268,8 @@ function ErrorNote({ error }: { error: BotError }) {
 function noChannelWarning(onRefresh: () => void): Notice {
   return {
     tone: "warn",
-    text: "This server has no text channels that the bot can see. Create a text channel, then select Refresh servers.",
-    action: { label: "Refresh servers", onClick: onRefresh },
+    text: "This server has no text channels that the bot can see. Create a text channel, then select Check for new servers.",
+    action: { label: "Check for new servers", onClick: onRefresh },
   };
 }
 
@@ -1342,7 +1342,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "mapping",
       code: "MSW-BOT-004",
       message:
-        "The bot is not in that server. Open the invite, add the bot, then select Refresh servers.",
+        "The bot is not in that server. Invite the bot to the server, then select Check for new servers.",
       focusId: "bot-guild",
     };
   }
@@ -1351,7 +1351,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "mapping",
       code: "MSW-BOT-004",
       message:
-        "The bot is not in that server. Open the invite, add the bot, then select Refresh servers.",
+        "The bot is not in that server. Invite the bot to the server, then select Check for new servers.",
       focusId: "bot-guild",
     };
   }

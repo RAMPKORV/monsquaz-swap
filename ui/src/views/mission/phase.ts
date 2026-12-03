@@ -7,24 +7,16 @@
 import type { AsyncOverview, EventSummary } from "../../types";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
 import { countOf, messages } from "../../i18n";
+import { capital } from "../../trackNames";
 
-/** What the host uploads for the pack type (D-044). */
-export function packNoun(packType: EventSummary["packType"]): string {
-  return packType === "Reference track" ? "reference track" : "starter pack";
+/** D-117: one pack kind. The host uploads a starter pack, or none. */
+export function packNoun(): string {
+  return "starter pack";
 }
 
-/** How a participant makes a seed for the pack type, with a leading space. */
-export function packMake(packType: EventSummary["packType"]): string {
-  switch (packType) {
-    case "None":
-      return "";
-    case "Samples only":
-      return " with the starter pack samples";
-    case "Reference track":
-      return " in the style of the reference track";
-    default:
-      return " from the starter pack";
-  }
+/** How a participant makes a seed, with a leading space. */
+export function packMake(hasPack: boolean): string {
+  return hasPack ? " from the starter pack" : "";
 }
 
 /** The round in prose. The round grid alone uses the short R01 code. */
@@ -50,17 +42,19 @@ export function exchangeRangeLine(totalRounds: number): string {
   return `Rounds 2 to ${totalRounds} are exchanges.`;
 }
 
-/** The tracks that will stay empty when the host opens the next step. */
+/**
+ * The tracks that will stay empty when the host opens the next step. Each
+ * label is the host name of a track, such as "Mira's seed" (D-113).
+ */
 export function emptyTracksLine(tracks: string[]): string | null {
   if (tracks.length === 0) {
     return null;
   }
-  const named = tracks.map((code) => `Track ${code}`);
   const list =
-    named.length === 1
-      ? named[0]
-      : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
-  return `${list} will stay empty.`;
+    tracks.length === 1
+      ? tracks[0]!
+      : `${tracks.slice(0, -1).join(", ")} and ${tracks[tracks.length - 1]}`;
+  return `${capital(list)} will stay empty.`;
 }
 
 /** What the join card may offer, derived from the event state (never a literal). */
@@ -69,7 +63,7 @@ export type JoinCardCopy = {
   open: boolean;
   /** The state word in the card header. */
   meta: string;
-  /** Step 3, or null when seed intake has closed. */
+  /** Step 3, or null when joining has closed. */
   seedStep: string | null;
   /** The line that replaces the seed step, when intake has closed. */
   note: string | null;
@@ -82,15 +76,22 @@ export type JoinCardCopy = {
  * lock, and when every expected seed is in. A closed card never sells a join.
  */
 export function joinCard(event: EventSummary): JoinCardCopy {
-  const card = (meta: string, note: string | null, seedStep: string | null): JoinCardCopy => ({
-    open: seedStep !== null,
+  const card = (
+    meta: string,
+    note: string | null,
+    seedStep: string | null,
+    open = seedStep !== null,
+  ): JoinCardCopy => ({
+    open,
     meta,
     seedStep,
     note,
     headline: [meta, note ?? ""].filter(Boolean).join(" "),
   });
   if (event.phase === "setup" || (!event.seedRoundOpen && event.phase === "seed-round")) {
-    return card("Joining has not opened", "Open the seed round to start intake.", null);
+    // People can sign up before Round 1 opens (owner rule, D-117 follow-up).
+    // They get no seed ask yet: the bot writes when the round opens.
+    return card("Joining is open", earlySignupLine(event), null, true);
   }
   if (event.phase === "paused") {
     // A paused event takes no seed. The participants are not fixed; the clock waits.
@@ -102,15 +103,19 @@ export function joinCard(event: EventSummary): JoinCardCopy {
   if (event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()) {
     // The chip reads the same state as the live close action, so it never
     // says "Joining is closed" beside "Close joining" (MSW-252).
-    // The card names a late seed only when one waits (MSW-236).
-    return card(
-      "Seed deadline passed",
+    // The card names a late seed only when one waits (MSW-236). The engine
+    // takes a join until the host closes joining, and a seed sent now waits
+    // for the host, so the card stays open (new-host review R1 #1).
+    const late =
       event.lateSeedCount > 0
         ? `${countOf(event.lateSeedCount, "late seed")} ${
             event.lateSeedCount === 1 ? "waits" : "wait"
           } for your decision.`
-        : "Seed intake is closed.",
-      null,
+        : "A seed sent now waits for your decision.";
+    return card(
+      "Seed deadline passed",
+      `${late} People can still join until you close joining.`,
+      messages.join.seedLabel,
     );
   }
   if (allSeedsIn(event)) {
@@ -124,6 +129,19 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     );
   }
   return card("Joining is open", null, messages.join.seedLabel);
+}
+
+/**
+ * The Draft line: a person can join before Round 1 opens and hears from the
+ * bot when it opens. The count says how many signed up so far.
+ */
+export function earlySignupLine(event: EventSummary): string {
+  const when = event.mode === "Async" ? "when you open joining" : "when Round 1 opens";
+  return `People who join now hear from the bot ${when}. ${countOf(
+    event.participants,
+    "person",
+    "people",
+  )} signed up so far.`;
 }
 
 /** The close action is live exactly while the join phase is open. */
@@ -149,20 +167,18 @@ export function missionPhaseLine(
       return "Paused · no deadline runs";
     }
     if (event.phase === "setup") {
-      return event.packNeeded && !event.packId
-        ? `Setup · upload the ${packNoun(event.packType)} to open seed intake`
-        : "Setup · open seed intake";
+      return "Setup · open joining";
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return event.seedDeadlineAt <= nowSecs()
-        ? `Async seed intake closed ${instant(event.seedDeadlineAt)}${
+        ? `Seed deadline passed ${relative(event.seedDeadlineAt)}${
             event.lateSeedCount > 0
               ? ` · ${countOf(event.lateSeedCount, "late seed")} ${
                   event.lateSeedCount === 1 ? "waits" : "wait"
                 } for the host`
               : ""
           }`
-        : `Async seed intake closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
+        : `Joining is open · seed deadline ${relative(event.seedDeadlineAt)}`;
     }
     if (overview) {
       return `Queue · batch ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
@@ -171,22 +187,20 @@ export function missionPhaseLine(
   }
   switch (event.phase) {
     case "setup":
-      return event.packNeeded
-        ? `Setup · open the seed round when the ${packNoun(event.packType)} is ready`
-        : "Setup · open the seed round";
+      return "Setup · open Round 1";
     case "seed-round":
       if (!event.seedDeadlineAt) {
-        return "Seed round is open";
+        return "Round 1 is open · joining";
       }
       return event.seedDeadlineAt <= nowSecs()
-        ? `Seed deadline passed ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)}) · ${
+        ? `Seed deadline passed ${relative(event.seedDeadlineAt)} · ${
             event.lateSeedCount > 0
               ? `${countOf(event.lateSeedCount, "late seed")} ${
                   event.lateSeedCount === 1 ? "waits" : "wait"
                 } for the host`
               : "close joining when you are ready"
           }`
-        : `Seed round closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
+        : `Round 1 is open · joining · seed deadline ${relative(event.seedDeadlineAt)}`;
     case "seed-complete":
       return `${roundName(1)} complete · ${roundName(2)} is ready`;
     case "exchange-round":
@@ -196,8 +210,8 @@ export function missionPhaseLine(
       // The overdue decision sits in the next step. The line never names a
       // control that is not on the screen (MSW-236).
       return event.roundDeadlineAt <= nowSecs()
-        ? `${roundName(event.round)} deadline passed ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)})`
-        : `${roundName(event.round)} closes ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)})`;
+        ? `${roundName(event.round)} deadline passed ${relative(event.roundDeadlineAt)}`
+        : `${roundName(event.round)} closes ${relative(event.roundDeadlineAt)}`;
     case "between-rounds": {
       const next = event.nextRound ?? Math.max(1, event.round) + 1;
       return `${roundName(event.round)} complete · ${roundName(next)} is ready`;
@@ -227,11 +241,11 @@ export function timelineLine(event: EventSummary, timezone?: string): string | n
     if (event.seedDeadlineAt !== null) {
       parts.push(
         event.seedDeadlineAt <= nowSecs()
-          ? `Seed intake closed ${instant(event.seedDeadlineAt)}`
-          : `Seed intake closes ${instant(event.seedDeadlineAt)}`,
+          ? `Seed deadline passed ${instant(event.seedDeadlineAt)}`
+          : `Seed deadline ${instant(event.seedDeadlineAt)}`,
       );
     } else if (event.seedRoundOpen) {
-      parts.push("Seed intake is open");
+      parts.push("Joining is open");
     }
     if (event.revealEstimateAt !== null) {
       parts.push(`Reveal about ${instant(event.revealEstimateAt)}`);
@@ -241,11 +255,11 @@ export function timelineLine(event: EventSummary, timezone?: string): string | n
   if (event.seedDeadlineAt !== null) {
     parts.push(
       event.seedDeadlineAt <= nowSecs()
-        ? `Seed round closed ${instant(event.seedDeadlineAt)}`
-        : `Seed round closes ${instant(event.seedDeadlineAt)}`,
+        ? `Seed deadline passed ${instant(event.seedDeadlineAt)}`
+        : `Seed deadline ${instant(event.seedDeadlineAt)}`,
     );
   } else if (event.seedRoundOpen) {
-    parts.push("Seed round is open");
+    parts.push("Round 1 is open");
   }
   if (event.phase === "exchange-round" && event.roundDeadlineAt !== null) {
     parts.push(
@@ -274,15 +288,13 @@ export function quietLine(
       return "Nothing needs you. The event is paused.";
     }
     if (event.phase === "setup") {
-      return event.packNeeded && !event.packId
-        ? `Upload the ${packNoun(event.packType)} to open seed intake.`
-        : "Choose the seed deadline, then open seed intake.";
+      return "Choose the seed deadline, then open joining.";
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
-      return `Nothing needs you. Seed intake closes ${instant(event.seedDeadlineAt)}.`;
+      return `Nothing needs you. The seed deadline is ${instant(event.seedDeadlineAt)}.`;
     }
     return overview
-      ? `Nothing needs you. Batch ${overview.nextWave} releases ${instant(overview.nextReleaseAt)}.`
+      ? `Nothing needs you. Batch ${overview.nextWave} goes out by itself on ${instant(overview.nextReleaseAt)}.`
       : "Nothing needs you. The queue is open.";
   }
   switch (event.phase) {
@@ -294,8 +306,8 @@ export function quietLine(
                 event.lateSeedCount === 1 ? "waits" : "wait"
               } for you.`
             : "Nothing needs you. The seed deadline passed; close joining when you are ready."
-          : `Nothing needs you. The seed round closes ${instant(event.seedDeadlineAt)}.`
-        : "Nothing needs you. The seed round is open.";
+          : `Nothing needs you. The seed deadline is ${instant(event.seedDeadlineAt)}.`
+        : "Nothing needs you. Round 1 is open.";
     case "exchange-round":
       return event.roundDeadlineAt
         ? event.roundDeadlineAt <= nowSecs()
@@ -313,12 +325,7 @@ export function quietLine(
     case "seed-complete":
       return `${roundName(1)} is complete. Open ${roundName(2)} when you are.`;
     case "setup":
-      if (!event.packNeeded) {
-        return "Choose the seed deadline, then open R01.";
-      }
-      return event.packId
-        ? `The ${packNoun(event.packType)} is ready. Choose the seed deadline, then open Round 1.`
-        : `Upload the ${packNoun(event.packType)}.`;
+      return "Choose the seed deadline, then open Round 1.";
   }
 }
 
@@ -336,36 +343,23 @@ export function seedTracksLine(overview: AsyncOverview): string {
     : `${overview.tracks} of ${overview.expectedSongs}`;
 }
 
-/** Plain counts: claims taken, offers out, and claims still reachable. */
-export function pairsLine(overview: AsyncOverview): string {
-  const waiting = overview.waitingClaims;
-  return `${overview.exposedPairs} ${
-    overview.exposedPairs === 1 ? "claim" : "claims"
-  }, ${overview.offeredPairs} ${
-    overview.offeredPairs === 1 ? "offer" : "offers"
-  } out, ${waiting} waiting.`;
+/**
+ * R1 #7: one noun, three labelled counts that add up to the total. Taken,
+ * offered, and not yet offered sum to the turns the claim caps allow.
+ */
+export function turnsLine(overview: AsyncOverview): string {
+  return `Taken ${overview.exposedPairs} · Offered ${overview.offeredPairs} · Not yet offered ${overview.waitingClaims} (of ${overview.targetHandoffs} turns)`;
 }
 
 /**
- * The async coverage line. Both queue lines read `waitingClaims`, so a leaver
- * changes both or neither (MSW-285).
+ * Why more pairs stay open than turns remain: each reason with its count, or
+ * null when no pair is open. A pair is one person and one track they have not
+ * edited.
  */
-export function gapLine(overview: AsyncOverview): string {
-  const waiting = overview.waitingClaims;
-  const head = `${waiting} ${waiting === 1 ? "claim waits" : "claims wait"} for an offer.`;
-  const open =
-    overview.gapCount > waiting
-      ? ` ${overview.gapCount} ${overview.gapCount === 1 ? "pair is" : "pairs are"} still open.`
-      : "";
+export function gapReasonsLine(overview: AsyncOverview): string | null {
+  if (overview.gapReasons.length === 0) {
+    return null;
+  }
   const label = (reason: string) => gapReasonLabels[reason] ?? reason;
-  const [only, ...rest] = overview.gapReasons;
-  if (!only) {
-    return `${head}${open}`;
-  }
-  if (rest.length === 0 && only.count === overview.gapCount) {
-    return `${head}${open} ${label(only.reason)}.`;
-  }
-  return `${head}${open} ${overview.gapReasons
-    .map((gap) => `${label(gap.reason)}: ${gap.count}`)
-    .join(" · ")}`;
+  return overview.gapReasons.map((gap) => `${label(gap.reason)}: ${gap.count}`).join(" · ");
 }

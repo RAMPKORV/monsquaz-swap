@@ -238,7 +238,6 @@ pub fn run() {
             host::host_resume_event,
             host::host_decide_seed_review,
             host::host_post_join_message,
-            host::host_verify_commitment,
             host::host_submit_for_participant,
             host::host_open_round,
             host::host_reveal,

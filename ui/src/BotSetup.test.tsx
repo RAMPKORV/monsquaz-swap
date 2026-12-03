@@ -356,7 +356,7 @@ describe("bot join detection", () => {
     expect(screen.queryByLabelText("Announcement channel")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Reveal channel")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save connection" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Open invite" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Invite the bot to a server" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Copy invite link" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Check now" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
@@ -451,7 +451,7 @@ describe("bot join detection", () => {
     expect(notice).not.toBeNull();
     expect(
       within(notice as HTMLElement).getByRole("button", {
-        name: "Refresh servers",
+        name: "Check for new servers",
       }),
     ).toBeInTheDocument();
   });

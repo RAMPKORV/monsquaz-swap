@@ -33,9 +33,7 @@ function count(text: string, needle: string): number {
 async function uploadFailingWith(error: unknown) {
   vi.mocked(uploadPack).mockRejectedValue(error);
   render(<App />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: /Upload the starter pack/ }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: /Upload a starter pack/ }));
   // The toast host is also role="alert" and renders before the banner does,
   // so find the banner by its code line instead.
   const meta = await screen.findByText(/^Error code/);
@@ -102,15 +100,9 @@ describe("starter pack picker", () => {
     });
     try {
       const type = packType ? `&packType=${encodeURIComponent(packType)}` : "";
-      window.history.pushState(
-        {},
-        "",
-        `/?demo=1&state=seed-setup&view=mission${type}`,
-      );
+      window.history.pushState({}, "", `/?demo=1&state=seed-setup&view=mission${type}`);
       render(<App />);
-      fireEvent.click(
-        await screen.findByRole("button", { name: /^Upload the / }),
-      );
+      fireEvent.click((await screen.findAllByRole("button", { name: /^Upload (a|the) / }))[0]!);
       const options = vi.mocked(openDialog).mock.calls[0][0] as {
         filters: { extensions: string[] }[];
       };
@@ -119,27 +111,13 @@ describe("starter pack picker", () => {
       delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
     }
   }
-  // scenario: The pack picker offers a zip and one module for a template pack
-
-  it("offers a zip or one module for the starter pack", async () => {
+  // scenario: The pack picker offers every starter pack kind
+  it("offers a module, a zip, or one audio file (D-117)", async () => {
     const extensions = await chosenExtensions();
-    expect(extensions).toContain("zip");
-    expect(extensions).toContain("mod");
+    for (const kind of ["zip", "mod", "it", "wav", "flac", "mp3", "ogg"]) {
+      expect(extensions).toContain(kind);
+    }
     expect(extensions).not.toContain("7z");
     expect(extensions).not.toContain("rar");
-    expect(extensions).not.toContain("mp3");
-  });
-  // scenario: The pack picker offers one zip for a samples-only pack
-
-  it("offers only a zip for the samples-only pack", async () => {
-    expect(await chosenExtensions("Samples only")).toEqual(["zip"]);
-  });
-  // scenario: The pack picker offers a module and an audio track for a reference pack
-
-  it("offers a module or an audio track for the reference track", async () => {
-    const extensions = await chosenExtensions("Reference track");
-    expect(extensions).toContain("mod");
-    expect(extensions).toContain("mp3");
-    expect(extensions).not.toContain("zip");
   });
 });

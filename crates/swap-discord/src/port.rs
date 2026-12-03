@@ -112,6 +112,17 @@ pub struct InboundDm {
 pub struct ChannelMessage {
     pub message_id: MessageId,
     pub content: String,
+    /// The custom ids of the message's buttons, in order. Restore recovery
+    /// reads the sealed track token on an evidence button (D-090, D-113).
+    pub custom_ids: Vec<String>,
+}
+
+/// The custom ids of a list of buttons.
+pub fn custom_ids(buttons: &[Button]) -> Vec<String> {
+    buttons
+        .iter()
+        .map(|button| button.custom_id.clone())
+        .collect()
 }
 
 /// The bot's own messages in one channel, oldest first, back to a time.
@@ -711,6 +722,7 @@ impl DiscordPort for FakeDiscord {
                 ChannelMessage {
                     message_id: message_id.clone(),
                     content: message.content.clone(),
+                    custom_ids: custom_ids(&message.buttons),
                 },
             ));
             state.dms.push(SentDm {
@@ -737,6 +749,7 @@ impl DiscordPort for FakeDiscord {
                 ChannelMessage {
                     message_id: message_id.clone(),
                     content: file.caption.clone(),
+                    custom_ids: custom_ids(&file.buttons),
                 },
             ));
             state.files.push(SentFile {
@@ -773,6 +786,7 @@ impl DiscordPort for FakeDiscord {
             .find(|(user, entry)| user == user_id && &entry.message_id == message_id)
         {
             entry.content = message.content.clone();
+            entry.custom_ids = custom_ids(&message.buttons);
         }
         if let Some(sent) = state
             .dms
@@ -800,6 +814,7 @@ impl DiscordPort for FakeDiscord {
                 ChannelMessage {
                     message_id: message_id.clone(),
                     content: message.content.clone(),
+                    custom_ids: custom_ids(&message.buttons),
                 },
             ));
             state.channel_messages.push(SentChannelMessage {
@@ -853,6 +868,7 @@ impl DiscordPort for FakeDiscord {
                 ChannelMessage {
                     message_id: message_id.clone(),
                     content: file.caption.clone(),
+                    custom_ids: custom_ids(&file.buttons),
                 },
             ));
             state.channel_files.push(SentChannelFile {
@@ -1043,6 +1059,7 @@ impl DiscordPort for FakeDiscord {
             .find(|(channel, sent)| channel == channel_id && &sent.message_id == message_id)
             .ok_or(DiscordError::UnknownMessage)?;
         entry.1.content = message.content.clone();
+        entry.1.custom_ids = custom_ids(&message.buttons);
         state.edits.push(EditedMessage {
             user_id: DiscordUserId::new(""),
             message_id: message_id.clone(),
@@ -1154,6 +1171,51 @@ mod tests {
             .unwrap();
         assert_eq!(discord.sent_dms().len(), 1);
         assert_eq!(discord.sent_files().len(), 1);
+    }
+
+    // D-113: the read path returns the button custom ids, so restore recovery
+    // can open the sealed token. An edit replaces them.
+    #[tokio::test]
+    async fn the_own_history_carries_the_button_custom_ids() {
+        let discord = FakeDiscord::new();
+        let user = DiscordUserId::new("u1");
+        let button = |id: &str| Button {
+            custom_id: id.to_string(),
+            label: "Leave event".to_string(),
+            style: ButtonStyle::Secondary,
+        };
+        let id = discord
+            .send_dm(
+                &user,
+                OutboundMessage {
+                    content: "card".to_string(),
+                    buttons: vec![button("swap:e:leave:tok1")],
+                    ..OutboundMessage::default()
+                },
+            )
+            .await
+            .unwrap();
+        discord
+            .send_file(
+                &user,
+                OutboundFile {
+                    filename: "x.it".to_string(),
+                    caption: "file".to_string(),
+                    buttons: vec![button("swap:e:leave:tok2")],
+                    ..OutboundFile::default()
+                },
+            )
+            .await
+            .unwrap();
+        let history = discord.fetch_own_dms(&user, 0).await.unwrap();
+        assert_eq!(history.messages[0].custom_ids, ["swap:e:leave:tok1"]);
+        assert_eq!(history.messages[1].custom_ids, ["swap:e:leave:tok2"]);
+        discord
+            .edit_dm(&user, &id, OutboundMessage::text("closed"))
+            .await
+            .unwrap();
+        let history = discord.fetch_own_dms(&user, 0).await.unwrap();
+        assert!(history.messages[0].custom_ids.is_empty());
     }
 
     #[test]

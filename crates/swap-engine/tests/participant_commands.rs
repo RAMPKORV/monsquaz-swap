@@ -51,6 +51,15 @@ fn started() -> Fixture {
     started_with(EventSettings::default())
 }
 
+/// A started event where the first extension of up to 6 hours is approved at
+/// once (D-118 opt-in policy).
+fn started_auto_extensions() -> Fixture {
+    started_with(EventSettings {
+        extension_policy: swap_engine::ExtensionPolicy::AutoFirstSixHours,
+        ..EventSettings::default()
+    })
+}
+
 fn started_with(settings: EventSettings) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let store = BlobStore::new(directory.path().join("blobs"));
@@ -230,7 +239,7 @@ async fn a_thread_card_is_edited_in_its_thread() {
             .channel_messages()
             .iter()
             .any(|sent| sent.channel_id.0 == "thread-1"
-                && sent.message.content.contains("Your track")),
+                && sent.message.content.contains("track is due")),
         "{:?}",
         discord.channel_messages()
     );
@@ -274,7 +283,7 @@ async fn status_shows_the_offer_and_the_turns_in_plain_words() {
     let text = dm_starting(&discord, &user_id, "You have edited").content;
     assert!(text.contains("You have edited 0 tracks."), "{text}");
     assert!(
-        text.contains(&format!("Open offer: track {track_code}, claim by <t:")),
+        text.contains("You have an open offer. Claim it by <t:"),
         "{text}"
     );
     for internal in ["Offered", "season", "seen", "Your assignments", "R1", "R2"] {
@@ -292,10 +301,11 @@ async fn status_shows_the_offer_and_the_turns_in_plain_words() {
     command(&service, &user_id, SlashCommand::Status).await;
     let text = dm_starting(&discord, &user_id, "You have edited").content;
     assert!(
-        text.contains(&format!("Track {track_code}: working, due <t:")),
+        text.contains("Your Round 2 track: working, due <t:"),
         "{text}"
     );
-    assert!(!text.contains("Open offer"), "{text}");
+    assert!(!text.contains("open offer"), "{text}");
+    assert!(!text.contains(&track_code), "{text}");
 }
 
 // scenario: A claim or skip command without an open turn says so
@@ -348,7 +358,7 @@ async fn the_offer_explains_itself_in_a_private_answer() {
     let reply = last_reply(&discord);
     assert_eq!(
         reply.content,
-        "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer expires, and the host's expiry rule decides what happens next."
+        "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer expires: the track goes to someone else, and you move down the fill-in list."
     );
     assert_eq!(discord.sent_dms().len(), before, "the answer stays private");
 }
@@ -412,7 +422,7 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
     let cards: Vec<_> = restarted_discord
         .sent_dms()
         .into_iter()
-        .filter(|sent| sent.user_id.0 == user_id && sent.message.content.contains("Your track"))
+        .filter(|sent| sent.user_id.0 == user_id && sent.message.content.contains("track is due"))
         .collect();
     assert_eq!(cards.len(), 1);
     assert_eq!(
@@ -422,7 +432,14 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
             .iter()
             .map(|button| button.label.as_str())
             .collect::<Vec<_>>(),
-        ["Extend", "Pause", "Skip", "Leave", "Title", "Step in"]
+        [
+            "Extend",
+            "Pause new offers",
+            "Skip",
+            "Leave event",
+            "Title",
+            "Step in"
+        ]
     );
     drop(restarted);
 
@@ -441,7 +458,7 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
         third_discord
             .sent_dms()
             .iter()
-            .all(|sent| !sent.message.content.contains("Your track")),
+            .all(|sent| !sent.message.content.contains("track is due")),
         "the card arrived twice"
     );
 }
@@ -450,18 +467,21 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
 
 #[tokio::test]
 async fn a_claim_sends_a_track_card_with_every_control() {
-    let fixture = started();
-    let (user_id, assignment_id, track_code) = open(&fixture.db, 0)[0].clone();
+    let fixture = started_auto_extensions();
+    let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
     let (service, discord, db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Claim).await;
-    let card = dm_starting(
-        &discord,
-        &user_id,
-        &format!("Your track {track_code}. Due <t:"),
-    );
+    let card = dm_starting(&discord, &user_id, "Your Round 2 track is due <t:");
     assert_eq!(
         labels(&card.buttons),
-        ["Extend", "Pause", "Skip", "Leave", "Title", "Step in"]
+        [
+            "Extend",
+            "Pause new offers",
+            "Skip",
+            "Leave event",
+            "Title",
+            "Step in"
+        ]
     );
     // Extend asks first, then sends the request the command sends.
     let due_before = due_of(&db, &assignment_id);
@@ -470,23 +490,17 @@ async fn a_claim_sends_a_track_card_with_every_control() {
     let ask = last_reply(&discord);
     assert_eq!(
         ask.content,
-        format!(
-            "Add 6 hours to track {track_code}? The bot approves this at once. You have 2 extensions left for this track."
-        )
+        "Add 6 hours to your Round 2 track? The bot approves this at once. You have 2 extensions left for this track."
     );
     assert_eq!(labels(&ask.buttons), ["Confirm", "Cancel"]);
     let confirm = button(&ask.buttons, "Confirm").custom_id.clone();
     press(&service, &user_id, &confirm).await;
     assert_eq!(due_of(&db, &assignment_id), due_before + 6 * 3_600);
-    let extended = dm_starting(
-        &discord,
-        &user_id,
-        &format!("Your track {track_code}. Due <t:"),
-    );
+    let extended = dm_starting(&discord, &user_id, "Your Round 2 track is due <t:");
     assert!(
         extended
             .content
-            .contains(&format!("<t:{}:f>", due_before + 6 * 3_600)),
+            .contains(&format!("<t:{}:F>", due_before + 6 * 3_600)),
         "{}",
         extended.content
     );
@@ -494,10 +508,66 @@ async fn a_claim_sends_a_track_card_with_every_control() {
         discord
             .sent_dms()
             .iter()
-            .filter(|sent| sent.user_id.0 == user_id && sent.message.content.contains("Your track"))
+            .filter(
+                |sent| sent.user_id.0 == user_id && sent.message.content.contains("track is due")
+            )
             .count(),
         1,
         "the card is edited in place"
+    );
+}
+
+// M1: each claim sends a new card with the deadline, and the card of the
+// older turn is edited once to a short closed text with no buttons.
+#[tokio::test]
+async fn each_claim_sends_a_new_card_and_closes_the_older_one() {
+    let fixture = started();
+    for (index, (user_id, assignment_id, _)) in open(&fixture.db, 0).iter().enumerate() {
+        edit(&fixture, user_id, assignment_id, 120 + index as u8);
+    }
+    let (user_id, assignment_id, track_code) = open(&fixture.db, 1)[0].clone();
+    let (service, discord, db, _directory) = service(fixture);
+    service.drain_pending().await.unwrap();
+    let first = dm_starting(&discord, &user_id, "Your Round 2 track is due <t:");
+    assert!(!first.buttons.is_empty());
+    command(&service, &user_id, SlashCommand::Claim).await;
+    let due = due_of(&db, &assignment_id);
+    let card = dm_starting(&discord, &user_id, "Your Round 3 track is due <t:");
+    assert_eq!(
+        card.content,
+        format!(
+            "Test Swap: Your Round 3 track is due <t:{due}:F> (<t:{due}:R>). Send the edited file in this chat."
+        )
+    );
+    assert!(!card.content.contains(&track_code));
+    let closed: Vec<_> = discord
+        .edits()
+        .into_iter()
+        .filter(|edit| edit.user_id.0 == user_id && edit.message.content.ends_with("is done."))
+        .collect();
+    assert_eq!(closed.len(), 1, "{closed:?}");
+    assert_eq!(
+        closed[0].message.content,
+        "Test Swap: Your Round 2 track is done."
+    );
+    assert!(closed[0].message.buttons.is_empty());
+    // The file caption names the deadline too.
+    let file = discord
+        .sent_files()
+        .into_iter()
+        .rfind(|sent| sent.user_id.0 == user_id)
+        .unwrap();
+    assert!(
+        file.file.caption.contains(&format!(
+            "Your Round 3 track. Edit the file and send it back here by <t:{due}:F> (<t:{due}:R>)."
+        )),
+        "{}",
+        file.file.caption
+    );
+    assert!(
+        file.file.filename.starts_with("Test-Swap-R3-User-") && file.file.filename.ends_with(".it"),
+        "{}",
+        file.file.filename
     );
 }
 
@@ -508,7 +578,7 @@ async fn a_skip_on_the_card_asks_first_and_keeps_the_turn_on_cancel() {
     let (user_id, assignment_id, track) = open(&fixture.db, 0)[0].clone();
     let (service, discord, db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Claim).await;
-    let card = dm_starting(&discord, &user_id, &format!("Your track {track}. Due <t:"));
+    let card = dm_starting(&discord, &user_id, "Your Round 2 track is due <t:");
     let skip = button(&card.buttons, "Skip").custom_id.clone();
     press(&service, &user_id, &skip).await;
     let ask = last_reply(&discord);
@@ -611,13 +681,14 @@ fn the_previous_submitter_names_the_track_without_a_track_code() {
                 content,
                 action: Some(swap_engine::PromptAction::Title { track_code }),
                 ..
-            } if user_id == &previous && track_code == &final_track => Some(content.clone()),
+            } if user_id == &previous && track_code != &final_track => Some(content.clone()),
             _ => None,
         })
         .unwrap();
+    // D-113: the prompt names the person's own turn; the token is the turn.
     assert_eq!(
         prompt,
-        format!("You edited track {final_track}. If nobody names it, press Name the track.")
+        "You edited your Round 2 track. If nobody names it, press Name the track."
     );
     let record =
         set_track_title_for_user_on_track(&fixture.db, EVENT, &previous, None, "Fallback", T7)
@@ -650,10 +721,9 @@ fn edit(fixture: &Fixture, user_id: &str, assignment_id: &str, tag: u8) {
     .unwrap();
 }
 
-// TODO(scenario): map "The seed owner learns that another person finished the
-// seeded track" after approval.
+// D-113: the seed owner gets no progress DM before the reveal.
 #[tokio::test]
-async fn the_seed_owner_learns_that_another_person_finished_the_track() {
+async fn the_seed_owner_gets_no_progress_message_before_the_reveal() {
     let fixture = started();
     let offers = open(&fixture.db, 0);
     let (holder, holder_assignment, track) = offers[0].clone();
@@ -706,22 +776,15 @@ async fn the_seed_owner_learns_that_another_person_finished_the_track() {
         T6,
     )
     .unwrap();
-    let notice = outcome
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Dm { user_id, content } if user_id == &owner => Some(content.clone()),
-            _ => None,
-        })
-        .expect("the seed owner gets one message");
     assert!(
-        notice.starts_with("Someone finished editing the track you seeded."),
-        "{notice}"
+        !outcome.effects.iter().any(|effect| matches!(
+            effect,
+            Effect::Dm { user_id, .. } if user_id == &owner
+        )),
+        "{:?}",
+        outcome.effects
     );
-    assert!(
-        notice.contains(&format!("Your own edit is still due <t:{owner_due}:f>.")),
-        "{notice}"
-    );
+    let _ = owner_due;
 }
 
 // scenario: The previous submitter names the final track when the final holder does not
@@ -771,8 +834,18 @@ async fn title_without_a_code_lists_two_waiting_tracks_and_picks_none() {
         &user_id,
         "These tracks wait for a title from you.",
     );
+    // D-113: each button names the person's own turn, never the code.
+    button(&answer.buttons, "Name your Round 2 track");
+    button(&answer.buttons, "Name your Round 3 track");
     for code in &waiting {
-        button(&answer.buttons, &format!("Name track {code}"));
+        assert!(
+            answer
+                .buttons
+                .iter()
+                .all(|button| !button.custom_id.contains(code.as_str())),
+            "{:?}",
+            answer.buttons
+        );
     }
     {
         let db = db.lock().unwrap();
@@ -833,8 +906,8 @@ async fn the_skip_command_skips_the_claimed_track_as_seen() {
     );
 }
 
-// Invariant 3 and D-045: the open schedule shows who edits which track code in
-// each round. It never shows seed owners, titles, or comments before the reveal.
+// Invariant 3 and D-045: the open schedule shows who edits each track in each
+// round. It never shows seed owners, titles, or comments before the reveal.
 // scenario: An open schedule shows assignments only
 #[tokio::test]
 async fn the_open_schedule_in_status_shows_assignments_only() {
@@ -874,12 +947,12 @@ async fn the_open_schedule_in_status_shows_assignments_only() {
     let (service, discord, _db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Status).await;
     let text = dm_starting(&discord, &user_id, "You have edited").content;
+    // D-113: one line per track names each editor with the round, and no
+    // track code.
     for cell in &cells {
-        let line = format!(
-            "Round {}: track {}, edited by {}",
-            cell.round_no, cell.track_code, cell.participant_name
-        );
-        assert!(text.contains(&line), "missing {line} in: {text}");
+        let part = format!("R{} {}", cell.round_no, cell.participant_name);
+        assert!(text.contains(&part), "missing {part} in: {text}");
+        assert!(!text.contains(&cell.track_code), "code in: {text}");
     }
     for hidden in [
         "Secret Title",
@@ -919,9 +992,9 @@ async fn status_in_signup_names_the_seed_and_the_deadline() {
     let (service, discord, _db, _directory) = service(fixture);
     command(&service, &user(0), SlashCommand::Status).await;
     // The seed receipt is still in the outbox; find the status answer.
-    let text = dm_starting(&discord, &user(0), "Test Swap: Your seed is in").content;
+    let text = dm_starting(&discord, &user(0), "Test Swap: Your seed is in. ").content;
     // The open schedule has no plan in signup; the command still answers.
-    assert!(text.contains("Your seed is in for track"), "{text}");
+    assert!(text.contains("Your seed is in."), "{text}");
     assert!(text.contains("You have edited 0 tracks."), "{text}");
     assert!(text.contains("No track is yours now."), "{text}");
 }
@@ -961,7 +1034,9 @@ async fn status_names_a_held_late_seed() {
         })
         .expect("the status names the held seed");
     assert!(
-        held.message.content.contains("track"),
+        held.message
+            .content
+            .contains("Your seed is held for host approval."),
         "{}",
         held.message.content
     );
@@ -1229,13 +1304,6 @@ async fn press_modal(
         .unwrap();
 }
 
-const REGIONS: [&str; 5] = [
-    "Europe",
-    "Americas",
-    "Asia/Pacific",
-    "Africa/Middle East",
-    "Skip",
-];
 // scenario: A member who presses nothing keeps the maximum
 
 // Join and status answer a person after the seed round closes.
@@ -1266,7 +1334,7 @@ async fn join_after_the_seed_round_closes_names_the_seed_and_the_host_step() {
     command(&service, &user(0), SlashCommand::Join).await;
     let join = last_dm_message(&discord, &user(0));
     assert!(
-        join.content.contains("Your seed is in for track"),
+        join.content.contains("Your seed is in."),
         "{}",
         join.content
     );
@@ -1284,7 +1352,7 @@ async fn join_after_the_seed_round_closes_names_the_seed_and_the_host_step() {
     command(&service, &user(0), SlashCommand::Status).await;
     let status = last_dm_message(&discord, &user(0));
     assert!(
-        status.content.contains("Your seed is in for track"),
+        status.content.contains("Your seed is in."),
         "{}",
         status.content
     );
@@ -1359,14 +1427,16 @@ async fn the_join_dm_names_the_seed_deadline_and_the_three_rules() {
     let join = last_dm_message(&discord, "user-09").content;
     let due = T0 + 1_000_000;
     assert!(
-        join.contains(&format!(
-            "Seeds are due <t:{due}:f>. The host closes joining, builds the schedule, and opens Round 2."
-        )),
+        join.contains(&format!("Send your track here before <t:{due}:f>.")),
+        "{join}"
+    );
+    assert!(
+        join.contains(swap_engine::copy::what_happens_next(false)),
         "{join}"
     );
     assert!(!join.contains("The swap starts <t:"), "{join}");
     assert!(
-        join.contains("The pack tells you what to make and how to send it."),
+        join.contains("Your starter pack arrives in this chat. It tells you what to make."),
         "{join}"
     );
     assert!(
@@ -1767,56 +1837,26 @@ async fn the_lower_limit_menu_uses_buttons_for_a_small_range() {
         ["1", "2", "3", "4", "5", "Other number…"]
     );
 }
-// scenario: The member keeps the timezone with Skip
-
-// scenario: The member picks a timezone by region and zone
+// D-117: an old timezone button answers once and changes nothing.
+// scenario: An old timezone button changes nothing
 #[tokio::test]
-async fn a_new_member_changes_the_timezone_from_status() {
+async fn an_old_timezone_button_says_the_bot_needs_no_timezone() {
     let (service, discord, db, _directory) = service(signup_open());
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
-    command(&service, user_id, SlashCommand::Status).await;
-    let change = button(
-        &last_dm_message(&discord, user_id).buttons,
-        "Change timezone",
+    let before = participant(&db, user_id).timezone;
+    let old = swap_discord::CustomId::new(
+        EVENT,
+        swap_discord::Action::Region,
+        Some(format!("{user_id}_")),
     )
-    .custom_id
-    .clone();
-    press(&service, user_id, &change).await;
-    let regions = last_answer(&discord);
-    assert_eq!(labels(&regions.buttons), REGIONS);
-
-    press(
-        &service,
-        user_id,
-        &button(&regions.buttons, "Skip").custom_id,
-    )
-    .await;
-    assert_eq!(participant(&db, user_id).timezone, "Europe/Berlin");
+    .unwrap();
+    press(&service, user_id, &old.to_string()).await;
     assert_eq!(
-        last_answer(&discord).content,
-        "Skipped. Quiet hours follow Europe/Berlin."
+        last_reply(&discord).content,
+        swap_engine::copy::TIMEZONE_GONE
     );
-
-    press(
-        &service,
-        user_id,
-        &button(&regions.buttons, "Europe").custom_id,
-    )
-    .await;
-    let zones = last_answer(&discord);
-    assert!(!zones.buttons.is_empty() && zones.buttons.len() <= 25);
-    press(
-        &service,
-        user_id,
-        &button(&zones.buttons, "Stockholm").custom_id,
-    )
-    .await;
-    assert_eq!(participant(&db, user_id).timezone, "Europe/Stockholm");
-    assert_eq!(
-        last_answer(&discord).content,
-        "Saved. Quiet hours follow Europe/Stockholm."
-    );
+    assert_eq!(participant(&db, user_id).timezone, before);
 }
 
 fn async_signup() -> Fixture {
@@ -1852,9 +1892,10 @@ async fn the_join_dm_discloses_the_open_schedule() {
     let (service, discord, _db, _directory) = service(fixture);
     command(&service, "user-09", SlashCommand::Join).await;
     let join = dm_starting(&discord, "user-09", "Test Swap: You're in").content;
+    assert!(!join.contains("stay secret"), "{join}");
     assert!(
         join.contains(
-            "Three rules: seed owners, titles, and comments stay secret until the reveal. The open schedule shows which participant edits each track."
+            "Three rules: this event uses the open schedule, so everyone can see who edits each track and can work out who made what."
         ),
         "{join}"
     );
@@ -1872,7 +1913,7 @@ async fn status_offers_both_changes_before_the_signups_close() {
         "{}",
         status.content
     );
-    assert_eq!(labels(&status.buttons), ["Change limit", "Change timezone"]);
+    assert_eq!(labels(&status.buttons), ["Change limit"]);
     press(
         &service,
         "user-09",
@@ -1884,14 +1925,15 @@ async fn status_offers_both_changes_before_the_signups_close() {
     assert_eq!(picker.buttons.len(), 1, "Other number…");
 }
 
-// scenario: The status command offers only the timezone after the signups close
+// After the signups close or in the queue, the status DM has no button.
+// scenario: The status command offers no change after the signups close
 #[tokio::test]
-async fn status_offers_only_the_timezone_after_close_or_in_async() {
+async fn status_offers_no_change_after_close_or_in_the_queue() {
     let (svc, discord, _db, _directory) = service(started());
     command(&svc, &user(0), SlashCommand::Status).await;
     assert_eq!(
         labels(&dm_starting(&discord, &user(0), "Test Swap: You have edited").buttons),
-        ["Change timezone"]
+        Vec::<String>::new()
     );
 
     let (service, discord, _db, _directory) = service(async_signup());
@@ -1899,7 +1941,7 @@ async fn status_offers_only_the_timezone_after_close_or_in_async() {
     command(&service, "user-09", SlashCommand::Status).await;
     assert_eq!(
         labels(&last_dm_message(&discord, "user-09").buttons),
-        ["Change timezone"]
+        Vec::<String>::new()
     );
 }
 // scenario: The second status command edits the first status message
@@ -1998,7 +2040,7 @@ async fn an_old_offer_button_answers_that_the_offer_ended() {
 
 #[tokio::test]
 async fn an_extension_button_edits_the_reminder_message() {
-    let fixture = started();
+    let fixture = started_auto_extensions();
     let (user_id, assignment_id, _track) = open(&fixture.db, 0)[0].clone();
     let (service, discord, _db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Claim).await;
@@ -2021,7 +2063,9 @@ async fn an_extension_button_edits_the_reminder_message() {
     assert_eq!(discord.sent_dms().len(), before, "no new DM");
     let answer = last_answer(&discord);
     assert!(
-        answer.content.starts_with("Track ") && answer.content.contains("1 more hour"),
+        answer
+            .content
+            .starts_with("Your Round 2 track: 1 more hour."),
         "{}",
         answer.content
     );
@@ -2100,8 +2144,9 @@ async fn title_prompt(effects: &[Effect], final_user: &str, final_track: &str) -
     let prompt = last_dm_message(&discord, final_user);
     assert_eq!(
         prompt.content,
-        format!("Your edit closes track {final_track}. Press Name the track to give it a title.")
+        "Your edit is the last one on your Round 3 track. Press Name the track to give it a title."
     );
+    assert!(!prompt.content.contains(final_track));
     assert_eq!(labels(&prompt.buttons), ["Name the track", "Leave event"]);
     button(&prompt.buttons, "Name the track").custom_id.clone()
 }
@@ -2179,7 +2224,7 @@ async fn title_command_answers_with_one_button_per_waiting_track() {
         answer
             .buttons
             .iter()
-            .all(|button| button.label.starts_with("Name track "))
+            .all(|button| button.label.starts_with("Name your Round "))
     );
 }
 
@@ -2192,7 +2237,7 @@ async fn held_track() -> (
     String,
     String,
 ) {
-    let fixture = started();
+    let fixture = started_auto_extensions();
     let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
     claim(
         &fixture.db,
@@ -2239,8 +2284,8 @@ async fn a_single_seed_format_is_named_in_the_join() {
 // The hour buttons disappear when the two-extension budget is used up.
 #[tokio::test]
 async fn a_reminder_hides_the_extension_buttons_when_the_budget_is_used() {
-    let fixture = started();
-    let (user_id, assignment_id, track_code) = open(&fixture.db, 0)[0].clone();
+    let fixture = started_auto_extensions();
+    let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
     claim(
         &fixture.db,
         &fixture.store,
@@ -2277,7 +2322,7 @@ async fn a_reminder_hides_the_extension_buttons_when_the_budget_is_used() {
     assert_eq!(
         reminder.content,
         format!(
-            "Test Swap: No more extensions for track {track_code}. Send what you have before <t:{due}:f>."
+            "Test Swap: No more extensions for your Round 2 track. Send what you have before <t:{due}:f>."
         )
     );
     assert_eq!(labels(&reminder.buttons), ["Leave event"]);
@@ -2302,7 +2347,7 @@ async fn a_reminder_hides_the_extension_buttons_when_the_budget_is_used() {
 #[tokio::test]
 async fn a_stale_extension_press_is_refused_with_the_same_sentence() {
     let (service, discord, db, _directory, user_id, assignment_id) = held_track().await;
-    let (track_code, due) = {
+    let (_, due) = {
         let db = db.lock().unwrap();
         DeadlineRepo::ensure(db.conn(), &assignment_id).unwrap();
         DeadlineRepo::increment_extension(db.conn(), &assignment_id).unwrap();
@@ -2322,7 +2367,7 @@ async fn a_stale_extension_press_is_refused_with_the_same_sentence() {
     assert_eq!(
         last_answer(&discord).content,
         format!(
-            "No more extensions for track {track_code}. Send what you have before <t:{due}:f>."
+            "No more extensions for your Round 2 track. Send what you have before <t:{due}:f>."
         )
     );
 
@@ -2332,7 +2377,7 @@ async fn a_stale_extension_press_is_refused_with_the_same_sentence() {
     assert_eq!(
         answer.content,
         format!(
-            "Test Swap: No more extensions for track {track_code}. Send what you have before <t:{due}:f>."
+            "Test Swap: No more extensions for your Round 2 track. Send what you have before <t:{due}:f>."
         )
     );
 }
@@ -2364,27 +2409,13 @@ async fn another_member_cannot_use_a_participants_buttons() {
     let six = button(&last_dm_message(&discord, &user_id).buttons, "6 more hours")
         .custom_id
         .clone();
-    command(&svc, &user_id, SlashCommand::Status).await;
-    let change_zone = button(
-        &last_dm_message(&discord, &user_id).buttons,
-        "Change timezone",
-    )
-    .custom_id
-    .clone();
     let stranger = if user_id == user(1) { user(2) } else { user(1) };
     let due_before = due_of(&db, &assignment_id);
     // In a private-thread fallback any member can press; the press names them.
     press(&svc, &stranger, &six).await;
     assert_eq!(due_of(&db, &assignment_id), due_before);
-    press(&svc, &stranger, &change_zone).await;
-    let reply = last_reply(&discord);
-    assert_eq!(
-        reply.content,
-        "These buttons belong to another participant. Nothing changed."
-    );
-    assert!(reply.buttons.is_empty());
 
-    // The claim cap and zone buttons are bound to the participant too.
+    // The claim cap buttons are bound to the participant too.
     let (service, discord, db, _directory) = service(signup_open_with(EventSettings {
         rounds: Some(4),
         handoff_policy: Some("Flexible".to_string()),
@@ -2450,7 +2481,7 @@ async fn a_reminder_carries_the_extend_button() {
         .unwrap();
     let reminder = last_dm_message(&discord, &user_id);
     assert!(
-        reminder.content.contains("of your time is gone"),
+        reminder.content.contains("Your Round 2 track is due <t:"),
         "{}",
         reminder.content
     );
@@ -2472,7 +2503,8 @@ async fn the_reminder_extend_button_asks_then_requests_more_time() {
     press(&service, &user_id, &extend.to_string()).await;
     let ask = last_reply(&discord);
     assert!(
-        ask.content.starts_with("Add 6 hours to track "),
+        ask.content
+            .starts_with("Add 6 hours to your Round 2 track?"),
         "{}",
         ask.content
     );
@@ -2494,4 +2526,649 @@ async fn the_reminder_extend_button_asks_then_requests_more_time() {
             .iter()
             .any(|entry| entry.action == "Extension approved")
     );
+}
+
+/// Every text a participant can read: DMs, file captions and names, edits,
+/// private answers, in-place updates, and button labels and custom ids.
+fn participant_texts(discord: &FakeDiscord) -> Vec<String> {
+    let mut texts = Vec::new();
+    let buttons = |texts: &mut Vec<String>, buttons: &[swap_discord::Button]| {
+        for button in buttons {
+            texts.push(button.label.clone());
+            texts.push(button.custom_id.clone());
+        }
+    };
+    for sent in discord.sent_dms() {
+        texts.push(sent.message.content.clone());
+        buttons(&mut texts, &sent.message.buttons);
+    }
+    for sent in discord.sent_files() {
+        texts.push(sent.file.caption.clone());
+        texts.push(sent.file.filename.clone());
+        buttons(&mut texts, &sent.file.buttons);
+    }
+    for edit in discord.edits() {
+        texts.push(edit.message.content.clone());
+        buttons(&mut texts, &edit.message.buttons);
+    }
+    for reply in discord.ephemeral_replies() {
+        texts.push(reply.reply.content.clone());
+        buttons(&mut texts, &reply.reply.buttons);
+    }
+    for reply in discord.visible_replies() {
+        texts.push(reply.reply.content.clone());
+        buttons(&mut texts, &reply.reply.buttons);
+    }
+    for update in discord.updates() {
+        texts.push(format!("{update:?}"));
+    }
+    for modal in discord.modals() {
+        texts.push(modal.modal.title.clone());
+    }
+    texts
+}
+
+// D-113: a participant never sees a track code. The journey covers the offer,
+// the claim, the card, the file, an extension, a reminder, the deadline
+// prompt, a skip on the next turn, the status, and the title prompt.
+#[tokio::test]
+async fn a_participant_text_never_contains_a_track_code() {
+    let fixture = started();
+    let codes: Vec<String> = TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .map(|track| track.code)
+        .collect();
+    let first = open(&fixture.db, 0);
+    let (service, discord, db, _directory) = service(fixture);
+    service.drain_pending().await.unwrap();
+    for (index, (user_id, assignment_id, _)) in first.iter().enumerate() {
+        command(&service, user_id, SlashCommand::Status).await;
+        command(&service, user_id, SlashCommand::Claim).await;
+        if index == 0 {
+            let due = due_of(&db, assignment_id);
+            let ask = swap_discord::CustomId::new(
+                EVENT,
+                swap_discord::Action::ExtendAsk,
+                Some(format!("{assignment_id}-{due}")),
+            )
+            .unwrap();
+            press(&service, user_id, &ask.to_string()).await;
+            command(&service, user_id, SlashCommand::Extend).await;
+            command(&service, user_id, SlashCommand::Status).await;
+            let title = swap_discord::CustomId::new(
+                EVENT,
+                swap_discord::Action::Title,
+                Some(assignment_id.clone()),
+            )
+            .unwrap();
+            press(&service, user_id, &title.to_string()).await;
+        }
+        if index == 1 {
+            let skip = swap_discord::CustomId::new(
+                EVENT,
+                swap_discord::Action::SkipAsk,
+                Some(assignment_id.clone()),
+            )
+            .unwrap();
+            press(&service, user_id, &skip.to_string()).await;
+            command(&service, user_id, SlashCommand::Skip).await;
+        }
+    }
+    {
+        let db = db.lock().unwrap();
+        let due = AssignmentRepo::get(db.conn(), &first[0].1)
+            .unwrap()
+            .unwrap()
+            .due_at
+            .unwrap();
+        swap_engine::tick_deadlines(&db, T5 + (due - T5) * 6 / 10).unwrap();
+        swap_engine::tick_deadlines(&db, due + 1).unwrap();
+    }
+    service.drain_pending().await.unwrap();
+    let texts = participant_texts(&discord);
+    assert!(texts.len() > 20, "{texts:?}");
+    for text in &texts {
+        for code in &codes {
+            assert!(!text.contains(code.as_str()), "{code} in: {text}");
+        }
+    }
+}
+
+/// A classic event in Draft: Round 1 has not opened. `pack` adds a starter
+/// pack.
+fn draft_event(pack: bool) -> Fixture {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    let settings = EventSettings {
+        rounds: Some(4),
+        allowed_extensions: vec!["it".to_string()],
+        ..EventSettings::default()
+    };
+    create_event_with_secret(&db, EVENT, "Test Swap", 42, &settings, Some(SECRET), T0).unwrap();
+    if pack {
+        let blob = store.store(b"IMPMtest-pack").unwrap();
+        PackRepo::insert(
+            db.conn(),
+            &PackRecord {
+                id: "pack-1".to_string(),
+                event_id: EVENT.to_string(),
+                filename: "pack.zip".to_string(),
+                sha256: blob.sha256.clone(),
+                size: blob.size,
+                storage_path: blob.relative_path.clone(),
+                created_at: T0,
+                locked_at: None,
+            },
+        )
+        .unwrap();
+    }
+    swap_db::MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
+    Fixture {
+        db,
+        store,
+        _directory: directory,
+    }
+}
+
+// scenario: A member signs up before Round 1 opens
+#[tokio::test]
+async fn a_member_signs_up_before_round_one_opens() {
+    let (service, discord, db, _directory) = service(draft_event(false));
+    command(&service, "user-09", SlashCommand::Join).await;
+    assert_eq!(
+        participant(&db, "user-09").membership,
+        swap_core::Membership::SignedUp
+    );
+    let dm = last_dm(&discord, "user-09");
+    assert!(
+        dm.starts_with(
+            "Test Swap: You're signed up. Round 1 has not started yet. The bot tells you here when it starts."
+        ),
+        "{dm}"
+    );
+    assert!(dm.contains(swap_engine::copy::join_rules(false)), "{dm}");
+    assert!(
+        dm.contains(swap_engine::copy::second_account_rule()),
+        "{dm}"
+    );
+    // A second join does not sign up twice.
+    command(&service, "user-09", SlashCommand::Join).await;
+    let db = db.lock().unwrap();
+    assert_eq!(
+        swap_db::ParticipantRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+// scenario: A seed before Round 1 opens waits for the round
+#[tokio::test]
+async fn a_seed_before_round_one_opens_is_not_stored() {
+    let fixture = draft_event(false);
+    let bytes = seed_bytes(7);
+    let url = "https://cdn.example/early.it";
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &bytes);
+    let discord = Arc::new(FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(T0 + 10)),
+    );
+    command(&service, "user-09", SlashCommand::Join).await;
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new("user-09"),
+            channel_id: DiscordChannelId::new("dm-09"),
+            message_id: MessageId::new("m-early"),
+            author_name: Some("Early".to_string()),
+            author_handle: None,
+            attachment: DmAttachment {
+                id: "a-early".to_string(),
+                filename: "early.it".to_string(),
+                size: bytes.len() as u64,
+                url: url.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    assert_eq!(
+        last_dm(&discord, "user-09"),
+        format!("Test Swap: {}", swap_engine::copy::SEED_BEFORE_ROUND_ONE)
+    );
+    let db = db.lock().unwrap();
+    assert!(
+        TrackRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        swap_db::ParticipantRepo::get(db.conn(), EVENT, "user-09")
+            .unwrap()
+            .unwrap()
+            .membership,
+        swap_core::Membership::SignedUp
+    );
+}
+
+// scenario: An early signup hears when Round 1 opens without a pack
+#[tokio::test]
+async fn an_early_signup_hears_once_when_round_one_opens() {
+    let fixture = draft_event(false);
+    // A person whose seed the host added before Round 1 needs to do nothing.
+    swap_engine::add_seeded_person_as(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: "user-08",
+            display_name: "Added",
+            timezone: "UTC",
+            max_handoffs: 4,
+            filename: "seed.it",
+            bytes: &seed_bytes(8),
+        },
+        T0,
+    )
+    .unwrap();
+    let (service, discord, db, _directory) = service(fixture);
+    command(&service, "user-09", SlashCommand::Join).await;
+    let due = T0 + 1_000_000;
+    {
+        let db = db.lock().unwrap();
+        open_seed_round(&db, EVENT, due, None, T0 + 5).unwrap();
+        // A retry of the same notice is not a second message.
+        let rows = DeliveryRepo::pending(db.conn(), 100).unwrap();
+        assert_eq!(
+            rows.iter()
+                .filter(|row| row.recipient_id.as_deref() == Some("user-09"))
+                .count(),
+            1
+        );
+    }
+    service.drain_pending().await.unwrap();
+    let started = dm_starting(&discord, "user-09", "Round 1 has started.");
+    assert_eq!(
+        started.content,
+        format!(
+            "Test Swap: Round 1 has started. Make one track and send it here before <t:{due}:F>. Use an .it file.\n{}",
+            swap_engine::copy::NAME_RULE
+        )
+    );
+    let seeded = dm_starting(&discord, "user-08", "Round 1 has started.");
+    assert_eq!(
+        seeded.content,
+        format!("Test Swap: {}", swap_engine::copy::ROUND_ONE_STARTED_SEEDED)
+    );
+}
+
+// scenario: The host opens Round 1 with the pack
+#[tokio::test]
+async fn the_pack_tells_an_early_signup_that_round_one_started() {
+    let (service, discord, db, _directory) = service(draft_event(true));
+    command(&service, "user-09", SlashCommand::Join).await;
+    let due = T0 + 1_000_000;
+    {
+        let db = db.lock().unwrap();
+        open_seed_round(&db, EVENT, due, None, T0 + 5).unwrap();
+    }
+    service.drain_pending().await.unwrap();
+    let packs: Vec<_> = discord
+        .sent_files()
+        .into_iter()
+        .filter(|sent| sent.user_id.0 == "user-09")
+        .collect();
+    assert_eq!(packs.len(), 1);
+    assert_eq!(packs[0].file.filename, "pack.zip");
+    assert!(
+        packs[0].file.caption.contains("Round 1 has started."),
+        "{}",
+        packs[0].file.caption
+    );
+    assert!(
+        packs[0].file.caption.contains(&format!("<t:{due}:f>")),
+        "{}",
+        packs[0].file.caption
+    );
+}
+
+// scenario: A second extension needs the host
+#[test]
+fn a_second_extension_waits_for_the_host() {
+    let fixture = started_auto_extensions();
+    let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    let first = request_extension(&fixture.db, EVENT, &user_id, 6, T5 + 10, true).unwrap();
+    assert_eq!(first.status, swap_engine::ExtensionStatus::Approved);
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at;
+    let second = request_extension(&fixture.db, EVENT, &user_id, 6, T5 + 20, true).unwrap();
+    assert_eq!(second.status, swap_engine::ExtensionStatus::PendingHost);
+    assert!(second.decision_id.is_some(), "the host gets a decision");
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .due_at,
+        due,
+        "the deadline does not move before the host decides"
+    );
+}
+
+// scenario: A third extension is refused
+#[tokio::test]
+async fn a_third_extension_is_refused_and_names_the_deadline() {
+    let fixture = started_auto_extensions();
+    let (user_id, assignment_id, track_code) = open(&fixture.db, 0)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    request_extension(&fixture.db, EVENT, &user_id, 6, T5 + 10, true).unwrap();
+    let pending = request_extension(&fixture.db, EVENT, &user_id, 6, T5 + 20, true).unwrap();
+    decide_extension(
+        &fixture.db,
+        &pending.decision_id.unwrap(),
+        true,
+        "ok",
+        T5 + 30,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    let third = request_extension(&fixture.db, EVENT, &user_id, 6, T5 + 40, true).unwrap();
+    assert_eq!(third.status, swap_engine::ExtensionStatus::Refused);
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .due_at,
+        Some(due)
+    );
+    let discord = FakeDiscord::new();
+    swap_engine::dispatch_pending(&fixture.db, &fixture.store, &discord, T5 + 41, 100)
+        .await
+        .unwrap();
+    let refusal = dm_starting(&discord, &user_id, "No more extensions");
+    assert_eq!(
+        refusal.content,
+        format!(
+            "Test Swap: No more extensions for your Round 2 track. Send what you have before <t:{due}:f>."
+        )
+    );
+    assert!(!refusal.content.contains(&track_code));
+}
+
+// scenario: A receipt names the next action
+#[test]
+fn a_receipt_names_the_version_and_the_next_action() {
+    let fixture = started();
+    let (user_id, assignment_id, track_code) = open(&fixture.db, 0)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    let outcome = submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(77),
+        },
+        T5 + 10,
+    )
+    .unwrap();
+    let receipt = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm {
+                user_id: to,
+                content,
+            } if to == &user_id => Some(content.clone()),
+            _ => None,
+        })
+        .expect("one receipt");
+    assert_eq!(
+        receipt,
+        format!(
+            "Got version {} of your Round 2 track. You can send a newer file before <t:{due}:f>.",
+            outcome.version
+        )
+    );
+    assert!(!receipt.contains(&track_code));
+    for index in 0..4 {
+        assert!(!receipt.contains(&format!("User {index}")), "{receipt}");
+    }
+}
+
+// scenario: A repeated receipt is one message
+#[tokio::test]
+async fn a_seed_read_again_after_a_reconnect_gets_one_receipt() {
+    let fixture = signup_open();
+    let bytes = seed_bytes(31);
+    let url = "https://cdn.example/again.it";
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &bytes);
+    let discord = Arc::new(FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(T0 + 10)),
+    );
+    let event = || InboundEvent::DmAttachment {
+        user_id: DiscordUserId::new("user-09"),
+        channel_id: DiscordChannelId::new("dm-09"),
+        message_id: MessageId::new("m-again"),
+        author_name: Some("Again".to_string()),
+        author_handle: None,
+        attachment: DmAttachment {
+            id: "a-again".to_string(),
+            filename: "again.it".to_string(),
+            size: bytes.len() as u64,
+            url: url.to_string(),
+        },
+    };
+    service.process(event()).await.unwrap();
+    service.drain_pending().await.unwrap();
+    // The reconnect backfill reads the same message again.
+    service.process(event()).await.unwrap();
+    service.drain_pending().await.unwrap();
+    let receipts = discord
+        .sent_dms()
+        .into_iter()
+        .filter(|sent| {
+            sent.user_id.0 == "user-09" && sent.message.content.contains("Your seed is in:")
+        })
+        .count();
+    assert_eq!(receipts, 1);
+    let db = db.lock().unwrap();
+    assert_eq!(
+        TrackRepo::list_for_event(db.conn(), EVENT).unwrap().len(),
+        1
+    );
+}
+
+// D-117: one optional note per submitted turn.
+
+/// A started event with one submitted turn. Returns the fixture, the person,
+/// the turn, and the track.
+fn submitted_turn() -> (Fixture, String, String, String) {
+    let fixture = started();
+    let (user_id, assignment_id, track_code) = open(&fixture.db, 0)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4 + 10,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(240),
+        },
+        T4 + 20,
+    )
+    .unwrap();
+    (fixture, user_id, assignment_id, track_code)
+}
+
+fn notes(db: &Db, track_code: &str) -> Vec<swap_engine::RevealComment> {
+    swap_engine::reveal_package(db, EVENT)
+        .unwrap()
+        .album
+        .into_iter()
+        .find(|track| track.track_code == track_code)
+        .unwrap()
+        .comments
+}
+
+// scenario: The submission receipt has an Add a note button
+// scenario: The note button opens a form with one field
+// scenario: A note shows at the reveal next to the edit
+#[tokio::test]
+async fn the_receipt_note_button_saves_one_note_for_the_reveal() {
+    let (fixture, user_id, _, track_code) = submitted_turn();
+    let discord = FakeDiscord::new();
+    swap_engine::dispatch_pending(&fixture.db, &fixture.store, &discord, T4 + 30, 100)
+        .await
+        .unwrap();
+    let receipt = discord
+        .sent_dms()
+        .into_iter()
+        .filter(|dm| dm.user_id.0 == user_id)
+        .map(|dm| dm.message)
+        .find(|message| message.buttons.iter().any(|b| b.label == "Add a note"))
+        .expect("the receipt has an Add a note button");
+    let note = button(&receipt.buttons, "Add a note").custom_id.clone();
+
+    let (service, discord, db, _directory) = service(fixture);
+    press(&service, &user_id, &note).await;
+    let modal = discord.modals().last().unwrap().modal.clone();
+    assert_eq!(modal.max_length, 300);
+    assert!(!modal.numeric);
+
+    press_modal(&service, &user_id, &note, "note", "  I doubled the bass.  ").await;
+    assert_eq!(last_reply(&discord).content, swap_engine::copy::NOTE_SAVED);
+    let saved = notes(&db.lock().unwrap(), &track_code);
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].body, "I doubled the bass.");
+    assert_eq!(saved[0].participant_id, user_id);
+    assert_eq!(saved[0].kind, "note");
+
+    // A second note replaces the first: one note per turn.
+    press_modal(&service, &user_id, &note, "note", "Bass and drums.").await;
+    let saved = notes(&db.lock().unwrap(), &track_code);
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].body, "Bass and drums.");
+}
+
+// scenario: An empty note removes the note
+// scenario: A note has at most 300 characters
+#[tokio::test]
+async fn an_empty_note_clears_it_and_a_long_note_is_refused() {
+    let (fixture, user_id, assignment_id, track_code) = submitted_turn();
+    let note = swap_discord::CustomId::new(
+        EVENT,
+        swap_discord::Action::Note,
+        Some(assignment_id.clone()),
+    )
+    .unwrap()
+    .to_string();
+    let (service, discord, db, _directory) = service(fixture);
+    press_modal(&service, &user_id, &note, "note", "First idea").await;
+    press_modal(&service, &user_id, &note, "note", &"x".repeat(301)).await;
+    assert_eq!(
+        last_reply(&discord).content,
+        swap_engine::copy::NOTE_TOO_LONG
+    );
+    assert_eq!(
+        notes(&db.lock().unwrap(), &track_code)[0].body,
+        "First idea"
+    );
+
+    press_modal(&service, &user_id, &note, "note", "   ").await;
+    assert_eq!(
+        last_reply(&discord).content,
+        swap_engine::copy::NOTE_CLEARED
+    );
+    assert!(notes(&db.lock().unwrap(), &track_code).is_empty());
+
+    // Another person cannot write the note of this turn.
+    let refused = swap_engine::set_turn_note(
+        &db.lock().unwrap(),
+        EVENT,
+        "someone-else",
+        &assignment_id,
+        "Not mine",
+        T5,
+    );
+    assert!(matches!(
+        refused,
+        Err(swap_engine::EngineError::NotAssignmentOwner)
+    ));
+}
+
+// scenario: A note cannot change after the reveal
+#[test]
+fn a_note_cannot_change_after_the_reveal() {
+    let (fixture, user_id, assignment_id, _) = submitted_turn();
+    swap_db::EventRepo::set_state(fixture.db.conn(), EVENT, swap_core::EventState::Reveal, T5)
+        .unwrap();
+    assert!(matches!(
+        swap_engine::set_turn_note(&fixture.db, EVENT, &user_id, &assignment_id, "Late", T5),
+        Err(swap_engine::EngineError::WrongEventState { .. })
+    ));
 }

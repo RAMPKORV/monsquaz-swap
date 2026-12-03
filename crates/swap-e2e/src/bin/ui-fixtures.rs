@@ -17,10 +17,10 @@ use std::path::{Path, PathBuf};
 use monsquaz_swap_lib::e2e_api::{BotMapping, E2eDefaults, E2eHost};
 use serde_json::{Value, json};
 use swap_core::AssignmentStatus;
-use swap_db::{AssignmentRecord, AssignmentRepo, Db, EventRepo};
+use swap_db::{AssignmentRecord, AssignmentRepo, Db};
 use swap_discord::{GatewayHealth, GatewayState};
 use swap_engine::{
-    DeliveryPreparer, EventSettings, JoinRequest, PreparedBytes, SubmitRequest, add_availability,
+    DeliveryPreparer, JoinRequest, PreparedBytes, SubmitRequest, add_availability,
     add_track_comment, assign_fill_in, claim, fill_in_candidates, join_with_seed, open_seed_round,
     record_online, recover_outage, request_extension, set_participant_ready, set_track_title,
     signup, skip, submit, tick_deadlines, upload_pack,
@@ -322,21 +322,15 @@ impl World {
             "rounds": shape.rounds,
             "claimWindowHours": 24,
             "roundWindowHours": 48,
-            "quietHoursStart": 22,
-            "quietHoursEnd": 8,
-            "packType": "Module template + samples",
-            "packRequired": true,
             "groupMode": if shape.groups > 1 { "Manual" } else { "Single group" },
             "groupCount": shape.groups,
             "groupSize": 7,
             "rotation": "Participants",
-            "swapCadence": "K rounds",
             "scheduleVisibility": "Hidden",
             "handoffPolicy": shape.policy,
             "asyncExpectedSongs": if shape.mode == "Async" { json!(shape.seeded) } else { Value::Null },
             "asyncClaimsPerParticipant": if shape.mode == "Async" { json!(4) } else { Value::Null },
             "asyncReleaseTime": "18:00",
-            "asyncLateSeeds": false,
             "hostTimezone": "Europe/Stockholm",
         });
         let summary = self.call(
@@ -1000,24 +994,6 @@ fn dense() -> Result<Value> {
     world.snapshot("dense", "20 tracks and 26 people in Round 6 of 11.")
 }
 
-fn set_expiry_review(world: &World) -> Result<()> {
-    let event = EventRepo::get(world.db.conn(), &world.event)
-        .map_err(err)?
-        .ok_or_else(|| "the event is missing".to_string())?;
-    let mut settings: Value = serde_json::from_str(&event.settings_json).map_err(err)?;
-    settings["expiry_protection"] = json!("host_review");
-    settings["reoffer_after_expiry"] = json!("host_decides");
-    world
-        .db
-        .conn()
-        .execute(
-            "UPDATE events SET settings_json = ?1 WHERE id = ?2",
-            [settings.to_string(), world.event.clone()],
-        )
-        .map_err(err)?;
-    Ok(())
-}
-
 /// The bot was offline across the Round 3 deadline. One held deadline waits
 /// on the welcome-back card (D-054).
 fn outage() -> Result<Value> {
@@ -1039,7 +1015,8 @@ fn outage() -> Result<Value> {
     )
 }
 
-/// One expired offer with a host decision, without a round.
+/// One expired offer, without a round. D-118: the host gets a notice, not a
+/// decision.
 fn expiry_active() -> Result<Value> {
     let shape = Shape {
         name: "Async Autumn Queue",
@@ -1053,7 +1030,6 @@ fn expiry_active() -> Result<Value> {
     };
     let mut world = World::new()?;
     world.create(&shape)?;
-    set_expiry_review(&world)?;
     world.at(CREATED + HOUR)?;
     world.pack_and_open(CREATED + 7 * DAY)?;
     for index in 0..world.people.len() {
@@ -1073,25 +1049,16 @@ fn expiry_active() -> Result<Value> {
     tick_deadlines(&world.db, world.now).map_err(err)?;
     world.snapshot(
         "expiry",
-        "One async offer expired. The host must pause, cool down, ignore, or re-offer.",
+        "One async offer expired. The host got a notice and the track went back to the queue.",
     )
 }
 
 fn async_active() -> Result<Value> {
-    let mut world = async_world(false)?;
+    let mut world = async_world()?;
     world.snapshot("async", "An async queue after the first release batch.")
 }
 
-/// The async queue with late seeds on and one seed that waits for review.
-fn async_late() -> Result<Value> {
-    let mut world = async_world(true)?;
-    world.snapshot(
-        "async-late",
-        "An active async queue where a newcomer sent a late seed.",
-    )
-}
-
-fn async_world(late_seeds: bool) -> Result<World> {
+fn async_world() -> Result<World> {
     let shape = Shape {
         name: "Async Autumn Queue",
         mode: "Async",
@@ -1104,23 +1071,6 @@ fn async_world(late_seeds: bool) -> Result<World> {
     };
     let mut world = World::new()?;
     world.create(&shape)?;
-    if late_seeds {
-        let mut event = EventRepo::get(world.db.conn(), &world.event)
-            .map_err(err)?
-            .ok_or("the event is missing")?;
-        let mut settings: EventSettings =
-            serde_json::from_str(&event.settings_json).map_err(err)?;
-        settings.async_late_seeds = Some(true);
-        event.settings_json = serde_json::to_string(&settings).map_err(err)?;
-        world
-            .db
-            .conn()
-            .execute(
-                "UPDATE events SET settings_json = ?2 WHERE id = ?1",
-                [&world.event, &event.settings_json],
-            )
-            .map_err(err)?;
-    }
     world.at(CREATED + HOUR)?;
     world.pack_and_open(CREATED + 7 * DAY)?;
     for index in 0..world.people.len() {
@@ -1147,24 +1097,6 @@ fn async_world(late_seeds: bool) -> Result<World> {
         if index % 2 == 0 {
             world.submit_one(assignment, at + 10 * HOUR, 700 + index as u64)?;
         }
-    }
-    if late_seeds {
-        join_with_seed(
-            &world.db,
-            &world.store,
-            &DemoPreparer,
-            &JoinRequest {
-                event_id: &world.event,
-                user_id: "200000000000000099",
-                display_name: "Lou",
-                timezone: "Europe/Berlin",
-                max_handoffs: 4,
-                filename: "late.mptm",
-                bytes: &module_bytes(99),
-            },
-            CREATED + 7 * DAY + 20 * HOUR,
-        )
-        .map_err(err)?;
     }
     // One hour before the first claim window closes: every state of the
     // first batch is on the page, and no offer has expired yet.
@@ -1277,13 +1209,13 @@ fn main() {
 
 type Phase = fn() -> Result<Value>;
 
-/// The commitment nonce and the preview tokens are random by design. Replace
+/// The preview tokens are random by design. Replace
 /// each one with a stable stand-in so that the fixtures diff cleanly.
 fn normalize(value: &mut Value, phase: &str, seen: &mut BTreeMap<String, String>) {
     match value {
         Value::Object(map) => {
             for (key, entry) in map.iter_mut() {
-                if (key == "commitment" || key == "fileId")
+                if key == "fileId"
                     && let Value::String(text) = entry
                     && !text.is_empty()
                 {
@@ -1322,7 +1254,7 @@ fn stable_hex(input: &str) -> String {
 
 fn run(out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(err)?;
-    let phases: [(&str, Phase); 18] = [
+    let phases: [(&str, Phase); 17] = [
         ("first-run", first_run),
         ("draft", draft),
         ("join-phase", join_phase),
@@ -1363,7 +1295,6 @@ fn run(out: &Path) -> Result<()> {
         ("expiry", expiry_active),
         ("reveal-ready", reveal_ready),
         ("outage", outage),
-        ("async-late", async_late),
     ];
     let mut names = Vec::new();
     // New states go last: worlds share one event counter and one plan

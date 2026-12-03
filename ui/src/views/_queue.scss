@@ -109,6 +109,12 @@
   max-width: none;
 }
 
+/* Two choices for one person share the button column (pack review). */
+.queue__pair {
+  display: flex;
+  gap: var(--space-2);
+}
+
 /* A choice's consequence sits beside it and stays readable. */
 .queue__choices .field-help {
   color: var(--muted);

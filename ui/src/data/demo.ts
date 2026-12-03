@@ -82,7 +82,6 @@ const scenarioFixture: Record<Scenario, string> = {
   flexible: "flexible",
   async: "async",
   "async-invalid": "async",
-  "async-late": "async-late",
   expiry: "expiry",
   outage: "outage",
   stranded: "active",
@@ -123,20 +122,11 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
   ) {
     mission.event.fillInFlow = flow;
   }
+  // D-117: pack or no pack. `packType=None` shows an event with no pack; any
+  // other value shows one with a pack.
   const packType = query.get("packType");
-  if (
-    mission.event &&
-    (packType === "None" || packType === "Samples only" || packType === "Reference track")
-  ) {
-    mission.event.packType = packType;
-    mission.event.packNeeded = packType !== "None";
-    // Mirror the host next action for the pack type.
-    if (mission.nextAction && mission.event.mode === "Classic") {
-      mission.nextAction.detail =
-        packType === "None"
-          ? "Set the seed deadline. Round 1 is the seed round."
-          : `Upload the ${packType === "Reference track" ? "reference track" : "starter pack"} and set the seed deadline. Round 1 is the seed round.`;
-    }
+  if (mission.event && packType) {
+    mission.event.hasPack = packType !== "None";
   }
   // Review-only state: a stored seed deadline that has already passed.
   if (query.get("seedPast") === "1" && mission.event) {
@@ -332,17 +322,8 @@ export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   }
   const query = new URLSearchParams(window.location.search);
   const packType = query.get("packType");
-  if (
-    packType === "None" ||
-    packType === "Samples only" ||
-    packType === "Reference track" ||
-    packType === "Module template + samples"
-  ) {
-    setup.draft.packType = packType;
-    if (setup.event) {
-      setup.event.packType = packType;
-      setup.event.packNeeded = packType !== "None";
-    }
+  if (packType && setup.event) {
+    setup.event.hasPack = packType !== "None";
   }
   if (query.get("pack") === "uploaded" && setup.event) {
     setup.event.packId = "pack-demo";
@@ -470,30 +451,15 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
     people.rows[0] = {
       ...people.rows[0],
       status: "Paused",
-      expiryStrikes: 2,
-      cooldownUntil: null,
     };
-    people.rows[1] = {
-      ...people.rows[1],
-      expiryStrikes: 1,
-      cooldownUntil: fixture.now + 12 * 3600,
-    };
-    if (people.rows[2]) {
-      people.rows[2] = {
-        ...people.rows[2],
-        expiryStrikes: 0,
-        cooldownUntil: null,
-      };
-    }
-    // The overlay edits the rows, so it owns the matching totals: one paused,
-    // one ready, eight expired.
+    // The overlay edits the rows, so it owns the matching totals. D-117: an
+    // expired offer is not a status, so nine people wait and one is paused.
     people.counts = {
       active: 10,
-      ready: 1,
+      ready: 9,
       paused: 1,
       late: 0,
       editing: 0,
-      expired: 8,
       gone: 0,
       fillIns: 0,
     };
@@ -774,8 +740,7 @@ export async function demoAddPerson(userId: string, displayName: string): Promis
     joinedAt: nowSecs(),
     deliveryRisk: false,
     away: [],
-    expiryStrikes: 0,
-    cooldownUntil: null,
+    expiryCount: 0,
     late: false,
     holding: null,
     nudge: { allowed: false, reason: "No turn is due now.", lastAt: null },
@@ -834,7 +799,6 @@ export async function demoHandover(scenario: Scenario): Promise<HandoverSheet> {
     header: {
       eventName: event?.name ?? "Demo swap",
       mode: event?.mode ?? "Classic",
-      commitment: plan.commitment,
       scheduleVersion: plan.version,
       exportedAt: fixture.now,
       rounds: plan.totalRounds,

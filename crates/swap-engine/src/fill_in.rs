@@ -18,7 +18,6 @@ use crate::engine::{
     require_open_event,
 };
 use crate::ids::assignment_id;
-use crate::settings::{EventSettings, ReofferAfterExpiry};
 
 /// D-050 tiers. Tier 1 is a dedicated fill-in. Tier 2 is a seeded
 /// participant who takes an extra turn when no tier-1 person is eligible.
@@ -83,9 +82,6 @@ pub(crate) struct Slot {
     extra_turn_taken: HashSet<String>,
     active: HashSet<String>,
     edits: HashMap<String, usize>,
-    /// The same-track re-offer rule after an expiry (MSW-085).
-    reoffer: ReofferAfterExpiry,
-    now: i64,
 }
 
 impl Slot {
@@ -94,8 +90,6 @@ impl Slot {
         event_id: &str,
         track_code: &str,
         index: u32,
-        settings: &EventSettings,
-        now: i64,
     ) -> Result<Self, EngineError> {
         let track = TrackRepo::get(conn, event_id, track_code)?
             .ok_or_else(|| EngineError::TrackNotFound(track_code.to_string()))?;
@@ -149,8 +143,6 @@ impl Slot {
             extra_turn_taken,
             active,
             edits,
-            reoffer: settings.reoffer_after_expiry,
-            now,
         })
     }
 
@@ -162,7 +154,6 @@ impl Slot {
         &self,
         conn: &Connection,
         participant: &ParticipantRecord,
-        host_action: bool,
     ) -> Result<Result<(FillInTier, bool), &'static str>, EngineError> {
         let user_id = participant.user_id.as_str();
         if participant.membership != Membership::Active {
@@ -183,23 +174,10 @@ impl Slot {
         if crate::links::has_seen(conn, &self.event_id, &self.track.code, user_id)? {
             return Ok(Err("the person has seen the track"));
         }
-        let mut reoffer = false;
-        if let Some(pair) = ExpiredPairRepo::get(conn, &self.event_id, &self.track.code, user_id)? {
-            let allowed = match self.reoffer {
-                ReofferAfterExpiry::Never => false,
-                ReofferAfterExpiry::AfterCooldown => {
-                    pair.cooldown_until.is_none_or(|until| until <= self.now)
-                }
-                ReofferAfterExpiry::LastResort => true,
-                // A host appointment or a host list is a host decision. An
-                // automatic chain is not, so it waits for the host.
-                ReofferAfterExpiry::HostDecides => host_action,
-            };
-            if !allowed {
-                return Ok(Err("the person's offer for this track expired"));
-            }
-            reoffer = true;
-        }
+        // D-118: an expired pair returns only as a last resort; `review`
+        // drops it while anyone else is eligible.
+        let reoffer =
+            ExpiredPairRepo::get(conn, &self.event_id, &self.track.code, user_id)?.is_some();
         match participant.role {
             Role::FillIn => {
                 let seen = SeenRepo::list_for_participant(conn, &self.event_id, user_id)?.len();
@@ -231,28 +209,20 @@ impl Slot {
     /// (D-064). Inside a tier: fewest edits, then a stable hash. Under the
     /// last-resort rule, an expired pair shows only when no person without an
     /// expired pair is eligible.
-    pub(crate) fn ranked(
-        &self,
-        conn: &Connection,
-        host_action: bool,
-    ) -> Result<Vec<FillInCandidate>, EngineError> {
-        Ok(self.review(conn, host_action)?.candidates)
+    pub(crate) fn ranked(&self, conn: &Connection) -> Result<Vec<FillInCandidate>, EngineError> {
+        Ok(self.review(conn)?.candidates)
     }
 
     /// Every person with the eligibility verdict. Eligible people are ranked
     /// across both tiers. Ineligible people are alphabetical for a stable list.
-    pub(crate) fn review(
-        &self,
-        conn: &Connection,
-        host_action: bool,
-    ) -> Result<FillInReview, EngineError> {
+    pub(crate) fn review(&self, conn: &Connection) -> Result<FillInReview, EngineError> {
         let mut candidates = Vec::new();
         let mut ineligible = Vec::new();
         for participant in ParticipantRepo::list_for_event(conn, &self.event_id)? {
             let seen =
                 SeenRepo::list_for_participant(conn, &self.event_id, &participant.user_id)?.len();
             let edits = self.edits.get(&participant.user_id).copied().unwrap_or(0);
-            match self.tier(conn, &participant, host_action)? {
+            match self.tier(conn, &participant)? {
                 Ok((tier, reoffer)) => candidates.push((
                     FillInCandidate {
                         tier,
@@ -274,14 +244,22 @@ impl Slot {
                 }),
             }
         }
-        if self.reoffer == ReofferAfterExpiry::LastResort
-            && candidates.iter().any(|(_, reoffer)| !reoffer)
-        {
+        if candidates.iter().any(|(_, reoffer)| !reoffer) {
             candidates.retain(|(_, reoffer)| !reoffer);
         }
+        // D-117: an expired offer only lowers the person in this ranking.
+        let expiries: HashMap<String, u32> =
+            swap_db::ExpiryStateRepo::list_for_event(conn, &self.event_id)?
+                .into_iter()
+                .map(|state| (state.participant_id, state.expiries))
+                .collect();
         candidates.sort_by_cached_key(|(candidate, _)| {
             (
                 candidate.tier,
+                expiries
+                    .get(&candidate.participant_id)
+                    .copied()
+                    .unwrap_or(0),
                 candidate.edits,
                 swap_files::sha256_hex(
                     format!(
@@ -312,9 +290,8 @@ impl Slot {
     pub(crate) fn candidates(
         &self,
         conn: &Connection,
-        host_action: bool,
     ) -> Result<Vec<FillInCandidate>, EngineError> {
-        let mut candidates = self.ranked(conn, host_action)?;
+        let mut candidates = self.ranked(conn)?;
         let best = candidates.iter().map(|candidate| candidate.tier).min();
         candidates.retain(|candidate| Some(candidate.tier) == best);
         Ok(candidates)
@@ -356,14 +333,10 @@ pub(crate) fn no_fill_in_candidates(
     event_id: &str,
     track_code: &str,
     index: u32,
-    settings: &EventSettings,
-    now: i64,
 ) -> Result<bool, EngineError> {
-    Ok(
-        Slot::load(conn, event_id, track_code, index, settings, now)?
-            .candidates(conn, true)?
-            .is_empty(),
-    )
+    Ok(Slot::load(conn, event_id, track_code, index)?
+        .candidates(conn)?
+        .is_empty())
 }
 
 /// List the people who can take a stranded track in an open round, in rank
@@ -373,7 +346,7 @@ pub fn fill_in_candidates(
     event_id: &str,
     track_code: &str,
     round_no: u32,
-    now: i64,
+    _now: i64,
 ) -> Result<Vec<FillInCandidate>, EngineError> {
     let event = load_event(db, event_id)?;
     require_open_event(&event, "fill-in candidates")?;
@@ -381,16 +354,7 @@ pub fn fill_in_candidates(
         return Err(EngineError::RoundNotOpen { round: round_no });
     }
     open_round_deadline(db.conn(), event_id, round_no)?;
-    let settings = parse_settings(&event)?;
-    Slot::load(
-        db.conn(),
-        event_id,
-        track_code,
-        round_no - 2,
-        &settings,
-        now,
-    )?
-    .candidates(db.conn(), true)
+    Slot::load(db.conn(), event_id, track_code, round_no - 2)?.candidates(db.conn())
 }
 
 /// List every person with the eligibility verdict for one stranded track in an
@@ -401,7 +365,7 @@ pub fn fill_in_review(
     event_id: &str,
     track_code: &str,
     round_no: u32,
-    now: i64,
+    _now: i64,
 ) -> Result<FillInReview, EngineError> {
     let event = load_event(db, event_id)?;
     require_open_event(&event, "fill-in review")?;
@@ -409,16 +373,8 @@ pub fn fill_in_review(
         return Err(EngineError::RoundNotOpen { round: round_no });
     }
     open_round_deadline(db.conn(), event_id, round_no)?;
-    let settings = parse_settings(&event)?;
-    let mut review = Slot::load(
-        db.conn(),
-        event_id,
-        track_code,
-        round_no - 2,
-        &settings,
-        now,
-    )?
-    .review(db.conn(), true)?;
+    let mut review =
+        Slot::load(db.conn(), event_id, track_code, round_no - 2)?.review(db.conn())?;
     review.passable =
         crate::fill_in_chain::passable(db.conn(), event_id, track_code, round_no - 2)?;
     Ok(review)
@@ -506,18 +462,11 @@ pub fn assign_fill_in(
     ensure_stranded(&transaction, event_id, track_code, round_no - 2)?;
     let participant = ParticipantRepo::get(&transaction, event_id, user_id)?
         .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
-    let slot = Slot::load(
-        &transaction,
-        event_id,
-        track_code,
-        round_no - 2,
-        &settings,
-        now,
-    )?;
-    slot.tier(&transaction, &participant, true)?
+    let slot = Slot::load(&transaction, event_id, track_code, round_no - 2)?;
+    slot.tier(&transaction, &participant)?
         .map_err(|reason| EngineError::FillInNotEligible(reason.to_string()))?;
     if !slot
-        .candidates(&transaction, true)?
+        .candidates(&transaction)?
         .iter()
         .any(|candidate| candidate.participant_id == user_id)
     {

@@ -645,14 +645,14 @@ Feature: Host operations and recovery
     And "Start setup" is not shown
 
   Scenario: The starter pack row is information, not a gate
-    Given a setup with a starter pack type that needs a file
+    Given a setup where the host plans a starter pack
     When the host opens the setup review
     Then the readiness check shows the pack as a note
     And Create event is available
     And the reason for the primary action does not name the pack
 
   Scenario: A new event adds the pack after it is created
-    Given a new event with a starter pack type that needs a file
+    Given a new event where the host plans a starter pack
     When the host opens the setup review
     Then the readiness check says that the pack arrives after the event exists
     And Create event is available

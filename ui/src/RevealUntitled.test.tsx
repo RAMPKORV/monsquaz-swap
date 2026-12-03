@@ -66,8 +66,8 @@ describe("the reveal warns about untitled tracks", () => {
     expect(within(dialog).getByText(/1 track has no title\./)).toBeInTheDocument();
     // MSW-254: the fix is in the dialog. Show names is for identities only.
     expect(dialog).not.toHaveTextContent(/Show names/i);
-    // The engine publishes the code as the title, so the dialog says so.
-    expect(dialog).toHaveTextContent("S4K2M (S4K2M)");
+    // D-113: the dialog asks for a name and shows no code.
+    expect(dialog).not.toHaveTextContent("S4K2M");
     fireEvent.click(within(dialog).getByRole("button", { name: "Name this track" }));
     expect(within(dialog).getByLabelText("Title for track 1")).toHaveFocus();
   });
@@ -89,18 +89,20 @@ describe("the reveal warns about untitled tracks", () => {
 
 describe("the album list names each track", () => {
   // TODO(scenario): map "An untitled album row keeps its code and its seed owner" after approval.
-  it("falls back to the code and shows the owner on the row", () => {
+  // D-113: an untitled track names its seed owner, never its code.
+  it("falls back to the seed owner and shows the owner on the row", () => {
     renderReveal(packageWith([track("S4K2M", null), track("S7F3A", "Midnight Draft")]));
     const album = screen.getByRole("navigation", { name: "Album order" });
     // Two untitled seeds must never read the same.
     const untitled = within(album).getByRole("button", {
-      name: /Untitled · S4K2M/,
+      name: /Untitled · Ari's seed/,
     });
     expect(within(untitled).getByText(/Ari · 1 edit/)).toBeInTheDocument();
     const titled = within(album).getByRole("button", {
       name: /Midnight Draft/,
     });
-    expect(within(titled).getByText(/Ari · S7F3A · 1 edit/)).toBeInTheDocument();
+    expect(within(titled).getByText(/Ari · 1 edit/)).toBeInTheDocument();
+    expect(album).not.toHaveTextContent("S7F3A");
     expect(within(album).queryByRole("button", { name: /Untitled track/ })).toBeNull();
   });
 });
@@ -134,15 +136,14 @@ describe("the publish dialog recomputes its untitled count", () => {
     render(<Live />);
     fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
     const dialog = screen.getByRole("dialog", { name: "Publish the reveal?" });
-    // The dialog states what the post reads, with the real code.
-    expect(within(dialog).getByText(/S4K2M \(S4K2M\)/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/has no title/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Name this track" }));
     fireEvent.change(within(dialog).getByLabelText("Title for track 1"), {
       target: { value: "Low Tide" },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save title" }));
     await waitFor(() => expect(within(dialog).queryByText(/has no title/)).not.toBeInTheDocument());
-    expect(within(dialog).queryByText(/S4K2M \(S4K2M\)/)).not.toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent("S4K2M");
   });
 });
 

@@ -39,13 +39,7 @@ export function pageStrings(): string[] {
     }
   };
   for (const element of Array.from(document.body.querySelectorAll("*"))) {
-    for (const attribute of [
-      "aria-label",
-      "aria-description",
-      "title",
-      "placeholder",
-      "alt",
-    ]) {
+    for (const attribute of ["aria-label", "aria-description", "title", "placeholder", "alt"]) {
       add(element.getAttribute(attribute) ?? "");
     }
     for (const child of Array.from(element.childNodes)) {
@@ -96,12 +90,18 @@ describe("async copy", () => {
     // The fixture has people who finished a turn, so a batch now makes
     // offers: that is the one call, and it says that the queue also sends
     // each batch by itself (MSW-279).
-    const primary = screen.getByRole("button", { name: "Send offers now" });
-    expect(primary).toHaveClass("button--primary");
-    expect(screen.getByText(/A batch sent now makes \d+ offers?\./)).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Send offers now" })).toHaveLength(1);
-    expect(screen.queryByText(/Nothing needs you/)).not.toBeInTheDocument();
-    expectNoRound("mission", "Send offers now");
+    // R1 #8: the batch goes by itself, so the card is the quiet line and
+    // "Send now" is a secondary button.
+    const send = screen.getByRole("button", { name: "Send now" });
+    expect(send).toHaveClass("button--secondary");
+    expect(screen.getByText(/Send now makes \d+ offers? sooner\./)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Send now" })).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", {
+        name: /^Nothing needs you\. Batch \d+ goes out by itself on /,
+      }),
+    ).toBeInTheDocument();
+    expectNoRound("mission", "Send now");
   });
 
   it("keeps the async people view in queue language", async () => {
@@ -149,13 +149,9 @@ describe("async copy", () => {
     fireEvent.click(screen.getByRole("button", { name: "Queue" }));
     await screen.findByRole("heading", { level: 1, name: "Queue" });
     expect(screen.getByText("The queue runs in batches")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Batch \d releases/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Batch \d releases/)).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    expect(
-      await screen.findByRole("option", { name: /go to queue/i }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: /go to queue/i })).toBeInTheDocument();
   });
 
   it("keeps the Schedule step and planner for a classic event", async () => {
@@ -168,8 +164,6 @@ describe("async copy", () => {
     expect(
       await screen.findByRole("option", { name: /go to schedule planner/i }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("option", { name: /go to queue/i }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /go to queue/i })).not.toBeInTheDocument();
   });
 });

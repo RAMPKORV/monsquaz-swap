@@ -245,7 +245,6 @@ fn run_inner(
     start_event(&db, EVENT_ID, BASE_TIME + 3)?;
     if let Some(trace) = trace.as_mut() {
         trace.record_seal(&db, BASE_TIME + 3)?;
-        trace.record_verify_commitment(&db, BASE_TIME + 3)?;
     }
     let plan = schedule.assignments.clone();
     let rounds = schedule.rounds;
@@ -719,16 +718,21 @@ fn audit_outbound(
                 caption,
                 ..
             } => {
-                let Some((stem, extension)) = filename.split_once('.') else {
+                // D-113: the name is `<Event>-R<round>-<Recipient>.<ext>`. It
+                // never holds a track code, and the caption names no code.
+                let Some((stem, extension)) = filename.rsplit_once('.') else {
                     return (false, format!("file {filename} has no extension"));
                 };
-                if !track_codes.contains(stem) || extension != "it" {
+                if extension != "it" || !(stem.contains("-R") || stem.contains("-T")) {
                     return (false, format!("file {filename} is not opaque"));
                 }
-                if stem != track_code {
+                if track_codes
+                    .iter()
+                    .any(|code| filename.contains(code.as_str()) || caption.contains(code.as_str()))
+                {
                     return (
                         false,
-                        format!("file {filename} does not match track {track_code}"),
+                        format!("file {filename} names a track code (track {track_code})"),
                     );
                 }
                 if contains_name(filename, display_names) || contains_name(caption, display_names) {
@@ -816,7 +820,7 @@ mod anonymity_tests {
             Effect::TrackFile {
                 user_id: "user-01".to_string(),
                 track_code: "S7F3A".to_string(),
-                filename: "S7F3A.it".to_string(),
+                filename: "Swap-R2-Person-1.it".to_string(),
                 bytes: vec![1],
                 caption: "Your next track is ready.".to_string(),
             },
@@ -847,7 +851,7 @@ mod anonymity_tests {
         let effects = vec![Effect::TrackFile {
             user_id: "user-01".to_string(),
             track_code: "S7F3A".to_string(),
-            filename: "S7F3A.it".to_string(),
+            filename: "Swap-R2-Person-1.it".to_string(),
             bytes: vec![1],
             caption: "Original owner user-00".to_string(),
         }];
@@ -870,17 +874,17 @@ mod anonymity_tests {
     }
 
     #[test]
-    fn a_mismatched_track_filename_is_refused() {
+    fn a_track_code_in_a_filename_is_refused() {
         let effects = vec![Effect::TrackFile {
             user_id: "user-01".to_string(),
             track_code: "S7F3A".to_string(),
-            filename: "S4K2M.it".to_string(),
+            filename: "Swap-R2-S4K2M.it".to_string(),
             bytes: vec![1],
             caption: "Your next track is ready.".to_string(),
         }];
         let (passed, detail) = audit_outbound(&effects, &codes(), &names());
         assert!(!passed);
-        assert!(detail.contains("does not match"));
+        assert!(detail.contains("names a track code"));
     }
 
     #[test]

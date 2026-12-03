@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
@@ -44,9 +44,7 @@ function readinessList() {
 }
 
 /** Fill the new-event draft so that Create event is the live primary. */
-async function createEventAtReview(
-  readiness: "blocked" | "channels" | "ready",
-) {
+async function createEventAtReview(readiness: "blocked" | "channels" | "ready") {
   setUrl(`?demo=1&view=setup&state=empty&readiness=${readiness}`);
   render(<App />);
   await screen.findByRole("heading", { level: 1, name: "Event setup" });
@@ -64,15 +62,11 @@ describe("Setup Review readiness", () => {
     const list = readinessList();
     expect(within(list).getByText("Bot")).toBeInTheDocument();
     expect(within(list).getByText("No bot key")).toBeInTheDocument();
-    expect(
-      within(list).getByRole("button", { name: "Connect the bot" }),
-    ).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: "Connect the bot" })).toBeInTheDocument();
 
     const create = screen.getByRole("button", { name: "Create event" });
     expect(create).toBeDisabled();
-    expect(create).toHaveAccessibleDescription(
-      "Connect the bot before you create the event.",
-    );
+    expect(create).toHaveAccessibleDescription("Connect the bot before you create the event.");
     expect(create).not.toHaveAccessibleDescription(/pack/i);
 
     // The way out sits beside the dead button, not only below the fold.
@@ -89,9 +83,7 @@ describe("Setup Review readiness", () => {
 
     const list = readinessList();
     expect(within(list).getByText("Connected")).toBeInTheDocument();
-    expect(
-      within(list).getByText("No server or channels chosen"),
-    ).toBeInTheDocument();
+    expect(within(list).getByText("No server or channels chosen")).toBeInTheDocument();
 
     const create = screen.getByRole("button", { name: "Create event" });
     expect(create).toBeDisabled();
@@ -118,11 +110,13 @@ describe("Setup Review readiness", () => {
 
     const list = readinessList();
     expect(
-      within(list).getByText("Not uploaded. Upload it before you open Round 1."),
+      within(list).getByText(
+        "Optional. Upload it before you open Round 1, or people start from nothing.",
+      ),
     ).toBeInTheDocument();
-    expect(
-      within(list).getByRole("button", { name: "Open Mission control" }),
-    ).toBeEnabled();
+    // R1 #14: the link names the action, and it opens the upload itself.
+    const upload = within(list).getByRole("button", { name: "Upload the starter pack" });
+    expect(upload).toBeEnabled();
     // Information, not a gate: neutral tone, no disabled control, and the
     // upload happens after the event exists.
     const item = within(list).getByText("Starter pack").closest("li")!;
@@ -131,10 +125,26 @@ describe("Setup Review readiness", () => {
     const buttons = within(item).queryAllByRole("button") as HTMLButtonElement[];
     expect(buttons.every((button) => !button.disabled)).toBe(true);
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    fireEvent.click(upload);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    // The demo build has no file picker: the card uploads the demo pack.
+    await waitFor(() =>
+      expect(document.querySelector(".seed-round-card")).toHaveTextContent(
+        /demo-pack|The starter pack is uploaded/,
+      ),
+    );
+  });
+  it("says in Draft that people can already join", async () => {
+    setUrl("?demo=1&view=setup&step=review&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const item = within(readinessList()).getByText("Joining").closest("li")!;
+    expect(item).toHaveTextContent(/People who join now hear from the bot when Round 1 opens\./);
+    expect(within(item).getByRole("button", { name: "Post the join message" })).toBeEnabled();
   });
   // scenario: A new event adds the pack after it is created
 
-  it("says seed intake for a queue event with no pack", async () => {
+  it("says joining for a queue event with no pack", async () => {
     setUrl("?demo=1&view=setup&step=review&state=seed-setup&mode=Async");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
@@ -142,7 +152,7 @@ describe("Setup Review readiness", () => {
     const list = readinessList();
     expect(
       within(list).getByText(
-        "Not uploaded. Upload it before you open seed intake.",
+        "Optional. Upload it before you open joining, or people start from nothing.",
       ),
     ).toBeInTheDocument();
     expect(within(list).queryByText(/Round 1/)).toBeNull();
@@ -160,27 +170,23 @@ describe("Setup Review readiness", () => {
 
     const list = readinessList();
     expect(
-      within(list).getByText("Added after you create the event."),
+      within(list).getByText("Optional. You can add it after you create the event."),
     ).toBeInTheDocument();
-    expect(
-      within(list).queryByRole("button", { name: "Open Mission control" }),
-    ).toBeNull();
+    expect(within(list).queryByRole("button", { name: "Upload the starter pack" })).toBeNull();
     const item = within(list).getByText("Starter pack").closest("li")!;
     expect(item.className).toContain("readiness-item--note");
     expect(item.className).not.toContain("readiness-item--blocked");
     expect(screen.getByRole("button", { name: "Create event" })).toBeEnabled();
   });
 
-  it("needs no starter pack when the pack type is None", async () => {
+  it("keeps the pack optional when the event has none (D-117)", async () => {
     setUrl("?demo=1&view=setup&step=review&state=seed-setup&packType=None");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
-    expect(
-      within(readinessList()).getByText(
-        "Not needed. People make a seed from scratch.",
-      ),
-    ).toBeInTheDocument();
+    const item = within(readinessList()).getByText("Starter pack").closest("li")!;
+    expect(item).toHaveTextContent(/Optional\./);
+    expect(item.className).not.toContain("readiness-item--blocked");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 });
@@ -196,12 +202,9 @@ describe("First run readiness", () => {
     });
 
     expect(
-      screen.getAllByRole("button", { name: "Choose the server and channels" })
-        .length,
+      screen.getAllByRole("button", { name: "Choose the server and channels" }).length,
     ).toBeGreaterThan(0);
-    expect(
-      screen.queryByRole("button", { name: "Start setup" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start setup" })).not.toBeInTheDocument();
   });
 
   it("offers Start setup only when the server and channels are ready", async () => {
@@ -212,25 +215,20 @@ describe("First run readiness", () => {
       name: "Set up Monsquaz Swap",
     });
 
-    expect(
-      screen.getByRole("button", { name: "Start setup" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start setup" })).toBeInTheDocument();
   });
 });
 
 describe("First run order", () => {
   function stepStates() {
-    return Array.from(document.querySelectorAll(".setup-steps li")).map(
-      (item) => item.getAttribute("data-state"),
+    return Array.from(document.querySelectorAll(".setup-steps li")).map((item) =>
+      item.getAttribute("data-state"),
     );
   }
 
   function stepActions() {
-    return Array.from(document.querySelectorAll(".setup-steps li")).flatMap(
-      (item) =>
-        Array.from(item.querySelectorAll("button")).map(
-          (button) => button.textContent,
-        ),
+    return Array.from(document.querySelectorAll(".setup-steps li")).flatMap((item) =>
+      Array.from(item.querySelectorAll("button")).map((button) => button.textContent),
     );
   }
 
@@ -247,9 +245,7 @@ describe("First run order", () => {
     const primary = screen.getByRole("button", { name: "Connect the bot" });
     expect(primary).toBeInTheDocument();
     // The note names the step after the primary action.
-    expect(
-      screen.getByText(/then choose the server and channels/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/then choose the server and channels/i)).toBeInTheDocument();
   });
 
   it("agrees the next action is the channels when the bot is connected", async () => {
@@ -262,12 +258,8 @@ describe("First run order", () => {
 
     expect(stepStates()).toEqual(["done", "current", "next"]);
     expect(stepActions()).toEqual([]);
-    expect(
-      screen.getByText(/then choose the event shape/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/then choose the server and channels/i),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText(/then choose the event shape/i)).toBeInTheDocument();
+    expect(screen.queryByText(/then choose the server and channels/i)).not.toBeInTheDocument();
   });
 
   it("makes setup the live step only when the bot and channels are ready", async () => {
@@ -280,9 +272,7 @@ describe("First run order", () => {
 
     expect(stepStates()).toEqual(["done", "done", "current"]);
     expect(stepActions()).toEqual([]);
-    expect(
-      screen.getByText(/choose the event name and shape/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/choose the event name and shape/i)).toBeInTheDocument();
   });
 
   it("keeps every step without a live action explained", async () => {
@@ -319,9 +309,9 @@ describe("Setup consistency", () => {
       name: "Set up Monsquaz Swap",
     });
 
-    const numbers = Array.from(
-      document.querySelectorAll(".setup-steps__index"),
-    ).map((element) => element.textContent);
+    const numbers = Array.from(document.querySelectorAll(".setup-steps__index")).map(
+      (element) => element.textContent,
+    );
     expect(numbers).toEqual(["1", "2", "3"]);
   });
 
@@ -330,15 +320,12 @@ describe("Setup consistency", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
-    expect(screen.getByLabelText("Editing rounds")).toHaveAttribute(
-      "placeholder",
-      "Leave empty",
-    );
+    expect(screen.getByLabelText("Editing rounds")).toHaveAttribute("placeholder", "Leave empty");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(
-      screen.getByText("One per seeded track, set when the participants are fixed"),
+      screen.getByText("One per seeded track, set when you close joining"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Automatic:/)).toBeNull();
   });
@@ -353,9 +340,7 @@ describe("Setup consistency", () => {
     expect(release).toHaveAttribute("type", "text");
 
     fireEvent.change(release, { target: { value: "6:00 PM" } });
-    expect(
-      screen.getAllByText("Use a 24-hour time, for example 18:00.").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Use a 24-hour time, for example 18:00.").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
 
     fireEvent.change(release, { target: { value: "19:30" } });
@@ -367,9 +352,7 @@ describe("Setup consistency", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
-    expect(
-      screen.getByText("18:00 Europe/Stockholm, two batches"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("18:00 Europe/Stockholm, two batches")).toBeInTheDocument();
     expect(screen.queryByText(/AM|PM/)).not.toBeInTheDocument();
   });
 
@@ -378,8 +361,7 @@ describe("Setup consistency", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
-    const sentence =
-      "The claim reminder must be before the end of the 24-hour claim window.";
+    const sentence = "The claim reminder must be before the end of the 24-hour claim window.";
     expect(screen.getAllByText(sentence).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Set the claim reminder/)).toBeNull();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();

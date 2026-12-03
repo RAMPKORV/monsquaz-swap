@@ -186,15 +186,14 @@ pub fn nudge_state(
 }
 
 /// The one DM: what is due, when, and the one action.
-fn nudge_text(assignment: &AssignmentRecord) -> String {
+fn nudge_text(conn: &swap_db::Connection, assignment: &AssignmentRecord) -> String {
+    let track = crate::copy::turn_name(conn, assignment).your();
     match assignment.due_at {
         Some(due_at) => format!(
-            "A nudge for track {}. Your edited file is due <t:{}:f>. Send the file in this DM. This is the one action.",
-            assignment.track_code, due_at
+            "A nudge for {track}. Your edited file is due <t:{due_at}:f>. Send the file in this DM. This is the one action."
         ),
         None => format!(
-            "A nudge for track {}. Send your edited file in this DM. This is the one action.",
-            assignment.track_code
+            "A nudge for {track}. Send your edited file in this DM. This is the one action."
         ),
     }
 }
@@ -231,7 +230,7 @@ pub fn nudge_as(
         event_id,
         &Effect::Dm {
             user_id: user_id.to_string(),
-            content: nudge_text(&assignment),
+            content: nudge_text(&transaction, &assignment),
         },
         now,
     )?;
@@ -354,7 +353,6 @@ pub fn welcome_fill_in(
                 filename: pack.filename.clone(),
                 sha256: pack.sha256.clone(),
                 caption: crate::engine::fill_in_pack_caption(
-                    settings.pack_type(),
                     &pack.filename,
                     &settings.track_extensions(),
                 ),
@@ -430,7 +428,6 @@ pub fn welcome_signed_up(
                 filename: pack.filename.clone(),
                 sha256: pack.sha256.clone(),
                 caption: crate::engine::pack_caption(
-                    settings.pack_type(),
                     &pack.filename,
                     round
                         .as_ref()
@@ -651,7 +648,6 @@ mod tests {
                 seed: 42,
                 settings_json: serde_json::to_string(&crate::settings::EventSettings {
                     rounds: Some(4),
-                    pack_type: Some("Module template + samples".to_string()),
                     ..Default::default()
                 })
                 .unwrap(),
@@ -954,7 +950,8 @@ mod tests {
         let pending = swap_db::DeliveryRepo::pending(db.conn(), 10).unwrap();
         assert_eq!(pending.len(), 1);
         let payload = String::from_utf8(pending[0].payload.clone()).unwrap();
-        assert!(payload.contains("S7F3A"), "{payload}");
+        assert!(!payload.contains("S7F3A"), "{payload}");
+        assert!(payload.contains("your Round"), "{payload}");
         assert!(payload.contains("<t:2000:f>"), "{payload}");
         assert!(payload.contains("Send the file"), "{payload}");
     }

@@ -28,13 +28,7 @@ function build(
   return buildQueue(mission, bot);
 }
 
-function expiry(
-  id: string,
-  name: string,
-  strikes: number,
-  canReoffer = true,
-  holderId = `p-${name}`,
-): QueueItem {
+function expiry(id: string, name: string, canReoffer = false, holderId = `p-${name}`): QueueItem {
   return {
     id,
     kind: "Expiry",
@@ -54,7 +48,6 @@ function expiry(
       canReoffer,
       holderName: name,
       holderId,
-      holderStrikes: strikes,
     },
   };
 }
@@ -75,7 +68,7 @@ function handlers(): QueueHandlers {
 describe("queue rows", () => {
   // A row says its state as a badge; its summary opens it.
   it("shows a Needs your decision badge, not an Open button", () => {
-    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
+    const items = [expiry("1", "Kwame"), expiry("2", "Noor")];
     render(<Queue items={items} handlers={handlers()} empty={null} />);
     const list = screen.getByRole("region", { name: /Also waiting/ });
     expect(within(list).queryByRole("button", { name: "Open" })).toBeNull();
@@ -85,15 +78,15 @@ describe("queue rows", () => {
       "Also waiting · 1 new",
     );
     expect(within(list).getAllByRole("button", { name: /Needs your decision:/ })).toHaveLength(1);
-    fireEvent.click(within(list).getByRole("button", { name: "Open: Noor did not claim track T2" }));
-    expect(
-      screen.getByRole("region", { name: "Noor did not claim track T2" }),
-    ).toBeInTheDocument();
+    fireEvent.click(
+      within(list).getByRole("button", { name: "Open: Noor did not claim track T2" }),
+    );
+    expect(screen.getByRole("region", { name: "Noor did not claim track T2" })).toBeInTheDocument();
   });
 
   // TODO(scenario): map "The Needs your decision badge opens its item" after approval.
   it("opens the item from the Needs your decision badge", () => {
-    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
+    const items = [expiry("1", "Kwame"), expiry("2", "Noor")];
     render(<Queue items={items} handlers={handlers()} empty={null} />);
     const list = screen.getByRole("region", { name: /Also waiting/ });
     const badge = within(list).getByRole("button", {
@@ -103,23 +96,17 @@ describe("queue rows", () => {
     expect(badge).toHaveClass("queue-row__open");
     expect(badge).not.toHaveClass("button", "status-chip");
     fireEvent.click(badge);
-    expect(
-      screen.getByRole("region", { name: "Noor did not claim track T2" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Noor did not claim track T2" })).toBeInTheDocument();
   });
 
   // TODO(scenario): map "The badge leaves a row the host has opened" after approval.
   it("keeps the badge for unseen rows only", () => {
-    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
+    const items = [expiry("1", "Kwame"), expiry("2", "Noor")];
     render(<Queue items={items} handlers={handlers()} empty={null} />);
     // Open the second row, then move back to the first, so the second returns
     // to the list with its badge gone.
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open: Noor did not claim track T2" }),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open: Kwame did not claim track T1" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Open: Noor did not claim track T2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open: Kwame did not claim track T1" }));
     const list = screen.getByRole("region", { name: /Also waiting/ });
     expect(
       within(list).queryByRole("button", {
@@ -134,117 +121,39 @@ describe("queue rows", () => {
   });
 });
 
-describe("expiry next step", () => {
-  // scenario: The host decides an expired offer on the Next step card
-  it("shows the three host choices with consequences and one close action", () => {
+describe("an old expiry card (D-117)", () => {
+  // scenario: An old expiry card only closes
+  it("offers only Dismiss and says that an expiry lowers fill-in priority", () => {
     const h = handlers();
-    render(<Queue items={[expiry("1", "Kwame", 1)]} handlers={h} empty={null} />);
+    render(<Queue items={[expiry("1", "Kwame")]} handlers={h} empty={null} />);
     const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
-    for (const [name, consequence] of [
-      ["Pause Kwame", "No offers until you resume them on Participants."],
-      ["Pause Kwame 24 hours", /^Offers to Kwame start again on /],
-      ["Offer again", "Kwame gets T1 again now."],
-      ["Dismiss", "Dismiss this alert. The track stays in the queue."],
-    ] as const) {
-      expect(within(card).getByRole("button", { name })).toBeInTheDocument();
-      expect(within(card).getByText(consequence)).toBeInTheDocument();
+    for (const gone of [
+      "Pause Kwame",
+      "Pause Kwame 24 hours",
+      "Offer again",
+      "Cancel",
+      "Decide later",
+    ]) {
+      expect(within(card).queryByRole("button", { name: gone })).toBeNull();
     }
-    // When the host can re-offer, that is the one primary; otherwise none.
-    expect(
-      [...card.querySelectorAll(".button--primary")].map((button) =>
-        button.textContent?.trim(),
-      ),
-    ).toEqual(["Offer again"]);
-    // One dismiss action: Dismiss already closes the alert. No second Cancel,
-    // and no "Decide later": that word is for a card that stays open (D-109).
-    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
-    expect(within(card).queryByRole("button", { name: "Decide later" })).toBeNull();
+    expect(within(card).getByText(/only lowers the person's fill-in priority/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
-    expect(h.onDecision).toHaveBeenCalledTimes(1);
-    expect(h.onDecision).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "1" }),
-      "ignore",
-    );
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  // scenario: The host decides an expired offer on the Next step card
-  it("leaves out Offer again when the event does not let the host re-offer", () => {
-    render(
-      <Queue items={[expiry("1", "Kwame", 1, false)]} handlers={handlers()} empty={null} />,
-    );
-    expect(screen.queryByRole("button", { name: "Offer again" })).toBeNull();
-    // Three choices, and Dismiss is the one close action.
-    expect(screen.getAllByRole("button")).toHaveLength(3);
+    expect(h.onDecision).toHaveBeenCalledWith(expect.objectContaining({ id: "1" }), "ignore");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   // scenario: The host dismisses all expired offers at once
-  it("dismisses the listed expired offers once and says what stays", () => {
+  it("dismisses every listed old expiry once, with no repeat-offender rule", () => {
     const h = handlers();
-    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1), expiry("3", "Aiko", 0)];
+    const items = [expiry("1", "Kwame"), expiry("2", "Noor"), expiry("3", "Noor", false, "p-Noor")];
+    expect(batchDismissable(items).map((item) => item.id)).toEqual(["1", "2", "3"]);
     render(<Queue items={items} handlers={h} empty={null} />);
-    // The batch action sits in the list header, not among the four choices.
     const list = screen.getByRole("region", { name: /Also waiting/ });
-    // Kwame is on the next-step card. Two waiting rows close, so the count is 2.
-    const all = within(list).getByRole("button", { name: "Dismiss all 2 expired offers" });
-    expect(all).toHaveClass("link-button");
-    expect(
-      document.getElementById(all.getAttribute("aria-describedby") ?? ""),
-    ).toHaveTextContent(
-      "Dismiss these alerts. The tracks stay in the queue. Each expired offer still counts for that person.",
-    );
-    const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
-    // Four choices, no separate Cancel.
-    expect(within(card).getAllByRole("button")).toHaveLength(4);
-    fireEvent.click(all);
-    expect(h.onDecision).toHaveBeenCalledTimes(2);
+    fireEvent.click(within(list).getByRole("button", { name: "Dismiss all 2 expired offers" }));
     for (const item of items.slice(1)) {
       expect(h.onDecision).toHaveBeenCalledWith(item, "ignore");
     }
     expect(h.onDecision).not.toHaveBeenCalledWith(items[0], "ignore");
-  });
-
-  // TODO(scenario): map "The dismiss count matches the rows it closes" after approval.
-  it("counts only the waiting rows that the batch will close", () => {
-    const items = [
-      expiry("1", "Kwame", 1),
-      expiry("2", "Noor", 2),
-      expiry("3", "Aiko", 1),
-      expiry("4", "Lena", 0),
-      expiry("5", "Ivo", 1),
-    ];
-    render(<Queue items={items} handlers={handlers()} empty={null} />);
-    const list = screen.getByRole("region", { name: /Also waiting/ });
-    // Noor is a repeat offender and stays. Four rows wait, three can close.
-    const all = within(list).getByRole("button", { name: "Dismiss all 3 expired offers" });
-    const rows = within(list).getAllByRole("listitem");
-    expect(rows).toHaveLength(4);
-    expect(all).toBeInTheDocument();
-    expect(within(list).getByText("Noor did not claim track T2")).toBeInTheDocument();
-  });
-
-  // scenario: Dismiss all leaves out a repeat offender
-  it("leaves repeat offenders out of the batch", () => {
-    const items = [
-      expiry("1", "Kwame", 2),
-      expiry("2", "Noor", 1),
-      expiry("3", "Noor", 1, true, "p-Noor"),
-      expiry("4", "Aiko", 1),
-      expiry("5", "Lena", 0),
-    ];
-    expect(batchDismissable(items).map((item) => item.id)).toEqual(["4", "5"]);
-  });
-
-  it("offers no batch when fewer than two offers are safe to dismiss", () => {
-    render(
-      <Queue
-        items={[expiry("1", "Kwame", 2), expiry("2", "Noor", 1)]}
-        handlers={handlers()}
-        empty={null}
-      />,
-    );
-    expect(screen.queryByRole("button", { name: /^Dismiss all/ })).toBeNull();
   });
 });
 
@@ -311,9 +220,7 @@ describe("the bot card names its own control", () => {
     render(<Queue items={items} handlers={handlers()} empty={null} />);
     const card = screen.getByRole("region", { name: "Tove's deadline passed" });
     expect(within(card).getByRole("button", { name: "Extend 6 hours" })).toBeDisabled();
-    expect(
-      within(card).getByText("A turn can be extended 2 times only."),
-    ).toBeInTheDocument();
+    expect(within(card).getByText("A turn can be extended 2 times only.")).toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "Extension limit reached" })).toBeNull();
   });
 });
@@ -342,19 +249,14 @@ describe("one close action", () => {
     };
   }
 
-  it("merges Keep waiting and Cancel into one Decide later on a deadline", () => {
+  // D-117: the card has no "Decide later". Leaving it open is the same as
+  // waiting, and the list stays one click away.
+  it("offers no Decide later, Keep waiting, or Cancel on a deadline", () => {
     render(<Queue items={[deadline()]} handlers={handlers()} empty={null} />);
     const card = screen.getByRole("region", { name: "Tove's deadline passed" });
-    expect(within(card).queryByRole("button", { name: "Keep waiting" })).toBeNull();
-    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
-    // Dismiss is the word for an alert that closes. This card stays open.
-    expect(within(card).queryByRole("button", { name: "Dismiss" })).toBeNull();
-    const close = within(card).getByRole("button", { name: "Decide later" });
-    expect(within(card).getByText(
-      "The card goes back to the list. The deadline does not change.",
-    )).toBeInTheDocument();
-    fireEvent.click(close);
-    expect(screen.queryByRole("heading", { name: "Tove's deadline passed" })).not.toBeInTheDocument();
+    for (const name of ["Decide later", "Keep waiting", "Cancel", "Dismiss"]) {
+      expect(within(card).queryByRole("button", { name })).toBeNull();
+    }
   });
 });
 
@@ -437,55 +339,11 @@ describe("one card per turn", () => {
 
 describe("one primary per decision card", () => {
   function choices(card: HTMLElement): HTMLButtonElement[] {
-    return Array.from(
-      card.querySelectorAll<HTMLButtonElement>(".queue__choices button"),
-    );
+    return Array.from(card.querySelectorAll<HTMLButtonElement>(".queue__choices button"));
   }
   function primaries(card: HTMLElement): HTMLButtonElement[] {
-    return choices(card).filter((button) =>
-      button.classList.contains("button--primary"),
-    );
+    return choices(card).filter((button) => button.classList.contains("button--primary"));
   }
-
-  it("gives an expiry one primary, one warning, and one way to do nothing", () => {
-    render(
-      <Queue items={[expiry("1", "Kwame", 1, true)]} handlers={handlers()} empty={null} />,
-    );
-    const card = screen.getByRole("region", {
-      name: "Kwame did not claim track T1",
-    });
-    expect(primaries(card).map((button) => button.textContent)).toEqual([
-      "Offer again",
-    ]);
-    // The warning is the reversible pause: the warn tone, not danger.
-    expect(
-      within(card).getByRole("button", { name: "Pause Kwame" }),
-    ).toHaveClass("button--warn");
-    // One do-nothing, at the bottom. "Cancel" never sits beside "Close".
-    const last = choices(card)[choices(card).length - 1]!;
-    expect(last).toHaveTextContent("Dismiss");
-    expect(last).toHaveClass("button--quiet");
-    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
-    expect(
-      within(card).queryByRole("button", { name: "Keep waiting" }),
-    ).toBeNull();
-  });
-
-  it("puts the primary on the safe choice when the track cannot be offered again", () => {
-    render(
-      <Queue
-        items={[expiry("3", "Noor", 1, false)]}
-        handlers={handlers()}
-        empty={null}
-      />,
-    );
-    const card = screen.getByRole("region", {
-      name: "Noor did not claim track T3",
-    });
-    expect(primaries(card)).toHaveLength(1);
-    expect(primaries(card)[0]!.textContent).toContain("Pause Noor 24 h");
-    expect(within(card).queryByRole("button", { name: "Offer again" })).toBeNull();
-  });
 
   it("never shows two primaries on a decision card", () => {
     const items: QueueItem[] = [
@@ -529,12 +387,10 @@ describe("one primary per decision card", () => {
           requestedHours: 6,
         },
       },
-      expiry("4", "Sofia", 1, true),
+      expiry("4", "Sofia"),
     ];
     for (const item of items) {
-      const { unmount } = render(
-        <Queue items={[item]} handlers={handlers()} empty={null} />,
-      );
+      const { unmount } = render(<Queue items={[item]} handlers={handlers()} empty={null} />);
       const card = screen.getByRole("region", { name: item.title });
       expect(primaries(card).length).toBeLessThanOrEqual(1);
       unmount();
@@ -589,12 +445,8 @@ describe("pass-only fill-in card", () => {
     const items = build(mission());
     items[0] = { ...items[0]!, decision };
     render(<Queue items={items} handlers={h} empty={null} />);
-    expect(
-      screen.queryByRole("button", { name: "Appoint a fill-in" }),
-    ).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Pass the track unchanged" }),
-    );
+    expect(screen.queryByRole("button", { name: "Appoint a fill-in" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pass the track unchanged" }));
     expect(h.onPassFillIn).toHaveBeenCalledWith(items[0]);
     expect(h.onAppointFillIn).not.toHaveBeenCalled();
   });

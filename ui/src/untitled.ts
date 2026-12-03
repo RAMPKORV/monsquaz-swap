@@ -1,4 +1,5 @@
 import type { RevealAlbumTrack } from "./types";
+import { seedOf } from "./trackNames";
 
 /**
  * The tracks that still have no title (MSW-285). The publish dialog, the
@@ -9,7 +10,14 @@ export function untitledTracks(album: RevealAlbumTrack[]): RevealAlbumTrack[] {
   return album.filter((track) => !track.title?.trim());
 }
 
-/** The album label for a track, titled or not. An untitled track keeps its code. */
-export function trackLabel(track: RevealAlbumTrack): string {
-  return track.title?.trim() || `Untitled · ${track.trackCode}`;
+/**
+ * The album label for a track, titled or not. An untitled track names its seed
+ * owner (D-113), or its album position while names are hidden, so two seeds
+ * never read the same.
+ */
+export function trackLabel(track: RevealAlbumTrack, hideNames = false): string {
+  return (
+    track.title?.trim() ||
+    (hideNames ? `Untitled track ${track.position}` : `Untitled · ${seedOf(track.seedOwnerName)}`)
+  );
 }

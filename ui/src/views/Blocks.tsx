@@ -1,4 +1,5 @@
-// D-110: ban a participant, block a person in advance, and unblock.
+// D-110: block a participant, block a person in advance, and unblock. The host
+// copy says "Block" for both (R1 #10).
 //
 // One module holds the two dialogs and the Settings card, so the scope, the
 // credit, and the note read the same in both dialogs. The engine blocks every
@@ -8,6 +9,7 @@ import type { BlockEntry, MemberOption, PeopleData, PersonRow } from "../types";
 import { PersonPicker } from "../components/PersonPicker";
 import { Button, Dialog, Field } from "../components";
 import { formatDate } from "../format";
+import { useTrackName } from "../trackNames";
 import {
   blockPerson,
   initialScenario,
@@ -49,7 +51,8 @@ function BlockChoices({
   eventName: string | null;
   everyEvent: boolean;
   onEveryEvent: (next: boolean) => void;
-  hideCredit: boolean;
+  /** Null until the host picks: the credit has no default (D-115). */
+  hideCredit: boolean | null;
   onHideCredit: (next: boolean) => void;
   showCredit: boolean;
   note: string;
@@ -98,7 +101,7 @@ function BlockChoices({
               type="radio"
               data-field="block-credit"
               name="block-credit"
-              checked={!hideCredit}
+              checked={hideCredit === false}
               onChange={() => onHideCredit(false)}
             />
             <span>
@@ -110,7 +113,7 @@ function BlockChoices({
               type="radio"
               data-field="block-credit"
               name="block-credit"
-              checked={hideCredit}
+              checked={hideCredit === true}
               onChange={() => onHideCredit(true)}
             />
             <span>
@@ -139,7 +142,7 @@ function BlockChoices({
   );
 }
 
-/** The ban from the Participants row: the person is carried, the host picks the rest. */
+/** The block from the Participants row: the person is carried, the host picks the rest. */
 export function BanDialog({
   row,
   eventName,
@@ -157,18 +160,20 @@ export function BanDialog({
   onBanned: (people: PeopleData) => void;
 }) {
   const [everyEvent, setEveryEvent] = useState(false);
-  const [hideCredit, setHideCredit] = useState(false);
+  // D-115: no default. The host picks the credit before the block can run.
+  const [hideCredit, setHideCredit] = useState<boolean | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const track = useTrackName();
   const name = row.displayName;
   const turn = row.holding
-    ? `Their turn on track ${row.holding.trackCode} in round ${row.holding.roundNo} is revoked. ${
+    ? `Their turn on ${track.name(row.holding.trackCode, row.holding.roundNo)} is revoked. ${
         mode === "Async"
           ? "The track goes back to the queue."
           : fillInFlow === "auto_chain"
             ? "The track goes on to its next person unchanged."
-            : "The track becomes an empty spot until you choose a fill-in or pass it."
+            : "The track becomes an empty spot until you choose a fill-in, or pass the track on unchanged."
       }`
     : "They hold no turn now, so no track changes.";
   const keeps =
@@ -177,6 +182,9 @@ export function BanDialog({
       : "Their seed and their edits stay in the album.";
 
   async function ban() {
+    if (hideCredit === null) {
+      return;
+    }
     setBusy(true);
     setProblem(null);
     try {
@@ -189,7 +197,7 @@ export function BanDialog({
       });
       onBanned(await currentPeople());
     } catch (error) {
-      setProblem(errorText(error, `${name} was not banned. Try again.`));
+      setProblem(errorText(error, `${name} was not blocked. Try again.`));
     } finally {
       setBusy(false);
     }
@@ -197,7 +205,7 @@ export function BanDialog({
 
   return (
     <Dialog
-      title={`Ban ${name}`}
+      title={`Block ${name}`}
       onClose={() => {
         if (!busy) {
           onClose();
@@ -215,9 +223,10 @@ export function BanDialog({
             actionId="ban-participant"
             className="dialog__danger-action"
             onClick={() => void ban()}
-            disabled={busy}
+            disabled={busy || hideCredit === null}
+            describedBy={hideCredit === null ? "block-credit-needed" : undefined}
           >
-            {busy ? "Banning…" : `Ban ${name}`}
+            {busy ? "Blocking…" : `Block ${name}`}
           </Button>
         </>
       }
@@ -233,9 +242,11 @@ export function BanDialog({
             : `${name} cannot join this event again.`}
         </li>
         <li>
-          {hideCredit
-            ? "The public credits show “Removed participant” in place of their name."
-            : "The public credits keep their name."}
+          {hideCredit === null
+            ? "You choose what the public credits show."
+            : hideCredit
+              ? "The public credits show “Removed participant” in place of their name."
+              : "The public credits keep their name."}
         </li>
         <li>The bot answers no more messages or files from them.</li>
         <li>You can unblock them in Settings. The removal stays.</li>
@@ -250,6 +261,11 @@ export function BanDialog({
         note={note}
         onNote={setNote}
       />
+      {hideCredit === null ? (
+        <p className="field-help" id="block-credit-needed">
+          Choose what the public credits show.
+        </p>
+      ) : null}
       {problem ? (
         <p className="field-help field-help--danger" role="alert">
           {problem}
@@ -270,7 +286,8 @@ export function BlockDialog({
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [picked, setPicked] = useState<MemberOption | null>(null);
   const [everyEvent, setEveryEvent] = useState(true);
-  const [hideCredit, setHideCredit] = useState(false);
+  // D-115: no default credit for a person in the event.
+  const [hideCredit, setHideCredit] = useState<boolean | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -291,7 +308,9 @@ export function BlockDialog({
     ? "The block is being saved."
     : account === ""
       ? "Choose a member or paste an account first."
-      : null;
+      : row !== null && hideCredit === null
+        ? "Choose what the public credits show."
+        : null;
 
   async function block() {
     setBusy(true);
@@ -301,7 +320,7 @@ export function BlockDialog({
         account,
         displayName: name ?? "",
         everyEvent: eventName === null ? true : everyEvent,
-        hideCredit: row !== null && hideCredit,
+        hideCredit: row !== null && hideCredit === true,
         note,
       });
       onBlocked(list.entries);
@@ -340,7 +359,7 @@ export function BlockDialog({
         </>
       }
     >
-      <p>
+      <p className="block-dialog__lead">
         A blocked person cannot join. The bot tells them once and answers no more messages or files
         from them.
       </p>

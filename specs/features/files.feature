@@ -146,16 +146,10 @@ Feature: Files, packs, and metadata
     And the app tells the host to choose a smaller file
 
   Scenario: A starter pack of the wrong kind names the accepted kinds
-    Given a draft event with a starter pack
-    When the host adds a file that the pack type does not take
+    Given a draft event
+    When the host adds a file that cannot be a starter pack
     Then the app refuses the pack
-    And the app names the kinds that the pack type accepts
-
-  Scenario: A template pack zip needs one module
-    Given a draft event with a module template and samples pack
-    When the host adds a zip with no module
-    Then the app refuses the pack
-    And the app names the missing module and the module kinds
+    And the app names the kinds that a starter pack can be
 
   Scenario: A template pack zip holds one module format
     Given a draft event with a module template and samples pack
@@ -171,12 +165,6 @@ Feature: Files, packs, and metadata
     And the app names the lock time
     And the app states that the event keeps its pack
 
-  Scenario: A no-pack event refuses a pack
-    Given a draft event that takes no pack
-    When the host adds a pack
-    Then the app refuses the pack
-    And the app tells the host where to change the pack type
-
   Scenario: An empty pack file is refused
     Given a draft event with a starter pack
     When the host adds an empty file
@@ -190,22 +178,10 @@ Feature: Files, packs, and metadata
     Then the app refuses the pack
     And the app tells the host to choose the file again
 
-  Scenario: The pack picker offers a zip and one module for a template pack
-    Given a draft event with a module template and samples pack
+  Scenario: The pack picker offers every starter pack kind
+    Given a draft event
     When the host opens the pack picker
-    Then the picker offers a zip and one module
-    And the picker offers no other kind
-
-  Scenario: The pack picker offers one zip for a samples-only pack
-    Given a draft event with a samples-only pack
-    When the host opens the pack picker
-    Then the picker offers a zip
-    And the picker offers no other kind
-
-  Scenario: The pack picker offers a module and an audio track for a reference pack
-    Given a draft event with a reference-track pack
-    When the host opens the pack picker
-    Then the picker offers one module and one audio track
+    Then the picker offers a module, a zip, and one audio file
     And the picker offers no other kind
 
   Scenario: The host adds a file for a participant

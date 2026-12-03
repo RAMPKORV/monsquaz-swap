@@ -11,11 +11,44 @@
 
 .band {
   grid-area: band;
-  background: var(--band);
 }
 
 .band--flat {
+  height: 3px;
   background: var(--line);
+}
+
+/* D-115: the band names the phase. Each step keeps a 3px bar of the band
+   colour above its label: done and current fill it, a later step stays a line. */
+.phase-stepper {
+  background: var(--surface);
+  border-bottom: var(--border-hairline) solid var(--line);
+}
+
+.phase-stepper ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phase-stepper__step {
+  padding: var(--space-1) var(--space-4);
+  border-top: 3px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.phase-stepper__step--done {
+  border-top-color: var(--brand-green-shade);
+}
+
+.phase-stepper__step--current {
+  border-top-color: var(--action);
+  color: var(--text);
+  font-weight: 800;
 }
 
 .brand {
@@ -200,4 +233,3 @@ kbd,
   padding-top: var(--space-3);
   border-top: var(--border-hairline) solid var(--line);
 }
-

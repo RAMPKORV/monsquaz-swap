@@ -56,9 +56,6 @@ describe("the create review", () => {
     expect(screen.getByRole("button", { name: "Review settings" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Use the defaults" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Small · 3 tracks each" }));
-    expect(screen.getByRole("button", { name: "Review settings" })).toBeInTheDocument();
-
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
     fireEvent.change(screen.getByLabelText("Editing rounds"), { target: { value: "2" } });
     expect(screen.getByRole("button", { name: "Review settings" })).toBeInTheDocument();
@@ -89,45 +86,36 @@ describe("the locked setup", () => {
 });
 
 describe("the starter pack step", () => {
-  it("names the requirement and hides it for a reference track", async () => {
+  // scenario: A starter pack is optional and has no type to choose
+  it("says the pack is optional and asks for no type or requirement (D-117)", async () => {
     await renderSetup("empty");
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
-    expect(
-      screen.getByRole("switch", { name: "A pack is required before Round 1 opens" }),
-    ).toHaveAttribute("aria-checked", "true");
-    expect(screen.queryByText("Starter pack review")).toBeNull();
-
-    fireEvent.change(screen.getByLabelText("Starter pack type"), {
-      target: { value: "Reference track" },
-    });
+    expect(screen.queryByLabelText("Starter pack type")).toBeNull();
     expect(
       screen.queryByRole("switch", { name: "A pack is required before Round 1 opens" }),
     ).toBeNull();
+    expect(screen.getByText(/A starter pack is optional\./)).toBeVisible();
   });
 
-  it("previews the pack message that participants receive", async () => {
-    await renderSetup("empty", { query: "?step=review" });
-    expect(screen.getByText("Preview the pack message")).toBeInTheDocument();
-    expect(screen.getByText(/Open the zip and load the template/)).toBeInTheDocument();
-  });
-
-  it("previews the reference track message without its audio", async () => {
+  it("previews the one pack message that participants receive", async () => {
+    // D-117: one pack kind, so the engine builds one pack message.
     await renderSetup("empty", {
       query: "?step=review",
       edit: (data) => {
-        data.draft.packType = "Reference track";
+        data.packPreview = "Open the zip and load the template.";
       },
     });
-    expect(screen.getAllByText(/Do not use its audio/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Preview the pack message")).toBeInTheDocument();
+    expect(screen.getByText(/Open the zip and load the template/)).toBeInTheDocument();
   });
 });
 
 describe("the derived shape line", () => {
   it("says how many tracks each person edits", async () => {
     await renderSetup("empty");
-    fireEvent.click(screen.getByRole("button", { name: "Small · 3 tracks each" }));
-    expect(
-      screen.getByText("4 rounds · 3 editing rounds · each person edits at most 3 tracks"),
-    ).toBeVisible();
+    fireEvent.click(screen.getByRole("radio", { name: /^Queue/ }));
+    fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
+    fireEvent.change(screen.getByLabelText("Claim cap"), { target: { value: "3" } });
+    expect(screen.getByText("Each person edits up to 3 tracks.")).toBeVisible();
   });
 });

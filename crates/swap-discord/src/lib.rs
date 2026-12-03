@@ -32,6 +32,7 @@ pub use port::{
     DiscordPort, EphemeralReply, FakeAttachmentFetcher, FakeDiscord, InboundDm, InteractionReply,
     InteractionUpdate, ModalRequest, OutboundFile, OutboundMessage, OwnHistory, SelectMenu,
     SelectOption, SentDm, SentFile, ShownModal, ThreadHistory, UPLOAD_LIMIT_BYTES, VisibleReply,
+    custom_ids,
 };
 pub use setup::{
     ApplicationInfo, BotIdentity, ChannelSummary, GuildSummary, MemberSummary,

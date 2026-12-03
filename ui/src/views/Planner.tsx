@@ -18,6 +18,7 @@ import {
 } from "../components";
 import type { StatusTone } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
+import { useTrackName } from "../trackNames";
 import { Icon } from "../icons";
 import { countOf, plural } from "../i18n";
 import { formatInstant } from "../format";
@@ -77,7 +78,7 @@ export function infeasibleFix(detail: string): { label: string; detail: string }
 export function planLegend(canFillIn: boolean): string[] {
   return [
     "R01 shows who seeded the track. Every later cell shows who edits it in that round.",
-    "The group under a track code is the group that seeded it.",
+    "The group under a track number is the group that seeded it.",
     "An empty spot means that no person edits the track in that round.",
     ...(canFillIn
       ? [
@@ -151,6 +152,8 @@ export function PlannerView({
   onLoadHandover: () => Promise<HandoverSheet>;
   onExportHandover: (format: "csv" | "html") => Promise<boolean>;
 }) {
+  // D-113: the host reads a track by its seed owner, never by its code.
+  const track = useTrackName();
   const [handoverOpen, setHandoverOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "handover",
   );
@@ -457,7 +460,7 @@ export function PlannerView({
   const holeCount = gapCount;
   const firstHoles = holes
     .slice(0, 4)
-    .map((hole) => `R${String(hole.round).padStart(2, "0")} ${hole.trackCode}`)
+    .map((hole) => `R${String(hole.round).padStart(2, "0")} ${track.name(hole.trackCode)}`)
     .join(", ");
   const holeSummary =
     holeCount === 0
@@ -509,6 +512,7 @@ export function PlannerView({
             ) : null}
             {viewAsParticipant ? null : <StatusChip tone={chip.tone}>{chip.label}</StatusChip>}
             <Button
+              title="A printable sheet of the event state, for a co-host or a second computer."
               variant="secondary"
               icon="download"
               readOnlyAllowed
@@ -838,25 +842,24 @@ export function PlannerView({
                       </tr>
                     </thead>
                     <tbody>
-                      {data.matrix.map((track, trackIndex) => (
+                      {data.matrix.map((row, trackIndex) => (
                         <tr
-                          key={track.trackCode}
+                          key={row.trackCode}
                           className={
-                            !viewAsParticipant &&
-                            selectedGroup &&
-                            track.ownerGroup === selectedGroup
+                            !viewAsParticipant && selectedGroup && row.ownerGroup === selectedGroup
                               ? "matrix__row--match"
                               : undefined
                           }
                         >
                           <th scope="row">
-                            <code>{track.trackCode}</code>
-                            {viewAsParticipant || !track.ownerGroup ? null : (
+                            <span className="visually-hidden">Track </span>
+                            {trackIndex + 1}
+                            {viewAsParticipant || !row.ownerGroup ? null : (
                               <small
                                 className="matrix__group-name"
-                                title={`Group ${track.ownerGroup}`}
+                                title={`Group ${row.ownerGroup}`}
                               >
-                                Group {track.ownerGroup}
+                                Group {row.ownerGroup}
                               </small>
                             )}
                           </th>
@@ -869,13 +872,19 @@ export function PlannerView({
                             ) : (
                               <span
                                 className="matrix__seed-owner"
-                                title={`Seeded by ${seedOwnerName(data, track.trackCode)}`}
+                                title={
+                                  track.names.hidden
+                                    ? undefined
+                                    : `Seeded by ${seedOwnerName(data, row.trackCode)}`
+                                }
                               >
-                                {shortName(seedOwnerName(data, track.trackCode))}
+                                {track.names.hidden
+                                  ? "Seed owner"
+                                  : shortName(seedOwnerName(data, row.trackCode))}
                               </span>
                             )}
                           </td>
-                          {track.cells.map((cell, roundIndex) => {
+                          {row.cells.map((cell, roundIndex) => {
                             const mine = cell.participantId === viewer?.participantId;
                             return (
                               <td key={cell.round}>
@@ -895,7 +904,7 @@ export function PlannerView({
                                       className="matrix-gap matrix-gap--action"
                                       aria-haspopup="dialog"
                                       {...cellProps(trackIndex, roundIndex)}
-                                      aria-label={`Empty spot: assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}`}
+                                      aria-label={`Empty spot: assign a fill-in for ${roundLabel(cell.round + 2)} ${track.name(cell.trackCode)}`}
                                       onClick={() =>
                                         setFillInTarget({
                                           trackCode: cell.trackCode,
@@ -917,7 +926,7 @@ export function PlannerView({
                                       className="matrix-edit matrix-gap--action"
                                       aria-haspopup="dialog"
                                       {...cellProps(trackIndex, roundIndex)}
-                                      aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, empty spot with no person`}
+                                      aria-label={`Edit ${roundLabel(cell.round + 2)} ${track.name(cell.trackCode)}, empty spot with no person`}
                                       onClick={() =>
                                         setEditCell({
                                           round: cell.round,
@@ -938,7 +947,7 @@ export function PlannerView({
                                     className="matrix-edit matrix-edit--fill-in"
                                     aria-haspopup="dialog"
                                     {...cellProps(trackIndex, roundIndex)}
-                                    aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}, person ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
+                                    aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} ${track.name(cell.trackCode)}, person ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
                                     onClick={() =>
                                       setFillInTarget({
                                         trackCode: cell.trackCode,
@@ -966,7 +975,7 @@ export function PlannerView({
                                     className="matrix-edit"
                                     aria-haspopup="dialog"
                                     {...cellProps(trackIndex, roundIndex)}
-                                    aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, edited by ${cell.participantName}`}
+                                    aria-label={`Edit ${roundLabel(cell.round + 2)} ${track.name(cell.trackCode)}, edited by ${cell.participantName}`}
                                     title={cell.participantName}
                                     onClick={() =>
                                       setEditCell({
@@ -1080,8 +1089,8 @@ export function PlannerView({
                           {group.participants.join(", ")}
                         </span>
                         <details className="group-list__tracks">
-                          <summary>Track codes</summary>
-                          <p>{group.trackCodes.join(", ")}</p>
+                          <summary>Tracks</summary>
+                          <p>{group.trackCodes.map((code) => track.Name(code)).join(", ")}</p>
                         </details>
                       </li>
                     ))}
@@ -1181,7 +1190,7 @@ export function PlannerView({
           {editTarget ? (
             <>
               <p>
-                Track <code>{editCell.trackCode}</code> in Round {editCell.round + 2} is edited by{" "}
+                {track.Name(editCell.trackCode)} in Round {editCell.round + 2} is edited by{" "}
                 <strong>{editTarget.participantName}</strong>. Choose a new person. The two people
                 swap tracks in this round.
               </p>
@@ -1220,14 +1229,15 @@ export function PlannerView({
               ) : null}
               {editCandidateInfo ? (
                 <p className="dialog__meta" aria-live="polite">
-                  After the swap: {editCandidateInfo.participantName} takes {editCell.trackCode};{" "}
-                  {editTarget.participantName} takes {editCandidateInfo.currentTrack}.
+                  After the swap: {editCandidateInfo.participantName} takes{" "}
+                  {track.name(editCell.trackCode)}; {editTarget.participantName} takes{" "}
+                  {track.name(editCandidateInfo.currentTrack)}.
                 </p>
               ) : null}
               <p className="dialog__meta">
                 The planner blocks an own track, the same track twice, or two people on one track.
-                The change creates plan v{data.version + 1}, a new commitment, and an audit entry.
-                No offers are sent and no one is marked as seen.
+                The change creates plan v{data.version + 1} and an audit entry. No offers are sent
+                and no one is marked as seen.
               </p>
               {editBusy ? (
                 <p className="visually-hidden" role="status">
@@ -1381,7 +1391,7 @@ export function PlannerView({
           <ul className="lock-holes">
             {holes.map((hole) => (
               <li key={`${hole.round}-${hole.trackCode}`}>
-                Round {hole.round}, track {hole.trackCode}
+                Round {hole.round}, {track.name(hole.trackCode)}
               </li>
             ))}
           </ul>
@@ -1526,6 +1536,9 @@ function PlanGraph({
     left.localeCompare(right),
   );
   const trackY = new Map(tracks.map((track, index) => [track, 28 + index * 30]));
+  // The graph names no owner: a track reads by its matrix row number.
+  const trackNo = (code: string) =>
+    `Track ${data.matrix.findIndex((row) => row.trackCode === code) + 1}`;
   const personY = new Map(people.map((person, index) => [person, 28 + index * 30]));
 
   return (
@@ -1571,7 +1584,7 @@ function PlanGraph({
             textAnchor="end"
             className="graph-label"
           >
-            {track}
+            {trackNo(track)}
           </text>
         ))}
         {people.map((person) => (

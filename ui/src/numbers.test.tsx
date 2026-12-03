@@ -5,7 +5,7 @@ import asyncFixture from "./data/fixtures/async.json";
 import denseFixture from "./data/fixtures/dense.json";
 import flexibleFixture from "./data/fixtures/flexible.json";
 import { statusCounts } from "./peopleStatus";
-import { gapLine, pairsLine } from "./views/mission/phase";
+import { turnsLine } from "./views/mission/phase";
 import { claimCapLimit, shownClaimCap } from "./views/People";
 import { plannerGapCount } from "./views/Planner";
 import type { AsyncOverview, EventSummary, PeopleData, PlanData } from "./types";
@@ -47,10 +47,8 @@ describe("the numbers agree across surfaces", () => {
   it("uses the same waiting number for both queue lines", () => {
     const mission = view<{ asyncOverview: AsyncOverview }>(asyncFixture, "mission");
     const overview = mission.asyncOverview;
-    const waiting = pairsLine(overview).match(/, (\d+) waiting\.$/)![1];
-    const head = gapLine(overview).match(/^(\d+) claims? wait/)![1];
+    const waiting = turnsLine(overview).match(/Not yet offered (\d+) /)![1];
     expect(waiting).toBe(String(overview.waitingClaims));
-    expect(head).toBe(String(overview.waitingClaims));
     // Waiting is the claims still reachable, not the whole pair space.
     expect(overview.waitingClaims).toBe(
       overview.targetHandoffs - overview.exposedPairs - overview.offeredPairs,

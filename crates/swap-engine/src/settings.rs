@@ -31,75 +31,17 @@ pub enum FillInFlow {
     HostList,
 }
 
-/// How the app protects the queue after an unclaimed offer expires (D-041).
+/// How the app answers an extension request (D-117, D-118). One event
+/// setting; the request buttons (1, 6, 12 hours) and the budget stay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
-pub enum ExpiryProtection {
-    /// The first expiry starts a 24-hour cooldown. The second expiry pauses
-    /// the participant until a resume or a host action.
+pub enum ExtensionPolicy {
+    /// Every request waits for the host. The default.
     #[default]
-    StrikeCooldown,
-    /// Every expiry starts a 24-hour cooldown. The app never pauses the
-    /// participant.
-    CooldownOnly,
-    /// The expiry opens a host decision. No automatic cooldown or pause.
-    HostReview,
-    /// The expiry has no automatic effect. The re-offer setting still
-    /// applies.
-    None,
-}
-
-/// When the queue can offer an expired `(track, participant)` pair again
-/// (D-041). The default is never.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum ReofferAfterExpiry {
-    #[default]
-    Never,
-    AfterCooldown,
-    LastResort,
-    HostDecides,
-}
-
-/// How the public reveal post shows skipped turns (REQ-ANON-006). During the
-/// event, skips are host-only in every mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum SkipVisibility {
-    /// The post does not mention skips.
-    HostOnly,
-    /// The post counts the skipped turns of each track without names.
-    #[default]
-    AnonymousAggregate,
-    /// The post names who skipped each track.
-    PublicNamed,
-}
-
-/// What the host gives participants to start a seed (D-044).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PackType {
-    /// A module template and samples.
-    #[default]
-    TemplateSamples,
-    /// Samples only. Participants use their own module template.
-    SamplesOnly,
-    /// One reference track. Participants copy its style, not its audio.
-    ReferenceTrack,
-    /// No host pack. The seed round opens without an upload.
-    None,
-}
-
-impl PackType {
-    /// Parse the stored setting. The host app stores the display label.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "template_samples" | "Module template + samples" => Some(Self::TemplateSamples),
-            "samples_only" | "Samples only" => Some(Self::SamplesOnly),
-            "reference_track" | "Reference track" => Some(Self::ReferenceTrack),
-            "none" | "None" => Some(Self::None),
-            _ => None,
-        }
-    }
+    AskHost,
+    /// The first request of a claimed turn, up to 6 hours, is approved at
+    /// once. Every later request waits for the host.
+    AutoFirstSixHours,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,7 +49,6 @@ impl PackType {
 pub struct EventSettings {
     pub mode: Mode,
     pub rounds: Option<u32>,
-    pub seed_window_secs: i64,
     pub final_round_window_secs: i64,
     pub seed_min: u32,
     pub claim_window_secs: i64,
@@ -120,8 +61,6 @@ pub struct EventSettings {
     /// The saved formats of an event from before D-087, or the default set.
     /// Setup no longer changes this list.
     pub allowed_extensions: Vec<String>,
-    pub pack_type: Option<String>,
-    pub pack_required: Option<bool>,
     pub group_mode: Option<String>,
     pub group_count: Option<u32>,
     pub group_size: Option<u32>,
@@ -131,14 +70,12 @@ pub struct EventSettings {
     pub group_levels: Option<Vec<swap_core::GroupLevel>>,
     pub rotation: Option<String>,
     pub scheduler: Option<String>,
-    pub swap_cadence: Option<String>,
     pub schedule_visibility: Option<String>,
     pub handoff_policy: Option<String>,
     pub async_expected_songs: Option<u32>,
     pub async_claims_per_participant: Option<u32>,
     pub async_release_time: Option<String>,
     pub async_wave_offset_secs: i64,
-    pub async_late_seeds: Option<bool>,
     /// The IANA zone of the host for the release wall-clock time (D-042).
     /// `None` keeps the old UTC behaviour for an event that has no zone.
     pub host_timezone: Option<String>,
@@ -146,17 +83,18 @@ pub struct EventSettings {
     /// `None` disables the reminder. It must be before the claim window
     /// (MSW-086).
     pub claim_reminder_secs: Option<i64>,
-    pub expiry_protection: ExpiryProtection,
-    pub reoffer_after_expiry: ReofferAfterExpiry,
-    pub quiet_hours_start: u8,
-    pub quiet_hours_end: u8,
+    /// How the app answers an extension request (D-118).
+    pub extension_policy: ExtensionPolicy,
+    /// The one host-chosen exception to invariant 5 (D-117): when set, a
+    /// claimed or overdue turn is skipped this many hours after its deadline.
+    /// `None` (the default) keeps every missed turn for the host.
+    pub auto_skip_grace_hours: Option<u32>,
     /// The default edit time a fill-in has after the claim, in seconds.
     pub fill_in_window_secs: i64,
     /// The claim window of a chain or host-list fill-in offer, in seconds
     /// (D-069).
     pub fill_in_claim_window_secs: i64,
     pub fill_in_flow: FillInFlow,
-    pub skip_visibility: SkipVisibility,
     /// Keep one status post in the announcement channel. The post edits in
     /// place and survives a restart (MSW-196). On by default.
     #[serde(default = "status_post_default")]
@@ -172,7 +110,6 @@ impl Default for EventSettings {
         Self {
             mode: Mode::Classic,
             rounds: None,
-            seed_window_secs: 7 * 24 * 60 * 60,
             final_round_window_secs: 48 * 60 * 60,
             seed_min: 2,
             claim_window_secs: 24 * 60 * 60,
@@ -183,32 +120,25 @@ impl Default for EventSettings {
                 .iter()
                 .map(|extension| (*extension).to_string())
                 .collect(),
-            pack_type: None,
-            pack_required: None,
             group_mode: None,
             group_count: None,
             group_size: None,
             group_levels: None,
             rotation: None,
             scheduler: None,
-            swap_cadence: None,
             schedule_visibility: None,
             handoff_policy: None,
             async_expected_songs: None,
             async_claims_per_participant: None,
             async_release_time: None,
             async_wave_offset_secs: 2 * 60 * 60,
-            async_late_seeds: None,
             host_timezone: None,
             claim_reminder_secs: Some(12 * 60 * 60),
-            expiry_protection: ExpiryProtection::HostReview,
-            reoffer_after_expiry: ReofferAfterExpiry::Never,
-            quiet_hours_start: 22,
-            quiet_hours_end: 8,
+            extension_policy: ExtensionPolicy::AskHost,
+            auto_skip_grace_hours: None,
             fill_in_window_secs: 24 * 60 * 60,
             fill_in_claim_window_secs: 6 * 60 * 60,
             fill_in_flow: FillInFlow::HostAppoints,
-            skip_visibility: SkipVisibility::AnonymousAggregate,
             status_post: true,
         }
     }
@@ -220,8 +150,6 @@ pub enum SettingsError {
     ClaimWindow,
     #[error("the round window must be positive")]
     RoundWindow,
-    #[error("the seed window must be positive")]
-    SeedWindow,
     #[error("the final round window must be positive")]
     FinalRoundWindow,
     #[error("the seed minimum must be at least 2")]
@@ -242,8 +170,6 @@ pub enum SettingsError {
     GroupLevel,
     #[error("the scheduler must be balanced, random_matching, or cyclic")]
     Scheduler,
-    #[error("the pack type must be template_samples, samples_only, reference_track, or none")]
-    PackType,
     #[error("the rotation must be participants, track_pools, or merge_resplit")]
     Rotation,
     #[error("the handoff policy must be Strict or Flexible")]
@@ -260,8 +186,8 @@ pub enum SettingsError {
     ClaimReminder,
     #[error("the second batch offset must be positive")]
     AsyncWaveOffset,
-    #[error("the quiet hours must be between 0 and 23")]
-    QuietHours,
+    #[error("the auto-skip grace must be between 1 and 336 hours")]
+    AutoSkipGrace,
     #[error("the fill-in window must be between 1 hour and 14 days")]
     FillInWindow,
     #[error("the fill-in claim window must be between 1 and 48 hours")]
@@ -289,9 +215,6 @@ impl EventSettings {
         }
         if self.round_window_secs <= 0 {
             return Err(SettingsError::RoundWindow);
-        }
-        if self.seed_window_secs <= 0 {
-            return Err(SettingsError::SeedWindow);
         }
         if self.final_round_window_secs <= 0 {
             return Err(SettingsError::FinalRoundWindow);
@@ -332,11 +255,6 @@ impl EventSettings {
             && swap_core::ScheduleStrategy::parse(scheduler).is_none()
         {
             return Err(SettingsError::Scheduler);
-        }
-        if let Some(pack_type) = &self.pack_type
-            && PackType::parse(pack_type).is_none()
-        {
-            return Err(SettingsError::PackType);
         }
         if let Some(rotation) = &self.rotation
             && swap_core::GroupRotation::parse(rotation).is_none()
@@ -387,8 +305,10 @@ impl EventSettings {
         {
             return Err(SettingsError::ClaimReminder);
         }
-        if self.quiet_hours_start > 23 || self.quiet_hours_end > 23 {
-            return Err(SettingsError::QuietHours);
+        if let Some(hours) = self.auto_skip_grace_hours
+            && !(1..=14 * 24).contains(&hours)
+        {
+            return Err(SettingsError::AutoSkipGrace);
         }
         if !(60 * 60..=14 * 24 * 60 * 60).contains(&self.fill_in_window_secs) {
             return Err(SettingsError::FillInWindow);
@@ -410,18 +330,6 @@ impl EventSettings {
     }
 
     /// The effective pack type. An event with no value uses the default.
-    pub fn pack_type(&self) -> PackType {
-        self.pack_type
-            .as_deref()
-            .and_then(PackType::parse)
-            .unwrap_or_default()
-    }
-
-    /// True when the host must upload a pack before the seed round opens.
-    pub fn requires_pack(&self) -> bool {
-        self.pack_type() != PackType::None && self.pack_required.unwrap_or(true)
-    }
-
     /// The nested level shape. An empty list means a flat plan.
     pub fn levels(&self) -> Vec<swap_core::GroupLevel> {
         self.group_levels.clone().unwrap_or_default()
@@ -502,56 +410,48 @@ mod tests {
         );
     }
 
-    // scenario: The starter pack type controls the seed round
+    // D-117, D-118: an old event JSON with removed settings still reads,
+    // and the removed values fall away.
     #[test]
-    fn the_pack_type_is_one_of_the_four_types() {
-        for (value, expected) in [
-            ("Module template + samples", PackType::TemplateSamples),
-            ("template_samples", PackType::TemplateSamples),
-            ("Samples only", PackType::SamplesOnly),
-            ("samples_only", PackType::SamplesOnly),
-            ("Reference track", PackType::ReferenceTrack),
-            ("reference_track", PackType::ReferenceTrack),
-            ("None", PackType::None),
-            ("none", PackType::None),
+    fn an_old_event_with_removed_settings_still_reads() {
+        let settings: EventSettings = serde_json::from_str(
+            r#"{"pack_required": true, "pack_type": "Reference track",
+                "expiry_protection": "strike_cooldown",
+                "reoffer_after_expiry": "after_cooldown",
+                "quiet_hours_start": 22, "quiet_hours_end": 8,
+                "skip_visibility": "public_named", "async_late_seeds": true,
+                "swap_cadence": "Calendar", "seed_window_secs": 604800}"#,
+        )
+        .unwrap();
+        settings.validate().unwrap();
+        assert_eq!(settings.extension_policy, ExtensionPolicy::AskHost);
+        assert_eq!(settings.auto_skip_grace_hours, None);
+        let saved = serde_json::to_string(&settings).unwrap();
+        for gone in [
+            "pack_required",
+            "pack_type",
+            "expiry_protection",
+            "reoffer_after_expiry",
+            "quiet_hours",
+            "skip_visibility",
+            "async_late_seeds",
+            "swap_cadence",
+            "seed_window_secs",
         ] {
-            let settings = EventSettings {
-                pack_type: Some(value.to_string()),
-                ..EventSettings::default()
-            };
-            settings.validate().unwrap();
-            assert_eq!(settings.pack_type(), expected, "{value}");
-            assert_eq!(
-                settings.requires_pack(),
-                expected != PackType::None,
-                "{value}"
-            );
+            assert!(!saved.contains(gone), "{gone} in {saved}");
         }
-        assert_eq!(
-            EventSettings::default().pack_type(),
-            PackType::TemplateSamples
-        );
-        let settings = EventSettings {
-            pack_type: Some("Samples and template".to_string()),
-            ..EventSettings::default()
-        };
-        assert_eq!(settings.validate(), Err(SettingsError::PackType));
     }
 
     #[test]
-    fn a_pack_is_required_only_when_the_type_uses_one() {
-        let none = EventSettings {
-            pack_type: Some("none".to_string()),
-            pack_required: Some(true),
-            ..EventSettings::default()
-        };
-        assert!(!none.requires_pack());
-        assert!(EventSettings::default().requires_pack());
-        let optional = EventSettings {
-            pack_required: Some(false),
-            ..EventSettings::default()
-        };
-        assert!(!optional.requires_pack());
+    fn the_auto_skip_grace_is_off_by_default_and_bounded() {
+        assert_eq!(EventSettings::default().auto_skip_grace_hours, None);
+        for (hours, valid) in [(1, true), (336, true), (0, false), (337, false)] {
+            let settings = EventSettings {
+                auto_skip_grace_hours: Some(hours),
+                ..EventSettings::default()
+            };
+            assert_eq!(settings.validate().is_ok(), valid, "{hours}");
+        }
     }
 
     #[test]
@@ -709,51 +609,7 @@ mod tests {
         assert_eq!(settings.fill_in_claim_window_secs, 21_600);
         assert_eq!(settings.fill_in_flow, FillInFlow::HostAppoints);
         assert_eq!(settings.claim_reminder_secs, Some(43_200));
-        assert_eq!(settings.expiry_protection, ExpiryProtection::HostReview);
-        assert_eq!(settings.reoffer_after_expiry, ReofferAfterExpiry::Never);
         assert_eq!(settings.host_timezone, None);
-    }
-
-    #[test]
-    fn the_expiry_and_reoffer_presets_use_snake_case() {
-        let settings: EventSettings = serde_json::from_str(
-            r#"{
-                "expiry_protection": "host_review",
-                "reoffer_after_expiry": "last_resort"
-            }"#,
-        )
-        .unwrap();
-        assert_eq!(settings.expiry_protection, ExpiryProtection::HostReview);
-        assert_eq!(
-            settings.reoffer_after_expiry,
-            ReofferAfterExpiry::LastResort
-        );
-        for (expiry, reoffer) in [
-            ("cooldown_only", "after_cooldown"),
-            ("none", "host_decides"),
-            ("strike_cooldown", "never"),
-        ] {
-            let json = format!(
-                r#"{{"expiry_protection": "{expiry}", "reoffer_after_expiry": "{reoffer}"}}"#
-            );
-            let settings: EventSettings = serde_json::from_str(&json).unwrap();
-            settings.validate().unwrap();
-        }
-        assert!(
-            serde_json::from_str::<EventSettings>(r#"{"expiry_protection": "pause"}"#).is_err()
-        );
-        assert!(
-            serde_json::from_str::<EventSettings>(r#"{"reoffer_after_expiry": "always"}"#).is_err()
-        );
-    }
-
-    /// MSW-283: no automatic pause by default. The automatic pause is an
-    /// explicit setting only. The scenario rewording waits for the owner.
-    #[test]
-    fn the_default_expiry_preset_opens_a_host_decision() {
-        let settings = EventSettings::default();
-        assert_eq!(settings.expiry_protection, ExpiryProtection::HostReview);
-        assert_eq!(settings.reoffer_after_expiry, ReofferAfterExpiry::Never);
     }
 
     // scenario: The claim reminder presets are 6, 12, none, and custom

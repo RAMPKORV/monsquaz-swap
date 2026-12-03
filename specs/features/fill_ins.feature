@@ -88,12 +88,6 @@ Feature: Skips and fill-ins
     And the bot passes over a person who is not eligible now
     And the bot opens a host decision after the last person on the list
 
-  Scenario: A fill-in chain respects quiet hours
-    Given the next fill-in in a chain is inside their quiet hours
-    When the chain reaches that person
-    Then the bot waits until the quiet hours end
-    And the bot sends the offer after the quiet hours
-
   Scenario: A fill-in chain survives a restart
     Given a fill-in chain with one open offer
     When the host app restarts
@@ -101,10 +95,9 @@ Feature: Skips and fill-ins
     Then the bot offers the track to the next person in the chain
 
   Scenario: A fill-in chain never moves a round
-    Given a fill-in chain that waits for quiet hours
-    When the host opens the next round
-    Then the chain stops
-    And the track passes unchanged
+    Given a fill-in chain with one open offer
+    When the deadline tick runs after the round deadline
+    Then the app does not open the next round
 
   Scenario: The host sets the fill-in due time
     Given an open round with a round deadline
@@ -158,28 +151,14 @@ Feature: Skips and fill-ins
     Then the bot asks the fill-in for the final title
     And the app stores the title for the reveal
 
-  Scenario: The default re-offer rule blocks an expired fill-in pair
-    Given a fill-in offer that expired
-    And the default never re-offer setting
-    When the host appoints that fill-in to the same track
-    Then the app refuses the appointment
-    And the app does not mark the pair as seen
-
-  Scenario: An automatic fill-in chain does not bypass the host re-offer
-    Given an event with the host-decides re-offer setting
-    And a fill-in pair that expired
+  Scenario: A fill-in chain re-offers an expired pair only as a last resort
+    Given a fill-in pair that expired
     When the automatic chain looks for the next person
+    And another fill-in can take the track
     Then the chain does not offer the expired pair
-    And a host appointment can offer the pair
-
-  Scenario: A fill-in re-offer waits for the cooldown
-    Given a fill-in offer that expired
-    And the after-cooldown re-offer setting
-    When the host appoints that fill-in before the cooldown ends
-    Then the app refuses the appointment
-    When the host appoints that fill-in after the cooldown ends
-    Then the app sends a new offer for the same track
-
+    When no other person can take the track
+    Then the chain offers the expired pair
+    And a host appointment can offer the pair at once
 
   Scenario: The host passes a stranded track unchanged
     Given a track with a stranded holder in an open round

@@ -28,8 +28,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 // The text of src-tauri/src/host.rs ACTION_NOT_RECORDED.
-const NOT_RECORDED =
-  "Nothing changed. The app could not record the action. Try again.";
+const NOT_RECORDED = "Nothing changed. The app could not record the action. Try again.";
 
 beforeEach(() => {
   window.sessionStorage.clear();
@@ -87,21 +86,18 @@ describe("host action failures", () => {
 
   // scenario: A failed settings save keeps the old settings
   it("tells the host that the new settings were not saved", async () => {
-    vi.mocked(saveSettings)
-      .mockReset()
-      .mockRejectedValue("the settings file was not replaced");
+    vi.mocked(saveSettings).mockReset().mockRejectedValue("the settings file was not replaced");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
-    fireEvent.change(screen.getByLabelText("Keep files for"), {
-      target: { value: "30" },
-    });
+    // D-117: no file retention field. Any settings change makes the form dirty.
+    const zone = screen.getByLabelText("Event timezone") as HTMLSelectElement;
+    const other = Array.from(zone.options).find((option) => option.value !== zone.value)!;
+    fireEvent.change(zone, { target: { value: other.value } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save changes" })[0]);
     expect(
-      await screen.findByText(
-        "Could not save settings. Your changes are still here. Retry.",
-      ),
+      await screen.findByText("Could not save settings. Your changes are still here. Retry."),
     ).toBeInTheDocument();
     expect(screen.queryByText("Settings saved on this computer.")).toBeNull();
   });

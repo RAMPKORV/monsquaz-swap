@@ -44,7 +44,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376559899810"
+              "value": "Ilya"
             },
             {
               "label": "Status",
@@ -135,8 +135,8 @@
               "value": "12"
             },
             {
-              "label": "Fill-ins",
-              "value": "2"
+              "label": "Dropped",
+              "value": "284019376607414596, 284019376615333727"
             }
           ],
           "id": "audit-4",
@@ -210,10 +210,6 @@
               "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
             },
             {
-              "label": "Late seeds in batch events",
-              "value": "No"
-            },
-            {
               "label": "Async release time",
               "value": "18:00"
             },
@@ -226,8 +222,8 @@
               "value": "86400"
             },
             {
-              "label": "Expiry protection",
-              "value": "strike_cooldown"
+              "label": "Extension policy",
+              "value": "ask_host"
             },
             {
               "label": "Fill-in claim window (seconds)",
@@ -274,26 +270,6 @@
               "value": "classic"
             },
             {
-              "label": "Pack required",
-              "value": "Yes"
-            },
-            {
-              "label": "Pack type",
-              "value": "Module template + samples"
-            },
-            {
-              "label": "Quiet hours end",
-              "value": "8"
-            },
-            {
-              "label": "Quiet hours start",
-              "value": "22"
-            },
-            {
-              "label": "Reoffer after an expired offer",
-              "value": "never"
-            },
-            {
               "label": "Rotation",
               "value": "Participants"
             },
@@ -310,20 +286,8 @@
               "value": "2"
             },
             {
-              "label": "Seed window (seconds)",
-              "value": "604800"
-            },
-            {
-              "label": "Skip visibility",
-              "value": "anonymous_aggregate"
-            },
-            {
               "label": "Status post",
               "value": "Yes"
-            },
-            {
-              "label": "Release cadence",
-              "value": "K rounds"
             }
           ],
           "id": "audit-1",
@@ -401,8 +365,9 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "fillIns": 2,
+        "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000009",
         "lateSeedCount": 0,
@@ -411,9 +376,7 @@
         "nextRound": 4,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
-        "participants": 14,
+        "participants": 12,
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "between-rounds",
@@ -436,15 +399,11 @@
         },
         {
           "label": "People",
-          "value": "14 active, including 2 without a seed"
+          "value": "12 active"
         },
         {
           "label": "Tracks",
           "value": "12 anonymous tracks"
-        },
-        {
-          "label": "Seed round",
-          "value": "7 days (Round 1)"
         },
         {
           "label": "Round length",
@@ -896,7 +855,7 @@
           "state": "done"
         },
         {
-          "caption": "14 active",
+          "caption": "12 active",
           "id": "roster",
           "label": "Participants",
           "state": "done"
@@ -920,6 +879,20 @@
           "state": "next"
         }
       ],
+      "trackOwners": {
+        "S37GD2": "Tomáš",
+        "S3HP9J": "Aiko",
+        "SA5BPJ": "Ilya",
+        "SCZ7MH": "Noor",
+        "SG9DBL": "Priya",
+        "SHCB7Z": "Jonas",
+        "SP6SB8": "Kwame",
+        "SUDJCA": "Lena K",
+        "SUENNZ": "Zeynep",
+        "SV76T6": "Sofía",
+        "SXPNS2": "Mateus",
+        "SZCHAD": "Hana"
+      },
       "unresolved": [],
       "writer": null
     },
@@ -927,8 +900,7 @@
       "counts": {
         "active": 12,
         "editing": 0,
-        "expired": 0,
-        "fillIns": 2,
+        "fillIns": 0,
         "gone": 0,
         "late": 0,
         "paused": 0,
@@ -941,8 +913,9 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "fillIns": 2,
+        "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000009",
         "lateSeedCount": 0,
@@ -951,9 +924,7 @@
         "nextRound": 4,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
-        "participants": 14,
+        "participants": 12,
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "between-rounds",
@@ -973,10 +944,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Noor",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376512385024",
@@ -1007,10 +977,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Mateus",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376520304155",
@@ -1041,10 +1010,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Aiko",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376528223286",
@@ -1075,10 +1043,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Lena K",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376536142417",
@@ -1109,10 +1076,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kwame",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376544061548",
@@ -1143,10 +1109,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Sofía",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376551980679",
@@ -1177,10 +1142,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ilya",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 1,
           "holding": null,
           "id": "284019376559899810",
@@ -1211,10 +1175,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Priya",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376567818941",
@@ -1245,10 +1208,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jonas",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376575738072",
@@ -1279,10 +1241,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Zeynep",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376583657203",
@@ -1313,10 +1274,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Tomáš",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376591576334",
@@ -1347,10 +1307,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Hana",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376599495465",
@@ -1377,67 +1336,10 @@
             "trackCode": "SP6SB8"
           },
           "timezone": "Asia/Seoul"
-        },
-        {
-          "away": [],
-          "blocked": false,
-          "cooldownUntil": null,
-          "deliveryRisk": false,
-          "displayName": "Remy",
-          "expiryStrikes": 0,
-          "handoffsUsed": 0,
-          "holding": null,
-          "id": "284019376607414596",
-          "joinedAt": 1795111200,
-          "late": false,
-          "linkedName": null,
-          "maxHandoffs": 20,
-          "nudge": {
-            "allowed": false,
-            "lastAt": null,
-            "reason": "No turn is due now."
-          },
-          "offer": null,
-          "restoreExpiresAt": null,
-          "restorePending": false,
-          "role": "Fill-in",
-          "seedTrack": null,
-          "status": "Ready",
-          "submitted": null,
-          "timezone": "Europe/Paris"
-        },
-        {
-          "away": [],
-          "blocked": false,
-          "cooldownUntil": null,
-          "deliveryRisk": false,
-          "displayName": "Ada",
-          "expiryStrikes": 0,
-          "handoffsUsed": 0,
-          "holding": null,
-          "id": "284019376615333727",
-          "joinedAt": 1795111800,
-          "late": false,
-          "linkedName": null,
-          "maxHandoffs": 20,
-          "nudge": {
-            "allowed": false,
-            "lastAt": null,
-            "reason": "No turn is due now."
-          },
-          "offer": null,
-          "restoreExpiresAt": null,
-          "restorePending": false,
-          "role": "Fill-in",
-          "seedTrack": null,
-          "status": "Ready",
-          "submitted": null,
-          "timezone": "Europe/London"
         }
       ]
     },
     "plan": {
-      "commitment": "30a85ff923f45cfe7866b7e9adce53c4",
       "committed": true,
       "event": {
         "claimCap": 11,
@@ -1446,8 +1348,9 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "fillIns": 2,
+        "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000009",
         "lateSeedCount": 0,
@@ -1456,9 +1359,7 @@
         "nextRound": 4,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
-        "participants": 14,
+        "participants": 12,
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "between-rounds",
@@ -2862,7 +2763,7 @@
               "createdAt": 1795021200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "3284e471505070bb53ef557085dfef3c",
+              "fileId": "9f1a8f13bbb57aa8f6262effd64dbc5c",
               "finalVersion": false,
               "holderId": "284019376583657203",
               "holderName": "Zeynep",
@@ -2881,7 +2782,7 @@
               "createdAt": 1795550400,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "c5ef39cee4eb66ceb69862fa6979f9e4",
+              "fileId": "3284e471505070bb53ef557085dfef3c",
               "finalVersion": false,
               "holderId": "284019376512385024",
               "holderName": "Noor",
@@ -2902,7 +2803,7 @@
               "createdAt": 1795723200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "59598f2c79865ce1e5ae407689c494e4",
+              "fileId": "c5ef39cee4eb66ceb69862fa6979f9e4",
               "finalVersion": true,
               "holderId": "284019376567818941",
               "holderName": "Priya",
@@ -2957,7 +2858,7 @@
               "createdAt": 1794949200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "ecc3e48a0e2152f4c3800b4acd27acac",
+              "fileId": "59598f2c79865ce1e5ae407689c494e4",
               "finalVersion": false,
               "holderId": "284019376551980679",
               "holderName": "Sofía",
@@ -2976,7 +2877,7 @@
               "createdAt": 1795553100,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "802e39e7a2bc49075102315d4792025c",
+              "fileId": "ecc3e48a0e2152f4c3800b4acd27acac",
               "finalVersion": false,
               "holderId": "284019376567818941",
               "holderName": "Priya",
@@ -2997,7 +2898,7 @@
               "createdAt": 1795725900,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "13988f4537573f1aa9b5976ea424acd4",
+              "fileId": "802e39e7a2bc49075102315d4792025c",
               "finalVersion": true,
               "holderId": "284019376583657203",
               "holderName": "Zeynep",
@@ -3048,7 +2949,7 @@
               "createdAt": 1794913200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "a702e4a2cbf2352d28bd1fb61c2ee464",
+              "fileId": "13988f4537573f1aa9b5976ea424acd4",
               "finalVersion": false,
               "holderId": "284019376536142417",
               "holderName": "Lena K",
@@ -3067,7 +2968,7 @@
               "createdAt": 1795547700,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "03c7e42716ddca102dcaba3382c4286c",
+              "fileId": "a702e4a2cbf2352d28bd1fb61c2ee464",
               "finalVersion": false,
               "holderId": "284019376599495465",
               "holderName": "Hana",
@@ -3088,7 +2989,7 @@
               "createdAt": 1795720500,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "97323984ab78c0237ca347b270d4070c",
+              "fileId": "03c7e42716ddca102dcaba3382c4286c",
               "finalVersion": true,
               "holderId": "284019376575738072",
               "holderName": "Jonas",
@@ -3139,7 +3040,7 @@
               "createdAt": 1795057200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "5ee63d64c25eeef187559261712937ac",
+              "fileId": "97323984ab78c0237ca347b270d4070c",
               "finalVersion": false,
               "holderId": "284019376599495465",
               "holderName": "Hana",
@@ -3158,7 +3059,7 @@
               "createdAt": 1795558500,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "cb7be8072dc3f8de2389380a4982d996",
+              "fileId": "5ee63d64c25eeef187559261712937ac",
               "finalVersion": false,
               "holderId": "284019376544061548",
               "holderName": "Kwame",
@@ -3179,7 +3080,7 @@
               "createdAt": 1795731300,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "381192a9992902cb0c259298aea1f7ec",
+              "fileId": "cb7be8072dc3f8de2389380a4982d996",
               "finalVersion": true,
               "holderId": "284019376559899810",
               "holderName": "Ilya",
@@ -3232,7 +3133,7 @@
               "createdAt": 1795039200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "a4a73d4c048e0cb87068fde79fbf2b6a",
+              "fileId": "381192a9992902cb0c259298aea1f7ec",
               "finalVersion": false,
               "holderId": "284019376591576334",
               "holderName": "Tomáš",
@@ -3251,7 +3152,7 @@
               "createdAt": 1795528800,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "ac8f92db14cac73d5eca114e5ce7d554",
+              "fileId": "a4a73d4c048e0cb87068fde79fbf2b6a",
               "finalVersion": false,
               "holderId": "284019376583657203",
               "holderName": "Zeynep",
@@ -3272,7 +3173,7 @@
               "createdAt": 1795701600,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "19253d7d802fd12a916234458546d22e",
+              "fileId": "ac8f92db14cac73d5eca114e5ce7d554",
               "finalVersion": true,
               "holderId": "284019376512385024",
               "holderName": "Noor",
@@ -3326,7 +3227,7 @@
               "createdAt": 1794967200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "85bae81feb94db173bcee5970c3f43f4",
+              "fileId": "19253d7d802fd12a916234458546d22e",
               "finalVersion": false,
               "holderId": "284019376559899810",
               "holderName": "Ilya",
@@ -3345,7 +3246,7 @@
               "createdAt": 1795534200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "f25092c256f9e50406d5d72af82e8dea",
+              "fileId": "85bae81feb94db173bcee5970c3f43f4",
               "finalVersion": false,
               "holderId": "284019376520304155",
               "holderName": "Mateus",
@@ -3366,7 +3267,7 @@
               "createdAt": 1795707000,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "c39392781d873e59925a88dc4ebddb2c",
+              "fileId": "f25092c256f9e50406d5d72af82e8dea",
               "finalVersion": true,
               "holderId": "284019376528223286",
               "holderName": "Aiko",
@@ -3421,7 +3322,7 @@
               "createdAt": 1794931200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "30293d1a88ec4846b363cd6f1b411436",
+              "fileId": "c39392781d873e59925a88dc4ebddb2c",
               "finalVersion": false,
               "holderId": "284019376544061548",
               "holderName": "Kwame",
@@ -3440,7 +3341,7 @@
               "createdAt": 1795545000,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "e4d60a1ad90dd39a71a73290f123701a",
+              "fileId": "30293d1a88ec4846b363cd6f1b411436",
               "finalVersion": false,
               "holderId": "284019376575738072",
               "holderName": "Jonas",
@@ -3463,7 +3364,7 @@
               "createdAt": 1795717800,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "78405f786da8c9adf5db30f6d50d28d4",
+              "fileId": "e4d60a1ad90dd39a71a73290f123701a",
               "finalVersion": true,
               "holderId": "284019376599495465",
               "holderName": "Hana",
@@ -3516,7 +3417,7 @@
               "createdAt": 1794859200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "be015f5fafd7e774a7aaf9d0b749b44a",
+              "fileId": "78405f786da8c9adf5db30f6d50d28d4",
               "finalVersion": false,
               "holderId": "284019376512385024",
               "holderName": "Noor",
@@ -3535,7 +3436,7 @@
               "createdAt": 1795536900,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "516bb4bd4472dd874e95e5071daffa70",
+              "fileId": "be015f5fafd7e774a7aaf9d0b749b44a",
               "finalVersion": false,
               "holderId": "284019376551980679",
               "holderName": "Sofía",
@@ -3558,7 +3459,7 @@
               "createdAt": 1795709700,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "972cb4a486a1fb4ee6a9f843d52c8e62",
+              "fileId": "516bb4bd4472dd874e95e5071daffa70",
               "finalVersion": true,
               "holderId": "284019376591576334",
               "holderName": "Tomáš",
@@ -3611,7 +3512,7 @@
               "createdAt": 1794985200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "2a970a021b3cf161dc3985c2d6b5b164",
+              "fileId": "972cb4a486a1fb4ee6a9f843d52c8e62",
               "finalVersion": false,
               "holderId": "284019376567818941",
               "holderName": "Priya",
@@ -3630,7 +3531,7 @@
               "createdAt": 1795539600,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "705809e95d6c0f28f2f48506fdcb0d32",
+              "fileId": "2a970a021b3cf161dc3985c2d6b5b164",
               "finalVersion": false,
               "holderId": "284019376591576334",
               "holderName": "Tomáš",
@@ -3652,7 +3553,7 @@
               "createdAt": 1795712400,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "03c25f46f207053b17acec044a4cee48",
+              "fileId": "705809e95d6c0f28f2f48506fdcb0d32",
               "finalVersion": true,
               "holderId": "284019376551980679",
               "holderName": "Sofía",
@@ -3705,7 +3606,7 @@
               "createdAt": 1794877200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "49835f2e34362302686b2b4a60a5231a",
+              "fileId": "03c25f46f207053b17acec044a4cee48",
               "finalVersion": false,
               "holderId": "284019376520304155",
               "holderName": "Mateus",
@@ -3724,7 +3625,7 @@
               "createdAt": 1795555800,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "dcedb48bc8d1191559ac2df8c26dff04",
+              "fileId": "49835f2e34362302686b2b4a60a5231a",
               "finalVersion": false,
               "holderId": "284019376528223286",
               "holderName": "Aiko",
@@ -3745,7 +3646,7 @@
               "createdAt": 1795728600,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "fd7b2b1e5c5df5e31ae268f899a6b94c",
+              "fileId": "dcedb48bc8d1191559ac2df8c26dff04",
               "finalVersion": true,
               "holderId": "284019376536142417",
               "holderName": "Lena K",
@@ -3798,7 +3699,7 @@
               "createdAt": 1795003200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "6a10d5c0c7c2ffd0f34bb9447b457e16",
+              "fileId": "fd7b2b1e5c5df5e31ae268f899a6b94c",
               "finalVersion": false,
               "holderId": "284019376575738072",
               "holderName": "Jonas",
@@ -3817,7 +3718,7 @@
               "createdAt": 1795715100,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "244fd5d98593e20920e24500791d559c",
+              "fileId": "6a10d5c0c7c2ffd0f34bb9447b457e16",
               "finalVersion": true,
               "holderId": "284019376520304155",
               "holderName": "Mateus",
@@ -3873,7 +3774,7 @@
               "createdAt": 1794895200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "90e5807bf0f8ebf675ce520b9838689a",
+              "fileId": "244fd5d98593e20920e24500791d559c",
               "finalVersion": false,
               "holderId": "284019376528223286",
               "holderName": "Aiko",
@@ -3892,7 +3793,7 @@
               "createdAt": 1795531500,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "4b248094aec9ce2f809c0a6f070e11f4",
+              "fileId": "90e5807bf0f8ebf675ce520b9838689a",
               "finalVersion": false,
               "holderId": "284019376536142417",
               "holderName": "Lena K",
@@ -3911,7 +3812,7 @@
               "createdAt": 1795704300,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "b7ba2b371a2ed81cd4c4d81d4d3a192e",
+              "fileId": "4b248094aec9ce2f809c0a6f070e11f4",
               "finalVersion": true,
               "holderId": "284019376544061548",
               "holderName": "Kwame",
@@ -3937,7 +3838,7 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
       "posts": [
-        "Night Shift Vol. 2 — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep · edited by R2 Noor · R3 Priya\n**SV76T6** (SV76T6)\nStarted by Sofía · edited by R2 Priya · R3 Zeynep\n**SUDJCA** (SUDJCA)\nStarted by Lena K · edited by R2 Hana · R3 Jonas\n**SZCHAD** (SZCHAD)\nStarted by Hana · edited by R2 Kwame · R3 Ilya\n**S37GD2** (S37GD2)\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya · edited by R2 Mateus · R3 Aiko\n**SP6SB8** (SP6SB8)\nStarted by Kwame · edited by R2 Jonas · R3 Hana\n**SCZ7MH** (SCZ7MH)\nStarted by Noor · edited by R2 Sofía · R3 Tomáš\n**SG9DBL** (SG9DBL)\nStarted by Priya · edited by R2 Tomáš · R3 Sofía\n**SXPNS2** (SXPNS2)\nStarted by Mateus · edited by R2 Aiko · R3 Lena K\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by R3 Mateus · 1 skipped turn\n**S3HP9J** (S3HP9J)\nStarted by Aiko · edited by R2 Lena K · R3 Kwame"
+        "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep · edited by R2 Noor · R3 Priya\n**Untitled · Sofía's seed**\nStarted by Sofía · edited by R2 Priya · R3 Zeynep\n**Untitled · Lena K's seed**\nStarted by Lena K · edited by R2 Hana · R3 Jonas\n**Untitled · Hana's seed**\nStarted by Hana · edited by R2 Kwame · R3 Ilya\n**Untitled · Tomáš's seed**\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor\n**Untitled · Ilya's seed**\nStarted by Ilya · edited by R2 Mateus · R3 Aiko\n**Untitled · Kwame's seed**\nStarted by Kwame · edited by R2 Jonas · R3 Hana\n**Untitled · Noor's seed**\nStarted by Noor · edited by R2 Sofía · R3 Tomáš\n**Untitled · Priya's seed**\nStarted by Priya · edited by R2 Tomáš · R3 Sofía\n**Untitled · Mateus' seed**\nStarted by Mateus · edited by R2 Aiko · R3 Lena K\n**Untitled · Jonas' seed**\nStarted by Jonas · edited by R3 Mateus · 1 skipped turn\n**Untitled · Aiko's seed**\nStarted by Aiko · edited by R2 Lena K · R3 Kwame"
       ],
       "publishBlockers": [
         {
@@ -3978,14 +3879,15 @@
       "draft": {
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
-        "asyncLateSeeds": false,
         "asyncReleaseTime": "18:00",
+        "autoSkipGraceHours": null,
         "claimReminderHours": null,
         "claimWindowHours": 24,
-        "expiryProtection": "strike_cooldown",
+        "extensionPolicy": "ask_host",
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
+        "finalRoundWindowHours": 48,
         "groupCount": 2,
         "groupMode": "Manual",
         "groupSize": 7,
@@ -3993,22 +3895,17 @@
         "hostTimezone": "Europe/Stockholm",
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
-        "packRequired": true,
-        "packType": "Module template + samples",
-        "quietHoursEnd": 8,
-        "quietHoursStart": 22,
-        "reofferAfterExpiry": "never",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
-        "statusPost": true,
-        "swapCadence": "K rounds"
+        "statusPost": true
       },
       "editable": [
         "round_length",
-        "quiet_hours"
+        "extension_policy",
+        "auto_skip"
       ],
       "event": {
         "claimCap": 11,
@@ -4017,8 +3914,9 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "fillIns": 2,
+        "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000009",
         "lateSeedCount": 0,
@@ -4027,9 +3925,7 @@
         "nextRound": 4,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
-        "participants": 14,
+        "participants": 12,
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "between-rounds",
@@ -4053,11 +3949,7 @@
       "lockedWhen": "after the participants are fixed",
       "minExchangeRounds": 11,
       "notice": null,
-      "packPreviews": {
-        "referenceTrack": "Reference track night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "samplesOnly": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "templateSamples": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it."
-      },
+      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip in OpenMPT and use the files in it.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
       "roundLengthFromRound": 4,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,

@@ -109,17 +109,25 @@ export const fields: readonly FieldSpec[] = [
     file: "views/Setup.tsx",
   },
   {
-    id: "quiet-start",
+    id: "extension-policy",
     provenance: "PICK",
     control: "choice",
-    source: "The host picks the first quiet hour from the 24 hours of the day.",
+    source:
+      "The host picks how the app answers a request for more time. The default asks the host.",
     file: "views/Setup.tsx",
   },
   {
-    id: "quiet-end",
-    provenance: "PICK",
-    control: "choice",
-    source: "The host picks the last quiet hour from the 24 hours of the day.",
+    id: "auto-skip-hours",
+    provenance: "KEEP",
+    control: "text",
+    source: "The host types the grace hours after turning on the auto-skip. It is off by default.",
+    file: "views/Setup.tsx",
+  },
+  {
+    id: "final-round-window",
+    provenance: "KEEP",
+    control: "text",
+    source: "The host tunes the last round's length. It starts at the round window.",
     file: "views/Setup.tsx",
   },
   {
@@ -144,20 +152,6 @@ export const fields: readonly FieldSpec[] = [
     file: "views/Setup.tsx",
   },
   {
-    id: "async-expiry-protection",
-    provenance: "PICK",
-    control: "choice",
-    source: "The host picks what an expired offer does.",
-    file: "views/Setup.tsx",
-  },
-  {
-    id: "async-reoffer",
-    provenance: "PICK",
-    control: "choice",
-    source: "The host picks when the app can offer an expired track again.",
-    file: "views/Setup.tsx",
-  },
-  {
     id: "async-claim-reminder",
     provenance: "PICK",
     control: "choice",
@@ -169,13 +163,6 @@ export const fields: readonly FieldSpec[] = [
     provenance: "KEEP",
     control: "text",
     source: "The host types the custom reminder hour after picking Custom hours.",
-    file: "views/Setup.tsx",
-  },
-  {
-    id: "pack-type",
-    provenance: "PICK",
-    control: "choice",
-    source: "The host picks the starter pack type.",
     file: "views/Setup.tsx",
   },
   {
@@ -207,13 +194,6 @@ export const fields: readonly FieldSpec[] = [
     file: "views/Setup.tsx",
   },
   {
-    id: "cadence",
-    provenance: "PICK",
-    control: "choice",
-    source: "The host picks when the groups rotate.",
-    file: "views/Setup.tsx",
-  },
-  {
     id: "locked-round-window",
     provenance: "KEEP",
     control: "text",
@@ -225,20 +205,6 @@ export const fields: readonly FieldSpec[] = [
     provenance: "PICK",
     control: "choice",
     source: "The host picks the reason that the event log records.",
-    file: "views/Setup.tsx",
-  },
-  {
-    id: "locked-quiet-start",
-    provenance: "PICK",
-    control: "choice",
-    source: "The host picks the first quiet hour of the new round length.",
-    file: "views/Setup.tsx",
-  },
-  {
-    id: "locked-quiet-end",
-    provenance: "PICK",
-    control: "choice",
-    source: "The host picks the last quiet hour of the new round length.",
     file: "views/Setup.tsx",
   },
 
@@ -405,7 +371,7 @@ export const pendingFields: readonly { file: string; count: number; reason: stri
   },
   {
     file: "views/Settings.tsx",
-    count: 3,
+    count: 2,
     reason: "Settings follows the setup flow pilot.",
   },
   {
@@ -425,13 +391,7 @@ export const pendingFields: readonly { file: string; count: number; reason: stri
  * render, so the scan cannot read it here; the count is pinned so an added one
  * fails until it is recorded.
  */
-export const dynamicFields: readonly { file: string; count: number; reason: string }[] = [
-  {
-    file: "views/Setup.tsx",
-    count: 1,
-    reason: "HourOfDayField stamps the field id that its caller names.",
-  },
-];
+export const dynamicFields: readonly { file: string; count: number; reason: string }[] = [];
 
 /** Files that the provenance scan reads. */
 export const scannedFiles: readonly string[] = [

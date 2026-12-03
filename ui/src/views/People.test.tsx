@@ -40,8 +40,7 @@ function row(over: Partial<PersonRow>): PersonRow {
     joinedAt: 1_794_859_200,
     deliveryRisk: false,
     away: [],
-    expiryStrikes: 0,
-    cooldownUntil: null,
+    expiryCount: 0,
     late: false,
     holding: null,
     nudge: { allowed: false, reason: "No turn is due now.", lastAt: null },
@@ -63,7 +62,7 @@ const roster: PersonRow[] = [
   row({ id: "bo", displayName: "Bo", status: "Paused" }),
   row({ id: "cy", displayName: "Cy", late: true, holding: held }),
   row({ id: "dee", displayName: "Dee", holding: held }),
-  row({ id: "eli", displayName: "Eli", expiryStrikes: 2 }),
+  row({ id: "eli", displayName: "Eli", expiryCount: 2 }),
   row({ id: "fay", displayName: "Fay", status: "Left" }),
   row({ id: "gus", displayName: "Gus", status: "Removed" }),
   row({ id: "hana", displayName: "Hana", role: "Fill-in", seedTrack: null, holding: held }),
@@ -94,10 +93,10 @@ describe("participant status model", () => {
     renderPeople();
     const totals = screen.getByLabelText("Participant totals");
     expect(totals).toHaveTextContent("5 active");
-    expect(totals).toHaveTextContent("1 ready");
     expect(totals).toHaveTextContent("1 late");
     expect(totals).toHaveTextContent("1 editing");
-    expect(totals).toHaveTextContent("1 offer expired");
+    // D-117: an expired offer is not a status and not a total.
+    expect(totals).not.toHaveTextContent(/expired/);
     expect(totals).toHaveTextContent("1 paused");
     expect(totals).toHaveTextContent("1 fill-in");
 
@@ -164,5 +163,24 @@ describe("addPersonRefusal", () => {
     );
     expect(addPersonRefusal(event({ round: 11, totalRounds: 11 }))).toBeNull();
     expect(addPersonRefusal(event({ stage: "Schedule review", round: 0 }))).toBeNull();
+  });
+});
+
+// D-117 drops signups without a first track, so no demo fixture holds a
+// fill-in row any more. A host-added fill-in still exists; the leave dialog
+// must still say it has no personal seed track.
+describe("the leave dialog for a fill-in", () => {
+  it("states that a fill-in has no personal seed track", () => {
+    window.history.pushState({}, "", "/?dialog=leave&person=fillin");
+    renderPeople(
+      people([
+        row({ id: "ana", displayName: "Ana" }),
+        row({ id: "remy", displayName: "Remy", role: "Fill-in", seedTrack: null }),
+      ]),
+    );
+    const dialog = screen.getByRole("dialog", { name: /Mark Remy as left/ });
+    expect(within(dialog).getByText("This person has no personal seed track.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/seed track stays in the event/)).not.toBeInTheDocument();
+    window.history.pushState({}, "", "/");
   });
 });

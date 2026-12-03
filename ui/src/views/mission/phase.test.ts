@@ -3,12 +3,13 @@ import {
   canCloseJoin,
   emptyTracksLine,
   exchangeRangeLine,
-  gapLine,
+  gapReasonsLine,
   joinCard,
   missionPhaseLine,
-  pairsLine,
+  turnsLine,
   quietLine,
   seedTracksLine,
+  timelineLine,
 } from "./phase";
 import { setNow } from "../../format";
 import type { EventSummary } from "../../types";
@@ -36,8 +37,7 @@ function event(overrides: Partial<EventSummary>): EventSummary {
     seedDeadlineAt: null,
     lateSeedCount: 0,
     packId: null,
-    packType: "Module template + samples",
-    packNeeded: true,
+    hasPack: true,
     rotation: "Participants",
     openSchedule: false,
     handoffPolicy: "Strict",
@@ -52,9 +52,23 @@ function event(overrides: Partial<EventSummary>): EventSummary {
 describe("mission phase line", () => {
   beforeEach(() => setNow(1_795_798_800 - 6 * 3600));
   afterEach(() => setNow(null));
-  it("names the current round and its deadline", () => {
-    expect(missionPhaseLine(event({}), "Europe/Stockholm")).toBe(
-      "Round 3 closes Fri 27 Nov · 18:00 (in 6h)",
+  // R1 #16: the timeline line states the instant, so the header states it
+  // only as a relative time, and one instant never prints twice.
+  it("names the current round and its deadline once", () => {
+    expect(missionPhaseLine(event({}), "Europe/Stockholm")).toBe("Round 3 closes in 6h");
+    expect(timelineLine(event({}), "Europe/Stockholm")).toContain("Fri 27 Nov · 18:00");
+    const joining = event({
+      phase: "seed-round",
+      round: 1,
+      seedRoundOpen: true,
+      seedDeadlineAt: 1_795_798_800,
+    });
+    // D-116: classic keeps Round 1; joining names the signup inside it.
+    expect(missionPhaseLine(joining, "Europe/Stockholm")).toBe(
+      "Round 1 is open · joining · seed deadline in 6h",
+    );
+    expect(missionPhaseLine({ ...joining, mode: "Async" }, "Europe/Stockholm")).toBe(
+      "Joining is open · seed deadline in 6h",
     );
   });
 
@@ -144,14 +158,14 @@ describe("mission phase line", () => {
     }
   });
 
-  it("names each track that will stay empty", () => {
+  it("names each track that will stay empty by its seed owner", () => {
     expect(emptyTracksLine([])).toBeNull();
-    expect(emptyTracksLine(["S5D658"])).toBe("Track S5D658 will stay empty.");
-    expect(emptyTracksLine(["S5D658", "S3HP9J"])).toBe(
-      "Track S5D658 and Track S3HP9J will stay empty.",
+    expect(emptyTracksLine(["Mira's seed"])).toBe("Mira's seed will stay empty.");
+    expect(emptyTracksLine(["Mira's seed", "Noor's seed"])).toBe(
+      "Mira's seed and Noor's seed will stay empty.",
     );
-    expect(emptyTracksLine(["S5D658", "S3HP9J", "SXPNS2"])).toBe(
-      "Track S5D658, Track S3HP9J and Track SXPNS2 will stay empty.",
+    expect(emptyTracksLine(["a track", "Noor's seed", "Kai's seed"])).toBe(
+      "A track, Noor's seed and Kai's seed will stay empty.",
     );
   });
 });
@@ -222,17 +236,10 @@ describe("join card phase", () => {
 
   // Every closed state, with the phrase each one must never show.
   const closed: Array<[string, Partial<EventSummary>, string]> = [
-    ["the seed deadline passed", { seedDeadlineAt: now - 3 * 3600 }, "Seed intake is closed"],
     [
       "the participants are fixed",
       { phase: "seed-complete", seedRoundOpen: false },
       "participants are fixed",
-    ],
-    ["the seed round has not opened", { phase: "setup", seedRoundOpen: false }, "not opened"],
-    [
-      "async intake closed",
-      { mode: "Async", seedDeadlineAt: now - 3 * 3600 },
-      "Seed intake is closed",
     ],
   ];
 
@@ -244,6 +251,35 @@ describe("join card phase", () => {
     expect(card.headline).toContain(note);
     const shown = [card.meta, card.note ?? "", card.headline].join(" ");
     expect(sellsJoin(shown)).toBe(false);
+  });
+
+  // scenario: The join card stays open after the seed deadline until the host closes joining
+  it("keeps the join card open after the seed deadline in both modes", () => {
+    for (const mode of ["Classic", "Async"] as const) {
+      const card = joinCard(event({ ...joining, mode, seedDeadlineAt: now - 3 * 3600 }));
+      expect(card.open).toBe(true);
+      expect(card.meta).toBe("Seed deadline passed");
+      expect(card.note).toContain("People can still join until you close joining.");
+      expect(card.headline).not.toMatch(/Nobody can join|intake is closed/i);
+    }
+  });
+
+  // scenario: People can join a Draft before Round 1 opens
+  it("keeps the join card open in Draft and says when the bot writes", () => {
+    const draft = event({
+      ...joining,
+      phase: "setup",
+      stage: "Setup",
+      seedRoundOpen: false,
+      participants: 3,
+    });
+    const card = joinCard(draft);
+    expect(card.open).toBe(true);
+    expect(card.seedStep).toBeNull();
+    expect(card.note).toBe(
+      "People who join now hear from the bot when Round 1 opens. 3 people signed up so far.",
+    );
+    expect(joinCard({ ...draft, mode: "Async" }).note).toContain("when you open joining");
   });
 
   it("keeps an async join open while intake runs", () => {
@@ -286,13 +322,15 @@ describe("join card phase", () => {
     const closed = event({ ...joining, seedDeadlineAt: now - 3 * 3600 });
     const none = joinCard({ ...closed, lateSeedCount: 0 });
     expect(none.note).not.toMatch(/late seed/i);
-    expect(none.note).toBe("Seed intake is closed.");
+    expect(none.note).toBe(
+      "A seed sent now waits for your decision. People can still join until you close joining.",
+    );
 
     const one = joinCard({ ...closed, lateSeedCount: 1 });
-    expect(one.note).toBe("1 late seed waits for your decision.");
+    expect(one.note).toMatch(/^1 late seed waits for your decision\. /);
 
     const two = joinCard({ ...closed, lateSeedCount: 2 });
-    expect(two.note).toBe("2 late seeds wait for your decision.");
+    expect(two.note).toMatch(/^2 late seeds wait for your decision\. /);
   });
 });
 
@@ -318,7 +356,7 @@ describe("async wave lines", () => {
 
   it("names the wave, not a bare number", () => {
     expect(quietLine(async, "Europe/Stockholm", overview)).toMatch(
-      /^Nothing needs you\. Batch 2 releases /,
+      /^Nothing needs you\. Batch 2 goes out by itself on /,
     );
     expect(missionPhaseLine(async, "Europe/Stockholm", overview)).toMatch(
       /^Queue · batch 2 · next release /,
@@ -326,39 +364,29 @@ describe("async wave lines", () => {
   });
 });
 
-describe("gap line", () => {
-  const base = {
-    waitingClaims: 80,
-    gapCount: 80,
-    gapReasons: [{ reason: "not offered", count: 80 }],
-  };
-
-  it("drops the reason count when one reason covers every open pair", () => {
-    expect(gapLine(base as never)).toBe("80 claims wait for an offer. Not offered yet.");
+describe("queue turn counts (R1 #7)", () => {
+  // scenario: The async queue counts exposed, offered, and possible pairs
+  it("uses one noun and three counts that add up to the total", () => {
+    expect(
+      turnsLine({
+        exposedPairs: 8,
+        offeredPairs: 2,
+        waitingClaims: 30,
+        targetHandoffs: 40,
+      } as never),
+    ).toBe("Taken 8 · Offered 2 · Not yet offered 30 (of 40 turns)");
   });
 
-  it("labels each reason in sentence case", () => {
+  it("labels each open-pair reason, or says nothing when no pair is open", () => {
     expect(
-      gapLine({
-        waitingClaims: 3,
-        gapCount: 5,
+      gapReasonsLine({
         gapReasons: [
           { reason: "expired", count: 2 },
           { reason: "claim cap", count: 3 },
         ],
       } as never),
-    ).toBe("3 claims wait for an offer. 5 pairs are still open. Expired: 2 · Claim cap reached: 3");
-  });
-  // scenario: The async queue counts exposed, offered, and possible pairs
-
-  it("says claims, offers out, and waiting in plain words", () => {
-    expect(
-      pairsLine({
-        exposedPairs: 8,
-        offeredPairs: 2,
-        waitingClaims: 30,
-      } as never),
-    ).toBe("8 claims, 2 offers out, 30 waiting.");
+    ).toBe("Expired: 2 · Claim cap reached: 3");
+    expect(gapReasonsLine({ gapReasons: [] } as never)).toBeNull();
   });
 });
 
@@ -389,18 +417,18 @@ describe("late seed count after a decision", () => {
   // TODO(scenario): The join card drops a late seed that the host decided (proposal pending approval)
   it("does not claim a late seed waits when none is pending", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 0 }));
-    expect(card.note).toBe("Seed intake is closed.");
+    expect(card.note).not.toMatch(/late seed/i);
     expect(card.headline).not.toContain("late seed");
   });
 
   it("names the one late seed with a singular verb", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 1 }));
-    expect(card.note).toBe("1 late seed waits for your decision.");
+    expect(card.note).toMatch(/^1 late seed waits for your decision\. /);
   });
 
   it("names two late seeds with a plural verb", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 2 }));
-    expect(card.note).toBe("2 late seeds wait for your decision.");
+    expect(card.note).toMatch(/^2 late seeds wait for your decision\. /);
   });
 
   it("drops the late seed sentence from the phase line", () => {

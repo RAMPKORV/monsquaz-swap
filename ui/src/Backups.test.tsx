@@ -433,6 +433,7 @@ describe("BackupCard", () => {
     for (const kind of ["Extensions (1)", "Skips (1)", "Track titles (1)", "Turn plans (1)"]) {
       expect(within(loss as HTMLElement).getByText(kind)).toBeInTheDocument();
     }
+    // A backup can hold another event, so an unknown owner keeps the code.
     expect(within(loss as HTMLElement).getByText(/Track S7F3A/)).toBeInTheDocument();
     expect(within(loss as HTMLElement).getByText(/User 0/)).toBeInTheDocument();
     expect(warning).not.toHaveTextContent(/claims and submissions/i);

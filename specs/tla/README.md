@@ -72,17 +72,13 @@ The models describe the event rules, not the implementation. See
   reachable.
 - `SwapHoleMutation.tla`: the hole mutation wrapper. It checks that a hole is
   never offered to the track seeder and never marks the pair seen.
-- `SwapAsync.tla`: the Ready gate, the claim window, the expiry ban and
-  cooldown, pause/resume, the re-offer policy, the claim target, and one wave.
+- `SwapAsync.tla`: the Ready gate, the claim window, the fixed expiry rule
+  (no pause, no cooldown, last-resort re-offer; D-117, D-118), pause/resume,
+  the claim target, and one wave.
 - `SwapAsyncPR.tla`: 2 participants × 2 tracks, 3 ticks, one claim each.
 - `SwapAsyncNightly.tla`: 3 participants × 2 tracks, 6 ticks, one claim each,
   with a left participant.
-- `SwapAsyncMutation.tla` and `.cfg`: the 4 × 4 structural mutation set with
-  `PolicySet = {"never"}`.
-- `SwapAsyncCooldownMutation.cfg`: the 4 × 4 bound with
-  `PolicySet = {"after_cooldown"}`.
-- `SwapAsyncLastResortMutation.cfg`: the 4 × 4 bound with
-  `PolicySet = {"last_resort"}`.
+- `SwapAsyncMutation.tla` and `.cfg`: the 4 × 4 structural mutation set.
 - `SwapWriter.tla`: the single-writer guard, the fencing epoch, the lease
   heartbeat, takeover, and fenced sends.
 - `SwapWriterPR.cfg`: 2 machines, epoch 4, 4 ticks.
@@ -125,7 +121,7 @@ Claim properties:
 | `AtMostOneOfferPerTrack` | A track has at most one open offer. | PRD REQ-SCHED-003 |
 | `AtMostOneOfferPerPerson` | A participant has at most one open offer. | PRD REQ-SCHED-003 |
 | `AtMostOneActivePerPerson` | A participant has at most one open offer or held track. | PRD REQ-SCHED-003 |
-| `NoExpiredReoffer` | An expired pair is never offered again under the default `never` setting. | PRD REQ-DELIVERY-002 |
+| `NoExpiredReoffer` | This model never offers an expired pair again. The last-resort re-offer (D-118) is in `SwapAsync`; a stricter model is still safe for these invariants. | PRD REQ-DELIVERY-002 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Delivery properties:
@@ -178,7 +174,6 @@ Reveal properties:
 | `NoIdentityBeforeReveal` | Before the gate, the participant projection has no seed owner, title, or comment fact in any mode. It has no editor assignment fact in hidden mode. An open schedule can show the editor assignment (D-045). | PRD REQ-ANON-001, REQ-ANON-004 |
 | `StreamSafeDefault` | Stream-safe is on at Init. While it is on, the presenter has no identity or assignment fact. It turns off only after host confirmation, before or after publish. | PRD REQ-ANON-007, REQ-REVEAL-003 |
 | `PublishedImpliesPlanComplete` | A reveal is published only after the plan is complete. | PRD REQ-REVEAL-001 |
-| `PublishedImpliesCommitmentVerified` | A reveal is published only after the commitment is verified. | PRD REQ-SCHED-005 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Async properties:
@@ -194,12 +189,10 @@ Async properties:
 | `ClaimsWithinCap` | A participant sees at most the per-participant claim target. | PRD REQ-ASYNC-004 |
 | `ReadyGate` | An offer is created only for a Ready participant. A later pause does not close an existing offer. | PRD REQ-ASYNC-006 |
 | `EligibilityGate` | An offer goes only to an Active Participant. A left participant and a fill-in are not eligible. | PRD REQ-ASYNC-006 |
-| `CooldownGate` | An offer goes only to a participant outside the expiry cooldown. | PRD REQ-ASYNC-006, D-041 |
 | `NoPausedWave` | A wave creates offers only while the event is Active. | `async_queue.feature` |
 | `ClaimWithinWindow` | A claim occurs no later than the claim deadline. | PRD REQ-ASYNC-002 |
-| `NoExpiredReoffer` | Under `never`, an expired pair is not offered again. | PRD REQ-ASYNC-006 |
-| `ExpiredPairCooldown` | Under `after_cooldown`, an expired pair returns only after the pair cooldown. | PRD REQ-ASYNC-006, D-041 |
-| `LastResortOnlyNeeded` | Under `last_resort`, an expired pair returns only when no other eligible person can take the track. | PRD REQ-ASYNC-006, D-041 |
+| `LastResortOnlyNeeded` | An expired pair returns only when no other eligible person can take the track. | PRD REQ-ASYNC-006, D-118 |
+| `NoExpiryPause` | Only a person's own pause makes them not ready. An expiry never pauses anyone. | PRD REQ-ASYNC-006, D-117 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Inbound properties:
@@ -273,16 +266,12 @@ the exchange matching), `NoRepeat`, `NoOwnTrack`, `NoSeenRepeat`,
 `NoIdentityBeforeReveal` (a hidden-mode assignment leak, open-mode owner, title,
 and comment leaks, and a seed owner as an open assignment),
 `StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
-`NoBlockedPressPublishes`, `PublishedImpliesPlanComplete`, and
-`PublishedImpliesCommitmentVerified`. The async mutation set breaks
-`TypeOK`, `ReadyGate`, `ClaimWithinWindow`, `NoExpiredReoffer`, `CooldownGate`,
-`NoPausedWave`, `ClaimsWithinCap`, `AtMostOneOfferPerPerson`,
-`AtMostOneOfferPerTrack`, `AtMostOneActivePerPerson`,
-`AtMostOneClaimPerTrack`, `NoRepeat`, `EligibilityGate`,
-`ExpiredPairCooldown`, `LastResortOnlyNeeded`, and `NoOwnOffer`. The
-expiry-ban mutation uses the never config, the pair-cooldown mutation uses the
-after-cooldown config, and the last-resort mutation uses the last-resort
-config. The fill-in set adds 29 distinct mutations. The delivery set also
+`NoBlockedPressPublishes`, and `PublishedImpliesPlanComplete`. The async
+mutation set breaks `NoExpiryPause`, `ReadyGate`, `ClaimWithinWindow`,
+`LastResortOnlyNeeded`, `NoPausedWave`, `ClaimsWithinCap`,
+`AtMostOneOfferPerPerson`, `AtMostOneOfferPerTrack`,
+`AtMostOneActivePerPerson`, `AtMostOneClaimPerTrack`, `NoRepeat`,
+`EligibilityGate`, and `NoOwnOffer`. The fill-in set adds 29 distinct mutations. The delivery set also
 breaks `NoDuplicateDelivery` (a send that ignores the nonce), `NoLostEffect`
 under a crash (a crash that drops in-flight rows), and the liveness property
 `EventuallyTerminal` (a spec without fairness). The gate detects 84 mutations
@@ -304,7 +293,7 @@ detail for an invariant failure, and a prefix replay command.
 
 | Model | Action | Trace action |
 |---|---|---|
-| `SwapClaim` | `Offer`, `Claim`, `Expire`, `SkipBefore`, `Submit`, `SkipAfter` | `OpenRound`, `Claim`, `Expire`, `SkipBefore`, `Submit`, `SkipAfter` |
+| `SwapClaim` | `Offer`, `Claim`, `Expire`, `SkipBefore`, `Submit`, `SkipAfter` (`AutoSkip` has no trace step yet) | `OpenRound`, `Claim`, `Expire`, `SkipBefore`, `Submit`, `SkipAfter` |
 | `SwapSchedule` | `AssignRound`, `Seal` | `AssignPlan`, `Seal` |
 | `SwapReveal` | `Claim`, `Resolve`, `CompletePlan`, `VerifyCommitment`, `HostPress`, `Publish` | `OpenRound`, `Resolve`, `CompletePlan`, `VerifyCommitment`, `HostPress`, `Publish` |
 

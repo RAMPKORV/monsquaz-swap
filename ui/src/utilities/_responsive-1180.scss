@@ -73,18 +73,12 @@
     max-height: max(240px, calc(100vh - 380px));
   }
 
-
   /* The person's zone and join date stay visible. The zone wraps; a long
      IANA name never pushes the menu off the row (MSW-220). */
   .people-table th,
   .people-table td {
     padding-right: var(--space-2);
     padding-left: var(--space-2);
-  }
-
-  .people-table .col-timezone {
-    width: 140px;
-    overflow-wrap: break-word;
   }
 
   .people-table .col-joined {
@@ -131,4 +125,3 @@
     overflow-x: auto;
   }
 }
-

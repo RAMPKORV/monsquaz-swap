@@ -51,7 +51,9 @@ describe("status post toggle", () => {
         onSave={vi.fn()}
       />,
     );
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: "Keep a status post in the announcement channel" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(/On\. The setting is locked\./)).toBeInTheDocument();
   });
 

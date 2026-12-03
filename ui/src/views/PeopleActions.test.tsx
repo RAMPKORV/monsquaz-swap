@@ -27,8 +27,7 @@ function row(over: Partial<PersonRow>): PersonRow {
     joinedAt: 1_800_000_000,
     deliveryRisk: false,
     away: [],
-    expiryStrikes: 0,
-    cooldownUntil: null,
+    expiryCount: 0,
     holding: null,
     nudge: { allowed: false, reason: "No turn is due now.", lastAt: null },
     ...over,
@@ -57,8 +56,7 @@ function event(): EventSummary {
     seedDeadlineAt: null,
     lateSeedCount: 0,
     packId: null,
-    packType: "None",
-    packNeeded: false,
+    hasPack: false,
     rotation: "Participants",
     openSchedule: false,
     handoffPolicy: "Strict",
@@ -119,15 +117,15 @@ describe("row menu keyboard order", () => {
     expect(document.activeElement).not.toBe(file);
 
     fireEvent.keyDown(enabled[0]!, { key: "ArrowUp" });
-    expect(document.activeElement).toHaveTextContent("Ban…");
+    expect(document.activeElement).toHaveTextContent("Block…");
   });
 
-  it("puts Remove and Ban last, after a divider, in the danger tone", async () => {
+  it("puts Remove and Block last, after a divider, in the danger tone", async () => {
     renderPeople();
     const menu = await openMenu("Noor");
     const items = within(menu).getAllByRole("menuitem");
     const labels = items.map((item) => item.textContent?.trim() ?? "");
-    expect(labels.slice(-2)).toEqual(["Remove from the event…", "Ban…"]);
+    expect(labels.slice(-2)).toEqual(["Remove from the event…", "Block…"]);
     for (const item of items.slice(-2)) {
       expect(item).toHaveClass("row-menu__danger");
     }

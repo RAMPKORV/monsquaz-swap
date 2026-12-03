@@ -63,25 +63,24 @@ pub use engine::{
     PauseOutcome, PlanEditCandidate, RevealComment, RevealOutcome, RevealPackage, RevealStats,
     RevealTrack, RevealVersion, RevealVersionRole, RewindOutcome, RoundHole, ScheduleOutcome,
     SeedOpenOutcome, SkipOutcome, StartOutcome, SubmissionSource, SubmitOutcome, SubmitRequest,
-    TrackCredits, UnresolvedTurn, VerifyOutcome, accept_late_seed, add_availability,
-    add_seeded_person_as, add_track_comment, async_coverage, async_release_wall_times,
-    async_wave_preview, claim, create_event, create_event_in, create_event_with_secret,
-    decide_deadline, decide_expiry, decide_expiry_as, decide_extension, decide_extension_as,
-    dispatch_async_release, dispatch_async_wave, edit_plan_assignment, event_status, expire_offer,
-    extend_after_outage, extend_seed_deadline, generate_schedule, host_passed_slots,
-    import_for_participant, join_with_seed, join_with_seed_from, late_seed_feasibility, left_holes,
-    list_availability, lock_roster, move_round_deadline, next_async_release, open_decisions,
-    open_round, open_seed_round, outage_held_tracks, pack_preview, participant_schedule,
-    pause_event, paused_since, pending_late_seeds, plan_edit_candidates, post_join_message,
-    record_online, recover_outage, redact_track_comment, reject_late_seed, rejoin_note,
-    remove_availability, reopen_seed_round, repair_group_schedule, request_extension, resume_event,
-    reveal, reveal_delivering, reveal_package, reveal_with_channel, reveal_zip, rewind_track,
-    round_holes, send_outage_note, set_participant_ready, set_track_title,
-    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip,
-    skip_for_participant, start_async_event, start_event, start_event_accepting_gaps,
+    TrackCredits, UnresolvedTurn, accept_late_seed, add_availability, add_seeded_person_as,
+    add_track_comment, async_coverage, async_release_wall_times, async_wave_preview, claim,
+    create_event, create_event_in, create_event_with_secret, decide_deadline, decide_expiry,
+    decide_expiry_as, decide_extension, decide_extension_as, dispatch_async_release,
+    dispatch_async_wave, edit_plan_assignment, event_status, expire_offer, extend_after_outage,
+    extend_seed_deadline, generate_schedule, host_passed_slots, import_for_participant,
+    join_with_seed, join_with_seed_from, late_seed_feasibility, left_holes, list_availability,
+    lock_roster, move_round_deadline, next_async_release, open_decisions, open_round,
+    open_seed_round, outage_held_tracks, pack_preview, participant_schedule, pause_event,
+    paused_since, pending_late_seeds, plan_edit_candidates, post_join_message, record_online,
+    recover_outage, redact_track_comment, reject_late_seed, rejoin_note, remove_availability,
+    reopen_seed_round, repair_group_schedule, request_extension, resume_event, reveal,
+    reveal_delivering, reveal_package, reveal_with_channel, reveal_zip, rewind_track, round_holes,
+    send_outage_note, set_participant_ready, set_track_title, set_track_title_for_user,
+    set_track_title_for_user_on_track, set_turn_note, signup, skip, skip_for_participant,
+    skip_turn, start_async_event, start_event, start_event_accepting_gaps,
     start_event_with_channel, stop_async_event, submit, submit_attachment, submit_for_participant,
     tick_deadlines, titles_waiting, unresolved_turns, unresolved_turns_for_rounds, upload_pack,
-    verify_commitment,
 };
 pub use exports::{
     ExportError, KeepsakeBatch, KeepsakeFolder, Runbook, RunbookDeadline, RunbookRecovery,
@@ -99,9 +98,7 @@ pub use handover::{HandoverHeader, HandoverImport, HandoverRow, HandoverSheet, h
 pub use host_import::{
     HostImportOverride, ImportReason, ImportRefusal, ImportRule, host_import_refusal,
 };
-pub use ids::{
-    CommitmentInputs, RandomError, assignment_id, plan_commitment, plan_commitment_v2, track_code,
-};
+pub use ids::{RandomError, assignment_id, track_code};
 pub use inbound::InboundService;
 pub use leave::{
     LEAVE_CONFIRM_SECS, LEAVE_WARNING, LeaveActor, LeaveOutcome, REMOVED_TEXT,
@@ -130,10 +127,7 @@ pub use seed_review::{
     SeedIntake, SeedReview, SeedReviewError, SeedReviewOutcome, decide_seed_review,
     record_seed_review, review_card, seed_reviews,
 };
-pub use settings::{
-    EventSettings, ExpiryProtection, FillInFlow, Mode, PackType, ReofferAfterExpiry, SettingsError,
-    SkipVisibility,
-};
+pub use settings::{EventSettings, ExtensionPolicy, FillInFlow, Mode, SettingsError};
 pub use settings_update::{SettingsLock, SettingsUpdate, editable_fields, update_event_settings};
 pub use status_post::{
     STATUS_POST_DEBOUNCE_SECS, StatusPostOutcome, flush_current_status_post, flush_status_post,

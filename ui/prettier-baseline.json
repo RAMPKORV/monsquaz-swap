@@ -50,18 +50,6 @@
       "count": 1
     },
     {
-      "file": "ui/e2e/playtests/participant-components.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/e2e/playtests/r3-join.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/e2e/playtests/restore-backup.spec.ts",
       "rule": "format",
       "text": "not formatted with Prettier",
@@ -86,12 +74,6 @@
       "count": 1
     },
     {
-      "file": "ui/e2e/playtests/wave3-participant.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/e2e/playtests/writer-takeover.spec.ts",
       "rule": "format",
       "text": "not formatted with Prettier",
@@ -111,12 +93,6 @@
     },
     {
       "file": "ui/e2e/support.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/AsyncCopy.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1
@@ -152,19 +128,7 @@
       "count": 1
     },
     {
-      "file": "ui/src/copy.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/data/demo.test.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/FillInLauncher.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1
@@ -182,91 +146,13 @@
       "count": 1
     },
     {
-      "file": "ui/src/HandoverSheet.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/HandoverSheet.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/HostAddFile.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1
     },
     {
-      "file": "ui/src/HostFailures.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/i18n.test.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/IncrementalReload.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/JoinInstructions.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/MissionReveal.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/oneTruth.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/PackUpload.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/Queue.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/RevealUntitled.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/src/RoundLength.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/SetupPresets.test.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/SetupReadiness.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1

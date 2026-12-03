@@ -4,10 +4,10 @@
 //! all read these functions. A count that two surfaces show has one source
 //! here, so a change to the rule changes every surface together.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use swap_core::{AssignmentStatus, Membership, Readiness, Role};
-use swap_db::{AssignmentRecord, ExpiryStateRecord, ParticipantRecord, SeenPairRecord};
+use swap_db::{AssignmentRecord, ParticipantRecord, SeenPairRecord};
 
 /// People who are on the roster, including the ones still signing up.
 fn on_roster(membership: Membership) -> bool {
@@ -102,23 +102,12 @@ pub fn holding_ids(assignments: &[AssignmentRecord]) -> HashSet<&str> {
         .collect()
 }
 
-/// The people the roster shows as Ready: no track held and no offer strikes.
-/// It delegates to `roster_counts`, so the status post and the roster agree.
+/// The people the roster shows as Ready: no track held. An expired offer
+/// does not change it (D-117). It delegates to `roster_counts`, so the status
+/// post and the roster agree.
 #[allow(clippy::implicit_hasher)]
-pub fn ready(
-    participants: &[ParticipantRecord],
-    holders: &HashSet<&str>,
-    strikes: &HashMap<&str, u32>,
-) -> usize {
-    roster_counts(participants, holders, &HashSet::new(), strikes).ready
-}
-
-/// The strikes map that `ready` reads.
-pub fn strikes(states: &[ExpiryStateRecord]) -> HashMap<&str, u32> {
-    states
-        .iter()
-        .map(|state| (state.participant_id.as_str(), state.strikes))
-        .collect()
+pub fn ready(participants: &[ParticipantRecord], holders: &HashSet<&str>) -> usize {
+    roster_counts(participants, holders, &HashSet::new()).ready
 }
 
 /// Claims taken. A claim, a submission, and a claim-then-skip are seen; a
@@ -208,7 +197,6 @@ pub struct RosterCounts {
     pub paused: usize,
     pub late: usize,
     pub editing: usize,
-    pub expired: usize,
     pub gone: usize,
     pub fill_ins: usize,
 }
@@ -219,7 +207,6 @@ pub fn roster_counts(
     participants: &[ParticipantRecord],
     holders: &HashSet<&str>,
     late: &HashSet<&str>,
-    strikes: &HashMap<&str, u32>,
 ) -> RosterCounts {
     let mut counts = RosterCounts::default();
     for participant in participants {
@@ -239,8 +226,6 @@ pub fn roster_counts(
             counts.late += 1;
         } else if holders.contains(id) {
             counts.editing += 1;
-        } else if strikes.get(id).copied().unwrap_or(0) > 0 {
-            counts.expired += 1;
         } else {
             counts.ready += 1;
         }
@@ -251,7 +236,7 @@ pub fn roster_counts(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashSet;
 
     fn participant(role: Role, membership: Membership) -> ParticipantRecord {
         ParticipantRecord {
@@ -274,7 +259,6 @@ mod tests {
             &[participant(Role::FillIn, Membership::Active)],
             &HashSet::new(),
             &HashSet::new(),
-            &HashMap::new(),
         );
         assert_eq!(counts.fill_ins, 1);
         assert_eq!(counts.active, 0);
@@ -286,7 +270,6 @@ mod tests {
             &[participant(Role::FillIn, Membership::Left)],
             &HashSet::new(),
             &HashSet::new(),
-            &HashMap::new(),
         );
         assert_eq!(counts.gone, 1);
         assert_eq!(counts.fill_ins, 0);

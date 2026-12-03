@@ -4,10 +4,10 @@
 use swap_core::{AssignmentStatus, TrackState};
 use swap_db::{AssignmentRepo, Db, PackRecord, PackRepo, SeenRepo, TrackRepo};
 use swap_engine::{
-    Effect, EngineError, EventSettings, ExpiryProtection, JoinRequest, PassthroughPreparer,
-    RoundLengthReason, async_coverage, claim, create_event_with_secret, dispatch_async_release,
-    dispatch_async_wave, join_with_seed, lock_roster, open_seed_round, start_async_event,
-    stop_async_event, tick_deadlines, update_event_settings,
+    Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason,
+    async_coverage, claim, create_event_with_secret, dispatch_async_release, dispatch_async_wave,
+    join_with_seed, lock_roster, open_seed_round, start_async_event, stop_async_event,
+    tick_deadlines, update_event_settings,
 };
 use swap_files::BlobStore;
 
@@ -105,7 +105,6 @@ fn async_settings() -> EventSettings {
         mode: swap_engine::Mode::Async,
         handoff_policy: Some("Flexible".to_string()),
         // No cooldown or pause, so one tick can empty the queue.
-        expiry_protection: ExpiryProtection::None,
         ..EventSettings::default()
     }
 }
@@ -217,6 +216,23 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
 
     let report = tick_deadlines(&fixture.db, due).unwrap();
     assert_eq!(report.missed_edits, 1, "the tick resolves the claimed miss");
+    // The queue moves the track itself, so the DM never says the host decides.
+    let queued: Vec<String> = swap_db::DeliveryRepo::pending(fixture.db.conn(), 500)
+        .unwrap()
+        .into_iter()
+        .map(|record| String::from_utf8_lossy(&record.payload).into_owned())
+        .collect();
+    assert!(
+        queued
+            .iter()
+            .any(|payload| payload.contains("the queue offers it to the next person")),
+        "{queued:?}"
+    );
+    assert!(
+        !queued
+            .iter()
+            .any(|payload| payload.contains("The host decides"))
+    );
 
     assert!(
         SeenRepo::has(fixture.db.conn(), EVENT, &track, &user(0)).unwrap(),

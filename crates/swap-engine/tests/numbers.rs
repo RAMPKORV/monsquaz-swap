@@ -4,9 +4,7 @@
 use std::collections::HashSet;
 
 use swap_core::{AssignmentStatus, Membership};
-use swap_db::{
-    AssignmentRepo, Db, EventRepo, ExpiryStateRepo, ParticipantRepo, PlanRepo, SeenRepo, TrackRepo,
-};
+use swap_db::{AssignmentRepo, Db, EventRepo, ParticipantRepo, PlanRepo, SeenRepo, TrackRepo};
 use swap_engine::{
     EventSettings, JoinRequest, LeaveActor, Mode, PassthroughPreparer, async_coverage, claim,
     counts, create_event_with_secret, generate_schedule, handover_sheet, join_with_seed,
@@ -30,12 +28,10 @@ struct Fixture {
 }
 
 impl Fixture {
-    fn new(seeds: usize, signups: usize, settings: EventSettings) -> Self {
-        let settings = EventSettings {
-            pack_type: Some("none".to_string()),
-            pack_required: Some(false),
-            ..settings
-        };
+    /// `fill_ins` people sign up and the host makes them fill-ins, so the
+    /// lock keeps them (D-117 drops a plain signup with no track).
+    fn new(seeds: usize, fill_ins: usize, settings: EventSettings) -> Self {
+        let settings = EventSettings { ..settings };
         let directory = tempfile::tempdir().unwrap();
         let store = BlobStore::new(directory.path().join("blobs"));
         let db = Db::open_in_memory().unwrap();
@@ -49,17 +45,23 @@ impl Fixture {
         for index in 0..seeds {
             fixture.join(index);
         }
-        for index in 0..signups {
+        for index in 0..fill_ins {
+            let user_id = user(seeds + index);
             swap_engine::signup(
                 &fixture.db,
                 EVENT,
-                &user(seeds + index),
+                &user_id,
                 &format!("Signup {index}"),
                 "Europe/Stockholm",
                 3,
                 T0,
             )
             .unwrap();
+            let mut person = ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
+                .unwrap()
+                .unwrap();
+            person.role = swap_core::Role::FillIn;
+            ParticipantRepo::upsert(fixture.db.conn(), &person).unwrap();
         }
         fixture
     }
@@ -117,9 +119,7 @@ fn roster(db: &Db) -> counts::RosterCounts {
         .filter(|assignment| assignment.status == AssignmentStatus::Overdue)
         .map(|assignment| assignment.participant_id.as_str())
         .collect();
-    let states = ExpiryStateRepo::list_for_event(db.conn(), EVENT).unwrap();
-    let strikes = counts::strikes(&states);
-    counts::roster_counts(&participants, &holders, &late, &strikes)
+    counts::roster_counts(&participants, &holders, &late)
 }
 
 #[test]
@@ -174,7 +174,8 @@ fn the_status_post_and_the_handover_sheet_agree_on_one_event() {
     assert_eq!(total, exchanges + 1);
     let sheet = handover_sheet(&fixture.db, EVENT, T4).unwrap();
     assert_eq!(sheet.header.rounds, total);
-    let phase = text.lines().nth(1).unwrap();
+    // S9: the post starts with the name and the about line.
+    let phase = text.lines().nth(2).unwrap();
     assert!(
         phase.contains(&format!("of {total}")),
         "phase {phase} names the same round total"

@@ -149,7 +149,13 @@ export function SettingsView({
                 onClick={() => onConfigureBot(bot.kind === "rejected-key" ? "replace" : undefined)}
                 disabled={backupDialogOpen}
               >
-                {settings.botConfigured ? "Reconnect bot" : "Add bot key"}
+                {/* R1 #13: a connected bot needs no reconnect; the button opens
+                    the bot dialog. */}
+                {!settings.botConfigured
+                  ? "Add bot key"
+                  : bot.kind === "online"
+                    ? "Manage bot"
+                    : "Reconnect bot"}
               </Button>
             )
           }
@@ -174,18 +180,7 @@ export function SettingsView({
               <StatusChip tone={connectionTone}>{connectionLabel}</StatusChip>
             </div>
 
-            {settings.botConfigured ? (
-              <div className="connection-row">
-                <span className="connection-row__icon">
-                  <Icon name="bot" size={24} />
-                </span>
-                <div className="connection-row__copy">
-                  <span className="field-label">Bot identity</span>
-                  <span className="field-help">{settings.botIdentity}</span>
-                </div>
-              </div>
-            ) : null}
-
+            {/* R1 #13: one row for the bot: its name, then its state. */}
             <div className="connection-row">
               <span className="connection-row__icon">
                 <Icon name="bot" size={24} />
@@ -194,7 +189,9 @@ export function SettingsView({
                 Bot {connectionLabel}.
               </span>
               <div className="connection-row__copy">
-                <span className="field-label">Bot</span>
+                <span className="field-label">
+                  {settings.botConfigured && settings.botIdentity ? settings.botIdentity : "Bot"}
+                </span>
                 <span className="field-help">{botLine}</span>
               </div>
             </div>
@@ -287,7 +284,8 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Host channel</span>
                   <span className="field-help">
-                    Private channel for host alerts. Optional; the bot status message goes here.
+                    Private channel for host alerts. Optional. The bot also keeps a short note here
+                    that says which computer runs it.
                   </span>
                 </div>
                 <span className="channel-map__value">
@@ -302,7 +300,7 @@ export function SettingsView({
           <section className="card" aria-labelledby="schedule-title">
             <div className="card__header">
               <div>
-                <h2 id="schedule-title">Schedule and storage</h2>
+                <h2 id="schedule-title">Schedule</h2>
                 <p className="card__subtitle">
                   Defaults for new events. Each event can change its own schedule before the event
                   starts.
@@ -331,26 +329,8 @@ export function SettingsView({
                   ))}
                 </select>
               </Field>
-              <Field
-                label="Keep files for"
-                htmlFor="retention"
-                helpId="retention-help"
-                help="Days after the reveal. Backups follow the same window."
-              >
-                <div className="number-control">
-                  <input
-                    id="retention"
-                    className="input"
-                    type="number"
-                    min={1}
-                    max={3650}
-                    value={settings.retentionDays}
-                    aria-describedby="retention-help"
-                    onChange={(event) => update("retentionDays", Number(event.target.value) || 1)}
-                  />
-                  <span aria-hidden="true">days</span>
-                </div>
-              </Field>
+              {/* D-117: event files stay until the host deletes them. Backups
+                  keep their own count in the Backups card. */}
             </div>
           </section>
 

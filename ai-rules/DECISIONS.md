@@ -322,6 +322,8 @@ entry has no link.
 
 **Consequences:** The scheduler has N-1 exchange rounds. Plan and assignment rows use the display round number 2..N. Every surface derives the seed round from the round type, not from a minus-one offset. The commitment covers the R1 owner map.
 
+**Amended by D-116:** Round 1 is a normal round; it uses the round length (no separate seed window, D-118) and no commitment covers the R1 owner map (D-117).
+
 ## D-031 — Classic round lifecycle and shared deadlines
 
 **Status:** accepted. **Decided by:** agent.

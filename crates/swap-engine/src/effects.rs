@@ -33,7 +33,7 @@ pub enum Effect {
         channel_id: String,
         content: String,
     },
-    /// A file in a public channel. The reveal posts `verify.txt` with it.
+    /// A file in a public channel.
     ChannelFile {
         channel_id: String,
         filename: String,
@@ -82,7 +82,9 @@ pub enum Effect {
 pub enum PromptAction {
     /// 1, 6, and 12 more hours for one turn and its current deadline.
     Extend { assignment_id: String, due_at: i64 },
-    /// One "Name the track" button that opens the title modal.
+    /// One "Name the track" button that opens the title modal. The field
+    /// holds the title token: the person's turn (D-113). An older payload
+    /// holds a track code, which the title button still reads.
     Title { track_code: String },
 }
 
@@ -93,9 +95,10 @@ impl PromptAction {
                 assignment_id,
                 due_at,
             } => crate::preferences::extend_ask_buttons(event_id, assignment_id, *due_at),
-            Self::Title { track_code } => {
-                crate::preferences::title_buttons(event_id, std::slice::from_ref(track_code))
-            }
+            Self::Title { track_code } => crate::preferences::title_buttons(
+                event_id,
+                &[(track_code.clone(), crate::copy::TurnName::Round(0))],
+            ),
         }
     }
 }

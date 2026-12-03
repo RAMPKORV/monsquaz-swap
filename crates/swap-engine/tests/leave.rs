@@ -939,6 +939,13 @@ async fn an_offer_dm_and_a_track_file_carry_a_leave_button() {
     assert_eq!(claim_button.token(), Some(assignment_id.as_str()));
     let leave = CustomId::parse(&offer.message.buttons[3].custom_id).unwrap();
     assert_eq!(leave.event_id(), EVENT);
+    // A skip before a claim writes no seen row, so the answer says the
+    // track can come back.
+    assert!(
+        swap_engine::delivery::OFFER_EXPLANATION.contains("it may come to you again later"),
+        "{}",
+        swap_engine::delivery::OFFER_EXPLANATION
+    );
     let file = discord.sent_files().pop().unwrap();
     assert_eq!(
         CustomId::parse(&file.file.buttons[0].custom_id)

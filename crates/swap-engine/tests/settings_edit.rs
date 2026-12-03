@@ -1,7 +1,7 @@
 //! Setup edits the current event (MSW-202).
 //!
 //! Before the roster lock every setting changes. After the lock only the
-//! round length and the quiet hours change. A change that would break the
+//! round length, the extension policy, and the auto-skip grace change. A change that would break the
 //! plan, the stored files, or the stored people is refused. Each changed
 //! field writes one audit entry.
 
@@ -41,7 +41,6 @@ impl Fixture {
         let db = Db::open(directory.path().join("swap.db")).unwrap();
         let store = BlobStore::new(directory.path().join("blobs"));
         let settings = EventSettings {
-            pack_type: Some("none".to_string()),
             ..EventSettings::default()
         };
         create_event_with_secret(&db, EVENT, "Winter Swap", 42, &settings, Some(SECRET), T0)
@@ -112,7 +111,6 @@ impl Fixture {
                 seed: 42,
                 rounds,
                 settings_json: serde_json::to_string(&self.settings()).unwrap(),
-                commitment: "0".repeat(64),
                 committed_at: T1,
                 reason: None,
             },
@@ -131,7 +129,7 @@ fn the_host_edits_before_the_lock_and_the_plan_is_cleared() {
 
     let mut next = fixture.settings();
     next.rounds = Some(4);
-    next.quiet_hours_start = 21;
+    next.extension_policy = swap_engine::ExtensionPolicy::AutoFirstSixHours;
 
     let outcome = update_event_settings(
         &fixture.db,
@@ -168,7 +166,7 @@ fn the_host_edits_before_the_lock_and_the_plan_is_cleared() {
     assert!(
         audit
             .iter()
-            .any(|action| action == "Settings changed: quiet hours 22:00 to 8:00 -> 21:00 to 8:00"),
+            .any(|action| action == "Settings changed: extension policy Always ask the host -> Approve the first 6 hours at once"),
         "{audit:?}"
     );
     assert!(
@@ -238,8 +236,8 @@ fn the_safe_subset_applies_after_the_lock() {
 
     let mut next = fixture.settings();
     next.round_window_secs = 48 * HOUR;
-    next.quiet_hours_start = 20;
-    next.quiet_hours_end = 7;
+    next.extension_policy = swap_engine::ExtensionPolicy::AutoFirstSixHours;
+    next.auto_skip_grace_hours = Some(12);
 
     let outcome = update_event_settings(
         &fixture.db,
@@ -250,14 +248,17 @@ fn the_safe_subset_applies_after_the_lock() {
         RoundLengthReason::GroupNeedsTime,
         T3 + 10,
     )
-    .expect("the round length and the quiet hours stay editable");
+    .expect("the round length, the extension policy, and the auto-skip stay editable");
 
     assert!(!outcome.plan_cleared);
     assert_eq!(outcome.notice, None);
     let saved = fixture.settings();
     assert_eq!(saved.round_window_secs, 48 * HOUR);
-    assert_eq!(saved.quiet_hours_start, 20);
-    assert_eq!(saved.quiet_hours_end, 7);
+    assert_eq!(
+        saved.extension_policy,
+        swap_engine::ExtensionPolicy::AutoFirstSixHours
+    );
+    assert_eq!(saved.auto_skip_grace_hours, Some(12));
 
     let after = RoundRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
     let moved_2 = after
@@ -405,34 +406,6 @@ fn an_allowlist_change_is_refused_once_files_are_stored() {
 }
 
 #[test]
-fn a_pack_type_change_is_refused_once_files_are_stored() {
-    let fixture = Fixture::seeded(2);
-
-    let mut next = fixture.settings();
-    next.pack_type = Some("Samples only".to_string());
-
-    let error = update_event_settings(
-        &fixture.db,
-        EVENT,
-        "Winter Swap",
-        &next,
-        "Host",
-        RoundLengthReason::GroupNeedsTime,
-        T2,
-    )
-    .unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "The starter pack type cannot change because a pack or file is stored."
-    );
-    assert_eq!(
-        fixture.settings().pack_type.as_deref(),
-        Some("none"),
-        "a refused change keeps the old value"
-    );
-}
-
-#[test]
 fn an_unstored_event_keeps_the_added_file_guard_untouched() {
     let fixture = Fixture::seeded(2);
     // A guard reads real rows. Remove the seed files: the allowlist is then
@@ -498,7 +471,7 @@ fn a_revealed_event_refuses_every_change() {
     assert!(editable_fields(SettingsLock::Revealed).is_empty());
 
     let mut next = fixture.settings();
-    next.quiet_hours_start = 20;
+    next.auto_skip_grace_hours = Some(6);
     let error = update_event_settings(
         &fixture.db,
         EVENT,
@@ -511,7 +484,7 @@ fn a_revealed_event_refuses_every_change() {
     .unwrap_err();
     assert_eq!(
         error.to_string(),
-        "The quiet hours cannot change after the reveal."
+        "The auto-skip grace cannot change after the reveal."
     );
 }
 
@@ -540,6 +513,33 @@ fn the_editable_fields_follow_the_lock() {
     assert!(open.contains(&"allowlist"));
     assert_eq!(
         editable_fields(SettingsLock::RosterLocked),
-        vec!["round_length", "quiet_hours"]
+        vec!["round_length", "extension_policy", "auto_skip"]
+    );
+    assert!(open.contains(&"final_round_length"));
+}
+
+#[test]
+fn a_change_to_only_the_final_round_length_is_saved_and_audited() {
+    let fixture = Fixture::seeded(2);
+    let mut next = fixture.settings();
+    next.final_round_window_secs = 72 * 3_600;
+    update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .expect("the final round length changes before the lock");
+    assert_eq!(fixture.settings().final_round_window_secs, 72 * 3_600);
+    assert!(
+        fixture
+            .audit_actions()
+            .iter()
+            .any(|action| action == "Settings changed: final round length 48 h -> 72 h"),
+        "{:?}",
+        fixture.audit_actions()
     );
 }

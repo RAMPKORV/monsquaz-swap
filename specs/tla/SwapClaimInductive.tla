@@ -22,6 +22,7 @@ ConstInit ==
     /\ NoOne = "noone"
     /\ ClaimWindow \in Nat
     /\ MaxTime \in Nat
+    /\ AutoSkipGrace \in Nat
 
 \* Shape constraint. In IndInit, Apalache uses it to generate an arbitrary
 \* start state.

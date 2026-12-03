@@ -4,6 +4,7 @@ import type { EventSummary, FillInCandidate, FillInIneligible, FillInReview } fr
 import { Button, Dialog, ZonedDateTimeInput } from "./components";
 import { formatInstant, formatZonedField, nowSecs, zonedEpoch } from "./format";
 import { Icon } from "./icons";
+import { useTrackName } from "./trackNames";
 
 /**
  * The one target summary for a fill-in. The caller carries the cell context,
@@ -44,6 +45,7 @@ export function TargetSummary({ target, timezone }: { target: FillInTarget; time
       ? `${target.holderName} · ${target.holderState}`
       : target.holderName
     : (target.holderState ?? "No one is editing this track");
+  const track = useTrackName();
   return (
     <dl className="target-summary" aria-label="Fill-in target" data-flow-step="review-target">
       <div>
@@ -52,9 +54,7 @@ export function TargetSummary({ target, timezone }: { target: FillInTarget; time
       </div>
       <div>
         <dt>Track</dt>
-        <dd>
-          <code>{target.trackCode}</code>
-        </dd>
+        <dd>{track.Name(target.trackCode)}</dd>
       </div>
       <div>
         <dt>Person editing</dt>
@@ -472,6 +472,7 @@ export function FillInLauncher({
   onPassUnchanged,
 }: FillInLauncherProps) {
   const [review, setReview] = useState<FillInReview | null>(null);
+  const track = useTrackName();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -687,8 +688,8 @@ export function FillInLauncher({
           {confirmPass ? (
             <div className="fill-in-confirm" role="alert">
               <p>
-                <strong>Pass track {target.trackCode} unchanged?</strong> It goes on unchanged when
-                the next round opens. This cannot be undone.
+                <strong>Pass {track.name(target.trackCode)} unchanged?</strong> It goes on unchanged
+                when the next round opens. This cannot be undone.
               </p>
               <div className="header-actions">
                 <Button

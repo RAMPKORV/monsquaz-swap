@@ -16,7 +16,7 @@ use swap_engine::{
     link_accounts, move_round_deadline, open_round, open_seed_round, pass_fill_in_unchanged,
     pause_event, pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
     remove_availability, remove_event, reopen_seed_round, resume_event, reveal_with_channel,
-    reveal_zip, runbook_zip, set_track_title, unlink_accounts, upload_pack, verify_commitment,
+    reveal_zip, runbook_zip, set_track_title, unlink_accounts, upload_pack,
 };
 
 use super::*;
@@ -199,7 +199,7 @@ impl E2eHost {
 
     fn dispatch_bot(
         &mut self,
-        db: &Db,
+        _db: &Db,
         command: &str,
         args: &Value,
     ) -> Option<Result<Value, String>> {
@@ -387,21 +387,9 @@ impl E2eHost {
         &self,
         db: &Db,
         command: &str,
-        args: &Value,
+        _args: &Value,
     ) -> Option<Result<Value, String>> {
         Some(match command {
-            "host_verify_commitment" => (|| -> Result<Value, String> {
-                {
-                    let event = current(db)?;
-                    let outcome =
-                        verify_commitment(db, &event.id).map_err(|error| error.to_string())?;
-                    Ok(json!({
-                        "recipe": outcome.recipe,
-                        "commitment": outcome.commitment,
-                        "verified": outcome.verified
-                    }))
-                }
-            })(),
             "host_async_dispatch" => {
                 (|| -> Result<Value, String> { to_value(dispatch_host_async_wave(db)?) })()
             }

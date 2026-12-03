@@ -43,17 +43,22 @@ pub fn copy_defects(text: &str) -> Vec<&'static str> {
 
 /// True when one Discord timestamp value appears more than once. The same
 /// deadline may not be printed in two forms in one message.
+/// True when one time appears twice in one style, or more than twice. The
+/// owner's deadline form `<t:X:F> (<t:X:R>)` names one time in two styles
+/// (item 8), so it passes.
 fn repeats_a_deadline(text: &str) -> bool {
     let mut seen = HashSet::new();
-    for epoch in timestamps(text) {
-        if !seen.insert(epoch) {
+    let mut count: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for (epoch, style) in timestamps(text) {
+        *count.entry(epoch).or_default() += 1;
+        if !seen.insert((epoch, style)) || count[epoch] > 2 {
             return true;
         }
     }
     false
 }
 
-fn timestamps(text: &str) -> Vec<&str> {
+fn timestamps(text: &str) -> Vec<(&str, &str)> {
     let mut out = Vec::new();
     let mut rest = text;
     while let Some(start) = rest.find("<t:") {
@@ -62,7 +67,9 @@ fn timestamps(text: &str) -> Vec<&str> {
             break;
         };
         let inner = &tail[..end];
-        out.push(inner.split(':').next().unwrap_or(inner));
+        let mut parts = inner.split(':');
+        let epoch = parts.next().unwrap_or(inner);
+        out.push((epoch, parts.next().unwrap_or("f")));
         rest = &tail[end + 1..];
     }
     out
@@ -452,8 +459,10 @@ mod tests {
 
     #[test]
     fn the_same_deadline_twice_fails() {
+        // The owner's form names one time in two styles (item 8).
+        assert!(copy_defects("Due <t:1764412800:F> (<t:1764412800:R>).").is_empty());
         assert_eq!(
-            copy_defects("Claim before <t:1764412800:f> (<t:1764412800:R>)."),
+            copy_defects("Claim before <t:1764412800:f>. Due <t:1764412800:f>."),
             vec!["the same deadline twice"]
         );
         // Two different times, such as an outage window, are not one deadline.

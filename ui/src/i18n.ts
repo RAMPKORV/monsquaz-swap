@@ -17,10 +17,8 @@ export const messages = {
     retryShort: "Run it again if the bot does not answer within a minute.",
     command: "/swap join",
     retry: "If the bot does not answer within a minute, you can run /swap join again.",
-    options:
-      "The bot then sends your starter pack and says how many tracks you can edit. The /swap join command needs no numbers.",
-    asyncOptions:
-      "The bot then sends your starter pack. The host sets how many tracks you claim. Press Change timezone in /swap status for quiet hours.",
+    options: "The bot then sends your starter pack and says how many tracks you can edit.",
+    asyncOptions: "The bot then sends your starter pack. The host sets how many tracks you claim.",
     seedLabel:
       "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline.",
     formats: "Allowed formats:",
@@ -34,7 +32,7 @@ export const messages = {
       "A second account counts as you only after the host links it. Ask the host before you join with another account.",
     next: "The host closes joining, builds the schedule, and opens Round 2. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     asyncNext:
-      "The swap starts when seed intake closes. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
+      "The swap starts when joining closes. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     copy: "Copy join instructions",
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",
@@ -119,7 +117,7 @@ export const messages = {
       change: "locks the participants; you then build the schedule",
     },
     waitSeeds: {
-      message: "Nothing needs you. The seed round is open.",
+      message: "Nothing needs you. Round 1 is open.",
     },
     start: {
       message: "The participants are fixed. Lock the schedule when it is ready; then open Round 2.",
@@ -159,8 +157,8 @@ export const messages = {
     createEvent: "creates the event and opens its setup",
     saveEventSettings: "saves these settings for the current event",
     startAnotherEvent: "creates a new event from these values",
-    openSeedRound: "opens the seed round for the participants",
-    reopenSeedRound: "reopens seed intake until the new deadline",
+    openSeedRound: "opens joining for the participants",
+    reopenSeedRound: "reopens joining until the new deadline",
     passTrack: "passes the track on unchanged and cannot be undone",
     extendSeedDeadline: "moves the seed deadline",
     moveRoundDeadline: "moves the deadline for everyone editing",
@@ -223,35 +221,18 @@ export function countOf(
 }
 
 /** Step 2's first sentence, by what the host actually sends. */
-export function joinPackLine(
-  packType: "Module template + samples" | "Samples only" | "Reference track" | "None",
-): string {
-  switch (packType) {
-    case "Module template + samples":
-      return "The bot then sends your starter pack";
-    case "Samples only":
-      return "The bot then sends the sample pack";
-    case "Reference track":
-      return "The bot then sends the reference track";
-    case "None":
-      return "The bot then says how many tracks you can edit";
-  }
+export function joinPackLine(hasPack: boolean): string {
+  // D-117: pack or no pack.
+  return hasPack
+    ? "The bot then sends your starter pack"
+    : "The bot then says how many tracks you can edit";
 }
 
-/** Step 3: what to make, by pack type. */
-export function joinSeedLine(
-  packType: "Module template + samples" | "Samples only" | "Reference track" | "None",
-): string {
-  switch (packType) {
-    case "Module template + samples":
-      return "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline.";
-    case "Samples only":
-      return "Make one track from the samples. Send it to the bot in a direct message before the seed deadline.";
-    case "Reference track":
-      return "Make one track in the style of the reference track. Do not use its audio. Send it to the bot in a direct message before the seed deadline.";
-    case "None":
-      return "Make one track. Send it to the bot in a direct message before the seed deadline.";
-  }
+/** Step 3: what to make, with or without a starter pack. */
+export function joinSeedLine(hasPack: boolean): string {
+  return hasPack
+    ? "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline."
+    : "Make one track. Send it to the bot in a direct message before the seed deadline.";
 }
 
 export function joinInstructions(
@@ -263,18 +244,14 @@ export function joinInstructions(
   handoffPolicy: "Strict" | "Flexible" = "Strict",
   /** The gateway answers now, so retrying the command would join twice. */
   botOnline = false,
-  packType:
-    | "Module template + samples"
-    | "Samples only"
-    | "Reference track"
-    | "None" = "Module template + samples",
+  hasPack = true,
 ): string {
   const asyncMode = mode === "Async";
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel}${botOnline ? "" : ` ${messages.join.retry}`}`,
-    `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy, packType)}`,
-    `3. ${joinSeedLine(packType)}`,
+    `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy, hasPack)}`,
+    `3. ${joinSeedLine(hasPack)}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
     messages.join.samePerson,
@@ -288,16 +265,12 @@ export function joinOptions(
   mode: "Classic" | "Async" = "Classic",
   _exchangeRounds = 0,
   _handoffPolicy: "Strict" | "Flexible" = "Strict",
-  packType:
-    | "Module template + samples"
-    | "Samples only"
-    | "Reference track"
-    | "None" = "Module template + samples",
+  hasPack = true,
 ): string {
-  const packLine = joinPackLine(packType);
+  const packLine = joinPackLine(hasPack);
   const options =
     mode === "Async"
-      ? `${packLine}. The host sets how many tracks you claim. Press Change timezone in /swap status for quiet hours.`
-      : `${packLine} and says how many tracks you can edit. The /swap join command needs no numbers.`;
+      ? `${packLine}. The host sets how many tracks you claim.`
+      : `${packLine} and says how many tracks you can edit.`;
   return format(options, { timezone: exampleTimezone });
 }

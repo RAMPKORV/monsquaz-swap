@@ -73,8 +73,7 @@ describe("claim cap copy in the host UI", () => {
       joinedAt: 1_800_000_000,
       deliveryRisk: false,
       away: [],
-      expiryStrikes: 0,
-      cooldownUntil: null,
+      expiryCount: 0,
       holding: null,
       nudge: { allowed: false, reason: "No turn is due now.", lastAt: null },
     } as PersonRow;

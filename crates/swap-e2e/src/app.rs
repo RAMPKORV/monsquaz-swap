@@ -237,14 +237,11 @@ impl HeadlessApp {
         EventSettings {
             mode: Mode::Classic,
             rounds: Some(3),
-            pack_type: Some("template_samples".to_string()),
-            pack_required: Some(true),
             group_mode: Some("Groups".to_string()),
             group_count: Some(1),
             group_size: Some(6),
             rotation: Some("participants".to_string()),
             scheduler: Some("balanced".to_string()),
-            swap_cadence: Some("PerRound".to_string()),
             schedule_visibility: Some("Own".to_string()),
             handoff_policy: Some("Strict".to_string()),
             ..EventSettings::default()
@@ -254,13 +251,10 @@ impl HeadlessApp {
     pub fn async_setting(&self) -> EventSettings {
         EventSettings {
             mode: Mode::Async,
-            pack_type: Some("template_samples".to_string()),
-            pack_required: Some(true),
             async_expected_songs: Some(4),
             async_claims_per_participant: Some(2),
             async_release_time: Some("00:00".to_string()),
             async_wave_offset_secs: 2 * 60 * 60,
-            async_late_seeds: Some(false),
             handoff_policy: Some("Flexible".to_string()),
             ..EventSettings::default()
         }
@@ -317,12 +311,6 @@ impl HeadlessApp {
         event_id: &str,
     ) -> Result<swap_engine::ScheduleOutcome, String> {
         swap_engine::generate_schedule(&self.db(), event_id, self.now())
-            .map_err(|error| error.to_string())
-    }
-
-    pub fn verify_commitment(&self, event_id: &str) -> Result<bool, String> {
-        swap_engine::verify_commitment(&self.db(), event_id)
-            .map(|outcome| outcome.verified)
             .map_err(|error| error.to_string())
     }
 

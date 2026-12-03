@@ -24,22 +24,14 @@ Feature: Async per-person queue
     When the claim window ends
     Then the track returns to the pool
     And the app does not mark the pair as seen
-    And the app starts a 24-hour cooldown
-    And with the default re-offer setting the app never offers that track to that participant again in this event
+    And the app starts no cooldown
+    And the app offers that track to that participant again only when no other person can take it
 
   Scenario: The bot reminds the participant to claim
     Given an offer with 12 hours left in the claim window
     When the reminder time arrives
     Then the bot sends one claim reminder
     And the bot does not send another claim reminder
-
-  Scenario: The Ready gate prevents a loop
-    Given a participant with a first expired offer
-    Then the queue waits for the cooldown
-    When a second offer expires
-    Then the queue pauses the participant
-    And the participant must use the resume command to return
-    And the queue sends no offer while the participant is paused
 
   Scenario: The host starts and stops the queue explicitly
     Given a locked async roster that reaches the expected track count
@@ -100,100 +92,28 @@ Feature: Async per-person queue
     When the host creates a new event with the zone America/New_York
     Then the next release uses the new zone
 
-  Scenario: The default expiry preset asks the host
-    Given a new async event with default settings
-    Then the expiry protection preset asks the host
-    And the participant is not paused
-
-  Scenario: The expiry cooldown is 24 hours
-    Given a participant with a first expired offer
-    Then the expiry cooldown ends 24 hours after the expiry
-
-  Scenario: The host resumes a participant and clears the expiry state
-    Given a participant with two expired offers and a pause
-    When the host resumes the participant
-    Then the participant has zero expiry strikes
-    And the participant has no cooldown
-
-  Scenario: An expiry state survives a release wave
-    Given a participant with one expiry strike and an active cooldown
-    When the release wave runs
-    Then the participant keeps one strike
-    And the participant keeps the cooldown
-
-  Scenario: The second expiry pauses the participant and alerts the host
-    Given an event with the strike and cooldown expiry preset
-    And a participant with one expired offer
-    When a second offer to the participant expires
-    Then the app pauses the participant
-    And the app alerts the host
-
-  Scenario: A resume resets the expiry strikes
-    Given a participant with one expired offer
-    When the participant resumes
-    Then the participant has zero expiry strikes
-    And the participant has no cooldown
-
-  Scenario: The queue skips a participant in cooldown and reports why
-    Given a participant with an active expiry cooldown
-    When the release wave runs
-    Then the queue sends no offer to the participant
-    And the queue reports the cooldown as the reason
-
-  Scenario: The cooldown-only preset never pauses a participant
-    Given an event with the cooldown-only expiry preset
-    And a participant with one expired offer
-    When a second offer to the participant expires
-    Then the participant stays ready
-    And the participant has a 24-hour cooldown
-
-  Scenario: The host-review preset opens a decision without an automatic pause
-    Given an event with the host-review expiry preset
-    When an offer expires
-    Then the app opens a host decision
-    And the participant stays ready
-    And the app sets no automatic cooldown
-
-  Scenario: The none preset has no automatic effect
-    Given an event with the none expiry preset
-    When an offer expires
-    Then the participant stays ready
-    And the app sets no cooldown
-    And the app pauses nobody
-
-  Scenario: An expired pair can return after the cooldown
-    Given an event with the after-cooldown re-offer setting
-    And an expired pair
-    When the cooldown ends and the release wave runs
-    Then the app can offer the same track to the same participant
-    And the queue reports the re-offer rule
-
   Scenario: The last-resort rule uses the pair only when nobody else can take it
-    Given an event with the last-resort re-offer setting
+    Given an async event
     And an expired pair
     When another ready person can take the track
     Then the app does not offer the pair
     When no other person can take the track
     Then the app can offer the pair
 
-  Scenario: The host decides a same-track re-offer
-    Given an event with the host-decides re-offer setting
+  Scenario: An expired offer lowers the fill-in rank and tells the host
+    Given an async event
     When an offer expires
-    Then the app opens a host decision
-    When the host chooses to re-offer
-    Then the app offers the same track to the same participant
+    Then the app counts the expiry for the participant
+    And the participant stays ready
+    And the app starts no cooldown
+    And the app opens no host decision
+    And the bot tells the host about the expiry
+    And the participant moves down the fill-in list
 
-  Scenario: A host re-offer is refused under the never rule
-    Given an event with the never re-offer setting
-    When the host tries to re-offer an expired pair
-    Then the app refuses the re-offer
-
-  Scenario: The default re-offer rule never returns an expired pair
-    Given an event with the default re-offer setting
-    And an expired pair
-    When the release wave runs again
-    Then the app does not offer the pair
-    And the app keeps the expired pair for the record
+  Scenario: A resume keeps the expiry count
+    Given a participant with one expired offer
+    When the participant pauses and resumes
+    Then the participant keeps the expiry count
 
   Scenario: A claim cancels the claim reminder
     Given an offer with a claim reminder
@@ -227,7 +147,7 @@ Feature: Async per-person queue
   Scenario: An old event keeps its expiry protection
     Given an async event with expired offers from before the upgrade
     When the app opens the event
-    Then the app keeps the expiry strikes
+    Then the app keeps the expiry count
     And the app pauses a participant with two expiries
 
   Scenario: An old classic event records no expiry state
@@ -295,12 +215,6 @@ Feature: Async per-person queue
     Given an async event with 8 exposed pairs, 2 offered pairs, and 90 possible pairs
     When the host opens mission control
     Then the queue facts name the three counts
-
-  Scenario: A late seed explains the extra claim
-    Given an async event with one late seed
-    When the host reads the late-seed decision
-    Then the app states that the late joiner gets one extra claim
-    And the app states that the late track gets a minimum editor quota
 
   @pending
   Scenario: The event facts name both wave times

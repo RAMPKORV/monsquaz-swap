@@ -2,7 +2,8 @@
 //!
 //! No slash command takes an option. The bot offers every choice as buttons,
 //! one step at a time, and free text as a modal with one field. This module
-//! builds those buttons and stores the claim cap and the timezone.
+//! builds those buttons and stores the claim cap. D-117 removed the
+//! participant timezone and quiet hours: Discord timestamps show local time.
 
 use swap_core::{EventState, Membership};
 use swap_db::{AuditRepo, Db, EventRepo, ParticipantRepo};
@@ -22,88 +23,6 @@ const OTHER: &str = "other";
 
 /// The token that shows the claim cap picker.
 const OPEN: &str = "open";
-
-/// Regions for the timezone step: token and label.
-const REGIONS: &[(&str, &str)] = &[
-    ("eu", "Europe"),
-    ("am", "Americas"),
-    ("ap", "Asia/Pacific"),
-    ("af", "Africa/Middle East"),
-];
-
-/// Common IANA zones per region, at most 25 each: region, zone, label.
-const ZONES: &[(&str, &str, &str)] = &[
-    ("eu", "Europe/London", "London"),
-    ("eu", "Europe/Dublin", "Dublin"),
-    ("eu", "Europe/Lisbon", "Lisbon"),
-    ("eu", "Europe/Paris", "Paris"),
-    ("eu", "Europe/Brussels", "Brussels"),
-    ("eu", "Europe/Amsterdam", "Amsterdam"),
-    ("eu", "Europe/Berlin", "Berlin"),
-    ("eu", "Europe/Zurich", "Zurich"),
-    ("eu", "Europe/Madrid", "Madrid"),
-    ("eu", "Europe/Rome", "Rome"),
-    ("eu", "Europe/Vienna", "Vienna"),
-    ("eu", "Europe/Prague", "Prague"),
-    ("eu", "Europe/Warsaw", "Warsaw"),
-    ("eu", "Europe/Copenhagen", "Copenhagen"),
-    ("eu", "Europe/Oslo", "Oslo"),
-    ("eu", "Europe/Stockholm", "Stockholm"),
-    ("eu", "Europe/Helsinki", "Helsinki"),
-    ("eu", "Europe/Athens", "Athens"),
-    ("eu", "Europe/Bucharest", "Bucharest"),
-    ("eu", "Europe/Kyiv", "Kyiv"),
-    ("eu", "Europe/Istanbul", "Istanbul"),
-    ("eu", "Europe/Moscow", "Moscow"),
-    ("am", "America/New_York", "New York"),
-    ("am", "America/Toronto", "Toronto"),
-    ("am", "America/Chicago", "Chicago"),
-    ("am", "America/Denver", "Denver"),
-    ("am", "America/Phoenix", "Phoenix"),
-    ("am", "America/Los_Angeles", "Los Angeles"),
-    ("am", "America/Vancouver", "Vancouver"),
-    ("am", "America/Anchorage", "Anchorage"),
-    ("am", "Pacific/Honolulu", "Honolulu"),
-    ("am", "America/Halifax", "Halifax"),
-    ("am", "America/St_Johns", "St. John's"),
-    ("am", "America/Mexico_City", "Mexico City"),
-    ("am", "America/Bogota", "Bogotá"),
-    ("am", "America/Lima", "Lima"),
-    ("am", "America/Caracas", "Caracas"),
-    ("am", "America/Santiago", "Santiago"),
-    ("am", "America/Argentina/Buenos_Aires", "Buenos Aires"),
-    ("am", "America/Sao_Paulo", "São Paulo"),
-    ("ap", "Asia/Karachi", "Karachi"),
-    ("ap", "Asia/Kolkata", "India"),
-    ("ap", "Asia/Dhaka", "Dhaka"),
-    ("ap", "Asia/Bangkok", "Bangkok"),
-    ("ap", "Asia/Jakarta", "Jakarta"),
-    ("ap", "Asia/Singapore", "Singapore"),
-    ("ap", "Asia/Hong_Kong", "Hong Kong"),
-    ("ap", "Asia/Shanghai", "China"),
-    ("ap", "Asia/Taipei", "Taipei"),
-    ("ap", "Asia/Manila", "Manila"),
-    ("ap", "Asia/Seoul", "Seoul"),
-    ("ap", "Asia/Tokyo", "Tokyo"),
-    ("ap", "Australia/Perth", "Perth"),
-    ("ap", "Australia/Adelaide", "Adelaide"),
-    ("ap", "Australia/Brisbane", "Brisbane"),
-    ("ap", "Australia/Sydney", "Sydney"),
-    ("ap", "Pacific/Auckland", "Auckland"),
-    ("af", "Africa/Casablanca", "Casablanca"),
-    ("af", "Africa/Lagos", "Lagos"),
-    ("af", "Africa/Cairo", "Cairo"),
-    ("af", "Africa/Johannesburg", "Johannesburg"),
-    ("af", "Africa/Nairobi", "Nairobi"),
-    ("af", "Asia/Jerusalem", "Jerusalem"),
-    ("af", "Asia/Baghdad", "Baghdad"),
-    ("af", "Asia/Riyadh", "Riyadh"),
-    ("af", "Asia/Tehran", "Tehran"),
-    ("af", "Asia/Dubai", "Dubai"),
-];
-
-/// The token of the Skip button in the timezone step.
-const SKIP: &str = "skip";
 
 /// A choice token names its participant: `<user>_<value>`. An empty value
 /// shows the choice. A press by another member changes nothing, also in a
@@ -289,68 +208,6 @@ pub fn limit_confirmation(count: u32) -> String {
     format!("You will edit at most {count} tracks.")
 }
 
-/// The region step: one button per region, and Skip.
-pub fn region_buttons(event_id: &str, user_id: &str) -> Vec<Button> {
-    REGIONS
-        .iter()
-        .filter_map(|(token, label)| {
-            button(
-                event_id,
-                Action::Region,
-                Some(owned(user_id, token)),
-                label,
-                ButtonStyle::Secondary,
-            )
-        })
-        .chain(button(
-            event_id,
-            Action::Zone,
-            Some(owned(user_id, SKIP)),
-            "Skip",
-            ButtonStyle::Secondary,
-        ))
-        .collect()
-}
-
-/// The zone step for one region. `None` for an unknown region.
-pub fn zone_buttons(event_id: &str, user_id: &str, region: &str) -> Option<Vec<Button>> {
-    REGIONS.iter().any(|(token, _)| *token == region).then(|| {
-        ZONES
-            .iter()
-            .enumerate()
-            .filter(|(_, (zone_region, _, _))| *zone_region == region)
-            .filter_map(|(index, (_, _, label))| {
-                button(
-                    event_id,
-                    Action::Zone,
-                    Some(owned(user_id, &index.to_string())),
-                    label,
-                    ButtonStyle::Secondary,
-                )
-            })
-            .collect()
-    })
-}
-
-/// What a Zone button chose.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ZoneChoice {
-    Skip,
-    Zone(&'static str),
-}
-
-/// The choice that a Zone button names. `None` for an unknown token.
-pub fn zone_for_token(token: &str) -> Option<ZoneChoice> {
-    if token == SKIP {
-        return Some(ZoneChoice::Skip);
-    }
-    token
-        .parse::<usize>()
-        .ok()
-        .and_then(|index| ZONES.get(index))
-        .map(|(_, zone, _)| ZoneChoice::Zone(zone))
-}
-
 /// The buttons under `/swap status`. The claim cap can change only before
 /// the signups close. Both buttons edit the status DM in place. A paused person
 /// gets Resume here, because a person with no track has no card (MSW-299).
@@ -379,17 +236,7 @@ pub fn status_buttons(
             )
         })
         .flatten();
-    resume
-        .into_iter()
-        .chain(tracks)
-        .chain(button(
-            event_id,
-            Action::Region,
-            Some(owned(user_id, "")),
-            "Change timezone",
-            ButtonStyle::Secondary,
-        ))
-        .collect()
+    resume.into_iter().chain(tracks).collect()
 }
 
 /// The extension buttons for one turn. The token binds the press to the
@@ -443,16 +290,17 @@ pub fn parse_extend_ask_token(token: &str) -> Option<(&str, i64)> {
 }
 
 /// The persistent card of the turn that a person holds. It names the track by
-/// its title, not its code, and keeps every control in one place.
+/// the turn, never by a code. The person sends the file in the chat, so the
+/// card has no Submit button.
 pub fn track_card_buttons(
     event_id: &str,
     assignment_id: &str,
-    track_code: &str,
+    _track_code: &str,
     due_at: i64,
     paused: bool,
     can_extend: bool,
 ) -> Vec<Button> {
-    let pause_label = if paused { "Resume" } else { "Pause" };
+    let pause_label = if paused { "Resume" } else { "Pause new offers" };
     let pause_action = if paused {
         Action::Resume
     } else {
@@ -478,7 +326,7 @@ pub fn track_card_buttons(
             ButtonStyle::Secondary,
         ),
         // D-107: the card carries Skip too. The confirm comes first, so one
-        // tap cannot burn the turn. The sixth button starts a second row.
+        // tap cannot burn the turn.
         button(
             event_id,
             Action::SkipAsk,
@@ -490,13 +338,15 @@ pub fn track_card_buttons(
             event_id,
             Action::Leave,
             None,
-            "Leave",
+            "Leave event",
             ButtonStyle::Secondary,
         ),
+        // The owner keeps every card button (D-117). Title answers plainly
+        // when it is too early to name the track.
         button(
             event_id,
             Action::Title,
-            Some(track_code.to_string()),
+            Some(assignment_id.to_string()),
             "Title",
             ButtonStyle::Secondary,
         ),
@@ -514,12 +364,13 @@ pub fn track_card_buttons(
 }
 
 /// The card after the file is in. It keeps the title and the explanation.
-pub fn track_card_closed_buttons(event_id: &str, track_code: &str) -> Vec<Button> {
+/// The Title token is the turn, never the code (D-113).
+pub fn track_card_closed_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> {
     [
         button(
             event_id,
             Action::Title,
-            Some(track_code.to_string()),
+            Some(assignment_id.to_string()),
             "Title",
             ButtonStyle::Primary,
         ),
@@ -534,7 +385,7 @@ pub fn track_card_closed_buttons(event_id: &str, track_code: &str) -> Vec<Button
             event_id,
             Action::Leave,
             None,
-            "Leave",
+            "Leave event",
             ButtonStyle::Secondary,
         ),
     ]
@@ -543,20 +394,21 @@ pub fn track_card_closed_buttons(event_id: &str, track_code: &str) -> Vec<Button
     .collect()
 }
 
-/// One "Name the track" button per waiting track.
-pub fn title_buttons(event_id: &str, track_codes: &[String]) -> Vec<Button> {
-    track_codes
+/// One "Name the track" button per waiting track. Each token is the person's
+/// own turn on that track, never the code (D-113).
+pub fn title_buttons(event_id: &str, turns: &[(String, crate::copy::TurnName)]) -> Vec<Button> {
+    turns
         .iter()
-        .filter_map(|code| {
-            let label = if track_codes.len() == 1 {
+        .filter_map(|(assignment_id, turn)| {
+            let label = if turns.len() == 1 {
                 "Name the track".to_string()
             } else {
-                format!("Name track {code}")
+                format!("Name {}", turn.your())
             };
             button(
                 event_id,
                 Action::Title,
-                Some(code.clone()),
+                Some(assignment_id.clone()),
                 &label,
                 ButtonStyle::Primary,
             )
@@ -567,11 +419,11 @@ pub fn title_buttons(event_id: &str, track_codes: &[String]) -> Vec<Button> {
 /// The field of the title modal.
 pub const TITLE_FIELD: &str = "title";
 
-/// The one-field modal that names a track.
-pub fn title_modal(custom_id: &str, track_code: &str) -> ModalRequest {
+/// The one-field modal that names a track. Discord allows 45 characters.
+pub fn title_modal(custom_id: &str, turn: crate::copy::TurnName) -> ModalRequest {
     ModalRequest {
         custom_id: custom_id.to_string(),
-        title: format!("Name track {track_code}"),
+        title: format!("Name {}", turn.your()),
         field_id: TITLE_FIELD.to_string(),
         label: "Track title".to_string(),
         max_length: 80,
@@ -668,38 +520,12 @@ fn apply_claim_cap(
     Ok(count)
 }
 
-/// Set the timezone for quiet hours. The zone comes from the button list.
-pub fn set_participant_timezone(
-    db: &Db,
-    event_id: &str,
-    user_id: &str,
-    timezone: &str,
-    now: i64,
-) -> Result<(), EngineError> {
-    let mut participant = member(db, event_id, user_id)?;
-    if participant.timezone != timezone {
-        participant.timezone = timezone.to_string();
-        participant.updated_at = now;
-        ParticipantRepo::upsert(db.conn(), &participant)?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn every_region_has_at_most_25_zones_and_every_zone_parses() {
-        for (region, _) in REGIONS {
-            let buttons = zone_buttons("evt-1", "u1", region).unwrap();
-            assert!(!buttons.is_empty() && buttons.len() <= 25, "{region}");
-        }
-        for (_, zone, _) in ZONES {
-            assert!(zone.parse::<chrono_tz::Tz>().is_ok(), "{zone}");
-        }
-        assert_eq!(zone_for_token("skip"), Some(ZoneChoice::Skip));
-        assert_eq!(zone_for_token("999"), None);
+    fn a_choice_token_names_its_owner() {
         assert_eq!(split_owner("user-09_eu"), Some(("user-09", "eu")));
         assert_eq!(split_owner("123_"), Some(("123", "")));
         assert_eq!(split_owner("_eu"), None);

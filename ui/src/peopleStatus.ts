@@ -7,11 +7,16 @@ import type { PersonRow } from "./types";
  * the counts, the filter, and the CSV export all read this function.
  */
 export type ShownStatus =
-  "Ready" | "Paused" | "Late" | "Editing" | "Offer expired" | "Left" | "Removed";
+  "Submitted" | "Waiting for a turn" | "Paused" | "Late" | "Editing" | "Left" | "Removed";
 
-/** Late, Editing, and Offer expired come before a plain Ready. */
+/**
+ * Late and Editing come before a resting status. D-117: an expired offer is
+ * not a status; it only lowers fill-in priority. A resting
+ * person either submitted this turn or waits for one, and the two read
+ * differently (R1 #11).
+ */
 export function shownStatus(row: PersonRow): ShownStatus {
-  if (row.status !== "Ready") {
+  if (row.status === "Paused" || row.status === "Left" || row.status === "Removed") {
     return row.status;
   }
   if (row.late) {
@@ -20,15 +25,18 @@ export function shownStatus(row: PersonRow): ShownStatus {
   if (row.holding) {
     return "Editing";
   }
-  return row.expiryStrikes > 0 ? "Offer expired" : "Ready";
+  if (row.submitted) {
+    return "Submitted";
+  }
+  return "Waiting for a turn";
 }
 
 /** The status filter options, in the order the people view reads. */
 export const STATUS_FILTERS: readonly ShownStatus[] = [
-  "Ready",
+  "Waiting for a turn",
+  "Submitted",
   "Late",
   "Editing",
-  "Offer expired",
   "Paused",
   "Left",
   "Removed",
@@ -45,7 +53,6 @@ export type StatusCounts = {
   paused: number;
   late: number;
   editing: number;
-  expired: number;
   gone: number;
   /** People whose role is Fill-in. Their held turn also counts as editing. */
   fillIns: number;
@@ -56,11 +63,11 @@ export type StatusCounts = {
  * that status different from the other six.
  */
 export const STATUS_LEGEND: Record<ShownStatus, string> = {
-  Ready: "available for the next offer.",
+  "Waiting for a turn": "has no turn now and can get the next offer.",
+  Submitted: "sent the file for this turn. You can replace it until the track moves.",
   Paused: "the host paused their offers.",
   Late: "holds a turn past its due time.",
   Editing: "holds a turn now.",
-  "Offer expired": "their last offer expired without an answer.",
   Left: "left the event and can be asked back.",
   Removed: "the host removed them from the event.",
 };
@@ -69,9 +76,9 @@ export const STATUS_LEGEND: Record<ShownStatus, string> = {
 export type PeopleTone = "neutral" | "info" | "warn" | "muted";
 
 export function statusTone(status: ShownStatus): PeopleTone {
-  // "Ready" is a resting state, not an action: neutral text, no green
+  // A resting state is not an action: neutral text, no green
   // (visual review, cycle 5; design rule 13 amended).
-  if (status === "Ready") {
+  if (status === "Waiting for a turn" || status === "Submitted") {
     return "neutral";
   }
   if (status === "Editing") {
@@ -90,7 +97,6 @@ export function statusCounts(rows: PersonRow[]): StatusCounts {
     paused: 0,
     late: 0,
     editing: 0,
-    expired: 0,
     gone: 0,
     fillIns: 0,
   };
@@ -108,7 +114,8 @@ export function statusCounts(rows: PersonRow[]): StatusCounts {
     }
     counts.active += 1;
     switch (status) {
-      case "Ready":
+      case "Waiting for a turn":
+      case "Submitted":
         counts.ready += 1;
         break;
       case "Paused":
@@ -119,9 +126,6 @@ export function statusCounts(rows: PersonRow[]): StatusCounts {
         break;
       case "Editing":
         counts.editing += 1;
-        break;
-      case "Offer expired":
-        counts.expired += 1;
         break;
     }
   }
@@ -134,14 +138,14 @@ function csvCell(value: string): string {
 
 /** The people CSV uses the same status the view shows. */
 export function peopleCsv(rows: PersonRow[], timezone?: string, capLimit = 20): string {
-  const header = ["Person", "Role", "Status", "Claim cap", "Timezone", "Joined"];
+  // D-117: no participant timezone. The event zone formats the join date.
+  const header = ["Person", "Role", "Status", "Claim cap", "Joined"];
   const lines = rows.map((row) =>
     [
       row.displayName,
       row.role,
       shownStatus(row),
       `at most ${Math.min(row.maxHandoffs, capLimit)}`,
-      row.timezone,
       formatDate(row.joinedAt, timezone),
     ]
       .map(csvCell)

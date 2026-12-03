@@ -6,8 +6,8 @@ This directory holds the finite Z3 model for the normative rules (D-076).
 
 The pilot scope is the fill-in, leave, handoff, scheduling, async expiry,
 re-offer, claim reminder, zoned release, and outage hold rules. The model
-has 58 formalized scenarios from 50 source scenarios and 65 rules. The other
-scenarios are outside the modeled scope. PASS means model satisfiability and
+has 44 formalized scenarios and 52 rules. The other scenarios are outside
+the modeled scope. PASS means model satisfiability and
 entailment, not implementation.
 
 ## Files

@@ -15,7 +15,7 @@ use swap_files::{
 };
 
 use crate::engine::{EngineError, event_pack, load_event, parse_settings};
-use crate::settings::{EventSettings, PackType};
+use crate::settings::EventSettings;
 
 /// The policy rule that the host overrides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -184,7 +184,7 @@ pub(crate) fn evaluate(
             ),
         }));
     }
-    if let Some(detail) = pack_check(db, store, settings, event_id, filename, bytes)? {
+    if let Some(detail) = pack_check(db, store, event_id, filename, bytes)? {
         return Ok(Some(ImportRefusal {
             rule: ImportRule::PackCheck,
             detail,
@@ -199,17 +199,10 @@ pub(crate) fn evaluate(
 fn pack_check(
     db: &Db,
     store: &BlobStore,
-    settings: &EventSettings,
     event_id: &str,
     filename: &str,
     bytes: &[u8],
 ) -> Result<Option<String>, EngineError> {
-    if !matches!(
-        settings.pack_type(),
-        PackType::TemplateSamples | PackType::SamplesOnly
-    ) {
-        return Ok(None);
-    }
     let Some(pack) = event_pack(db.conn(), event_id)? else {
         return Ok(None);
     };

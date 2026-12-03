@@ -88,38 +88,12 @@ class TrackOutcome(IntEnum):
     HELD = 2
 
 
-class ExpiryProtection(IntEnum):
-    """Async expiry preset from D-041."""
-
-    STRIKE_COOLDOWN = 0
-    COOLDOWN_ONLY = 1
-    HOST_REVIEW = 2
-    NONE = 3
-
-
-class ReofferAfterExpiry(IntEnum):
-    """Same-track re-offer setting from D-041."""
-
-    NEVER = 0
-    AFTER_COOLDOWN = 1
-    LAST_RESORT = 2
-    HOST_DECIDES = 3
-
-
 class DstKind(IntEnum):
     """The wall-clock release case from D-042."""
 
     NORMAL = 0
     GAP = 1
     OVERLAP = 2
-
-
-class SkipReason(IntEnum):
-    """Why the async queue did not offer a track."""
-
-    NONE = 0
-    COOLDOWN = 1
-    NO_TRACK = 2
 
 
 # The finite domain. The numbers are small on purpose: a reviewer can read
@@ -138,9 +112,7 @@ DEFAULT_CLAIM_REMINDER_H = 12
 DEFAULT_EDIT_WINDOW_H = 24
 AUTO_CHAIN_MAX_OFFERS = 3
 
-EXPIRY_COOLDOWN_H = 24
 EXPIRY_STRIKES_TO_PAUSE = 2
-REOFFER_COOLDOWN_H = 24
 RELEASE_GAP_MAX_H = 2
 
 CLAIM_WINDOW_MIN_H = 1

@@ -112,7 +112,7 @@ pub enum CoHostDecision<'a> {
         decision_id: &'a str,
         approve: bool,
     },
-    /// Ignore, cooldown, or pause one expired offer (MSW-266).
+    /// Close one expired-offer card from an older version (MSW-266, D-117).
     DecideExpiry {
         decision_id: &'a str,
         action: &'a str,

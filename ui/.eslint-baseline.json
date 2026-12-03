@@ -123,33 +123,15 @@
     },
     {
       "file": "ui/src/views/BotSetup.tsx",
-      "rule": "react-hooks/exhaustive-deps",
-      "text": "React Hook useEffect has a missing dependency: 'ownerName'. Either include it or remove the dependency array.",
-      "count": 1
-    },
-    {
-      "file": "ui/src/views/BotSetup.tsx",
       "rule": "react-hooks/set-state-in-effect",
       "text": "Error: Calling setState synchronously within an effect can trigger cascading renders",
       "count": 2
     },
     {
-      "file": "ui/src/views/MissionControl.tsx",
-      "rule": "react-hooks/set-state-in-effect",
-      "text": "Error: Calling setState synchronously within an effect can trigger cascading renders",
-      "count": 1
-    },
-    {
-      "file": "ui/src/views/People.tsx",
-      "rule": "react-hooks/exhaustive-deps",
-      "text": "React Hook useEffect has a missing dependency: 'runAddCheck'. Either include it or remove the dependency array.",
-      "count": 1
-    },
-    {
       "file": "ui/src/views/People.tsx",
       "rule": "react-hooks/set-state-in-effect",
       "text": "Error: Calling setState synchronously within an effect can trigger cascading renders",
-      "count": 3
+      "count": 2
     },
     {
       "file": "ui/src/views/Planner.tsx",

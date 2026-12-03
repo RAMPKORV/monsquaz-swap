@@ -1,4 +1,4 @@
-//! Async expiry protection, re-offer, claim reminder, and the zoned release
+//! Async expiry (D-118), the last-resort re-offer, claim reminder, and the zoned release
 //! (MSW-084..MSW-087).
 
 use swap_core::{AssignmentStatus, Readiness, TrackState};
@@ -7,11 +7,10 @@ use swap_db::{
     PackRecord, PackRepo, ParticipantRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
-    Effect, EngineError, EventSettings, ExpiryProtection, JoinRequest, PassthroughPreparer,
-    ReofferAfterExpiry, accept_late_seed, async_coverage, claim, create_event_with_secret,
-    decide_expiry, dispatch_async_wave, dispatch_pending, join_with_seed, late_seed_feasibility,
-    lock_roster, next_async_release, open_decisions, open_seed_round, pending_late_seeds,
-    set_participant_ready, skip, start_async_event, tick_deadlines,
+    Effect, EventSettings, JoinRequest, PassthroughPreparer, async_coverage, claim,
+    create_event_with_secret, dispatch_async_wave, dispatch_pending, join_with_seed, lock_roster,
+    next_async_release, open_seed_round, set_participant_ready, skip, start_async_event,
+    tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -150,254 +149,88 @@ fn async_settings() -> EventSettings {
     }
 }
 
-// scenario: The default expiry preset asks the host
+// scenario: An expired offer lowers the fill-in rank and tells the host
+// scenario: A missed offer tells the person that nothing is needed
 #[test]
-fn the_default_on_a_missed_turn_opens_a_decision_and_does_not_pause() {
+fn an_expiry_counts_tells_the_host_and_never_pauses() {
     let fixture = Fixture::new(3, async_settings());
-    let first = fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-    for (user_id, assignment_id, _) in &first {
-        assert_eq!(
-            fixture.readiness(user_id),
-            Readiness::Ready,
-            "the default must not pause a person who never got a file"
-        );
-        assert!(
-            HostDecisionRepo::open_for_assignment(fixture.db.conn(), assignment_id, "expiry")
-                .unwrap()
-                .is_some(),
-            "the expiry opens a host decision"
-        );
-    }
-}
-
-// scenario: The queue skips a participant in cooldown and reports why
-// scenario: An expiry state survives a release wave
-#[test]
-fn the_default_preset_starts_a_cooldown_and_skips_the_queue() {
-    let fixture = Fixture::new(
-        3,
-        EventSettings {
-            expiry_protection: ExpiryProtection::StrikeCooldown,
-            ..async_settings()
-        },
-    );
     let first = fixture.offers(T3);
     assert_eq!(first.len(), 3);
     fixture.expire_all(T3 + DAY + 1);
-
-    for (user_id, _, _) in &first {
-        let state = fixture.state(user_id).expect("the expiry is recorded");
-        assert_eq!(state.strikes, 1);
-        assert_eq!(state.cooldown_until, Some(T3 + DAY + 1 + DAY));
+    for (user_id, assignment_id, _) in &first {
         assert_eq!(fixture.readiness(user_id), Readiness::Ready);
+        let state = fixture.state(user_id).expect("the expiry is counted");
+        assert_eq!(state.expiries, 1);
+        assert!(
+            HostDecisionRepo::open_for_assignment(fixture.db.conn(), assignment_id, "expiry")
+                .unwrap()
+                .is_none(),
+            "an expiry opens no host decision"
+        );
     }
-    let skipped = dispatch_async_wave(&fixture.db, EVENT, T3 + DAY + 2).unwrap();
-    assert_eq!(skipped.offers, 0);
-    assert_eq!(skipped.skips.len(), 3);
+    let pending = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
     assert!(
-        skipped
-            .skips
+        pending
             .iter()
-            .all(|skip| skip.reason.contains("cooldown"))
+            .filter(|row| row.kind == "host_alert")
+            .count()
+            >= 3,
+        "the host hears about every expiry"
     );
     for (user_id, _, _) in &first {
-        let state = fixture.state(user_id).unwrap();
-        assert_eq!(state.strikes, 1, "a wave keeps the strike");
-        assert!(state.cooldown_until.is_some(), "a wave keeps the cooldown");
-    }
-}
-
-// scenario: The expiry cooldown is 24 hours
-#[test]
-fn the_expiry_cooldown_is_24_hours() {
-    assert_eq!(swap_engine::engine::EXPIRY_COOLDOWN_SECS, 24 * 60 * 60);
-}
-
-// scenario: The second expiry pauses the participant and alerts the host
-// scenario: The Ready gate prevents a loop
-#[test]
-fn the_second_expiry_pauses_and_alerts_the_host() {
-    let fixture = Fixture::new(
-        3,
-        EventSettings {
-            expiry_protection: ExpiryProtection::StrikeCooldown,
-            ..async_settings()
-        },
-    );
-    let first = fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-
-    // The cooldown ends, and the queue offers again.
-    let second_at = T3 + 2 * DAY + 2;
-    let second = fixture.offers(second_at);
-    assert_eq!(second.len(), 3);
-    fixture.expire_all(second_at + DAY + 1);
-
-    for (user_id, _, _) in &first {
-        assert_eq!(fixture.readiness(user_id), Readiness::Paused);
-        let state = fixture.state(user_id).unwrap();
-        assert_eq!(state.strikes, 2);
-        assert!(state.paused_at.is_some());
-    }
-    let alerts = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
-    assert!(
-        alerts.iter().filter(|row| row.kind == "host_alert").count() >= 3,
-        "every auto-pause queues one host alert"
-    );
-    let audit = swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
-    assert!(
-        audit
+        let dms: Vec<String> = pending
             .iter()
-            .any(|entry| entry.action == "Participant auto-paused")
+            .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+            .filter_map(|delivery| match delivery {
+                swap_engine::PendingDelivery::Dm {
+                    user_id: to,
+                    content,
+                } if &to == user_id => Some(content),
+                _ => None,
+            })
+            .filter(|content| content.starts_with("Your offer expired."))
+            .collect();
+        assert_eq!(
+            dms,
+            vec![
+                "Your offer expired. Nothing to do. Your next offer arrives here if there is one."
+                    .to_string()
+            ],
+            "one DM for {user_id}"
+        );
+    }
+    // The next wave offers again at once: nobody is blocked.
+    let wave = dispatch_async_wave(&fixture.db, EVENT, T3 + DAY + 2).unwrap();
+    assert_eq!(wave.offers, 3);
+    assert!(
+        wave.skips
+            .iter()
+            .all(|skip| !skip.reason.contains("cooldown"))
     );
-    let paused_wave = dispatch_async_wave(&fixture.db, EVENT, T3 + 3 * DAY).unwrap();
-    assert_eq!(paused_wave.offers, 0, "a paused participant gets no offer");
+    // A second expiry counts again and still does not pause.
+    fixture.expire_all(T3 + 2 * DAY + 3);
+    for (user_id, _, _) in &first {
+        assert_eq!(fixture.readiness(user_id), Readiness::Ready);
+        assert_eq!(fixture.state(user_id).unwrap().expiries, 2);
+    }
 }
 
-// scenario: A resume resets the expiry strikes
+// scenario: A resume keeps the expiry count
 #[test]
-fn a_resume_resets_the_strikes_and_the_cooldown() {
+fn a_resume_keeps_the_expiry_count() {
     let fixture = Fixture::new(3, async_settings());
     let first = fixture.offers(T3);
     fixture.expire_all(T3 + DAY + 1);
     let person = &first[0].0;
-    assert!(fixture.state(person).is_some());
-
-    set_participant_ready(&fixture.db, EVENT, person, true, T3 + DAY + 2).unwrap();
-    assert!(fixture.state(person).is_none());
-    assert!(
-        swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT)
-            .unwrap()
-            .iter()
-            .any(|entry| entry.action == "Expiry state reset")
-    );
-}
-
-// scenario: The cooldown-only preset never pauses a participant
-#[test]
-fn cooldown_only_keeps_the_participant_ready() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::CooldownOnly,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(3, settings);
-    let first = fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-    let second_at = T3 + 2 * DAY + 2;
-    fixture.offers(second_at);
-    fixture.expire_all(second_at + DAY + 1);
-
-    for (user_id, _, _) in &first {
-        assert_eq!(fixture.readiness(user_id), Readiness::Ready);
-        let state = fixture.state(user_id).unwrap();
-        assert_eq!(state.strikes, 2);
-        assert!(state.cooldown_until.is_some());
-    }
-}
-
-// scenario: The host-review preset opens a decision without an automatic pause
-#[test]
-fn host_review_opens_a_decision_without_an_automatic_pause() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::HostReview,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(3, settings);
-    let first = fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-
-    let person = first[0].0.clone();
-    assert_eq!(fixture.readiness(&person), Readiness::Ready);
-    let state = fixture.state(&person).unwrap();
-    assert_eq!(state.strikes, 1);
-    assert!(state.cooldown_until.is_none());
-    let decisions = open_decisions(&fixture.db, EVENT).unwrap();
-    assert_eq!(decisions.len(), 3);
-    assert!(decisions.iter().all(|decision| decision.kind == "expiry"));
-
-    decide_expiry(&fixture.db, &decisions[0].id, "pause", T3 + DAY + 10).unwrap();
-    let assignment = AssignmentRepo::get(
-        fixture.db.conn(),
-        decisions[0].assignment_id.as_deref().unwrap(),
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(
-        fixture.readiness(&assignment.participant_id),
-        Readiness::Paused
-    );
-    assert!(open_decisions(&fixture.db, EVENT).unwrap().len() == 2);
-}
-
-// scenario: The none preset has no automatic effect
-#[test]
-fn the_none_preset_has_no_automatic_effect() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::None,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(3, settings);
-    let first = fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-
-    for (user_id, _, _) in &first {
-        assert_eq!(fixture.readiness(user_id), Readiness::Ready);
-        let state = fixture.state(user_id).unwrap();
-        assert_eq!(state.strikes, 1);
-        assert!(state.cooldown_until.is_none());
-    }
-    let next = fixture.offers(T3 + DAY + 2);
-    assert_eq!(next.len(), 3);
-}
-
-// scenario: An expired pair can return after the cooldown
-#[test]
-fn after_cooldown_reoffers_the_pair() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::StrikeCooldown,
-        reoffer_after_expiry: ReofferAfterExpiry::AfterCooldown,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(2, settings);
-    let first = fixture.offers(T3);
-    assert_eq!(first.len(), 2);
-    fixture.expire_all(T3 + DAY + 1);
-
-    // The pair cooldown ends at T3 + 2 * DAY + 1.
-    let blocked = fixture.offers(T3 + 2 * DAY);
-    assert!(
-        !blocked
-            .iter()
-            .any(|offer| offer.0 == first[0].0 && offer.2 == first[0].2),
-        "the pair is blocked one second before the cooldown ends"
-    );
-    let second = fixture.offers(T3 + 2 * DAY + 2);
-    assert_eq!(
-        second
-            .iter()
-            .map(|offer| (offer.0.clone(), offer.2.clone()))
-            .collect::<Vec<_>>(),
-        first
-            .iter()
-            .map(|offer| (offer.0.clone(), offer.2.clone()))
-            .collect::<Vec<_>>()
-    );
-    let audit = swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
-    assert!(audit.iter().any(|entry| {
-        entry.action == "Async offer" && entry.detail_json.contains("re-offer after the cooldown")
-    }));
+    set_participant_ready(&fixture.db, EVENT, person, false, T3 + DAY + 2).unwrap();
+    set_participant_ready(&fixture.db, EVENT, person, true, T3 + DAY + 3).unwrap();
+    assert_eq!(fixture.state(person).unwrap().expiries, 1);
 }
 
 // scenario: The last-resort rule uses the pair only when nobody else can take it
 #[test]
 fn last_resort_does_not_use_the_pair_when_someone_else_can_take_it() {
-    let settings = EventSettings {
-        reoffer_after_expiry: ReofferAfterExpiry::LastResort,
-        expiry_protection: ExpiryProtection::None,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(3, settings);
+    let fixture = Fixture::new(3, async_settings());
     let first = fixture.offers(T3);
     assert_eq!(first.len(), 3);
     fixture.expire_all(T3 + DAY + 1);
@@ -416,12 +249,7 @@ fn last_resort_does_not_use_the_pair_when_someone_else_can_take_it() {
 // scenario: The last-resort rule uses the pair only when nobody else can take it
 #[test]
 fn last_resort_returns_the_pair_when_no_other_person_can() {
-    let settings = EventSettings {
-        reoffer_after_expiry: ReofferAfterExpiry::LastResort,
-        expiry_protection: ExpiryProtection::None,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(2, settings);
+    let fixture = Fixture::new(2, async_settings());
     let first = fixture.offers(T3);
     assert_eq!(first.len(), 2);
     fixture.expire_all(T3 + DAY + 1);
@@ -451,103 +279,6 @@ fn last_resort_returns_the_pair_when_no_other_person_can() {
             .iter()
             .all(|reason| reason == "re-offer as a last resort"),
         "the host audit states the last-resort reason: {reasons:?}"
-    );
-}
-
-// scenario: The host-review preset opens a decision without an automatic pause
-#[test]
-fn a_host_review_blocks_the_after_cooldown_reoffer_until_the_host_decides() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::HostReview,
-        reoffer_after_expiry: ReofferAfterExpiry::AfterCooldown,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(2, settings);
-    let first = fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-    let (person, _, track) = first[0].clone();
-
-    // The host has not decided, so the pair stays out even though no pair
-    // cooldown exists.
-    let blocked = fixture.offers(T3 + DAY + 2);
-    assert!(
-        !blocked
-            .iter()
-            .any(|offer| offer.0 == person && offer.2 == track)
-    );
-    let decisions = open_decisions(&fixture.db, EVENT).unwrap();
-    let decision = decisions
-        .iter()
-        .find(|decision| decision.assignment_id.as_deref() == Some(first[0].1.as_str()))
-        .unwrap();
-    decide_expiry(&fixture.db, &decision.id, "ignore", T3 + DAY + 3).unwrap();
-    let active = AssignmentRepo::list_active(fixture.db.conn(), EVENT).unwrap();
-    for assignment in active {
-        skip(&fixture.db, EVENT, &assignment.participant_id, T3 + DAY + 4).unwrap();
-    }
-    let allowed = fixture.offers(T3 + DAY + 5);
-    assert!(
-        allowed
-            .iter()
-            .any(|offer| offer.0 == person && offer.2 == track)
-    );
-}
-
-// scenario: The host decides a same-track re-offer
-#[test]
-fn host_decides_reoffers_only_on_the_host_command() {
-    let settings = EventSettings {
-        reoffer_after_expiry: ReofferAfterExpiry::HostDecides,
-        expiry_protection: ExpiryProtection::None,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(2, settings);
-    let first = fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-    let (person, _, track) = first[0].clone();
-
-    let early = fixture.offers(T3 + DAY + 2);
-    assert!(
-        !early
-            .iter()
-            .any(|offer| offer.0 == person && offer.2 == track),
-        "the pair waits for the host"
-    );
-    let decisions = open_decisions(&fixture.db, EVENT).unwrap();
-    assert_eq!(decisions.len(), 2);
-    let decision = decisions
-        .iter()
-        .find(|decision| decision.assignment_id.as_deref() == Some(first[0].1.as_str()))
-        .expect("the expired offer opens a decision");
-    decide_expiry(&fixture.db, &decision.id, "reoffer", T3 + DAY + 10).unwrap();
-    let active = AssignmentRepo::list_active(fixture.db.conn(), EVENT).unwrap();
-    assert!(active.iter().any(|assignment| {
-        assignment.participant_id == person
-            && assignment.track_code == track
-            && assignment.status == AssignmentStatus::Offered
-    }));
-    let pending = DeliveryRepo::pending(fixture.db.conn(), 100).unwrap();
-    assert!(pending.iter().any(|row| row.kind == "offer"));
-}
-
-// scenario: The default re-offer rule never returns an expired pair
-#[test]
-fn the_default_rule_never_returns_an_expired_pair() {
-    let fixture = Fixture::new(2, async_settings());
-    let first = fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-    let (person, _, track) = first[0].clone();
-    let next = fixture.offers(T3 + 10 * DAY);
-    assert!(
-        !next
-            .iter()
-            .any(|offer| offer.0 == person && offer.2 == track),
-        "the default is never"
-    );
-    assert!(
-        ExpiredPairRepo::get(fixture.db.conn(), EVENT, &track, &person)
-            .unwrap()
-            .is_some()
     );
 }
 // scenario: The claim reminder names both answers
@@ -622,8 +353,6 @@ async fn the_claim_reminder_fires_once_with_the_remaining_time() {
 fn a_claim_cancels_the_reminder_and_a_reoffer_gets_a_new_one() {
     let settings = EventSettings {
         claim_reminder_secs: Some(6 * 60 * 60),
-        reoffer_after_expiry: ReofferAfterExpiry::AfterCooldown,
-        expiry_protection: ExpiryProtection::None,
         ..async_settings()
     };
     let fixture = Fixture::new(3, settings);
@@ -842,20 +571,11 @@ fn a_changed_host_zone_moves_the_next_release() {
 // scenario: An expired offer does not mark the pair seen
 #[test]
 fn an_expired_pair_is_not_seen() {
-    // The cooldown preset keeps the host out of a plain expiry.
-    let fixture = Fixture::new(
-        3,
-        EventSettings {
-            expiry_protection: ExpiryProtection::StrikeCooldown,
-            ..async_settings()
-        },
-    );
+    let fixture = Fixture::new(3, async_settings());
     let first = fixture.offers(T3);
     fixture.expire_all(T3 + DAY + 1);
     let (person, _, track) = first[0].clone();
     assert!(!SeenRepo::has(fixture.db.conn(), EVENT, &track, &person).unwrap());
-    let decision = HostDecisionRepo::list_open(fixture.db.conn(), EVENT).unwrap();
-    assert!(decision.is_empty());
     // The track returns to the pool unchanged and waits for a new holder.
     let row = TrackRepo::get(fixture.db.conn(), EVENT, &track)
         .unwrap()
@@ -866,94 +586,12 @@ fn an_expired_pair_is_not_seen() {
             .unwrap()
             .is_some()
     );
-    // The cooldown ends, and the queue offers the track to another person.
-    let after_cooldown = T3 + 2 * DAY + 2;
-    let next = fixture.offers(after_cooldown);
+    // At once, the queue offers the track to another person.
+    let next = fixture.offers(T3 + DAY + 2);
     assert!(
         next.iter()
             .any(|(user_id, _, code)| user_id != &person && code == &track),
         "another eligible participant gets the track: {next:?}"
-    );
-    // The default re-offer rule never returns the pair to that participant.
-    for day in 2..=4 {
-        let later = offers(
-            &dispatch_async_wave(&fixture.db, EVENT, T3 + day * DAY + 3)
-                .unwrap()
-                .effects,
-        );
-        assert!(
-            !later
-                .iter()
-                .any(|(user_id, _, code)| user_id == &person && code == &track),
-            "the expired pair stays out on day {day}: {later:?}"
-        );
-    }
-}
-
-// scenario: A host re-offer is refused under the never rule
-#[test]
-fn a_host_reoffer_is_refused_under_the_never_rule() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::HostReview,
-        reoffer_after_expiry: ReofferAfterExpiry::Never,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(2, settings);
-    fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-    let decisions = open_decisions(&fixture.db, EVENT).unwrap();
-    let refused =
-        decide_expiry(&fixture.db, &decisions[0].id, "reoffer", T3 + DAY + 3).unwrap_err();
-    assert!(matches!(refused, EngineError::ReofferNotAllowed));
-}
-
-// scenario: The host dismisses all expired offers at once
-// scenario: A new expiry after a dismiss opens a new alert
-#[test]
-fn a_dismiss_keeps_the_track_and_the_strikes_and_a_new_expiry_alerts_again() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::HostReview,
-        ..async_settings()
-    };
-    let fixture = Fixture::new(3, settings);
-    let first = fixture.offers(T3);
-    fixture.expire_all(T3 + DAY + 1);
-    let decisions = open_decisions(&fixture.db, EVENT).unwrap();
-    assert_eq!(decisions.len(), first.len());
-
-    // One Dismiss per expired offer.
-    for decision in &decisions {
-        decide_expiry(&fixture.db, &decision.id, "ignore", T3 + DAY + 2).unwrap();
-        let closed = HostDecisionRepo::get(fixture.db.conn(), &decision.id)
-            .unwrap()
-            .unwrap();
-        assert_eq!(closed.status, "addressed");
-        assert_eq!(closed.reason.as_deref(), Some("ignore"));
-    }
-    assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
-    for (person, _, _) in &first {
-        assert_eq!(fixture.state(person).unwrap().strikes, 1, "strikes stay");
-        assert_eq!(fixture.readiness(person), Readiness::Ready);
-    }
-
-    // The tracks stay in the queue: the next wave offers every expired track.
-    let next = fixture.offers(T3 + DAY + 3);
-    for (_, _, track) in &first {
-        assert!(
-            next.iter().any(|offer| &offer.2 == track),
-            "track {track} stays in the queue: {next:?}"
-        );
-    }
-
-    // A new expiry after the dismiss opens a new alert.
-    fixture.expire_all(T3 + 2 * DAY + 4);
-    let again = open_decisions(&fixture.db, EVENT).unwrap();
-    assert_eq!(again.len(), next.len());
-    assert!(again.iter().all(|decision| decision.kind == "expiry"));
-    assert!(
-        again
-            .iter()
-            .all(|decision| !decisions.iter().any(|old| old.id == decision.id))
     );
 }
 
@@ -1003,6 +641,15 @@ async fn an_offer_delivers_the_claim_deadline_and_no_file() {
         "the offer states the claim deadline: {}",
         offer.message.content
     );
+    // M2: the queue offer names the edit time after the claim.
+    assert!(
+        offer
+            .message
+            .content
+            .ends_with("After you claim, you have 24 hours to send it back."),
+        "{}",
+        offer.message.content
+    );
     assert!(
         discord
             .sent_files()
@@ -1048,9 +695,16 @@ fn a_claim_delivers_the_file_and_starts_the_deadline() {
         })
         .expect("the claim sends the file");
     let due = claimed_at + window;
-    assert!(caption.contains("edit the file and send it back here."));
-    assert!(caption.contains("The deadline is on your track card."));
-    assert!(!caption.contains("<t:"), "{caption}");
+    // M1: the caption names the turn and the deadline in both forms.
+    assert!(
+        caption.contains("Your turn 1. Edit the file and send it back here by <t:"),
+        "{caption}"
+    );
+    assert!(
+        caption.contains(&format!("<t:{due}:F> (<t:{due}:R>)")),
+        "{caption}"
+    );
+    assert!(!caption.contains(&track), "{caption}");
     // The pair is seen, and the edit deadline starts at the claim time.
     assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track, &person).unwrap());
     let row = AssignmentRepo::get(fixture.db.conn(), &assignment)
@@ -1116,10 +770,7 @@ fn the_queue_stops_offers_at_the_claim_cap() {
 // scenario: A pause during a release wave stops the offer
 #[test]
 fn a_pause_during_a_wave_stops_the_offer() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::None,
-        ..async_settings()
-    };
+    let settings = EventSettings { ..async_settings() };
     let fixture = Fixture::new(3, settings);
     // The start wave expires, so the next wave has tracks to offer.
     fixture.expire_all(T2 + DAY + 1);
@@ -1153,64 +804,6 @@ fn a_pause_during_a_wave_stops_the_offer() {
             .iter()
             .all(|assignment| assignment.participant_id != paused)
     );
-}
-
-// scenario: A paused or cooling-down participant does not count for the late track
-#[test]
-fn a_paused_or_cooling_participant_does_not_count_for_the_late_track() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::StrikeCooldown,
-        async_claims_per_participant: Some(1),
-        async_late_seeds: Some(true),
-        ..async_settings()
-    };
-    let fixture = Fixture::new(2, settings);
-    let first = fixture.offers(T3);
-    assert_eq!(first.len(), 2);
-    // One participant pauses, and both offers expire, so both are cooling down.
-    let paused = first[0].0.clone();
-    set_participant_ready(&fixture.db, EVENT, &paused, false, T3 + 10).unwrap();
-    fixture.expire_all(T3 + DAY + 1);
-    assert_eq!(fixture.readiness(&paused), Readiness::Paused);
-    assert!(fixture.state(&paused).unwrap().cooldown_until.is_some());
-    assert!(
-        fixture.state(&first[1].0).unwrap().cooldown_until.is_some(),
-        "the other participant is in cooldown"
-    );
-
-    let late = user(7);
-    let held = join_with_seed(
-        &fixture.db,
-        &fixture.store,
-        &PassthroughPreparer,
-        &JoinRequest {
-            event_id: EVENT,
-            user_id: &late,
-            display_name: "Late Person",
-            timezone: "Europe/Stockholm",
-            max_handoffs: 20,
-            filename: "seed.it",
-            bytes: &seed_bytes(7),
-        },
-        T3 + DAY + 2,
-    )
-    .unwrap();
-    assert!(held.held, "the late seed waits for the host");
-    let seed = pending_late_seeds(&fixture.db, EVENT).unwrap().remove(0);
-    let check = late_seed_feasibility(&fixture.db, EVENT, &seed.id, T3 + DAY + 2).unwrap();
-    assert!(!check.allowed, "nobody can claim another track: {check:?}");
-    assert_eq!(check.reason_code, Some("capacity_full"));
-    assert_eq!(check.track_min_editors, Some(1));
-    assert!(matches!(
-        accept_late_seed(&fixture.db, EVENT, &seed.id, T3 + DAY + 3),
-        Err(EngineError::LateSeedInfeasible(_))
-    ));
-
-    // Only the people who can claim count. The paused participant resumes, so
-    // one editor remains and the late track fits.
-    set_participant_ready(&fixture.db, EVENT, &paused, true, T3 + DAY + 4).unwrap();
-    let allowed = late_seed_feasibility(&fixture.db, EVENT, &seed.id, T3 + DAY + 5).unwrap();
-    assert!(allowed.allowed, "one ready editor is enough: {allowed:?}");
 }
 
 // scenario: Exposure completeness is reported, not forced
@@ -1292,10 +885,7 @@ fn exposure_completeness_reports_the_unexposed_pairs_and_never_forces_them() {
 // scenario: A failed release wave sends nothing and runs again
 #[test]
 fn the_tick_reports_a_failed_release_wave() {
-    let settings = EventSettings {
-        expiry_protection: ExpiryProtection::None,
-        ..async_settings()
-    };
+    let settings = EventSettings { ..async_settings() };
     let fixture = Fixture::new(3, settings);
     // The start wave expires, so the next daily wave has ready people.
     fixture.expire_all(T2 + DAY + 1);

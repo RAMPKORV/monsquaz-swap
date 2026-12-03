@@ -16,7 +16,7 @@ export function joinMessageText({
   handoffPolicy = "Strict",
   mode = "Classic",
   botOnline = false,
-  packType = "Module template + samples",
+  hasPack = true,
 }: {
   formats: string[];
   maxMib: number;
@@ -26,7 +26,8 @@ export function joinMessageText({
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
   botOnline?: boolean;
-  packType?: "Module template + samples" | "Samples only" | "Reference track" | "None";
+  /** D-117: the event has an uploaded starter pack. */
+  hasPack?: boolean;
 }): string {
   const exampleOverride = new URLSearchParams(window.location.search).get("joinTimezone");
   const zone = exampleOverride?.trim() || exampleTimezone?.trim() || localZone();
@@ -39,10 +40,11 @@ export function joinMessageText({
       exchangeRounds,
       handoffPolicy,
       botOnline,
-      packType,
+      hasPack,
     ),
     openSchedule
-      ? "Open schedule: everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
+      ? // D-114: no participant message promises secrecy in the open schedule.
+        "Open schedule: this event is not anonymous. Everyone can see who edits which track in each round."
       : "",
   ]
     .filter(Boolean)
@@ -61,11 +63,11 @@ export function JoinInstructions({
   exchangeRounds = 0,
   handoffPolicy = "Strict",
   mode = "Classic",
-  packType = "Module template + samples",
+  hasPack = true,
   printSteps = true,
   meta,
   detail = messages.join.detail,
-  seedStep = joinSeedLine(packType),
+  seedStep = joinSeedLine(hasPack),
   note = null,
   open = true,
   botOnline = false,
@@ -83,8 +85,8 @@ export function JoinInstructions({
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
-  /** What the host sends before joining closes. */
-  packType?: "Module template + samples" | "Samples only" | "Reference track" | "None";
+  /** D-117: the event has an uploaded starter pack. */
+  hasPack?: boolean;
   /**
    * Print the steps on screen. On while a person can join: the copy action is
    * a secondary shortcut, never the only place for the instructions.
@@ -94,7 +96,7 @@ export function JoinInstructions({
   meta?: string;
   /** The line under the title. */
   detail?: string;
-  /** Step 3, or null when seed intake has closed. */
+  /** Step 3, or null when joining has closed. */
   seedStep?: string | null;
   /** The line that replaces step 3 when intake has closed. */
   note?: string | null;
@@ -123,7 +125,7 @@ export function JoinInstructions({
     handoffPolicy,
     mode,
     botOnline,
-    packType,
+    hasPack,
   });
   const exampleOverride = new URLSearchParams(window.location.search).get("joinTimezone");
   const zone = exampleOverride?.trim() || exampleTimezone?.trim() || localZone();
@@ -169,8 +171,8 @@ export function JoinInstructions({
       <p>{detail}</p>
       {showOpenBanner ? (
         <div className="banner banner--warn" role="status">
-          This event uses an open schedule. Everyone can see who edits which track in each round.
-          Seed owners, titles, and comments stay hidden until the reveal.
+          This event uses an open schedule. It is not anonymous between participants: everyone can
+          see who edits which track in each round.
         </div>
       ) : null}
       {note ? (
@@ -181,7 +183,12 @@ export function JoinInstructions({
         <p className="field-help">{messages.join.closed}</p>
       ) : null}
       {showSteps ? (
-        <>
+        // R1 #19: the steps speak to participants, so they sit in one quoted
+        // message box with a label for the host.
+        <blockquote className="join-quote" aria-labelledby="join-quote-label">
+          <p className="field-label" id="join-quote-label">
+            Copy this to your server
+          </p>
           <ol className="join-steps" role="list">
             {/* Plain steps: the numbers carry the order, no bold needed. */}
             <li>
@@ -190,7 +197,7 @@ export function JoinInstructions({
               {botOnline ? null : <p>{messages.join.retryShort}</p>}
             </li>
             <li>
-              <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy, packType)}</p>
+              <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy, hasPack)}</p>
             </li>
             {seedStep ? (
               <li>
@@ -202,7 +209,7 @@ export function JoinInstructions({
             {mode === "Async" ? messages.join.asyncNext : messages.join.next}
           </p>
           <p className="field-help">{messages.join.samePerson}</p>
-        </>
+        </blockquote>
       ) : null}
       {/* The formats stay as the record of what people could send, even when
           joining has closed. */}

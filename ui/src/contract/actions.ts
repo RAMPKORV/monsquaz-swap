@@ -133,7 +133,7 @@ export const actions: readonly ActionSpec[] = [
     id: "extend-seed-deadline",
     command: "extendSeedDeadline",
     view: "mission",
-    offeredIn: "seed round open",
+    offeredIn: "joining open",
     consequenceKey: "actions.extendSeedDeadline",
     irreversible: false,
   },

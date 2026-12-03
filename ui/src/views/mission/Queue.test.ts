@@ -59,8 +59,7 @@ function mission(decisions: Decision[], rounds: RoundRow[] = []): MissionControl
       seedDeadlineAt: null,
       lateSeedCount: 0,
       packId: null,
-      packType: "Module template + samples",
-      packNeeded: true,
+      hasPack: true,
       rotation: "Participants",
       openSchedule: false,
       handoffPolicy: "Strict",
@@ -115,9 +114,6 @@ describe("buildQueue", () => {
     // And an online gateway shows no bot card, whatever the snapshot says.
     expect(build({ ...base, bot: { ...base.bot!, status: "Reconnecting" } })).toEqual([]);
   });
-  // scenario: A late seed explains the extra claim
-
-  // scenario: A late async seed waits for host review
   it("asks the host to review an async late seed with its quotas", () => {
     const base = mission([]);
     const asyncMission: MissionControl = {
@@ -156,14 +152,14 @@ describe("buildQueue", () => {
     };
     const queue = build(asyncMission);
     expect(queue.map((item) => item.kind)).toEqual(["Late seed", "Late seed"]);
-    expect(queue[0].consequence).toContain("Accept adds track SLATE and Lou to the queue.");
+    expect(queue[0].consequence).toContain("Accept adds a track and Lou to the queue.");
     expect(queue[0].consequence).toContain(
       "Lou gets 2 claims: the claim cap of 1 plus one late-join allowance.",
     );
     expect(queue[0].consequence).toContain("needs 1 editor");
     expect(queue[0].personName).toBe("Lou");
     // Both outcomes name the track and what the person is told.
-    expect(queue[0].summary).toBe("Track SLATE waits for your review");
+    expect(queue[0].summary).toBe("A track waits for your review");
     expect(queue[0].consequence).toContain("Decline sends Lou a short note.");
     expect(queue[1].consequence).toContain("You cannot accept this seed.");
     const refused = build({
@@ -259,7 +255,7 @@ describe("buildQueue", () => {
     // The buttons say what they do. The line above them does not say it again.
     expect(deadline?.consequence).not.toMatch(/Extend:|Mark missed:|Dismiss:/);
     expect(deadline?.missedConsequence).toBe(
-      "Ada never gets this track again. It becomes an empty spot until you choose a fill-in or pass it.",
+      "Ada never gets this track again. It becomes an empty spot until you choose a fill-in, or pass the track on unchanged.",
     );
     expect(queue.find((item) => item.id === "plain")?.consequence).toBe(
       "Bo still has the track and can still send a file.",
@@ -329,13 +325,11 @@ describe("buildQueue", () => {
     // The card names the person and the consequence before the confirm.
     expect(
       screen.getByText(
-        "Tove never gets this track again. It becomes an empty spot until you choose a fill-in or pass it.",
+        "Tove never gets this track again. It becomes an empty spot until you choose a fill-in, or pass the track on unchanged.",
       ),
     ).toBeInTheDocument();
-    // Decide later keeps waiting: the deadline does not change.
-    expect(
-      screen.getByText("The card goes back to the list. The deadline does not change."),
-    ).toBeInTheDocument();
+    // D-117: no "Decide later" button.
+    expect(screen.queryByRole("button", { name: "Decide later" })).toBeNull();
   });
 
   // scenario: The extension decision card offers clear actions
@@ -419,39 +413,6 @@ describe("buildQueue", () => {
         unresolved: [{ trackCode: "S1", roundNo: 4, passOnly: false }],
       }),
     ).toHaveLength(2);
-  });
-
-  // TODO(scenario): map "A decision card offers Decide later and states each
-  // consequence" after the owner approves the Gherkin (D-109).
-  it("offers Decide later and closes the card without a decision", () => {
-    const items = build(
-      mission([
-        decision({
-          id: "deadline",
-          kind: "Deadline",
-          title: "Tove's deadline passed",
-          holderName: "Tove",
-          assignmentId: "assignment-1",
-        }),
-      ]),
-    );
-    const onDecision = vi.fn();
-    const handlers = { onDecision } as unknown as QueueHandlers;
-    render(createElement(Queue, { items, handlers, empty: null }));
-    expect(
-      screen.getByText(
-        "Tove never gets this track again. It becomes an empty spot until you choose a fill-in or pass it.",
-      ),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Decide later" }));
-    expect(onDecision).not.toHaveBeenCalled();
-    expect(
-      screen.queryByRole("heading", { name: "Tove's deadline passed" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("Other decisions waiting for you")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Open: Tove's deadline passed" }),
-    ).toBeInTheDocument();
   });
 
   // TODO(scenario): map "The destructive late-seed choice is not the default"

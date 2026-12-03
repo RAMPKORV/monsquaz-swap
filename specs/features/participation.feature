@@ -68,14 +68,14 @@ Feature: Participation, availability, and schedule visibility
   Scenario: The status command offers to change the choices
     Given a participant in a flexible classic event that is open for signups
     When the participant uses the status command
-    Then the DM has a "Change limit" button and a "Change timezone" button
+    Then the DM has one "Change limit" button
     And the "Change limit" button opens the claim cap picker
 
-  Scenario: The status command offers only the timezone after the signups close
+  Scenario: The status command offers no change after the signups close
     Given a participant in an event after the signups close
     When the participant uses the status command
-    Then the DM has only the "Change timezone" button
-    And an async event that fixes the claim cap shows only the "Change timezone" button
+    Then the DM has no button
+    And an async event that fixes the claim cap shows no button
 
   Scenario: An old limit button does nothing after the signups close
     Given a participant with a limit button from before the signups closed

@@ -1,9 +1,9 @@
 ---------------------------- MODULE SwapClaim ----------------------------
 \* Design model for the classic claim, offer, custody, and expiry rules.
 \* It checks the core safety invariants for a small finite roster. It does
-\* not model files, Discord, SQLite, the UI, or real time. It models the
-\* default re-offer setting `never`; the other re-offer options are out of
-\* scope (MSW-085).
+\* not model files, Discord, SQLite, the UI, or real time. It never offers an
+\* expired pair again; the engine's last-resort re-offer (D-118) is modeled in
+\* SwapAsync. It models the opt-in auto-skip after a host grace (D-117).
 EXTENDS Naturals, Integers, FiniteSets, TLC
 
 \* The @type comments are for Apalache (MSW-108). TLC ignores them.
@@ -19,7 +19,11 @@ CONSTANTS
     \* @type: Int;
     ClaimWindow,
     \* @type: Int;
-    MaxTime
+    MaxTime,
+    \* The host-chosen auto-skip grace in ticks (D-117). 0 means off, the
+    \* default: the host decides every missed turn.
+    \* @type: Int;
+    AutoSkipGrace
 
 ASSUME Participants # {}
 ASSUME Tracks # {}
@@ -27,6 +31,7 @@ ASSUME NoOne \notin Participants
 ASSUME Owner \in [Tracks -> Participants]
 ASSUME ClaimWindow \in Nat
 ASSUME MaxTime \in Nat
+ASSUME AutoSkipGrace \in Nat
 
 VARIABLES
     \* @type: Str -> (Str -> Str);
@@ -138,8 +143,44 @@ SubmitByHost(t, p) ==
     /\ holder' = [h \in Tracks |-> IF h = t THEN NoOne ELSE holder[h]]
     /\ UNCHANGED <<seen, banned, due, now, paused, pauseBegan, expiredWhilePaused>>
 
+\* A participant file after the deadline (R1 M6, S12). The engine accepts it
+\* while the claimed turn is past due and no host decision has closed it:
+\* before the worker opens the overdue decision, and while that decision is
+\* open. The turn ends and the late mark records it.
+SubmitLate(t, p) ==
+    /\ phase[t][p] \in {"claimed", "overdue"}
+    /\ now > due[t][p]
+    /\ late' = late \cup {<<t, p>>}
+    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
+    /\ holder' = [holder EXCEPT ![t] = NoOne]
+    /\ UNCHANGED <<seen, banned, due, now, paused, pauseBegan,
+                   expiredWhilePaused>>
+
+\* The host closes the overdue decision as missed. The pair stays seen, the
+\* holder is released, and a later file is refused: the turn is done.
+HostMiss(t, p) ==
+    /\ phase[t][p] = "overdue"
+    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
+    /\ holder' = [holder EXCEPT ![t] = NoOne]
+    /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
+                   expiredWhilePaused>>
+
 SkipAfter(t, p) ==
     /\ phase[t][p] = "claimed"
+    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
+    /\ holder' = [holder EXCEPT ![t] = NoOne]
+    /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
+                   expiredWhilePaused>>
+
+\* D-117: the one host-chosen exception to "no silent auto-advance". Only
+\* when the host set a grace, the worker skips a missed claimed or overdue
+\* turn that many ticks after its deadline. The pair stays seen, like a skip
+\* after a claim. A paused event skips nothing: its clock waits.
+AutoSkip(t, p) ==
+    /\ AutoSkipGrace > 0
+    /\ ~paused
+    /\ phase[t][p] \in {"claimed", "overdue"}
+    /\ now >= due[t][p] + AutoSkipGrace
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
     /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
@@ -177,7 +218,10 @@ Next ==
     \/ \E t \in Tracks, p \in Participants : Submit(t, p)
     \/ \E t \in Tracks, p \in Participants : PassDue(t, p)
     \/ \E t \in Tracks, p \in Participants : SubmitByHost(t, p)
+    \/ \E t \in Tracks, p \in Participants : SubmitLate(t, p)
+    \/ \E t \in Tracks, p \in Participants : HostMiss(t, p)
     \/ \E t \in Tracks, p \in Participants : SkipAfter(t, p)
+    \/ \E t \in Tracks, p \in Participants : AutoSkip(t, p)
     \/ Pause
     \/ Resume
     \/ Tick

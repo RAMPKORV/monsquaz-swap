@@ -221,6 +221,7 @@ impl HttpDiscordPort {
                 .into_iter()
                 .map(|message| ChannelMessage {
                     message_id: MessageId::new(message.id.get().to_string()),
+                    custom_ids: component_custom_ids(&message.components),
                     content: message.content,
                 })
                 .collect(),
@@ -489,6 +490,7 @@ impl DiscordPort for HttpDiscordPort {
                     .filter(|message| message.author.id == me)
                     .map(|message| ChannelMessage {
                         message_id: MessageId::new(message.id.get().to_string()),
+                        custom_ids: component_custom_ids(&message.components),
                         content: message.content,
                     }),
             );
@@ -977,6 +979,19 @@ impl AttachmentFetcher for HttpAttachmentFetcher {
         }
         Ok(bytes)
     }
+}
+
+/// The custom ids of every button in a message, in order (D-113).
+fn component_custom_ids(components: &[Component]) -> Vec<String> {
+    let mut ids = Vec::new();
+    for component in components {
+        match component {
+            Component::ActionRow(row) => ids.extend(component_custom_ids(&row.components)),
+            Component::Button(button) => ids.extend(button.custom_id.clone()),
+            _ => {}
+        }
+    }
+    ids
 }
 
 #[cfg(test)]

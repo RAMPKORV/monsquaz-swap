@@ -8,12 +8,10 @@
 use std::collections::BTreeMap;
 
 use swap_core::{EventState, RoundKind, RoundStatus};
-use swap_db::{
-    AuditRepo, Connection, EventRepo, FileRepo, PackRepo, PlanRepo, RoundRepo, TrackRepo,
-};
+use swap_db::{AuditRepo, Connection, EventRepo, FileRepo, PlanRepo, RoundRepo, TrackRepo};
 
 use crate::engine::{EngineError, begin_transition, commit, parse_settings};
-use crate::settings::{EventSettings, ExpiryProtection, FillInFlow, Mode, ReofferAfterExpiry};
+use crate::settings::{EventSettings, ExtensionPolicy, FillInFlow, Mode};
 use crate::status_post;
 
 /// When the settings of an event lock.
@@ -49,9 +47,9 @@ impl SettingsLock {
 }
 
 /// The fields that stay editable after the roster lock. A round length
-/// applies to the rounds that are not open (MSW-114). Quiet hours only move
-/// reminders.
-pub const EDITABLE_AFTER_LOCK: &[&str] = &["round_length", "quiet_hours"];
+/// applies to the rounds that are not open (MSW-114). The extension policy and
+/// the auto-skip grace act on later deadlines only (D-118).
+pub const EDITABLE_AFTER_LOCK: &[&str] = &["round_length", "extension_policy", "auto_skip"];
 
 /// Every editable field, with the noun that the refusal uses. The key is the
 /// stable name in the audit detail and in the setup DTO.
@@ -61,25 +59,21 @@ const FIELDS: &[(&str, &str)] = &[
     ("rounds", "The rounds"),
     ("claim_window", "The claim window"),
     ("round_length", "The round length"),
+    ("final_round_length", "The final round length"),
     ("allowlist", "The allowlist"),
-    ("pack_type", "The starter pack type"),
-    ("pack_required", "The starter pack requirement"),
     ("group_mode", "The group mode"),
     ("group_count", "The group count"),
     ("group_size", "The group size"),
     ("rotation", "The rotation"),
-    ("swap_cadence", "The swap cadence"),
     ("schedule_visibility", "The schedule visibility"),
     ("handoff_policy", "The participation"),
     ("async_expected_songs", "The expected songs"),
     ("claim_cap", "The claim cap"),
     ("release_time", "The release time"),
-    ("late_seeds", "Late seeds"),
     ("host_timezone", "The host time zone"),
     ("claim_reminder", "The claim reminder"),
-    ("expiry_protection", "The expiry protection"),
-    ("reoffer_after_expiry", "The re-offer policy"),
-    ("quiet_hours", "The quiet hours"),
+    ("extension_policy", "The extension policy"),
+    ("auto_skip", "The auto-skip grace"),
     ("fill_in_window", "The fill-in edit window"),
     ("fill_in_claim_window", "The fill-in claim window"),
     ("fill_in_flow", "The fill-in flow"),
@@ -190,11 +184,6 @@ pub fn update_event_settings(
     if changed_key("allowlist") && files {
         return Err(EngineError::FormatHasFiles);
     }
-    if changed_key("pack_type")
-        && (files || PackRepo::get_for_event(&transaction, event_id)?.is_some())
-    {
-        return Err(EngineError::PackTypeHasFiles);
-    }
     if changed_key("rounds") {
         let planned = PlanRepo::latest(&transaction, event_id)?
             .map(|plan| plan.rounds)
@@ -239,7 +228,8 @@ pub fn update_event_settings(
 
     let settings_json = serde_json::to_string(next)?;
     EventRepo::set_setup(&transaction, event_id, name.trim(), &settings_json, now)?;
-    if changed_key("round_length") && length_change.is_none() {
+    if (changed_key("round_length") || changed_key("final_round_length")) && length_change.is_none()
+    {
         let moved = shift_planned_deadlines(&transaction, event_id, &current, next)?;
         if moved > 0 {
             AuditRepo::insert(
@@ -337,15 +327,11 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
     );
     values.insert("claim_window", hours(settings.claim_window_secs));
     values.insert("round_length", hours(settings.round_window_secs));
-    values.insert("allowlist", settings.track_extensions().join(", "));
     values.insert(
-        "pack_type",
-        settings
-            .pack_type
-            .clone()
-            .unwrap_or_else(|| "None".to_string()),
+        "final_round_length",
+        hours(settings.final_round_window_secs),
     );
-    values.insert("pack_required", flag(settings.pack_required));
+    values.insert("allowlist", settings.track_extensions().join(", "));
     values.insert(
         "group_mode",
         settings
@@ -361,13 +347,6 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
             .rotation
             .clone()
             .unwrap_or_else(|| "Participants".to_string()),
-    );
-    values.insert(
-        "swap_cadence",
-        settings
-            .swap_cadence
-            .clone()
-            .unwrap_or_else(|| "K rounds".to_string()),
     );
     values.insert(
         "schedule_visibility",
@@ -401,7 +380,6 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
             .clone()
             .unwrap_or_else(|| "18:00".to_string()),
     );
-    values.insert("late_seeds", flag(settings.async_late_seeds));
     values.insert(
         "host_timezone",
         settings
@@ -416,31 +394,18 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
             .map_or_else(|| "None".to_string(), hours),
     );
     values.insert(
-        "expiry_protection",
-        match settings.expiry_protection {
-            ExpiryProtection::StrikeCooldown => "Strike and cooldown",
-            ExpiryProtection::CooldownOnly => "Cooldown only",
-            ExpiryProtection::HostReview => "Host review",
-            ExpiryProtection::None => "None",
+        "extension_policy",
+        match settings.extension_policy {
+            ExtensionPolicy::AskHost => "Always ask the host",
+            ExtensionPolicy::AutoFirstSixHours => "Approve the first 6 hours at once",
         }
         .to_string(),
     );
     values.insert(
-        "reoffer_after_expiry",
-        match settings.reoffer_after_expiry {
-            ReofferAfterExpiry::Never => "Never",
-            ReofferAfterExpiry::AfterCooldown => "After cooldown",
-            ReofferAfterExpiry::LastResort => "Last resort",
-            ReofferAfterExpiry::HostDecides => "Host decides",
-        }
-        .to_string(),
-    );
-    values.insert(
-        "quiet_hours",
-        format!(
-            "{}:00 to {}:00",
-            settings.quiet_hours_start, settings.quiet_hours_end
-        ),
+        "auto_skip",
+        settings
+            .auto_skip_grace_hours
+            .map_or_else(|| "Off".to_string(), |hours| format!("{hours} hours")),
     );
     values.insert("fill_in_window", hours(settings.fill_in_window_secs));
     values.insert(
@@ -469,13 +434,4 @@ fn hours(secs: i64) -> String {
 
 fn count(value: Option<u32>, fallback: &str) -> String {
     value.map_or_else(|| fallback.to_string(), |count| count.to_string())
-}
-
-fn flag(value: Option<bool>) -> String {
-    match value {
-        Some(true) => "On",
-        Some(false) => "Off",
-        None => "Default",
-    }
-    .to_string()
 }

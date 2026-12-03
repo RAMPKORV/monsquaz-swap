@@ -10,7 +10,7 @@ use swap_db::{
     AssignmentRepo, Db, DeliveryRepo, MetaRepo, PackRecord, PackRepo, SeenRepo, restore_recovery,
 };
 use swap_discord::{DiscordChannelId, DiscordError, DiscordUserId, FakeDiscord};
-use swap_engine::restore_recovery::{self as recovery, RecoveryOutcome};
+use swap_engine::restore_recovery::{self as recovery, Evidence, RecoveryOutcome};
 use swap_engine::{
     DeliveryWorker, Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer,
     SubmitRequest, claim, create_event_with_secret, generate_schedule, join_with_seed, lock_roster,
@@ -807,10 +807,26 @@ async fn a_late_joiner_is_read_before_the_join() {
     ));
     // After the backup, a person who is not in it got the file of a track.
     let late = DiscordUserId::new("late-1");
+    // D-113: the caption names no code; the sealed token on the button does.
+    let secret = swap_db::EventRepo::secret_hex(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .unwrap();
+    let token = recovery::seal_evidence(&secret, "late-1", Evidence::Claimed, &code);
     swap_discord::DiscordPort::send_dm(
         &drill.discord,
         &late,
-        swap_discord::OutboundMessage::text(swap_engine::delivery::track_file_caption(&code, T0)),
+        swap_discord::OutboundMessage {
+            content: swap_engine::delivery::track_file_caption(
+                swap_engine::copy::TurnName::Round(2),
+                T0,
+            ),
+            buttons: vec![swap_discord::Button {
+                custom_id: format!("swap:{EVENT}:leave:{token}"),
+                label: "Leave event".to_string(),
+                style: swap_discord::ButtonStyle::Secondary,
+            }],
+            ..Default::default()
+        },
     )
     .await
     .unwrap();
@@ -844,32 +860,68 @@ async fn a_late_joiner_is_read_before_the_join() {
     );
 }
 
+// The sealed token opens only with the event secret and for its recipient.
+#[test]
+fn a_sealed_token_round_trips_only_with_the_secret_and_the_recipient() {
+    use recovery::{open_evidence, seal_evidence};
+    for (kind, code) in [
+        (Evidence::Claimed, "S7F3A"),
+        (Evidence::Submitted, "SZH9NU"),
+        (Evidence::Skipped, "A1"),
+    ] {
+        let token = seal_evidence("secret-1", "user-0", kind, code);
+        assert!(!token.contains(code), "{token}");
+        assert!(
+            token
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+            "{token}"
+        );
+        // It fits a custom id beside a long event id and the Leave action.
+        assert!(token.len() <= 40, "{token}");
+        assert_eq!(
+            open_evidence("secret-1", "user-0", &token),
+            Some((code.to_string(), kind))
+        );
+        assert_eq!(open_evidence("secret-2", "user-0", &token), None);
+        assert_eq!(open_evidence("secret-1", "user-1", &token), None);
+    }
+    let token = seal_evidence("secret-1", "user-0", Evidence::Claimed, "S7F3A");
+    let mut broken = token.clone().into_bytes();
+    broken[3] = if broken[3] == b'A' { b'B' } else { b'A' };
+    assert_eq!(
+        open_evidence("secret-1", "user-0", &String::from_utf8(broken).unwrap()),
+        None
+    );
+    assert_eq!(open_evidence("secret-1", "user-0", "not a token"), None);
+}
+
 // scenario: The restore check reads every track message form
 #[test]
 fn the_parser_reads_every_caption_the_app_has_sent() {
-    use recovery::{Evidence, evidence, left_evidence};
+    use recovery::{evidence, left_evidence};
     // Every form from `git log -p -S` on the caption code, oldest first, and
     // the current text from the code.
     let claims = [
         "Track S7F3A. Your turn. Due at 1764412800 UTC.".to_string(),
         "Track S7F3A. Your turn: edit it and send the file back here before <t:1764412800:f> (<t:1764412800:R>).".to_string(),
-        swap_engine::delivery::track_file_caption("S7F3A", T0),
+        "Track S7F3A. Your turn: edit the file and send it back here. The deadline is on your track card.".to_string(),
     ];
     let submissions = [
         "Received version 2 of track S7F3A. SHA-256: abc. Latest version wins.".to_string(),
         "Received version 2 of track S7F3A. To replace it, send a new file here before the deadline.".to_string(),
         "Got your edit of track S7F3A. You can send a newer file until <t:1764412800:f>.".to_string(),
         "Got your edit of track S7F3A.".to_string(),
-        swap_engine::delivery::receipt_content("S7F3A", 2, Some(T0), false),
-        swap_engine::delivery::receipt_content("S7F3A", 2, None, false),
-        swap_engine::delivery::receipt_content("S7F3A", 3, Some(T0), true),
+        format!("Received version 2 of track S7F3A. You can send a newer file before <t:{T0}:f>."),
+        "Received version 2 of track S7F3A.".to_string(),
+        "Received version 3 of track S7F3A. Your file is in. It arrived late; the host decides what happens to the track.".to_string(),
     ];
     let skips = [
         "You skipped track S7F3A. The track returns to the pool unchanged.".to_string(),
         "You skipped track S7F3A. The track returns to its round unchanged.".to_string(),
         "You skipped track S7F3A. Someone else gets it.".to_string(),
-        swap_engine::delivery::skip_receipt("S7F3A", true),
-        swap_engine::delivery::skip_receipt("S7F3A", false),
+        "You skipped track S7F3A. You are done with this track; your next offer arrives here if there is one.".to_string(),
+        "You skipped track S7F3A. You are done with this track.".to_string(),
     ];
     for (texts, kind) in [
         (&claims[..], Evidence::Claimed),
@@ -888,6 +940,18 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
     ];
     for text in leaves {
         assert!(left_evidence(text), "{text}");
+    }
+    // D-113: the current texts name no code, so the text alone proves
+    // nothing; the sealed token on the button carries the track.
+    use swap_engine::copy::TurnName;
+    for current in [
+        swap_engine::delivery::track_file_caption(TurnName::Round(2), T0),
+        swap_engine::delivery::receipt_content(TurnName::Round(2), 2, Some(T0), false),
+        swap_engine::delivery::receipt_content(TurnName::Turn(1), 3, None, true),
+        swap_engine::delivery::skip_receipt(TurnName::Round(2), true, true),
+        swap_engine::delivery::skip_receipt(TurnName::Turn(2), false, false),
+    ] {
+        assert_eq!(evidence(&current), None, "{current}");
     }
     let offer = swap_engine::delivery::offer_content(T0);
     assert_eq!(evidence(&offer), None, "an offer alone is not seen");
@@ -1133,4 +1197,43 @@ async fn a_skip_that_resurrects_a_turn_is_behind() {
             });
         assert!(!open, "the resurrected turn is closed");
     }
+}
+
+// scenario: A blocked DM uses a private thread
+#[tokio::test]
+async fn a_blocked_dm_sends_the_file_to_the_private_thread_and_tells_the_host() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    let user = DiscordUserId::new(offers[0].0.clone());
+    drill.discord.close_dms(user.clone());
+    claim_and_maybe_submit(&drill, &db, &offers[0], false, T0 + 400);
+    drill.drain(&db, T0 + 420).await;
+    let thread = drill
+        .discord
+        .created_threads()
+        .into_iter()
+        .find(|thread| thread.parent_id == fallback())
+        .expect("the bot creates the private thread");
+    let files = drill.discord.channel_files();
+    let file = files
+        .iter()
+        .find(|sent| sent.channel_id == thread.channel_id)
+        .expect("the file goes to the thread");
+    assert!(
+        !file.file.caption.contains(&offers[0].2),
+        "{}",
+        file.file.caption
+    );
+    assert!(
+        drill
+            .discord
+            .thread_members()
+            .iter()
+            .any(|member| member.thread_id == thread.channel_id && member.user_id == user)
+    );
+    assert!(
+        audit_actions(&db)
+            .iter()
+            .any(|action| action == "delivery.fallback")
+    );
 }

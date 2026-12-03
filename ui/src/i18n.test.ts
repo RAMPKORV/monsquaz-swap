@@ -24,7 +24,7 @@ describe("i18n", () => {
     // D-086: the join command takes no option and asks for no number. The
     // bot sends the pack and offers Change limit (MSW-251).
     expect(text).toContain(
-      "2. The bot then sends your starter pack and says how many tracks you can edit. The /swap join command needs no numbers.",
+      "2. The bot then sends your starter pack and says how many tracks you can edit.",
     );
     expect(text).not.toContain("timezone");
     expect(text).not.toMatch(/\(\d+–20\)/);
@@ -54,7 +54,8 @@ describe("i18n", () => {
 
   it("names no cap and no timezone question in the strict options", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
-    expect(text).toContain("The /swap join command needs no numbers.");
+    // R1 #19: the "needs no numbers" sentence is gone.
+    expect(text).not.toContain("needs no numbers");
     expect(text).not.toMatch(/\(\d+–20\)/);
     expect(text).not.toContain("timezone");
     expect(text).not.toContain("blocks");
@@ -63,7 +64,8 @@ describe("i18n", () => {
   it("uses mode-specific copy in async", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
     expect(text).toContain("The host sets how many tracks you claim.");
-    expect(text).toContain("Press Change timezone in /swap status for quiet hours.");
+    // D-117: no participant timezone picker and no quiet hours.
+    expect(text).not.toMatch(/quiet hours|Change timezone/);
     expect(text).toContain("Tracks to edit then arrive in your DMs.");
     expect(text).toContain(
       "At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",

@@ -3,8 +3,8 @@
 use std::io::Read;
 
 use swap_db::{
-    AssignmentRepo, Db, EventRepo, FileRepo, PackRecord, PackRepo, ParticipantRepo, PlanRepo,
-    RoundRepo, TrackRepo,
+    AssignmentRepo, Db, EventRepo, FileRepo, PackRecord, PackRepo, ParticipantRepo, RoundRepo,
+    TrackRepo,
 };
 use swap_engine::exports::{ExportError, keepsakes};
 use swap_engine::{
@@ -173,7 +173,6 @@ fn the_runbook_carries_the_real_settings_and_deadlines() {
         round_window_secs: 7_200,
         final_round_window_secs: 3_600,
         claim_reminder_secs: Some(900),
-        seed_window_secs: 86_400,
         ..EventSettings::default()
     };
     let fixture = Fixture::new(5, settings);
@@ -191,7 +190,8 @@ fn the_runbook_carries_the_real_settings_and_deadlines() {
     assert!(markdown.contains("| Final turn window | 1 hour (3600 s) |"));
     // The claim reminder is an async setting; a classic event keeps it off.
     assert!(markdown.contains("| Claim reminder | off |"));
-    assert!(markdown.contains("| Seed window | 1 day (86400 s) |"));
+    // D-118: Round 1 uses the round length; the runbook names no seed window.
+    assert!(!markdown.contains("Seed window"));
 
     let seed_deadline = RoundRepo::list_for_event(fixture.db.conn(), EVENT)
         .unwrap()
@@ -206,9 +206,9 @@ fn the_runbook_carries_the_real_settings_and_deadlines() {
     assert!(html.contains(&seed_iso));
     assert!(markdown.contains(&format!("| R1 | Seed round | {seed_iso} |")));
 
-    let plan = PlanRepo::latest(fixture.db.conn(), EVENT).unwrap().unwrap();
-    assert!(markdown.contains(&plan.commitment));
-    assert!(html.contains(&plan.commitment));
+    // D-117: the runbook names no schedule commitment.
+    assert!(!markdown.contains("Commitment"));
+    assert!(!html.contains("Commitment"));
     assert!(markdown.contains("R4 exchange round"));
     assert!(html.contains("R4 exchange round"));
     assert!(!html.contains("<script"));
@@ -510,8 +510,4 @@ fn the_runbook_reports_the_reveal_time_and_the_commitment() {
     assert_eq!(data.reveal_at, reveal_at);
     let markdown = runbook_markdown(&data);
     assert!(markdown.contains("Planned reveal:"));
-    assert!(
-        data.commitment.is_empty()
-            || markdown.contains(&format!("- Commitment: {}", data.commitment))
-    );
 }

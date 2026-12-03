@@ -11,6 +11,201 @@ pub(crate) fn name_event(event_name: &str, content: &str) -> String {
     }
 }
 
+/// How a participant message names a track (D-113): by the reader's own turn,
+/// never by a track code. Classic names the real round (D-116); the queue
+/// names the person's own claim number in the event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnName {
+    Round(u32),
+    Turn(u32),
+}
+
+impl TurnName {
+    /// "your Round 3 track" or "your turn 2", inside a sentence.
+    pub fn your(self) -> String {
+        match self {
+            Self::Round(round) => format!("your Round {round} track"),
+            Self::Turn(turn) => format!("your turn {turn}"),
+        }
+    }
+
+    /// The same name at the start of a sentence.
+    pub fn your_start(self) -> String {
+        let mut text = self.your();
+        text.replace_range(..1, "Y");
+        text
+    }
+
+    /// "R3" or "T2" for a delivered file name.
+    pub fn short(self) -> String {
+        match self {
+            Self::Round(round) => format!("R{round}"),
+            Self::Turn(turn) => format!("T{turn}"),
+        }
+    }
+}
+
+/// The name of one turn for its holder. The queue counts the person's claims
+/// in time order; an unclaimed queue offer is the next number.
+pub(crate) fn turn_name(
+    conn: &swap_db::Connection,
+    assignment: &swap_db::AssignmentRecord,
+) -> TurnName {
+    let queue = swap_db::EventRepo::get(conn, &assignment.event_id)
+        .ok()
+        .flatten()
+        .and_then(|event| crate::engine::parse_settings(&event).ok())
+        .is_some_and(|settings| settings.mode == crate::settings::Mode::Async);
+    if !queue {
+        return TurnName::Round(assignment.round + 2);
+    }
+    let claims: Vec<(i64, String)> =
+        swap_db::AssignmentRepo::list_for_event(conn, &assignment.event_id)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|other| other.participant_id == assignment.participant_id)
+            .filter_map(|other| other.claimed_at.map(|at| (at, other.id)))
+            .collect();
+    let number = match assignment.claimed_at {
+        Some(at) => claims
+            .iter()
+            .filter(|(other_at, id)| (*other_at, id.as_str()) <= (at, assignment.id.as_str()))
+            .count(),
+        None => claims.len() + 1,
+    };
+    TurnName::Turn(u32::try_from(number.max(1)).unwrap_or(u32::MAX))
+}
+
+/// How a host-facing text names a track (D-113): by its seed owner, as
+/// "Mira's seed". The host can see who seeded what. Machine fields keep the
+/// code.
+pub fn seed_label(conn: &swap_db::Connection, event_id: &str, track_code: &str) -> String {
+    swap_db::TrackRepo::get(conn, event_id, track_code)
+        .ok()
+        .flatten()
+        .and_then(|track| swap_db::ParticipantRepo::get(conn, event_id, &track.owner_id).ok())
+        .flatten()
+        .map(|owner| possessive_seed(&owner.display_name))
+        .unwrap_or_else(|| "a track with no known seed owner".to_string())
+}
+
+/// "Mira's seed", or "James' seed" for a name that ends in s.
+pub fn possessive_seed(name: &str) -> String {
+    let name = name.trim();
+    if name.ends_with('s') || name.ends_with('S') {
+        format!("{name}' seed")
+    } else {
+        format!("{name}'s seed")
+    }
+}
+
+/// The host label with the round, when the round helps: "Mira's seed,
+/// Round 3".
+pub fn seed_label_in_round(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    track_code: &str,
+    round_no: u32,
+) -> String {
+    format!(
+        "{}, Round {round_no}",
+        seed_label(conn, event_id, track_code)
+    )
+}
+
+/// A part of a file name: ASCII letters, digits, `-`, and `_`; every other
+/// character becomes `-`, and runs of `-` collapse.
+pub(crate) fn file_part(value: &str, fallback: &str) -> String {
+    let mut out = String::new();
+    for character in value.trim().chars() {
+        let character = if character.is_ascii_alphanumeric() || character == '_' {
+            character
+        } else {
+            '-'
+        };
+        if character == '-' && (out.is_empty() || out.ends_with('-')) {
+            continue;
+        }
+        out.push(character);
+    }
+    let out = out.trim_matches('-').to_string();
+    if out.is_empty() {
+        fallback.to_string()
+    } else {
+        out
+    }
+}
+
+/// The delivered file name (D-113): `<Event>-R3-<Recipient>.it` in classic,
+/// `<Event>-T2-<Recipient>.it` in the queue. No track code.
+pub fn delivered_file_name(
+    event: &str,
+    turn: TurnName,
+    recipient: &str,
+    extension: &str,
+) -> String {
+    format!(
+        "{}-{}-{}.{}",
+        file_part(event, "Swap"),
+        turn.short(),
+        file_part(recipient, "You"),
+        extension.trim_start_matches('.')
+    )
+}
+
+/// The pause answer (D-117): it names the turns that the person gives up.
+/// In classic, a paused person's planned turns in later rounds become empty
+/// cells when those rounds open, so the answer names the rounds.
+pub fn paused_text(rounds: &[u32]) -> String {
+    let given_up = match rounds {
+        [] => "You get no new offers.".to_string(),
+        [only] => format!("While you stay paused, you give up your planned turn in Round {only}."),
+        [rest @ .., last] => format!(
+            "While you stay paused, you give up your planned turns in Round {} and Round {last}.",
+            rest.iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", Round ")
+        ),
+    };
+    format!(
+        "Paused. {given_up} Your current track and its deadline do not change. Press Resume on your track card, or open /swap status and press Resume, when you are ready."
+    )
+}
+
+/// The DM when the host sets away dates (D-117). The schedule is not built
+/// yet, so it names the window and what the person gives up in it.
+pub fn away_text(starts_at: i64, ends_at: i64) -> String {
+    format!(
+        "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. You give up every turn whose deadline falls in that time. Ask the host if the dates are wrong."
+    )
+}
+
+/// The one DM after an auto-skip (D-117). It names the turn and that the
+/// person need not send a file.
+pub fn auto_skipped(turn: TurnName) -> String {
+    format!(
+        "The time for {} ran out, so the bot skipped it. You do not need to send a file. You will not get this track again.",
+        turn.your()
+    )
+}
+
+/// The answers to the note form (D-117).
+pub const NOTE_SAVED: &str =
+    "Saved. Your note shows next to your edit at the reveal. Press Add a note again to change it.";
+pub const NOTE_CLEARED: &str = "Your note is gone. Nothing shows next to your edit at the reveal.";
+pub const NOTE_TOO_LONG: &str = "Use a note of at most 300 characters.";
+pub const NOTE_CLOSED: &str = "The reveal happened, so the note cannot change now.";
+
+/// The answer to an old timezone button (D-117). Discord shows every time in
+/// the reader's own zone, so the bot needs no timezone.
+pub const TIMEZONE_GONE: &str =
+    "The bot no longer asks for a timezone. Every time in these messages shows in your own time.";
+
+/// The answer to Title before naming opens (D-117: the last editor titles
+/// the track).
+pub const TITLE_NOT_YET: &str = "It is too early to name this track. The last person who edits a track names it, after they send their file. The bot asks them then.";
+
 /// How many extensions one turn still allows, as one sentence. The ask and
 /// the answer both name it, so a person never spends the last one unseen.
 pub fn extension_budget(left: i64) -> String {
@@ -24,26 +219,37 @@ pub fn extension_budget(left: i64) -> String {
 /// The confirmation before an extension. The first 6 hours of a claimed turn
 /// are approved at once, so that ask does not say "ask the host". Both forms
 /// name the amount and the extensions that remain.
-pub fn extension_ask(track_code: &str, left: i64, approved_at_once: bool) -> String {
+pub fn extension_ask(turn: TurnName, left: i64, approved_at_once: bool) -> String {
     let budget = extension_budget(left);
+    let track = turn.your();
     if approved_at_once {
-        format!("Add 6 hours to track {track_code}? The bot approves this at once. {budget}")
+        format!("Add 6 hours to {track}? The bot approves this at once. {budget}")
     } else {
-        format!("Ask the host for 6 more hours for track {track_code}? {budget}")
+        format!("Ask the host for 6 more hours for {track}? {budget}")
     }
 }
 
 /// The answer when a turn has no extension left. A deadline that has already
 /// passed is not a future action.
-pub(crate) fn no_more_extensions(track_code: &str, due_at: i64, now: i64) -> String {
+pub(crate) fn no_more_extensions(turn: TurnName, due_at: i64, now: i64) -> String {
+    let track = turn.your();
     if due_at > now {
-        format!(
-            "No more extensions for track {track_code}. Send what you have before <t:{due_at}:f>."
-        )
+        format!("No more extensions for {track}. Send what you have before <t:{due_at}:f>.")
     } else {
         format!(
-            "No more extensions for track {track_code}. The edit deadline has passed. Send what you have here."
+            "No more extensions for {track}. The edit deadline has passed. Send what you have here."
         )
+    }
+}
+
+/// What the swap is, in one line, for a person who has never heard of it.
+/// The channel announcement and the pinned post start with it. The open
+/// schedule is the one setting without participant anonymity (D-114).
+pub fn about_line(open_schedule: bool) -> &'static str {
+    if open_schedule {
+        "A music swap: you send one short track, other people edit it, and you edit theirs."
+    } else {
+        "An anonymous music swap: you send one short track, other people edit it, and you edit theirs. Nobody sees who made what until the reveal."
     }
 }
 
@@ -79,8 +285,25 @@ pub fn join_invite(
     )
 }
 
-/// The join DM with the event mode. An async event has no Round 2, so the
-/// start sentence names the queue instead.
+/// The seed receipt start (D-113): the file name the person sent, no code.
+pub fn seed_in(filename: &str) -> String {
+    let name: String = filename.chars().filter(|c| *c != '`').collect();
+    format!("Your seed is in: `{}`.", name.trim())
+}
+
+/// What happens after joining, one sentence per mode (S7). Every message that
+/// says what comes next uses it, so the words never drift.
+pub fn what_happens_next(async_mode: bool) -> &'static str {
+    if async_mode {
+        "When joining closes, tracks start arriving in this chat one at a time."
+    } else {
+        "When joining closes, the host shares out the tracks. Your Round 2 track arrives in this chat."
+    }
+}
+
+/// The join DM with the event mode (S3). It starts with what the swap is,
+/// then the one action and its time, then the short rules.
+#[allow(clippy::fn_params_excessive_bools)]
 pub fn join_invite_for(
     seed: &str,
     cap: &str,
@@ -91,47 +314,81 @@ pub fn join_invite_for(
     async_mode: bool,
 ) -> String {
     let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org.";
-    let start = if async_mode {
-        "The host closes joining, then the queue opens."
-    } else {
-        "The host closes joining, builds the schedule, and opens Round 2."
-    };
-    let ask = match (pack, seed_due, seed_due_passed) {
-        (true, Some(at), false) => format!(
-            "You're in. Your starter pack arrives in this chat. Seeds are due <t:{at}:f>. {start} Your first offer arrives here. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
-        ),
+    let pack_line = "Your starter pack arrives in this chat. It tells you what to make.";
+    let action = match (pack, seed_due, seed_due_passed) {
+        (true, Some(at), false) => {
+            format!("{pack_line} Send your track here before <t:{at}:f>. It must be {seed}.")
+        }
         (true, Some(_), true) => format!(
-            "You're in. The seed deadline passed. A seed you send now waits for the host. {start} {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
+            "{pack_line} The seed deadline passed, so a track you send now waits for the host. It must be {seed}."
         ),
-        (true, None, _) => format!(
-            "You're in. Your starter pack arrives in this chat. {start} Your first offer arrives here. {cap}\nYour seed is {seed}. The pack tells you what to make and how to send it."
-        ),
+        (true, None, _) => format!("{pack_line} It must be {seed}."),
         (false, Some(at), false) => format!(
-            "You're in. Send one track file in this DM before <t:{at}:f>. That file is your seed. It must be {seed}. {tracker} {cap}\n{NAME_RULE}"
+            "Send one track file in this chat before <t:{at}:f>. It must be {seed}. {tracker}\n{NAME_RULE}"
         ),
         (false, Some(_), true) => format!(
-            "You're in. The seed deadline passed. Send one track file in this DM; the host decides whether to add it. It must be {seed}. {tracker} {cap}\n{NAME_RULE}"
+            "The seed deadline passed. Send one track file in this chat; the host decides whether to add it. It must be {seed}. {tracker}\n{NAME_RULE}"
         ),
-        (false, None, _) => format!(
-            "You're in. Send one track file in this DM. That file is your seed. It must be {seed}. {tracker} {cap}\n{NAME_RULE}"
-        ),
+        (false, None, _) => {
+            format!("Send one track file in this chat. It must be {seed}. {tracker}\n{NAME_RULE}")
+        }
+    };
+    let cap = if cap.is_empty() {
+        String::new()
+    } else {
+        format!(" {cap}")
     };
     format!(
-        "{ask}\nA person with no seed when joining closes can step in later.\n{}\n{}",
+        "You're in. {}\n{action}\n{}{cap}\n{}\n{}",
+        about_line(open_schedule),
+        what_happens_next(async_mode),
         join_rules(open_schedule),
         second_account_rule()
     )
 }
 
+/// The DM for a person who signs up before Round 1 opens (item 21). Every
+/// DM starts with the event name (MSW-251), so the text does not repeat it.
+pub fn early_signup(open_schedule: bool) -> String {
+    format!(
+        "You're signed up. Round 1 has not started yet. The bot tells you here when it starts.\n{}\n{}\n{}",
+        about_line(open_schedule),
+        join_rules(open_schedule),
+        second_account_rule()
+    )
+}
+
+/// The answer to a seed file before Round 1 opens (item 21).
+pub const SEED_BEFORE_ROUND_ONE: &str = "Round 1 has not started yet, so the bot did not keep this file. The bot tells you here when Round 1 starts. Send your track then.";
+
+/// The one DM to an early signup when Round 1 opens with no pack (item 21).
+pub fn round_one_started(due_at: i64, format_line: &str) -> String {
+    let format_line = if format_line.is_empty() {
+        String::new()
+    } else {
+        format!(" {format_line}")
+    };
+    format!(
+        "Round 1 has started. Make one track and send it here before <t:{due_at}:F>.{format_line}\n{NAME_RULE}"
+    )
+}
+
+/// The one DM to an early signup whose seed the host already added.
+pub const ROUND_ONE_STARTED_SEEDED: &str =
+    "Round 1 has started. Your seed is already in, so you do not need to send anything now.";
+
+/// The one DM to a signup with no Round 1 track when Round 1 closes (D-117).
+pub const DROPPED_AT_LOCK: &str = "Round 1 closed without your track, so you are not in this swap. Ask the host if you want to help.";
+
 /// The answer when the host does not take a seed.
-pub(crate) const SEED_NOT_ADDED: &str = "The host did not add your seed. You stay signed up without a seed, so you can step in when no one else can take a track. Ask the host if you think this is a mistake.";
+pub(crate) const SEED_NOT_ADDED: &str = "The host did not add your seed. Without a Round 1 track you are not in the swap when Round 1 closes. Ask the host if you think this is a mistake.";
 
 /// The three rules that every join-shaped DM states (D-104): the join DM, the
 /// welcome of a person the host adds, and the late-seed receipt. One short
 /// block, three sentences. It names nothing that the host can see.
 pub fn join_rules(open_schedule: bool) -> &'static str {
     if open_schedule {
-        "Three rules: seed owners, titles, and comments stay secret until the reveal. The open schedule shows which participant edits each track. You never get the track you seeded, and your name appears in the credits at the end."
+        "Three rules: this event uses the open schedule, so everyone can see who edits each track and can work out who made what. You never get the track you seeded. Your name appears in the credits at the end."
     } else {
         "Three rules: your name stays secret until the reveal. You never get the track you seeded. Your name appears in the credits at the end."
     }
@@ -156,8 +413,7 @@ pub fn seed_refused_no_event() -> &'static str {
     "There is no active swap event for you. Ask the host to add you."
 }
 
-/// The one DM that a person who became a fill-in gets at the lock and at the
-/// host add (MSW-302). It names the role, forbids a seed, and undoes the seed
+/// The one DM that a person the host adds as a fill-in gets (MSW-302). It names the role, forbids a seed, and undoes the seed
 /// ask in a starter pack that arrived before the lock.
 pub fn fill_in_notice() -> &'static str {
     "You are a fill-in. Do not send a seed; a track may arrive when no one else can take it. If your starter pack asks for a seed, ignore that."
@@ -165,36 +421,16 @@ pub fn fill_in_notice() -> &'static str {
 
 /// The confirmation before a skip on the track card (D-107). It names the two
 /// costs: the turn is gone, and unsent work is lost.
-pub fn skip_confirm(track_code: &str) -> String {
-    format!("Skip track {track_code}? Your turn is burned. Work you have not sent is lost.")
+pub fn skip_confirm(turn: TurnName) -> String {
+    format!(
+        "Skip {}? Your turn is burned. Work you have not sent is lost.",
+        turn.your()
+    )
 }
 
 /// The answer when a person asks the host to restore them, twice (D-107).
 pub fn restore_asked() -> &'static str {
     "You asked the host to restore you. You get a message here when the host decides."
-}
-
-/// The DM after one missed offer under the strike and cooldown preset
-/// (MSW-299). It names the strike and its 24 h cost, then the way back.
-pub fn offer_expired_cooldown(until: i64) -> String {
-    format!(
-        "Your offer expired. A missed offer is a strike: your next offer can come <t:{until}:R>, 24 hours from now. The Claim and Skip buttons in the old offer do nothing."
-    )
-}
-
-/// The DM after a second missed offer pauses the person (MSW-299). The way
-/// back is the participant's own command, not a host action.
-pub fn offer_expired_paused() -> &'static str {
-    "Your offer expired. That is the second strike, so your offers are paused. Press Resume on your track card, or open /swap status and press Resume."
-}
-
-/// The DM when the host decides what happens after a missed offer (MSW-299).
-/// The copy does not promise an automatic next offer, because a person holds
-/// the next step.
-pub fn offer_expired_host_decides(track_code: &str) -> String {
-    format!(
-        "Your offer for track {track_code} expired. The host's expiry rule decides what happens next. Type /swap status to read your state."
-    )
 }
 
 /// A file size in MB, as the interface says it. The
@@ -330,20 +566,20 @@ mod tests {
 
     #[test]
     fn a_future_deadline_names_one_time() {
-        let text = no_more_extensions("S7F3A", 1_764_412_800, 1_764_400_000);
+        let text = no_more_extensions(TurnName::Round(3), 1_764_412_800, 1_764_400_000);
         assert_eq!(
             text,
-            "No more extensions for track S7F3A. Send what you have before <t:1764412800:f>."
+            "No more extensions for your Round 3 track. Send what you have before <t:1764412800:f>."
         );
         assert_eq!(text.matches("<t:").count(), 1);
     }
 
     #[test]
     fn a_past_deadline_says_it_passed() {
-        let text = no_more_extensions("S7F3A", 1_764_400_000, 1_764_412_800);
+        let text = no_more_extensions(TurnName::Round(3), 1_764_400_000, 1_764_412_800);
         assert_eq!(
             text,
-            "No more extensions for track S7F3A. The edit deadline has passed. Send what you have here."
+            "No more extensions for your Round 3 track. The edit deadline has passed. Send what you have here."
         );
         assert!(!text.contains("<t:"));
     }
@@ -393,27 +629,11 @@ mod tests {
         );
     }
 
-    // scenario: A missed offer names the strike and its cost
-    #[test]
-    fn a_strike_names_the_cost_and_the_button_that_no_longer_works() {
-        let text = offer_expired_cooldown(1_764_412_800);
-        assert!(text.contains("strike"), "{text}");
-        assert!(text.contains("24 hours"), "{text}");
-        assert!(text.contains("<t:1764412800:R>"), "{text}");
-        assert!(text.contains("do nothing"), "{text}");
-        assert!(offer_expired_paused().contains("/swap status"));
-        assert!(!offer_expired_paused().contains("the host resumes you"));
-        assert_eq!(
-            offer_expired_host_decides("S7F3A"),
-            "Your offer for track S7F3A expired. The host's expiry rule decides what happens next. Type /swap status to read your state."
-        );
-    }
-
     // scenario: A skip from the card asks before it burns the turn
     #[test]
     fn a_skip_confirm_names_the_burned_turn_and_the_lost_work() {
-        let text = skip_confirm("S7F3A");
-        assert!(text.starts_with("Skip track S7F3A?"), "{text}");
+        let text = skip_confirm(TurnName::Turn(2));
+        assert!(text.starts_with("Skip your turn 2?"), "{text}");
         assert!(text.contains("turn is burned"), "{text}");
         assert!(text.contains("Work you have not sent is lost."), "{text}");
     }
@@ -498,12 +718,12 @@ mod tests {
     #[test]
     fn an_extension_ask_names_the_amount_and_the_budget() {
         assert_eq!(
-            extension_ask("S7F3A", 2, true),
-            "Add 6 hours to track S7F3A? The bot approves this at once. You have 2 extensions left for this track."
+            extension_ask(TurnName::Round(3), 2, true),
+            "Add 6 hours to your Round 3 track? The bot approves this at once. You have 2 extensions left for this track."
         );
         assert_eq!(
-            extension_ask("S7F3A", 1, false),
-            "Ask the host for 6 more hours for track S7F3A? You have 1 extension left for this track."
+            extension_ask(TurnName::Round(3), 1, false),
+            "Ask the host for 6 more hours for your Round 3 track? You have 1 extension left for this track."
         );
         assert_eq!(
             extension_budget(0),
@@ -521,16 +741,20 @@ mod tests {
             false,
             false,
         );
+        // S3: what the swap is, then the one action with its time.
         assert!(
-            text.contains(
-                "Seeds are due <t:1764412800:f>. The host closes joining, builds the schedule, and opens Round 2."
-            ),
+            text.starts_with(&format!("You're in. {}", about_line(false))),
             "{text}"
         );
+        assert!(
+            text.contains("Send your track here before <t:1764412800:f>."),
+            "{text}"
+        );
+        assert!(text.contains(what_happens_next(false)), "{text}");
         assert!(text.ends_with(second_account_rule()), "{text}");
         assert!(text.contains(join_rules(false)), "{text}");
         assert!(
-            text.contains("Your seed is one track you made (.it, up to 8 MB)."),
+            text.contains("It must be one track you made (.it, up to 8 MB)."),
             "{text}"
         );
         // The pack owns the ask, so the join never asks a second time.
@@ -575,7 +799,7 @@ mod tests {
             false,
         );
         assert!(
-            text.contains("Send one track file in this DM before <t:1764412800:f>."),
+            text.contains("Send one track file in this chat before <t:1764412800:f>."),
             "{text}"
         );
         assert!(text.contains("Get OpenMPT at openmpt.org."), "{text}");
@@ -611,7 +835,47 @@ mod tests {
             false,
         );
         assert!(!text.contains("<t:"), "{text}");
-        assert!(text.contains("Send one track file in this DM."), "{text}");
+        assert!(text.contains("Send one track file in this chat."), "{text}");
+    }
+
+    #[test]
+    fn a_turn_name_never_holds_a_code() {
+        assert_eq!(TurnName::Round(3).your(), "your Round 3 track");
+        assert_eq!(TurnName::Turn(2).your_start(), "Your turn 2");
+        assert_eq!(TurnName::Round(1).short(), "R1");
+    }
+
+    // D-113: the delivered file name is safe and names no track code.
+    #[test]
+    fn a_delivered_file_name_is_safe_for_every_system() {
+        assert_eq!(
+            delivered_file_name("Winter Swap 2026", TurnName::Round(3), "Mira", "it"),
+            "Winter-Swap-2026-R3-Mira.it"
+        );
+        assert_eq!(
+            delivered_file_name("Swap / #1!", TurnName::Turn(2), "Åsa ö_x", ".xm"),
+            "Swap-1-T2-sa-_x.xm"
+        );
+        assert_eq!(
+            delivered_file_name("  ", TurnName::Round(2), "???", "it"),
+            "Swap-R2-You.it"
+        );
+    }
+
+    #[test]
+    fn a_pause_names_the_rounds_it_gives_up() {
+        assert!(paused_text(&[]).starts_with("Paused. You get no new offers."));
+        assert!(
+            paused_text(&[3]).contains("you give up your planned turn in Round 3."),
+            "{}",
+            paused_text(&[3])
+        );
+        assert!(
+            paused_text(&[3, 4, 5]).contains("planned turns in Round 3, Round 4 and Round 5."),
+            "{}",
+            paused_text(&[3, 4, 5])
+        );
+        assert!(away_text(10, 20).contains("<t:10:f> to <t:20:f>"));
     }
 
     #[test]

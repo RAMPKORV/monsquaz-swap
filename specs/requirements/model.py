@@ -19,7 +19,6 @@ from .schema import (
     DEFAULT_EDIT_WINDOW_H,
     DEFAULT_FILL_IN_CLAIM_WINDOW_H,
     DEFAULT_REGULAR_CLAIM_WINDOW_H,
-    EXPIRY_COOLDOWN_H,
     EXPIRY_STRIKES_TO_PAUSE,
     INVITATIONS,
     PARTICIPANTS,
@@ -29,7 +28,6 @@ from .schema import (
     TRACKS,
     TURNS,
     DstKind,
-    ExpiryProtection,
     FillInSource,
     Flow,
     Membership,
@@ -37,11 +35,9 @@ from .schema import (
     OfferKind,
     Participation,
     Premise,
-    ReofferAfterExpiry,
     Role,
     Rule,
     Scenario,
-    SkipReason,
     Source,
     TrackOutcome,
     TurnKind,
@@ -184,12 +180,10 @@ class World:
         self.invitation_valid_h = z3.Int("invitation_valid_h")
         self.replan_allowed = z3.Bool("replan_allowed")
 
-        # Async expiry protection, re-offer, reminder, and release (MSW-084..087).
-        self.expiry_protection = z3.Int("expiry_protection")
-        self.default_expiry_protection = z3.Int("default_expiry_protection")
-        self.reoffer_after_expiry = z3.Int("reoffer_after_expiry")
-        self.default_reoffer_after_expiry = z3.Int("default_reoffer_after_expiry")
-        self.expiry_cooldown_h = z3.Int("expiry_cooldown_h")
+        # Async expiry, re-offer, reminder, and release (MSW-084..087). D-117
+        # and D-118 fix the expiry rule: the count only orders the fill-in list.
+        # The cooldown and pause variables stay so that a rule can state that
+        # an expiry never sets them.
         self.strikes = [z3.Int(f"strikes_{person}") for person in range(PARTICIPANTS)]
         self.cooldown_active = [
             z3.Bool(f"cooldown_active_{person}") for person in range(PARTICIPANTS)
@@ -213,15 +207,6 @@ class World:
         self.prev_strikes = [
             z3.Int(f"prev_strikes_{person}") for person in range(PARTICIPANTS)
         ]
-        self.prev_cooldown = [
-            z3.Bool(f"prev_cooldown_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.queue_offer = [
-            z3.Bool(f"queue_offer_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.queue_skip_reason = [
-            z3.Int(f"queue_skip_reason_{person}") for person in range(PARTICIPANTS)
-        ]
         self.expired_count = [
             z3.Int(f"expired_count_{person}") for person in range(PARTICIPANTS)
         ]
@@ -242,13 +227,6 @@ class World:
             [z3.Bool(f"pair_expired_{person}_{track}") for track in range(TRACKS)]
             for person in range(PARTICIPANTS)
         ]
-        self.pair_cooldown_ended = [
-            [
-                z3.Bool(f"pair_cooldown_ended_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
         self.pair_offer = [
             [z3.Bool(f"pair_offer_{person}_{track}") for track in range(TRACKS)]
             for person in range(PARTICIPANTS)
@@ -260,30 +238,9 @@ class World:
             ]
             for person in range(PARTICIPANTS)
         ]
-        self.pair_host_reoffer = [
-            [
-                z3.Bool(f"pair_host_reoffer_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
-        self.pair_host_action = [
-            [
-                z3.Bool(f"pair_host_action_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
         self.pair_fill_in_offer = [
             [
                 z3.Bool(f"pair_fill_in_offer_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
-        self.pair_auto_chain_offer = [
-            [
-                z3.Bool(f"pair_auto_chain_offer_{person}_{track}")
                 for track in range(TRACKS)
             ]
             for person in range(PARTICIPANTS)
@@ -601,15 +558,6 @@ class World:
             )
         constraints.extend(
             [
-                self.expiry_protection >= ExpiryProtection.STRIKE_COOLDOWN,
-                self.expiry_protection <= ExpiryProtection.NONE,
-                self.default_expiry_protection >= ExpiryProtection.STRIKE_COOLDOWN,
-                self.default_expiry_protection <= ExpiryProtection.NONE,
-                self.reoffer_after_expiry >= ReofferAfterExpiry.NEVER,
-                self.reoffer_after_expiry <= ReofferAfterExpiry.HOST_DECIDES,
-                self.default_reoffer_after_expiry >= ReofferAfterExpiry.NEVER,
-                self.default_reoffer_after_expiry <= ReofferAfterExpiry.HOST_DECIDES,
-                self.expiry_cooldown_h > 0,
                 self.release_hour >= 0,
                 self.release_hour < 24,
                 self.release_minute >= 0,
@@ -643,8 +591,6 @@ class World:
                     self.last_expiry_time[person] <= 100_000,
                     self.backfilled_last_expiry[person] >= 0,
                     self.backfilled_last_expiry[person] <= 100_000,
-                    self.queue_skip_reason[person] >= SkipReason.NONE,
-                    self.queue_skip_reason[person] <= SkipReason.NO_TRACK,
                 ]
             )
         for turn in range(TURNS):
@@ -683,7 +629,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-069"),
                 _prd("REQ-FILL-003"),
-                _setting("Fill-in offer claim window"),
+                _setting("Fill-in claim window"),
                 _scenario("The automatic chain offers the slot to one person at a time", "fill_ins.feature"),
             ),
             paraphrase="The default fill-in claim window must be 6 hours.",
@@ -718,7 +664,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-033"),
                 _decision("D-069"),
-                _setting("Async handoff deadline"),
+                _setting("Round length"),
                 _scenario("A chain offer has a separate claim and edit window", "fill_ins.feature"),
             ),
             paraphrase="The default edit window must be 24 hours.",
@@ -817,7 +763,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-040"),
                 _decision("D-069"),
-                _setting("Fill-in due time"),
+                _setting("Fill-in edit window"),
                 _scenario("The host sets the fill-in due time", "fill_ins.feature"),
             ),
             paraphrase=(
@@ -850,7 +796,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-069"),
                 _prd("REQ-FILL-003"),
-                _setting("Fill-in offer claim window"),
+                _setting("Fill-in claim window"),
                 _scenario("A chain offer has a separate claim and edit window", "fill_ins.feature"),
             ),
             paraphrase="A claimed fill-in offer must start the edit due time at the claim.",
@@ -1287,7 +1233,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-017"),
                 _prd("REQ-REVEAL-001"),
-                _setting("Reveal trigger"),
+                _decision("D-118"),
                 _scenario("A reveal without the host action is refused", "reveal.feature"),
             ),
             paraphrase="The app must not publish the reveal before the host acts.",
@@ -1302,7 +1248,7 @@ def build_rules(world: World) -> list[Rule]:
             sources=(
                 _decision("D-017"),
                 _prd("REQ-REVEAL-001"),
-                _setting("Reveal trigger"),
+                _decision("D-118"),
                 _scenario("The host triggers the reveal", "reveal.feature"),
             ),
             paraphrase=(
@@ -1319,20 +1265,6 @@ def build_rules(world: World) -> list[Rule]:
                 world.reveal_published,
             ),
             tags=("reveal",),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REVEAL-NO-LATE-SEED",
-            sources=(
-                _decision("D-044"),
-                _setting("Async late seeds"),
-                _scenario("The reveal waits for late seed decisions", "join_and_seed.feature"),
-            ),
-            paraphrase="The app must not publish the reveal while a late seed waits for the host.",
-            formula=z3.Implies(world.reveal_published, z3.Not(world.pending_late_seeds)),
-            kind="invariant",
-            tags=("reveal", "invariant"),
         )
     )
     rules.append(
@@ -1473,149 +1405,28 @@ def build_rules(world: World) -> list[Rule]:
             tags=("restore",),
         )
     )
-    # Async expiry protection, re-offer, reminder, and release (MSW-084..087).
+    # Async expiry, re-offer, reminder, and release (MSW-084..087). D-117 and
+    # D-118 fix the expiry rule.
     rules.append(
         Rule(
-            id="R-EXPIRY-DEFAULT",
+            id="R-EXPIRY-NO-PENALTY",
             sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The default expiry preset asks the host", "async_queue.feature"),
-            ),
-            paraphrase="The default expiry preset must be strike and cooldown.",
-            formula=world.default_expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-            kind="setting",
-            tags=("async", "expiry", "setting"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-STRIKE",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The queue skips a participant in cooldown and reports why", "async_queue.feature"),
-                _scenario("The second expiry pauses the participant and alerts the host", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under strike and cooldown, the first expiry must start a cooldown. "
-                "The second expiry must pause the participant."
-            ),
-            formula=z3.Implies(
-                world.expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-                z3.And(
-                    [
-                        z3.And(
-                            z3.Implies(
-                                world.strikes[person] == 1,
-                                world.cooldown_active[person],
-                            ),
-                            z3.Implies(
-                                world.strikes[person] >= EXPIRY_STRIKES_TO_PAUSE,
-                                world.expiry_paused[person],
-                            ),
-                        )
-                        for person in range(PARTICIPANTS)
-                    ]
+                _decision("D-117"),
+                _decision("D-118"),
+                _prd("REQ-DELIVERY-002"),
+                _scenario(
+                    "An expired offer lowers the fill-in rank and tells the host",
+                    "async_queue.feature",
                 ),
             ),
-            tags=("async", "expiry"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-COOLDOWN-24",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The expiry cooldown is 24 hours", "async_queue.feature"),
-            ),
-            paraphrase="The expiry cooldown must be 24 hours.",
-            formula=world.expiry_cooldown_h == EXPIRY_COOLDOWN_H,
-            kind="setting",
-            tags=("async", "expiry", "setting"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-COOLDOWN-ONLY",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The cooldown-only preset never pauses a participant", "async_queue.feature"),
-            ),
             paraphrase=(
-                "Under cooldown only, every expiry must start a cooldown. "
-                "The app must not pause the participant."
+                "An expiry must not start a cooldown, must not pause the participant, "
+                "and must not open a host decision."
             ),
             formula=z3.And(
                 [
                     z3.Implies(
-                        z3.And(
-                            world.expiry_protection == ExpiryProtection.COOLDOWN_ONLY,
-                            world.strikes[person] > 0,
-                        ),
-                        z3.And(
-                            world.cooldown_active[person],
-                            z3.Not(world.expiry_paused[person]),
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-HOST-REVIEW",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The host-review preset opens a decision without an automatic pause", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under host review, an expiry must open a host decision. "
-                "The app must not set an automatic cooldown or pause."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.expiry_protection == ExpiryProtection.HOST_REVIEW,
-                            world.strikes[person] > 0,
-                        ),
-                        z3.And(
-                            world.expiry_host_decision[person],
-                            z3.Not(world.cooldown_active[person]),
-                            z3.Not(world.expiry_paused[person]),
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-NONE",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The none preset has no automatic effect", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under the none preset, an expiry must set no cooldown, no pause, "
-                "and no host decision."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.expiry_protection == ExpiryProtection.NONE,
-                            world.strikes[person] > 0,
-                        ),
+                        world.strikes[person] > 0,
                         z3.And(
                             z3.Not(world.cooldown_active[person]),
                             z3.Not(world.expiry_paused[person]),
@@ -1630,83 +1441,49 @@ def build_rules(world: World) -> list[Rule]:
     )
     rules.append(
         Rule(
-            id="R-EXPIRY-RESUME-RESETS",
+            id="R-EXPIRY-HOST-TOLD",
             sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("A resume resets the expiry strikes", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "The participant resume must clear the expiry strikes, the cooldown, "
-                "and the pause."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.resume_action[person],
-                        z3.And(
-                            world.strikes[person] == 0,
-                            z3.Not(world.cooldown_active[person]),
-                            z3.Not(world.expiry_paused[person]),
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry", "resume"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-HOST-RESUME-RESETS",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The host resumes a participant and clears the expiry state", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "The host resume must clear the expiry strikes, the cooldown, "
-                "and the pause."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.host_resume_action[person],
-                        z3.And(
-                            world.strikes[person] == 0,
-                            z3.Not(world.cooldown_active[person]),
-                            z3.Not(world.expiry_paused[person]),
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry", "resume"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-PERSISTS",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("An expiry state survives a release wave", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "A release wave must keep the stored expiry strikes and the cooldown "
-                "for each participant."
-            ),
-            formula=z3.Implies(
-                world.wave_action,
-                z3.And(
-                    [
-                        z3.And(
-                            world.strikes[person] == world.prev_strikes[person],
-                            world.cooldown_active[person] == world.prev_cooldown[person],
-                        )
-                        for person in range(PARTICIPANTS)
-                    ]
+                _decision("D-118"),
+                _prd("REQ-DELIVERY-002"),
+                _scenario(
+                    "An expired offer lowers the fill-in rank and tells the host",
+                    "async_queue.feature",
                 ),
+            ),
+            paraphrase="The app must tell the host about every expiry.",
+            formula=z3.And(
+                [
+                    z3.Implies(world.strikes[person] > 0, world.expiry_host_alert[person])
+                    for person in range(PARTICIPANTS)
+                ]
+            ),
+            tags=("async", "expiry", "host"),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-EXPIRY-COUNT-KEPT",
+            sources=(
+                _decision("D-117"),
+                _prd("REQ-ASYNC-006"),
+                _scenario("A resume keeps the expiry count", "async_queue.feature"),
+            ),
+            paraphrase=(
+                "A release wave and a resume must keep the expiry count of each "
+                "participant."
+            ),
+            formula=z3.And(
+                [
+                    z3.Implies(
+                        z3.Or(
+                            world.wave_action,
+                            world.resume_action[person],
+                            world.host_resume_action[person],
+                        ),
+                        world.strikes[person] == world.prev_strikes[person],
+                    )
+                    for person in range(PARTICIPANTS)
+                ]
             ),
             kind="invariant",
             tags=("async", "expiry", "invariant"),
@@ -1736,138 +1513,21 @@ def build_rules(world: World) -> list[Rule]:
     )
     rules.append(
         Rule(
-            id="R-EXPIRY-COOLDOWN-SKIP",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The queue skips a participant in cooldown and reports why", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "The queue must send no offer to a participant in cooldown. "
-                "The queue must report the cooldown as the reason."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.cooldown_active[person],
-                        z3.And(
-                            z3.Not(world.queue_offer[person]),
-                            world.queue_skip_reason[person] == SkipReason.COOLDOWN,
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry", "queue"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-AUTO-PAUSE-ALERT",
-            sources=(
-                _decision("D-041"),
-                _scenario("The second expiry pauses the participant and alerts the host", "async_queue.feature"),
-            ),
-            paraphrase="An automatic expiry pause must alert the host.",
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.expiry_paused[person],
-                        world.expiry_host_alert[person],
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry", "host"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-DEFAULT",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("The default re-offer rule never returns an expired pair", "async_queue.feature"),
-            ),
-            paraphrase="The default same-track re-offer setting must be never.",
-            formula=world.default_reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-            kind="setting",
-            tags=("async", "reoffer", "setting"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-NEVER",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("The default re-offer rule never returns an expired pair", "async_queue.feature"),
-            ),
-            paraphrase="Under the never setting, the app must not offer an expired pair again.",
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-                            world.pair_expired[person][track],
-                        ),
-                        z3.Not(world.pair_offer[person][track]),
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "reoffer"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-AFTER-COOLDOWN",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("An expired pair can return after the cooldown", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under after cooldown, the app must offer the expired pair exactly when "
-                "the pair cooldown has ended."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.AFTER_COOLDOWN,
-                            world.pair_expired[person][track],
-                        ),
-                        world.pair_offer[person][track]
-                        == world.pair_cooldown_ended[person][track],
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "reoffer"),
-        )
-    )
-    rules.append(
-        Rule(
             id="R-REOFFER-LAST-RESORT",
             sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
+                _decision("D-117"),
+                _decision("D-118"),
+                _prd("REQ-ASYNC-006"),
                 _scenario("The last-resort rule uses the pair only when nobody else can take it", "async_queue.feature"),
             ),
             paraphrase=(
-                "Under last resort, the app must offer the expired pair only when "
-                "no other eligible person can take the track."
+                "The app must offer an expired pair again only when no other "
+                "eligible person can take the track."
             ),
             formula=z3.And(
                 [
                     z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.LAST_RESORT,
-                            world.pair_expired[person][track],
-                        ),
+                        world.pair_expired[person][track],
                         world.pair_offer[person][track]
                         == z3.Not(world.pair_other_candidate[person][track]),
                     )
@@ -1880,67 +1540,14 @@ def build_rules(world: World) -> list[Rule]:
     )
     rules.append(
         Rule(
-            id="R-REOFFER-HOST-DECIDES",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("The host decides a same-track re-offer", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under host decides, the app must offer the expired pair only after "
-                "the host chooses a re-offer."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
-                            world.pair_expired[person][track],
-                        ),
-                        world.pair_offer[person][track]
-                        == world.pair_host_reoffer[person][track],
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "reoffer", "host"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-HOST-REFUSED",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("A host re-offer is refused under the never rule", "async_queue.feature"),
-            ),
-            paraphrase="Under the never setting, a host re-offer must be refused.",
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-                            world.pair_expired[person][track],
-                            world.pair_host_action[person][track],
-                        ),
-                        z3.Not(world.pair_host_reoffer[person][track]),
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "reoffer", "host"),
-        )
-    )
-    rules.append(
-        Rule(
             id="R-REOFFER-CLASSIC-FILLIN",
             sources=(
-                _decision("D-041"),
+                _decision("D-118"),
                 _prd("REQ-FILL-002"),
-                _scenario("The default re-offer rule blocks an expired fill-in pair", "fill_ins.feature"),
-                _scenario("A fill-in re-offer waits for the cooldown", "fill_ins.feature"),
+                _scenario(
+                    "A fill-in chain re-offers an expired pair only as a last resort",
+                    "fill_ins.feature",
+                ),
             ),
             paraphrase=(
                 "A classic fill-in offer must obey the same expired-pair rule "
@@ -1952,35 +1559,6 @@ def build_rules(world: World) -> list[Rule]:
                         world.classic_fill_in_pair[person][track],
                         world.pair_fill_in_offer[person][track]
                         == world.pair_offer[person][track],
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("fill-in", "reoffer"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-AUTO-CHAIN",
-            sources=(
-                _decision("D-041"),
-                _setting("Fill-in flow"),
-                _scenario("An automatic fill-in chain does not bypass the host re-offer", "fill_ins.feature"),
-            ),
-            paraphrase=(
-                "Under host decides, an automatic fill-in chain must not offer an "
-                "expired pair without a host action."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
-                            world.pair_expired[person][track],
-                            z3.Not(world.pair_host_action[person][track]),
-                        ),
-                        z3.Not(world.pair_auto_chain_offer[person][track]),
                     )
                     for person in range(PARTICIPANTS)
                     for track in range(TRACKS)
@@ -2065,7 +1643,7 @@ def build_rules(world: World) -> list[Rule]:
             id="R-RELEASE-ZONE",
             sources=(
                 _decision("D-042"),
-                _setting("Async release"),
+                _setting("Release time"),
                 _scenario("The release uses the stored host zone", "async_queue.feature"),
             ),
             paraphrase=(
@@ -2089,7 +1667,7 @@ def build_rules(world: World) -> list[Rule]:
             id="R-RELEASE-DST-GAP",
             sources=(
                 _decision("D-042"),
-                _setting("Async release"),
+                _setting("Release time"),
                 _scenario("A release time in the spring-forward gap moves forward", "async_queue.feature"),
             ),
             paraphrase=(
@@ -2115,7 +1693,7 @@ def build_rules(world: World) -> list[Rule]:
             id="R-RELEASE-DST-OVERLAP",
             sources=(
                 _decision("D-042"),
-                _setting("Async release"),
+                _setting("Release time"),
                 _scenario("A release time in the fall-back overlap uses the earlier offset", "async_queue.feature"),
             ),
             paraphrase=(
@@ -2136,7 +1714,7 @@ def build_rules(world: World) -> list[Rule]:
             id="R-RELEASE-PRE014-UTC",
             sources=(
                 _decision("D-042"),
-                _setting("Async release"),
+                _setting("Release time"),
                 _scenario("An old event uses UTC for the release", "async_queue.feature"),
             ),
             paraphrase=(
@@ -2157,7 +1735,7 @@ def build_rules(world: World) -> list[Rule]:
             id="R-MIGRATION-BACKFILL",
             sources=(
                 _decision("D-041"),
-                _setting("Expiry protection"),
+                _decision("D-117"),
                 _scenario("An old event keeps its expiry protection", "async_queue.feature"),
                 _scenario(
                     "An old classic event records no expiry state",
@@ -2561,23 +2139,6 @@ def build_scenarios(world: World) -> list[Scenario]:
     )
     scenarios.append(
         Scenario(
-            id="S-REVEAL-LATE-SEED",
-            name="The reveal waits for late seed decisions",
-            feature="specs/features/join_and_seed.feature",
-            precondition=z3.And(
-                world.host_reveal_action,
-                world.release_stream_finished,
-                world.no_active_assignments,
-                world.pending_late_seeds,
-            ),
-            action=world.host_reveal_action,
-            postcondition=z3.Not(world.reveal_published),
-            rules=("R-REVEAL-NO-LATE-SEED",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
             id="S-SOFT-DEADLINE",
             name="A soft deadline does not move a track",
             feature="specs/features/deadlines_and_extensions.feature",
@@ -2820,170 +2381,33 @@ def build_scenarios(world: World) -> list[Scenario]:
             rules=("R-STRICT-REFUSAL",),
         )
     )
-    # Async expiry protection, re-offer, reminder, and release (MSW-084..087).
+    # Async expiry, re-offer, reminder, and release (MSW-084..087).
     scenarios.append(
         Scenario(
-            id="S-EXPIRY-DEFAULT",
-            name="The default expiry preset asks the host",
+            id="S-EXPIRY-FIXED",
+            name="An expired offer lowers the fill-in rank and tells the host",
             feature="specs/features/async_queue.feature",
-            precondition=z3.BoolVal(True),
-            action=z3.BoolVal(True),
-            postcondition=(
-                world.default_expiry_protection == ExpiryProtection.STRIKE_COOLDOWN
-            ),
-            rules=("R-EXPIRY-DEFAULT",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-STRIKE-FIRST",
-            name="The queue skips a participant in cooldown and reports why",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-                world.strikes[0] == 1,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.cooldown_active[0],
-            rules=("R-EXPIRY-STRIKE",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-STRIKE-SECOND",
-            name="The second expiry pauses the participant and alerts the host",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-                world.strikes[0] == 2,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.expiry_paused[0],
-            rules=("R-EXPIRY-STRIKE",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-COOLDOWN-24",
-            name="The expiry cooldown is 24 hours",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-                world.strikes[0] == 1,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.expiry_cooldown_h == EXPIRY_COOLDOWN_H,
-            rules=("R-EXPIRY-COOLDOWN-24",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-COOLDOWN-ONLY",
-            name="The cooldown-only preset never pauses a participant",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.COOLDOWN_ONLY,
-                world.strikes[0] == 1,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.cooldown_active[0],
-                z3.Not(world.expiry_paused[0]),
-            ),
-            rules=("R-EXPIRY-COOLDOWN-ONLY",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-HOST-REVIEW",
-            name="The host-review preset opens a decision without an automatic pause",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.HOST_REVIEW,
-                world.strikes[0] == 1,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.expiry_host_decision[0],
-                z3.Not(world.cooldown_active[0]),
-                z3.Not(world.expiry_paused[0]),
-            ),
-            rules=("R-EXPIRY-HOST-REVIEW",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-NONE",
-            name="The none preset has no automatic effect",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.NONE,
-                world.strikes[0] == 1,
-            ),
+            precondition=world.strikes[0] == 1,
             action=z3.BoolVal(True),
             postcondition=z3.And(
                 z3.Not(world.cooldown_active[0]),
                 z3.Not(world.expiry_paused[0]),
                 z3.Not(world.expiry_host_decision[0]),
+                world.expiry_host_alert[0],
             ),
-            rules=("R-EXPIRY-NONE",),
+            rules=("R-EXPIRY-NO-PENALTY", "R-EXPIRY-HOST-TOLD"),
             pending=False,
         )
     )
     scenarios.append(
         Scenario(
-            id="S-EXPIRY-RESUME",
-            name="A resume resets the expiry strikes",
+            id="S-EXPIRY-COUNT-KEPT",
+            name="A resume keeps the expiry count",
             feature="specs/features/async_queue.feature",
-            precondition=world.resume_action[0],
+            precondition=z3.And(world.resume_action[0], world.prev_strikes[0] == 1),
             action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.strikes[0] == 0,
-                z3.Not(world.cooldown_active[0]),
-                z3.Not(world.expiry_paused[0]),
-            ),
-            rules=("R-EXPIRY-RESUME-RESETS",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-HOST-RESUME",
-            name="The host resumes a participant and clears the expiry state",
-            feature="specs/features/async_queue.feature",
-            precondition=world.host_resume_action[0],
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.strikes[0] == 0,
-                z3.Not(world.cooldown_active[0]),
-                z3.Not(world.expiry_paused[0]),
-            ),
-            rules=("R-EXPIRY-HOST-RESUME-RESETS",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-PERSISTS",
-            name="An expiry state survives a release wave",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.wave_action,
-                world.prev_strikes[0] == 1,
-                world.prev_cooldown[0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.strikes[0] == 1,
-                world.cooldown_active[0],
-            ),
-            rules=("R-EXPIRY-PERSISTS",),
+            postcondition=world.strikes[0] == 1,
+            rules=("R-EXPIRY-COUNT-KEPT",),
             pending=False,
         )
     )
@@ -3001,83 +2425,10 @@ def build_scenarios(world: World) -> list[Scenario]:
     )
     scenarios.append(
         Scenario(
-            id="S-EXPIRY-SKIP",
-            name="The queue skips a participant in cooldown and reports why",
-            feature="specs/features/async_queue.feature",
-            precondition=world.cooldown_active[0],
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                z3.Not(world.queue_offer[0]),
-                world.queue_skip_reason[0] == SkipReason.COOLDOWN,
-            ),
-            rules=("R-EXPIRY-COOLDOWN-SKIP",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-AUTO-PAUSE-ALERT",
-            name="The second expiry pauses the participant and alerts the host",
-            feature="specs/features/async_queue.feature",
-            precondition=world.expiry_paused[0],
-            action=z3.BoolVal(True),
-            postcondition=world.expiry_host_alert[0],
-            rules=("R-EXPIRY-AUTO-PAUSE-ALERT",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-DEFAULT",
-            name="The default re-offer rule never returns an expired pair",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.BoolVal(True),
-            action=z3.BoolVal(True),
-            postcondition=(
-                world.default_reoffer_after_expiry == ReofferAfterExpiry.NEVER
-            ),
-            rules=("R-REOFFER-DEFAULT",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-NEVER",
-            name="The default re-offer rule never returns an expired pair",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-                world.pair_expired[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.Not(world.pair_offer[0][0]),
-            rules=("R-REOFFER-NEVER",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-AFTER",
-            name="An expired pair can return after the cooldown",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.AFTER_COOLDOWN,
-                world.pair_expired[0][0],
-                world.pair_cooldown_ended[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.pair_offer[0][0],
-            rules=("R-REOFFER-AFTER-COOLDOWN",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
             id="S-REOFFER-LAST",
             name="The last-resort rule uses the pair only when nobody else can take it",
             feature="specs/features/async_queue.feature",
             precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.LAST_RESORT,
                 world.pair_expired[0][0],
                 z3.Not(world.pair_other_candidate[0][0]),
             ),
@@ -3089,100 +2440,48 @@ def build_scenarios(world: World) -> list[Scenario]:
     )
     scenarios.append(
         Scenario(
-            id="S-REOFFER-HOST",
-            name="The host decides a same-track re-offer",
+            id="S-REOFFER-LAST-OTHER",
+            name="The last-resort rule uses the pair only when nobody else can take it",
             feature="specs/features/async_queue.feature",
             precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
                 world.pair_expired[0][0],
-                world.pair_host_reoffer[0][0],
+                world.pair_other_candidate[0][0],
             ),
             action=z3.BoolVal(True),
-            postcondition=world.pair_offer[0][0],
-            rules=("R-REOFFER-HOST-DECIDES",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-HOST-REFUSED",
-            name="A host re-offer is refused under the never rule",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-                world.pair_expired[0][0],
-                world.pair_host_action[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.Not(world.pair_host_reoffer[0][0]),
-            rules=("R-REOFFER-HOST-REFUSED",),
+            postcondition=z3.Not(world.pair_offer[0][0]),
+            rules=("R-REOFFER-LAST-RESORT",),
             pending=False,
         )
     )
     scenarios.append(
         Scenario(
             id="S-REOFFER-CLASSIC-BLOCK",
-            name="The default re-offer rule blocks an expired fill-in pair",
+            name="A fill-in chain re-offers an expired pair only as a last resort",
             feature="specs/features/fill_ins.feature",
             precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
                 world.pair_expired[0][0],
+                world.pair_other_candidate[0][0],
                 world.classic_fill_in_pair[0][0],
             ),
             action=z3.BoolVal(True),
             postcondition=z3.Not(world.pair_fill_in_offer[0][0]),
-            rules=("R-REOFFER-NEVER", "R-REOFFER-CLASSIC-FILLIN"),
+            rules=("R-REOFFER-LAST-RESORT", "R-REOFFER-CLASSIC-FILLIN"),
             pending=False,
         )
     )
     scenarios.append(
         Scenario(
             id="S-REOFFER-CLASSIC-ALLOW",
-            name="A fill-in re-offer waits for the cooldown",
+            name="A fill-in chain re-offers an expired pair only as a last resort",
             feature="specs/features/fill_ins.feature",
             precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.AFTER_COOLDOWN,
                 world.pair_expired[0][0],
-                world.pair_cooldown_ended[0][0],
+                z3.Not(world.pair_other_candidate[0][0]),
                 world.classic_fill_in_pair[0][0],
             ),
             action=z3.BoolVal(True),
             postcondition=world.pair_fill_in_offer[0][0],
-            rules=("R-REOFFER-AFTER-COOLDOWN", "R-REOFFER-CLASSIC-FILLIN"),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-AUTO-CHAIN",
-            name="An automatic fill-in chain does not bypass the host re-offer",
-            feature="specs/features/fill_ins.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
-                world.pair_expired[0][0],
-                z3.Not(world.pair_host_action[0][0]),
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.Not(world.pair_auto_chain_offer[0][0]),
-            rules=("R-REOFFER-AUTO-CHAIN",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-HOST-APPOINT",
-            name="The host decides a same-track re-offer",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
-                world.pair_expired[0][0],
-                world.pair_host_action[0][0],
-                world.pair_host_reoffer[0][0],
-                world.classic_fill_in_pair[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.pair_fill_in_offer[0][0],
-            rules=("R-REOFFER-HOST-DECIDES", "R-REOFFER-CLASSIC-FILLIN"),
+            rules=("R-REOFFER-LAST-RESORT", "R-REOFFER-CLASSIC-FILLIN"),
             pending=False,
         )
     )

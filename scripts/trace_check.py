@@ -41,7 +41,6 @@ REVEAL_ACTIONS = {
     "OpenRound",
     "Resolve",
     "CompletePlan",
-    "VerifyCommitment",
     "HostPress",
     "Publish",
 }
@@ -599,7 +598,6 @@ class RevealModel:
             "stream_safe": True,
             "confirmed": False,
             "plan_complete": False,
-            "commitment_verified": False,
             "projection": self.safe_projection(),
             "presenter": [],
         }
@@ -632,14 +630,6 @@ class RevealModel:
             require(not state["plan_complete"], "the plan is already complete")
             state["plan_complete"] = True
             return state
-        if action == "VerifyCommitment":
-            require(
-                state["event_state"] in {"active", "paused"},
-                "VerifyCommitment needs an open event",
-            )
-            require(not state["commitment_verified"], "the commitment is already verified")
-            state["commitment_verified"] = True
-            return state
         if action == "HostPress":
             require(state["event_state"] != "revealed", "the reveal is already published")
             require(not state["host_command"], "the host command is already armed")
@@ -650,11 +640,7 @@ class RevealModel:
             )
             state["host_action"] = True
             state["host_command"] = True
-            state["host_eligible"] = (
-                not state["active"]
-                and state["plan_complete"]
-                and state["commitment_verified"]
-            )
+            state["host_eligible"] = not state["active"] and state["plan_complete"]
             require(
                 params["eligible"] == state["host_eligible"],
                 "the host eligibility snapshot does not match the model",
@@ -667,7 +653,6 @@ class RevealModel:
             require(state["host_eligible"], "Publish needs an eligible host press")
             require(not state["active"], "Publish needs no active assignment")
             require(state["plan_complete"], "Publish needs a complete plan")
-            require(state["commitment_verified"], "Publish needs a verified commitment")
             state["event_state"] = "revealed"
             state["host_command"] = False
             projection = self.full_projection()
@@ -691,7 +676,7 @@ class RevealModel:
     def check_invariants(self, state):
         if state["event_state"] not in {"active", "paused", "revealed"}:
             raise InvariantViolation("TypeOK", f"event state is {state['event_state']}")
-        for key in ("host_action", "host_command", "host_eligible", "stream_safe", "confirmed", "plan_complete", "commitment_verified"):
+        for key in ("host_action", "host_command", "host_eligible", "stream_safe", "confirmed", "plan_complete"):
             if not isinstance(state[key], bool):
                 raise InvariantViolation("TypeOK", f"{key} is not a Boolean")
         for track, person in state["active"]:
@@ -740,10 +725,6 @@ class RevealModel:
             raise InvariantViolation("StreamSafeDefault", "stream-safe is off without a confirmation")
         if state["event_state"] == "revealed" and not state["plan_complete"]:
             raise InvariantViolation("PublishedImpliesPlanComplete", "published without a plan")
-        if state["event_state"] == "revealed" and not state["commitment_verified"]:
-            raise InvariantViolation(
-                "PublishedImpliesCommitmentVerified", "published without a commitment"
-            )
 
 
 MODELS = {

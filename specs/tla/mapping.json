@@ -20,11 +20,11 @@
       "name": "SwapClaim",
       "spec": "specs/tla/SwapClaim.tla",
       "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg", "specs/tla/SwapClaimInductive.tla"],
-      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "PassDue", "SubmitByHost", "Pause", "Resume", "Tick"],
+      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "PassDue", "SubmitByHost", "SubmitLate", "HostMiss", "AutoSkip", "Pause", "Resume", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_for_participant", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry", "pause_event", "resume_event"]
+          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_for_participant", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::auto_skip", "skip_in", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry", "pause_event", "resume_event"]
         },
         {
           "path": "crates/swap-core/src/ledger.rs",
@@ -210,11 +210,11 @@
       "spec": "specs/tla/SwapReveal.tla",
       "note": "MSW-105: the reveal capability is now a Rust type (swap-core::anonymity::Revealed). The reveal gate in the model is unchanged; this is a type-only refactor.",
       "configs": ["specs/tla/SwapRevealPR.cfg", "specs/tla/SwapRevealNightly.cfg", "specs/tla/SwapRevealMutation.cfg", "specs/tla/SwapRevealOpenMutation.cfg"],
-      "actions": ["HostPress", "Publish", "Reject", "Claim", "Resolve", "CompletePlan", "VerifyCommitment", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
+      "actions": ["HostPress", "Publish", "Reject", "Claim", "Resolve", "CompletePlan", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["reveal", "reveal_with_channel", "verify_plan_commitment", "participant_schedule"]
+          "functions": ["reveal", "reveal_with_channel", "participant_schedule"]
         },
         {
           "path": "crates/swap-engine/src/inbound.rs",
@@ -313,12 +313,12 @@
     {
       "name": "SwapAsync",
       "spec": "specs/tla/SwapAsync.tla",
-      "configs": ["specs/tla/SwapAsyncPR.cfg", "specs/tla/SwapAsyncNightly.cfg", "specs/tla/SwapAsyncMutation.cfg", "specs/tla/SwapAsyncCooldownMutation.cfg", "specs/tla/SwapAsyncLastResortMutation.cfg"],
-      "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
+      "configs": ["specs/tla/SwapAsyncPR.cfg", "specs/tla/SwapAsyncNightly.cfg", "specs/tla/SwapAsyncMutation.cfg"],
+      "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "MissClaimed", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["dispatch_async_wave", "dispatch_async_wave_in", "claims_by_person", "dispatch_async_release", "record_failed_wave", "async_coverage", "set_participant_ready", "claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "apply_expiry_policy", "decide_expiry"]
+          "functions": ["dispatch_async_wave", "dispatch_async_wave_in", "claims_by_person", "dispatch_async_release", "record_failed_wave", "async_coverage", "set_participant_ready", "claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::miss_claimed", "apply_expiry_policy", "decide_expiry"]
         },
         {
           "path": "crates/swap-core/src/async_queue.rs",
@@ -330,11 +330,11 @@
         },
         {
           "path": "crates/swap-engine/src/settings.rs",
-          "functions": ["ExpiryProtection", "ReofferAfterExpiry", "EventSettings::validate", "claim_window_secs", "async_claims_per_participant"]
+          "functions": ["EventSettings::validate", "claim_window_secs", "async_claims_per_participant"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",
-          "functions": ["AssignmentRepo::claim", "AssignmentRepo::update_status", "AssignmentRepo::list_active", "SeenRepo::record", "SeenRepo::has", "ExpiredPairRepo::record", "ExpiredPairRepo::set_cooldown", "ExpiryStateRepo::reset", "ParticipantRepo::upsert"]
+          "functions": ["AssignmentRepo::claim", "AssignmentRepo::update_status", "AssignmentRepo::list_active", "SeenRepo::record", "SeenRepo::has", "ExpiredPairRepo::record", "ExpiryStateRepo::upsert", "ParticipantRepo::upsert"]
         },
         {
           "path": "crates/swap-db/src/migrations.rs",

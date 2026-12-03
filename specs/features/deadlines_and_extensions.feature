@@ -75,52 +75,66 @@ Feature: Deadlines, reminders, and extensions
     And the bot sends a final prompt at the deadline
     And the bot sends each reminder as a separate message
 
-  Scenario: Quiet hours delay a non-urgent reminder
-    Given a participant in a timezone where it is 23:00
-    And a reminder that is not the deadline prompt
-    When the reminder time arrives
-    Then the bot waits until 08:00 local time
-    And the deadline does not change
+  Scenario: By default every extension request asks the host
+    Given an event with the default extension policy
+    And a participant with a claimed track
+    When the participant requests a 6-hour extension
+    Then the app sends the request to the host
+    And the deadline does not move until the host approves
 
   Scenario: The first extension auto-approves up to 6 hours
-    Given a participant with 2 hours left on an assignment
+    Given an event where the host chose to approve the first 6 hours at once
+    And a participant with 2 hours left on an assignment
     When the participant requests a 6-hour extension
     Then the app approves the extension
     And the deadline moves by 6 hours
     And the app records the extension
 
-  @pending
   Scenario: A second extension needs the host
     Given a participant who already used one extension
     When the participant requests another extension
     Then the app sends the request to the host
     And the deadline does not move until the host approves
 
-  @pending
   Scenario: A third extension is refused
     Given a participant who already used two extensions on one assignment
     When the participant requests another extension
     Then the app refuses the request
-    And the app offers Skip or a host decision
+    And the deadline does not change
+    And the bot says that no extension is left and names the deadline
 
-  Scenario: A missed offer names the strike and its cost
-    Given an async event with the strike and cooldown preset
-    And a participant whose offer expires once
-    Then the bot sends one DM that names the strike
-    And the DM says that the next offer can come 24 hours from now
-    And the DM says that the buttons in the old offer do nothing
-    When a second offer expires
-    Then the bot says that the offers are paused
-    And the bot names the Resume button and the resume command
+  Scenario: A missed offer tells the person that nothing is needed
+    Given an async event
+    When an offer to a participant expires
+    Then the bot sends the participant one DM
+    And the DM says that the participant must do nothing
+    And the DM says that the next offer arrives in the same chat
 
-  Scenario: A struck participant reads the state and the way back
-    Given a participant in a cooldown
+  Scenario: A paused participant reads the state and the way back
+    Given a participant who paused their offers
     When the participant uses the status command
-    Then the answer says that a missed offer is a strike
-    And the answer gives the time when the next offer can come
-    When the participant is paused
     Then the answer says that the offers are paused
-    And the answer names the resume command
+    And the answer names the status command
+    And the answer does not name a penalty
+
+  Scenario: By default a missed turn waits for the host
+    Given an event with no auto-skip grace
+    And a participant with a claimed track
+    When the edit deadline passed many days ago
+    Then the turn stays overdue
+    And the host decides the turn
+
+  Scenario: The host can choose to skip a missed turn after a grace period
+    Given an event with an auto-skip grace of 2 hours
+    And a participant with a claimed track
+    When the edit deadline passes
+    Then the turn stays overdue for 2 hours
+    When the grace period ends
+    Then the app skips the turn
+    And the app marks the pair as seen
+    And the track goes back for the next holder
+    And the bot tells the host one time
+    And the bot sends the participant one DM
 
   Scenario: The help names the status and the resume commands
     Given a participant who uses the help command
@@ -160,11 +174,17 @@ Feature: Deadlines, reminders, and extensions
     Then the app stores the file
     And the app opens no deadline decision for the track
 
-  Scenario: A late file with no host decision is refused one time
-    Given a claimed track whose deadline passed and that has no open host decision
-    And the participant sends a file after the deadline
+  Scenario: A late file before the deadline check counts
+    Given a claimed track whose deadline passed
+    And the app has not opened a deadline decision for the track yet
+    When the participant sends a file
+    Then the app stores the file
+
+  Scenario: A replacement file after the deadline is refused one time
+    Given a participant who sent a file for a track before the deadline
+    And the participant sends a different file after the deadline
     When the bot reads the same message more than one time
-    Then the app does not store the file
+    Then the app does not store the different file
     And the bot tells the participant one time
 
   Scenario: A late file counts while the host decides
@@ -218,7 +238,7 @@ Feature: Deadlines, reminders, and extensions
     Given a participant whose DMs go to a private thread
     When another member presses "6 more hours" in that thread
     Then the app does not change the participant's deadline
-    And another member cannot change the claim cap or the timezone of that participant
+    And another member cannot change the claim cap of that participant
 
   Scenario: An old extension button without hours shows the hour buttons
     Given a reminder with an extension button that names no hours
@@ -316,7 +336,6 @@ Feature: Deadlines, reminders, and extensions
     Then the Extend button of that card says 1 hour
     And a new app session starts on 6 hours again
 
-  @pending
   Scenario: The host claims an offer for a participant
     Given a participant has an open offer
     When the host claims the offer for the participant

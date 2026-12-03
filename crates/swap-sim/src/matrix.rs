@@ -28,7 +28,7 @@ use swap_engine::{
     generate_schedule, join_with_seed, leave_event, lock_roster, open_round, open_seed_round,
     pass_fill_in_unchanged, request_restore, reveal_with_channel, set_track_title, skip,
     start_async_event, start_event, start_event_accepting_gaps, submit, tick_deadlines,
-    unresolved_turns, verify_commitment,
+    unresolved_turns,
 };
 use swap_files::BlobStore;
 use thiserror::Error;
@@ -39,6 +39,8 @@ pub const MATRIX_BASE_TIME: i64 = 1_699_963_200;
 /// A fixed event secret makes track codes and the plan reproducible.
 pub const MATRIX_SECRET: &str = "000102030405060708090a0b0c0d0e0f";
 
+/// The private host alert channel of the simulated host.
+const HOST_ALERT_CHANNEL: &str = "host-alerts";
 const HOUR: i64 = 3_600;
 const DAY: i64 = 86_400;
 const TICK_LIMIT: usize = 100_000;
@@ -298,7 +300,7 @@ impl MatrixReport {
             "Reveal: only the host action reveals, no active assignment remains, and every track has a title or the host fallback.",
             "Anonymity: no pre-reveal message names a person, a user id, a title, or a comment, and every participant view stays closed.",
             "Outbox: every delivery is terminal or sent once; a second drain sends nothing.",
-            "Deadlines: round deadlines, offer claim windows, and fill-in claim and edit windows match the settings; quiet hours suppress a reminder.",
+            "Deadlines: round deadlines, offer claim windows, and fill-in claim and edit windows match the settings; each reminder step reaches every holder once.",
             "No silent auto-advance: a worker tick never changes the event state or the round count, and an async release never changes the event state.",
         ] {
             let _ = writeln!(text, "- {line}");
@@ -810,7 +812,7 @@ impl<'a> CaseRunner<'a> {
             self.step("lock roster", lock_roster(&db, &event_id, self.now))?
         };
         self.expect(locked.active == self.spec.participants, "roster lock")?;
-        self.expect(locked.fill_ins == 0, "roster lock")?;
+        self.expect(locked.dropped == 0, "roster lock")?;
         if self.spec.shape == Shape::ClassicFlexibleAway {
             self.add_away_range()?;
         }
@@ -834,11 +836,6 @@ impl<'a> CaseRunner<'a> {
             self.plan = schedule.assignments;
             self.plan_rounds = schedule.rounds;
             self.plan_version = schedule.version;
-            let verified = {
-                let db = self.db();
-                self.step("verify commitment", verify_commitment(&db, &event_id))?
-            };
-            self.expect(verified.verified, "commitment")?;
             self.build_round_times();
             self.now += 2;
             {
@@ -1207,20 +1204,9 @@ impl<'a> CaseRunner<'a> {
         let open = self.round_open_at[round as usize];
         let deadline = self.round_deadline_at[round as usize];
         let span = deadline - open;
-        // The final round uses the 48-hour window. At 50 percent the UTC time
-        // is 12:16 for the final round and 00:16 for a regular round. The
-        // local hour decides the quiet gate.
-        let final_round = round + 1 == self.plan_rounds;
-        let (first_at_50, second_at_50) = if final_round {
-            (true, true)
-        } else {
-            (false, true)
-        };
-        let (first_at_80, second_at_80) = if final_round {
-            (false, true)
-        } else {
-            (true, true)
-        };
+        // D-117 removed quiet hours: every holder gets each ladder step.
+        let (first_at_50, second_at_50) = (true, true);
+        let (first_at_80, second_at_80) = (true, true);
         self.now = open + span / 2;
         let quiet_before = self.prompt_counts()?;
         self.tick_without_advance("50 percent tick", self.now)?;
@@ -1242,7 +1228,7 @@ impl<'a> CaseRunner<'a> {
             second.as_deref(),
             second_at_50,
         )?;
-        // 80 percent: the local hour decides the quiet gate again.
+        // 80 percent: the next ladder step.
         self.now = open + span * 8 / 10;
         let before = self.prompt_counts()?;
         self.tick_without_advance("80 percent tick", self.now)?;
@@ -1301,9 +1287,9 @@ impl<'a> CaseRunner<'a> {
         let got = after_count > before_count;
         if got != expected {
             self.push(
-                "deadlines.quiet_hours",
+                "deadlines.reminder_ladder",
                 phase,
-                format!("{user_id} got a reminder={got}, expected {expected} (local time rule)"),
+                format!("{user_id} got a reminder={got}, expected {expected}"),
             );
         }
         Ok(())
@@ -2040,10 +2026,14 @@ impl<'a> CaseRunner<'a> {
             let titled = titles.iter().any(|(code, title)| {
                 code == &track.track_code && Some(title) == track.title.as_ref()
             });
-            let shown = if titled {
+            // D-113: an untitled track is named by its seed owner.
+            let shown = if titled || track.title.is_some() {
                 track.title.clone().unwrap_or_default()
             } else {
-                track.track_code.clone()
+                format!(
+                    "Untitled · {}",
+                    swap_engine::copy::possessive_seed(&track.seed_owner_name)
+                )
             };
             if !content.contains(&shown) {
                 self.push(
@@ -2132,7 +2122,7 @@ impl<'a> CaseRunner<'a> {
         // One transport across phases, as Discord keeps the messages.
         let fake = self.last_fake.take().unwrap_or_default();
         let worker = DeliveryWorker::new(Arc::clone(&self.db), self.store.clone())
-            .with_alert_channel("host-alerts");
+            .with_alert_channel(HOST_ALERT_CHANNEL);
         let runtime = tokio::runtime::Builder::new_current_thread().build()?;
         let report = runtime.block_on(worker.drain(&fake, self.now, TICK_LIMIT))?;
         if report.failed != 0 || report.retried != 0 {
@@ -2185,8 +2175,20 @@ impl<'a> CaseRunner<'a> {
         for dm in fake.sent_dms() {
             texts.push(dm.message.content);
         }
+        // The host alert channel is the host's own; a notice there can name
+        // people (D-118: the host hears about every expiry by name).
+        // Host alerts go to a private thread under that channel.
+        let host_only: Vec<String> = fake
+            .created_threads()
+            .into_iter()
+            .filter(|thread| thread.parent_id.0 == HOST_ALERT_CHANNEL)
+            .map(|thread| thread.channel_id.0)
+            .chain([HOST_ALERT_CHANNEL.to_string()])
+            .collect();
         for message in fake.channel_messages() {
-            texts.push(message.message.content);
+            if !host_only.contains(&message.channel_id.0) {
+                texts.push(message.message.content);
+            }
         }
         for file in fake.sent_files() {
             texts.push(file.file.filename);
@@ -2535,12 +2537,8 @@ impl<'a> CaseRunner<'a> {
             settings.group_count.unwrap_or(1),
             settings.group_size.unwrap_or(0),
         );
-        let cadence = if settings.swap_cadence.as_deref() == Some("Exhausted") {
-            let largest = sizes.iter().copied().max().unwrap_or(1);
-            largest.saturating_sub(1).max(1)
-        } else {
-            default_cadence(plan.rounds)
-        };
+        // D-118: groups swap every K rounds.
+        let cadence = default_cadence(plan.rounds);
         let expected = match group_schedule(
             &people,
             &specs,
@@ -3007,7 +3005,13 @@ impl<'a> CaseRunner<'a> {
                     ..
                 } => {
                     self.file_effects += 1;
-                    if filename != &format!("{track_code}.it") {
+                    // D-113: the file is named by the event, the turn, and
+                    // the recipient, never by a track code.
+                    if self
+                        .track_codes
+                        .iter()
+                        .any(|code| filename.contains(code.as_str()))
+                    {
                         self.push(
                             "anonymity.opaque_filename",
                             phase,
@@ -3270,11 +3274,6 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
             settings.group_mode = Some("Manual".to_string());
             settings.group_count = Some(count);
             settings.group_size = Some(participants.div_ceil(count as usize) as u32);
-            if participants >= 8 {
-                // Keep each phase inside the group, so the cells exercise
-                // group containment and rotation instead of the global pool.
-                settings.swap_cadence = Some("Exhausted".to_string());
-            }
         }
         Shape::ClassicAutoChain => {
             settings.fill_in_flow = FillInFlow::AutoChain;
@@ -3288,7 +3287,6 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
             settings.async_claims_per_participant = Some(if participants <= 2 { 1 } else { 2 });
             settings.async_release_time = Some("00:00".to_string());
             settings.async_wave_offset_secs = 2 * HOUR;
-            settings.async_late_seeds = Some(false);
             settings.claim_window_secs = if shape == Shape::AsyncClaimWindow {
                 24 * HOUR
             } else {

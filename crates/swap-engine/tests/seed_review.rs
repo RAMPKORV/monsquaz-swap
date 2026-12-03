@@ -28,7 +28,6 @@ fn fixture() -> Fixture {
     let store = BlobStore::new(directory.path().join("blobs"));
     let db = Db::open_in_memory().unwrap();
     let settings = EventSettings {
-        pack_type: Some("Module template + samples".to_string()),
         ..EventSettings::default()
     };
     create_event_with_secret(&db, EVENT, "Pack Review", 42, &settings, Some(SECRET), T0).unwrap();
@@ -155,8 +154,8 @@ fn a_seed_with_an_added_instrument_is_flagged_and_can_be_kept() {
     let open = seed_reviews(&fixture.db, EVENT).unwrap();
     assert_eq!(open, vec![mark.clone()]);
     let card = review_card(&open);
-    assert!(card.contains("Hana"));
-    assert!(card.contains(&track));
+    assert!(card.contains("Hana's seed"));
+    assert!(!card.contains(&track));
     assert!(card.contains("Lead"));
     assert!(card.contains(&mark.fix));
 

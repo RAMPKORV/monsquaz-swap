@@ -7,7 +7,8 @@ Feature: Joining and seeding
     Given an open event in the join phase
     When a guild member submits an allowed seed file and accepts the rules
     Then the app records the member as seeded
-    And the bot sends a receipt that names the track and how to replace the seed
+    And the bot sends a receipt that names the file and how to replace the seed
+    And the receipt does not show a track code
     And the seed is not visible to other participants
 
   @pending
@@ -35,7 +36,6 @@ Feature: Joining and seeding
   Scenario: Signup collects scheduling inputs
     Given a guild member who joins
     Then the app records the display name of the member
-    And the app records the timezone of the member
     And the app records the claim cap of the member
 
   Scenario: The join DM states the maximum and offers a lower limit
@@ -102,16 +102,10 @@ Feature: Joining and seeding
     Then the app does not change the claim cap
     And the bot asks for a whole number in the allowed range
 
-  Scenario: The member keeps the timezone with Skip
-    Given a member who sees the region buttons from the status message
-    When the member presses Skip
-    Then the app keeps the current timezone for the member
-    And the bot names that timezone
-
-  Scenario: The member picks a timezone by region and zone
-    Given a member who sees the region buttons from the status message
-    When the member presses a region and then a zone
-    Then the app records the timezone
+  Scenario: An old timezone button changes nothing
+    Given a member who presses a timezone button from an earlier message
+    Then the app does not change the member
+    And the bot answers that every time shows in the local time of the member
 
   Scenario: An async join skips the claim cap step
     Given an async event that is open for signups
@@ -119,22 +113,44 @@ Feature: Joining and seeding
     Then the app records the host claim cap for the member
     And the DM says that the host sets how many tracks the member edits
 
-  @pending
-  Scenario: The host opens Round 1 with the pack
-    Given an event draft with a required starter pack
-    When the host opens Round 1 and sets the seed deadline
-    Then the app enters the seed round
-    And the bot sends the pack to every pre-signup
-    And the bot posts the seed instructions in the channel
-    And a seed sent before the deadline becomes one track for that participant
+  Scenario: A member signs up before Round 1 opens
+    Given an event draft with no open round
+    When a guild member uses the join command
+    Then the app records the member as signed up
+    And the bot sends one DM that says Round 1 has not started
+    And the DM says that the bot tells the member when Round 1 starts
+    And the DM states the three rules and the second-account rule
 
-  Scenario: A signup without a seed becomes a fill-in at the lock
-    Given an event with an unseeded signup
+  Scenario: A seed before Round 1 opens waits for the round
+    Given a member who signed up before Round 1 opens
+    When the member sends a seed file in a DM
+    Then the app does not store the file
+    And the bot answers that Round 1 has not started
+    And the answer says that the bot tells the member when Round 1 starts
+
+  Scenario: An early signup hears when Round 1 opens without a pack
+    Given a member who signed up before Round 1 opens
+    And a member whose seed the host added before Round 1 opens
+    And an event draft with no starter pack
+    When the host opens Round 1 and sets the seed deadline
+    Then the bot sends the signed-up member one DM that Round 1 started
+    And the DM names the action and the deadline as a Discord timestamp
+    And the bot sends the seeded member one DM that the seed is already in
+
+  Scenario: The host opens Round 1 with the pack
+    Given a member who signed up before Round 1 opens
+    And an event draft with a starter pack
+    When the host opens Round 1 and sets the seed deadline
+    Then the bot sends the pack to the member one time
+    And the pack message says that Round 1 started and names the deadline
+
+  Scenario: A signup with no Round 1 track is dropped at the roster lock
+    Given an event with a signup that sent no Round 1 track
     When the host locks the roster
-    Then the bot sends that member one DM that names the fill-in role
-    And the DM says that the member sends no seed
-    And the DM says that a track may arrive when no one else can take it
-    And the DM says to ignore a seed ask in the starter pack
+    Then the app removes that signup from the swap
+    And the bot sends that person one DM
+    And the DM says that Round 1 closed without their track
+    And the DM tells the person to ask the host to help
 
   Scenario: The host locks the roster
     Given an event with 8 seeded participants and 2 unseeded signups
@@ -245,7 +261,7 @@ Feature: Joining and seeding
     Given a leave warning that the bot showed more than 15 minutes ago
     When the participant presses Confirm
     Then the app does not change the membership
-    And the bot answers that the confirmation expired
+    And the bot answers that the confirmation expired and names Leave event and the leave command
 
   @leave
   Scenario: A confirmed leave ends with one leave DM
@@ -360,38 +376,10 @@ Feature: Joining and seeding
     And the app shows the change in the audit log
 
   Scenario: A no-pack event opens without a pack
-    Given an event draft with the starter pack type none
+    Given an event draft with no starter pack
     When the host opens the seed round
     Then the app enters the seed round without a pack file
     And the bot posts seed instructions without a pack
-    And the app refuses a pack file
-
-  Scenario: The starter pack type controls the seed round
-    Given an event draft
-    When the host sets the starter pack type
-    Then the app accepts template and samples, samples only, reference track, or none
-    And the app refuses any other type
-    And a starter pack is required unless the type is none
-
-  Scenario: A reference track event asks for the style, not the audio
-    Given an event with the starter pack type reference track
-    When the host opens the seed round
-    Then the bot tells participants to make a track in the style of the reference track
-    And the bot tells participants not to use the audio of the reference track
-
-  Scenario: A late async seed waits for host review
-    Given an active async event with late seeds on
-    And the host set a claim cap
-    When a new member sends a seed
-    Then the app holds the seed for host review
-    And the host sees that the seed adds one track and one participant
-    And the host sees the minimum editor quota for the late track
-
-  Scenario: The late track gets a minimum editor quota
-    Given an accepted late seed in an async event with a claim cap
-    When the queue sends offers
-    Then the queue offers the late track before older tracks while it is below the minimum
-    And the late joiner gets one extra claim
 
   Scenario: Two late seeds never share a track code
     Given signup is open after the seed deadline
@@ -399,34 +387,14 @@ Feature: Joining and seeding
     Then the app holds both seeds for host review
     And each late seed gets a different track code
 
-  Scenario: A late seed is refused when the claim capacity is full
-    Given an async event where every active participant is at the claim cap
-    When the host reviews a late seed
-    Then the app reports that no participant can claim another track
-    And the app refuses to accept the late seed
-    And the host can reject the seed
-    And the bot tells the person that the seed is rejected and that they need to do nothing more
-
-  Scenario: A paused or cooling-down participant does not count for the late track
-    Given an async event with a claim cap, a paused participant, and a participant in cooldown
-    When the host reviews a late seed
-    Then the app counts only the people who can claim
-    And the app refuses the seed when too few people remain
-
   Scenario: The roster lock waits for late seed decisions
     Given an event signup with a pending late seed
     When the host tries to lock the roster
     Then the app refuses the lock
     And the app tells the host to accept or reject the late seed first
 
-  Scenario: The reveal waits for late seed decisions
-    Given an active async event with a pending late seed
-    When the host tries to reveal the event
-    Then the app refuses the reveal
-    And the app tells the host to accept or reject the late seed first
-
-  Scenario: Late async seeds can be disabled
-    Given an active async event with late seeds off
+  Scenario: A running async event takes no new seeds
+    Given an active async event
     When a new member sends a seed
     Then the app refuses the seed
     And the bot does not hold the seed for review

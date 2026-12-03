@@ -12,7 +12,6 @@ pub enum SlashCommand {
     Leave,
     Help,
     StepIn,
-    Verify,
     Title,
     /// The co-host asks for the decisions that wait (MSW-266).
     Needs,
@@ -30,7 +29,6 @@ pub fn parse_swap_subcommand(value: &str) -> Option<SlashCommand> {
         "leave" => SlashCommand::Leave,
         "help" => SlashCommand::Help,
         "stepin" => SlashCommand::StepIn,
-        "verify" => SlashCommand::Verify,
         "title" => SlashCommand::Title,
         "needs" => SlashCommand::Needs,
         _ => return None,
@@ -63,7 +61,7 @@ mod tests {
 
     #[test]
     fn removed_commands_are_refused_and_step_in_is_recognized() {
-        for removed in ["submit", "schedule", "fillin"] {
+        for removed in ["submit", "schedule", "fillin", "verify"] {
             assert_eq!(parse_swap_subcommand(removed), None, "/swap {removed}");
         }
         assert_eq!(parse_swap_subcommand("stepin"), Some(SlashCommand::StepIn));

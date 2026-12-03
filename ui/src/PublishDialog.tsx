@@ -4,6 +4,7 @@ import { Button, Dialog, Field } from "./components";
 import { countOf } from "./i18n";
 import type { PublishBlocker, RevealAlbumTrack } from "./types";
 import { untitledTracks } from "./untitled";
+import { seedOf } from "./trackNames";
 import { lateSeedWait } from "./views/mission/lateSeeds";
 
 export interface PublishResult {
@@ -232,11 +233,9 @@ export function PublishDialog({
             <strong>
               {countOf(untitled.length, "track")} {untitled.length === 1 ? "has" : "have"} no title.
             </strong>{" "}
-            {/* The engine posts the track code as the title, so the dialog
-                names the real post and never a placeholder. */}
-            {untitled.length === 1
-              ? `The bot uses the code as the title: the post reads “${untitled[0]!.trackCode} (${untitled[0]!.trackCode})”.`
-              : `The bot uses each code as the title, so each post reads its code twice, as in “${untitled[0]!.trackCode} (${untitled[0]!.trackCode})”.`}
+            {/* D-113: the host never reads a track code. The post preview
+                below shows exactly what the bot sends. */}
+            Name {untitled.length === 1 ? "it" : "each one"} here before you publish.
           </p>
           <ul className="reveal-publish__fixes" role="list" ref={listRef}>
             {untitled.map((track) => (
@@ -271,8 +270,12 @@ export function PublishDialog({
                   </form>
                 ) : (
                   <>
-                    {/* The position names the row; the code adds nothing. */}
-                    <span>Track {track.position}</span>
+                    {/* The position names the row; the seed owner helps the host
+                        find it, unless names are hidden (D-113). */}
+                    <span>
+                      Track {track.position}
+                      {maskPosts ? "" : ` · ${seedOf(track.seedOwnerName)}`}
+                    </span>
                     <Button
                       variant="quiet"
                       onClick={() => {

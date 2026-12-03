@@ -64,20 +64,17 @@ describe("the publish dialog ordering", () => {
 });
 
 describe("the publish dialog untitled copy", () => {
-  // The engine publishes the track code as the title when no title exists, so
-  // the post reads "**S37GD2** (S37GD2)". The dialog says so.
-  it("states what the engine posts for one untitled track", () => {
+  // D-113: the host never reads a track code. The dialog asks for a name.
+  it("asks for a name for one untitled track and shows no code", () => {
     const dialog = renderDialog({ album: [track(1, "S4K2M", null)] });
-    expect(dialog).toHaveTextContent(
-      "The bot uses the code as the title: the post reads “S4K2M (S4K2M)”.",
-    );
-    expect(dialog).not.toHaveTextContent("Untitled ·");
+    expect(dialog).toHaveTextContent("1 track has no title. Name it here before you publish.");
+    expect(dialog).not.toHaveTextContent("S4K2M");
   });
 
   it("prints no placeholder when two or more tracks have no title", () => {
     const dialog = renderDialog();
     expect(dialog).not.toHaveTextContent(/\bCODE\b/);
-    expect(dialog).toHaveTextContent("S4K2M (S4K2M)");
+    expect(dialog).toHaveTextContent("Name each one here before you publish.");
   });
 
   it("names each fix row by its position alone", () => {

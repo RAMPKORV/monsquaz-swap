@@ -9,14 +9,13 @@
 use swap_core::{AssignmentStatus, TrackState};
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, EventRepo, FillInChainRecord,
-    FillInChainRepo, HostDecisionRecord, HostDecisionRepo, ParticipantRepo, PlanRepo, SeenRepo,
+    FillInChainRepo, HostDecisionRecord, HostDecisionRepo, PlanRepo, SeenRepo,
 };
 
 use crate::delivery::enqueue_effect;
 use crate::effects::Effect;
 use crate::engine::{
-    EngineError, begin, commit, load_event, move_track, parse_settings, quiet_hours,
-    require_open_event,
+    EngineError, begin, commit, load_event, move_track, parse_settings, require_open_event,
 };
 use crate::fill_in::{
     FillInTier, Slot, ensure_stranded, is_fill_in_turn, offer_fill_in, open_round_deadline,
@@ -32,8 +31,8 @@ const FILL_IN_DECISION: &str = "fill_in";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FillInListOutcome {
-    /// The person who has the offer now, or `None` when the chain waits for
-    /// quiet hours to end or ended without an eligible person.
+    /// The person who has the offer now, or `None` when the chain ended
+    /// without an eligible person.
     pub offered_to: Option<String>,
     /// `active` or `exhausted`.
     pub status: String,
@@ -151,7 +150,7 @@ pub(crate) fn host_took_over(
     )
 }
 
-/// The host opened the next round. A chain that waits for quiet hours stops,
+/// The host opened the next round. An active chain stops,
 /// and every open fill-in decision closes: the track passes unchanged.
 pub(crate) fn on_round_open(
     conn: &Connection,
@@ -177,8 +176,8 @@ pub(crate) fn on_round_open(
     close_decisions(conn, event_id, None, None, "the next round opened", now)
 }
 
-/// Retry every chain that waits without an offer. A chain waits when the next
-/// person is inside their quiet hours. The deadline tick calls this.
+/// Retry every chain that waits without an offer. D-117 removed quiet hours,
+/// so only an older chain row can wait. The deadline tick calls this.
 pub(crate) fn resume_waiting(
     conn: &Connection,
     event_id: &str,
@@ -309,7 +308,7 @@ fn new_chain(
     })
 }
 
-/// Offer the slot to the next eligible person, wait for quiet hours, or end
+/// Offer the slot to the next eligible person, or end
 /// the chain with a host decision. The chain row is saved in every case.
 fn advance(
     conn: &Connection,
@@ -329,28 +328,13 @@ fn advance(
         AUTO_CHAIN_OFFERS
     };
     let next = if (chain.offers as usize) < limit {
-        next_person(conn, settings, chain, now)?
+        next_person(conn, chain)?
     } else {
         None
     };
     let Some(user_id) = next else {
         return exhaust(conn, chain, now);
     };
-    let participant = ParticipantRepo::get(conn, &chain.event_id, &user_id)?
-        .ok_or_else(|| EngineError::ParticipantNotFound(user_id.clone()))?;
-    let resting = participant.timezone.parse().is_ok_and(|timezone| {
-        quiet_hours(
-            now,
-            timezone,
-            settings.quiet_hours_start,
-            settings.quiet_hours_end,
-        )
-    });
-    if resting {
-        chain.current_assignment_id = None;
-        FillInChainRepo::save(conn, chain)?;
-        return Ok(false);
-    }
     let due_at = now + settings.fill_in_window_secs;
     let claim_deadline_at = now + settings.fill_in_claim_window_secs;
     let offer_id = offer_fill_in(
@@ -378,19 +362,10 @@ fn advance(
 /// host list entry who is not eligible now is passed over and never offered.
 fn next_person(
     conn: &Connection,
-    settings: &EventSettings,
     chain: &mut FillInChainRecord,
-    now: i64,
 ) -> Result<Option<String>, EngineError> {
-    let slot = Slot::load(
-        conn,
-        &chain.event_id,
-        &chain.track_code,
-        chain.round,
-        settings,
-        now,
-    )?;
-    let ranked = slot.ranked(conn, chain.flow == "host_list")?;
+    let slot = Slot::load(conn, &chain.event_id, &chain.track_code, chain.round)?;
+    let ranked = slot.ranked(conn)?;
     if chain.flow != "host_list" {
         return Ok(ranked
             .into_iter()

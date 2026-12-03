@@ -199,7 +199,7 @@ export function PersonPicker({
 
   if (selected && selected.id === value) {
     return (
-      <div className="person-picker person-picker--chosen" data-field={id}>
+      <div className="person-picker" data-field={id}>
         <span className="field-label">{label}</span>
         <div className="person-picker__chosen">
           <span className="person-picker__avatar" aria-hidden="true">
@@ -222,12 +222,14 @@ export function PersonPicker({
     );
   }
 
+  // The combobox points at the list only while the list is in the DOM.
+  const listShown = open && query.trim().length >= MIN_QUERY;
   return (
     <div className="person-picker" data-field={id}>
       <label className="field-label" htmlFor={id}>
         {label}
       </label>
-      <div className="person-picker__search">
+      <div>
         <input
           ref={input}
           id={id}
@@ -235,9 +237,9 @@ export function PersonPicker({
           type="text"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
+          aria-expanded={listShown}
+          aria-controls={listShown ? listId : undefined}
+          aria-activedescendant={listShown && active >= 0 ? `${listId}-${active}` : undefined}
           aria-describedby={helpId}
           autoComplete="off"
           spellCheck={false}
@@ -260,7 +262,7 @@ export function PersonPicker({
       <p className="field-help" id={helpId}>
         Search by name or username. A bot cannot join. Two letters or more.
       </p>
-      {open && query.trim().length >= MIN_QUERY ? (
+      {listShown ? (
         <ul className="person-picker__list" id={listId} role="listbox" aria-label={label}>
           {shown.map((person, index) => {
             const reason = exclude?.get(person.id);

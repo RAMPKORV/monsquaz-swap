@@ -89,19 +89,23 @@ beforeEach(() => {
   window.history.pushState({}, "", "/");
 });
 
-describe("ban from the Participants row (D-110)", () => {
+describe("block from the Participants row (D-110)", () => {
   // scenario: The host bans a participant during the event
   it("states the scope and the credit before the click and sends them", async () => {
     vi.mocked(blockPerson).mockResolvedValue({ entries: [] });
     vi.mocked(loadPeople).mockResolvedValue(people([row({ status: "Removed", blocked: true })]));
     renderPeople(people());
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
-    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /Ban…/ }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /Block…/ }));
 
-    const dialog = screen.getByRole("dialog", { name: "Ban Noor" });
+    // R1 #10: one word, Block, in the menu, the title, and the button.
+    const dialog = screen.getByRole("dialog", { name: "Block Noor" });
     expect(within(dialog).getByText("Noor cannot join this event again.")).toBeInTheDocument();
-    expect(within(dialog).getByText("The public credits keep their name.")).toBeInTheDocument();
     expect(within(dialog).getByText("Linked accounts are blocked too.")).toBeInTheDocument();
+    // D-115: the credit has no default. Block waits for the host's pick.
+    expect(within(dialog).getByRole("radio", { name: /Keep their name/ })).not.toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /Removed participant/ })).not.toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "Block Noor" })).toBeDisabled();
 
     fireEvent.click(within(dialog).getByRole("radio", { name: /Every event/ }));
     fireEvent.click(within(dialog).getByRole("radio", { name: /Removed participant/ }));
@@ -118,7 +122,7 @@ describe("ban from the Participants row (D-110)", () => {
     fireEvent.change(within(dialog).getByLabelText("Note (optional)"), {
       target: { value: "Shared a track in public" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Ban Noor" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Block Noor" }));
 
     await waitFor(() =>
       expect(blockPerson).toHaveBeenCalledWith({
@@ -133,12 +137,12 @@ describe("ban from the Participants row (D-110)", () => {
     expect(screen.getByText("Blocked")).toBeInTheDocument();
   });
 
-  it("offers Remove and Ban for a person who left", () => {
+  it("offers Remove and Block for a person who left", () => {
     renderPeople(people([row({ status: "Left" })]));
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     const menu = within(screen.getByRole("menu"));
     expect(menu.getByRole("menuitem", { name: /Remove from the event/ })).toBeInTheDocument();
-    expect(menu.getByRole("menuitem", { name: /Ban…/ })).toBeInTheDocument();
+    expect(menu.getByRole("menuitem", { name: /Block…/ })).toBeInTheDocument();
   });
 });
 
@@ -248,7 +252,9 @@ describe("the Blocked people card (D-110)", () => {
     expect(
       await within(dialog).findByText("Noor is in this event. The block removes them now."),
     ).toBeInTheDocument();
-    expect(within(dialog).getByRole("radio", { name: /Removed participant/ })).toBeInTheDocument();
+    // D-115: no default credit. The block waits until the host picks one.
+    expect(within(dialog).getByRole("button", { name: "Block Noor" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Removed participant/ }));
     expect(within(dialog).getByRole("button", { name: "Block Noor" })).toBeEnabled();
   });
 });

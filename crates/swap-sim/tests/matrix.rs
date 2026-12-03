@@ -39,7 +39,7 @@ fn the_classic_matrix_checks_the_final_round_window() {
 }
 
 #[test]
-fn the_reminder_shape_checks_the_ladder_and_the_quiet_gate() {
+fn the_reminder_shape_checks_the_ladder() {
     let report = one(Shape::ClassicReminders, 5);
     assert_case_clean(&report);
     assert!(report.offers > 0);

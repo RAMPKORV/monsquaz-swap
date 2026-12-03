@@ -46,9 +46,7 @@ async function openCreate() {
 }
 
 function advanced() {
-  return screen
-    .getByText("Advanced", { selector: "summary" })
-    .closest("details")!;
+  return screen.getByText("Advanced", { selector: "summary" }).closest("details")!;
 }
 
 describe("One-step event setup", () => {
@@ -68,57 +66,33 @@ describe("One-step event setup", () => {
     expect(useDefaults).toBeEnabled();
     fireEvent.click(useDefaults);
 
-    expect(
-      await screen.findByRole("heading", { level: 2, name: "Review" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: "Review" })).toBeInTheDocument();
     const consequence = screen.getByRole("region", {
       name: "What will happen",
     });
-    expect(consequence).toHaveTextContent("Seed round");
+    expect(consequence).toHaveTextContent("Round 1");
     expect(consequence.textContent).toMatch(/lock/i);
 
     fireEvent.click(screen.getByRole("button", { name: "Create event" }));
-    expect(
-      await screen.findByText(/Preview: First Swap is ready/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Preview: First Swap is ready/i)).toBeInTheDocument();
   });
 
-  // TODO(scenario): approve "A size preset sets the shape of the event".
-  it("shows the derived summary of a preset", async () => {
+  // scenario: The round count follows the number of people
+  it("has no size presets and says that the rounds follow the people (D-117)", async () => {
     await openCreate();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Small · 3 tracks each" }),
-    );
+    expect(screen.queryByRole("group", { name: "Event size" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /tracks each/ })).toBeNull();
     expect(
-      screen.getByText("4 rounds · 3 editing rounds · each person edits at most 3 tracks"),
+      screen.getByText(
+        "The round count follows the number of people. Each person edits every other track once.",
+      ),
     ).toBeVisible();
-
+    // The optional host maximum stays and the line names it.
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
-    expect(screen.getByLabelText("Editing rounds")).toHaveValue(3);
+    fireEvent.change(screen.getByLabelText("Editing rounds"), { target: { value: "6" } });
     expect(
-      screen.getByRole("button", { name: "Small · 3 tracks each" }),
-    ).toHaveAttribute("aria-pressed", "true");
-  });
-
-  // TODO(scenario): approve "A changed preset value shows the override count".
-  it("shows Custom, 1 changed after one preset value changes", async () => {
-    await openCreate();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Medium · 7 tracks each" }),
-    );
-    expect(
-      screen.getByText("8 rounds · 7 editing rounds · each person edits at most 7 tracks"),
+      screen.getByText("The round count follows the number of people, up to 7 rounds."),
     ).toBeVisible();
-    fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
-    fireEvent.change(screen.getByLabelText("Editing rounds"), {
-      target: { value: "6" },
-    });
-    expect(
-      screen.getByText("Custom, 1 changed · editing rounds"),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Medium · 7 tracks each" }),
-    ).toHaveAttribute("aria-pressed", "false");
   });
 
   it("keeps every setup field behind Advanced", async () => {
@@ -132,23 +106,30 @@ describe("One-step event setup", () => {
       "Schedule visibility",
       "Fill-in flow",
       "Round window",
-      "Quiet hours start",
-      "Quiet hours end",
-      "Starter pack type",
+      "Final round length",
       "Group suggestion",
       "Rotation",
     ]) {
       expect(within(advanced()).getByLabelText(field)).toBeInTheDocument();
     }
-    expect(
-      within(advanced()).getByRole("radio", { name: /^Rounds/ }),
-    ).toBeInTheDocument();
+    // R1 #4: the mode choice sits outside Advanced, after the name.
+    expect(within(advanced()).queryByRole("radio", { name: /^Rounds/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("radio", { name: /^Queue/ }));
     expect(screen.getByLabelText("Expected tracks")).toBeInTheDocument();
     expect(screen.getByLabelText("Claim cap")).toBeInTheDocument();
     expect(screen.getByLabelText("Release time")).toBeInTheDocument();
-    expect(screen.getByLabelText("Expiry protection")).toBeInTheDocument();
+    // D-117/D-118: no pack type, quiet hours, late-seed, expiry, or re-offer control.
+    for (const gone of [
+      "Starter pack type",
+      "Quiet hours start",
+      "Accept late seeds",
+      "Expiry protection",
+      "Re-offer after expiry",
+    ]) {
+      expect(screen.queryByLabelText(gone)).toBeNull();
+    }
+    expect(screen.getByText(/the same person gets it again only as a last resort/)).toBeVisible();
   });
 
   it("still refuses a length below the planned rounds", async () => {
@@ -167,9 +148,6 @@ describe("One-step event setup", () => {
     expect(useDefaults).toHaveAccessibleDescription(message);
     expect(screen.getAllByText(message).length).toBeGreaterThan(0);
     expect(screen.getAllByText(message)[0]).toBeVisible();
-    expect(screen.getByLabelText("Editing rounds")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    expect(screen.getByLabelText("Editing rounds")).toHaveAttribute("aria-invalid", "true");
   });
 });

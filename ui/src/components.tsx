@@ -34,6 +34,8 @@ type ButtonProps = {
   type?: "button" | "submit";
   className?: string;
   ariaLabel?: string;
+  /** A one-line tooltip for a button whose name needs context. */
+  title?: string;
   describedBy?: string;
   pressed?: boolean;
   ariaDisabled?: boolean;
@@ -56,6 +58,7 @@ export function Button({
   type = "button",
   className = "",
   ariaLabel,
+  title,
   describedBy,
   pressed,
   ariaDisabled,
@@ -74,6 +77,7 @@ export function Button({
       disabled={disabled || readOnly}
       data-read-only-allowed={readOnlyAllowed && readOnlyReason !== null ? "true" : undefined}
       aria-label={ariaLabel}
+      title={title}
       aria-describedby={readOnly ? describedByOf(readOnlyReason, describedBy) : describedBy}
       aria-pressed={pressed}
       aria-disabled={ariaDisabled || undefined}

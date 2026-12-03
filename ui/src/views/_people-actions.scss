@@ -93,3 +93,8 @@
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
+
+/* The block dialog lead is its own group, apart from the person field below. */
+.block-dialog__lead {
+  margin-bottom: var(--space-1);
+}

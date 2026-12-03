@@ -43,6 +43,22 @@ pub const LEFT_TEXT: &str = "You left the swap. Your seed and past credits stay.
 pub const WELCOME_TEXT: &str =
     "Welcome back. You get your planned turns again from the next round that opens.";
 
+/// The return message in the queue, which has no rounds (S7).
+pub const WELCOME_TEXT_QUEUE: &str =
+    "Welcome back. Your next offer arrives in this chat when the queue has a track for you.";
+
+/// The start that both return messages share; the check reads it.
+const WELCOME_START: &str = "Welcome back.";
+
+/// The return message for the event mode.
+pub fn welcome_text(queue: bool) -> &'static str {
+    if queue {
+        WELCOME_TEXT_QUEUE
+    } else {
+        WELCOME_TEXT
+    }
+}
+
 /// What one message from the bot proves about a track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Evidence {
@@ -62,6 +78,184 @@ pub enum RecoveryOutcome {
     /// The bot could not read every participant. Sending stays paused for
     /// all of them, or only for the unread people after "Send to the others".
     Blocked(RecoveryBlock),
+}
+
+impl Evidence {
+    fn byte(self) -> u8 {
+        match self {
+            Self::Claimed => b'c',
+            Self::Submitted => b's',
+            Self::Skipped => b'k',
+        }
+    }
+
+    fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            b'c' => Some(Self::Claimed),
+            b's' => Some(Self::Submitted),
+            b'k' => Some(Self::Skipped),
+            _ => None,
+        }
+    }
+}
+
+/// HMAC-SHA256 (RFC 2104) over the parts, with the event secret as the key.
+fn hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut block = [0u8; 64];
+    if key.len() > 64 {
+        block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Sha256::new();
+    inner.update(block.map(|byte| byte ^ 0x36));
+    for part in parts {
+        inner.update(part);
+    }
+    let mut outer = Sha256::new();
+    outer.update(block.map(|byte| byte ^ 0x5c));
+    outer.update(inner.finalize());
+    outer.finalize().into()
+}
+
+const TAG_BYTES: usize = 8;
+const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+fn base64url(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let value = chunk.iter().enumerate().fold(0u32, |value, (index, byte)| {
+            value | (u32::from(*byte) << (16 - 8 * index))
+        });
+        for index in 0..=chunk.len() {
+            out.push(char::from(
+                BASE64URL[((value >> (18 - 6 * index)) & 63) as usize],
+            ));
+        }
+    }
+    out
+}
+
+fn from_base64url(text: &str) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut value = 0u32;
+    let mut bits = 0;
+    for character in text.bytes() {
+        let digit = BASE64URL.iter().position(|known| *known == character)? as u32;
+        value = (value << 6) | digit;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((value >> bits) as u8);
+            value &= (1 << bits) - 1;
+        }
+    }
+    Some(bytes)
+}
+
+/// The sealed track token on an evidence button (D-113). Participants never
+/// see a track code, so restore recovery cannot read the code from the text.
+/// The token holds the evidence kind and the code, encrypted with a stream
+/// from the event secret, and a tag over the recipient. Only the app with the
+/// secret can open it, and a token copied to another person does not open.
+pub fn seal_evidence(secret: &str, user_id: &str, kind: Evidence, code: &str) -> String {
+    let mut plain = vec![kind.byte()];
+    plain.extend_from_slice(code.as_bytes());
+    let tag = hmac(
+        secret.as_bytes(),
+        &[b"msw-seal-tag-v1:", user_id.as_bytes(), b":", &plain],
+    );
+    let tag = &tag[..TAG_BYTES];
+    let stream = hmac(secret.as_bytes(), &[b"msw-seal-stream-v1:", tag]);
+    let mut sealed = tag.to_vec();
+    sealed.extend(
+        plain
+            .iter()
+            .zip(stream.iter())
+            .map(|(byte, key)| byte ^ key),
+    );
+    base64url(&sealed)
+}
+
+/// Open a sealed token for this recipient, or `None` when the secret, the
+/// person, or the token does not match.
+pub fn open_evidence(secret: &str, user_id: &str, token: &str) -> Option<(String, Evidence)> {
+    let sealed = from_base64url(token)?;
+    if sealed.len() <= TAG_BYTES + 1 || sealed.len() > TAG_BYTES + 32 {
+        return None;
+    }
+    let (tag, body) = sealed.split_at(TAG_BYTES);
+    let stream = hmac(secret.as_bytes(), &[b"msw-seal-stream-v1:", tag]);
+    let plain: Vec<u8> = body
+        .iter()
+        .zip(stream.iter())
+        .map(|(byte, key)| byte ^ key)
+        .collect();
+    let expected = hmac(
+        secret.as_bytes(),
+        &[b"msw-seal-tag-v1:", user_id.as_bytes(), b":", &plain],
+    );
+    // A plain compare is enough: the tag guards a restore read, not a login.
+    if expected[..TAG_BYTES] != *tag {
+        return None;
+    }
+    let kind = Evidence::from_byte(plain[0])?;
+    let code = std::str::from_utf8(&plain[1..]).ok()?;
+    is_code(code).then(|| (code.to_string(), kind))
+}
+
+/// The button that carries a sealed token. It is the Leave button that the
+/// message shows anyway, so the token adds no noise (D-113). Without a secret
+/// the button carries no token.
+pub(crate) fn evidence_button(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    user_id: &str,
+    kind: Evidence,
+    code: &str,
+) -> Vec<swap_discord::Button> {
+    let secret = swap_db::EventRepo::secret_hex(conn, event_id)
+        .ok()
+        .flatten();
+    evidence_button_with(event_id, secret.as_deref(), user_id, kind, code)
+}
+
+/// [`evidence_button`] with the secret already read.
+pub(crate) fn evidence_button_with(
+    event_id: &str,
+    secret: Option<&str>,
+    user_id: &str,
+    kind: Evidence,
+    code: &str,
+) -> Vec<swap_discord::Button> {
+    let token = secret.map(|secret| seal_evidence(secret, user_id, kind, code));
+    swap_discord::CustomId::new(event_id, swap_discord::Action::Leave, token)
+        .or_else(|_| swap_discord::CustomId::new(event_id, swap_discord::Action::Leave, None))
+        .map(|custom_id| {
+            vec![swap_discord::Button {
+                custom_id: custom_id.to_string(),
+                label: "Leave event".to_string(),
+                style: swap_discord::ButtonStyle::Secondary,
+            }]
+        })
+        .unwrap_or_default()
+}
+
+/// Read the sealed token of one message, for one person, with the secrets
+/// of the restored events.
+fn token_evidence(
+    custom_ids: &[String],
+    user_id: &str,
+    secrets: &[String],
+) -> Option<(String, Evidence)> {
+    custom_ids.iter().find_map(|raw| {
+        let custom_id = swap_discord::CustomId::parse(raw).ok()?;
+        let token = custom_id.token()?;
+        secrets
+            .iter()
+            .find_map(|secret| open_evidence(secret, user_id, token))
+    })
 }
 
 /// Read one bot message about a track. Every caption form that the app has
@@ -140,9 +334,17 @@ fn lock(db: &Mutex<Db>) -> std::sync::MutexGuard<'_, Db> {
     db.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// One message with its place in time. Discord message ids grow with time,
-/// so the digits of the id order the DM and the thread messages together.
-type Timed = (u64, String);
+/// One bot message with its place in time. Discord message ids grow with
+/// time, so the digits of the id order the DM and the thread messages
+/// together. The custom ids carry the sealed track token (D-113).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ReadMessage {
+    order: u64,
+    content: String,
+    custom_ids: Vec<String>,
+}
+
+type Timed = ReadMessage;
 
 fn order_of(message_id: &str) -> u64 {
     message_id
@@ -154,15 +356,17 @@ fn order_of(message_id: &str) -> u64 {
 }
 
 fn timed(messages: &[swap_discord::ChannelMessage]) -> impl Iterator<Item = Timed> + '_ {
-    messages
-        .iter()
-        .map(|message| (order_of(&message.message_id.0), message.content.clone()))
+    messages.iter().map(|message| ReadMessage {
+        order: order_of(&message.message_id.0),
+        content: message.content.clone(),
+        custom_ids: message.custom_ids.clone(),
+    })
 }
 
-/// The contents in time order.
-fn in_order(mut messages: Vec<Timed>) -> Vec<String> {
-    messages.sort_by_key(|(order, _)| *order);
-    messages.into_iter().map(|(_, content)| content).collect()
+/// The messages in time order.
+fn in_order(mut messages: Vec<Timed>) -> Vec<ReadMessage> {
+    messages.sort_by_key(|message| message.order);
+    messages
 }
 
 /// One complete read, or why it is not complete.
@@ -282,7 +486,7 @@ pub async fn recover(
             Err(error) => listing_failed = Some(block_reason(&error)),
         }
     }
-    let mut read: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut read: BTreeMap<String, Vec<ReadMessage>> = BTreeMap::new();
     let mut reason = listing_failed;
     for user in &unread {
         if listing_failed.is_some() {
@@ -314,7 +518,7 @@ pub async fn recover(
     let Some(mut current) = restore_recovery::pending(&transaction)? else {
         return Ok(RecoveryOutcome::NotNeeded);
     };
-    let turns = turns_of(&read);
+    let turns = turns_of(&read, &secrets(&transaction, &current.events)?);
     let applied = apply(&transaction, &current.events, &turns, now)?;
     let mut found = applied.summary;
     cancel_delivered_files(&transaction, &turns, now)?;
@@ -375,7 +579,9 @@ pub async fn recover(
             event_id,
             &PendingDelivery::HostAlert {
                 key: format!("{NOTICE_PREFIX}restore-check:{now}"),
-                content: summary_text(&summary, &reconciliation),
+                content: summary_text_with(&summary, &reconciliation, &|delta| {
+                    crate::copy::seed_label(&transaction, &delta.event_id, &delta.track_code)
+                }),
             },
             now,
         )?;
@@ -431,12 +637,27 @@ fn block(
     Ok(RecoveryOutcome::Blocked(block))
 }
 
+/// The secrets of the restored events, to open sealed tokens (D-113).
+fn secrets(conn: &swap_db::Connection, events: &[String]) -> Result<Vec<String>, EngineError> {
+    let mut secrets = Vec::new();
+    for event_id in events {
+        secrets.extend(swap_db::EventRepo::secret_hex(conn, event_id)?);
+    }
+    Ok(secrets)
+}
+
 /// The claims, submissions, and skips per (person, track), in message order.
-fn turns_of(read: &BTreeMap<String, Vec<String>>) -> BTreeMap<(String, String), Turn> {
+/// The sealed token wins; the text forms stay for messages sent before it.
+fn turns_of(
+    read: &BTreeMap<String, Vec<ReadMessage>>,
+    secrets: &[String],
+) -> BTreeMap<(String, String), Turn> {
     let mut turns: BTreeMap<(String, String), Turn> = BTreeMap::new();
-    for (user, contents) in read {
-        for content in contents {
-            let Some((code, kind)) = evidence(content) else {
+    for (user, messages) in read {
+        for message in messages {
+            let Some((code, kind)) = token_evidence(&message.custom_ids, user, secrets)
+                .or_else(|| evidence(&message.content))
+            else {
                 continue;
             };
             let turn = turns.entry((user.clone(), code)).or_default();
@@ -462,11 +683,12 @@ fn turns_of(read: &BTreeMap<String, Vec<String>>) -> BTreeMap<(String, String), 
 }
 
 /// The last leave or return message: `Some(true)` for a leave.
-fn last_membership(contents: &[String]) -> Option<bool> {
-    contents.iter().rev().find_map(|content| {
+fn last_membership(messages: &[ReadMessage]) -> Option<bool> {
+    messages.iter().rev().find_map(|message| {
+        let content = &message.content;
         if left_evidence(content) {
             Some(true)
-        } else if after_event_name(content).starts_with(WELCOME_TEXT) {
+        } else if after_event_name(content).starts_with(WELCOME_START) {
             Some(false)
         } else {
             None
@@ -542,7 +764,7 @@ pub async fn read_before_join(
     discord: &dyn DiscordPort,
     event_id: &str,
     user_id: &str,
-) -> Result<Option<Result<Vec<String>, &'static str>>, EngineError> {
+) -> Result<Option<Result<Vec<ReadMessage>, &'static str>>, EngineError> {
     let backup_at = {
         let db = lock(db);
         if ParticipantRepo::get(db.conn(), event_id, user_id)?.is_some() {
@@ -571,12 +793,12 @@ pub fn apply_after_join(
     db: &Db,
     event_id: &str,
     user_id: &str,
-    contents: Vec<String>,
+    contents: Vec<ReadMessage>,
     now: i64,
 ) -> Result<RecoverySummary, EngineError> {
     let read = BTreeMap::from([(user_id.to_string(), contents)]);
-    let turns = turns_of(&read);
     let transaction = begin(db)?;
+    let turns = turns_of(&read, &secrets(&transaction, &[event_id.to_string()])?);
     let found = apply(&transaction, &[event_id.to_string()], &turns, now)?;
     cancel_delivered_files(&transaction, &turns, now)?;
     transaction.commit().map_err(swap_db::DbError::from)?;
@@ -827,7 +1049,11 @@ pub fn choose_version(
             now,
             "Host",
             "Restore reconciliation: backup version kept",
-            Some(&format!("track {track_code}")),
+            Some(&crate::copy::seed_label(
+                &transaction,
+                &event_id,
+                track_code,
+            )),
             &serde_json::json!({
                 "trackCode": track_code,
                 "backupVersion": backup_version,
@@ -860,7 +1086,11 @@ pub fn choose_version(
             now,
             "Host",
             "Restore reconciliation: backup version kept",
-            Some(&format!("track {track_code}")),
+            Some(&crate::copy::seed_label(
+                &transaction,
+                &event_id,
+                track_code,
+            )),
             &serde_json::json!({
                 "trackCode": track_code,
                 "direction": side,
@@ -875,7 +1105,11 @@ pub fn choose_version(
             now,
             "Host",
             "Restore reconciliation: choice kept",
-            Some(&format!("track {track_code}")),
+            Some(&crate::copy::seed_label(
+                &transaction,
+                &event_id,
+                track_code,
+            )),
             &serde_json::json!({
                 "trackCode": track_code,
                 "choice": choice,
@@ -997,10 +1231,8 @@ fn loss_line(entry: &swap_db::backup::LossEntry) -> String {
         "delivery" => "A message to you",
         _ => "A change to you",
     };
-    match &entry.track_code {
-        Some(code) => format!("{what} on track {code} went back."),
-        None => format!("{what} went back."),
-    }
+    // D-113: the line names the kind of change, never the track code.
+    format!("{what} went back.")
 }
 
 /// The one DM to a person that a restore touched (MSW-272).
@@ -1019,8 +1251,18 @@ fn loss_dm_text(own: &[&swap_db::backup::LossEntry]) -> String {
     text
 }
 
-/// The one host summary after the check.
+/// The one host summary after the check. This form names a track by its code;
+/// the host alert uses [`summary_text_with`] and the seed owner (D-113).
 pub fn summary_text(summary: &RecoverySummary, reconciliation: &[TrackDelta]) -> String {
+    summary_text_with(summary, reconciliation, &|delta| delta.track_code.clone())
+}
+
+/// The host summary with a name for each track that differs.
+pub fn summary_text_with(
+    summary: &RecoverySummary,
+    reconciliation: &[TrackDelta],
+    label: &dyn Fn(&TrackDelta) -> String,
+) -> String {
     let mut text = format!(
         "Restore check finished. {} after the backup {} back in the app.",
         count(summary.turns, "turn", "turns"),
@@ -1068,7 +1310,7 @@ pub fn summary_text(summary: &RecoverySummary, reconciliation: &[TrackDelta]) ->
                 .iter()
                 .filter(|delta| delta.choice.is_none())
                 .take(6)
-                .map(|delta| format!("{} ({})", delta.track_code, delta.direction))
+                .map(|delta| format!("{} ({})", label(delta), delta.direction))
                 .collect();
             let noun = if named.len() == 1 { "Track" } else { "Tracks" };
             text.push_str(&format!(" {noun} {}.", named.join(", ")));

@@ -385,7 +385,8 @@ fn a_cohost_button_executes_and_is_audited_as_a_cohost() {
         .expect("the holder gets the extension DM");
     assert!(!dm.to_lowercase().contains("co-host"), "{dm}");
     assert!(!dm.contains("co-1"), "{dm}");
-    assert!(dm.contains(&track_code), "{dm}");
+    assert!(!dm.contains(&track_code), "{dm}");
+    assert!(dm.contains("your Round"), "{dm}");
     // The card is spent.
     let row = CoHostCardRepo::get(fixture.db.conn(), EVENT, &decision_id, "co-1")
         .unwrap()
@@ -512,7 +513,7 @@ fn the_summary_lists_only_open_decisions() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        needs.content.matches("The person editing track").count(),
+        needs.content.matches("A person asked for").count(),
         1,
         "the closed decision is gone: {}",
         needs.content
@@ -536,7 +537,7 @@ fn an_extension_request_opens_one_card_for_each_cohost() {
     let fixture = Fixture::new(2);
     fixture.started();
     fixture.cohost("co-1", T4);
-    let (_assignment_id, track_code, holder) = fixture.claimed_turn();
+    let (_assignment_id, _track_code, holder) = fixture.claimed_turn();
     // 12 hours skips the automatic first extension, so the host decides.
     swap_engine::request_extension(&fixture.db, EVENT, &holder, 12, T4 + 2, false).unwrap();
 
@@ -559,9 +560,7 @@ fn an_extension_request_opens_one_card_for_each_cohost() {
         .expect("one extension card");
     let decision: CardDecision = serde_json::from_str(&extension.payload_json).unwrap();
     assert!(
-        decision
-            .text()
-            .contains(&format!("The person editing track {track_code}")),
+        decision.text().contains("A person asked for"),
         "{}",
         decision.text()
     );

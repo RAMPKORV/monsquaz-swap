@@ -26,36 +26,18 @@ Feature: Host interface
     Then the app shows the calm next call line with the round close time
     And the app shows at most one primary action
 
-  Scenario: The host decides an expired offer on the Next step card
-    Given an async event with an expired offer
+  Scenario: An old expiry card only closes
+    Given an event with an expiry card from before D-117
     When the host opens mission control
-    Then the Next step card shows four choices: Pause the participant, Pause 24 h, Offer again, and Dismiss
-    And each choice shows its consequence
-    And no choice is the primary action
-    And the app does not open a dialog for the decision
-    And the app does not show a Cancel action
-    And the app shows Offer again only when the event lets the host decide re-offers
+    Then the card shows one Dismiss action
+    And the card says that an expired offer only lowers the fill-in priority of the person
+    And the card shows no pause, cooldown, or offer-again choice
 
   Scenario: The host dismisses all expired offers at once
-    Given an async event with two or more expired offers
-    And no participant has two or more expiry strikes
+    Given an event with two or more old expiry cards
     When the host selects Dismiss all expired offers
-    Then the app records one Dismiss for each expired offer
-    And the Next step card shows no expired offer
-    And each participant keeps their expiry strikes
+    Then the app records one Dismiss for each listed expiry card
     And each track stays in the queue
-
-  Scenario: Dismiss all leaves out a repeat offender
-    Given an async event with two or more expired offers
-    And one participant has two or more expiry strikes
-    When the host opens mission control
-    Then Dismiss all expired offers does not include the offer of that participant
-    And the app shows that offer as a single row
-
-  Scenario: A new expiry after a dismiss opens a new alert
-    Given the host dismissed an expired offer
-    When a new offer to the same participant expires
-    Then the app opens a new expiry alert
 
   Scenario: The host types a date and time in the event time zone
     Given an event with the time zone Europe/Stockholm
@@ -198,10 +180,10 @@ Feature: Host interface
       | Ready  | Mark as left | the leave confirmation |
       | Left   | Restore      | the restore confirmation |
 
-  Scenario: The join card closes on the seed deadline
+  Scenario: The join card stays open after the seed deadline until the host closes joining
     Given a seed round whose seed deadline passed
     When the host opens mission control
-    Then the join card says that joining is closed
+    Then the join card says that people can still join until the host closes joining
 
   Scenario: The join card closes when every seed is in
     Given a seed round where every expected seed arrived
@@ -216,7 +198,6 @@ Feature: Host interface
     And the join card shows no join step
     And the join card shows no join command
 
-  @pending
   Scenario: The join card stops the retry advice while the bot is online
     Given an open seed round
     And an online gateway
@@ -224,7 +205,6 @@ Feature: Host interface
     Then the join card shows the join command once
     And the join card shows no run-it-again advice
 
-  @pending
   Scenario: The join card keeps the retry advice while the bot is not online
     Given an open seed round
     And a gateway that reconnects
@@ -249,7 +229,6 @@ Feature: Host interface
     And the other choice is not the primary action
     And each choice shows its consequence
 
-  @pending
   Scenario: A rejected bot token asks for a new token
     Given a saved bot connection
     When Discord rejects the bot token
@@ -262,3 +241,83 @@ Feature: Host interface
     When the host opens mission control, settings, and the restore card
     Then each surface names the same bot state
     And each surface names the same next step for the bot
+
+  Scenario: The host sees the event phase as labelled steps
+    Given an event in the join phase
+    When the host opens any view
+    Then the app shows the phases as four labelled steps
+    And the app marks the current step
+    And a classic event names the second step "Round 1 · joining"
+    And a queue event names the third step "Queue"
+
+  Scenario: Hide names masks every seed owner for screen sharing
+    Given an active event where a person edits a seed of another person
+    When the host turns on Hide names
+    Then the app shows that track as "a track"
+    And the app shows no seed owner name in the participant table
+    And the app shows no seed owner name in mission control
+    And the app shows no track code
+
+  Scenario: The reveal preview says that rounds remain
+    Given an active classic event in round 3 of 12
+    When the host opens the reveal view
+    Then the app says that the reveal is a preview while rounds remain
+    And the app calls the newest version of a track the latest version
+    And the app does not count an open turn as a decision
+
+  Scenario: The host chooses Rounds or Queue right after the name
+    Given the host creates a new event
+    When the host opens event setup
+    Then the mode choice shows Rounds and Queue after the event name
+    And the mode choice is not inside the advanced settings
+
+  Scenario: The open schedule says that it turns off anonymity
+    Given the host edits the event settings
+    When the host chooses the open schedule
+    Then the setting says that participants are not anonymous to each other
+
+  Scenario: Mission control links a domain term to its definition
+    Given an event in the join phase
+    When the host selects the word seed on the Round 1 card
+    Then the app shows the definition of a seed in place
+
+  Scenario: People can join a Draft before Round 1 opens
+    Given a saved event that has not opened Round 1
+    When the host opens mission control
+    Then the join card says that people can join now
+    And the join card says that the bot writes to them when Round 1 opens
+    And the join card shows how many people signed up
+
+  Scenario: The host invites people before Round 1 opens
+    Given a saved event that has not opened Round 1
+    And an online gateway
+    When the host posts the join message from mission control
+    Then the bot posts the join message in the announcement channel
+
+  Scenario: The round count follows the number of people
+    Given the host creates a new event
+    When the host opens event setup
+    Then the app shows no event size preset
+    And the app says that the round count follows the number of people
+    And the host can set a maximum round count
+
+  Scenario: A starter pack is optional and has no type to choose
+    Given the host creates a new event
+    When the host opens the starter pack settings
+    Then the app says that a starter pack is optional
+    And the app asks for no pack type
+    And the app asks for no pack requirement
+
+  Scenario: The host sets a longer final round
+    Given the host edits a classic event
+    When the host opens the round timing
+    Then the app shows the final round length next to the round window
+    And the final round length starts at the round window
+
+  Scenario: The host chooses how more time and missed turns are handled
+    Given the host creates a new event
+    When the host opens the round timing
+    Then the more-time setting asks the host by default
+    And the host can approve the first 6 hours at once
+    And the auto-skip of a missed turn is off by default
+    And the auto-skip says that it is the only time the app moves a track without the host

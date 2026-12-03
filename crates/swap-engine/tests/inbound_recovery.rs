@@ -146,8 +146,18 @@ fn claimed_with_deadline(setup: &Setup) -> (String, String) {
 }
 
 fn push_file(discord: &FakeDiscord, fetcher: &FakeAttachmentFetcher, user_id: &str, id: &str) {
+    push_file_with(discord, fetcher, user_id, id, 90);
+}
+
+fn push_file_with(
+    discord: &FakeDiscord,
+    fetcher: &FakeAttachmentFetcher,
+    user_id: &str,
+    id: &str,
+    tag: u8,
+) {
     let url = format!("https://cdn.discordapp.com/attachments/1/2/{id}.it");
-    fetcher.add(&url, &seed_bytes(90));
+    fetcher.add(&url, &seed_bytes(tag));
     discord.push_inbound(
         DiscordUserId::new(user_id),
         InboundDm {
@@ -156,7 +166,7 @@ fn push_file(discord: &FakeDiscord, fetcher: &FakeAttachmentFetcher, user_id: &s
             attachments: vec![DmAttachment {
                 id: format!("a-{id}"),
                 filename: "edit.it".to_string(),
-                size: seed_bytes(90).len() as u64,
+                size: seed_bytes(tag).len() as u64,
                 url,
             }],
         },
@@ -222,14 +232,33 @@ async fn an_on_time_file_processed_after_the_deadline_is_accepted() {
     assert_eq!(versions(&db, &track_code), 2);
     assert_eq!(open_decisions(&db, "overdue"), 0);
 }
-// scenario: A late file with no host decision is refused one time
+// scenario: A late file before the deadline check counts
+#[tokio::test]
+async fn a_late_file_before_the_deadline_check_is_stored() {
+    let setup = started_event();
+    let (user_id, track_code) = claimed_with_deadline(&setup);
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE + 60));
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(db.clone(), store, discord.clone(), fetcher, DEADLINE + 120);
+
+    let report = service.backfill().await.unwrap();
+
+    assert_eq!(report.failed, 0);
+    assert_eq!(versions(&db, &track_code), 2);
+}
+
+// scenario: A replacement file after the deadline is refused one time
 #[tokio::test]
 async fn a_late_file_is_terminal_and_notified_once() {
     let setup = started_event();
     let (user_id, track_code) = claimed_with_deadline(&setup);
     let discord = Arc::new(FakeDiscord::new());
     let fetcher = Arc::new(FakeAttachmentFetcher::new());
-    push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE + 60));
+    push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE - 60));
+    push_file_with(&discord, &fetcher, &user_id, &snowflake(DEADLINE + 60), 91);
     let store = setup.store.clone();
     let db = Arc::new(Mutex::new(setup.db));
     let service = service(db.clone(), store, discord.clone(), fetcher, DEADLINE + 600);
@@ -242,7 +271,11 @@ async fn a_late_file_is_terminal_and_notified_once() {
     service.drain_pending().await.unwrap();
 
     assert_eq!(failed, vec![0, 0, 0]);
-    assert_eq!(versions(&db, &track_code), 1);
+    assert_eq!(
+        versions(&db, &track_code),
+        2,
+        "only the on-time file is stored"
+    );
     assert_eq!(dms_containing(&discord, &user_id, "not stored"), 1);
 }
 
@@ -424,9 +457,11 @@ async fn an_outage_holds_deadlines_until_the_host_extends_them() {
     let alert = &alerts[0].message.content;
     assert!(alert.contains("10 minutes"), "{alert}");
     assert!(alert.contains("/swap join"), "{alert}");
+    // D-113: the host alert names each held track by its seed owner.
     for (_, _, track_code) in &setup.offers {
-        assert!(alert.contains(track_code), "{alert}");
+        assert!(!alert.contains(track_code), "{alert}");
     }
+    assert!(alert.contains("'s seed"), "{alert}");
     let card = HostDecisionRepo::list_open(db.lock().unwrap().conn(), EVENT)
         .unwrap()
         .into_iter()
@@ -461,7 +496,7 @@ async fn an_outage_holds_deadlines_until_the_host_extends_them() {
             .map(|sent| sent.message.content.clone())
             .collect::<Vec<_>>();
         assert_eq!(messages.len(), 1, "one outage DM for {user_id}");
-        assert!(messages[0].contains(track_code));
+        assert!(!messages[0].contains(track_code.as_str()));
         assert!(messages[0].contains(&format!("<t:{moved}:f>")));
         assert!(swap_e2e_free_copy(&messages[0]));
     }
@@ -675,7 +710,7 @@ async fn a_reconnect_backfills_dms_sent_during_the_gap() {
     assert_eq!(versions(&db, &track_code), 2);
     service.drain_pending().await.unwrap();
     assert_eq!(
-        dms_containing(&discord, &user_id, "Received version 2 of track"),
+        dms_containing(&discord, &user_id, "Got version 2 of your"),
         1
     );
 }
@@ -852,10 +887,31 @@ async fn a_join_after_a_restore_reads_the_dms_before_it_is_accepted() {
     .unwrap();
     let db = Arc::new(Mutex::new(db));
     let discord = Arc::new(FakeDiscord::new());
+    // D-113: the file message carries the sealed token, not the code.
+    let secret = swap_db::EventRepo::secret_hex(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .unwrap();
+    let token = swap_engine::restore_recovery::seal_evidence(
+        &secret,
+        "late-1",
+        swap_engine::restore_recovery::Evidence::Claimed,
+        &code,
+    );
     swap_discord::DiscordPort::send_dm(
         discord.as_ref(),
         &DiscordUserId::new("late-1"),
-        swap_discord::OutboundMessage::text(swap_engine::delivery::track_file_caption(&code, T0)),
+        swap_discord::OutboundMessage {
+            content: swap_engine::delivery::track_file_caption(
+                swap_engine::copy::TurnName::Round(2),
+                T0,
+            ),
+            buttons: vec![swap_discord::Button {
+                custom_id: format!("swap:{EVENT}:leave:{token}"),
+                label: "Leave event".to_string(),
+                style: swap_discord::ButtonStyle::Secondary,
+            }],
+            ..Default::default()
+        },
     )
     .await
     .unwrap();
@@ -953,7 +1009,7 @@ async fn a_long_gateway_window_reoffers_the_queued_offers_and_opens_one_card() {
             .sent_dms()
             .into_iter()
             .filter(|sent| sent.user_id.0 == *user_id)
-            .filter(|sent| sent.message.content.contains(&format!("<t:{shifted}:f>")))
+            .filter(|sent| sent.message.content.contains(&format!("<t:{shifted}:F>")))
             .count();
         assert_eq!(offers, 1, "the offer for {track_code} is sent again");
     }
@@ -967,8 +1023,9 @@ async fn a_long_gateway_window_reoffers_the_queued_offers_and_opens_one_card() {
     let card = &cards[0].message.content;
     assert!(card.contains("did not leave the bot"), "{card}");
     assert!(card.contains("User 0"), "{card}");
-    assert!(card.contains(&first_track), "{card}");
-    assert!(card.contains(&second_track), "{card}");
+    // D-113: the host card names no track code.
+    assert!(!card.contains(&first_track), "{card}");
+    assert!(!card.contains(&second_track), "{card}");
     assert_eq!(open_decisions(&db, "outage"), 1);
     assert_eq!(audit_count(&db, "Offer expired"), 0);
     assert_eq!(audit_count(&db, "Deadline passed"), 0);
@@ -1031,7 +1088,7 @@ async fn a_short_gateway_blip_moves_the_offer_and_opens_no_card() {
         .filter(|sent| {
             sent.message
                 .content
-                .contains(&format!("<t:{}:f>", closed_at + 10))
+                .contains(&format!("<t:{}:F>", closed_at + 10))
         })
         .count();
     assert_eq!(

@@ -182,7 +182,6 @@ fn every_model_action_has_a_golden_step() {
                 "OpenRound".to_string(),
                 "Resolve".to_string(),
                 "CompletePlan".to_string(),
-                "VerifyCommitment".to_string(),
                 "HostPress".to_string(),
                 "Publish".to_string(),
             ]),

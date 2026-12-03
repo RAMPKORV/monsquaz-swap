@@ -68,8 +68,9 @@ Rules:
 - A term with a leading `~` fails only in copy: a quoted string or JSX text.
   Code identifiers, DTO names, and the glossary history keep the word (D-099).
 
-- The mode name appears only when the consequence differs. Async has seed intake
-  and waves; classic has a seed round and rounds.
+- The mode name appears only when the consequence differs. Both modes call the
+  signup "joining" (D-115). Classic keeps "Round 1" as a normal round (D-116);
+  queue mode has no rounds and calls its intake "joining".
 - Async host copy says queue, batch, and release. It never says round. Classic
   host copy keeps round numbers (R01..RN). MSW-204.
 - Fix a banned term in the copy catalog, not at the call site.

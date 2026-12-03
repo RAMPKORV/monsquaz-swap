@@ -37,7 +37,7 @@ async fn a_seed_round_collects_seeds_and_sends_the_pack() {
     app.wait_for_participant(&event, mira, timeout())
         .await
         .expect("the participant must exist");
-    app.wait_for_dm(mira, "Seed received", timeout())
+    app.wait_for_dm(mira, "Your seed is in:", timeout())
         .await
         .expect("the seed receipt must arrive");
 
@@ -91,7 +91,7 @@ async fn the_full_classic_journey_reaches_a_reveal() {
             "my seed",
         )
         .expect("the seed must send");
-        app.wait_for_dm(user, "Seed received", timeout())
+        app.wait_for_dm(user, "Your seed is in:", timeout())
             .await
             .expect("the seed receipt must arrive");
     }
@@ -121,7 +121,7 @@ async fn the_full_classic_journey_reaches_a_reveal() {
     let replacement = mod_track("Mira replacement", 7, 0);
     app.send_file(mira, "mira-2.mod", &replacement, "better seed")
         .expect("the replacement must send");
-    app.wait_for_dm(mira, "Seed replaced", timeout())
+    app.wait_for_dm(mira, "It replaces your earlier file", timeout())
         .await
         .expect("the replacement receipt must arrive");
     let replaced_seed = app.with_db(|db| {
@@ -162,16 +162,29 @@ async fn the_full_classic_journey_reaches_a_reveal() {
 
     let lock = app.lock_roster(&event).expect("the roster must lock");
     assert_eq!(lock.active, 6);
-    assert_eq!(lock.fill_ins, 1);
+    // D-117: the signup with no Round 1 track is dropped at the lock.
+    assert_eq!(lock.dropped, 1);
+    app.wait_for_dm(rune, "Round 1 closed without your track", timeout())
+        .await
+        .expect("the dropped signup gets one DM");
+    // The host adds the person back as a fill-in.
+    app.with_db(|db| {
+        swap_engine::mid_event::add_person_as(
+            db,
+            &event,
+            rune,
+            "Rune",
+            "UTC",
+            app.now(),
+            &swap_engine::cohost::Actor::Host,
+        )
+        .expect("the host must add the fill-in")
+    });
 
     let schedule = app
         .generate_schedule(&event)
         .expect("the plan must generate");
     assert_eq!(schedule.rounds, 3);
-    assert!(
-        app.verify_commitment(&event)
-            .expect("the commitment must verify")
-    );
 
     // Edit one assignment, then start on the new plan version.
     let edit = app.with_db(|db| {
@@ -206,10 +219,6 @@ async fn the_full_classic_journey_reaches_a_reveal() {
         )
         .expect("the host must edit the plan")
     });
-    assert!(
-        app.verify_commitment(&event)
-            .expect("the edited commitment must verify")
-    );
     app.start_event(&event).expect("the event must start");
     assert_eq!(
         app.with_db(|db| {
@@ -398,7 +407,7 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
             "my seed",
         )
         .expect("the seed must send");
-        app.wait_for_dm(user, "Seed received", timeout())
+        app.wait_for_dm(user, "Your seed is in:", timeout())
             .await
             .expect("the seed receipt must arrive");
     }
@@ -424,7 +433,7 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
         .wait_for_assignment(&event, mira, AssignmentStatus::Claimed, timeout())
         .await
         .expect("the claim must land");
-    app.wait_for_dm(mira, "Your turn", timeout())
+    app.wait_for_dm(mira, "Edit the file and send it back here", timeout())
         .await
         .expect("the track file must arrive");
     app.send_file(mira, "mira-edit.mod", &mod_track("Mira edit", 3, 1), "edit")
@@ -432,7 +441,7 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
     app.wait_for_assignment(&event, mira, AssignmentStatus::Submitted, timeout())
         .await
         .expect("the edit must land");
-    app.wait_for_dm(mira, "Received version", timeout())
+    app.wait_for_dm(mira, "Got version", timeout())
         .await
         .expect("the receipt must arrive");
     app.claim(jonas).expect("the claim must send");
@@ -440,7 +449,7 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
         .wait_for_assignment(&event, jonas, AssignmentStatus::Claimed, timeout())
         .await
         .expect("the claim must land");
-    app.wait_for_dm(jonas, "Your turn", timeout())
+    app.wait_for_dm(jonas, "Edit the file and send it back here", timeout())
         .await
         .expect("the track file must arrive");
     let sent_before = app.sim.all_bot_messages().len();
@@ -477,7 +486,7 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
         app.sim
             .bot_messages_for(jonas)
             .iter()
-            .filter(|text| text.contains(&format!("Track {jonas_track}. Your turn")))
+            .filter(|text| text.contains("Edit the file and send it back here"))
             .count()
             == 1,
         "jonas must not get the file again"
@@ -551,7 +560,7 @@ async fn an_extended_deadline_still_lets_the_round_finish() {
             "my seed",
         )
         .expect("the seed must send");
-        app.wait_for_dm(user, "Seed received", timeout())
+        app.wait_for_dm(user, "Your seed is in:", timeout())
             .await
             .expect("the seed receipt must arrive");
     }
@@ -691,7 +700,7 @@ async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
         // The participant row exists before the seed is ingested. Wait for the
         // app's own receipt so the roster lock sees a ready participant and a
         // track (MSW-233 timing race).
-        app.wait_for_dm(user, "Seed received", timeout())
+        app.wait_for_dm(user, "Your seed is in:", timeout())
             .await
             .expect("the seed receipt must arrive before the roster locks");
         app.wait_for_participant(&event, user, timeout())
@@ -699,14 +708,13 @@ async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
             .expect("the participant must exist");
         // The participant row exists before the seed lands. The roster lock
         // needs every seed, so wait for the receipt.
-        app.wait_for_dm(user, "Seed received", timeout())
+        app.wait_for_dm(user, "Your seed is in:", timeout())
             .await
             .expect("the seed must land");
     }
     app.lock_roster(&event).expect("the roster must lock");
     app.generate_schedule(&event)
         .expect("the plan must generate");
-    app.verify_commitment(&event).expect("the plan must verify");
     app.start_event(&event).expect("the event must start");
     app.open_round(&event, 0)
         .expect("the first exchange must open");
@@ -775,7 +783,7 @@ async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
         .wait_for_dm(mira, "The host added a file", timeout())
         .await
         .expect("the participant hears about the file");
-    assert!(dm.contains(&track), "{dm}");
+    assert!(!dm.contains(&track), "{dm}");
     assert!(
         dm.contains("You can still send a newer file"),
         "the deadline sentence is there: {dm}"
@@ -832,7 +840,7 @@ async fn a_skip_and_a_missed_turn_still_reach_the_reveal() {
             "my seed",
         )
         .expect("the seed must send");
-        app.wait_for_dm(user, "Seed received", timeout())
+        app.wait_for_dm(user, "Your seed is in:", timeout())
             .await
             .expect("the seed receipt must arrive");
     }

@@ -80,7 +80,6 @@ pub struct Runbook {
     pub exported_at: i64,
     pub timezone: String,
     pub schedule_version: u32,
-    pub commitment: String,
     pub revealed: bool,
     pub participants: usize,
     pub tracks: usize,
@@ -174,10 +173,6 @@ pub fn runbook(db: &Db, event_id: &str, now: i64) -> Result<Runbook, EngineError
             .filter(|zone| zone.parse::<Tz>().is_ok())
             .unwrap_or_else(|| "UTC".to_string()),
         schedule_version: plan.as_ref().map(|plan| plan.version).unwrap_or(0),
-        commitment: plan
-            .as_ref()
-            .map(|plan| plan.commitment.clone())
-            .unwrap_or_default(),
         revealed,
         participants: participants
             .iter()
@@ -215,10 +210,6 @@ fn runbook_settings(settings: &EventSettings, exchange_rounds: u32) -> Vec<Runbo
     vec![
         row("Mode", mode_label(settings.mode).to_string()),
         row("Rounds", rounds),
-        row(
-            "Seed window",
-            duration_with_seconds(settings.seed_window_secs),
-        ),
         row("Seed minimum", format!("{} seeds", settings.seed_min)),
         row(
             "Claim window",
@@ -239,8 +230,8 @@ fn runbook_settings(settings: &EventSettings, exchange_rounds: u32) -> Vec<Runbo
                 .map(duration_with_seconds)
                 .unwrap_or_else(|| "off".to_string()),
         ),
-        row("Expiry protection", expiry_label(settings).to_string()),
-        row("Re-offer after expiry", reoffer_label(settings).to_string()),
+        row("Extensions", extension_label(settings).to_string()),
+        row("Auto-skip", auto_skip_label(settings)),
         row("Fill-in flow", fill_in_label(settings).to_string()),
         row(
             "Fill-in edit window",
@@ -250,16 +241,9 @@ fn runbook_settings(settings: &EventSettings, exchange_rounds: u32) -> Vec<Runbo
             "Fill-in claim window",
             duration_with_seconds(settings.fill_in_claim_window_secs),
         ),
-        row("Skips at the reveal", skip_label(settings).to_string()),
         row(
             "Starter pack",
-            match settings.pack_type() {
-                crate::settings::PackType::TemplateSamples => "module template and samples",
-                crate::settings::PackType::SamplesOnly => "samples only",
-                crate::settings::PackType::ReferenceTrack => "one reference track",
-                crate::settings::PackType::None => "none",
-            }
-            .to_string(),
+            "optional; the bot sends it when you upload one".to_string(),
         ),
         row(
             "Files",
@@ -267,13 +251,6 @@ fn runbook_settings(settings: &EventSettings, exchange_rounds: u32) -> Vec<Runbo
                 "up to {} MB; {}",
                 settings.max_file_bytes / (1024 * 1024),
                 settings.track_extensions().join(", ")
-            ),
-        ),
-        row(
-            "Quiet hours",
-            format!(
-                "{:02}:00–{:02}:00",
-                settings.quiet_hours_start, settings.quiet_hours_end
             ),
         ),
         row(
@@ -324,8 +301,8 @@ fn runbook_steps(
             number: 3,
             title: "Lock the participants and schedule".to_string(),
             when: "After the seed round closes and before R2 opens.".to_string(),
-            bot: "Posts the schedule commitment. Then posts that the event has started.".to_string(),
-            host: "Read the warnings. Lock the participants. Commit the schedule. Keep the commitment message.".to_string(),
+            bot: "Posts that the event has started.".to_string(),
+            host: "Read the warnings. Lock the participants. Lock the schedule.".to_string(),
         },
     ];
     if settings.mode == Mode::Classic && exchange_rounds > 0 {
@@ -382,7 +359,7 @@ fn runbook_steps(
         when: reveal_at
             .map(|at| format!("At the planned reveal time {}.", utc_iso(at)))
             .unwrap_or_else(|| "When you finish the release stream.".to_string()),
-        bot: "Posts the reveal to the whole server: tracks, titles, credits, comments, the schedule, and verify.txt. Sends each participant a reveal DM.".to_string(),
+        bot: "Posts the reveal to the whole server: tracks, titles, credits, comments, and the schedule. Sends each participant a reveal DM.".to_string(),
         host: "Run the release stream first. Open the presenter. Turn on stream-safe mode. Then press Reveal.".to_string(),
     });
     steps.push(RunbookStep {
@@ -396,26 +373,15 @@ fn runbook_steps(
 }
 
 fn seed_instruction(settings: &EventSettings) -> String {
-    let (opening, send) = if settings.mode == Mode::Async {
-        (
-            "Seed intake is open.",
-            "send one track to the bot in a direct message",
-        )
+    let send = "send one track to the bot in a direct message";
+    let opening = if settings.mode == Mode::Async {
+        "Joining is open."
     } else {
-        (
-            "Round 1 is open.",
-            "send one track to the bot in a direct message",
-        )
+        "Round 1 is open."
     };
-    let pack = match settings.pack_type() {
-        crate::settings::PackType::TemplateSamples => " Make it from the starter pack.",
-        crate::settings::PackType::SamplesOnly => " Use the starter pack samples.",
-        crate::settings::PackType::ReferenceTrack => {
-            " Use the reference track style. Do not use its audio."
-        }
-        crate::settings::PackType::None => "",
-    };
-    format!("{opening} Ask each person to {send} before the deadline.{pack}")
+    format!(
+        "{opening} Ask each person to {send} before the deadline. A starter pack, if you uploaded one, is in their DMs."
+    )
 }
 
 fn runbook_recovery(settings: &EventSettings) -> Vec<RunbookRecovery> {
@@ -427,10 +393,8 @@ fn runbook_recovery(settings: &EventSettings) -> Vec<RunbookRecovery> {
         row(
             "An offer is not claimed",
             format!(
-                "The claim window is {}. Then {}. {}. The host decides the next step.",
-                duration_with_seconds(settings.claim_window_secs),
-                expiry_label(settings),
-                reoffer_label(settings)
+                "The claim window is {}. Then the offer returns to the queue, the person moves down the fill-in list, and you get a notice. The same person gets the track again only as a last resort.",
+                duration_with_seconds(settings.claim_window_secs)
             ),
         ),
         row(
@@ -503,23 +467,19 @@ fn round_status(status: RoundStatus) -> &'static str {
     }
 }
 
-fn expiry_label(settings: &EventSettings) -> &'static str {
-    match settings.expiry_protection {
-        crate::settings::ExpiryProtection::StrikeCooldown => "strike, then a 24-hour cooldown",
-        crate::settings::ExpiryProtection::CooldownOnly => "a 24-hour cooldown",
-        crate::settings::ExpiryProtection::HostReview => "a host decision",
-        crate::settings::ExpiryProtection::None => "no automatic effect",
+fn extension_label(settings: &EventSettings) -> &'static str {
+    match settings.extension_policy {
+        crate::settings::ExtensionPolicy::AskHost => "every request asks you",
+        crate::settings::ExtensionPolicy::AutoFirstSixHours => {
+            "the first request of up to 6 hours is approved at once; later requests ask you"
+        }
     }
 }
 
-fn reoffer_label(settings: &EventSettings) -> &'static str {
-    match settings.reoffer_after_expiry {
-        crate::settings::ReofferAfterExpiry::Never => "the pair is never offered again",
-        crate::settings::ReofferAfterExpiry::AfterCooldown => {
-            "the pair can return after the cooldown"
-        }
-        crate::settings::ReofferAfterExpiry::LastResort => "the pair can return as a last resort",
-        crate::settings::ReofferAfterExpiry::HostDecides => "the host decides",
+fn auto_skip_label(settings: &EventSettings) -> String {
+    match settings.auto_skip_grace_hours {
+        None => "off; you decide every missed turn".to_string(),
+        Some(hours) => format!("a missed turn is skipped {hours} hours after its deadline"),
     }
 }
 
@@ -532,14 +492,6 @@ fn fill_in_label(settings: &EventSettings) -> &'static str {
         crate::settings::FillInFlow::HostList => {
             "the bot offers the slot down your list, one person at a time"
         }
-    }
-}
-
-fn skip_label(settings: &EventSettings) -> &'static str {
-    match settings.skip_visibility {
-        crate::settings::SkipVisibility::HostOnly => "hidden from the public post",
-        crate::settings::SkipVisibility::AnonymousAggregate => "an anonymous count, no names",
-        crate::settings::SkipVisibility::PublicNamed => "named in the public post",
     }
 }
 
@@ -561,14 +513,6 @@ pub fn runbook_markdown(runbook: &Runbook) -> String {
     text.push_str(&format!(
         "- Schedule version: {}\n",
         runbook.schedule_version
-    ));
-    text.push_str(&format!(
-        "- Commitment: {}\n",
-        if runbook.commitment.is_empty() {
-            "not committed yet".to_string()
-        } else {
-            runbook.commitment.clone()
-        }
     ));
     if let Some(at) = runbook.reveal_at {
         text.push_str(&format!("- Planned reveal: {}\n", utc_iso(at)));
@@ -741,7 +685,6 @@ before the reveal. You can open it on a shared screen.</p>
 <li>Tracks: {tracks}</li>
 <li>Participants: {participants}</li>
 <li>Schedule version: {version}</li>
-<li>Commitment: {commitment}</li>
 {reveal}
 <li>Built: {exported} ({zone})</li>
 </ul>
@@ -766,11 +709,6 @@ before the reveal. You can open it on a shared screen.</p>
         tracks = runbook.tracks,
         participants = runbook.participants,
         version = runbook.schedule_version,
-        commitment = escape(if runbook.commitment.is_empty() {
-            "not committed yet"
-        } else {
-            &runbook.commitment
-        }),
         reveal = reveal,
         exported = escape(&utc_iso(runbook.exported_at)),
         zone = escape(&runbook.timezone),

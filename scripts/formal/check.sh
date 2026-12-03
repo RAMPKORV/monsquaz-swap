@@ -472,20 +472,9 @@ run_reveal_mutation "stream-safe turns off without confirmation" "StreamSafeDefa
 run_reveal_mutation "publish ignores an incomplete plan" "PublishedImpliesPlanComplete" \
   '    /\ hostEligible
     /\ active = {}
-    /\ planComplete
-    /\ commitmentVerified' \
+    /\ planComplete' \
   '    /\ TRUE
     /\ active = {}
-    /\ TRUE
-    /\ commitmentVerified'
-run_reveal_mutation "publish ignores an unverified commitment" "PublishedImpliesCommitmentVerified" \
-  '    /\ hostEligible
-    /\ active = {}
-    /\ planComplete
-    /\ commitmentVerified' \
-  '    /\ TRUE
-    /\ active = {}
-    /\ planComplete
     /\ TRUE'
 run_reveal_mutation "a blocked press publishes without a new press" "NoBlockedPressPublishes" \
   '    /\ hostEligible
@@ -664,21 +653,19 @@ run_named_mutation "a hole marks its pair seen" "NoHoleSeen" \
 
 echo "TLA+ async PR model"
 run_tlc specs/tla/SwapAsyncPR.cfg specs/tla/SwapAsyncPR.tla
-run_async_mutation "strike count leaves the bound" "TypeOK" \
-  "    /\ strikes' = [strikes EXCEPT ![p] = 0]" \
-  "    /\ strikes' = [strikes EXCEPT ![p] = 3]"
+run_async_mutation "an expiry pauses the person" "NoExpiryPause" \
+  "    /\ UNCHANGED <<claimed, seen, due, claim_at, self_paused, readiness," \
+  "    /\ readiness' = [readiness EXCEPT ![p] = \"paused\"]
+    /\ UNCHANGED <<claimed, seen, due, claim_at, self_paused,"
 run_async_mutation "ready gate removed" "ReadyGate" \
   '            /\ readiness[p] = "ready"' \
   '            /\ TRUE'
 run_async_mutation "claim window ignored" "ClaimWithinWindow" \
   '    /\ now <= due[t][p]' \
   '    /\ TRUE'
-run_async_mutation "expiry ban removed" "NoExpiredReoffer" \
-  '    /\ (<<t, p>> \notin expired \/ ReofferAllowed(t, p))' \
-  '    /\ TRUE'
-run_async_mutation "participant cooldown ignored" "CooldownGate" \
-  '            /\ cooldown[p] <= now' \
-  '            /\ TRUE'
+run_async_mutation "last-resort guard ignored" "LastResortOnlyNeeded" \
+  'ReofferAllowed(t, p) == ~OtherCanTake(t, p)' \
+  'ReofferAllowed(t, p) == TRUE'
 run_async_mutation "event pause ignored" "NoPausedWave" \
   'Wave(f) ==
     /\ eventState = "active"' \
@@ -707,12 +694,6 @@ run_async_mutation "wave repeats a seen pair" "NoRepeat" \
 run_async_mutation "left participant gets an offer" "EligibilityGate" \
   '/\ p \notin Left' \
   '/\ TRUE'
-run_async_mutation_in specs/tla/SwapAsyncCooldownMutation.cfg "pair cooldown ignored" "ExpiredPairCooldown" \
-  '      [] policy = "after_cooldown" -> pair_cool[t][p] <= now' \
-  '      [] policy = "after_cooldown" -> TRUE'
-run_async_mutation_in specs/tla/SwapAsyncLastResortMutation.cfg "last-resort guard ignored" "LastResortOnlyNeeded" \
-  '      [] policy = "last_resort" -> ~OtherCanTake(t, p)' \
-  '      [] policy = "last_resort" -> TRUE'
 run_async_mutation "own track offered" "NoOwnOffer" \
   '    /\ Owner[t] /= p' \
   '    /\ TRUE'

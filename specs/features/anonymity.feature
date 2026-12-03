@@ -86,12 +86,6 @@ Feature: Anonymity until reveal
     Then the rules state that the host can see the mapping
     And the rules do not claim that the host is anonymous
 
-  Scenario: A commitment does not publish a file hash
-    Given a locked schedule
-    When the bot publishes the commitment
-    Then the commitment covers the schedule and the policy
-    And the commitment does not contain a hash of any submitted file
-
   @pending
   Scenario: A small event is not blocked or warned
     Given a host who creates an event with 3 participants
@@ -105,8 +99,3 @@ Feature: Anonymity until reveal
     When the reveal orders the tracks
     Then the order is HMAC-sorted by track code and event secret
     And the order is not the submission order
-
-  Scenario: The verification file stays private until the reveal
-    Given a published commitment and an active event
-    When the bot sends every queued message
-    Then the bot posts no verification file in any channel

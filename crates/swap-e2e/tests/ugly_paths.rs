@@ -100,7 +100,7 @@ async fn setup_before_first_exchange() -> (HeadlessApp, String, Vec<&'static str
             "my seed",
         )
         .expect("the seed must send");
-        app.wait_for_dm(user, "Seed received", timeout())
+        app.wait_for_dm(user, "Your seed is in:", timeout())
             .await
             .expect("the seed receipt must arrive");
     }
@@ -236,7 +236,7 @@ async fn a_backup_restore_rolls_the_event_back() {
     app.join(mira).expect("the join must send");
     app.send_file(mira, "mira.mod", &mod_track("Mira seed", 0, 0), "my seed")
         .expect("the seed must send");
-    app.wait_for_dm(mira, "Seed received", timeout())
+    app.wait_for_dm(mira, "Your seed is in:", timeout())
         .await
         .expect("the seed receipt must arrive");
 
@@ -252,7 +252,7 @@ async fn a_backup_restore_rolls_the_event_back() {
         "my seed",
     )
     .expect("the second seed must send");
-    app.wait_for_dm(jonas, "Seed received", timeout())
+    app.wait_for_dm(jonas, "Your seed is in:", timeout())
         .await
         .expect("the second seed receipt must arrive");
     let before = app.with_db(|db| {

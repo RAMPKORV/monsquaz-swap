@@ -113,6 +113,25 @@ impl EventRepo {
         raw.map(TryInto::try_into).transpose()
     }
 
+    /// The current event while a person can join it: in Draft, before Round 1
+    /// opens, or in signup while Round 1 is open (item 21). `signup_event`
+    /// stays signup-only for the seed intake and the other callers.
+    pub fn joinable_event(conn: &Connection) -> Result<Option<EventRecord>, DbError> {
+        let raw = conn
+            .query_row(
+                "SELECT e.id, e.name, e.state, e.seed, e.settings_json, e.created_at,
+                        e.updated_at
+                 FROM events e
+                 JOIN meta m ON m.value = e.id
+                 WHERE m.key = 'host.current_event' AND e.state IN ('draft', 'signup')
+                 LIMIT 1",
+                [],
+                row_to_raw_event,
+            )
+            .optional()?;
+        raw.map(TryInto::try_into).transpose()
+    }
+
     pub fn list_active(conn: &Connection) -> Result<Vec<EventRecord>, DbError> {
         let mut statement = conn.prepare(
             "SELECT id, name, state, seed, settings_json, created_at, updated_at
@@ -1000,16 +1019,8 @@ pub struct PlanRecord {
     pub seed: u64,
     pub rounds: u32,
     pub settings_json: String,
-    pub commitment: String,
     pub committed_at: i64,
     pub reason: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlanCommitmentMeta {
-    pub nonce: Option<String>,
-    pub pack_id: Option<String>,
-    pub recipe: String,
 }
 
 struct RawPlan {
@@ -1018,7 +1029,6 @@ struct RawPlan {
     seed: i64,
     rounds: i64,
     settings_json: String,
-    commitment: String,
     committed_at: i64,
     reason: Option<String>,
 }
@@ -1033,7 +1043,6 @@ impl TryFrom<RawPlan> for PlanRecord {
             seed: raw.seed as u64,
             rounds: raw.rounds as u32,
             settings_json: raw.settings_json,
-            commitment: raw.commitment,
             committed_at: raw.committed_at,
             reason: raw.reason,
         })
@@ -1047,9 +1056,8 @@ fn row_to_raw_plan(row: &Row<'_>) -> rusqlite::Result<RawPlan> {
         seed: row.get(2)?,
         rounds: row.get(3)?,
         settings_json: row.get(4)?,
-        commitment: row.get(5)?,
-        committed_at: row.get(6)?,
-        reason: row.get(7)?,
+        committed_at: row.get(5)?,
+        reason: row.get(6)?,
     })
 }
 
@@ -1099,17 +1107,18 @@ pub struct PlanRepo;
 impl PlanRepo {
     pub fn insert(conn: &Connection, plan: &PlanRecord) -> Result<(), DbError> {
         conn.execute(
+            // D-117 removed the schedule commitment. The column stays for
+            // old databases and gets an empty value.
             "INSERT INTO plan_versions
                 (event_id, version, seed, rounds, settings_json, commitment,
                  committed_at, reason)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+             VALUES (?1, ?2, ?3, ?4, ?5, '', ?6, ?7)",
             params![
                 &plan.event_id,
                 plan.version as i64,
                 plan.seed as i64,
                 plan.rounds as i64,
                 &plan.settings_json,
-                &plan.commitment,
                 plan.committed_at,
                 &plan.reason
             ],
@@ -1130,7 +1139,7 @@ impl PlanRepo {
     pub fn latest(conn: &Connection, event_id: &str) -> Result<Option<PlanRecord>, DbError> {
         let raw = conn
             .query_row(
-                "SELECT event_id, version, seed, rounds, settings_json, commitment,
+                "SELECT event_id, version, seed, rounds, settings_json,
                         committed_at, reason
                  FROM plan_versions WHERE event_id = ?1 AND voided_at IS NULL
                  ORDER BY version DESC LIMIT 1",
@@ -1139,43 +1148,6 @@ impl PlanRepo {
             )
             .optional()?;
         raw.map(PlanRecord::try_from).transpose()
-    }
-
-    pub fn set_commitment_meta(
-        conn: &Connection,
-        event_id: &str,
-        version: u32,
-        nonce: &str,
-        pack_id: Option<&str>,
-        recipe: &str,
-    ) -> Result<bool, DbError> {
-        Ok(conn.execute(
-            "UPDATE plan_versions
-             SET nonce = ?3, pack_id = ?4, commitment_recipe = ?5
-             WHERE event_id = ?1 AND version = ?2",
-            params![event_id, version as i64, nonce, pack_id, recipe],
-        )? > 0)
-    }
-
-    pub fn commitment_meta(
-        conn: &Connection,
-        event_id: &str,
-        version: u32,
-    ) -> Result<Option<PlanCommitmentMeta>, DbError> {
-        Ok(conn
-            .query_row(
-                "SELECT nonce, pack_id, commitment_recipe FROM plan_versions
-                 WHERE event_id = ?1 AND version = ?2",
-                params![event_id, version as i64],
-                |row| {
-                    Ok(PlanCommitmentMeta {
-                        nonce: row.get(0)?,
-                        pack_id: row.get(1)?,
-                        recipe: row.get(2)?,
-                    })
-                },
-            )
-            .optional()?)
     }
 
     pub fn void(
@@ -1768,6 +1740,12 @@ impl TrackCommentRepo {
             .query_map(params![event_id], row_to_track_comment)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
+    }
+
+    /// Delete one comment row. A participant note is replaced or cleared
+    /// this way (D-117).
+    pub fn delete(conn: &Connection, id: &str) -> Result<bool, DbError> {
+        Ok(conn.execute("DELETE FROM track_comments WHERE id = ?1", params![id])? > 0)
     }
 
     pub fn redact(conn: &Connection, id: &str, now: i64) -> Result<bool, DbError> {
@@ -4015,40 +3993,6 @@ fn row_to_late_seed(row: &Row<'_>) -> rusqlite::Result<LateSeedRecord> {
     })
 }
 
-pub struct SeedOwnerRepo;
-
-impl SeedOwnerRepo {
-    pub fn insert(
-        conn: &Connection,
-        event_id: &str,
-        plan_version: u32,
-        track_code: &str,
-        owner_id: &str,
-    ) -> Result<(), DbError> {
-        conn.execute(
-            "INSERT INTO plan_seed_owners (event_id, plan_version, track_code, owner_id)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![event_id, plan_version as i64, track_code, owner_id],
-        )?;
-        Ok(())
-    }
-
-    pub fn list(
-        conn: &Connection,
-        event_id: &str,
-        plan_version: u32,
-    ) -> Result<Vec<(String, String)>, DbError> {
-        let mut statement = conn.prepare(
-            "SELECT track_code, owner_id FROM plan_seed_owners
-             WHERE event_id = ?1 AND plan_version = ?2 ORDER BY track_code",
-        )?;
-        let rows = statement.query_map(params![event_id, plan_version as i64], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })?;
-        Ok(rows.collect::<Result<Vec<_>, _>>()?)
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AvailabilityRecord {
     pub id: String,
@@ -4258,19 +4202,28 @@ impl FillInChainRepo {
     }
 }
 
-/// The expiry state of one participant in one event (MSW-084). A missing row
-/// means zero strikes and no cooldown.
+/// The expiry count of one participant in one event (MSW-084, D-117). A
+/// missing row means no expired offer. The count only orders the fill-in
+/// list: it never blocks or pauses the person. The table keeps its old
+/// column name, `strikes`, and the unused cooldown and pause columns.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ExpiryStateRecord {
     pub event_id: String,
     pub participant_id: String,
-    pub strikes: u32,
-    pub cooldown_until: Option<i64>,
-    pub paused_at: Option<i64>,
+    pub expiries: u32,
     pub updated_at: i64,
 }
 
 pub struct ExpiryStateRepo;
+
+fn row_to_expiry_state(row: &Row<'_>) -> rusqlite::Result<ExpiryStateRecord> {
+    Ok(ExpiryStateRecord {
+        event_id: row.get(0)?,
+        participant_id: row.get(1)?,
+        expiries: row.get::<_, i64>(2)? as u32,
+        updated_at: row.get(3)?,
+    })
+}
 
 impl ExpiryStateRepo {
     pub fn get(
@@ -4280,21 +4233,11 @@ impl ExpiryStateRepo {
     ) -> Result<Option<ExpiryStateRecord>, DbError> {
         Ok(conn
             .query_row(
-                "SELECT event_id, participant_id, strikes, cooldown_until, paused_at,
-                        updated_at
+                "SELECT event_id, participant_id, strikes, updated_at
                  FROM participant_expiry_state
                  WHERE event_id = ?1 AND participant_id = ?2",
                 params![event_id, participant_id],
-                |row| {
-                    Ok(ExpiryStateRecord {
-                        event_id: row.get(0)?,
-                        participant_id: row.get(1)?,
-                        strikes: row.get::<_, i64>(2)? as u32,
-                        cooldown_until: row.get(3)?,
-                        paused_at: row.get(4)?,
-                        updated_at: row.get(5)?,
-                    })
-                },
+                row_to_expiry_state,
             )
             .optional()?)
     }
@@ -4303,31 +4246,20 @@ impl ExpiryStateRepo {
         conn.execute(
             "INSERT INTO participant_expiry_state
                 (event_id, participant_id, strikes, cooldown_until, paused_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             VALUES (?1, ?2, ?3, NULL, NULL, ?4)
              ON CONFLICT(event_id, participant_id) DO UPDATE SET
                 strikes = excluded.strikes,
-                cooldown_until = excluded.cooldown_until,
-                paused_at = excluded.paused_at,
+                cooldown_until = NULL,
+                paused_at = NULL,
                 updated_at = excluded.updated_at",
             params![
                 &state.event_id,
                 &state.participant_id,
-                state.strikes as i64,
-                state.cooldown_until,
-                state.paused_at,
+                state.expiries as i64,
                 state.updated_at
             ],
         )?;
         Ok(())
-    }
-
-    /// Clear the strikes and the cooldown. The caller records the audit entry.
-    pub fn reset(conn: &Connection, event_id: &str, participant_id: &str) -> Result<bool, DbError> {
-        Ok(conn.execute(
-            "DELETE FROM participant_expiry_state
-             WHERE event_id = ?1 AND participant_id = ?2",
-            params![event_id, participant_id],
-        )? > 0)
     }
 
     pub fn list_for_event(
@@ -4335,29 +4267,20 @@ impl ExpiryStateRepo {
         event_id: &str,
     ) -> Result<Vec<ExpiryStateRecord>, DbError> {
         let mut statement = conn.prepare(
-            "SELECT event_id, participant_id, strikes, cooldown_until, paused_at, updated_at
+            "SELECT event_id, participant_id, strikes, updated_at
              FROM participant_expiry_state
              WHERE event_id = ?1
              ORDER BY participant_id",
         )?;
         let rows = statement
-            .query_map(params![event_id], |row| {
-                Ok(ExpiryStateRecord {
-                    event_id: row.get(0)?,
-                    participant_id: row.get(1)?,
-                    strikes: row.get::<_, i64>(2)? as u32,
-                    cooldown_until: row.get(3)?,
-                    paused_at: row.get(4)?,
-                    updated_at: row.get(5)?,
-                })
-            })?
+            .query_map(params![event_id], row_to_expiry_state)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
 }
 
 /// One `(track, participant)` pair whose offer expired (MSW-085). The pair is
-/// not seen; the re-offer setting decides whether the pair can come back.
+/// not seen. D-118: the queue offers the pair again only as a last resort.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpiredPairRecord {
     pub event_id: String,
@@ -4365,7 +4288,6 @@ pub struct ExpiredPairRecord {
     pub participant_id: String,
     pub expiries: u32,
     pub last_expired_at: i64,
-    pub cooldown_until: Option<i64>,
     pub last_assignment_id: Option<String>,
 }
 
@@ -4379,11 +4301,11 @@ impl ExpiredPairRepo {
             "INSERT INTO expired_pairs
                 (event_id, track_code, participant_id, expiries, last_expired_at,
                  cooldown_until, last_assignment_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             VALUES (?1, ?2, ?3, ?4, ?5, NULL, ?6)
              ON CONFLICT(event_id, track_code, participant_id) DO UPDATE SET
                 expiries = expired_pairs.expiries + 1,
                 last_expired_at = excluded.last_expired_at,
-                cooldown_until = excluded.cooldown_until,
+                cooldown_until = NULL,
                 last_assignment_id = excluded.last_assignment_id",
             params![
                 &pair.event_id,
@@ -4391,7 +4313,6 @@ impl ExpiredPairRepo {
                 &pair.participant_id,
                 pair.expiries as i64,
                 pair.last_expired_at,
-                pair.cooldown_until,
                 &pair.last_assignment_id
             ],
         )?;
@@ -4407,7 +4328,7 @@ impl ExpiredPairRepo {
         Ok(conn
             .query_row(
                 "SELECT event_id, track_code, participant_id, expiries, last_expired_at,
-                        cooldown_until, last_assignment_id
+                        last_assignment_id
                  FROM expired_pairs
                  WHERE event_id = ?1 AND track_code = ?2 AND participant_id = ?3",
                 params![event_id, track_code, participant_id],
@@ -4436,49 +4357,17 @@ impl ExpiredPairRepo {
         event_id: &str,
         participant_id: Option<&str>,
     ) -> Result<Vec<ExpiredPairRecord>, DbError> {
-        match participant_id {
-            Some(participant_id) => {
-                let mut statement = conn.prepare(
-                    "SELECT event_id, track_code, participant_id, expiries, last_expired_at,
-                            cooldown_until, last_assignment_id
-                     FROM expired_pairs
-                     WHERE event_id = ?1 AND participant_id = ?2
-                     ORDER BY track_code",
-                )?;
-                let rows = statement
-                    .query_map(params![event_id, participant_id], row_to_expired_pair)?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(rows)
-            }
-            None => {
-                let mut statement = conn.prepare(
-                    "SELECT event_id, track_code, participant_id, expiries, last_expired_at,
-                            cooldown_until, last_assignment_id
-                     FROM expired_pairs
-                     WHERE event_id = ?1
-                     ORDER BY participant_id, track_code",
-                )?;
-                let rows = statement
-                    .query_map(params![event_id], row_to_expired_pair)?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(rows)
-            }
-        }
-    }
-
-    /// Set the cooldown after a host decision.
-    pub fn set_cooldown(
-        conn: &Connection,
-        event_id: &str,
-        track_code: &str,
-        participant_id: &str,
-        cooldown_until: Option<i64>,
-    ) -> Result<bool, DbError> {
-        Ok(conn.execute(
-            "UPDATE expired_pairs SET cooldown_until = ?4
-             WHERE event_id = ?1 AND track_code = ?2 AND participant_id = ?3",
-            params![event_id, track_code, participant_id, cooldown_until],
-        )? > 0)
+        let mut statement = conn.prepare(
+            "SELECT event_id, track_code, participant_id, expiries, last_expired_at,
+                    last_assignment_id
+             FROM expired_pairs
+             WHERE event_id = ?1 AND (?2 IS NULL OR participant_id = ?2)
+             ORDER BY participant_id, track_code",
+        )?;
+        let rows = statement
+            .query_map(params![event_id, participant_id], row_to_expired_pair)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
     }
 }
 
@@ -4489,8 +4378,7 @@ fn row_to_expired_pair(row: &Row<'_>) -> rusqlite::Result<ExpiredPairRecord> {
         participant_id: row.get(2)?,
         expiries: row.get::<_, i64>(3)? as u32,
         last_expired_at: row.get(4)?,
-        cooldown_until: row.get(5)?,
-        last_assignment_id: row.get(6)?,
+        last_assignment_id: row.get(5)?,
     })
 }
 

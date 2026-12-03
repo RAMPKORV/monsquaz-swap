@@ -103,17 +103,43 @@ pub struct UnquarantineOutcome {
     pub basis: Option<u32>,
 }
 
-/// The one DM to the holder. It names the track and no other person, and it
-/// says what to send instead. It gives no blame.
-pub fn quarantined_dm(track_code: &str, continues: bool) -> String {
+/// The one DM to the holder. It names the holder's own turn ("your Round 3
+/// track", "your seed"), never a code or another person (D-113), and it says
+/// what to send instead. It gives no blame.
+pub fn quarantined_dm(turn: &str, continues: bool) -> String {
+    let mut start = turn.to_string();
+    start.replace_range(..1, &start[..1].to_uppercase());
     if continues {
         format!(
-            "Track {track_code}. The host removed your version from the album. The track continues from the version before yours. Send a new file here and the host will add it."
+            "{start}: the host removed your version from the album. The track continues from the version before yours. Send a new file here and the host will add it."
         )
     } else {
         format!(
-            "Track {track_code}. The host removed your version from the album. Send a new file here and the host will add it."
+            "{start}: the host removed your version from the album. Send a new file here and the host will add it."
         )
+    }
+}
+
+/// The holder's own name for the version: their seed, or their turn.
+fn holder_turn(
+    conn: &swap_db::Connection,
+    event_id: &str,
+    track_code: &str,
+    holder_id: &str,
+) -> String {
+    let own_seed = swap_db::TrackRepo::get(conn, event_id, track_code)
+        .ok()
+        .flatten()
+        .is_some_and(|track| track.owner_id == holder_id);
+    let turn = swap_db::AssignmentRepo::list_for_event(conn, event_id)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|turn| turn.participant_id == holder_id && turn.track_code == track_code)
+        .max_by_key(|turn| turn.round);
+    match turn {
+        Some(turn) => crate::copy::turn_name(conn, &turn).your(),
+        None if own_seed => "your seed".to_string(),
+        None => "your track".to_string(),
     }
 }
 
@@ -157,13 +183,13 @@ fn version_round(
 /// The confirm sentence. It states the basis change, the empty track, and the
 /// two exports, so the host reads the whole consequence before the confirm.
 fn consequence_text(
-    track_code: &str,
+    label: &str,
     version: u32,
     basis_before: Option<u32>,
     basis_after: Option<u32>,
     empty_round: Option<u32>,
 ) -> String {
-    let mut text = format!("Track {track_code} version {version} leaves the album. ");
+    let mut text = format!("{label}, version {version}, leaves the album. ");
     match basis_after {
         Some(basis) if Some(basis) == basis_before => {
             text.push_str(&format!("Version {basis} stays the current basis. "));
@@ -243,7 +269,13 @@ pub fn quarantine_preview(
         basis_after,
         empty_round,
         becomes_hole: basis_after.is_none(),
-        consequence: consequence_text(track_code, version, basis_before, basis_after, empty_round),
+        consequence: consequence_text(
+            &crate::copy::seed_label(db.conn(), event_id, track_code),
+            version,
+            basis_before,
+            basis_after,
+            empty_round,
+        ),
     })
 }
 
@@ -262,7 +294,10 @@ pub fn quarantine(
     let continues = preview.basis_after.is_some();
     let dm = Effect::Dm {
         user_id: file.holder_id.clone(),
-        content: quarantined_dm(track_code, continues),
+        content: quarantined_dm(
+            &holder_turn(db.conn(), event_id, track_code, &file.holder_id),
+            continues,
+        ),
     };
 
     let transaction = begin(db)?;
@@ -288,7 +323,7 @@ pub fn quarantine(
         now,
         "Host",
         "Track quarantined",
-        Some(&format!("track {track_code}")),
+        Some(&crate::copy::seed_label(&transaction, event_id, track_code)),
         &serde_json::json!({
             "trackCode": track_code,
             "version": version,
@@ -338,7 +373,7 @@ pub fn unquarantine(
         now,
         "Host",
         "Track unquarantined",
-        Some(&format!("track {track_code}")),
+        Some(&crate::copy::seed_label(&transaction, event_id, track_code)),
         &serde_json::json!({
             "trackCode": track_code,
             "version": version,
@@ -376,23 +411,23 @@ mod tests {
 
     #[test]
     fn the_confirm_names_the_new_basis() {
-        let text = consequence_text("S7F3A", 3, Some(3), Some(2), None);
+        let text = consequence_text("Mira's seed", 3, Some(3), Some(2), None);
         assert_eq!(
             text,
-            "Track S7F3A version 3 leaves the album. Version 2 becomes the current basis. The reveal package and the keepsakes leave version 3 out."
+            "Mira's seed, version 3, leaves the album. Version 2 becomes the current basis. The reveal package and the keepsakes leave version 3 out."
         );
     }
 
     #[test]
     fn the_confirm_names_the_empty_round() {
-        let text = consequence_text("S7F3A", 1, Some(1), None, Some(2));
+        let text = consequence_text("Mira's seed", 1, Some(1), None, Some(2));
         assert!(text.contains("No previous version: this track becomes empty in round 2."));
     }
 
     #[test]
     fn the_holder_dm_gives_no_blame_and_no_name() {
-        let text = quarantined_dm("S7F3A", true);
-        assert!(text.starts_with("Track S7F3A. The host removed your version"));
+        let text = quarantined_dm("your Round 3 track", true);
+        assert!(text.starts_with("Your Round 3 track: the host removed your version"));
         assert!(text.contains("Send a new file here"));
         assert!(!text.contains("wrong"));
     }

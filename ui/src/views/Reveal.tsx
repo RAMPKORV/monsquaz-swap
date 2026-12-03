@@ -16,6 +16,7 @@ import { HOST_COMMENT_AUTHOR } from "../types";
 import { PublishDialog, shortBlocker } from "../PublishDialog";
 import type { PublishResult } from "../PublishDialog";
 import { trackLabel } from "../untitled";
+import { maskNames } from "../trackNames";
 import type {
   AudioStatus,
   ChangeSummary,
@@ -109,6 +110,7 @@ export function RevealView({
   decisions = [],
   onDecision,
   mode,
+  event,
 }: {
   data: RevealPackage;
   streamSafe: boolean;
@@ -130,6 +132,8 @@ export function RevealView({
   decisions?: Decision[];
   onDecision?: (decision: Decision, action: "extend" | "missed" | "wait", hours?: number) => void;
   mode?: EventSummary["mode"];
+  /** The live event, so a mid-event preview never reads as final (R1 #3). */
+  event?: EventSummary | null;
 }) {
   const [selectedCode, setSelectedCode] = useState(
     () =>
@@ -243,6 +247,16 @@ export function RevealView({
 
   const seedVersion = selected?.versions[0];
   const finalVersion = selected?.versions[selected.versions.length - 1];
+  // R1 #3: while rounds remain, the newest version is the latest, not the
+  // final one, and the open round's turns are not decisions yet.
+  const roundsRemain =
+    !data.published && !!event && event.phase !== "rounds-complete" && event.phase !== "revealed";
+  const lastWord = roundsRemain ? "Latest" : "Final";
+  const label = (track: RevealAlbumTrack) => trackLabel(track, streamSafe);
+  // D-113: stream-safe masks "Mira's seed" in the server's blocker lines too.
+  const albumOwners = Object.fromEntries(
+    data.album.map((track) => [track.trackCode, track.seedOwnerName]),
+  );
 
   function roleFor(participantId: string, realName: string) {
     if (participantId === HOST_COMMENT_AUTHOR) {
@@ -433,7 +447,14 @@ export function RevealView({
         </div>
       </header>
 
-      {!data.published && publishBlocked.length > 0 ? (
+      {roundsRemain ? (
+        <p className="reveal-gate" role="status">
+          <Icon name="clock" size={16} />
+          {event?.mode === "Async"
+            ? "Preview. The queue is still running. You can check titles and credits now. Publish opens when the queue is done."
+            : `Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now. Publish opens after the last round.`}
+        </p>
+      ) : !data.published && publishBlocked.length > 0 ? (
         <p className="reveal-gate" role="status">
           <Icon name="clock" size={16} />
           {blockedTurns > 0
@@ -450,8 +471,8 @@ export function RevealView({
         <p className="reveal-safe-note" role="status">
           <Icon name="shield" size={16} />
           {data.published
-            ? " Names are hidden on this screen only. Titles, track codes, and “Seed owner” stay visible. Choose Show names to read the credits here."
-            : ` Names are hidden on this screen only. Titles, track codes, and “Seed owner” stay visible. The published reveal keeps every name and credit. Comment text is shown as written.${
+            ? " Names are hidden on this screen only. Titles and “Seed owner” stay visible. Choose Show names to read the credits here."
+            : ` Names are hidden on this screen only. Titles and “Seed owner” stay visible. The published reveal keeps every name and credit. Comment text is shown as written.${
                 publishBlocked.length > 0 ? "" : " Publishing stays available."
               }`}
         </p>
@@ -468,7 +489,7 @@ export function RevealView({
 
       <div className="reveal-layout">
         <p className="visually-hidden" role="status">
-          Showing {selected ? trackLabel(selected) : "Untitled track"}, position{" "}
+          Showing {selected ? label(selected) : "Untitled track"}, position{" "}
           {selected?.position ?? 1} of {data.album.length}.
         </p>
         <nav className="card reveal-album" aria-label="Album order">
@@ -491,7 +512,7 @@ export function RevealView({
                       track.trackCode === selected?.trackCode ? " reveal-album__item--current" : ""
                     }`}
                     aria-current={track.trackCode === selected?.trackCode ? "true" : undefined}
-                    title={trackLabel(track)}
+                    title={label(track)}
                     tabIndex={index === Math.min(albumFocus, data.album.length - 1) ? 0 : -1}
                     onClick={() => {
                       setAlbumFocus(index);
@@ -527,10 +548,9 @@ export function RevealView({
                     <span className="reveal-album__title">
                       {/* An untitled track keeps its code, so two seeds never
                         read the same in the album list (MSW-262). */}
-                      <strong>{trackLabel(track)}</strong>
+                      <strong>{label(track)}</strong>
                       <span>
                         {streamSafe ? "Seed owner" : track.seedOwnerName} ·{" "}
-                        {track.title ? `${track.trackCode} · ` : ""}
                         {countOf(track.stats.edits, "edit")}
                       </span>
                     </span>
@@ -560,10 +580,9 @@ export function RevealView({
                 <p className="eyebrow">
                   Track {selected.position} of {data.album.length}
                 </p>
-                <h2 id="reveal-track-title">{trackLabel(selected)}</h2>
+                <h2 id="reveal-track-title">{label(selected)}</h2>
                 <p className="reveal-track-code">
-                  {selected.trackCode} · seeded by{" "}
-                  {roleFor(selected.seedOwnerId, selected.seedOwnerName)}
+                  Seeded by {roleFor(selected.seedOwnerId, selected.seedOwnerName)}
                 </p>
               </div>
               <dl className="reveal-stats">
@@ -589,7 +608,7 @@ export function RevealView({
             <section className="card" aria-labelledby="reveal-audio-title">
               <div className="card__header">
                 <h2 id="reveal-audio-title">Listen</h2>
-                <span className="card__meta">Seed and final version</span>
+                <span className="card__meta">Seed and {lastWord.toLowerCase()} version</span>
               </div>
               {/* One note for the section, never one per box: a box with
                   nothing in it reads as a broken player. */}
@@ -614,7 +633,7 @@ export function RevealView({
                 ) : null}
                 {finalVersion ? (
                   <AudioPlayer
-                    label="Final"
+                    label={lastWord}
                     version={finalVersion}
                     audio={audio}
                     name={roleFor(finalVersion.holderId, finalVersion.holderName)}
@@ -647,7 +666,7 @@ export function RevealView({
                           ? ` · ${cycleLabel(mode ?? "Classic", version.round)}`
                           : ""}
                         {version.extraMaterial ? " · kept as a B-side" : ""}
-                        {version.finalVersion ? " · Final" : ""}
+                        {version.finalVersion ? ` · ${lastWord}` : ""}
                       </span>
                       <VersionSummary summary={version.summary} showNames={!streamSafe} />
                     </div>
@@ -877,7 +896,12 @@ export function RevealView({
                 const decision = decisionFor(blocked);
                 return (
                   <li key={blocked.message} className="publish-blocker">
-                    <span className="publish-blocker__text">{shortBlocker(blocked.message)}</span>
+                    <span className="publish-blocker__text">
+                      {maskNames(
+                        { owners: albumOwners, hidden: streamSafe },
+                        shortBlocker(blocked.message),
+                      )}
+                    </span>
                     {blocked.trackCode ? (
                       <span className="publish-blocker__actions">
                         <Button variant="quiet" onClick={() => onGoToMission(blocked)}>
@@ -1121,5 +1145,5 @@ function useParticipants(data: RevealPackage) {
 }
 
 export function revealInitials(track: RevealAlbumTrack): string {
-  return track.title?.slice(0, 2).toUpperCase() ?? track.trackCode.slice(0, 2);
+  return track.title?.slice(0, 2).toUpperCase() ?? String(track.position).padStart(2, "0");
 }

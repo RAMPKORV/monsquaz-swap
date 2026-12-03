@@ -566,9 +566,7 @@ fn expiry_state_and_expired_pairs_round_trip() {
     let state = swap_db::ExpiryStateRecord {
         event_id: "evt-1".to_string(),
         participant_id: "alice".to_string(),
-        strikes: 2,
-        cooldown_until: Some(9_000),
-        paused_at: Some(8_000),
+        expiries: 2,
         updated_at: 8_000,
     };
     swap_db::ExpiryStateRepo::upsert(db.conn(), &state).unwrap();
@@ -584,12 +582,6 @@ fn expiry_state_and_expired_pairs_round_trip() {
             .len(),
         1
     );
-    assert!(swap_db::ExpiryStateRepo::reset(db.conn(), "evt-1", "alice").unwrap());
-    assert!(
-        swap_db::ExpiryStateRepo::get(db.conn(), "evt-1", "alice")
-            .unwrap()
-            .is_none()
-    );
 
     let pair = swap_db::ExpiredPairRecord {
         event_id: "evt-1".to_string(),
@@ -597,7 +589,6 @@ fn expiry_state_and_expired_pairs_round_trip() {
         participant_id: "alice".to_string(),
         expiries: 1,
         last_expired_at: 7_000,
-        cooldown_until: None,
         last_assignment_id: Some("a-1".to_string()),
     };
     swap_db::ExpiredPairRepo::record(db.conn(), &pair).unwrap();
@@ -606,14 +597,6 @@ fn expiry_state_and_expired_pairs_round_trip() {
         .unwrap()
         .unwrap();
     assert_eq!(stored.expiries, 2);
-    assert!(
-        swap_db::ExpiredPairRepo::set_cooldown(db.conn(), "evt-1", "T01", "alice", Some(9_000))
-            .unwrap()
-    );
-    let stored = swap_db::ExpiredPairRepo::get(db.conn(), "evt-1", "T01", "alice")
-        .unwrap()
-        .unwrap();
-    assert_eq!(stored.cooldown_until, Some(9_000));
     assert_eq!(
         swap_db::ExpiredPairRepo::list_for_participant(db.conn(), "evt-1", "alice")
             .unwrap()
@@ -681,8 +664,7 @@ fn migration_fourteen_backfills_expired_pairs_and_strikes() {
     let state = swap_db::ExpiryStateRepo::get(&connection, "evt-1", "alice")
         .unwrap()
         .unwrap();
-    assert_eq!(state.strikes, 2);
-    assert_eq!(state.paused_at, Some(9_000));
+    assert_eq!(state.expiries, 2);
     let readiness: String = connection
         .query_row(
             "SELECT readiness FROM participants WHERE event_id = 'evt-1' AND user_id = 'alice'",

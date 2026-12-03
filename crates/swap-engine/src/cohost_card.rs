@@ -73,26 +73,18 @@ impl CardDecision {
     pub fn line(&self) -> String {
         match self {
             Self::RoundOpen { round_no, .. } => format!("Round {round_no} is open."),
-            Self::LateSeed { track_code, .. } => {
-                format!("A seed for track {track_code} arrived after the deadline.")
-            }
-            Self::MissedTurn { track_code, .. } => {
-                format!("The turn on track {track_code} passed its deadline.")
-            }
-            Self::Extension {
-                track_code, hours, ..
-            } => format!(
-                "The person editing track {track_code} asked for {hours} more {}.",
+            // D-113: no track code. A co-host card names no person either
+            // (MSW-117), so it names the round where it can.
+            Self::LateSeed { .. } => "A seed arrived after the deadline.".to_string(),
+            Self::MissedTurn { .. } => "A turn passed its deadline.".to_string(),
+            Self::Extension { hours, .. } => format!(
+                "A person asked for {hours} more {}.",
                 if *hours == 1 { "hour" } else { "hours" }
             ),
-            Self::Expiry { track_code, .. } => {
-                format!("The offer of track {track_code} expired.")
+            Self::Expiry { .. } => "An offer expired.".to_string(),
+            Self::StrandedHole { round_no, .. } => {
+                format!("A track has no person to take it in Round {round_no}.")
             }
-            Self::StrandedHole {
-                track_code,
-                round_no,
-                ..
-            } => format!("Track {track_code} has no person to take it in round {round_no}."),
         }
     }
 
@@ -157,17 +149,12 @@ impl CardDecision {
                     "The deadline stays as it is. The person editing it is told that the answer is no.",
                 ),
             ],
-            Self::Expiry { .. } => vec![
-                (
-                    "Ignore",
-                    "The offer stays closed. The person keeps their place in the swap.",
-                ),
-                ("Pause 24 h", "The person gets no new offer for 24 hours."),
-                (
-                    "Pause offers",
-                    "The person gets no offers until the host resumes them.",
-                ),
-            ],
+            // D-117: an expiry only lowers the fill-in rank. A card from an
+            // older version closes with one answer.
+            Self::Expiry { .. } => vec![(
+                "Ignore",
+                "The offer stays closed. The person keeps their place in the swap.",
+            )],
             Self::StrandedHole { .. } => vec![(
                 "Pass unchanged",
                 "The track moves to the next round with no edit.",
@@ -452,14 +439,6 @@ fn action_for(decision: &CardDecision, option: u8, now: i64) -> Option<CoHostDec
             decision_id,
             action: "ignore",
         }),
-        (CardDecision::Expiry { decision_id, .. }, 2) => Some(CoHostDecision::DecideExpiry {
-            decision_id,
-            action: "cooldown",
-        }),
-        (CardDecision::Expiry { decision_id, .. }, 3) => Some(CoHostDecision::DecideExpiry {
-            decision_id,
-            action: "pause",
-        }),
         (
             CardDecision::StrandedHole {
                 track_code,
@@ -597,7 +576,11 @@ mod tests {
             track_code: "SAAAA".to_string(),
         };
         let buttons = buttons("evt-1", "0123456789ab", &decision);
-        assert_eq!(buttons.len(), 3);
+        assert_eq!(
+            buttons.len(),
+            1,
+            "D-117: an old expiry card closes with one answer"
+        );
         assert_eq!(buttons[0].label, "1 · Ignore");
         for button in &buttons {
             let id = swap_discord::CustomId::parse(&button.custom_id).unwrap();

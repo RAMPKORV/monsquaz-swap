@@ -42,7 +42,6 @@ import type {
   ParticipantTurn,
   PeopleData,
   PersonRow,
-  CommitmentCheck,
   PlanData,
   PlanEditCandidate,
   PauseEvent,
@@ -184,7 +183,6 @@ export function initialScenario(): Scenario {
     "stranded-round",
     "async",
     "async-invalid",
-    "async-late",
     "expiry",
     "outage",
     "quiet",
@@ -986,7 +984,6 @@ export async function editPlanAssignment(
     current.participantId = previous.participantId;
     current.participantName = previous.participantName;
     demoPlanState.version += 1;
-    demoPlanState.commitment = `demo-commit-${demoPlanState.version}`;
     return structuredClone(demoPlanState);
   }
   return invoke<PlanData>("host_edit_plan_assignment", {
@@ -1021,7 +1018,7 @@ const demoRevealTracks: RevealTrack[] = [
 export async function lockRoster(): Promise<RosterLock> {
   if (isDemoMode()) {
     await pause(300);
-    return { active: 12, fillIns: 0 };
+    return { active: 12, dropped: 0 };
   }
   return invoke<RosterLock>("host_lock_roster");
 }
@@ -1494,8 +1491,7 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       roundDeadlineAt: null,
       lateSeedCount: 0,
       packId: null,
-      packType: draft.packType,
-      packNeeded: draft.packType !== "None",
+      hasPack: false,
       rotation: draft.rotation,
       openSchedule: false,
       handoffPolicy: "Strict",
@@ -1602,18 +1598,6 @@ export async function moveRoundDeadline(
   });
 }
 
-export async function verifyCommitment(): Promise<CommitmentCheck> {
-  if (isDemoMode()) {
-    await pause(160);
-    return {
-      recipe: "v2",
-      commitment: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
-      verified: true,
-    };
-  }
-  return invoke<CommitmentCheck>("host_verify_commitment");
-}
-
 /** Pause the whole event (MSW-113). */
 export async function pauseEvent(): Promise<PauseEvent> {
   if (isDemoMode()) {
@@ -1710,8 +1694,7 @@ function demoEventSummary(overrides: Partial<EventSummary> = {}): EventSummary {
     roundDeadlineAt: null,
     lateSeedCount: 0,
     packId: "pack-demo",
-    packType: "Module template + samples",
-    packNeeded: true,
+    hasPack: true,
     rotation: "Participants",
     openSchedule: false,
     handoffPolicy: "Strict",

@@ -24,8 +24,6 @@ use crate::settings::Mode;
 pub struct HandoverHeader {
     pub event_name: String,
     pub mode: String,
-    /// The schedule commitment, or an empty string before a plan exists.
-    pub commitment: String,
     /// The plan version, or 0 before a plan exists.
     pub schedule_version: u32,
     /// The export time in UTC seconds.
@@ -338,10 +336,6 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
             Mode::Classic => "Classic".to_string(),
             Mode::Async => "Async".to_string(),
         },
-        commitment: plan
-            .as_ref()
-            .map(|plan| plan.commitment.clone())
-            .unwrap_or_default(),
         schedule_version: plan.as_ref().map(|plan| plan.version).unwrap_or(0),
         exported_at: now,
         rounds: total_rounds,
@@ -478,7 +472,6 @@ mod tests {
     /// Five seeds and a committed two-round plan with no round open.
     fn scheduled_event(db: &Db, store: &BlobStore) {
         let settings = EventSettings {
-            pack_required: Some(false),
             rounds: Some(2),
             ..EventSettings::default()
         };
@@ -525,7 +518,6 @@ mod tests {
 
     fn mod_event(db: &Db) {
         let settings = EventSettings {
-            pack_required: Some(false),
             rounds: Some(2),
             track_format: Some("mod".to_string()),
             ..EventSettings::default()
@@ -684,7 +676,6 @@ mod tests {
         let sheet = handover_sheet(&db, "evt-1", 9_000).unwrap();
 
         assert_eq!(sheet.header.schedule_version, plan.version);
-        assert_eq!(sheet.header.commitment, plan.commitment);
         assert_eq!(sheet.header.planned_cells, planned.len());
         assert_eq!(
             sheet.header.gaps,
@@ -857,7 +848,6 @@ mod tests {
         let store = BlobStore::new(directory.path().join("files"));
         let db = Db::open_in_memory().unwrap();
         let settings = EventSettings {
-            pack_required: Some(false),
             ..EventSettings::default()
         };
         create_event_with_secret(

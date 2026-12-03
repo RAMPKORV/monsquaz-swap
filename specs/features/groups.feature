@@ -15,7 +15,7 @@ Feature: Classic group swaps
     Given a classic event with 20 expected participants
     When the host opens the event wizard
     Then the planner suggests 4 groups of 5 participants
-    And the planner shows the projected fun score and guardrails
+    And the planner shows the guardrails
     And the host can accept or override the suggestion
 
   Scenario: Group sizes stay in the soft bounds
@@ -59,12 +59,6 @@ Feature: Classic group swaps
     Then the planner sets K to 2
     And the plan has 4 phases
 
-  Scenario: Exhausted swap warns when it cannot fire
-    Given a classic event with 8 rounds and a group of 10 participants
-    When the host selects "swap when exhausted"
-    Then the planner warns that the group cannot exhaust before the event ends
-    And the planner suggests a K-round swap
-
   Scenario: An infeasible phase falls back to the global pool
     Given a group that cannot fill the next round
     When the planner validates the phase
@@ -94,15 +88,3 @@ Feature: Classic group swaps
     And the planner writes a new plan version with the reason group repair
     And the app records the repair in the audit log
     And a plan generation with the default rotation does not merge groups
-
-  @pending
-  Scenario: The host sees the fun score
-    Given a generated classic plan
-    When the host opens the planner
-    Then the host sees the projected fun score and guardrails
-
-  @pending
-  Scenario: The participant does not see the fun score
-    Given a generated classic plan
-    When a participant opens the season view
-    Then the participant does not see the fun score

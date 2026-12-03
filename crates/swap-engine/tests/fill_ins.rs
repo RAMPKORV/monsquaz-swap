@@ -6,19 +6,19 @@ use std::sync::{Arc, Mutex};
 
 use swap_core::{AssignmentStatus, HoleReason, Membership, Readiness, Role, RoundStatus};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DeliveryRepo, ExpiredPairRecord, ExpiredPairRepo,
-    FillInChainRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord,
-    ParticipantRepo, PlanAssignmentRecord, PlanRepo, RoundRepo, SeenRepo, TrackRepo,
+    AssignmentRepo, AuditRepo, Db, ExpiredPairRecord, ExpiredPairRepo, FillInChainRepo,
+    HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo,
+    PlanAssignmentRecord, PlanRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_discord::FakeDiscord;
 use swap_engine::{
-    DeliveryWorker, Effect, EngineError, EventSettings, ExpiryProtection, FillInFlow, FillInTier,
-    JoinRequest, LeaveActor, PassthroughPreparer, ReofferAfterExpiry, SubmitRequest,
-    assign_fill_in, claim, create_event_with_secret, event_status, fill_in_available,
-    fill_in_candidates, fill_in_review, generate_schedule, join_with_seed, leave_event,
-    lock_roster, move_round_deadline, open_round, open_seed_round, participant_schedule,
-    pass_fill_in_unchanged, reveal_package, round_holes, set_track_title, skip, start_event,
-    start_event_accepting_gaps, start_fill_in_list, submit, tick_deadlines,
+    DeliveryWorker, Effect, EngineError, EventSettings, FillInFlow, FillInTier, JoinRequest,
+    LeaveActor, PassthroughPreparer, SubmitRequest, assign_fill_in, claim,
+    create_event_with_secret, event_status, fill_in_available, fill_in_candidates, fill_in_review,
+    generate_schedule, join_with_seed, leave_event, lock_roster, move_round_deadline, open_round,
+    open_seed_round, participant_schedule, pass_fill_in_unchanged, reveal_package, round_holes,
+    set_track_title, skip, start_event, start_event_accepting_gaps, start_fill_in_list, submit,
+    tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -1034,37 +1034,9 @@ fn a_declined_host_appointment_opens_a_host_decision() {
     assert_eq!(fill_in_decisions(&fixture.db), 0);
 }
 
-// scenario: A fill-in chain respects quiet hours
-#[test]
-fn a_chain_waits_for_quiet_hours_to_end() {
-    let fixture = Fixture::started(4, flow(FillInFlow::AutoChain));
-    add_fill_in(&fixture.db, "sleeper");
-    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
-    let (holder, _, track) = round_zero[0].clone();
-    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
-    assert!(
-        fill_in_offer(&fixture.db, &track).is_none(),
-        "00:38 UTC is quiet"
-    );
-    let chains = FillInChainRepo::list_active(fixture.db.conn(), EVENT).unwrap();
-    assert_eq!(chains.len(), 1);
-    assert!(chains[0].current_assignment_id.is_none());
-
-    tick_deadlines(&fixture.db, T4 + 3_600).unwrap();
-    assert!(fill_in_offer(&fixture.db, &track).is_none());
-    let morning = T4 + 8 * 3_600;
-    tick_deadlines(&fixture.db, morning).unwrap();
-    let (user_id, offer_id) = fill_in_offer(&fixture.db, &track).unwrap();
-    assert_eq!(user_id, "sleeper");
-    let offer = AssignmentRepo::get(fixture.db.conn(), &offer_id)
-        .unwrap()
-        .unwrap();
-    assert_eq!(offer.offered_at, morning);
-}
-
 // scenario: A fill-in chain never moves a round
 #[test]
-fn opening_the_next_round_stops_a_waiting_chain() {
+fn a_chain_offer_does_not_open_the_next_round() {
     let fixture = Fixture::started(4, flow(FillInFlow::AutoChain));
     add_fill_in(&fixture.db, "sleeper");
     let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
@@ -1075,24 +1047,16 @@ fn opening_the_next_round_stops_a_waiting_chain() {
             fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
         }
     }
-    assert_eq!(
-        FillInChainRepo::list_active(fixture.db.conn(), EVENT)
-            .unwrap()
-            .len(),
-        1
-    );
-    open_round(&fixture.db, EVENT, 1, T4 + 100).unwrap();
-    assert!(
-        FillInChainRepo::list_active(fixture.db.conn(), EVENT)
-            .unwrap()
-            .is_empty()
-    );
+    // D-117: no quiet hours, so the chain offers the slot at once.
+    let track = &round_zero[0].2;
+    let (user_id, _) = fill_in_offer(&fixture.db, track).unwrap();
+    assert_eq!(user_id, "sleeper");
+    // The host decides when the next round opens (invariant 5).
     tick_deadlines(&fixture.db, T4 + 8 * 3_600).unwrap();
     assert!(
-        AssignmentRepo::list_active(fixture.db.conn(), EVENT)
+        swap_db::RoundRepo::get(fixture.db.conn(), EVENT, 3)
             .unwrap()
-            .iter()
-            .all(|assignment| assignment.participant_id != "sleeper")
+            .is_none_or(|round| round.status != swap_core::RoundStatus::Open)
     );
 }
 
@@ -1127,47 +1091,6 @@ fn a_chain_resumes_after_a_restart() {
     assert_ne!(second, first);
     let chain = FillInChainRepo::list_active(db.conn(), EVENT).unwrap();
     assert_eq!(chain[0].offers, 2);
-}
-
-// scenario: A signup without a seed becomes a fill-in at the lock
-#[test]
-fn an_unseeded_signup_becomes_a_fill_in_and_gets_one_dm() {
-    let directory = tempfile::tempdir().unwrap();
-    let db = Db::open(directory.path().join("swap.db")).unwrap();
-    let store = BlobStore::new(directory.path().join("blobs"));
-    seed_event(&db, &store, 4, &EventSettings::default(), 4);
-    // One person signed up and sent no seed before the lock.
-    ParticipantRepo::upsert(
-        db.conn(),
-        &ParticipantRecord {
-            event_id: EVENT.to_string(),
-            user_id: "unseeded".to_string(),
-            display_name: "Unseeded".to_string(),
-            role: Role::Participant,
-            membership: Membership::SignedUp,
-            readiness: Readiness::Ready,
-            timezone: "UTC".to_string(),
-            max_handoffs: 4,
-            created_at: T0,
-            updated_at: T0,
-        },
-    )
-    .unwrap();
-    lock_roster(&db, EVENT, T1).unwrap();
-    let participant = ParticipantRepo::get(db.conn(), EVENT, "unseeded")
-        .unwrap()
-        .unwrap();
-    assert_eq!(participant.role, Role::FillIn);
-    let mut dms = Vec::new();
-    for row in DeliveryRepo::pending(db.conn(), 100).unwrap() {
-        if let Ok(swap_engine::PendingDelivery::Dm { user_id, content }) =
-            swap_engine::PendingDelivery::decode(&row.payload)
-            && user_id == "unseeded"
-        {
-            dms.push(content);
-        }
-    }
-    assert_eq!(dms, vec![swap_engine::copy::fill_in_notice().to_string()]);
 }
 
 // ---- D-063, D-064, D-069, D-070, and MSW-084 -------------------------------
@@ -1489,125 +1412,75 @@ fn a_reoffer_after_a_pre_claim_skip_can_be_claimed() {
     assert_ne!(first.assignment_id, second.assignment_id);
 }
 
-// scenario: A fill-in re-offer waits for the cooldown
-#[test]
-fn a_reoffer_after_an_expired_fill_in_offer_waits_for_the_cooldown() {
-    let fixture = Fixture::started(
-        4,
-        EventSettings {
-            reoffer_after_expiry: ReofferAfterExpiry::AfterCooldown,
-            expiry_protection: ExpiryProtection::None,
-            ..EventSettings::default()
-        },
-    );
-    add_fill_in(&fixture.db, "volunteer");
-    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
-    let (holder, _, track) = round_zero[0].clone();
-    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
-    let first = assign_fill_in(
-        &fixture.db,
-        EVENT,
-        &track,
-        2,
-        "volunteer",
-        Some(T4 + 100),
-        T4 + 2,
-    )
-    .unwrap();
-    tick_deadlines(&fixture.db, T4 + 100).unwrap();
-    assert_eq!(
-        AssignmentRepo::get(fixture.db.conn(), &first.assignment_id)
-            .unwrap()
-            .unwrap()
-            .status,
-        AssignmentStatus::Expired
-    );
-    let early =
-        assign_fill_in(&fixture.db, EVENT, &track, 2, "volunteer", None, T4 + 101).unwrap_err();
-    assert!(matches!(early, EngineError::FillInNotEligible(_)));
-    let second = assign_fill_in(
-        &fixture.db,
-        EVENT,
-        &track,
-        2,
-        "volunteer",
-        None,
-        T4 + 24 * 60 * 60 + 101,
-    )
-    .unwrap();
-    claim(
-        &fixture.db,
-        &fixture.store,
-        EVENT,
-        &second.assignment_id,
-        "volunteer",
-        T4 + 24 * 60 * 60 + 102,
-    )
-    .expect("a pair can come back after the cooldown");
-}
-
-// scenario: The default re-offer rule blocks an expired fill-in pair
-// scenario: An automatic fill-in chain does not bypass the host re-offer
-#[test]
-fn an_auto_chain_does_not_use_host_decides_for_an_expired_pair() {
-    let fixture = Fixture::started(
-        4,
-        EventSettings {
-            fill_in_flow: FillInFlow::AutoChain,
-            reoffer_after_expiry: ReofferAfterExpiry::HostDecides,
-            expiry_protection: ExpiryProtection::None,
-            ..EventSettings::default()
-        },
-    );
-    add_fill_in(&fixture.db, "volunteer");
-    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
-    let (holder, _, track) = round_zero[0].clone();
+/// Record that `person` let an offer of `track` expire before.
+fn expired_pair(fixture: &Fixture, track: &str, person: &str) {
     ExpiredPairRepo::record(
         fixture.db.conn(),
         &ExpiredPairRecord {
             event_id: EVENT.to_string(),
-            track_code: track.clone(),
-            participant_id: "volunteer".to_string(),
+            track_code: track.to_string(),
+            participant_id: person.to_string(),
             expiries: 1,
             last_expired_at: T4,
-            cooldown_until: None,
             last_assignment_id: Some("old-fill-in".to_string()),
         },
     )
     .unwrap();
+}
 
-    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
-    let chain = FillInChainRepo::list_for_event(fixture.db.conn(), EVENT)
+fn chain_offer(fixture: &Fixture) -> Option<String> {
+    FillInChainRepo::list_for_event(fixture.db.conn(), EVENT)
         .unwrap()
         .into_iter()
         .next()
-        .expect("the auto chain starts");
-    let offered_to = chain
+        .expect("the auto chain starts")
         .current_assignment_id
         .as_deref()
         .and_then(|id| AssignmentRepo::get(fixture.db.conn(), id).unwrap())
-        .map(|assignment| assignment.participant_id);
-    assert_ne!(
-        offered_to.as_deref(),
-        Some("volunteer"),
-        "an automatic chain is not a host decision"
-    );
-
-    let appointment =
-        assign_fill_in(&fixture.db, EVENT, &track, 2, "volunteer", None, T4 + 10).unwrap();
-    claim(
-        &fixture.db,
-        &fixture.store,
-        EVENT,
-        &appointment.assignment_id,
-        "volunteer",
-        T4 + 11,
-    )
-    .expect("a host appointment can use the expired pair");
+        .map(|assignment| assignment.participant_id)
 }
 
+// scenario: A fill-in chain re-offers an expired pair only as a last resort
 #[test]
-fn the_default_reoffer_rule_blocks_an_expired_fill_in_pair() {
+fn an_auto_chain_passes_over_an_expired_pair_when_someone_else_can_take_it() {
+    let fixture = Fixture::started(
+        4,
+        EventSettings {
+            fill_in_flow: FillInFlow::AutoChain,
+            ..EventSettings::default()
+        },
+    );
+    add_fill_in(&fixture.db, "volunteer");
+    add_fill_in(&fixture.db, "other");
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (holder, _, track) = round_zero[0].clone();
+    expired_pair(&fixture, &track, "volunteer");
+    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
+    assert_ne!(chain_offer(&fixture).as_deref(), Some("volunteer"));
+}
+
+// scenario: A fill-in chain re-offers an expired pair only as a last resort
+#[test]
+fn an_auto_chain_uses_an_expired_pair_as_the_last_resort_and_the_host_can_appoint_it() {
+    let fixture = Fixture::started(
+        4,
+        EventSettings {
+            fill_in_flow: FillInFlow::AutoChain,
+            ..EventSettings::default()
+        },
+    );
+    add_fill_in(&fixture.db, "volunteer");
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (holder, _, track) = round_zero[0].clone();
+    expired_pair(&fixture, &track, "volunteer");
+    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
+    assert_eq!(
+        chain_offer(&fixture).as_deref(),
+        Some("volunteer"),
+        "nobody else can take it, so the pair comes back"
+    );
+
+    // No cooldown: a host appointment can use the expired pair at once.
     let fixture = Fixture::started(4, EventSettings::default());
     add_fill_in(&fixture.db, "volunteer");
     let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
@@ -1631,17 +1504,17 @@ fn the_default_reoffer_rule_blocks_an_expired_fill_in_pair() {
             .status,
         AssignmentStatus::Expired
     );
-    let refused = assign_fill_in(
+    let again = assign_fill_in(&fixture.db, EVENT, &track, 2, "volunteer", None, T4 + 101)
+        .expect("no cooldown blocks the host");
+    claim(
         &fixture.db,
+        &fixture.store,
         EVENT,
-        &track,
-        2,
+        &again.assignment_id,
         "volunteer",
-        None,
-        T4 + 10 * 24 * 60 * 60,
+        T4 + 102,
     )
-    .unwrap_err();
-    assert!(matches!(refused, EngineError::FillInNotEligible(_)));
+    .expect("the person can claim it");
 }
 
 #[test]

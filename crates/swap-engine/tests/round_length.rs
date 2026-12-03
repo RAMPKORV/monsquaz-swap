@@ -44,7 +44,6 @@ impl Fixture {
         let db = Db::open(directory.path().join("swap.db")).unwrap();
         let store = BlobStore::new(directory.path().join("blobs"));
         let settings = EventSettings {
-            pack_type: Some("none".to_string()),
             ..EventSettings::default()
         };
         create_event_with_secret(&db, EVENT, "Winter Swap", 42, &settings, Some(SECRET), T0)

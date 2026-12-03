@@ -19,8 +19,7 @@ use swap_files::{BlobStore, PackReport, intake_report, module_profile, pack_base
 use thiserror::Error;
 
 use crate::delivery::{DeliveryError, PendingDelivery, enqueue_pending};
-use crate::engine::{EngineError, event_pack, load_event, parse_settings};
-use crate::settings::PackType;
+use crate::engine::{EngineError, event_pack, load_event};
 
 pub const REVIEW_ACTION: &str = "Seed pack review";
 pub const KEEP_ACTION: &str = "Seed pack kept";
@@ -64,10 +63,10 @@ pub struct SeedReview {
 impl SeedReview {
     /// One line of the host decision card.
     pub fn card_line(&self) -> String {
+        // D-113: the host names the track by its seed owner.
         format!(
-            "Track {} — {}: {} {}",
-            self.track_code,
-            self.display_name,
+            "{}: {} {}",
+            crate::copy::possessive_seed(&self.display_name),
             self.reasons.join(" "),
             self.fix
         )
@@ -110,14 +109,7 @@ pub fn record_seed_review(
         filename,
         bytes,
     } = *intake;
-    let event = load_event(db, event_id)?;
-    let settings = parse_settings(&event)?;
-    if !matches!(
-        settings.pack_type(),
-        PackType::TemplateSamples | PackType::SamplesOnly
-    ) {
-        return Ok(None);
-    }
+    load_event(db, event_id)?;
     let Some(pack) = event_pack(db.conn(), event_id)? else {
         return Ok(None);
     };

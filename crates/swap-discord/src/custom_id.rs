@@ -46,7 +46,6 @@ pub enum Action {
     Region,
     /// Set the timezone. The token is the zone index, or `skip`.
     Zone,
-    Verify,
     /// Accept one co-host invite (MSW-117).
     CoHostAccept,
     /// Decline one co-host invite (MSW-117).
@@ -57,6 +56,9 @@ pub enum Action {
     /// Run one option of a host decision card in the host alert thread
     /// (MSW-281). The token is `<assignment id>-<option>`.
     HostDecide,
+    /// Add, change, or clear the note of one submitted turn (D-117). The
+    /// token is the turn.
+    Note,
 }
 
 impl Action {
@@ -92,11 +94,11 @@ impl Action {
             Self::Tracks => "tracks",
             Self::Region => "region",
             Self::Zone => "zone",
-            Self::Verify => "verify",
             Self::CoHostAccept => "cohost_ok",
             Self::CoHostDecline => "cohost_no",
             Self::CoHostDecide => "cohost_go",
             Self::HostDecide => "host_go",
+            Self::Note => "note",
         }
     }
 
@@ -132,11 +134,11 @@ impl Action {
             "tracks" => Self::Tracks,
             "region" => Self::Region,
             "zone" => Self::Zone,
-            "verify" => Self::Verify,
             "cohost_ok" => Self::CoHostAccept,
             "cohost_no" => Self::CoHostDecline,
             "cohost_go" => Self::CoHostDecide,
             "host_go" => Self::HostDecide,
+            "note" => Self::Note,
             _ => return None,
         })
     }
@@ -391,11 +393,11 @@ mod tests {
                 Action::Tracks,
                 Action::Region,
                 Action::Zone,
-                Action::Verify,
                 Action::CoHostAccept,
                 Action::CoHostDecline,
                 Action::CoHostDecide,
                 Action::HostDecide,
+                Action::Note,
             ];
             let id = CustomId::new(event, actions[action_index], token).unwrap();
             let parsed = CustomId::parse(&id.to_string()).unwrap();

@@ -8,17 +8,13 @@ describe("join card with an open schedule", () => {
   // scenario: An open schedule shows assignments only
   // scenario: Open schedule discloses the visible assignments
   it("discloses the open schedule with what it shows and hides", () => {
-    const { container } = render(
-      <JoinInstructions formats={["it"]} maxMib={20} openSchedule />,
-    );
+    const { container } = render(<JoinInstructions formats={["it"]} maxMib={20} openSchedule />);
     expect(screen.getByText(/This event uses an open schedule/)).toBeVisible();
     const text = container.textContent ?? "";
-    expect(text).toContain(
-      "Everyone can see who edits which track in each round.",
-    );
-    expect(text).toContain(
-      "Seed owners, titles, and comments stay hidden until the reveal.",
-    );
+    expect(text).toContain("everyone can see who edits which track in each round.");
+    // D-114: the open schedule is not anonymous, and the card says so.
+    expect(text).toContain("It is not anonymous between participants");
+    expect(text).not.toContain("stay hidden until the reveal");
     expect(text).not.toMatch(/no anonymity|seed owners, editor names/);
   });
 
@@ -31,6 +27,7 @@ describe("join card with an open schedule", () => {
     ).toBeVisible();
   });
 
+  // scenario: A closed join card shows no join step
   // TODO(scenario): map "A closed join card sells no join" after approval.
   it("sells no join when the card is closed", () => {
     const { container } = render(
@@ -38,7 +35,7 @@ describe("join card with an open schedule", () => {
         formats={["it"]}
         maxMib={20}
         open={false}
-        detail="Seed intake is closed. Nobody can join now."
+        detail="The participants are fixed. Nobody can join now."
         seedStep={null}
       />,
     );
@@ -50,18 +47,17 @@ describe("join card with an open schedule", () => {
     expect(text).toContain(".it");
   });
 
-  // TODO(scenario): map "The retry advice waits for the bot" after approval.
+  // scenario: The join card stops the retry advice while the bot is online
   it("drops the run-it-again advice while the bot is online", () => {
     render(<JoinInstructions formats={["it"]} maxMib={20} botOnline />);
     expect(screen.queryByText(/run it again/i)).toBeNull();
-    expect(screen.getByText("/swap join")).toBeVisible();
+    expect(screen.getAllByText("/swap join")).toHaveLength(1);
   });
 
+  // scenario: The join card keeps the retry advice while the bot is not online
   it("keeps the run-it-again advice while the bot is not online", () => {
     render(<JoinInstructions formats={["it"]} maxMib={20} />);
-    expect(
-      screen.getAllByText(/If the bot does not answer within a minute/i)[0],
-    ).toBeVisible();
+    expect(screen.getAllByText(/If the bot does not answer within a minute/i)[0]).toBeVisible();
   });
 
   // MSW-284: the join card names the host link for a second account.

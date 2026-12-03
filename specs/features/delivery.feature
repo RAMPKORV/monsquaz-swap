@@ -25,13 +25,13 @@ Feature: Claim and submit delivery
     And the app keeps the earlier version in the track history
     And the bot confirms which version is current
 
-  @pending
   Scenario: A blocked DM uses a private thread
     Given a participant with a claimed track
+    And the host turned on the private-thread fallback
     When the bot cannot send a direct message
-    Then the bot creates or uses a host-approved private thread
+    Then the bot creates or uses one private thread for the participant
     And the bot sends the file there
-    And the host sees the delivery failure and the fallback
+    And the audit log records the fallback
 
   Scenario: A participant skips after claiming
     Given a participant who claimed a track
@@ -56,7 +56,7 @@ Feature: Claim and submit delivery
     When the offer expires
     Then the track returns to the pool
     And the app does not record the pair as seen
-    And with the default re-offer setting the app never offers that track to that participant again in this event
+    And the app offers that track to that participant again only when no other person can take it
     And the app offers the track to another eligible participant
 
   @pending
@@ -73,13 +73,12 @@ Feature: Claim and submit delivery
     Then the bot does not store the file as an assignment
     And the bot explains that no active track exists
 
-  @pending
   Scenario: A receipt names the next action
     Given a valid submission
     When the app stores the file
     Then the bot sends a receipt
     And the receipt states the current version and the next expected action
-    And the receipt does not name another participant
+    And the receipt does not name another participant or a track code
 
   Scenario: The host opens the next round
     Given a classic event with every assignment resolved
@@ -95,7 +94,7 @@ Feature: Claim and submit delivery
     And the DM carries a Claim button, a Skip button, a "What happens?" button, and a "Leave event" button
     And the Claim button claims only that offer
     And the Skip button skips only that offer
-    And the "What happens?" answer states that Skip ends this track for the participant
+    And the "What happens?" answer states that a skipped offer can come back later
 
   Scenario: An old offer button changes nothing
     Given a participant with an offer button from an offer that ended
@@ -109,7 +108,6 @@ Feature: Claim and submit delivery
     When the host presses Reveal
     Then the bot sends one reveal DM in one host-approved private thread
 
-  @pending
   Scenario: A repeated receipt is one message
     Given a participant who sent a seed
     And the bot sent the seed receipt

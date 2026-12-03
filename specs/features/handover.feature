@@ -8,7 +8,7 @@ Feature: Handover sheet
     When the host saves the handover sheet
     Then the sheet has one row for each track and exchange round
     And every planned cell names its planned holder
-    And the header names the event, the mode, the commitment, the schedule version, and the export time
+    And the header names the event, the mode, the schedule version, and the export time
 
   @pending
   Scenario: The host saves the sheet during the event

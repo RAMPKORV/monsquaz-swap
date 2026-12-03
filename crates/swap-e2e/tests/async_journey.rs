@@ -58,7 +58,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
             "my seed",
         )
         .expect("the seed must send");
-        app.wait_for_dm(user, "Seed received", timeout())
+        app.wait_for_dm(user, "Your seed is in:", timeout())
             .await
             .expect("the seed receipt must arrive");
     }
@@ -66,7 +66,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
         let messages = app.sim.bot_messages_for(user);
         let Some(receipt) = messages
             .iter()
-            .position(|message| message.contains("Seed received for track"))
+            .position(|message| message.contains("Your seed is in:"))
         else {
             continue;
         };
@@ -82,7 +82,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
     }
     let lock = app.lock_roster(&event).expect("the roster must lock");
     assert_eq!(lock.active, 4);
-    assert_eq!(lock.fill_ins, 0);
+    assert_eq!(lock.dropped, 0);
     app.start_async_event(&event)
         .expect("the async event must start");
     assert_eq!(
@@ -208,9 +208,9 @@ async fn the_full_async_journey_reaches_a_reveal() {
             app.with_db(|db| {
                 swap_db::HostDecisionRepo::open_for_assignment(db.conn(), &assignment.id, "expiry")
                     .unwrap()
-                    .is_some()
+                    .is_none()
             }),
-            "the expiry of {} opens a host decision",
+            "D-118: the expiry of {} opens no host decision",
             assignment.id
         );
     }
@@ -252,26 +252,21 @@ async fn the_full_async_journey_reaches_a_reveal() {
         }
         app.advance(hour());
     }
-    let (readiness, cooldown) = app.with_db(|db| {
-        let readiness = swap_db::ParticipantRepo::get(db.conn(), &event, jonas)
+    let readiness = app.with_db(|db| {
+        swap_db::ParticipantRepo::get(db.conn(), &event, jonas)
             .unwrap()
             .unwrap()
-            .readiness;
-        let cooldown = swap_db::ExpiryStateRepo::get(db.conn(), &event, jonas)
-            .unwrap()
-            .and_then(|state| state.cooldown_until);
-        (readiness, cooldown)
+            .readiness
     });
     assert!(
         offered,
         "jonas must have an active offer after the pause wave; readiness={readiness:?}, \
-         cooldown_until={cooldown:?}, now={}",
+         now={}",
         app.now()
     );
     if let Err(error) = app.wait_for_dm(jonas, "A track for you.", timeout()).await {
         panic!(
-            "the offer DM did not arrive: {error}; readiness={readiness:?}, \
-             cooldown_until={cooldown:?}, now={}",
+            "the offer DM did not arrive: {error}; readiness={readiness:?}, now={}",
             app.now()
         );
     }
@@ -291,10 +286,9 @@ async fn the_full_async_journey_reaches_a_reveal() {
         .expect("the edit must land");
 
     // Two people still hold the wave's offer and never claim it. An unclaimed
-    // async offer cannot be marked missed, so the host stops the queue, lets
-    // both claim windows close, and dismisses the two expiry cards the default
-    // preset opens (D-103). An unclaimed offer is not seen, so the tracks stay
-    // free for the reveal.
+    // async offer cannot be marked missed, so the host stops the queue and
+    // lets both claim windows close. An unclaimed offer is not seen, so the tracks stay
+    // free for the reveal. D-118: the expiries open no card.
     app.with_db(|db| swap_engine::stop_async_event(db, &event, app.now()))
         .expect("the host must stop the queue");
     let open = app.with_db(|db| swap_db::AssignmentRepo::list_active(db.conn(), &event).unwrap());
@@ -318,23 +312,13 @@ async fn the_full_async_journey_reaches_a_reveal() {
     })
     .await
     .expect("both offers must expire");
-    let cards = app.with_db(|db| swap_db::HostDecisionRepo::list_open(db.conn(), &event).unwrap());
+    // D-118: an expiry opens no host card; the host only gets a notice.
     assert!(
-        cards.iter().filter(|card| card.kind == "expiry").count() >= 2,
-        "each expired offer opens a host card"
+        app.with_db(|db| swap_db::HostDecisionRepo::list_open(db.conn(), &event).unwrap())
+            .iter()
+            .all(|card| card.kind != "expiry"),
+        "an expired offer opens no host card"
     );
-    app.with_db(|db| {
-        for card in cards.iter().filter(|card| card.kind == "expiry") {
-            swap_engine::decide_expiry(db, &card.id, "ignore", app.now())
-                .expect("the host must dismiss the expiry card");
-        }
-        assert!(
-            swap_db::HostDecisionRepo::list_open(db.conn(), &event)
-                .unwrap()
-                .is_empty(),
-            "the host resolved every open card"
-        );
-    });
 
     let revealed = app.reveal(&event).expect("the host must reveal");
     assert_eq!(revealed.tracks.len(), 4);

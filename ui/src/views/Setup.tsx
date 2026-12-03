@@ -1,54 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { EventDraft, SetupData, SetupReadiness } from "../types";
+import type { EventDraft, EventSummary, SetupData, SetupReadiness } from "../types";
 import { Button, Field, PageHeader, Skeleton, Toggle } from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
+import { earlySignupLine } from "./mission/phase";
 import { claimCapSentence } from "../components/claimCap";
 import { StatusPostToggle } from "../StatusPostToggle";
 import { countOf, messages } from "../i18n";
-
-/** A clock hour, always in the 24-hour form that host copy uses. */
-const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
-  value: hour,
-  label: `${String(hour).padStart(2, "0")}:00`,
-}));
-
-function HourOfDayField({
-  id,
-  field,
-  label,
-  helpId,
-  help,
-  value,
-  onChange,
-}: {
-  id: string;
-  field: string;
-  label: string;
-  helpId: string;
-  help: string;
-  value: number;
-  onChange: (hour: number) => void;
-}) {
-  return (
-    <Field label={label} htmlFor={id} helpId={helpId} help={help}>
-      <select
-        id={id}
-        data-field={field}
-        className="input"
-        aria-describedby={helpId}
-        value={value}
-        onChange={(event) => onChange(Number(event.target.value))}
-      >
-        {hourOptions.map((hour) => (
-          <option value={hour.value} key={hour.value}>
-            {hour.label}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
-}
 
 function stepEntries(editing: boolean) {
   return [
@@ -56,7 +14,7 @@ function stepEntries(editing: boolean) {
     {
       id: "files",
       label: "Starter pack",
-      detail: "Type and review",
+      detail: "Optional",
     },
     { id: "groups", label: "Groups", detail: "Rotation and cadence" },
     {
@@ -93,84 +51,22 @@ const NAME_FAILURE = "Add an event name to continue.";
 const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";
 
 /**
- * A size preset. It writes two existing fields; the total rounds are the
- * editing rounds plus the seed round (MSW-163).
+ * The event shape in one plain sentence (R1 #4). D-117: the round count
+ * follows the number of people; the host can set a maximum.
  */
-const setupPresets = [
-  { id: "small", label: "Small · 3 tracks each", rounds: 3, claimCap: 3 },
-  { id: "medium", label: "Medium · 7 tracks each", rounds: 7, claimCap: 7 },
-  { id: "large", label: "Large · 15 tracks each", rounds: 15, claimCap: 15 },
-] as const;
-
-type SetupPreset = (typeof setupPresets)[number];
-
-/** The shape fields that the override label can name. Name and zone stay out. */
-const shapeLabels: Partial<Record<keyof EventDraft, string>> = {
-  mode: "mode",
-  rounds: "editing rounds",
-  claimWindowHours: "claim window",
-  roundWindowHours: "round window",
-  quietHoursStart: "quiet hours start",
-  quietHoursEnd: "quiet hours end",
-  packType: "starter pack type",
-  packRequired: "starter pack requirement",
-  groupMode: "group suggestion",
-  groupCount: "groups",
-  groupSize: "people per group",
-  rotation: "rotation",
-  swapCadence: "swap cadence",
-  scheduleVisibility: "schedule visibility",
-  handoffPolicy: "participation",
-  asyncExpectedSongs: "expected tracks",
-  asyncClaimsPerParticipant: "claim cap",
-  asyncReleaseTime: "release time",
-  asyncLateSeeds: "late seeds",
-  claimReminderHours: "claim reminder",
-  expiryProtection: "expiry protection",
-  reofferAfterExpiry: "re-offer after expiry",
-  fillInWindowHours: "fill-in edit window",
-  fillInClaimWindowHours: "fill-in claim window",
-  fillInFlow: "fill-in flow",
-};
-
-/** The shape fields that differ from the draft at the last preset click. */
-function changedShape(before: EventDraft, draft: EventDraft): string[] {
-  return (Object.keys(shapeLabels) as Array<keyof EventDraft>).flatMap((key) => {
-    const a = before[key];
-    const b = draft[key];
-    const differs =
-      Array.isArray(a) || Array.isArray(b) ? JSON.stringify(a) !== JSON.stringify(b) : a !== b;
-    return differs ? [shapeLabels[key]!] : [];
-  });
-}
-
-/** The preset that the draft still matches, if any. No preset id is stored. */
-function matchingPreset(draft: EventDraft): SetupPreset | null {
-  return (
-    setupPresets.find(
-      (preset) =>
-        draft.rounds === preset.rounds && draft.asyncClaimsPerParticipant === preset.claimCap,
-    ) ?? null
-  );
-}
-
-/** Total rounds, editing rounds, and the claim cap in one derived line. */
-function shapeSummary(draft: EventDraft): string {
-  const editing = draft.rounds;
-  const cap = draft.asyncClaimsPerParticipant ?? editing;
-  // The per-person limit in plain words; "cap 3" is jargon (MSW-206).
-  const limit = cap !== null ? `each person edits at most ${countOf(cap, "track")}` : null;
+export function shapeSummary(draft: EventDraft): string {
   if (draft.mode === "Async") {
-    return limit ? `Queue · ${limit}` : "Queue · edits per person from the seeded tracks";
+    const cap = draft.asyncClaimsPerParticipant;
+    return cap === null
+      ? "Each person edits as many tracks as the queue allows."
+      : `Each person edits up to ${countOf(cap, "track")}.`;
   }
-  if (editing === null) {
-    return limit
-      ? `Rounds follow the seeded track count · ${limit}`
-      : "Rounds follow the seeded track count · edits per person from the participants";
+  if (draft.rounds !== null) {
+    return `The round count follows the number of people, up to ${countOf(draft.rounds + 1, "round")}.`;
   }
-  return `${countOf(editing + 1, "round")} · ${countOf(editing, "editing round")}${
-    limit ? ` · ${limit}` : ""
-  }`;
+  return draft.handoffPolicy === "Strict"
+    ? "The round count follows the number of people. Each person edits every other track once."
+    : "The round count follows the number of people. Each person edits up to their claim cap.";
 }
 
 function claimReminderInvalid(draft: EventDraft): boolean {
@@ -503,12 +399,12 @@ export function SetupView({
         description={
           !editing
             ? data.firstRun
-              ? "Set the shape before anyone seeds a track. These choices lock when you close joining."
+              ? "Set the shape before anyone sends a first track (seed). These choices lock when you close joining."
               : "Set the shape for a new event. These choices lock when you close joining."
             : locked && editable.size === 0
               ? "The event is revealed."
               : locked
-                ? "The plan is set, so most settings are locked. You can change the round length and the quiet hours."
+                ? "The plan is set, so most settings are locked. You can change the round length."
                 : `Change the settings of ${data.event?.name}. These choices lock when you close joining.`
         }
         actions={editing ? null : <span className="page-header__note">New event draft</span>}
@@ -643,24 +539,20 @@ export function SetupView({
                 tracks={data.event?.tracks ?? null}
               />
             ) : null}
-            {editing && step === 1 ? <FilesStep draft={draft} update={update} /> : null}
+            {editing && step === 1 ? <FilesStep /> : null}
             {editing && step === 2 ? (
               draft.mode === "Async" ? (
                 <div className="wizard-grid">
                   <p className="field-help">
                     The queue has no rounds and no groups. The claim window, edit window, expected
-                    tracks, claim cap, release time, and late-seed policy are in Basics.
+                    tracks, claim cap, and release time are in Basics.
                   </p>
                   <p className="field-help">
                     Claim reminder:{" "}
                     {draft.claimReminderHours === null
                       ? "none"
                       : `${draft.claimReminderHours} hours after the offer`}
-                    . Release time: {draft.asyncReleaseTime}. Expiry:{" "}
-                    {draft.expiryProtection === "host_review"
-                      ? "host review"
-                      : "strike and cooldown"}
-                    .
+                    . Release time: {draft.asyncReleaseTime}.
                   </p>
                   <Button variant="secondary" onClick={() => setStep(0)}>
                     Edit async settings
@@ -875,29 +767,11 @@ function LockedSetup({
                   This length applies from Round {fromRound} onward.
                 </p>
               ) : null}
-              {editable.has("quiet_hours") ? (
-                <>
-                  <HourOfDayField
-                    id="locked-quiet-start"
-                    field="locked-quiet-start"
-                    label="Quiet hours start"
-                    helpId="locked-quiet-start-help"
-                    help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
-                    value={draft.quietHoursStart}
-                    onChange={(hour) => update("quietHoursStart", hour)}
-                  />
-                  <HourOfDayField
-                    id="locked-quiet-end"
-                    field="locked-quiet-end"
-                    label="Quiet hours end"
-                    helpId="locked-quiet-end-help"
-                    help="The first local hour when a reminder can arrive."
-                    value={draft.quietHoursEnd}
-                    onChange={(hour) => update("quietHoursEnd", hour)}
-                  />
-                </>
-              ) : null}
             </div>
+          ) : null}
+          {/* D-118: the engine keeps these editable after the lock. */}
+          {editable.has("extension_policy") || editable.has("auto_skip") ? (
+            <TurnRulesFields draft={draft} update={update} />
           ) : null}
 
           {editable.size > 0 ? (
@@ -991,6 +865,123 @@ function BasicsStep(props: {
   );
 }
 
+/**
+ * R1 #4: the main choice of the event. The create path shows it second, right
+ * after the name, never under Advanced.
+ */
+function ModeField({
+  draft,
+  update,
+}: {
+  draft: EventDraft;
+  update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+}) {
+  return (
+    <fieldset className="choice-field">
+      <legend className="field-label">How do tracks move?</legend>
+      <div className="choice-row" role="radiogroup" aria-label="Event mode">
+        {(["Classic", "Async"] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            role="radio"
+            aria-checked={draft.mode === mode}
+            className={`choice-card ${draft.mode === mode ? "choice-card--active" : ""}`}
+            onClick={() => {
+              update("mode", mode);
+              if (mode === "Async" && draft.claimReminderHours === null) {
+                update("claimReminderHours", 6);
+              }
+            }}
+          >
+            <Icon name={mode === "Classic" ? "shuffle" : "calendar"} size={20} />
+            <span>
+              <strong>{mode === "Classic" ? "Rounds" : "Queue"}</strong>
+              <small>
+                {mode === "Classic"
+                  ? "Rounds, groups, and one track per person each round."
+                  : "A shared queue. People claim a track when they are ready."}
+              </small>
+            </span>
+            {draft.mode === mode ? <Icon name="check" size={16} /> : null}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * D-118: how the app answers a request for more time, and the one opt-in that
+ * moves a track without the host (D-117). Both start at "ask me".
+ */
+function TurnRulesFields({
+  draft,
+  update,
+}: {
+  draft: EventDraft;
+  update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+}) {
+  const grace = draft.autoSkipGraceHours ?? null;
+  return (
+    <div className="form-grid" id="turn-rules">
+      <Field
+        label="More time"
+        htmlFor="extension-policy"
+        helpId="extension-policy-help"
+        help="What the app does when a person asks for more time."
+      >
+        <select
+          id="extension-policy"
+          data-field="extension-policy"
+          className="input"
+          aria-describedby="extension-policy-help"
+          value={draft.extensionPolicy ?? "ask_host"}
+          onChange={(event) =>
+            update("extensionPolicy", event.target.value as EventDraft["extensionPolicy"])
+          }
+        >
+          <option value="ask_host">Always ask me</option>
+          <option value="auto_first_six_hours">Approve the first 6 hours at once</option>
+        </select>
+      </Field>
+      <div className="field">
+        <Toggle
+          checked={grace !== null}
+          onChange={(on) => update("autoSkipGraceHours", on ? 24 : null)}
+          label="Skip a missed turn by itself"
+          description="This is the only time the app moves a track without you."
+        />
+        {grace !== null ? (
+          <Field
+            label="Skip a missed turn after"
+            htmlFor="auto-skip-hours"
+            helpId="auto-skip-help"
+            help="Hours after the deadline."
+          >
+            <div className="number-control">
+              <input
+                id="auto-skip-hours"
+                data-field="auto-skip-hours"
+                className="input"
+                type="number"
+                min={1}
+                max={168}
+                aria-describedby="auto-skip-help"
+                value={grace}
+                onChange={(event) =>
+                  update("autoSkipGraceHours", Math.max(1, Number(event.target.value) || 1))
+                }
+              />
+              <span>hours</span>
+            </div>
+          </Field>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** Every setting except the name. The one-step create path puts it in Advanced. */
 function BasicsFields({
   draft,
@@ -1001,9 +992,12 @@ function BasicsFields({
   roundsProblem,
   people,
   tracks,
+  showMode = true,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  /** False where the page already shows the mode choice above. */
+  showMode?: boolean;
   timezone?: string;
   minExchangeRounds: number;
   /** Editing rounds derived from the seeded tracks, when the event has them. */
@@ -1035,37 +1029,7 @@ function BasicsFields({
           : "custom";
   return (
     <div className="wizard-grid">
-      <fieldset className="choice-field">
-        <legend className="field-label">Mode</legend>
-        <div className="choice-row" role="radiogroup" aria-label="Event mode">
-          {(["Classic", "Async"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={draft.mode === mode}
-              className={`choice-card ${draft.mode === mode ? "choice-card--active" : ""}`}
-              onClick={() => {
-                update("mode", mode);
-                if (mode === "Async" && draft.claimReminderHours === null) {
-                  update("claimReminderHours", 6);
-                }
-              }}
-            >
-              <Icon name={mode === "Classic" ? "shuffle" : "calendar"} size={20} />
-              <span>
-                <strong>{mode === "Classic" ? "Rounds" : "Queue"}</strong>
-                <small>
-                  {mode === "Classic"
-                    ? "Rounds, groups, and one track per person each round."
-                    : "A shared queue. People claim a track when they are ready."}
-                </small>
-              </span>
-              {draft.mode === mode ? <Icon name="check" size={16} /> : null}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      {showMode ? <ModeField draft={draft} update={update} /> : null}
 
       <div className="form-grid form-grid--pairs">
         {draft.mode !== "Async" ? (
@@ -1114,7 +1078,7 @@ function BasicsFields({
             helpId="handoff-policy-help"
             help={
               draft.handoffPolicy === "Strict"
-                ? "A claim cap below the round count blocks the schedule."
+                ? "If the most tracks one person edits is below the round count, the schedule cannot fill."
                 : "Missing turns become gaps in the schedule."
             }
           >
@@ -1140,7 +1104,8 @@ function BasicsFields({
           help={
             draft.scheduleVisibility === "Hidden"
               ? "Participants see only their own assignments. Group names and which group seeded a track stay hidden."
-              : "Warning: the open schedule shows everyone who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
+              : // D-114: the one setting without participant anonymity.
+                "This turns off anonymity between participants: people can work out who made what."
           }
         >
           <select
@@ -1154,7 +1119,7 @@ function BasicsFields({
             }
           >
             <option value="Hidden">Own assignments only (recommended)</option>
-            <option value="Open">Open schedule (names visible)</option>
+            <option value="Open">Open schedule (not anonymous)</option>
           </select>
         </Field>
       </div>
@@ -1339,25 +1304,34 @@ function BasicsFields({
               </div>
             ) : null}
           </Field>
-          <HourOfDayField
-            id="quiet-start"
-            field="quiet-start"
-            label="Quiet hours start"
-            helpId="quiet-start-help"
-            help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
-            value={draft.quietHoursStart}
-            onChange={(hour) => update("quietHoursStart", hour)}
-          />
-          <HourOfDayField
-            id="quiet-end"
-            field="quiet-end"
-            label="Quiet hours end"
-            helpId="quiet-end-help"
-            help="The first local hour when a reminder can arrive."
-            value={draft.quietHoursEnd}
-            onChange={(hour) => update("quietHoursEnd", hour)}
-          />
+          {draft.mode !== "Async" ? (
+            // D-118: the last round can run longer, for the final mix.
+            <Field
+              label="Final round length"
+              htmlFor="final-round-window"
+              helpId="final-round-help"
+              help="Hours for the last round. Leave it the same as the round window for equal rounds."
+            >
+              <div className="number-control">
+                <input
+                  id="final-round-window"
+                  data-field="final-round-window"
+                  aria-describedby="final-round-help"
+                  className="input"
+                  type="number"
+                  min={12}
+                  max={336}
+                  value={draft.finalRoundWindowHours ?? draft.roundWindowHours}
+                  onChange={(event) =>
+                    update("finalRoundWindowHours", Number(event.target.value) || 12)
+                  }
+                />
+                <span>hours</span>
+              </div>
+            </Field>
+          ) : null}
         </div>
+        <TurnRulesFields draft={draft} update={update} />
       </details>
       {draft.mode === "Async" ? (
         <div className="form-grid" id="async-settings">
@@ -1461,68 +1435,13 @@ function BasicsFields({
               </div>
             ) : null}
           </Field>
-          <div>
-            <Toggle
-              checked={draft.asyncLateSeeds}
-              onChange={(checked) => update("asyncLateSeeds", checked)}
-              label="Accept late seeds"
-              description="Off by default. A late seed changes the track count and the target. The host must confirm it."
-            />
-          </div>
-          <Field
-            label="Expiry protection"
-            htmlFor="async-expiry-protection"
-            helpId="async-expiry-protection-help"
-            help="An expired offer never counts as seen. Strike and cooldown starts a 24-hour cooldown at the first expiry and pauses the participant at the second expiry. Cooldown only never pauses. Host review opens a decision. None has no automatic effect."
-          >
-            <select
-              id="async-expiry-protection"
-              data-field="async-expiry-protection"
-              className="input"
-              aria-describedby="async-expiry-protection-help"
-              value={draft.expiryProtection}
-              onChange={(event) =>
-                update("expiryProtection", event.target.value as EventDraft["expiryProtection"])
-              }
-            >
-              <option value="strike_cooldown">Strike and cooldown</option>
-              <option value="cooldown_only">Cooldown only</option>
-              <option value="host_review">Host review</option>
-              <option value="none">None</option>
-            </select>
-          </Field>
-          <Field
-            label="Re-offer after expiry"
-            htmlFor="async-reoffer"
-            helpId="async-reoffer-help"
-            help={
-              <>
-                Never: the app never offers the same track to the same person again.
-                <br />
-                After cooldown: the app can offer it again after the 24-hour cooldown.
-                <br />
-                Last resort: only when no other person can take the track.
-                <br />
-                Host decides: the expiry opens a decision for you.
-              </>
-            }
-          >
-            <select
-              id="async-reoffer"
-              data-field="async-reoffer"
-              className="input"
-              aria-describedby="async-reoffer-help"
-              value={draft.reofferAfterExpiry}
-              onChange={(event) =>
-                update("reofferAfterExpiry", event.target.value as EventDraft["reofferAfterExpiry"])
-              }
-            >
-              <option value="never">Never</option>
-              <option value="after_cooldown">After cooldown</option>
-              <option value="last_resort">Last resort</option>
-              <option value="host_decides">Host decides</option>
-            </select>
-          </Field>
+          {/* D-117/D-118: late tracks and expiry are fixed behaviour, so the
+              host reads one line instead of three controls. */}
+          <p className="field-help" id="async-fixed-rules">
+            A late first track waits for your approval until you close joining. An expired offer
+            goes back to the queue, you get a card, and the same person gets it again only as a last
+            resort.
+          </p>
           <Field
             label="Claim reminder"
             htmlFor="async-claim-reminder"
@@ -1617,13 +1536,6 @@ function CreateStartStep({
   people: number | null;
   tracks: number | null;
 }) {
-  const [applied, setApplied] = useState<EventDraft | null>(() =>
-    matchingPreset(draft) ? { ...draft } : null,
-  );
-  const active = matchingPreset(draft);
-  // The count is derived from the honoured draft fields; no preset id is
-  // stored with the event.
-  const changed = applied ? changedShape(applied, draft) : [];
   const shapeFailure =
     roundsProblem ??
     roundsFailure(draft, minExchangeRounds, derivedRounds) ??
@@ -1635,66 +1547,28 @@ function CreateStartStep({
     (releaseTimeInvalid(draft) ? RELEASE_FAILURE : null);
   const shapeError = shapeFailure !== null;
 
-  function applyPreset(preset: SetupPreset) {
-    const next = {
-      ...draft,
-      rounds: preset.rounds,
-      asyncClaimsPerParticipant: preset.claimCap,
-    };
-    update("rounds", preset.rounds);
-    update("asyncClaimsPerParticipant", preset.claimCap);
-    setApplied(next);
-  }
-
   return (
     <div className="wizard-grid">
       <NameField draft={draft} update={update} />
 
-      <fieldset className="choice-field">
-        <legend className="field-label">Event size</legend>
-        <p className="field-help" id="event-size-help">
-          A preset sets the editing rounds and the claim cap together. It does not limit the number
-          of people; the roster can grow until you close joining.
-        </p>
-        <div className="chip-row" role="group" aria-label="Event size">
-          {setupPresets.map((preset) => {
-            const pressed = active?.id === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                className={`chip ${pressed ? "chip--active" : ""}`}
-                aria-pressed={pressed}
-                aria-describedby="event-size-help"
-                onClick={() => applyPreset(preset)}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
+      <ModeField draft={draft} update={update} />
 
       <p className="field-help" aria-live="polite" id="event-shape">
         {shapeFailure ? "Fix the field marked in Advanced." : shapeSummary(draft)}
       </p>
-      {changed.length > 0 && applied ? (
-        <p className="field-help">
-          Custom, {changed.length} changed · {changed.join(", ")}
-        </p>
-      ) : null}
 
       <details className="advanced-settings" open={shapeError || undefined}>
         <summary>
           <Icon name="chevron-down" size={16} /> Advanced
         </summary>
         <p className="field-help">
-          Keep the defaults for a normal event. Open this to change the mode, the rounds, the pack,
-          the groups, and the timing.
+          Keep the defaults for a normal event. Open this to change the rounds, the pack, the
+          groups, and the timing.
         </p>
         <BasicsFields
           draft={draft}
           update={update}
+          showMode={false}
           timezone={timezone}
           minExchangeRounds={minExchangeRounds}
           derivedRounds={derivedRounds}
@@ -1703,7 +1577,7 @@ function CreateStartStep({
           tracks={tracks}
         />
         <h3>Starter pack and files</h3>
-        <FilesStep draft={draft} update={update} />
+        <FilesStep />
         <h3>Groups</h3>
         {draft.mode === "Async" ? (
           <p className="field-help">
@@ -1718,60 +1592,17 @@ function CreateStartStep({
   );
 }
 
-function FilesStep({
-  draft,
-  update,
-}: {
-  draft: EventDraft;
-  update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
-}) {
+function FilesStep() {
   return (
     <div className="wizard-grid">
-      <div className="form-grid">
-        <Field
-          label="Starter pack type"
-          htmlFor="pack-type"
-          help={
-            draft.packType === "None"
-              ? "No starter pack. People make a seed from scratch, and Round 1 opens without an upload."
-              : draft.packType === "Reference track"
-                ? "One track that sets the style. People must not use its audio."
-                : draft.packType === "Samples only"
-                  ? "Samples only. People use their own module."
-                  : "The module template and samples people start from."
-          }
-          helpId="pack-help"
-        >
-          <select
-            id="pack-type"
-            data-field="pack-type"
-            aria-describedby="pack-help"
-            className="input"
-            value={draft.packType}
-            onChange={(event) => update("packType", event.target.value as EventDraft["packType"])}
-          >
-            <option>Module template + samples</option>
-            <option>Samples only</option>
-            <option>Reference track</option>
-            <option>None</option>
-          </select>
-        </Field>
-        {draft.packType === "Module template + samples" || draft.packType === "Samples only" ? (
-          <div className="field">
-            <Toggle
-              checked={draft.packRequired}
-              onChange={(next) => update("packRequired", next)}
-              label="A pack is required before Round 1 opens"
-              description="On, the seed round waits for your pack upload. Off, it opens without the pack."
-            />
-          </div>
-        ) : null}
-      </div>
-
+      {/* D-117: pack or no pack. An upload on mission control means a pack;
+          no upload means none, and Round 1 never waits for one. */}
+      <p className="field-help" id="pack-help">
+        A starter pack is optional. Upload one on mission control before Round 1 opens, or skip it
+        and people start from nothing.
+      </p>
       <p className="field-help">
-        {draft.packType === "Module template + samples"
-          ? "Your starter file sets the track format for every seed and edit."
-          : `The app takes the default formats: ${DEFAULT_FORMATS.map((item) => `.${item}`).join(", ")}.`}
+        The app takes the default formats: {DEFAULT_FORMATS.map((item) => `.${item}`).join(", ")}.
       </p>
 
       <div className="fact-row">
@@ -1817,6 +1648,10 @@ function GroupsStep({
   const groupSizeError = groupSizeFailure(draft);
   return (
     <div className="wizard-grid">
+      {/* D-115: one sentence on why groups exist, where they first appear. */}
+      <p className="field-help" id="groups-why">
+        Groups keep each track inside a smaller circle, so a track does not pass to everyone.
+      </p>
       <div className="form-grid">
         <Field
           label="Group suggestion"
@@ -1932,36 +1767,12 @@ function GroupsStep({
             </div>
           ) : null}
         </Field>
-        <Field
-          label="Swap cadence"
-          htmlFor="cadence"
-          helpId="cadence-help"
-          help={
-            cadenceRounds === null
-              ? "When groups rotate. The default rotates every few rounds; the round count sets how many."
-              : `When groups rotate. The default rotates every ${countOf(cadenceRounds, "round")}, from ${countOf(draft.rounds ?? 0, "editing round")}.`
-          }
-        >
-          <select
-            id="cadence"
-            data-field="cadence"
-            aria-describedby="cadence-help"
-            className="input"
-            value={draft.swapCadence}
-            onChange={(event) =>
-              update("swapCadence", event.target.value as EventDraft["swapCadence"])
-            }
-          >
-            <option value="K rounds">
-              {cadenceRounds === null
-                ? "Every few rounds, set when the participants are fixed"
-                : `Every ${cadenceRounds === 1 ? "round" : `${cadenceRounds} rounds`}`}
-            </option>
-            <option value="Calendar">On a calendar date</option>
-            <option value="Host-triggered">When the host triggers it</option>
-            <option value="Exhausted">When a group exhausts</option>
-          </select>
-        </Field>
+        {/* D-118: groups swap every K rounds; there is no other cadence. */}
+        <p className="field-help" id="cadence-help">
+          {cadenceRounds === null
+            ? "Groups swap every few rounds. The round count sets how often."
+            : `Groups swap every ${cadenceRounds === 1 ? "round" : `${cadenceRounds} rounds`}.`}
+        </p>
       </div>
 
       <div className="note-card">
@@ -1972,7 +1783,7 @@ function GroupsStep({
           <h3>Groups are hidden from participants</h3>
           <p>
             Participants see their current assignment and their own season. They never see a group
-            name, another group, or the fun score.
+            name or another group.
           </p>
         </div>
       </div>
@@ -2091,18 +1902,21 @@ function ReadinessCheck({
   readiness,
   draft,
   eventExists,
+  event = null,
   onAction,
 }: {
   readiness: SetupReadiness | null;
   draft: EventDraft;
   eventExists: boolean;
+  /** The saved event, so a Draft can say that people can already join. */
+  event?: EventSummary | null;
   onAction: (label: string) => void;
 }) {
   const botReady = readiness?.botConfigured === true;
   const channelsReady =
     readiness !== null &&
     Boolean(readiness.server && readiness.announcementChannel && readiness.revealChannel);
-  const packNeeded = draft.packType !== "None";
+  // D-117: a pack is optional. It never blocks Round 1.
   const packReady = readiness?.packUploaded === true;
   return (
     <section className="readiness" aria-labelledby="readiness-title">
@@ -2131,33 +1945,34 @@ function ReadinessCheck({
           onAction={onAction}
         />
         <ReadinessItem
-          state={!packNeeded || packReady ? "ready" : "note"}
+          state={packReady ? "ready" : "note"}
           label="Starter pack"
           value={
-            !packNeeded
-              ? "Not needed. People make a seed from scratch."
-              : packReady
-                ? "Uploaded."
-                : eventExists
-                  ? draft.mode === "Async"
-                    ? "Not uploaded. Upload it before you open seed intake."
-                    : "Not uploaded. Upload it before you open Round 1."
-                  : "Added after you create the event."
+            packReady
+              ? "Uploaded."
+              : eventExists
+                ? draft.mode === "Async"
+                  ? "Optional. Upload it before you open joining, or people start from nothing."
+                  : "Optional. Upload it before you open Round 1, or people start from nothing."
+                : "Optional. You can add it after you create the event."
           }
-          action={packNeeded && !packReady && eventExists ? "Open Mission control" : undefined}
+          // R1 #14: the link names the action and opens the upload itself.
+          action={!packReady && eventExists ? "Upload the starter pack" : undefined}
           onAction={onAction}
         />
+        {event?.stage === "Setup" ? (
+          <ReadinessItem
+            state="note"
+            label="Joining"
+            value={earlySignupLine({ ...event, mode: draft.mode })}
+            action="Post the join message"
+            onAction={onAction}
+          />
+        ) : null}
       </ul>
     </section>
   );
 }
-
-const packMessage: Record<EventDraft["packType"], string> = {
-  "Module template + samples": "Module template and samples. People start from the template.",
-  "Samples only": "Samples only. People bring their own module.",
-  "Reference track": "One reference track. People match the style and do not use its audio.",
-  None: "No starter pack. People make a seed from scratch.",
-};
 
 /**
  * The one consequence summary on the create path. It says what will happen;
@@ -2201,7 +2016,7 @@ function CreateReviewStep({
               : draft.mode === "Async"
                 ? "No rounds. A shared queue."
                 : editing === null
-                  ? "One per other track, set when the participants are fixed"
+                  ? "One per other track, set when you close joining"
                   : countOf(editing + 1, "round")
           }
         />
@@ -2232,7 +2047,10 @@ function CreateReviewStep({
                   })
           }
         />
-        <ReviewRow label="Starter pack" value={packMessage[draft.packType]} />
+        <ReviewRow
+          label="Starter pack"
+          value="Optional. Upload one on mission control after you create the event."
+        />
         <ReviewRow label="Lock" value="The settings lock when you start the event." />
         <ReviewRow
           label={draft.mode === "Async" ? "Edit window" : "Round window"}
@@ -2260,6 +2078,7 @@ function CreateReviewStep({
         readiness={readiness}
         draft={draft}
         eventExists={data.event !== null}
+        event={data.event}
         onAction={onAction}
       />
       <ReviewExtras data={data} draft={draft} timezone={timezone} />
@@ -2277,14 +2096,8 @@ function ReviewExtras({
   draft: EventDraft;
   timezone?: string;
 }) {
-  const packPreview =
-    draft.packType === "Module template + samples"
-      ? (data.packPreviews?.templateSamples ?? null)
-      : draft.packType === "Samples only"
-        ? (data.packPreviews?.samplesOnly ?? null)
-        : draft.packType === "Reference track"
-          ? (data.packPreviews?.referenceTrack ?? null)
-          : null;
+  // D-117: one pack kind, so one preview of the pack message.
+  const packPreview = data.packPreview ?? null;
   return (
     <>
       <div className="warnings">
@@ -2323,7 +2136,7 @@ function ReviewExtras({
           exchangeRounds={draft.rounds ?? 0}
           handoffPolicy={draft.handoffPolicy}
           mode={draft.mode}
-          packType={draft.packType}
+          hasPack={data.event?.hasPack ?? false}
         />
       </details>
 
@@ -2382,6 +2195,7 @@ function ReviewStep({
           readiness={readiness}
           draft={draft}
           eventExists={data.event !== null}
+          event={data.event}
           onAction={onAction}
         />
       ) : null}
@@ -2402,7 +2216,7 @@ function ReviewStep({
                         (derivedRounds !== null && draft.rounds === null
                           ? ` · from ${derivedRounds + 1} tracks`
                           : "")
-                      : "One per seeded track, set when the participants are fixed") +
+                      : "One per seeded track, set when you close joining") +
                     (shownRounds && shownRounds > 20 && draft.handoffPolicy === "Strict"
                       ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
                       : "")
@@ -2478,30 +2292,6 @@ function ReviewStep({
               }
             />
             <ReviewRow
-              label="Expiry protection"
-              value={
-                draft.expiryProtection === "strike_cooldown"
-                  ? "Strike and cooldown"
-                  : draft.expiryProtection === "cooldown_only"
-                    ? "Cooldown only"
-                    : draft.expiryProtection === "host_review"
-                      ? "Host review"
-                      : "None"
-              }
-            />
-            <ReviewRow
-              label="Re-offer after expiry"
-              value={
-                draft.reofferAfterExpiry === "never"
-                  ? "Never"
-                  : draft.reofferAfterExpiry === "after_cooldown"
-                    ? "After cooldown"
-                    : draft.reofferAfterExpiry === "last_resort"
-                      ? "Last resort"
-                      : "Host decides"
-              }
-            />
-            <ReviewRow
               label="Claim reminder"
               value={
                 reminderFailure ??
@@ -2510,16 +2300,14 @@ function ReviewStep({
                   : `${draft.claimReminderHours} hours after the offer`)
               }
             />
-            <ReviewRow
-              label="Accept late seeds"
-              value={draft.asyncLateSeeds ? "Yes, with your review" : "No"}
-            />
           </>
         )}
         <ReviewRow
           label="Schedule visibility"
           value={
-            draft.scheduleVisibility === "Open" ? "Open (names visible)" : "Own assignments only"
+            draft.scheduleVisibility === "Open"
+              ? "Open: not anonymous between participants"
+              : "Own assignments only"
           }
         />
       </ReviewSection>
@@ -2541,13 +2329,12 @@ function ReviewStep({
         )}
       </section>
       <ReviewSection title="Starter pack" step={1} onEdit={onEdit}>
-        <ReviewRow label="Starter pack type" value={draft.packType} />
         <ReviewRow
-          label="Track format"
+          label="Starter pack"
           value={
-            draft.packType === "Module template + samples"
-              ? "From your starter file"
-              : "The default formats"
+            data.event?.hasPack
+              ? "Yes. The pack is on mission control."
+              : "None yet. Upload one on mission control before Round 1 opens."
           }
         />
       </ReviewSection>

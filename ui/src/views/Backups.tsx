@@ -12,6 +12,7 @@ import type {
   TrackDelta,
   WriterStatus,
 } from "../types";
+import { capital, seedOf, useTrackNames, type TrackNames } from "../trackNames";
 import { Button, Dialog, Field, Skeleton, StatusPill } from "../components";
 import type { BotState } from "../botState";
 import { Icon } from "../icons";
@@ -129,10 +130,22 @@ const lossKindLabel: Record<string, string> = {
 /** The short list first; "Show all" opens the rest (MSW-272). */
 const LOSS_CAP = 5;
 
+/**
+ * A restore line names the seed owner when the current event knows it. A
+ * backup can hold another event, and D-113 keeps the code for restore
+ * recovery, so an unknown owner falls back to the code: two rows never read
+ * the same.
+ */
+function restoreTrack(names: TrackNames, code: string): string {
+  const owner = names.owners[code];
+  return owner && !names.hidden ? capital(seedOf(owner)) : `Track ${code}`;
+}
+
 /** One line per lost change: the track, the person, and the time. */
-function lossLine(entry: LossEntry, timezone: string): string {
+function lossLine(entry: LossEntry, timezone: string, names: TrackNames): string {
   const parts = [
-    entry.trackCode ? `Track ${entry.trackCode}` : null,
+    // D-113: a track reads as its seed owner, never as its code.
+    entry.trackCode ? restoreTrack(names, entry.trackCode) : null,
     entry.participantName ?? entry.participantId,
     formatStamp(entry.at, timezone),
   ].filter(Boolean);
@@ -152,6 +165,7 @@ function groupLoss(entries: LossEntry[]): [string, LossEntry[]][] {
 /** Every change that the restore removes, grouped by kind (MSW-272). */
 function LossList({ loss, timezone }: { loss: LossReport; timezone: string }) {
   const [all, setAll] = useState(false);
+  const names = useTrackNames();
   if (loss.entries.length === 0) {
     return null;
   }
@@ -167,7 +181,7 @@ function LossList({ loss, timezone }: { loss: LossReport; timezone: string }) {
           <ul className="restore-events">
             {entries.map((entry, index) => (
               <li key={`${entry.action}-${entry.at}-${entry.trackCode}-${index}`}>
-                {lossLine(entry, timezone)}
+                {lossLine(entry, timezone, names)}
               </li>
             ))}
           </ul>
@@ -284,6 +298,7 @@ export function BackupCard({
   onDialogChange?: (open: boolean) => void;
   refreshToken?: number;
 }) {
+  const trackNames = useTrackNames();
   const [status, setStatusState] = useState<BackupStatus | null>(null);
   // Report the writer in the same step that stores the status, not in a later
   // effect, so the shell never lags behind the card (MSW-172).
@@ -520,7 +535,7 @@ export function BackupCard({
     setFocusTarget(`reconcile-${trackCode}`);
     const next = await run(() => chooseRestoreVersion(trackCode, choice));
     if (next) {
-      announce(`Track ${trackCode}: you kept the ${choice} version.`);
+      announce(`${restoreTrack(trackNames, trackCode)}: you kept the ${choice} version.`);
     }
   }
 
@@ -1101,6 +1116,7 @@ function ReconcileRow({
   busy: boolean;
   onChoose: (trackCode: string, choice: "rebuilt" | "backup") => void;
 }) {
+  const label = restoreTrack(useTrackNames(), delta.trackCode);
   const direction =
     delta.direction === "ahead"
       ? `ahead of the backup (version ${delta.rebuiltVersion}, the backup has ${delta.backupVersion})`
@@ -1109,7 +1125,7 @@ function ReconcileRow({
     return (
       <p className="restore-check__actions" id={`reconcile-${delta.trackCode}`}>
         <span className="field-label">
-          Track {delta.trackCode}: you kept the {delta.choice} version.
+          {label}: you kept the {delta.choice} version.
         </span>
       </p>
     );
@@ -1117,8 +1133,8 @@ function ReconcileRow({
   return (
     <div className="restore-check__actions" id={`reconcile-${delta.trackCode}`}>
       <p className="field-label">
-        Track {delta.trackCode}: the rebuilt copy is {direction}. {delta.reason} Choose the version
-        that stays current.
+        {label}: the rebuilt copy is {direction}. {delta.reason} Choose the version that stays
+        current.
       </p>
       <div className="chip-row">
         <Button

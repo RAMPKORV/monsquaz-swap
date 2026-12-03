@@ -72,10 +72,6 @@
               "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
             },
             {
-              "label": "Late seeds in batch events",
-              "value": "No"
-            },
-            {
               "label": "Async release time",
               "value": "18:00"
             },
@@ -88,8 +84,8 @@
               "value": "86400"
             },
             {
-              "label": "Expiry protection",
-              "value": "strike_cooldown"
+              "label": "Extension policy",
+              "value": "ask_host"
             },
             {
               "label": "Fill-in claim window (seconds)",
@@ -136,26 +132,6 @@
               "value": "classic"
             },
             {
-              "label": "Pack required",
-              "value": "Yes"
-            },
-            {
-              "label": "Pack type",
-              "value": "Module template + samples"
-            },
-            {
-              "label": "Quiet hours end",
-              "value": "8"
-            },
-            {
-              "label": "Quiet hours start",
-              "value": "22"
-            },
-            {
-              "label": "Reoffer after an expired offer",
-              "value": "never"
-            },
-            {
               "label": "Rotation",
               "value": "Participants"
             },
@@ -172,20 +148,8 @@
               "value": "2"
             },
             {
-              "label": "Seed window (seconds)",
-              "value": "604800"
-            },
-            {
-              "label": "Skip visibility",
-              "value": "anonymous_aggregate"
-            },
-            {
               "label": "Status post",
               "value": "Yes"
-            },
-            {
-              "label": "Release cadence",
-              "value": "K rounds"
             }
           ],
           "id": "audit-1",
@@ -241,23 +205,23 @@
           "canReoffer": false,
           "deadline": null,
           "decisionId": null,
-          "detail": "A person without a seed can take an empty track after the participants are fixed. You can wait or invite another seed.",
-          "due": "Before the participants are fixed",
+          "detail": "The other 2 can still send one until you close joining. After that, a person without one leaves the event and gets one message.",
+          "due": "Before you close joining",
           "dueAt": null,
           "extensionsUsed": null,
           "holderId": null,
           "holderName": null,
           "holderState": null,
-          "holderStrikes": 0,
           "id": "missing-seeds",
           "kind": "Seeds",
           "newDeadline": null,
+          "newDeadlineAt": null,
           "outageFrom": null,
           "outageTo": null,
           "passOnly": false,
           "requestedHours": null,
           "roundNo": null,
-          "title": "2 people still need a seed",
+          "title": "12 of 14 people sent their first track",
           "trackCode": null
         }
       ],
@@ -270,6 +234,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000002",
         "lateSeedCount": 0,
@@ -278,8 +243,6 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 14,
         "pausedAt": null,
         "pausedSecs": null,
@@ -310,10 +273,6 @@
           "value": "12 anonymous tracks"
         },
         {
-          "label": "Seed round",
-          "value": "7 days (Round 1)"
-        },
-        {
           "label": "Round length",
           "value": "48 hours"
         },
@@ -337,7 +296,7 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Close joining",
-        "detail": "12 seeds are in and 2 people still need a seed. Close joining locks the participants; those people can then take an empty track.",
+        "detail": "12 of 14 people sent their first track. The other 2 can still send one until you close joining. After that, a person without one leaves the event and gets one message.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
         "title": "Close joining",
@@ -787,6 +746,20 @@
           "state": "next"
         }
       ],
+      "trackOwners": {
+        "S37GD2": "Tomáš",
+        "S3HP9J": "Aiko",
+        "SA5BPJ": "Ilya",
+        "SCZ7MH": "Noor",
+        "SG9DBL": "Priya",
+        "SHCB7Z": "Jonas",
+        "SP6SB8": "Kwame",
+        "SUDJCA": "Lena K",
+        "SUENNZ": "Zeynep",
+        "SV76T6": "Sofía",
+        "SXPNS2": "Mateus",
+        "SZCHAD": "Hana"
+      },
       "unresolved": [],
       "writer": null
     },
@@ -794,7 +767,6 @@
       "counts": {
         "active": 14,
         "editing": 0,
-        "expired": 0,
         "fillIns": 0,
         "gone": 0,
         "late": 0,
@@ -810,6 +782,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000002",
         "lateSeedCount": 0,
@@ -818,8 +791,6 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 14,
         "pausedAt": null,
         "pausedSecs": null,
@@ -840,10 +811,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Noor",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376512385024",
@@ -868,10 +838,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Mateus",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376520304155",
@@ -896,10 +865,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Aiko",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376528223286",
@@ -924,10 +892,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Lena K",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376536142417",
@@ -952,10 +919,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kwame",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376544061548",
@@ -980,10 +946,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Sofía",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376551980679",
@@ -1008,10 +973,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ilya",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376559899810",
@@ -1036,10 +1000,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Priya",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376567818941",
@@ -1064,10 +1027,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jonas",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376575738072",
@@ -1092,10 +1054,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Zeynep",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376583657203",
@@ -1120,10 +1081,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Tomáš",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376591576334",
@@ -1148,10 +1108,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Hana",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376599495465",
@@ -1176,10 +1135,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Remy",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376607414596",
@@ -1204,10 +1162,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ada",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376615333727",
@@ -1232,7 +1189,6 @@
       ]
     },
     "plan": {
-      "commitment": "",
       "committed": false,
       "event": {
         "claimCap": 11,
@@ -1243,6 +1199,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000002",
         "lateSeedCount": 0,
@@ -1251,8 +1208,6 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 14,
         "pausedAt": null,
         "pausedSecs": null,
@@ -1728,7 +1683,7 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "Signup",
       "posts": [
-        "Night Shift Vol. 2 — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep\n**SV76T6** (SV76T6)\nStarted by Sofía\n**SUDJCA** (SUDJCA)\nStarted by Lena K\n**SZCHAD** (SZCHAD)\nStarted by Hana\n**S37GD2** (S37GD2)\nStarted by Tomáš\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya\n**SP6SB8** (SP6SB8)\nStarted by Kwame\n**SCZ7MH** (SCZ7MH)\nStarted by Noor\n**SG9DBL** (SG9DBL)\nStarted by Priya\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas\n**S3HP9J** (S3HP9J)\nStarted by Aiko"
+        "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep\n**Untitled · Sofía's seed**\nStarted by Sofía\n**Untitled · Lena K's seed**\nStarted by Lena K\n**Untitled · Hana's seed**\nStarted by Hana\n**Untitled · Tomáš's seed**\nStarted by Tomáš\n**Untitled · Ilya's seed**\nStarted by Ilya\n**Untitled · Kwame's seed**\nStarted by Kwame\n**Untitled · Noor's seed**\nStarted by Noor\n**Untitled · Priya's seed**\nStarted by Priya\n**Untitled · Mateus' seed**\nStarted by Mateus\n**Untitled · Jonas' seed**\nStarted by Jonas\n**Untitled · Aiko's seed**\nStarted by Aiko"
       ],
       "publishBlockers": [],
       "published": false,
@@ -1763,14 +1718,15 @@
       "draft": {
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
-        "asyncLateSeeds": false,
         "asyncReleaseTime": "18:00",
+        "autoSkipGraceHours": null,
         "claimReminderHours": null,
         "claimWindowHours": 24,
-        "expiryProtection": "strike_cooldown",
+        "extensionPolicy": "ask_host",
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
+        "finalRoundWindowHours": 48,
         "groupCount": 2,
         "groupMode": "Manual",
         "groupSize": 7,
@@ -1778,18 +1734,12 @@
         "hostTimezone": "Europe/Stockholm",
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
-        "packRequired": true,
-        "packType": "Module template + samples",
-        "quietHoursEnd": 8,
-        "quietHoursStart": 22,
-        "reofferAfterExpiry": "never",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
-        "statusPost": true,
-        "swapCadence": "K rounds"
+        "statusPost": true
       },
       "editable": [
         "name",
@@ -1797,25 +1747,21 @@
         "rounds",
         "claim_window",
         "round_length",
+        "final_round_length",
         "allowlist",
-        "pack_type",
-        "pack_required",
         "group_mode",
         "group_count",
         "group_size",
         "rotation",
-        "swap_cadence",
         "schedule_visibility",
         "handoff_policy",
         "async_expected_songs",
         "claim_cap",
         "release_time",
-        "late_seeds",
         "host_timezone",
         "claim_reminder",
-        "expiry_protection",
-        "reoffer_after_expiry",
-        "quiet_hours",
+        "extension_policy",
+        "auto_skip",
         "fill_in_window",
         "fill_in_claim_window",
         "fill_in_flow",
@@ -1830,6 +1776,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000002",
         "lateSeedCount": 0,
@@ -1838,8 +1785,6 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 14,
         "pausedAt": null,
         "pausedSecs": null,
@@ -1864,11 +1809,7 @@
       "lockedWhen": null,
       "minExchangeRounds": 0,
       "notice": null,
-      "packPreviews": {
-        "referenceTrack": "Reference track night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "samplesOnly": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "templateSamples": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it."
-      },
+      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip in OpenMPT and use the files in it.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
       "roundLengthFromRound": 2,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,

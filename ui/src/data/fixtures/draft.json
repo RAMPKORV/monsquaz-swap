@@ -18,10 +18,6 @@
               "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
             },
             {
-              "label": "Late seeds in batch events",
-              "value": "No"
-            },
-            {
               "label": "Async release time",
               "value": "18:00"
             },
@@ -34,8 +30,8 @@
               "value": "86400"
             },
             {
-              "label": "Expiry protection",
-              "value": "strike_cooldown"
+              "label": "Extension policy",
+              "value": "ask_host"
             },
             {
               "label": "Fill-in claim window (seconds)",
@@ -82,26 +78,6 @@
               "value": "classic"
             },
             {
-              "label": "Pack required",
-              "value": "Yes"
-            },
-            {
-              "label": "Pack type",
-              "value": "Module template + samples"
-            },
-            {
-              "label": "Quiet hours end",
-              "value": "8"
-            },
-            {
-              "label": "Quiet hours start",
-              "value": "22"
-            },
-            {
-              "label": "Reoffer after an expired offer",
-              "value": "never"
-            },
-            {
               "label": "Rotation",
               "value": "Participants"
             },
@@ -118,20 +94,8 @@
               "value": "2"
             },
             {
-              "label": "Seed window (seconds)",
-              "value": "604800"
-            },
-            {
-              "label": "Skip visibility",
-              "value": "anonymous_aggregate"
-            },
-            {
               "label": "Status post",
               "value": "Yes"
-            },
-            {
-              "label": "Release cadence",
-              "value": "K rounds"
             }
           ],
           "id": "audit-1",
@@ -176,6 +140,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": false,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000000",
         "lateSeedCount": 0,
@@ -184,8 +149,6 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": null,
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 0,
         "pausedAt": null,
         "pausedSecs": null,
@@ -214,10 +177,6 @@
         {
           "label": "Tracks",
           "value": "0 anonymous tracks"
-        },
-        {
-          "label": "Seed round",
-          "value": "7 days (Round 1)"
         },
         {
           "label": "Round length",
@@ -252,7 +211,7 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Set up Round 1",
-        "detail": "Upload the starter pack and set the seed deadline. Round 1 is the seed round.",
+        "detail": "Set the seed deadline. In Round 1, each person makes a seed.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
         "title": "Open Round 1",
@@ -293,6 +252,7 @@
           "state": "next"
         }
       ],
+      "trackOwners": {},
       "unresolved": [],
       "writer": null
     },
@@ -300,7 +260,6 @@
       "counts": {
         "active": 0,
         "editing": 0,
-        "expired": 0,
         "fillIns": 0,
         "gone": 0,
         "late": 0,
@@ -316,6 +275,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": false,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000000",
         "lateSeedCount": 0,
@@ -324,8 +284,6 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": null,
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 0,
         "pausedAt": null,
         "pausedSecs": null,
@@ -345,7 +303,6 @@
       "rows": []
     },
     "plan": {
-      "commitment": "",
       "committed": false,
       "event": {
         "claimCap": 20,
@@ -356,6 +313,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": false,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000000",
         "lateSeedCount": 0,
@@ -364,8 +322,6 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": null,
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 0,
         "pausedAt": null,
         "pausedSecs": null,
@@ -443,14 +399,15 @@
       "draft": {
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
-        "asyncLateSeeds": false,
         "asyncReleaseTime": "18:00",
+        "autoSkipGraceHours": null,
         "claimReminderHours": null,
         "claimWindowHours": 24,
-        "expiryProtection": "strike_cooldown",
+        "extensionPolicy": "ask_host",
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
+        "finalRoundWindowHours": 48,
         "groupCount": 2,
         "groupMode": "Manual",
         "groupSize": 7,
@@ -458,18 +415,12 @@
         "hostTimezone": "Europe/Stockholm",
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
-        "packRequired": true,
-        "packType": "Module template + samples",
-        "quietHoursEnd": 8,
-        "quietHoursStart": 22,
-        "reofferAfterExpiry": "never",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
-        "statusPost": true,
-        "swapCadence": "K rounds"
+        "statusPost": true
       },
       "editable": [
         "name",
@@ -477,25 +428,21 @@
         "rounds",
         "claim_window",
         "round_length",
+        "final_round_length",
         "allowlist",
-        "pack_type",
-        "pack_required",
         "group_mode",
         "group_count",
         "group_size",
         "rotation",
-        "swap_cadence",
         "schedule_visibility",
         "handoff_policy",
         "async_expected_songs",
         "claim_cap",
         "release_time",
-        "late_seeds",
         "host_timezone",
         "claim_reminder",
-        "expiry_protection",
-        "reoffer_after_expiry",
-        "quiet_hours",
+        "extension_policy",
+        "auto_skip",
         "fill_in_window",
         "fill_in_claim_window",
         "fill_in_flow",
@@ -510,6 +457,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": false,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000000",
         "lateSeedCount": 0,
@@ -518,8 +466,6 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": null,
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 0,
         "pausedAt": null,
         "pausedSecs": null,
@@ -553,11 +499,7 @@
       "lockedWhen": null,
       "minExchangeRounds": 0,
       "notice": null,
-      "packPreviews": {
-        "referenceTrack": "Reference track pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as .it, .mptm, .xm, .mod, .s3m, .mtm, .669, .wav, .flac, or .mp3. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "samplesOnly": "Starter pack pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .it, .mptm, .xm, .mod, .s3m, .mtm, .669, .wav, .flac, or .mp3. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "templateSamples": "Starter pack pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .it, .mptm, .xm, .mod, .s3m, .mtm, .669, .wav, .flac, or .mp3. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it."
-      },
+      "packPreview": "Starter pack pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip in OpenMPT and use the files in it.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .it, .mptm, .xm, .mod, .s3m, .mtm, .669, .wav, .flac, or .mp3. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
       "roundLengthFromRound": 2,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,

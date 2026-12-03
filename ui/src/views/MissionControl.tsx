@@ -46,12 +46,12 @@ import {
   canCloseJoin,
   emptyTracksLine,
   exchangeRangeLine,
-  gapLine,
+  gapReasonsLine,
   joinCard,
   missionPhaseLine,
   packMake,
   packNoun,
-  pairsLine,
+  turnsLine,
   quietLine,
   roundName,
   seedTracksLine,
@@ -59,6 +59,8 @@ import {
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 import { messages } from "../i18n";
+import { useTrackName } from "../trackNames";
+import { Term } from "../components/help/Term";
 import { pickFile } from "../pick";
 
 export function MissionControlView({
@@ -85,6 +87,8 @@ export function MissionControlView({
   onStartFillInList,
   carriedFillIn,
   onCarryTaken,
+  carriedUpload = false,
+  onUploadTaken,
   onLoadHandover,
   onExportHandover,
   onPauseEvent,
@@ -128,6 +132,9 @@ export function MissionControlView({
   ) => Promise<void>;
   /** MSW-219: a target carried from the leave dialog. */
   carriedFillIn?: FillInTarget | null;
+  /** Setup asked for the pack upload: open the picker once on arrival. */
+  carriedUpload?: boolean;
+  onUploadTaken?: () => void;
   /** Called once the carried target is in the dialog state. */
   onCarryTaken?: () => void;
   onLoadHandover: () => Promise<HandoverSheet>;
@@ -151,17 +158,20 @@ export function MissionControlView({
   };
 }) {
   const query = new URLSearchParams(window.location.search);
+  // D-113: every card names the seed owner, never the track code.
+  const track = useTrackName();
+  const names = track.names;
   const [handoverOpen, setHandoverOpen] = useState(() => query.get("dialog") === "handover");
   const [closeRequest, setCloseRequest] = useState(0);
   // The top join action posts through the outbox and reports once.
   const [joinPost, setJoinPost] = useState<"idle" | "posting" | "posted" | "failed">("idle");
-  const [uploadRequest, setUploadRequest] = useState(0);
+  const [uploadRequest, setUploadRequest] = useState(() => (carriedUpload ? 1 : 0));
   const [confirmReveal, setConfirmReveal] = useState(query.get("dialog") === "reveal");
   const [confirmPass, setConfirmPass] = useState<QueueItem | null>(null);
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(() =>
     // The design matrix opens the confirmation at 1280 with one query.
     query.get("dialog") === "missed"
-      ? (buildQueue(data, bot).find((item) => item.kind === "Deadline") ?? null)
+      ? (buildQueue(data, bot, { names }).find((item) => item.kind === "Deadline") ?? null)
       : null,
   );
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
@@ -173,7 +183,7 @@ export function MissionControlView({
     if (query.get("dialog") !== "fillin") {
       return null;
     }
-    const item = buildQueue(data, bot).find((entry) => entry.kind === "Fill-in");
+    const item = buildQueue(data, bot, { names }).find((entry) => entry.kind === "Fill-in");
     if (!item?.trackCode) {
       return null;
     }
@@ -192,6 +202,9 @@ export function MissionControlView({
   useEffect(() => {
     if (carriedFillIn) {
       onCarryTaken?.();
+    }
+    if (carriedUpload) {
+      onUploadTaken?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -272,7 +285,7 @@ export function MissionControlView({
                   handoffPolicy: event.handoffPolicy,
                   mode: event.mode,
                   botOnline: true,
-                  packType: event.packType,
+                  hasPack: event.hasPack,
                 }),
               ).then((sent) => setJoinPost(sent ? "posted" : "failed"));
             },
@@ -293,14 +306,9 @@ export function MissionControlView({
   // snapshot that the header and the chips read.
   const timeline = timelineLine(event, zone);
   const setupPhase = event.phase === "setup";
+  // D-117: the pack is optional, so setup has no upload step.
   const stepAction = setupPhase
-    ? event.packId || !event.packNeeded
-      ? null
-      : {
-          label: `Upload the ${packNoun(event.packType)}\u2026`,
-          detail: null,
-          title: null,
-        }
+    ? null
     : data.nextAction
       ? {
           label: data.nextAction.actionLabel,
@@ -312,8 +320,12 @@ export function MissionControlView({
   const joinCardOwnsClose =
     stepAction?.label === "Close joining" &&
     (data.decisions.some((decision) => decision.kind === "Seeds") || data.lateSeeds.length > 0);
-  const stepHeadline =
-    stepAction && quiet.startsWith("Nothing needs you")
+  // R1 #8: the queue sends each batch by itself. "Send now" is optional, so
+  // the card reads as the quiet line with a secondary button.
+  const optionalStep = event.mode === "Async" && stepAction?.label === "Send now";
+  const stepHeadline = optionalStep
+    ? quiet
+    : stepAction && quiet.startsWith("Nothing needs you")
       ? "title" in stepAction && stepAction.title
         ? stepAction.title
         : stepAction.label
@@ -327,7 +339,8 @@ export function MissionControlView({
           title: stepHeadline,
           detail: stepAction.detail,
           actionLabel: stepAction.label,
-          note: openingStep ? emptyTracksLine(emptyTracks) : null,
+          note: openingStep ? emptyTracksLine(emptyTracks.map((code) => track.name(code))) : null,
+          optional: optionalStep,
           passTurns: openingStep
             ? strandedTurns.map((turn) => ({
                 trackCode: turn.trackCode,
@@ -338,7 +351,7 @@ export function MissionControlView({
       : null;
   // The pack marks come from the snapshot, so the card shrinks when the host's
   // decision lands. One source, no local copy to fall out of date.
-  const queue = buildQueue(data, bot, { nextStep, timezone });
+  const queue = buildQueue(data, bot, { nextStep, timezone, names });
   const paused = event.stage === "Paused";
   const canPause = event.stage === "Active" || event.stage === "Join phase";
 
@@ -351,7 +364,7 @@ export function MissionControlView({
         setUploadRequest((count) => count + 1);
         return;
       }
-      if (label === "Open Round 1") {
+      if (label === "Open Round 1" || label === "Open joining") {
         document.getElementById("open-seed-round")?.focus();
         return;
       }
@@ -438,6 +451,7 @@ export function MissionControlView({
                 </Button>
               ) : null}
               <Button
+                title="A printable sheet of the event state, for a co-host or a second computer."
                 variant="secondary"
                 icon="download"
                 readOnlyAllowed
@@ -519,7 +533,7 @@ export function MissionControlView({
       <p className={`privacy-line${event.openSchedule ? " privacy-line--warn" : ""}`}>
         <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
         {event.openSchedule
-          ? `Open schedule is on. Everyone can see who edits which track in each ${event.mode === "Async" ? "batch" : "round"}. Seed owners, titles, and comments stay hidden until the reveal.`
+          ? `Open schedule is on. The event is not anonymous between participants: everyone can see who edits which track in each ${event.mode === "Async" ? "batch" : "round"}.`
           : messages.privacy}
       </p>
 
@@ -546,7 +560,9 @@ export function MissionControlView({
         </p>
       ) : null}
 
-      {event.stage === "Join phase" ? (
+      {/* People can join in Draft too, before Round 1 opens: the card shows
+          the command and the post action, and says when the bot writes. */}
+      {event.stage === "Join phase" || event.stage === "Setup" ? (
         <JoinInstructions
           formats={data.join.formats}
           maxMib={data.join.maxFileMib}
@@ -556,7 +572,7 @@ export function MissionControlView({
           exchangeRounds={event.exchangeRounds}
           handoffPolicy={event.handoffPolicy}
           mode={event.mode}
-          packType={event.packType}
+          hasPack={event.hasPack}
           // The seed round card beside it carries the state as a chip: one
           // status, one place, one drawing (visual review, cycle 5).
           meta=""
@@ -569,7 +585,7 @@ export function MissionControlView({
           // action but drops the seed steps: that ask is done.
           printSteps={join.open && !everySeedIn}
           onPost={
-            event.stage === "Join phase" &&
+            (event.stage === "Join phase" || event.stage === "Setup") &&
             bot.kind === "online" &&
             joinPrimary?.label !== "Post the join message" &&
             joinPrimary?.label !== "Join message posted"
@@ -605,7 +621,7 @@ export function MissionControlView({
                 <div>
                   <h2 id="rounds-title">Rounds</h2>
                   <p className="card__subtitle">
-                    {roundName(1)} is the seed round. Each cell is one track.
+                    In {roundName(1)}, each person makes a seed. Each cell is one track.
                   </p>
                 </div>
                 {/* The round control stays available while a turn card is
@@ -651,11 +667,11 @@ export function MissionControlView({
             </div>
             <dl className="facts">
               {data.facts
-                // The seed round fact is stale once Round 1 closes.
+                // The Round 1 fact is stale once Round 1 closes.
                 .filter(
                   (fact) =>
                     fact.label !== "Timezone" &&
-                    (fact.label !== "Seed round" ||
+                    (fact.label !== "Round 1" ||
                       event.phase === "setup" ||
                       event.phase === "seed-round"),
                 )
@@ -708,12 +724,12 @@ export function MissionControlView({
           }
         >
           <p>
-            Missed turn{confirmMiss.trackCode ? ` on track ${confirmMiss.trackCode}` : ""}:{" "}
+            Missed turn{confirmMiss.trackCode ? ` on ${track.name(confirmMiss.trackCode)}` : ""}:{" "}
             {confirmMiss.decision?.holderName ?? "this person"} never gets this track again;{" "}
             {event.mode === "Async"
               ? "it goes back to the queue."
               : event.fillInFlow === "host_appoints"
-                ? "it becomes an empty spot until you choose a fill-in or pass it."
+                ? "it becomes an empty spot until you choose a fill-in, or pass the track on unchanged."
                 : "it moves on unchanged or to someone who will take it."}{" "}
             This cannot be undone.
           </p>
@@ -722,7 +738,7 @@ export function MissionControlView({
 
       {confirmPass ? (
         <Dialog
-          title={`Pass track ${confirmPass.trackCode ?? ""}?`}
+          title={`Pass ${confirmPass.trackCode ? track.name(confirmPass.trackCode) : "the track"} unchanged?`}
           onClose={() => setConfirmPass(null)}
           footer={
             <>
@@ -901,21 +917,10 @@ function QuietState({
 function quietAction(event: EventSummary): { label: string; detail: string | null } | null {
   switch (event.phase) {
     case "setup":
-      if (!event.packNeeded) {
-        return {
-          label: "Open Round 1",
-          detail: "Choose the seed deadline, then open Round 1.",
-        };
-      }
-      return event.packId
-        ? {
-            label: "Open Round 1",
-            detail: `The ${packNoun(event.packType)} is ready. Choose the seed deadline, then open Round 1.`,
-          }
-        : {
-            label: `Upload the ${packNoun(event.packType)}`,
-            detail: `Choose the ${packNoun(event.packType)} before you open Round 1.`,
-          };
+      return {
+        label: "Open Round 1",
+        detail: "Choose the seed deadline, then open Round 1.",
+      };
     case "seed-complete":
     case "between-rounds":
       return {
@@ -941,25 +946,20 @@ function AsyncCard({ data, zone }: { data: MissionControl; zone?: string }) {
         <div>
           <h2 id="async-overview-title">Queue</h2>
           <p className="card__subtitle">
-            One global queue. Claims are on demand. A batch is one group of offers the bot sends.
+            One global queue. Claims are on demand. A <Term term="batch">batch</Term> is one group
+            of offers the bot sends.
           </p>
         </div>
         <StatusChip tone="info">Claim-first</StatusChip>
       </div>
-      <dl className="review-grid review-grid--three">
+      <dl className="review-grid">
         <div>
           <dt>Seed tracks</dt>
           <dd>{seedTracksLine(overview)}</dd>
         </div>
         <div>
-          <dt>Claims</dt>
-          <dd>
-            {overview.claimedHandoffs} of {overview.targetHandoffs}
-          </dd>
-        </div>
-        <div>
-          <dt>Pairs</dt>
-          <dd>{pairsLine(overview)}</dd>
+          <dt>Turns</dt>
+          <dd>{turnsLine(overview)}</dd>
         </div>
       </dl>
       {/* Each batch goes out by itself. The next call offers "Send offers
@@ -974,7 +974,15 @@ function AsyncCard({ data, zone }: { data: MissionControl; zone?: string }) {
           them on Participants.
         </p>
       ) : null}
-      <p className="field-help">{gapLine(overview)}</p>
+      {gapReasonsLine(overview) ? (
+        <details className="page-help-disclosure">
+          <summary>Why some pairs stay open</summary>
+          <p className="field-help">
+            A pair is one person and one track they have not edited. There are more pairs than
+            turns, because each person takes only some tracks. {gapReasonsLine(overview)}
+          </p>
+        </details>
+      ) : null}
     </section>
   );
 }
@@ -1056,7 +1064,7 @@ function FirstRun({
     <div className="view">
       <PageHeader
         title="Set up Monsquaz Swap"
-        description="Monsquaz Swap turns one seed per person into an anonymous album. Start with the bot, then open the event."
+        description="Monsquaz Swap turns one first track (seed) per person into an anonymous album. Start with the bot, then open the event."
       />
       <div className="first-run">
         <ol className="setup-steps">
@@ -1145,19 +1153,22 @@ export function MissionControlSkeleton() {
   );
 }
 
-/** The file kinds that each pack type accepts (D-087). The picker offers no other. */
-function packFileExtensions(packType: EventSummary["packType"]): string[] {
-  switch (packType) {
-    case "Reference track":
-      return ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far", "mp3", "ogg", "flac", "wav"];
-    case "Samples only":
-      return ["zip"];
-    case "None":
-      return [];
-    default:
-      return ["zip", "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
-  }
-}
+/** D-117: a starter pack is a module, a zip, or one audio file. */
+const PACK_EXTENSIONS = [
+  "zip",
+  "it",
+  "mptm",
+  "xm",
+  "mod",
+  "s3m",
+  "mtm",
+  "669",
+  "far",
+  "wav",
+  "flac",
+  "mp3",
+  "ogg",
+];
 
 function SeedRoundCard({
   event,
@@ -1264,8 +1275,8 @@ function SeedRoundCard({
           directory: false,
           filters: [
             {
-              name: event.packType === "Reference track" ? "Reference track" : "Starter pack",
-              extensions: packFileExtensions(event.packType),
+              name: "Starter pack",
+              extensions: PACK_EXTENSIONS,
             },
           ],
         });
@@ -1327,14 +1338,13 @@ function SeedRoundCard({
     }
   }
 
-  const ready = !event.packNeeded || pack !== null || event.packId !== null;
-  const noun = packNoun(event.packType);
-  const packExtensions = packFileExtensions(event.packType);
-  const make = packMake(event.packType);
+  const noun = packNoun();
+  const packExtensions = PACK_EXTENSIONS;
+  const make = packMake(event.hasPack || pack !== null);
   const asyncMode = event.mode === "Async";
   // The card reads its own phase: intake can close before the host does.
   const seedClosed = event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
-  // People who joined but did not send a seed. They become fill-ins when the
+  // People who joined but did not send a seed. They leave (D-117) when the
   // participants are fixed, so the close dialog names them.
   const missingSeeds = Math.max(0, event.participants - event.fillIns - event.seeded);
   // The chip reads the same state as the join card and the next step.
@@ -1352,14 +1362,7 @@ function SeedRoundCard({
     : seedClosed || lateSeeds.length > 0
       ? "warn"
       : "muted";
-  const lateSeedNames = lateSeeds
-    .map((seed) => `${seed.displayName} (${seed.trackCode})`)
-    .join(", ");
-  const openLabel = asyncMode ? "open seed intake" : "open Round 1";
-  // A disabled Open says why, next to the button.
-  const openBlocker = !ready
-    ? `Upload the ${noun} to ${openLabel}. The app keeps the file on this computer and sends it to each participant by direct message.`
-    : null;
+  const lateSeedNames = lateSeeds.map((seed) => seed.displayName).join(", ");
   const reopen = async () => {
     setBusy(true);
     try {
@@ -1378,14 +1381,18 @@ function SeedRoundCard({
       <div className="card__header">
         <div>
           <h2 id="seed-round-title" tabIndex={-1}>
-            {asyncMode ? "Seed intake" : "Round 1 · Seed round"}
+            {asyncMode ? "Joining" : "Round 1 · joining"}
           </h2>
           <p className="card__subtitle">
+            {/* R1 #5: the first use of a term links its definition. */}
+            {asyncMode ? "Each person sends one first track" : "Each person makes one track"}, their{" "}
+            <Term term="seed">seed</Term>
+            {make}.{" "}
             {asyncMode
-              ? `Each participant makes one track${make}. When intake closes, the participants are fixed; you then lock the schedule and open the queue.`
-              : `Each seeded participant makes one track${make}. Round 1 is the seed round and counts in the event length. ${exchangeRangeLine(
+              ? "After you close joining, you lock the schedule and open the queue."
+              : `Round 1 counts in the event length. ${exchangeRangeLine(
                   event.totalRounds,
-                )} A person without a seed becomes a fill-in when the participants are fixed.`}
+                )} A person without a first track leaves the event when you close joining and gets one message.`}
           </p>
         </div>
         <StatusChip tone={seedTone}>{seedState}</StatusChip>
@@ -1405,53 +1412,45 @@ function SeedRoundCard({
 
       {!event.seedRoundOpen ? (
         <>
-          {event.packType !== "None" ? (
-            <div className="seed-round-row">
-              <div>
-                <strong>
-                  {event.packType === "Reference track" ? "Reference track" : "Starter pack"}
-                </strong>
-                <p className="field-help">
-                  {event.packType === "Reference track"
-                    ? "One track that sets the style. Participants must not use its audio."
-                    : event.packType === "Samples only"
-                      ? "Samples only. Participants use their own module."
-                      : "Samples and an empty module."}{" "}
-                  The starter pack type is set in setup.
-                </p>
-                {/* The same chip list as the join card's formats. */}
-                <div className="join-formats">
-                  <span>Allowed files:</span>
-                  <ul role="list">
-                    {packExtensions.map((item) => (
-                      <li key={item}>
-                        <code>.{item}</code>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <p className="card__meta">
-                  {pack
-                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
-                    : event.packId
-                      ? `The ${noun} is uploaded`
-                      : `No ${noun} uploaded yet`}
-                </p>
+          {/* D-117: pack or no pack. The upload is optional and never blocks
+              the round; an upload makes the event a pack event. */}
+          <div className="seed-round-row">
+            <div>
+              <strong>Starter pack (optional)</strong>
+              <p className="field-help">
+                People start from it in Round 1. Without one, they start from nothing.
+              </p>
+              {/* The same chip list as the join card's formats. */}
+              <div className="join-formats">
+                <span>Allowed files:</span>
+                <ul role="list">
+                  {packExtensions.map((item) => (
+                    <li key={item}>
+                      <code>.{item}</code>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              {/* Until a file exists, the next step carries the upload. */}
-              {ready ? (
-                <Button
-                  id="upload-host-pack"
-                  variant="secondary"
-                  icon="file"
-                  onClick={choosePack}
-                  disabled={busy}
-                >
-                  {`Replace the ${noun}…`}
-                </Button>
-              ) : null}
+              <p className="card__meta">
+                {pack
+                  ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`
+                  : event.packId
+                    ? `The ${noun} is uploaded`
+                    : `No ${noun} uploaded`}
+              </p>
             </div>
-          ) : null}
+            <Button
+              id="upload-host-pack"
+              variant="secondary"
+              icon="file"
+              onClick={choosePack}
+              disabled={busy}
+            >
+              {pack !== null || event.packId !== null
+                ? `Replace the ${noun}…`
+                : `Upload a ${noun}…`}
+            </Button>
+          </div>
 
           {showDeadlineField ? (
             <>
@@ -1482,33 +1481,26 @@ function SeedRoundCard({
                 {event.stage === "Schedule review" ? (
                   <Button
                     actionId="reopen-seed-round"
-                    variant={ready ? "primary" : "secondary"}
+                    variant="primary"
                     icon="play"
                     onClick={() => void reopen()}
-                    disabled={busy || !ready || !seedDeadlineValid}
-                    describedBy={openBlocker ? "open-seed-blocker" : undefined}
+                    disabled={busy || !seedDeadlineValid}
                   >
-                    Reopen the seed round
+                    {asyncMode ? "Reopen joining" : "Reopen Round 1"}
                   </Button>
                 ) : (
                   <Button
                     id="open-seed-round"
                     actionId="open-seed-round"
-                    variant={ready ? "primary" : "secondary"}
+                    variant="primary"
                     icon="play"
                     onClick={openRound}
-                    disabled={busy || !ready || !seedDeadlineValid}
-                    describedBy={openBlocker ? "open-seed-blocker" : undefined}
+                    disabled={busy || !seedDeadlineValid}
                   >
-                    {asyncMode ? "Open seed intake" : "Open Round 1"}
+                    {asyncMode ? "Open joining" : "Open Round 1"}
                   </Button>
                 )}
               </div>
-              {openBlocker ? (
-                <p className="field-help" id="open-seed-blocker">
-                  {openBlocker}
-                </p>
-              ) : null}
               {shownDeadlineError ? (
                 <p className="field-help field-help--danger" id="seed-deadline-error" role="alert">
                   {shownDeadlineError}
@@ -1524,7 +1516,7 @@ function SeedRoundCard({
                 </p>
               </div>
               <Button
-                variant={ready ? "primary" : "secondary"}
+                variant="primary"
                 actionId="choose-new-deadline"
                 icon="calendar"
                 onClick={() => {
@@ -1544,7 +1536,7 @@ function SeedRoundCard({
           {lateSeeds.length > 0 ? (
             <p className="field-help field-help--danger" id="late-seed-help">
               Accept or decline the late {lateSeeds.length === 1 ? "seed" : "seeds"} from{" "}
-              {lateSeedNames} before you close {asyncMode ? "seed intake" : "Round 1"}.
+              {lateSeedNames} before you close joining.
             </p>
           ) : null}
           {extending ? (
@@ -1607,8 +1599,8 @@ function SeedRoundCard({
           )}
           <p className="field-help">
             {seedClosed
-              ? "Closing joining locks the participants. "
-              : "Closing joining stops seed intake and locks the participants. "}
+              ? "Close joining fixes the participants. "
+              : "Close joining stops new seeds and fixes the participants. "}
             {asyncMode
               ? "Build the schedule, lock it, then open the queue."
               : "New people cannot join after this. Then build the schedule."}
@@ -1636,13 +1628,7 @@ function SeedRoundCard({
             </div>
             <div>
               <dt>Starter pack</dt>
-              <dd>
-                {event.packType === "None"
-                  ? "No starter pack"
-                  : event.packId
-                    ? `The ${noun} is uploaded`
-                    : "Bring your own"}
-              </dd>
+              <dd>{event.packId ? `The ${noun} is uploaded` : "No starter pack"}</dd>
             </div>
           </dl>
         </>
@@ -1670,12 +1656,12 @@ function SeedRoundCard({
           }
         >
           <p>
-            Seed intake stops and the participants are fixed. {event.seeded} of {event.participants}{" "}
+            New seeds stop and the participants are fixed. {event.seeded} of {event.participants}{" "}
             people seeded a track. New people cannot join after this.
             {missingSeeds > 0
-              ? ` ${missingSeeds === 1 ? "One person without a seed becomes a fill-in" : `${missingSeeds} people without a seed become fill-ins`}, and the plan has an empty spot for each one.`
+              ? ` ${missingSeeds === 1 ? "One person without a first track leaves the event and gets one message." : `${missingSeeds} people without a first track leave the event and get one message.`}`
               : ""}{" "}
-            The host can reopen the seed round before the schedule starts.
+            You can reopen {asyncMode ? "joining" : "Round 1"} before the schedule starts.
           </p>
         </Dialog>
       ) : null}

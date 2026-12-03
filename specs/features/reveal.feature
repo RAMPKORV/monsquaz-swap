@@ -47,7 +47,6 @@ Feature: Reveal and album
     When the reveal publishes the track
     Then the lineage shows a "no edit" gap
     And the gap does not name the person who skipped
-    And the host can choose a different skip display for the event
 
   Scenario: The album order is secret-shuffled
     Given tracks with different submission times
@@ -109,20 +108,6 @@ Feature: Reveal and album
     Then the app publishes the full assignment matrix
     And the app publishes the comments
     And the host can choose to delay the schedule disclosure
-
-  Scenario: The reveal verifies the commitment
-    Given a published commitment and a revealed schedule
-    When the host runs the verify action
-    Then the app recomputes the commitment
-    And the app reports a match or a mismatch
-    And the app does not publish file hashes
-
-  Scenario: The reveal publishes the verification file
-    Given a published commitment and a revealed schedule
-    When the host publishes the Discord reveal
-    Then the reveal post includes the verification file
-    And the album package includes the same verification file
-    And a participant can recompute the commitment from the verification file with sha256sum
 
   Scenario: The last holder names the final track
     Given the final holder of a track
@@ -210,3 +195,37 @@ Feature: Reveal and album
     When the package is not published
     Then the reveal show does not state that it is published
     And the reveal show names the blockers
+
+  Scenario: The submission receipt has an Add a note button
+    Given a participant who submitted an edit
+    When the bot sends the submission receipt
+    Then the receipt has an "Add a note" button
+
+  Scenario: The note button opens a form with one field
+    Given a submission receipt with an "Add a note" button
+    When the participant presses the button
+    Then the bot opens a form with one note field
+    And the field takes at most 300 characters
+
+  Scenario: A note shows at the reveal next to the edit
+    Given a participant who saved a note for one edit
+    When the host builds the reveal
+    Then the reveal shows the note next to that edit
+    And the reveal names the participant as the author of the note
+    And a second note for the same edit replaces the first
+
+  Scenario: An empty note removes the note
+    Given a participant with a saved note
+    When the participant sends an empty note
+    Then the app removes the note
+    And the reveal shows no note for that edit
+
+  Scenario: A note has at most 300 characters
+    Given a participant who sends a note of 301 characters
+    Then the app refuses the note
+    And the app keeps the earlier note
+
+  Scenario: A note cannot change after the reveal
+    Given a revealed event
+    When a participant sends a note
+    Then the app refuses the note

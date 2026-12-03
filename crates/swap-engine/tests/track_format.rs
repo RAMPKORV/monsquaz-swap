@@ -22,14 +22,11 @@ fn xm_bytes() -> Vec<u8> {
     bytes
 }
 
-fn event(pack_type: &str) -> (Db, BlobStore, tempfile::TempDir) {
+fn event() -> (Db, BlobStore, tempfile::TempDir) {
     let directory = tempfile::tempdir().unwrap();
     let store = BlobStore::new(directory.path().join("blobs"));
     let db = Db::open_in_memory().unwrap();
-    let settings = EventSettings {
-        pack_type: Some(pack_type.to_string()),
-        ..EventSettings::default()
-    };
+    let settings = EventSettings::default();
     create_event_with_secret(&db, EVENT, "Format Swap", 7, &settings, None, T0).unwrap();
     MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
     (db, store, directory)
@@ -61,7 +58,7 @@ fn seed(db: &Db, store: &BlobStore, filename: &str, bytes: &[u8]) -> Result<(), 
 
 #[test]
 fn a_template_starter_file_sets_the_track_format() {
-    let (db, store, _directory) = event("Module template + samples");
+    let (db, store, _directory) = event();
     let outcome = upload_pack(&db, &store, EVENT, "start.it", &it_bytes(), T0).unwrap();
     assert_eq!(outcome.track_format.as_deref(), Some("it"));
     assert_eq!(settings(&db).track_format.as_deref(), Some("it"));
@@ -71,7 +68,7 @@ fn a_template_starter_file_sets_the_track_format() {
 
 #[test]
 fn a_seed_in_another_format_is_refused_with_the_track_format() {
-    let (db, store, _directory) = event("Module template + samples");
+    let (db, store, _directory) = event();
     upload_pack(&db, &store, EVENT, "start.it", &it_bytes(), T0).unwrap();
     open_seed_round(&db, EVENT, T0 + 1_000_000, None, T0).unwrap();
     let error = seed(&db, &store, "seed.xm", &xm_bytes()).unwrap_err();
@@ -88,7 +85,7 @@ fn a_seed_in_another_format_is_refused_with_the_track_format() {
 
 #[test]
 fn changing_the_pack_before_the_seed_round_changes_the_rule() {
-    let (db, store, _directory) = event("Module template + samples");
+    let (db, store, _directory) = event();
     upload_pack(&db, &store, EVENT, "start.it", &it_bytes(), T0).unwrap();
     upload_pack(&db, &store, EVENT, "start.xm", &xm_bytes(), T0 + 1).unwrap();
     assert_eq!(settings(&db).track_format.as_deref(), Some("xm"));
@@ -103,8 +100,18 @@ fn changing_the_pack_before_the_seed_round_changes_the_rule() {
 
 #[test]
 fn a_samples_only_pack_keeps_the_saved_file_types() {
-    let (db, store, _directory) = event("Samples only");
-    let outcome = upload_pack(&db, &store, EVENT, "samples.zip", b"PK\x05\x06", T0).unwrap();
+    let (db, store, _directory) = event();
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    {
+        let mut writer = zip::ZipWriter::new(&mut cursor);
+        writer
+            .start_file("kick.wav", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut writer, b"RIFF").unwrap();
+        writer.finish().unwrap();
+    }
+    let zip = cursor.into_inner();
+    let outcome = upload_pack(&db, &store, EVENT, "samples.zip", &zip, T0).unwrap();
     assert_eq!(outcome.track_format, None);
     assert_eq!(settings(&db).track_format, None);
     assert_eq!(

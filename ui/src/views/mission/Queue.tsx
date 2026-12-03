@@ -3,6 +3,7 @@
 
 import type { Decision, LateSeed, MissionControl, SeedReview } from "../../types";
 import type { BotState } from "../../botState";
+import { capital, maskNames, trackName, useTrackName, type TrackNames } from "../../trackNames";
 
 export type QueueKind =
   | "Bot"
@@ -53,6 +54,8 @@ export type QueueItem = {
   reviews?: SeedReview[];
   /** Where the track goes when the host marks the turn missed. */
   missedConsequence?: string;
+  /** The next step happens by itself; its button is secondary. */
+  optional?: boolean;
 };
 
 /** The next step as the index lists it (MSW-162). */
@@ -64,6 +67,8 @@ export type NextStepItem = {
   note?: string | null;
   /** The turns that no person can take, passed beside the step. */
   passTurns?: { trackCode: string; roundNo: number }[];
+  /** The step happens by itself, so its button is secondary (R1 #8). */
+  optional?: boolean;
 };
 
 /** What the index knows beyond the mission snapshot. */
@@ -74,7 +79,11 @@ export type IndexInput = {
   seedReviews?: SeedReview[];
   /** The host's IANA timezone, for the instants that a card names. */
   timezone?: string;
+  /** D-113: the seed owner names, so a card never shows a track code. */
+  names?: TrackNames;
 };
+
+const noNames: TrackNames = { owners: {}, hidden: false };
 
 const priority: Record<QueueKind, number> = {
   Bot: 0,
@@ -118,8 +127,13 @@ function fromDecision(
       .filter(Boolean)
       .join(" ");
   } else if (kind === "Extension") {
+    // One format for one time: the new deadline reads as the header reads it.
+    const next =
+      decision.newDeadlineAt != null
+        ? formatInstant(decision.newDeadlineAt, timezone)
+        : decision.newDeadline;
     consequence = `${decision.detail} Approve moves the deadline${
-      decision.newDeadline ? ` to ${decision.newDeadline}` : ""
+      next ? ` to ${next}` : ""
     }. Refuse keeps it. The person editing gets a message either way.`;
   }
   const editor = decision.holderName ?? "The person editing it";
@@ -133,7 +147,7 @@ function fromDecision(
       mode === "Classic"
         ? fillInFlow === "auto_chain"
           ? `${editor} never gets this track again. It moves on to its next person.`
-          : `${editor} never gets this track again. It becomes an empty spot until you choose a fill-in or pass it.`
+          : `${editor} never gets this track again. It becomes an empty spot until you choose a fill-in, or pass the track on unchanged.`
         : `${editor} never gets this track again. It goes back to the queue.`,
     at: decision.dueAt ?? null,
     decision,
@@ -148,7 +162,8 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-function lateSeedItem(seed: LateSeed): QueueItem {
+function lateSeedItem(seed: LateSeed, names: TrackNames): QueueItem {
+  const track = trackName(names, seed.trackCode);
   const { allowed, reason, claimCap, lateJoinerQuota, trackMinEditors } = seed.feasibility;
   const decline = `Decline sends ${seed.displayName} a short note.`;
   const quota =
@@ -165,9 +180,9 @@ function lateSeedItem(seed: LateSeed): QueueItem {
     id: `late-seed-${seed.id}`,
     kind: "Late seed",
     title: `${seed.displayName} sent a late seed`,
-    summary: `Track ${seed.trackCode} waits for your review`,
+    summary: `${capital(track)} waits for your review`,
     consequence: allowed
-      ? `Accept adds track ${seed.trackCode} and ${seed.displayName} to the queue.${quotas} ${decline}`
+      ? `Accept adds ${track} and ${seed.displayName} to the queue.${quotas} ${decline}`
       : `${reason ?? "This seed cannot join."} You cannot accept this seed. ${decline}`,
     at: seed.createdAt,
     trackCode: seed.trackCode,
@@ -249,6 +264,8 @@ export function buildQueue(
   if (!event) {
     return [];
   }
+  const names = input.names ?? noNames;
+  const name = (code: string) => trackName(names, code);
   const items: QueueItem[] = [];
   const botCard = botItem(bot);
   if (botCard) {
@@ -268,6 +285,7 @@ export function buildQueue(
       actionLabel: step.actionLabel,
       note: step.note ?? null,
       passTurns: step.passTurns ?? [],
+      optional: step.optional ?? false,
     });
   }
   const reviews = input.seedReviews ?? mission.seedReviews ?? [];
@@ -282,10 +300,10 @@ export function buildQueue(
           : `${reviews.length} seeds differ from the starter pack`,
       summary:
         reviews.length === 1
-          ? `Track ${first.trackCode}: ${first.reasons.join(" ")}`
-          : reviews.map((review) => review.trackCode).join(", "),
+          ? first.reasons.join(" ")
+          : reviews.map((review) => review.displayName).join(", "),
       consequence:
-        "Keep it: the seed stays as it is. Ask for a resend: the person gets a message and sends a new file. Only you see why.",
+        "Keep: the seed stays as it is. Ask for a new file: the person gets a message and sends a new file. Only you see why.",
       at: first.flaggedAt,
       reviews,
     });
@@ -304,14 +322,14 @@ export function buildQueue(
   for (const seed of mission.lateSeeds ?? []) {
     if (event.mode === "Async") {
       if (!event.seedRoundOpen) {
-        items.push(lateSeedItem(seed));
+        items.push(lateSeedItem(seed, names));
       }
       continue;
     }
-    const item = lateSeedItem(seed);
+    const item = lateSeedItem(seed, names);
     items.push({
       ...item,
-      consequence: `${item.consequence} You can close the seed round after you decide.`,
+      consequence: `${item.consequence} You can close joining after you decide.`,
     });
   }
   const current = mission.rounds.find((row) => row.state === "current");
@@ -342,8 +360,8 @@ export function buildQueue(
       items.push({
         id: `fill-in-${code}-${current.round}`,
         kind: "Fill-in",
-        title: `Track ${code} needs someone`,
-        summary: `No one is editing ${code} in Round ${current.round}`,
+        title: `${capital(name(code))} needs someone`,
+        summary: `No one is editing ${name(code)} in Round ${current.round}`,
         consequence:
           "Ask someone to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
         at: current.deadlineAt,
@@ -365,9 +383,9 @@ export function buildQueue(
     items.push({
       id: `hole-${hole.roundNo}-${hole.trackCode}`,
       kind: "Fill-in",
-      title: `Track ${hole.trackCode} needs someone`,
-      summary: `${hole.displayName} left, so no one is editing ${hole.trackCode} in Round ${hole.roundNo}`,
-      consequence: `${hole.displayName} left. Round ${hole.roundNo} has no one for track ${hole.trackCode}. Choose another person, or the track goes on unchanged.`,
+      title: `${capital(name(hole.trackCode))} needs someone`,
+      summary: `${hole.displayName} left, so no one is editing ${name(hole.trackCode)} in Round ${hole.roundNo}`,
+      consequence: `${hole.displayName} left. Round ${hole.roundNo} has no one for ${name(hole.trackCode)}. Choose another person, or the track goes on unchanged.`,
       at: current.deadlineAt,
       trackCode: hole.trackCode,
       roundNo: hole.roundNo,
@@ -398,13 +416,26 @@ export function buildQueue(
       byTurn.set(key, item);
     }
   }
-  return [...withoutTurn, ...byTurn.values()].sort((left, right) => {
-    const byKind = priority[left.kind] - priority[right.kind];
-    if (byKind !== 0) {
-      return byKind;
-    }
-    return (left.at ?? Number.MAX_SAFE_INTEGER) - (right.at ?? Number.MAX_SAFE_INTEGER);
-  });
+  // Screen sharing masks every seed owner, the server copy too (D-113).
+  const mask = (text: string) => maskNames(names, text);
+  return [...withoutTurn, ...byTurn.values()]
+    .sort((left, right) => {
+      const byKind = priority[left.kind] - priority[right.kind];
+      if (byKind !== 0) {
+        return byKind;
+      }
+      return (left.at ?? Number.MAX_SAFE_INTEGER) - (right.at ?? Number.MAX_SAFE_INTEGER);
+    })
+    .map((item) =>
+      names.hidden
+        ? {
+            ...item,
+            title: mask(item.title),
+            summary: mask(item.summary),
+            consequence: mask(item.consequence),
+          }
+        : item,
+    );
 }
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -413,24 +444,12 @@ import { Button, Eyebrow } from "../../components";
 import { SplitButton } from "../../components/SplitButton";
 import { countOf } from "../../i18n";
 import { Icon, type IconName } from "../../icons";
-import { formatInstant, formatWaiting, nowSecs } from "../../format";
-
-type ExpiryAction = "pause" | "cooldown" | "reoffer" | "ignore";
+import { formatInstant, formatWaiting } from "../../format";
 
 export type QueueHandlers = {
   onDecision: (
     item: QueueItem,
-    action:
-      | "extend"
-      | "wait"
-      | "approve"
-      | "refuse"
-      | "pause"
-      | "cooldown"
-      | "ignore"
-      | "reoffer"
-      | "restore"
-      | "decline",
+    action: "extend" | "wait" | "approve" | "refuse" | "ignore" | "restore" | "decline",
     /** The deadline length in hours, when the action takes one (D-098). */
     hours?: number,
   ) => void | Promise<unknown>;
@@ -486,38 +505,20 @@ function when(item: QueueItem, paused: boolean): string | null {
   return item.at ? formatWaiting(item.at) : null;
 }
 
-/**
- * The one way out of a card that decides nothing (D-109). The card goes back
- * to the list and the decision stays open, so the button says "Decide later".
- * "Dismiss" is the word for an alert that closes, such as an expired offer.
- * `stays` says what does not change.
- */
-function CloseChoice({ onClose, stays }: { onClose: () => void; stays: string }) {
-  return (
-    <li>
-      <Button variant="quiet" onClick={onClose}>
-        Decide later
-      </Button>
-      <span className="field-help">The card goes back to the list. {stays}</span>
-    </li>
-  );
-}
-
 /** The inline actions for the expanded item. The safe choice comes first. */
 function Actions({
   item,
   handlers,
   primary,
   timezone,
-  onCancel,
 }: {
   item: QueueItem;
   handlers: QueueHandlers;
   primary: boolean;
   timezone?: string;
-  onCancel: () => void;
 }) {
   const main = primary ? "primary" : "secondary";
+  const track = useTrackName();
   const [fileError, setFileError] = useState<string | null>(null);
   // The design matrix opens the deadline menu for its capture (MSW-289).
   const [splitOpen] = useState(
@@ -583,7 +584,6 @@ function Actions({
               </small>
             ) : null}
           </li>
-          <CloseChoice onClose={onCancel} stays="The deadline does not change." />
         </ul>
       );
     }
@@ -628,64 +628,23 @@ function Actions({
               Send them the message
             </Button>
           ) : null}
-          <ul className="queue__choices" role="list">
-            <CloseChoice
-              onClose={onCancel}
-              stays="The deadlines stay held until you extend them."
-            />
-          </ul>
         </>
       );
-    case "Expiry": {
-      // One proposal first, one warning, one do-nothing at the bottom
-      // (MSW-239). The safe choice keeps the event moving; the pause stops
-      // the person's offers until the host resumes them.
-      const name = item.decision?.holderName ?? "this person";
-      const cooldown = {
-        action: "cooldown" as ExpiryAction,
-        label: `Pause ${name} 24 hours`,
-        consequence: `Offers to ${name} start again on ${formatInstant(nowSecs() + 24 * 3600, timezone)}.`,
-      };
-      const reoffer = {
-        action: "reoffer" as ExpiryAction,
-        label: "Offer again",
-        consequence: `${name} gets ${item.trackCode} again now.`,
-      };
-      const lead = item.decision?.canReoffer ? reoffer : cooldown;
+    case "Expiry":
+      // D-117: an expiry opens no new card; an old open card only closes.
       return (
         <ul className="queue__choices" role="list">
           <li>
-            <Button variant={main} onClick={() => handlers.onDecision(item, lead.action)}>
-              {lead.label}
-            </Button>
-            <span className="field-help">{lead.consequence}</span>
-          </li>
-          {lead === reoffer ? (
-            <li>
-              <Button variant="secondary" onClick={() => handlers.onDecision(item, "cooldown")}>
-                {cooldown.label}
-              </Button>
-              <span className="field-help">{cooldown.consequence}</span>
-            </li>
-          ) : null}
-          <li>
-            {/* A pause until resume is reversible on Participants, so it is
-                not a danger action. It is worth a second look, so it wears
-                the warn tone, as Show names does (_button.scss). */}
-            <Button variant="warn" onClick={() => handlers.onDecision(item, "pause")}>
-              Pause {name}
-            </Button>
-            <span className="field-help">No offers until you resume them on Participants.</span>
-          </li>
-          <li>
-            <Button variant="quiet" onClick={() => handlers.onDecision(item, "ignore")}>
+            <Button variant={main} onClick={() => handlers.onDecision(item, "ignore")}>
               Dismiss
             </Button>
-            <span className="field-help">Dismiss this alert. The track stays in the queue.</span>
+            <span className="field-help">
+              Closes this old alert. An expired offer only lowers the person&apos;s fill-in
+              priority.
+            </span>
           </li>
         </ul>
       );
-    }
     case "Extension":
       return (
         <ul className="queue__choices" role="list">
@@ -699,8 +658,12 @@ function Actions({
             </Button>
             <span className="field-help">
               The deadline moves
-              {item.decision?.newDeadline ? ` to ${item.decision.newDeadline}` : ""}. The person
-              editing gets a message.
+              {item.decision?.newDeadlineAt != null
+                ? ` to ${formatInstant(item.decision.newDeadlineAt, timezone)}`
+                : item.decision?.newDeadline
+                  ? ` to ${item.decision.newDeadline}`
+                  : ""}
+              . The person editing gets a message.
             </span>
           </li>
           <li>
@@ -711,7 +674,6 @@ function Actions({
               The deadline stays. The person editing gets a message.
             </span>
           </li>
-          <CloseChoice onClose={onCancel} stays="The request stays open." />
         </ul>
       );
     case "Fill-in":
@@ -729,7 +691,6 @@ function Actions({
                 opens. You cannot undo it.
               </span>
             </li>
-            <CloseChoice onClose={onCancel} stays="The track waits for your decision." />
           </ul>
         );
       }
@@ -744,7 +705,6 @@ function Actions({
               unchanged when the round closes.
             </span>
           </li>
-          <CloseChoice onClose={onCancel} stays="The track waits for your decision." />
         </ul>
       );
     case "Late seed":
@@ -773,7 +733,6 @@ function Actions({
               does not change.
             </span>
           </li>
-          <CloseChoice onClose={onCancel} stays="The seed waits for your decision." />
         </ul>
       );
     case "Next step":
@@ -783,7 +742,7 @@ function Actions({
         <ul className="queue__choices" role="list">
           <li>
             <Button
-              variant={main}
+              variant={item.optional ? "secondary" : main}
               icon={item.actionLabel?.startsWith("Upload") ? "file" : "arrow-right"}
               onClick={() => handlers.onNextStep?.(item)}
             >
@@ -802,7 +761,7 @@ function Actions({
                   })
                 }
               >
-                Pass track {turn.trackCode} unchanged
+                Pass {track.name(turn.trackCode)} unchanged
               </Button>
               <span className="field-help">It goes on unchanged. You cannot undo it.</span>
             </li>
@@ -810,40 +769,35 @@ function Actions({
         </ul>
       );
     case "Pack review":
-      // One row per seed and action, so each consequence sits beside its own
-      // button and the card needs no new layout.
+      // One row per person: the differences once, then the two choices. The
+      // card intro states each consequence once (R1 #15).
       return (
         <ul className="queue__choices" role="list">
-          {(item.reviews ?? []).flatMap((review) => [
-            <li key={`${review.trackCode}-keep`}>
-              <Button
-                variant="secondary"
-                icon="check"
-                describedBy={`review-${review.trackCode}-keep-help`}
-                onClick={() => handlers.onSeedReview?.(review.trackCode, true)}
-              >
-                Keep it
-              </Button>
-              <span className="field-help" id={`review-${review.trackCode}-keep-help`}>
-                {review.displayName}, track {review.trackCode}: {review.reasons.join(" ")}{" "}
-                {review.fix} Keep it: the seed stays in the event as it is.
+          {(item.reviews ?? []).map((review) => (
+            <li key={review.trackCode}>
+              <span className="queue__pair">
+                <Button
+                  variant="secondary"
+                  icon="check"
+                  describedBy={`review-${review.trackCode}-help`}
+                  onClick={() => handlers.onSeedReview?.(review.trackCode, true)}
+                >
+                  Keep
+                </Button>
+                <Button
+                  variant="secondary"
+                  icon="mail"
+                  describedBy={`review-${review.trackCode}-help`}
+                  onClick={() => handlers.onSeedReview?.(review.trackCode, false)}
+                >
+                  Ask for a new file
+                </Button>
               </span>
-            </li>,
-            <li key={`${review.trackCode}-resend`}>
-              <Button
-                variant="secondary"
-                icon="mail"
-                describedBy={`review-${review.trackCode}-resend-help`}
-                onClick={() => handlers.onSeedReview?.(review.trackCode, false)}
-              >
-                Ask for a resend
-              </Button>
-              <span className="field-help" id={`review-${review.trackCode}-resend-help`}>
-                {review.displayName} gets a message and sends a new file. Track {review.trackCode}{" "}
-                waits for it.
+              <span className="field-help" id={`review-${review.trackCode}-help`}>
+                <strong>{review.displayName}</strong> · {review.reasons.join(" ")} {review.fix}
               </span>
-            </li>,
-          ])}
+            </li>
+          ))}
         </ul>
       );
     case "Bot":
@@ -979,22 +933,12 @@ function Row({
 }
 
 /**
- * The expiries that Dismiss all can close: a person with two or more strikes,
- * or with more than one expiry in the batch, stays a single row for the host
- * to decide.
+ * The expiries that Dismiss all can close. D-117: an expiry only lowers fill-in
+ * priority, so no person is held back as a repeat offender; every old expiry
+ * card can close.
  */
 export function batchDismissable(items: QueueItem[]): QueueItem[] {
-  const expiries = items.filter((item) => item.kind === "Expiry");
-  const count = new Map<string, number>();
-  for (const item of expiries) {
-    const holder = item.decision?.holderId ?? item.id;
-    count.set(holder, (count.get(holder) ?? 0) + 1);
-  }
-  return expiries.filter(
-    (item) =>
-      (item.decision?.holderStrikes ?? 0) < 2 &&
-      count.get(item.decision?.holderId ?? item.id) === 1,
-  );
+  return items.filter((item) => item.kind === "Expiry");
 }
 
 export function Queue({
@@ -1077,8 +1021,6 @@ export function Queue({
     };
   }, [rawHandlers, items]);
   const [openId, setOpenId] = useState<string | null>(null);
-  // Cancel closes the card without a decision; the item stays in the list.
-  const [closedId, setClosedId] = useState<string | null>(null);
   // A row is unseen until the host opens it once. The badge then goes away,
   // because its job (say "look at this") is done.
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
@@ -1119,7 +1061,7 @@ export function Queue({
     busyItem ??
     (openId !== null
       ? (items.find((item) => item.id === openId) ?? null)
-      : !autoOpen || closedId === first.id
+      : !autoOpen
         ? null
         : first);
   const expiries = batchDismissable(items).filter(
@@ -1167,18 +1109,7 @@ export function Queue({
             </p>
           </div>
           <div className="queue__actions">
-            <Actions
-              item={expanded}
-              handlers={handlers}
-              primary={primary}
-              timezone={timezone}
-              onCancel={() => {
-                pendingFocus.current = true;
-                setOpenId(null);
-                setClosedId(expanded.id);
-                window.requestAnimationFrame(focusList);
-              }}
-            />
+            <Actions item={expanded} handlers={handlers} primary={primary} timezone={timezone} />
           </div>
         </section>
       ) : null}
@@ -1211,8 +1142,7 @@ export function Queue({
                   Dismiss all {expiries.length} expired offers
                 </button>
                 <span className="field-help" id="dismiss-all-help">
-                  Dismiss these alerts. The tracks stay in the queue. Each expired offer still
-                  counts for that person.
+                  Dismiss these old alerts. The tracks stay in the queue.
                 </span>
               </span>
             ) : null}

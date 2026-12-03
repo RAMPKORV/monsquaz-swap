@@ -23,7 +23,6 @@ use swap_db::{
     AssignmentRepo, Db, EventRepo, ParticipantRepo, PlanAssignmentRecord, PlanRepo, SeenRepo,
     TrackRepo,
 };
-use swap_engine::settings::ReofferAfterExpiry;
 use swap_engine::{Effect, EngineError, EventSettings, RevealOutcome};
 use thiserror::Error;
 
@@ -180,7 +179,6 @@ pub struct RevealState {
     pub stream_safe: bool,
     pub confirmed: bool,
     pub plan_complete: bool,
-    pub commitment_verified: bool,
     pub projection: Vec<Fact>,
     pub presenter: Vec<Fact>,
 }
@@ -188,7 +186,6 @@ pub struct RevealState {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct RevealFlags {
     plan_complete: bool,
-    commitment_verified: bool,
     host_action: bool,
     host_command: bool,
     host_eligible: bool,
@@ -328,11 +325,6 @@ impl TraceContext {
         if fallback {
             return Err(TraceError::Trace(
                 "a fallback phase is outside the trace scope".to_string(),
-            ));
-        }
-        if settings.reoffer_after_expiry != ReofferAfterExpiry::Never {
-            return Err(TraceError::Trace(
-                "a re-offer policy other than never is outside the trace scope".to_string(),
             ));
         }
         if settings.round_window_secs != settings.final_round_window_secs {
@@ -494,7 +486,6 @@ impl TraceContext {
             stream_safe: true,
             confirmed: false,
             plan_complete: false,
-            commitment_verified: false,
             projection: self.safe_projection(),
             presenter: Vec::new(),
         }
@@ -826,7 +817,6 @@ impl TraceSet {
             stream_safe: true,
             confirmed: false,
             plan_complete: self.flags.plan_complete,
-            commitment_verified: self.flags.commitment_verified,
             projection,
             presenter: Vec::new(),
         })
@@ -1026,29 +1016,6 @@ impl TraceSet {
         Ok(())
     }
 
-    pub fn record_verify_commitment(&mut self, db: &Db, now: i64) -> Result<(), TraceError> {
-        let context = self.context_ref()?.clone();
-        let before = self.reveal_state(db, now)?;
-        self.flags.commitment_verified = true;
-        let after = self.reveal_state(db, now)?;
-        let reveal = self
-            .reveal
-            .as_mut()
-            .ok_or_else(|| TraceError::Trace("the reveal trace is missing".to_string()))?;
-        reveal.push(
-            &context.event_id,
-            now - context.origin,
-            "VerifyCommitment",
-            "host".to_string(),
-            None,
-            None,
-            json!({}),
-            before,
-            after,
-        );
-        Ok(())
-    }
-
     /// Record the host press and the publish as two model steps.
     ///
     /// The engine publishes in one call. The trace splits the call into the
@@ -1070,8 +1037,7 @@ impl TraceSet {
         let mut press = before.clone();
         press.host_action = true;
         press.host_command = true;
-        press.host_eligible =
-            press.active.is_empty() && press.plan_complete && press.commitment_verified;
+        press.host_eligible = press.active.is_empty() && press.plan_complete;
         self.flags.host_action = true;
         self.flags.host_command = true;
         self.flags.host_eligible = press.host_eligible;

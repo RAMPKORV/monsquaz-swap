@@ -19,7 +19,6 @@ pub fn handover_csv(sheet: &HandoverSheet) -> String {
     let mut lines = vec![
         format!("event_name,{}", field(&sheet.header.event_name)),
         format!("mode,{}", field(&sheet.header.mode)),
-        format!("commitment,{}", field(&sheet.header.commitment)),
         format!("schedule_version,{}", sheet.header.schedule_version),
         format!("exported_at,{}", utc_iso(sheet.header.exported_at)),
         format!("rounds,{}", sheet.header.rounds),
@@ -169,7 +168,6 @@ footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
 <dl class=\"meta\">
 <div><dt>Mode</dt><dd>{mode}</dd></div>
 <div><dt>Schedule version</dt><dd>{version}</dd></div>
-<div><dt>Commitment</dt><dd class=\"mono hash\">{commitment}</dd></div>
 <div><dt>Exported</dt><dd>{exported} ({zone})</dd></div>
 </dl>
 <p class=\"summary\">{tracks} tracks · {planned} planned cells · {gaps} empty spots · {fill_ins} {fill_in_word} · {row_count} rows</p>
@@ -189,7 +187,6 @@ footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
         event = escape(&sheet.header.event_name),
         mode = escape(&sheet.header.mode),
         version = sheet.header.schedule_version,
-        commitment = escape(&sheet.header.commitment),
         exported = local_time(sheet.header.exported_at, timezone),
         zone = escape(timezone),
         tracks = sheet.header.tracks,
@@ -252,7 +249,6 @@ mod tests {
             header: HandoverHeader {
                 event_name: "Winter, \"Swap\"".to_string(),
                 mode: "Classic".to_string(),
-                commitment: "abc123".to_string(),
                 schedule_version: 3,
                 exported_at: 1_700_000_000,
                 rounds: 3,

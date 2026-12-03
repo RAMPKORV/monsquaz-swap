@@ -11,7 +11,7 @@
           "at": "27 Nov, 20:00",
           "atSeconds": 1795806000,
           "changes": [],
-          "code": "A-0022",
+          "code": "A-0021",
           "details": [
             {
               "label": "Offline From",
@@ -23,37 +23,12 @@
             },
             {
               "label": "Tracks",
-              "value": "SP6SB8"
-            }
-          ],
-          "id": "audit-22",
-          "reason": "The bot held the deadlines after an outage.",
-          "subject": "Outage"
-        },
-        {
-          "action": "Fill-in offered",
-          "actor": "Host",
-          "at": "27 Nov, 13:00",
-          "atSeconds": 1795780800,
-          "changes": [],
-          "code": "A-0021",
-          "details": [
-            {
-              "label": "Due At",
-              "value": "28 Nov, 13:00"
-            },
-            {
-              "label": "Participant",
-              "value": "284019376607414596"
-            },
-            {
-              "label": "Round",
-              "value": "3"
+              "value": "SP6SB8, SUENNZ"
             }
           ],
           "id": "audit-21",
-          "reason": "The host offered a fill-in turn.",
-          "subject": "SCZ7MH · Remy"
+          "reason": "The bot held the deadlines after an outage.",
+          "subject": "Outage"
         },
         {
           "action": "Track title set",
@@ -265,7 +240,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376583657203"
+              "value": "Zeynep"
             },
             {
               "label": "Status",
@@ -281,8 +256,8 @@
           "subject": "SV76T6 · Zeynep"
         },
         {
-          "action": "Extension approved",
-          "actor": "Bot",
+          "action": "Extension requested",
+          "actor": "Priya",
           "at": "27 Nov, 08:00",
           "atSeconds": 1795762800,
           "changes": [],
@@ -298,7 +273,7 @@
             }
           ],
           "id": "audit-11",
-          "reason": "The bot approved the extension request.",
+          "reason": "A participant asked for more time.",
           "subject": "SUENNZ · Priya (R3)"
         },
         {
@@ -311,7 +286,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376591576334"
+              "value": "Tomáš"
             },
             {
               "label": "Status",
@@ -365,7 +340,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376559899810"
+              "value": "Ilya"
             },
             {
               "label": "Status",
@@ -456,8 +431,8 @@
               "value": "12"
             },
             {
-              "label": "Fill-ins",
-              "value": "2"
+              "label": "Dropped",
+              "value": "284019376607414596, 284019376615333727"
             }
           ],
           "id": "audit-4",
@@ -531,10 +506,6 @@
               "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
             },
             {
-              "label": "Late seeds in batch events",
-              "value": "No"
-            },
-            {
               "label": "Async release time",
               "value": "18:00"
             },
@@ -547,8 +518,8 @@
               "value": "86400"
             },
             {
-              "label": "Expiry protection",
-              "value": "strike_cooldown"
+              "label": "Extension policy",
+              "value": "ask_host"
             },
             {
               "label": "Fill-in claim window (seconds)",
@@ -595,26 +566,6 @@
               "value": "classic"
             },
             {
-              "label": "Pack required",
-              "value": "Yes"
-            },
-            {
-              "label": "Pack type",
-              "value": "Module template + samples"
-            },
-            {
-              "label": "Quiet hours end",
-              "value": "8"
-            },
-            {
-              "label": "Quiet hours start",
-              "value": "22"
-            },
-            {
-              "label": "Reoffer after an expired offer",
-              "value": "never"
-            },
-            {
               "label": "Rotation",
               "value": "Participants"
             },
@@ -631,20 +582,8 @@
               "value": "2"
             },
             {
-              "label": "Seed window (seconds)",
-              "value": "604800"
-            },
-            {
-              "label": "Skip visibility",
-              "value": "anonymous_aggregate"
-            },
-            {
               "label": "Status post",
               "value": "Yes"
-            },
-            {
-              "label": "Release cadence",
-              "value": "K rounds"
             }
           ],
           "id": "audit-1",
@@ -654,7 +593,7 @@
       ],
       "hasMore": false,
       "nextBeforeId": 1,
-      "total": 22
+      "total": 21
     },
     "mission": {
       "activity": [
@@ -662,15 +601,8 @@
           "action": "Deadlines held after an outage",
           "actor": "Bot",
           "at": "27 Nov, 20:00",
-          "id": "activity-22",
-          "subject": "Outage"
-        },
-        {
-          "action": "Fill-in offered",
-          "actor": "Host",
-          "at": "27 Nov, 13:00",
           "id": "activity-21",
-          "subject": "SCZ7MH"
+          "subject": "Outage"
         },
         {
           "action": "Track title set",
@@ -699,6 +631,13 @@
           "at": "25 Nov, 20:00",
           "id": "activity-17",
           "subject": "SP6SB8"
+        },
+        {
+          "action": "Track title set",
+          "actor": "Host",
+          "at": "25 Nov, 20:00",
+          "id": "activity-16",
+          "subject": "SG9DBL"
         }
       ],
       "asyncOverview": null,
@@ -716,22 +655,47 @@
       },
       "decisions": [
         {
+          "actionLabel": "Review",
+          "assignmentId": "abd73651dfdebebb1",
+          "canReoffer": false,
+          "deadline": "27 Nov, 18:00",
+          "decisionId": "abd73651dfdebebb1:extension:1795762800",
+          "detail": "Zeynep's seed keeps the person editing it until the host decides. The deadline does not move yet.",
+          "due": "Awaiting host",
+          "dueAt": 1795798800,
+          "extensionsUsed": 0,
+          "holderId": "284019376567818941",
+          "holderName": "Priya",
+          "holderState": "claimed",
+          "id": "host-abd73651dfdebebb1:extension:1795762800",
+          "kind": "Extension",
+          "newDeadline": "28 Nov, 02:00",
+          "newDeadlineAt": 1795827600,
+          "outageFrom": null,
+          "outageTo": null,
+          "passOnly": false,
+          "requestedHours": 6,
+          "roundNo": 3,
+          "title": "Priya asked for 6 more hours",
+          "trackCode": "SUENNZ"
+        },
+        {
           "actionLabel": "Extend 3 hours",
           "assignmentId": null,
           "canReoffer": false,
           "deadline": "27 Nov, 20:00",
           "decisionId": "evt-1794852000000000015:outage:1795795200",
-          "detail": "1 deadline passed while the bot was offline: track SP6SB8. It is on hold, so nothing expired. Extend 3 hours gives the time back, and the bot tells each person editing the new deadline. People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again.",
+          "detail": "2 deadlines passed while the bot was offline: Kwame's seed, Zeynep's seed. They are on hold, so nothing expired. Extend 3 hours gives the time back, and the bot tells each person editing the new deadline. People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again.",
           "due": "Awaiting host",
           "dueAt": 1795806000,
           "extensionsUsed": null,
           "holderId": null,
           "holderName": null,
           "holderState": null,
-          "holderStrikes": 0,
           "id": "host-evt-1794852000000000015:outage:1795795200",
           "kind": "Outage",
           "newDeadline": "28 Nov, 02:00",
+          "newDeadlineAt": 1795827600,
           "outageFrom": 1795795200,
           "outageTo": 1795806000,
           "passOnly": false,
@@ -748,8 +712,9 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "fillIns": 2,
+        "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000015",
         "lateSeedCount": 0,
@@ -758,16 +723,14 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
-        "participants": 14,
+        "participants": 12,
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "exchange-round",
-        "revealEstimateAt": 1797422400,
+        "revealEstimateAt": 1797354000,
         "rotation": "Participants",
         "round": 3,
-        "roundDeadlineAt": 1795867200,
+        "roundDeadlineAt": 1795798800,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -783,15 +746,11 @@
         },
         {
           "label": "People",
-          "value": "14 active, including 2 without a seed"
+          "value": "12 active"
         },
         {
           "label": "Tracks",
           "value": "12 anonymous tracks"
-        },
-        {
-          "label": "Seed round",
-          "value": "7 days (Round 1)"
         },
         {
           "label": "Round length",
@@ -807,7 +766,7 @@
         },
         {
           "label": "Next round waits on",
-          "value": "SCZ7MH (Remy, due 28 Nov, 13:00); SP6SB8 (Hana, due 27 Nov, 18:00); SUENNZ (Priya, due 28 Nov, 00:00)"
+          "value": "Kwame's seed (Hana, due 27 Nov, 18:00); Zeynep's seed (Priya, due 27 Nov, 18:00)"
         }
       ],
       "firstRun": false,
@@ -895,7 +854,7 @@
             "submitted",
             "submitted",
             "submitted",
-            "offered",
+            "gap",
             "submitted",
             "submitted",
             "working",
@@ -1240,7 +1199,7 @@
           "state": "done"
         },
         {
-          "caption": "14 active",
+          "caption": "12 active",
           "id": "roster",
           "label": "Participants",
           "state": "done"
@@ -1264,6 +1223,20 @@
           "state": "next"
         }
       ],
+      "trackOwners": {
+        "S37GD2": "Tomáš",
+        "S3HP9J": "Aiko",
+        "SA5BPJ": "Ilya",
+        "SCZ7MH": "Noor",
+        "SG9DBL": "Priya",
+        "SHCB7Z": "Jonas",
+        "SP6SB8": "Kwame",
+        "SUDJCA": "Lena K",
+        "SUENNZ": "Zeynep",
+        "SV76T6": "Sofía",
+        "SXPNS2": "Mateus",
+        "SZCHAD": "Hana"
+      },
       "unresolved": [
         {
           "passOnly": false,
@@ -1282,8 +1255,7 @@
       "counts": {
         "active": 12,
         "editing": 2,
-        "expired": 0,
-        "fillIns": 2,
+        "fillIns": 0,
         "gone": 0,
         "late": 0,
         "paused": 0,
@@ -1296,8 +1268,9 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "fillIns": 2,
+        "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000015",
         "lateSeedCount": 0,
@@ -1306,16 +1279,14 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
-        "participants": 14,
+        "participants": 12,
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "exchange-round",
-        "revealEstimateAt": 1797422400,
+        "revealEstimateAt": 1797354000,
         "rotation": "Participants",
         "round": 3,
-        "roundDeadlineAt": 1795867200,
+        "roundDeadlineAt": 1795798800,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -1328,10 +1299,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Noor",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376512385024",
@@ -1362,10 +1332,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Mateus",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376520304155",
@@ -1396,10 +1365,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Aiko",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376528223286",
@@ -1430,10 +1398,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Lena K",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376536142417",
@@ -1464,10 +1431,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kwame",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376544061548",
@@ -1498,10 +1464,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Sofía",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376551980679",
@@ -1532,10 +1497,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ilya",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 1,
           "holding": null,
           "id": "284019376559899810",
@@ -1566,13 +1530,12 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Priya",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": {
-            "dueAt": 1795820400,
+            "dueAt": 1795798800,
             "lateAddedByHost": false,
             "roundNo": 3,
             "state": "claimed",
@@ -1600,10 +1563,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jonas",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": null,
           "id": "284019376575738072",
@@ -1634,10 +1596,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Zeynep",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 1,
           "holding": null,
           "id": "284019376583657203",
@@ -1668,10 +1629,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Tomáš",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 1,
           "holding": null,
           "id": "284019376591576334",
@@ -1702,10 +1662,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Hana",
-          "expiryStrikes": 0,
+          "expiryCount": 0,
           "handoffsUsed": 2,
           "holding": {
             "dueAt": 1795798800,
@@ -1738,73 +1697,10 @@
             "trackCode": "SUDJCA"
           },
           "timezone": "Asia/Seoul"
-        },
-        {
-          "away": [],
-          "blocked": false,
-          "cooldownUntil": null,
-          "deliveryRisk": false,
-          "displayName": "Remy",
-          "expiryStrikes": 0,
-          "handoffsUsed": 0,
-          "holding": null,
-          "id": "284019376607414596",
-          "joinedAt": 1795111200,
-          "late": false,
-          "linkedName": null,
-          "maxHandoffs": 20,
-          "nudge": {
-            "allowed": false,
-            "lastAt": null,
-            "reason": "They have not claimed the offer yet."
-          },
-          "offer": {
-            "dueAt": 1795867200,
-            "lateAddedByHost": false,
-            "roundNo": 3,
-            "state": "offered",
-            "trackCode": "SCZ7MH"
-          },
-          "restoreExpiresAt": null,
-          "restorePending": false,
-          "role": "Fill-in",
-          "seedTrack": null,
-          "status": "Ready",
-          "submitted": null,
-          "timezone": "Europe/Paris"
-        },
-        {
-          "away": [],
-          "blocked": false,
-          "cooldownUntil": null,
-          "deliveryRisk": false,
-          "displayName": "Ada",
-          "expiryStrikes": 0,
-          "handoffsUsed": 0,
-          "holding": null,
-          "id": "284019376615333727",
-          "joinedAt": 1795111800,
-          "late": false,
-          "linkedName": null,
-          "maxHandoffs": 20,
-          "nudge": {
-            "allowed": false,
-            "lastAt": null,
-            "reason": "No turn is due now."
-          },
-          "offer": null,
-          "restoreExpiresAt": null,
-          "restorePending": false,
-          "role": "Fill-in",
-          "seedTrack": null,
-          "status": "Ready",
-          "submitted": null,
-          "timezone": "Europe/London"
         }
       ]
     },
     "plan": {
-      "commitment": "77c5005c60e033bbac9f8e647f0ab4a8",
       "committed": true,
       "event": {
         "claimCap": 11,
@@ -1813,8 +1709,9 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "fillIns": 2,
+        "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000015",
         "lateSeedCount": 0,
@@ -1823,16 +1720,14 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
-        "participants": 14,
+        "participants": 12,
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "exchange-round",
-        "revealEstimateAt": 1797422400,
+        "revealEstimateAt": 1797354000,
         "rotation": "Participants",
         "round": 3,
-        "roundDeadlineAt": 1795867200,
+        "roundDeadlineAt": 1795798800,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -2240,7 +2135,7 @@
             },
             {
               "assignmentState": "skipped before claim",
-              "fillInAvailable": false,
+              "fillInAvailable": true,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 1,
@@ -3222,7 +3117,7 @@
               "createdAt": 1795021200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "e9a2c1ba4bee167a7fcc2295ba003722",
+              "fileId": "7d0d1717e0890c8d351e52e1ee2d3c44",
               "finalVersion": false,
               "holderId": "284019376583657203",
               "holderName": "Zeynep",
@@ -3241,7 +3136,7 @@
               "createdAt": 1795550400,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "56386c5cb753206733c130b8786b7a04",
+              "fileId": "e9a2c1ba4bee167a7fcc2295ba003722",
               "finalVersion": true,
               "holderId": "284019376512385024",
               "holderName": "Noor",
@@ -3294,7 +3189,7 @@
               "createdAt": 1794949200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "c2ce16ff22b82a54b9c8f27c2f6ea116",
+              "fileId": "56386c5cb753206733c130b8786b7a04",
               "finalVersion": false,
               "holderId": "284019376551980679",
               "holderName": "Sofía",
@@ -3313,7 +3208,7 @@
               "createdAt": 1795553100,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "2f63c1a18e1d3441c6f729107b1661e4",
+              "fileId": "c2ce16ff22b82a54b9c8f27c2f6ea116",
               "finalVersion": true,
               "holderId": "284019376567818941",
               "holderName": "Priya",
@@ -3366,7 +3261,7 @@
               "createdAt": 1794913200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "9bf96c43f9823e2ec78a24894ce0a92a",
+              "fileId": "2f63c1a18e1d3441c6f729107b1661e4",
               "finalVersion": false,
               "holderId": "284019376536142417",
               "holderName": "Lena K",
@@ -3385,7 +3280,7 @@
               "createdAt": 1795547700,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "088f16e664e7481bf0345d205cae0fd4",
+              "fileId": "9bf96c43f9823e2ec78a24894ce0a92a",
               "finalVersion": false,
               "holderId": "284019376599495465",
               "holderName": "Hana",
@@ -3406,7 +3301,7 @@
               "createdAt": 1795735800,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "7524c188d04c52087876189314501246",
+              "fileId": "088f16e664e7481bf0345d205cae0fd4",
               "finalVersion": true,
               "holderId": "284019376575738072",
               "holderName": "Jonas",
@@ -3459,7 +3354,7 @@
               "createdAt": 1795057200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "e1ba6c2b3bb15bf5472723df9b8ec1a4",
+              "fileId": "7524c188d04c52087876189314501246",
               "finalVersion": false,
               "holderId": "284019376599495465",
               "holderName": "Hana",
@@ -3478,7 +3373,7 @@
               "createdAt": 1795558500,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "4e5016cda71665e2d55fe137af6fdf22",
+              "fileId": "e1ba6c2b3bb15bf5472723df9b8ec1a4",
               "finalVersion": false,
               "holderId": "284019376544061548",
               "holderName": "Kwame",
@@ -3499,7 +3394,7 @@
               "createdAt": 1795743000,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "49b5a80328820dbefb539d49d28f8674",
+              "fileId": "4e5016cda71665e2d55fe137af6fdf22",
               "finalVersion": true,
               "holderId": "284019376559899810",
               "holderName": "Ilya",
@@ -3553,7 +3448,7 @@
               "createdAt": 1795039200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "dd1ffd60bd1d03d100cc5d766e9289a4",
+              "fileId": "49b5a80328820dbefb539d49d28f8674",
               "finalVersion": false,
               "holderId": "284019376591576334",
               "holderName": "Tomáš",
@@ -3572,7 +3467,7 @@
               "createdAt": 1795528800,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "22e0fd47ff4c2198e28f3781f87f3a98",
+              "fileId": "dd1ffd60bd1d03d100cc5d766e9289a4",
               "finalVersion": false,
               "holderId": "284019376583657203",
               "holderName": "Zeynep",
@@ -3593,7 +3488,7 @@
               "createdAt": 1795723200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "b64b52a593e717abb3fb4daea4935328",
+              "fileId": "22e0fd47ff4c2198e28f3781f87f3a98",
               "finalVersion": true,
               "holderId": "284019376512385024",
               "holderName": "Noor",
@@ -3646,7 +3541,7 @@
               "createdAt": 1794967200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "975efd797aede60a6b531e6347a202a4",
+              "fileId": "b64b52a593e717abb3fb4daea4935328",
               "finalVersion": false,
               "holderId": "284019376559899810",
               "holderName": "Ilya",
@@ -3665,7 +3560,7 @@
               "createdAt": 1795534200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "2ac952d70f88dc1dba351ccc2af8d214",
+              "fileId": "975efd797aede60a6b531e6347a202a4",
               "finalVersion": false,
               "holderId": "284019376520304155",
               "holderName": "Mateus",
@@ -3686,7 +3581,7 @@
               "createdAt": 1795726800,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "708a52be51b7f9e4866d9e012cce6cc0",
+              "fileId": "2ac952d70f88dc1dba351ccc2af8d214",
               "finalVersion": true,
               "holderId": "284019376528223286",
               "holderName": "Aiko",
@@ -3732,7 +3627,7 @@
               "createdAt": 1794931200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "03f4a81be652eff7f1b0b6a38b406b30",
+              "fileId": "708a52be51b7f9e4866d9e012cce6cc0",
               "finalVersion": false,
               "holderId": "284019376544061548",
               "holderName": "Kwame",
@@ -3751,7 +3646,7 @@
               "createdAt": 1795545000,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "ae62fd1683aa5d26c8f22c9c066b7d04",
+              "fileId": "03f4a81be652eff7f1b0b6a38b406b30",
               "finalVersion": true,
               "holderId": "284019376575738072",
               "holderName": "Jonas",
@@ -3806,7 +3701,7 @@
               "createdAt": 1794859200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "41cd5274184553394f8808e5b2ba7314",
+              "fileId": "ae62fd1683aa5d26c8f22c9c066b7d04",
               "finalVersion": false,
               "holderId": "284019376512385024",
               "holderName": "Noor",
@@ -3825,7 +3720,7 @@
               "createdAt": 1795536900,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "78f08a175f4e32956baae2a5febdc164",
+              "fileId": "41cd5274184553394f8808e5b2ba7314",
               "finalVersion": true,
               "holderId": "284019376551980679",
               "holderName": "Sofía",
@@ -3880,7 +3775,7 @@
               "createdAt": 1794985200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "e58634b9cab33c82b3661ce3d23af98c",
+              "fileId": "78f08a175f4e32956baae2a5febdc164",
               "finalVersion": false,
               "holderId": "284019376567818941",
               "holderName": "Priya",
@@ -3899,7 +3794,7 @@
               "createdAt": 1795539600,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "521bdf5c3618466f1bbe7dabf43ce75c",
+              "fileId": "e58634b9cab33c82b3661ce3d23af98c",
               "finalVersion": false,
               "holderId": "284019376591576334",
               "holderName": "Tomáš",
@@ -3921,7 +3816,7 @@
               "createdAt": 1795730400,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "beb189fea17d505c769bf201e5fc7c1c",
+              "fileId": "521bdf5c3618466f1bbe7dabf43ce75c",
               "finalVersion": true,
               "holderId": "284019376551980679",
               "holderName": "Sofía",
@@ -3974,7 +3869,7 @@
               "createdAt": 1794877200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "2b4734a10ce25a491c32ff638bec460c",
+              "fileId": "beb189fea17d505c769bf201e5fc7c1c",
               "finalVersion": false,
               "holderId": "284019376520304155",
               "holderName": "Mateus",
@@ -3993,7 +3888,7 @@
               "createdAt": 1795555800,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "97dcdf4378476436b5c23093a069af14",
+              "fileId": "2b4734a10ce25a491c32ff638bec460c",
               "finalVersion": false,
               "holderId": "284019376528223286",
               "holderName": "Aiko",
@@ -4014,7 +3909,7 @@
               "createdAt": 1795741200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "047289e5e3ac6e2365debf2316b4f5d4",
+              "fileId": "97dcdf4378476436b5c23093a069af14",
               "finalVersion": true,
               "holderId": "284019376536142417",
               "holderName": "Lena K",
@@ -4069,7 +3964,7 @@
               "createdAt": 1795003200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "710834884f117810e462cc3f28126874",
+              "fileId": "047289e5e3ac6e2365debf2316b4f5d4",
               "finalVersion": false,
               "holderId": "284019376575738072",
               "holderName": "Jonas",
@@ -4088,7 +3983,7 @@
               "createdAt": 1795732200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "144335040425e32d83991bde4479c4e4",
+              "fileId": "710834884f117810e462cc3f28126874",
               "finalVersion": true,
               "holderId": "284019376520304155",
               "holderName": "Mateus",
@@ -4142,7 +4037,7 @@
               "createdAt": 1794895200,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "80d8dfa66f8aed1af3d5104fce94033c",
+              "fileId": "144335040425e32d83991bde4479c4e4",
               "finalVersion": false,
               "holderId": "284019376528223286",
               "holderName": "Aiko",
@@ -4161,7 +4056,7 @@
               "createdAt": 1795531500,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "f300bd61489f4decbe1c12c66231da5c",
+              "fileId": "80d8dfa66f8aed1af3d5104fce94033c",
               "finalVersion": false,
               "holderId": "284019376536142417",
               "holderName": "Lena K",
@@ -4180,7 +4075,7 @@
               "createdAt": 1795725000,
               "extension": "mptm",
               "extraMaterial": false,
-              "fileId": "866b12bedd3a43fff8a6f75cf4eefd30",
+              "fileId": "f300bd61489f4decbe1c12c66231da5c",
               "finalVersion": true,
               "holderId": "284019376544061548",
               "holderName": "Kwame",
@@ -4207,16 +4102,16 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
       "posts": [
-        "Night Shift Vol. 2 — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep · edited by R2 Noor\n**Sawtooth Sunrise** (SV76T6)\nStarted by Sofía · edited by R2 Priya · 1 skipped turn\n**Chip Lullaby** (SUDJCA)\nStarted by Lena K · edited by R2 Hana · R3 Jonas\n**SZCHAD** (SZCHAD)\nStarted by Hana · edited by R2 Kwame · R3 Ilya\n**Midnight Draft** (S37GD2)\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya · edited by R2 Mateus · R3 Aiko\n**Vector Rain** (SP6SB8)\nStarted by Kwame · edited by R2 Jonas\n**Low Tide Loader** (SCZ7MH)\nStarted by Noor · edited by R2 Sofía · 1 skipped turn\n**Static Bloom** (SG9DBL)\nStarted by Priya · edited by R2 Tomáš · R3 Sofía\n**Tracker Ghosts** (SXPNS2)\nStarted by Mateus · edited by R2 Aiko · R3 Lena K\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by R3 Mateus · 1 skipped turn\n**Glass Elevator** (S3HP9J)\nStarted by Aiko · edited by R2 Lena K · R3 Kwame"
+        "Night Shift Vol. 2 — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep · edited by R2 Noor\n**Sawtooth Sunrise**\nStarted by Sofía · edited by R2 Priya · 1 skipped turn\n**Chip Lullaby**\nStarted by Lena K · edited by R2 Hana · R3 Jonas\n**Untitled · Hana's seed**\nStarted by Hana · edited by R2 Kwame · R3 Ilya\n**Midnight Draft**\nStarted by Tomáš · edited by R2 Zeynep · R3 Noor\n**Untitled · Ilya's seed**\nStarted by Ilya · edited by R2 Mateus · R3 Aiko\n**Vector Rain**\nStarted by Kwame · edited by R2 Jonas\n**Low Tide Loader**\nStarted by Noor · edited by R2 Sofía · 1 skipped turn\n**Static Bloom**\nStarted by Priya · edited by R2 Tomáš · R3 Sofía\n**Tracker Ghosts**\nStarted by Mateus · edited by R2 Aiko · R3 Lena K\n**Untitled · Jonas' seed**\nStarted by Jonas · edited by R3 Mateus · 1 skipped turn\n**Glass Elevator**\nStarted by Aiko · edited by R2 Lena K · R3 Kwame"
       ],
       "publishBlockers": [
         {
-          "message": "Round 3, Vector Rain (SP6SB8): no final file from Hana.",
+          "message": "Round 3, Vector Rain (Kwame's seed): no final file from Hana.",
           "roundNo": 3,
           "trackCode": "SP6SB8"
         },
         {
-          "message": "Round 3, track SUENNZ: no final file from Priya.",
+          "message": "Round 3, Zeynep's seed: no final file from Priya.",
           "roundNo": 3,
           "trackCode": "SUENNZ"
         },
@@ -4258,14 +4153,15 @@
       "draft": {
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
-        "asyncLateSeeds": false,
         "asyncReleaseTime": "18:00",
+        "autoSkipGraceHours": null,
         "claimReminderHours": null,
         "claimWindowHours": 24,
-        "expiryProtection": "strike_cooldown",
+        "extensionPolicy": "ask_host",
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
+        "finalRoundWindowHours": 48,
         "groupCount": 2,
         "groupMode": "Manual",
         "groupSize": 7,
@@ -4273,22 +4169,17 @@
         "hostTimezone": "Europe/Stockholm",
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
-        "packRequired": true,
-        "packType": "Module template + samples",
-        "quietHoursEnd": 8,
-        "quietHoursStart": 22,
-        "reofferAfterExpiry": "never",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
-        "statusPost": true,
-        "swapCadence": "K rounds"
+        "statusPost": true
       },
       "editable": [
         "round_length",
-        "quiet_hours"
+        "extension_policy",
+        "auto_skip"
       ],
       "event": {
         "claimCap": 11,
@@ -4297,8 +4188,9 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "fillIns": 2,
+        "fillIns": 0,
         "handoffPolicy": "Strict",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000015",
         "lateSeedCount": 0,
@@ -4307,16 +4199,14 @@
         "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
-        "participants": 14,
+        "participants": 12,
         "pausedAt": null,
         "pausedSecs": null,
         "phase": "exchange-round",
-        "revealEstimateAt": 1797422400,
+        "revealEstimateAt": 1797354000,
         "rotation": "Participants",
         "round": 3,
-        "roundDeadlineAt": 1795867200,
+        "roundDeadlineAt": 1795798800,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -4333,11 +4223,7 @@
       "lockedWhen": "after the participants are fixed",
       "minExchangeRounds": 11,
       "notice": null,
-      "packPreviews": {
-        "referenceTrack": "Reference track night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "samplesOnly": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "templateSamples": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it."
-      },
+      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip in OpenMPT and use the files in it.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
       "roundLengthFromRound": 4,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,

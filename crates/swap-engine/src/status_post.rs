@@ -12,8 +12,8 @@
 
 use swap_core::{EventState, RoundStatus};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Connection, Db, DbError, EventRepo, ExpiryStateRepo, MetaRepo,
-    ParticipantRepo, PlanRepo, RoundRepo, TrackRepo,
+    AssignmentRepo, AuditRepo, Connection, Db, DbError, EventRepo, MetaRepo, ParticipantRepo,
+    PlanRepo, RoundRepo, TrackRepo,
 };
 
 use crate::delivery::{PendingDelivery, enqueue_pending};
@@ -203,9 +203,7 @@ fn render(
         .filter(|assignment| assignment.status == swap_core::AssignmentStatus::Overdue)
         .map(|assignment| assignment.participant_id.as_str())
         .collect();
-    let expiry_states = ExpiryStateRepo::list_for_event(conn, &event.id)?;
-    let strikes = crate::counts::strikes(&expiry_states);
-    let counts = crate::counts::roster_counts(&participants, &holders, &late, &strikes);
+    let counts = crate::counts::roster_counts(&participants, &holders, &late);
     let ready = counts.ready;
     let seeds = TrackRepo::list_for_event(conn, &event.id)?.len();
     let plan = PlanRepo::latest(conn, &event.id)?;
@@ -275,13 +273,17 @@ fn render(
 
     // During signup the post owns the one join step. "Ready" is a roster
     // answer for later phases, so it does not appear before the seeds are in.
+    // S9: after the roster lock the seed ratio reads as missing seeds; the
+    // post counts the tracks instead.
     let roster = if matches!(event.state, EventState::Signup) {
         format!("Joined {joined} · Seeds in {seeds} of {joined}\nType `/swap join` here to join.")
     } else {
-        format!("Joined {joined} · Seeds in {seeds} of {joined} · Ready {ready}")
+        format!("Joined {joined} · Tracks: {seeds} · Ready {ready}")
     };
+    // S9: the post says what the event is first (D-114 for the open schedule).
+    let about = crate::copy::about_line(settings.schedule_visibility.as_deref() == Some("Open"));
     Ok(Some(format!(
-        "**{name}**\n{phase}\n{roster}\n{deadline_line}\nNames stay out of this post until the reveal."
+        "**{name}**\n{about}\n{phase}\n{roster}\n{deadline_line}\nNames stay out of this post until the reveal."
     )))
 }
 
@@ -449,8 +451,6 @@ mod tests {
     fn default_settings() -> EventSettings {
         EventSettings {
             rounds: Some(3),
-            pack_type: Some("none".to_string()),
-            pack_required: Some(false),
             ..EventSettings::default()
         }
     }

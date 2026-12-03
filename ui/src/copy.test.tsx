@@ -27,7 +27,6 @@ const screens = [
   { url: "?demo=1&state=quiet", name: "mission, quiet" },
   { url: "?demo=1&state=join-late", name: "mission, one late seed" },
   { url: "?demo=1&state=async", name: "mission, async" },
-  { url: "?demo=1&state=async-late", name: "mission, async late seed" },
   { url: "?demo=1&state=expiry", name: "mission, expiry" },
   { url: "?demo=1&state=long", name: "mission, long" },
   { url: "?demo=1&state=dense", name: "mission, dense" },
@@ -125,28 +124,21 @@ describe.each(screens)("$name", ({ url }) => {
     window.history.pushState({}, "", `/${url}`);
     render(<App />);
     await waitFor(
-      () =>
-        expect(
-          document.querySelector('[data-app-status="ready"]'),
-        ).not.toBeNull(),
+      () => expect(document.querySelector('[data-app-status="ready"]')).not.toBeNull(),
       { timeout: 5000 },
     );
     await screen.findByRole("heading", { level: 1 });
     // The backup card reads its own status after the shell is ready.
-    await waitFor(
-      () => expect(screen.queryByText("Loading")).not.toBeInTheDocument(),
-      { timeout: 3000 },
-    );
+    await waitFor(() => expect(screen.queryByText("Loading")).not.toBeInTheDocument(), {
+      timeout: 3000,
+    });
 
     const texts = visibleTextNodes();
     for (const text of texts) {
       for (const noun of countNouns) {
         // "1 late seeds" is the bug this gate exists for. A count noun keeps
         // the singular after 1.
-        expect(
-          text,
-          `${text} uses 1 ${noun}s`,
-        ).not.toMatch(new RegExp(`\\b1 (late )?${noun}s\\b`));
+        expect(text, `${text} uses 1 ${noun}s`).not.toMatch(new RegExp(`\\b1 (late )?${noun}s\\b`));
       }
     }
 

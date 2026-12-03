@@ -148,14 +148,11 @@ pub enum GroupWarning {
     Large { size: u32 },
     Unequal { smallest: u32, largest: u32 },
     Cadence { phases: u32 },
-    Exhausted { size: u32, rounds: u32 },
 }
 
-/// Return the soft warnings for a group shape.
-///
-/// `cadence` is the raw event setting. The exhausted warning only applies when
-/// the host selected that policy.
-pub fn group_warnings(sizes: &[u32], rounds: u32, cadence: &str) -> Vec<GroupWarning> {
+/// Return the soft warnings for a group shape. Groups swap every K rounds
+/// (D-118), so the cadence is always the default.
+pub fn group_warnings(sizes: &[u32], rounds: u32) -> Vec<GroupWarning> {
     let mut warnings = Vec::new();
     if sizes.is_empty() {
         return warnings;
@@ -175,12 +172,6 @@ pub fn group_warnings(sizes: &[u32], rounds: u32, cadence: &str) -> Vec<GroupWar
     let phases = phase_count(rounds, cadence_rounds);
     if rounds > 0 && !(MIN_PHASES..=MAX_PHASES).contains(&phases) {
         warnings.push(GroupWarning::Cadence { phases });
-    }
-    if cadence.eq_ignore_ascii_case("exhausted") && largest > rounds.saturating_add(1) {
-        warnings.push(GroupWarning::Exhausted {
-            size: largest,
-            rounds,
-        });
     }
     warnings
 }
@@ -1000,10 +991,10 @@ mod tests {
     // scenario: Group sizes stay in the soft bounds
     #[test]
     fn soft_warnings_do_not_block() {
-        let warnings = group_warnings(&[3, 3], 8, "K rounds");
+        let warnings = group_warnings(&[3, 3], 8);
         assert!(warnings.contains(&GroupWarning::Small { size: 3 }));
         assert!(!warnings.contains(&GroupWarning::Cadence { phases: 4 }));
-        let warnings = group_warnings(&[12, 5], 8, "K rounds");
+        let warnings = group_warnings(&[12, 5], 8);
         assert!(warnings.contains(&GroupWarning::Unequal {
             smallest: 5,
             largest: 12
@@ -1011,30 +1002,10 @@ mod tests {
         assert!(!warnings.contains(&GroupWarning::Large { size: 12 }));
     }
 
-    // scenario: Exhausted swap warns when it cannot fire
-    #[test]
-    fn the_exhausted_policy_warns_only_when_it_cannot_fire() {
-        assert!(
-            group_warnings(&[10], 8, "Exhausted").contains(&GroupWarning::Exhausted {
-                size: 10,
-                rounds: 8
-            })
-        );
-        // The planner suggests a K-round swap. K is the default cadence for the
-        // event, which keeps the phase count inside the 3 to 5 target.
-        let cadence = default_cadence(8);
-        assert_eq!(cadence, 2);
-        assert!((MIN_PHASES..=MAX_PHASES).contains(&phase_count(8, cadence)));
-        assert!(
-            !group_warnings(&[8], 8, "Exhausted")
-                .contains(&GroupWarning::Exhausted { size: 8, rounds: 8 })
-        );
-    }
-
     // scenario: Unequal groups get a warning
     #[test]
     fn unequal_groups_warn_and_suggest_a_rebalance() {
-        let warnings = group_warnings(&[12, 5], 8, "K rounds");
+        let warnings = group_warnings(&[12, 5], 8);
         assert!(warnings.contains(&GroupWarning::Unequal {
             smallest: 5,
             largest: 12
@@ -1161,36 +1132,22 @@ mod tests {
 
     #[test]
     fn group_warnings_cover_each_boundary() {
-        assert!(group_warnings(&[4], 8, "K rounds").contains(&GroupWarning::Small { size: 4 }));
-        assert!(!group_warnings(&[5], 8, "K rounds").contains(&GroupWarning::Small { size: 5 }));
-        assert!(group_warnings(&[13], 8, "K rounds").contains(&GroupWarning::Large { size: 13 }));
-        assert!(!group_warnings(&[5], 8, "K rounds").contains(&GroupWarning::Large { size: 5 }));
+        assert!(group_warnings(&[4], 8).contains(&GroupWarning::Small { size: 4 }));
+        assert!(!group_warnings(&[5], 8).contains(&GroupWarning::Small { size: 5 }));
+        assert!(group_warnings(&[13], 8).contains(&GroupWarning::Large { size: 13 }));
+        assert!(!group_warnings(&[5], 8).contains(&GroupWarning::Large { size: 5 }));
+        assert!(group_warnings(&[5, 7], 8).contains(&GroupWarning::Unequal {
+            smallest: 5,
+            largest: 7
+        }));
         assert!(
-            group_warnings(&[5, 7], 8, "K rounds").contains(&GroupWarning::Unequal {
-                smallest: 5,
-                largest: 7
-            })
-        );
-        assert!(
-            !group_warnings(&[5, 6], 8, "K rounds").contains(&GroupWarning::Unequal {
+            !group_warnings(&[5, 6], 8).contains(&GroupWarning::Unequal {
                 smallest: 5,
                 largest: 6
             })
         );
-        assert!(
-            !group_warnings(&[5], 0, "K rounds").contains(&GroupWarning::Cadence { phases: 0 })
-        );
-        assert!(group_warnings(&[5], 2, "K rounds").contains(&GroupWarning::Cadence { phases: 2 }));
-        assert!(
-            !group_warnings(&[9], 8, "Exhausted")
-                .contains(&GroupWarning::Exhausted { size: 9, rounds: 8 })
-        );
-        assert!(
-            group_warnings(&[10], 8, "Exhausted").contains(&GroupWarning::Exhausted {
-                size: 10,
-                rounds: 8
-            })
-        );
+        assert!(!group_warnings(&[5], 0).contains(&GroupWarning::Cadence { phases: 0 }));
+        assert!(group_warnings(&[5], 2).contains(&GroupWarning::Cadence { phases: 2 }));
     }
 
     #[test]

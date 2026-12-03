@@ -1,5 +1,5 @@
 {
-  "note": "One async offer expired. The host must pause, cool down, ignore, or re-offer.",
+  "note": "One async offer expired. The host got a notice and the track went back to the queue.",
   "now": 1795636800,
   "state": "expiry",
   "views": {
@@ -19,7 +19,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376512385024"
+              "value": "Noor"
             },
             {
               "label": "Track",
@@ -44,7 +44,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376544061548"
+              "value": "Kwame"
             },
             {
               "label": "Track",
@@ -69,7 +69,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376567818941"
+              "value": "Priya"
             },
             {
               "label": "Track",
@@ -94,7 +94,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376559899810"
+              "value": "Ilya"
             },
             {
               "label": "Track",
@@ -119,7 +119,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376536142417"
+              "value": "Lena K"
             },
             {
               "label": "Track",
@@ -144,7 +144,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376583657203"
+              "value": "Zeynep"
             },
             {
               "label": "Track",
@@ -169,7 +169,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376520304155"
+              "value": "Mateus"
             },
             {
               "label": "Track",
@@ -194,7 +194,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376575738072"
+              "value": "Jonas"
             },
             {
               "label": "Track",
@@ -219,7 +219,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376528223286"
+              "value": "Aiko"
             },
             {
               "label": "Track",
@@ -244,7 +244,7 @@
             },
             {
               "label": "Participant",
-              "value": "284019376551980679"
+              "value": "Sofía"
             },
             {
               "label": "Track",
@@ -283,12 +283,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0026",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-26",
           "reason": "The participant marked themselves ready.",
           "subject": "Zeynep"
@@ -300,12 +295,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0025",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-25",
           "reason": "The participant marked themselves ready.",
           "subject": "Jonas"
@@ -317,12 +307,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0024",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-24",
           "reason": "The participant marked themselves ready.",
           "subject": "Priya"
@@ -334,12 +319,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0023",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-23",
           "reason": "The participant marked themselves ready.",
           "subject": "Ilya"
@@ -351,12 +331,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0022",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-22",
           "reason": "The participant marked themselves ready.",
           "subject": "Sofía"
@@ -368,12 +343,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0021",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-21",
           "reason": "The participant marked themselves ready.",
           "subject": "Kwame"
@@ -385,12 +355,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0020",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-20",
           "reason": "The participant marked themselves ready.",
           "subject": "Lena K"
@@ -402,12 +367,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0019",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-19",
           "reason": "The participant marked themselves ready.",
           "subject": "Aiko"
@@ -419,12 +379,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0018",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-18",
           "reason": "The participant marked themselves ready.",
           "subject": "Mateus"
@@ -436,12 +391,7 @@
           "atSeconds": 1795460400,
           "changes": [],
           "code": "A-0017",
-          "details": [
-            {
-              "label": "Expiry Strikes Reset",
-              "value": "No"
-            }
-          ],
+          "details": [],
           "id": "audit-17",
           "reason": "The participant marked themselves ready.",
           "subject": "Noor"
@@ -478,10 +428,6 @@
             {
               "label": "Offers",
               "value": "10"
-            },
-            {
-              "label": "Round",
-              "value": "0"
             }
           ],
           "id": "audit-15",
@@ -498,11 +444,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376583657203"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Zeynep"
             },
             {
               "label": "Track",
@@ -523,11 +465,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376575738072"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Jonas"
             },
             {
               "label": "Track",
@@ -548,11 +486,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376567818941"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Priya"
             },
             {
               "label": "Track",
@@ -573,11 +507,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376559899810"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Ilya"
             },
             {
               "label": "Track",
@@ -598,11 +528,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376551980679"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Sofía"
             },
             {
               "label": "Track",
@@ -623,11 +549,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376544061548"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Kwame"
             },
             {
               "label": "Track",
@@ -648,11 +570,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376536142417"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Lena K"
             },
             {
               "label": "Track",
@@ -673,11 +591,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376528223286"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Aiko"
             },
             {
               "label": "Track",
@@ -698,11 +612,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376520304155"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Mateus"
             },
             {
               "label": "Track",
@@ -723,11 +633,7 @@
           "details": [
             {
               "label": "Participant",
-              "value": "284019376512385024"
-            },
-            {
-              "label": "Round",
-              "value": "0"
+              "value": "Noor"
             },
             {
               "label": "Track",
@@ -749,10 +655,6 @@
             {
               "label": "Active",
               "value": "10"
-            },
-            {
-              "label": "Fill-ins",
-              "value": "0"
             }
           ],
           "id": "audit-4",
@@ -774,10 +676,6 @@
             {
               "label": "Starter pack",
               "value": "pc1b1548da9c0cfa9"
-            },
-            {
-              "label": "Round",
-              "value": "1"
             }
           ],
           "id": "audit-3",
@@ -834,10 +732,6 @@
               "value": "10"
             },
             {
-              "label": "Late seeds in batch events",
-              "value": "No"
-            },
-            {
               "label": "Async release time",
               "value": "18:00"
             },
@@ -850,8 +744,8 @@
               "value": "86400"
             },
             {
-              "label": "Expiry protection",
-              "value": "strike_cooldown"
+              "label": "Extension policy",
+              "value": "ask_host"
             },
             {
               "label": "Fill-in claim window (seconds)",
@@ -898,26 +792,6 @@
               "value": "async"
             },
             {
-              "label": "Pack required",
-              "value": "Yes"
-            },
-            {
-              "label": "Pack type",
-              "value": "Module template + samples"
-            },
-            {
-              "label": "Quiet hours end",
-              "value": "8"
-            },
-            {
-              "label": "Quiet hours start",
-              "value": "22"
-            },
-            {
-              "label": "Reoffer after an expired offer",
-              "value": "never"
-            },
-            {
               "label": "Rotation",
               "value": "Participants"
             },
@@ -934,20 +808,8 @@
               "value": "2"
             },
             {
-              "label": "Seed window (seconds)",
-              "value": "604800"
-            },
-            {
-              "label": "Skip visibility",
-              "value": "anonymous_aggregate"
-            },
-            {
               "label": "Status post",
               "value": "Yes"
-            },
-            {
-              "label": "Release cadence",
-              "value": "K rounds"
             }
           ],
           "id": "audit-1",
@@ -1293,258 +1155,7 @@
         "lastSeen": "25 Nov, 20:59",
         "status": "Online"
       },
-      "decisions": [
-        {
-          "actionLabel": "Review",
-          "assignmentId": "a04f423b475b45411",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "a04f423b475b45411:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376544061548",
-          "holderName": "Kwame",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-a04f423b475b45411:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Kwame did not claim track SV76T6",
-          "trackCode": "SV76T6"
-        },
-        {
-          "actionLabel": "Review",
-          "assignmentId": "a103e198470c0308a",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "a103e198470c0308a:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376583657203",
-          "holderName": "Zeynep",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-a103e198470c0308a:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Zeynep did not claim track SHCB7Z",
-          "trackCode": "SHCB7Z"
-        },
-        {
-          "actionLabel": "Review",
-          "assignmentId": "a52598c6df64852c5",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "a52598c6df64852c5:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376520304155",
-          "holderName": "Mateus",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-a52598c6df64852c5:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Mateus did not claim track SG9DBL",
-          "trackCode": "SG9DBL"
-        },
-        {
-          "actionLabel": "Review",
-          "assignmentId": "a6051ac586a13d38a",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "a6051ac586a13d38a:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376551980679",
-          "holderName": "Sofía",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-a6051ac586a13d38a:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Sofía did not claim track S3HP9J",
-          "trackCode": "S3HP9J"
-        },
-        {
-          "actionLabel": "Review",
-          "assignmentId": "a664bc8e2da81cb52",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "a664bc8e2da81cb52:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376567818941",
-          "holderName": "Priya",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-a664bc8e2da81cb52:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Priya did not claim track SUENNZ",
-          "trackCode": "SUENNZ"
-        },
-        {
-          "actionLabel": "Review",
-          "assignmentId": "a815d8874ce907706",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "a815d8874ce907706:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376512385024",
-          "holderName": "Noor",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-a815d8874ce907706:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Noor did not claim track SXPNS2",
-          "trackCode": "SXPNS2"
-        },
-        {
-          "actionLabel": "Review",
-          "assignmentId": "a98e128114197487b",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "a98e128114197487b:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376536142417",
-          "holderName": "Lena K",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-a98e128114197487b:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Lena K did not claim track SP6SB8",
-          "trackCode": "SP6SB8"
-        },
-        {
-          "actionLabel": "Review",
-          "assignmentId": "abde48bb06159004b",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "abde48bb06159004b:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376528223286",
-          "holderName": "Aiko",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-abde48bb06159004b:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Aiko did not claim track SA5BPJ",
-          "trackCode": "SA5BPJ"
-        },
-        {
-          "actionLabel": "Review",
-          "assignmentId": "ad1d6142854dfaf31",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "ad1d6142854dfaf31:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376559899810",
-          "holderName": "Ilya",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-ad1d6142854dfaf31:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Ilya did not claim track SUDJCA",
-          "trackCode": "SUDJCA"
-        },
-        {
-          "actionLabel": "Review",
-          "assignmentId": "aeec2875224a8be73",
-          "canReoffer": true,
-          "deadline": "24 Nov, 20:00",
-          "decisionId": "aeec2875224a8be73:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
-          "due": "Awaiting host",
-          "dueAt": 1795546800,
-          "extensionsUsed": null,
-          "holderId": "284019376575738072",
-          "holderName": "Jonas",
-          "holderState": "offer expired",
-          "holderStrikes": 1,
-          "id": "host-aeec2875224a8be73:expiry",
-          "kind": "Expiry",
-          "newDeadline": "26 Nov, 03:00",
-          "outageFrom": null,
-          "outageTo": null,
-          "passOnly": false,
-          "requestedHours": null,
-          "roundNo": 2,
-          "title": "Jonas did not claim track SCZ7MH",
-          "trackCode": "SCZ7MH"
-        }
-      ],
+      "decisions": [],
       "event": {
         "claimCap": 4,
         "exchangeCap": null,
@@ -1554,6 +1165,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Flexible",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
@@ -1562,8 +1174,6 @@
         "nextRound": 3,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 10,
         "pausedAt": null,
         "pausedSecs": null,
@@ -1624,11 +1234,11 @@
       },
       "lateSeeds": [],
       "nextAction": {
-        "actionLabel": "Send offers now",
-        "detail": "A batch sent now makes 10 offers. The queue also sends each batch by itself at its release time.",
+        "actionLabel": "Send now",
+        "detail": "The queue sends each batch by itself at its release time. Send now makes 10 offers sooner.",
         "eyebrow": "Next batch",
         "secondaryLabel": null,
-        "title": "Send the next batch",
+        "title": "Send the next batch now",
         "tone": "info"
       },
       "passedTurns": [],
@@ -1666,6 +1276,18 @@
           "state": "next"
         }
       ],
+      "trackOwners": {
+        "S3HP9J": "Aiko",
+        "SA5BPJ": "Ilya",
+        "SCZ7MH": "Noor",
+        "SG9DBL": "Priya",
+        "SHCB7Z": "Jonas",
+        "SP6SB8": "Kwame",
+        "SUDJCA": "Lena K",
+        "SUENNZ": "Zeynep",
+        "SV76T6": "Sofía",
+        "SXPNS2": "Mateus"
+      },
       "unresolved": [],
       "writer": null
     },
@@ -1673,12 +1295,11 @@
       "counts": {
         "active": 10,
         "editing": 0,
-        "expired": 10,
         "fillIns": 0,
         "gone": 0,
         "late": 0,
         "paused": 0,
-        "ready": 0
+        "ready": 10
       },
       "event": {
         "claimCap": 4,
@@ -1689,6 +1310,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Flexible",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
@@ -1697,8 +1319,6 @@
         "nextRound": 3,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 10,
         "pausedAt": null,
         "pausedSecs": null,
@@ -1719,10 +1339,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Noor",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376512385024",
@@ -1747,10 +1366,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Mateus",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376520304155",
@@ -1775,10 +1393,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Aiko",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376528223286",
@@ -1803,10 +1420,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Lena K",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376536142417",
@@ -1831,10 +1447,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kwame",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376544061548",
@@ -1859,10 +1474,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Sofía",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376551980679",
@@ -1887,10 +1501,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ilya",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376559899810",
@@ -1915,10 +1528,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Priya",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376567818941",
@@ -1943,10 +1555,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jonas",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376575738072",
@@ -1971,10 +1582,9 @@
         {
           "away": [],
           "blocked": false,
-          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Zeynep",
-          "expiryStrikes": 1,
+          "expiryCount": 1,
           "handoffsUsed": 0,
           "holding": null,
           "id": "284019376583657203",
@@ -1999,7 +1609,6 @@
       ]
     },
     "plan": {
-      "commitment": "",
       "committed": false,
       "event": {
         "claimCap": 4,
@@ -2010,6 +1619,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Flexible",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
@@ -2018,8 +1628,6 @@
         "nextRound": 3,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 10,
         "pausedAt": null,
         "pausedSecs": null,
@@ -2423,7 +2031,7 @@
       "eventName": "Async Autumn Queue",
       "eventState": "Active",
       "posts": [
-        "Async Autumn Queue — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep\n**SV76T6** (SV76T6)\nStarted by Sofía\n**SUDJCA** (SUDJCA)\nStarted by Lena K\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya\n**SP6SB8** (SP6SB8)\nStarted by Kwame\n**SCZ7MH** (SCZ7MH)\nStarted by Noor\n**SG9DBL** (SG9DBL)\nStarted by Priya\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas\n**S3HP9J** (S3HP9J)\nStarted by Aiko"
+        "Async Autumn Queue — reveal\n**Untitled · Zeynep's seed**\nStarted by Zeynep\n**Untitled · Sofía's seed**\nStarted by Sofía\n**Untitled · Lena K's seed**\nStarted by Lena K\n**Untitled · Ilya's seed**\nStarted by Ilya\n**Untitled · Kwame's seed**\nStarted by Kwame\n**Untitled · Noor's seed**\nStarted by Noor\n**Untitled · Priya's seed**\nStarted by Priya\n**Untitled · Mateus' seed**\nStarted by Mateus\n**Untitled · Jonas' seed**\nStarted by Jonas\n**Untitled · Aiko's seed**\nStarted by Aiko"
       ],
       "publishBlockers": [],
       "published": false,
@@ -2458,14 +2066,15 @@
       "draft": {
         "asyncClaimsPerParticipant": 4,
         "asyncExpectedSongs": 10,
-        "asyncLateSeeds": false,
         "asyncReleaseTime": "18:00",
+        "autoSkipGraceHours": null,
         "claimReminderHours": null,
         "claimWindowHours": 24,
-        "expiryProtection": "host_review",
+        "extensionPolicy": "ask_host",
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
+        "finalRoundWindowHours": 48,
         "groupCount": 1,
         "groupMode": "Single group",
         "groupSize": 7,
@@ -2473,21 +2082,16 @@
         "hostTimezone": "Europe/Stockholm",
         "mode": "Async",
         "name": "Async Autumn Queue",
-        "packRequired": true,
-        "packType": "Module template + samples",
-        "quietHoursEnd": 8,
-        "quietHoursStart": 22,
-        "reofferAfterExpiry": "host_decides",
         "rotation": "Participants",
         "roundLengthReason": "group_needs_time",
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
-        "statusPost": true,
-        "swapCadence": "K rounds"
+        "statusPost": true
       },
       "editable": [
-        "quiet_hours"
+        "extension_policy",
+        "auto_skip"
       ],
       "event": {
         "claimCap": 4,
@@ -2498,6 +2102,7 @@
         "fillInWindowHours": 24,
         "fillIns": 0,
         "handoffPolicy": "Flexible",
+        "hasPack": true,
         "hostTimezone": "Europe/Stockholm",
         "id": "evt-1794852000000000013",
         "lateSeedCount": 0,
@@ -2506,8 +2111,6 @@
         "nextRound": 3,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
-        "packNeeded": true,
-        "packType": "Module template + samples",
         "participants": 10,
         "pausedAt": null,
         "pausedSecs": null,
@@ -2532,11 +2135,7 @@
       "lockedWhen": "after the participants are fixed",
       "minExchangeRounds": 0,
       "notice": null,
-      "packPreviews": {
-        "referenceTrack": "Reference track night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Listen to the reference track. Do not use its audio.\n2. Make one or two minutes of music in its style. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "samplesOnly": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Make a new song in OpenMPT, then load the samples into its instrument list.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
-        "templateSamples": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip and load the template in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it."
-      },
+      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip in OpenMPT and use the files in it.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
       "roundLengthFromRound": 2,
       "roundLengthLockedReason": "The queue has started, so the claim and edit windows stay.",
       "roundLengthMaxHours": 336,

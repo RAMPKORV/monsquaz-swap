@@ -67,13 +67,13 @@ describe("the reveal presenter in stream-safe mode", () => {
     window.history.pushState({}, "", "/?demo=1&view=reveal");
     render(<App />);
     const toggle = await screen.findByRole("button", { name: "Show names" });
-    expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
+    expect(screen.getByText(/Seeded by Seed owner/)).toBeInTheDocument();
     expect(screen.queryByText(/Zeynep/)).not.toBeInTheDocument();
     fireEvent.click(toggle);
     expect(
       await screen.findByRole("dialog", { name: "Show names on screen?" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
+    expect(screen.getByText(/Seeded by Seed owner/)).toBeInTheDocument();
   });
 });
 
@@ -83,12 +83,8 @@ describe("mission control before the reveal", () => {
     window.history.pushState({}, "", "/?demo=1&state=reveal-ready");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    expect(
-      screen.queryByRole("button", { name: "Reveal event" }),
-    ).not.toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Map the reveal channel" }),
-    );
+    expect(screen.queryByRole("button", { name: "Reveal event" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Map the reveal channel" }));
     expect(
       await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();

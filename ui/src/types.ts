@@ -28,7 +28,6 @@ export type Scenario =
   | "flexible"
   | "async"
   | "async-invalid"
-  | "async-late"
   | "expiry"
   | "outage"
   | "quiet"
@@ -68,6 +67,8 @@ export type MissionControl = {
   seedReviews?: SeedReview[];
   /** The holes that no assignment row carries, such as a person who left. */
   holes?: LeftHole[];
+  /** D-113: track code to seed owner name. The host UI never shows the code. */
+  trackOwners?: Record<string, string>;
 };
 
 /** One open starter pack review mark. The host keeps the seed or asks again. */
@@ -191,10 +192,8 @@ export type EventSummary = {
   seedDeadlineAt: number | null;
   lateSeedCount: number;
   packId: string | null;
-  /** The pack type from setup (D-044). */
-  packType: EventDraft["packType"];
-  /** False when the seed round can open without a pack upload. */
-  packNeeded: boolean;
+  /** D-117: pack or no pack. True once the host uploaded a starter pack. */
+  hasPack: boolean;
   /** What moves between groups at a phase (D-044). */
   rotation: EventDraft["rotation"];
   openSchedule: boolean;
@@ -233,12 +232,6 @@ export type LateSeed = {
     lateJoinerQuota: number | null;
     trackMinEditors: number | null;
   };
-};
-
-export type CommitmentCheck = {
-  recipe: string;
-  commitment: string;
-  verified: boolean;
 };
 
 export type FillInCandidate = {
@@ -305,6 +298,8 @@ export type Decision = {
   requestedHours?: number;
   deadline?: string;
   newDeadline?: string;
+  /** The approved deadline in epoch seconds (R1 #16). */
+  newDeadlineAt?: number | null;
   extensionsUsed?: number;
   dueAt?: number | null;
   trackCode?: string;
@@ -315,8 +310,6 @@ export type Decision = {
   holderState?: string | null;
   /** The holder's participant ID. */
   holderId?: string | null;
-  /** The holder's expiry strikes. */
-  holderStrikes?: number;
   /** The outage window of a welcome-back card (D-054). */
   outageFrom?: number | null;
   outageTo?: number | null;
@@ -492,27 +485,25 @@ export type EventDraft = {
   rounds: number | null;
   claimWindowHours: number;
   roundWindowHours: number;
-  quietHoursStart: number;
-  quietHoursEnd: number;
-  packType: "Module template + samples" | "Samples only" | "Reference track" | "None";
-  packRequired: boolean;
+  /** The last round's length (D-118). Absent means the round window. */
+  finalRoundWindowHours?: number | null;
   groupMode: "Lookup" | "Single group" | "Manual";
   groupCount: number;
   groupSize: number;
   rotation: "Participants" | "Track pools" | "Merge/re-split";
-  swapCadence: "K rounds" | "Calendar" | "Host-triggered" | "Exhausted";
   scheduleVisibility: "Hidden" | "Open";
   handoffPolicy: "Strict" | "Flexible";
   asyncExpectedSongs: number | null;
   asyncClaimsPerParticipant: number | null;
   asyncReleaseTime: string;
-  asyncLateSeeds: boolean;
   /** The host IANA zone for the release wall-clock time (MSW-087). */
   hostTimezone: string;
   /** `null` disables the claim reminder (MSW-086). */
   claimReminderHours: number | null;
-  expiryProtection: ExpiryProtection;
-  reofferAfterExpiry: ReofferAfterExpiry;
+  /** How the app answers a request for more time (D-118). */
+  extensionPolicy?: "ask_host" | "auto_first_six_hours";
+  /** D-117: skip a missed turn after this many hours. `null` is off. */
+  autoSkipGraceHours?: number | null;
   fillInWindowHours: number;
   fillInClaimWindowHours: number;
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";
@@ -524,10 +515,6 @@ export type EventDraft = {
 
 /** The short list of reasons for a round length change (MSW-114). */
 export type RoundLengthReason = "too_short" | "holiday" | "group_needs_time" | "other";
-
-export type ExpiryProtection = "strike_cooldown" | "cooldown_only" | "host_review" | "none";
-
-export type ReofferAfterExpiry = "never" | "after_cooldown" | "last_resort" | "host_decides";
 
 export type SetupData = {
   firstRun: boolean;
@@ -553,12 +540,8 @@ export type SetupData = {
   /** Why the round length control is read-only, when it is (MSW-114). */
   roundLengthLockedReason: string | null;
   formats: string[];
-  /** The exact pack DMs for each pack type, built by the engine. */
-  packPreviews?: {
-    templateSamples?: string | null;
-    samplesOnly?: string | null;
-    referenceTrack?: string | null;
-  };
+  /** The exact pack DM, built by the engine (D-117: one pack kind). */
+  packPreview?: string;
 };
 
 /** What the host has connected, for the setup readiness check. */
@@ -590,10 +573,8 @@ export type PersonRow = {
   restorePending?: boolean;
   /** When a pending restore invite expires, UTC seconds. */
   restoreExpiresAt?: number | null;
-  /** Expired offers since the last resume (MSW-084). */
-  expiryStrikes: number;
-  /** The end of the expiry cooldown, in UTC seconds (MSW-084). */
-  cooldownUntil: number | null;
+  /** Expired offers. D-117: they only lower fill-in priority. */
+  expiryCount: number;
   /** The person holds a track past its deadline. */
   late?: boolean;
   /** An open offer the person has not claimed yet. */
@@ -704,7 +685,6 @@ export type RosterCounts = {
   paused: number;
   late: number;
   editing: number;
-  expired: number;
   gone: number;
   fillIns: number;
 };
@@ -771,7 +751,8 @@ export type GraphEdge = {
 
 export type RosterLock = {
   active: number;
-  fillIns: number;
+  /** Signups with no Round 1 track. The close drops them (D-117). */
+  dropped: number;
 };
 
 export type RoundOpen = {
@@ -809,7 +790,6 @@ export type PlanData = {
   status: "No event" | "No plan" | "Draft" | "Committed" | "Infeasible";
   event: EventSummary | null;
   version: number;
-  commitment: string;
   exchangeRounds: number;
   totalRounds: number;
   gaps: number;
@@ -831,7 +811,6 @@ export type PlanData = {
 export type HandoverHeader = {
   eventName: string;
   mode: "Classic" | "Async";
-  commitment: string;
   scheduleVersion: number;
   exportedAt: number;
   rounds: number;

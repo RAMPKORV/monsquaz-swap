@@ -386,3 +386,45 @@ fn an_async_release_moves_by_the_pause_length() {
     let wave = dispatch_async_release(&fixture.db, EVENT, release.next_at).unwrap();
     assert_eq!(wave.offers, 2);
 }
+
+// R1 host #2: a pause stops the clock, so an extension during a pause counts
+// from the pause start. The resume then shifts it by the pause once.
+#[test]
+fn an_extension_during_a_pause_is_not_counted_twice() {
+    let fixture = Fixture::classic(window(10_000));
+    fixture.open_first_round(T4);
+    let turn = fixture.active().into_iter().next().unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &turn.id,
+        &turn.participant_id,
+        T4 + 1,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &turn.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    let paused_at = due - 500;
+    pause_event(&fixture.db, EVENT, paused_at).unwrap();
+    swap_engine::engine::decide_deadline_as(
+        &fixture.db,
+        &turn.id,
+        "extend",
+        6,
+        "more time",
+        paused_at + 3_600,
+        &swap_engine::cohost::Actor::host(),
+    )
+    .unwrap();
+    resume_event(&fixture.db, EVENT, paused_at + 7_200).unwrap();
+    let after = AssignmentRepo::get(fixture.db.conn(), &turn.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    assert_eq!(after, due + 6 * 3_600 + 7_200);
+}

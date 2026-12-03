@@ -97,10 +97,12 @@ describe("starter pack review (MSW-124)", () => {
     const card = screen.getByRole("region", {
       name: "2 seeds differ from the starter pack",
     });
-    expect(card).toHaveTextContent("Hana, track SP6SB8");
-    expect(card).toHaveTextContent("It adds the instrument Fast Tracker.");
+    // One row per person, and no track code (D-113, R1 #15).
+    expect(card).toHaveTextContent("Hana · It adds the instrument Fast Tracker.");
+    expect(card).not.toHaveTextContent("SP6SB8");
     expect(card).toHaveTextContent("Ask for a file that uses only the pack, or keep it.");
-    fireEvent.click(within(card).getAllByRole("button", { name: "Keep it" })[0]!);
+    expect(card.textContent?.match(/Keep: the seed stays as it is\./g)).toHaveLength(1);
+    fireEvent.click(within(card).getAllByRole("button", { name: "Keep" })[0]!);
     expect(vi.mocked(decideSeedReview)).toHaveBeenCalledWith("SP6SB8", true);
   });
 
@@ -110,9 +112,9 @@ describe("starter pack review (MSW-124)", () => {
       name: "2 seeds differ from the starter pack",
     });
     const resend = within(card).getAllByRole("button", {
-      name: "Ask for a resend",
+      name: "Ask for a new file",
     })[0]!;
-    expect(resend).toHaveAccessibleDescription(/Hana gets a message and sends a new file/);
+    expect(resend).toHaveAccessibleDescription(/^Hana · /);
     fireEvent.click(resend);
     expect(vi.mocked(decideSeedReview)).toHaveBeenCalledWith("SP6SB8", false);
   });
@@ -136,7 +138,10 @@ describe("the What needs you index (MSW-162)", () => {
   });
 
   it("says so in one line when nothing is open", async () => {
-    await openMission("?demo=1&static=1&view=mission&state=quiet");
+    // The dense demo is an open round with no decision.
+    setUrl("?demo=1&static=1&view=mission&state=dense");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Winter Tracker Marathon" });
     expect(screen.getByText(/Nothing needs you\./)).toBeInTheDocument();
     expect(document.querySelectorAll(".queue-row")).toHaveLength(0);
   });
@@ -154,9 +159,18 @@ describe("event timeline and the join post (MSW-240)", () => {
     await openMission("?demo=1&static=1&view=mission");
     const line = document.querySelector(".timeline-line");
     expect(line).not.toBeNull();
-    expect(line).toHaveTextContent(/Seed round closed/);
+    expect(line).toHaveTextContent(/Seed deadline passed/);
     expect(line).toHaveTextContent(/Round 3 (closed|closes)/);
     expect(line).toHaveTextContent(/Reveal about/);
+  });
+
+  // R1 #18 (KEEP): the handover sheet stays and says what it is in one line.
+  it("names what the handover sheet is in its tooltip", async () => {
+    await openMission("?demo=1&static=1&view=mission");
+    expect(screen.getByRole("button", { name: "Handover sheet" })).toHaveAttribute(
+      "title",
+      "A printable sheet of the event state, for a co-host or a second computer.",
+    );
   });
 
   it("says a paused event holds every time", async () => {
@@ -190,15 +204,18 @@ describe("event timeline and the join post (MSW-240)", () => {
 describe("a hole left by a person who left (MSW-259)", () => {
   it("names the round and the person and opens the fill-in flow", async () => {
     await openMission("?demo=1&static=1&view=mission&state=quiet&leftHole=1");
+    // D-113: the card names the seed owner, never the track code.
     const card = screen.getByRole("region", {
-      name: "Track SP6SB8 needs someone",
+      name: "Kwame's seed needs someone",
     });
     expect(card).toHaveTextContent(
-      "Kwame left. Round 3 has no one for track SP6SB8. Choose another person, or the track goes on unchanged.",
+      "Kwame left. Round 3 has no one for Kwame's seed. Choose another person, or the track goes on unchanged.",
     );
+    expect(card).not.toHaveTextContent("SP6SB8");
     fireEvent.click(within(card).getByRole("button", { name: "Appoint a fill-in" }));
     const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
-    expect(within(dialog).getByText("SP6SB8")).toBeInTheDocument();
+    expect(within(dialog).getByText("Kwame's seed")).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent("SP6SB8");
     expect(within(dialog).getByText("Round")).toBeInTheDocument();
     expect(within(dialog).getByText("3")).toBeInTheDocument();
   });
@@ -206,5 +223,30 @@ describe("a hole left by a person who left (MSW-259)", () => {
   it("adds no card for a hole that an assignment row already carries", async () => {
     await openMission("?demo=1&static=1&view=mission&state=quiet");
     expect(screen.queryByText(/needs someone/)).not.toBeInTheDocument();
+  });
+});
+
+describe("terms link their definition (R1 #5)", () => {
+  // scenario: Mission control links a domain term to its definition
+  it("opens the seed definition from the Round 1 card", async () => {
+    await openMission("?demo=1&static=1&view=mission&state=join-phase");
+    const term = document.querySelector<HTMLButtonElement>(".seed-round-card [data-term='seed']");
+    expect(term).not.toBeNull();
+    fireEvent.click(term!);
+    expect(document.querySelector(".seed-round-card [data-term-definition]")).not.toBeNull();
+  });
+});
+
+describe("early joining in Draft", () => {
+  // scenario: The host invites people before Round 1 opens
+  it("shows the join command, the post action, and when the bot writes", async () => {
+    await openMission("?demo=1&static=1&view=mission&state=seed-setup");
+    const card = screen.getByRole("heading", { name: "Invite participants" }).closest("section")!;
+    expect(card).toHaveTextContent("/swap join");
+    expect(card).toHaveTextContent(/People who join now hear from the bot when Round 1 opens\./);
+    expect(card).toHaveTextContent(/signed up so far\./);
+    expect(card).not.toHaveTextContent(/Nobody can join|has not opened/);
+    fireEvent.click(within(card).getByRole("button", { name: "Post the join message" }));
+    expect(vi.mocked(postJoinMessage)).toHaveBeenCalledTimes(1);
   });
 });

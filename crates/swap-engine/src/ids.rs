@@ -2,7 +2,6 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use sha2::{Digest, Sha256};
-use swap_db::{PlanAssignmentRecord, PlanRecord};
 use swap_files::sha256_hex;
 
 /// Ambiguous characters are removed so a host can read a code aloud.
@@ -102,131 +101,9 @@ pub fn comment_id(
     format!("c{}", &hash[..16])
 }
 
-/// Commitment over the schedule and the locked policy. The commitment never
-/// contains a file hash.
-pub fn plan_commitment(plan: &PlanRecord, assignments: &[PlanAssignmentRecord]) -> String {
-    sha256_hex(plan_canonical_text(plan, assignments).as_bytes())
-}
-
-/// The canonical text for commitment v1. The reveal publishes it as
-/// `verify.txt`.
-pub fn plan_canonical_text(plan: &PlanRecord, assignments: &[PlanAssignmentRecord]) -> String {
-    let mut canonical = String::new();
-    let _ = writeln!(canonical, "msw-plan-v1");
-    let _ = writeln!(canonical, "event={}", plan.event_id);
-    let _ = writeln!(canonical, "seed={}", plan.seed);
-    let _ = writeln!(canonical, "rounds={}", plan.rounds);
-    let _ = writeln!(canonical, "settings={}", plan.settings_json);
-    reduce_assignments(assignments, &mut canonical);
-    canonical
-}
-
-fn reduce_assignments(assignments: &[PlanAssignmentRecord], canonical: &mut String) {
-    let mut ordered: Vec<&PlanAssignmentRecord> = assignments.iter().collect();
-    ordered.sort_by(|left, right| {
-        left.round
-            .cmp(&right.round)
-            .then_with(|| left.track_code.cmp(&right.track_code))
-            .then_with(|| left.participant_id.cmp(&right.participant_id))
-    });
-    for assignment in ordered {
-        let _ = writeln!(
-            canonical,
-            "{}:{}:{}",
-            assignment.round, assignment.track_code, assignment.participant_id
-        );
-    }
-}
-
-/// Inputs to commitment v2.
-pub struct CommitmentInputs<'a> {
-    pub event_id: &'a str,
-    pub plan_version: u32,
-    pub total_rounds: u32,
-    pub exchange_rounds: u32,
-    pub secret_hex: &'a str,
-    pub nonce: &'a str,
-    pub pack_id: Option<&'a str>,
-    pub settings_json: &'a str,
-    pub seed_owners: &'a [(String, String)],
-    pub assignments: &'a [PlanAssignmentRecord],
-}
-
-/// Commitment v2 covers the seed round owner map, the exchange schedule, the
-/// pack identity, the locked policy, and the plan version. It returns 32
-/// lowercase hex characters. The event secret and the nonce are random
-/// 128-bit values. The recipe is published at the reveal.
-pub fn plan_commitment_v2(input: &CommitmentInputs<'_>) -> String {
-    sha256_hex(plan_canonical_text_v2(input).as_bytes())[..32].to_string()
-}
-
-/// The canonical text for commitment v2. Its full SHA-256 starts with the
-/// commitment. The reveal publishes it as `verify.txt`.
-pub fn plan_canonical_text_v2(input: &CommitmentInputs<'_>) -> String {
-    let mut canonical = String::new();
-    let _ = writeln!(canonical, "msw-plan-v2");
-    let _ = writeln!(canonical, "event={}", input.event_id);
-    let _ = writeln!(canonical, "version={}", input.plan_version);
-    let _ = writeln!(canonical, "model=1");
-    let _ = writeln!(canonical, "total_rounds={}", input.total_rounds);
-    let _ = writeln!(canonical, "exchange_rounds={}", input.exchange_rounds);
-    let _ = writeln!(canonical, "secret={}", input.secret_hex);
-    let _ = writeln!(canonical, "nonce={}", input.nonce);
-    let _ = writeln!(canonical, "pack={}", input.pack_id.unwrap_or("none"));
-    let _ = writeln!(
-        canonical,
-        "policy={}",
-        sha256_hex(input.settings_json.as_bytes())
-    );
-    let mut owners: Vec<&(String, String)> = input.seed_owners.iter().collect();
-    owners.sort_by(|left, right| left.0.cmp(&right.0));
-    for (track_code, owner_id) in owners {
-        let _ = writeln!(canonical, "R1:{track_code}:{owner_id}");
-    }
-    let mut ordered: Vec<&PlanAssignmentRecord> = input.assignments.iter().collect();
-    ordered.sort_by(|left, right| {
-        left.round
-            .cmp(&right.round)
-            .then_with(|| left.track_code.cmp(&right.track_code))
-            .then_with(|| left.participant_id.cmp(&right.participant_id))
-    });
-    for assignment in ordered {
-        let round_no = assignment.round + 2;
-        let _ = writeln!(
-            canonical,
-            "R{round_no}:{}:{}",
-            assignment.track_code, assignment.participant_id
-        );
-    }
-    canonical
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn plan() -> PlanRecord {
-        PlanRecord {
-            event_id: "evt-1".to_string(),
-            version: 1,
-            seed: 42,
-            rounds: 1,
-            settings_json: "{\"mode\":\"classic\"}".to_string(),
-            commitment: String::new(),
-            committed_at: 1_000,
-            reason: None,
-        }
-    }
-
-    fn assignment(round: u32, track: &str, participant: &str) -> PlanAssignmentRecord {
-        PlanAssignmentRecord {
-            event_id: "evt-1".to_string(),
-            plan_version: 1,
-            round,
-            track_code: track.to_string(),
-            participant_id: participant.to_string(),
-        }
-    }
 
     #[test]
     fn a_random_failure_returns_an_error_instead_of_a_weak_secret() {
@@ -263,34 +140,5 @@ mod tests {
             id.chars()
                 .all(|character| character.is_ascii_alphanumeric())
         );
-    }
-
-    #[test]
-    fn the_commitment_is_order_independent() {
-        let first = plan_commitment(
-            &plan(),
-            &[
-                assignment(0, "SAAAA", "alice"),
-                assignment(0, "SBBBB", "bob"),
-            ],
-        );
-        let second = plan_commitment(
-            &plan(),
-            &[
-                assignment(0, "SBBBB", "bob"),
-                assignment(0, "SAAAA", "alice"),
-            ],
-        );
-        assert_eq!(first, second);
-        assert_eq!(first.len(), 64);
-    }
-
-    #[test]
-    fn the_commitment_changes_with_the_policy() {
-        let assignments = [assignment(0, "SAAAA", "alice")];
-        let first = plan_commitment(&plan(), &assignments);
-        let mut changed = plan();
-        changed.settings_json = "{\"mode\":\"classic\",\"rounds\":2}".to_string();
-        assert_ne!(first, plan_commitment(&changed, &assignments));
     }
 }

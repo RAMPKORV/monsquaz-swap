@@ -109,7 +109,7 @@ pub enum PendingDelivery {
         buttons: Vec<Button>,
     },
     /// A file in a public channel. The payload holds the bytes, so a restart
-    /// sends the same file. The reveal posts `verify.txt` with it.
+    /// sends the same file.
     ChannelFile {
         channel_id: String,
         filename: String,
@@ -165,11 +165,153 @@ pub enum PendingDelivery {
         event_id: String,
         decision_id: String,
     },
+    /// The track card of one turn (M1). Each claim sends a new card, so the
+    /// deadline of the newest track is always in view. Before the send, the
+    /// worker edits the card of the older turn once to a closed text. The
+    /// key holds the turn, so a retry or a host claim sends one card.
+    TurnCard {
+        user_id: String,
+        event_id: String,
+        assignment_id: String,
+        content: String,
+        buttons: Vec<Button>,
+    },
 }
 
 /// The Meta key that holds the message id of one person's track card.
 pub(crate) fn track_card_meta_key(event_id: &str, user_id: &str) -> String {
     format!("participant.card.{event_id}.{user_id}")
+}
+
+/// The stored card value: `<assignment id>#<reference>`, where the reference
+/// is a DM message id or `thread|message`. An older value has no turn.
+pub(crate) fn card_meta_value(assignment_id: &str, reference: &str) -> String {
+    format!("{assignment_id}#{reference}")
+}
+
+/// Split a stored card value into its turn and its message reference.
+pub(crate) fn card_meta(value: &str) -> (Option<&str>, &str) {
+    match value.split_once('#') {
+        Some((assignment_id, reference)) => (Some(assignment_id), reference),
+        None => (None, value),
+    }
+}
+
+/// The card of the turn that a person holds now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackCardState {
+    pub assignment_id: String,
+    pub content: String,
+    pub buttons: Vec<Button>,
+}
+
+/// The deadline line of a claimed turn (M1, item 10): the time in both forms
+/// and the one way to send.
+pub fn card_due_text(turn: crate::copy::TurnName, due_at: i64) -> String {
+    format!(
+        "{} is due <t:{due_at}:F> (<t:{due_at}:R>). Send the edited file in this chat.",
+        turn.your_start()
+    )
+}
+
+/// The text of a card whose turn is over: one short line, no buttons.
+pub fn closed_card_text(conn: &Connection, assignment: &swap_db::AssignmentRecord) -> String {
+    let turn = crate::copy::turn_name(conn, assignment).your_start();
+    match assignment.status {
+        AssignmentStatus::Submitted => format!("{turn} is done."),
+        _ => format!("{turn} is no longer yours."),
+    }
+}
+
+/// The card of the latest turn of a person, read now. It names the track by
+/// the turn, never by a code or a title (D-113).
+pub fn track_card_state(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+) -> Result<Option<TrackCardState>, DeliveryError> {
+    let name = event_name(conn, event_id);
+    let Some(assignment) = AssignmentRepo::latest_for_participant(conn, event_id, user_id)? else {
+        return Ok(None);
+    };
+    let turn = crate::copy::turn_name(conn, &assignment);
+    let (content, buttons) = match assignment.status {
+        AssignmentStatus::Claimed | AssignmentStatus::Overdue => {
+            let Some(due_at) = assignment.due_at else {
+                return Ok(None);
+            };
+            let paused = ParticipantRepo::get(conn, event_id, user_id)?
+                .is_some_and(|participant| participant.readiness == swap_core::Readiness::Paused);
+            let can_extend = swap_db::DeadlineRepo::get(conn, &assignment.id)?
+                .map(|deadline| deadline.extension_count < crate::engine::MAX_EXTENSIONS)
+                .unwrap_or(true);
+            (
+                card_due_text(turn, due_at),
+                crate::preferences::track_card_buttons(
+                    event_id,
+                    &assignment.id,
+                    &assignment.track_code,
+                    due_at,
+                    paused,
+                    can_extend,
+                ),
+            )
+        }
+        AssignmentStatus::Submitted => {
+            let waiting = crate::engine::titles_waiting_in(conn, event_id, user_id)
+                .map(|(codes, _)| codes.contains(&assignment.track_code))
+                .unwrap_or(false);
+            let content = if waiting {
+                format!(
+                    "{} is in. Press Title to name the track.",
+                    turn.your_start()
+                )
+            } else {
+                format!("{} is in.", turn.your_start())
+            };
+            (
+                content,
+                crate::preferences::track_card_closed_buttons(event_id, &assignment.id),
+            )
+        }
+        // A turn that ended after the claim retires its card. Without this
+        // edit the card keeps the old due and its buttons answer "that offer
+        // ended" forever.
+        AssignmentStatus::SkippedAfterClaim
+        | AssignmentStatus::Revoked
+        | AssignmentStatus::Superseded => (closed_card_text(conn, &assignment), Vec::new()),
+        _ => return Ok(None),
+    };
+    Ok(Some(TrackCardState {
+        assignment_id: assignment.id,
+        content: crate::copy::name_event(&name, &content),
+        buttons,
+    }))
+}
+
+/// Queue the card of a person's latest turn. The key holds the turn, so the
+/// claim, a refresh, and a host claim send it once.
+pub(crate) fn enqueue_turn_card(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<bool, DeliveryError> {
+    let Some(card) = track_card_state(conn, event_id, user_id)? else {
+        return Ok(false);
+    };
+    enqueue_pending(
+        conn,
+        event_id,
+        &PendingDelivery::TurnCard {
+            user_id: user_id.to_string(),
+            event_id: event_id.to_string(),
+            assignment_id: card.assignment_id,
+            content: card.content,
+            buttons: card.buttons,
+        },
+        now,
+    )
 }
 
 /// The text of the restore DM. It names no other participant.
@@ -305,6 +447,7 @@ impl PendingDelivery {
             | Self::Left { user_id, .. }
             | Self::Removed { user_id, .. }
             | Self::CoHostInvite { user_id, .. }
+            | Self::TurnCard { user_id, .. }
             | Self::CoHostCard { user_id, .. } => Some(user_id),
             Self::Channel { .. }
             | Self::ChannelFile { .. }
@@ -330,7 +473,7 @@ impl PendingDelivery {
             Self::ClaimReminder { .. } => "claim_reminder",
             Self::ChannelFile { .. } => "channel_file",
             Self::RevealDm { .. } => "reveal_dm",
-            Self::TrackCard { .. } => "track_card",
+            Self::TrackCard { .. } | Self::TurnCard { .. } => "track_card",
             Self::StatusPost { .. } => "status_post",
         }
     }
@@ -418,6 +561,12 @@ impl PendingDelivery {
             Self::TrackCard {
                 user_id, event_id, ..
             } => format!("track_card:{event_id}:{user_id}"),
+            Self::TurnCard {
+                user_id,
+                event_id,
+                assignment_id,
+                ..
+            } => format!("turn_card:{event_id}:{user_id}:{assignment_id}"),
             Self::StatusPost {
                 event_id, content, ..
             } => format!(
@@ -510,27 +659,19 @@ pub(crate) fn cancel_pending_file(
     Ok(cancelled)
 }
 
-/// Queue the first track card for a host claim, so a bot that is offline
-/// still sends it when it starts.
+/// Queue the track card for a host claim, so a bot that is offline still
+/// sends it when it starts. The card is read from the database, so it names
+/// the turn and never a code (D-113); `_content` and `_buttons` are kept for
+/// callers and not used.
 pub fn proxy_track_card(
     conn: &Connection,
     event_id: &str,
     user_id: &str,
-    content: &str,
-    buttons: Vec<Button>,
+    _content: &str,
+    _buttons: Vec<Button>,
     now: i64,
 ) -> Result<bool, DeliveryError> {
-    enqueue_pending(
-        conn,
-        event_id,
-        &PendingDelivery::TrackCard {
-            user_id: user_id.to_string(),
-            event_id: event_id.to_string(),
-            content: content.to_string(),
-            buttons,
-        },
-        now,
-    )
+    enqueue_turn_card(conn, event_id, user_id, now)
 }
 
 /// Queue one DM that the host sent on a participant's behalf. The caller has
@@ -619,10 +760,62 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
         .unwrap_or_default()
 }
 
-/// The offer DM: one decision and one deadline. The track code and the cost
-/// of Skip stay behind the "What happens?" button, which answers in private.
+/// The classic offer DM (M2): the one time is the edit deadline too, so the
+/// text says so. The cost of Skip stays behind the "What happens?" button.
 pub fn offer_content(due_at: i64) -> String {
-    format!("A track for you. Claim it by <t:{due_at}:f>.")
+    format!(
+        "A track for you. Claim it, edit it, and send it back by <t:{due_at}:F> (<t:{due_at}:R>)."
+    )
+}
+
+/// The queue offer DM (M2): the claim window, then the edit time after the
+/// claim.
+pub fn offer_content_queue(claim_at: i64, edit_secs: i64) -> String {
+    format!(
+        "A track for you. Claim it by <t:{claim_at}:f>. After you claim, you have {} to send it back.",
+        span(edit_secs)
+    )
+}
+
+/// A length of time in words: "24 hours", "3 days".
+pub fn span(secs: i64) -> String {
+    let hours = (secs.max(3_600) + 1_799) / 3_600;
+    if hours >= 48 && hours % 24 == 0 {
+        format!("{} days", hours / 24)
+    } else if hours == 1 {
+        "1 hour".to_string()
+    } else {
+        format!("{hours} hours")
+    }
+}
+
+/// The offer text of one stored offer, read at send time. A classic planned
+/// offer has one deadline; a queue offer and a chain fill-in offer have a
+/// claim window and an edit window after the claim.
+pub(crate) fn offer_text(conn: &Connection, assignment_id: &str, due_at: i64) -> String {
+    let Ok(Some(assignment)) = AssignmentRepo::get(conn, assignment_id) else {
+        return offer_content(due_at);
+    };
+    let settings = EventRepo::get(conn, &assignment.event_id)
+        .ok()
+        .flatten()
+        .and_then(|event| crate::engine::parse_settings(&event).ok())
+        .unwrap_or_default();
+    let claim_at = assignment
+        .claim_deadline_at
+        .or(assignment.due_at)
+        .unwrap_or(due_at);
+    if settings.mode == crate::settings::Mode::Async {
+        return offer_content_queue(claim_at, settings.round_window_secs);
+    }
+    let chained = swap_db::FillInChainRepo::active_for_assignment(conn, &assignment.id)
+        .ok()
+        .flatten()
+        .is_some();
+    if chained {
+        return offer_content_queue(claim_at, settings.fill_in_window_secs);
+    }
+    offer_content(assignment.due_at.unwrap_or(due_at))
 }
 
 /// The derived maximum and the one place that changes it (D-077, MSW-251). The
@@ -664,28 +857,76 @@ pub fn fill_in_welcome(
 }
 
 /// The private answer to the offer's "What happens?" button.
-pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer expires, and the host's expiry rule decides what happens next.";
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer expires: the track goes to someone else, and you move down the fill-in list.";
 
-/// The caption of the track file after a claim. Restore recovery reads it
-/// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
-pub fn track_file_caption(track_code: &str, _due_at: i64) -> String {
-    // One message owns the deadline: the track card. The caption points at
-    // it instead of freezing a second time that host moves can stale.
+/// The caption of the track file after a claim (M1). It names the turn and
+/// the deadline, so the newest message in view always holds the time. The
+/// file carries the sealed track token on its Leave button (D-090, D-113).
+pub fn track_file_caption(turn: crate::copy::TurnName, due_at: i64) -> String {
     format!(
-        "Track {track_code}. Your turn: edit the file and send it back here. The deadline is on your track card."
+        "{}. Edit the file and send it back here by <t:{due_at}:F> (<t:{due_at}:R>).",
+        turn.your_start()
     )
 }
 
-/// The receipt for a skip. Restore recovery reads it back (D-090): a new
-/// form needs a parser case and a row in its caption history test.
-pub fn skip_receipt(track_code: &str, next_offer: bool) -> String {
-    if next_offer {
-        format!(
-            "You skipped track {track_code}. You are done with this track; your next offer arrives here if there is one."
-        )
+/// The receipt for a skip. Restore recovery reads the sealed token on its
+/// button (D-090, D-113); old text forms stay in the parser.
+pub fn skip_receipt(turn: crate::copy::TurnName, claimed: bool, next_offer: bool) -> String {
+    // A skip before a claim writes no seen row, so the track can come back.
+    // An offer never names the track, so its receipt does not either.
+    let done = if claimed {
+        format!("You skipped {}. You will not get it again.", turn.your())
     } else {
-        format!("You skipped track {track_code}. You are done with this track.")
+        "You passed on this track. It can come back to you later.".to_string()
+    };
+    if next_offer {
+        format!("{done} Your next offer arrives here if there is one.")
+    } else {
+        done
     }
+}
+
+/// Queue a participant DM with the sealed token of one track on its Leave
+/// button, so a restore check can read it back (D-090, D-113).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn enqueue_evidence_dm(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+    content: &str,
+    kind: crate::restore_recovery::Evidence,
+    track_code: &str,
+    extra: Vec<Button>,
+    now: i64,
+) -> Result<bool, DeliveryError> {
+    let mut buttons = extra;
+    buttons.extend(crate::restore_recovery::evidence_button(
+        conn, event_id, user_id, kind, track_code,
+    ));
+    enqueue_pending(
+        conn,
+        event_id,
+        &PendingDelivery::ButtonDm {
+            user_id: user_id.to_string(),
+            content: content.to_string(),
+            buttons,
+        },
+        now,
+    )
+}
+
+/// The "Add a note" button of a submission receipt (D-117). The token is the
+/// turn, so the note belongs to that edit.
+pub fn note_button(event_id: &str, assignment_id: &str) -> Vec<Button> {
+    CustomId::new(event_id, Action::Note, Some(assignment_id.to_string()))
+        .map(|custom_id| {
+            vec![Button {
+                custom_id: custom_id.to_string(),
+                label: "Add a note".to_string(),
+                style: ButtonStyle::Secondary,
+            }]
+        })
+        .unwrap_or_default()
 }
 
 /// The one host deadline card (MSW-281). The host alert thread gets the same
@@ -697,16 +938,14 @@ pub struct HostCard {
 }
 
 /// The card line: the turn that passed its deadline, its round, and the person
-/// editing it.
-pub fn host_turn_line(track_code: &str, person: &str, round_no: u32) -> String {
-    format!(
-        "Track {track_code} passed its deadline in round {round_no}. {person} can still send a file."
-    )
+/// editing it. `track` is the host name of the track, "Mira's seed" (D-113).
+pub fn host_turn_line(track: &str, person: &str, round_no: u32) -> String {
+    format!("{track} passed its deadline in Round {round_no}. {person} can still send a file.")
 }
 
 /// The four host actions for one overdue turn. Reassign names the person and
 /// the round, because those are the two values that the host must know.
-pub fn host_turn_options(person: &str, track_code: &str, round_no: u32) -> Vec<(String, String)> {
+pub fn host_turn_options(person: &str, track: &str, round_no: u32) -> Vec<(String, String)> {
     vec![
         (
             "6 more hours".to_string(),
@@ -716,7 +955,7 @@ pub fn host_turn_options(person: &str, track_code: &str, round_no: u32) -> Vec<(
         (
             "Mark missed".to_string(),
             format!(
-                "The turn ends. {person} never gets track {track_code} again, and the track goes on with no edit."
+                "The turn ends. {person} never gets {track} again, and the track goes on with no edit."
             ),
         ),
         (
@@ -726,7 +965,7 @@ pub fn host_turn_options(person: &str, track_code: &str, round_no: u32) -> Vec<(
         (
             "Reassign".to_string(),
             format!(
-                "The turn of {person} ends and track {track_code} waits for a new editor in round {round_no}. Pick the person in the host app."
+                "The turn of {person} ends and {track} waits for a new editor in Round {round_no}. Pick the person in the host app."
             ),
         ),
     ]
@@ -742,10 +981,11 @@ pub fn host_turn_card(
         .map(|participant| participant.display_name)
         .unwrap_or_else(|| "A participant".to_string());
     let round_no = assignment.round + 2;
-    let options = host_turn_options(&person, &assignment.track_code, round_no);
+    let track = crate::copy::seed_label(conn, &assignment.event_id, &assignment.track_code);
+    let options = host_turn_options(&person, &track, round_no);
     let content = crate::cohost_card::card_text(
         "Host decision.",
-        &host_turn_line(&assignment.track_code, &person, round_no),
+        &host_turn_line(&track, &person, round_no),
         &options,
     );
     let buttons = crate::cohost_card::numbered_buttons(
@@ -824,33 +1064,40 @@ pub fn press_host_card(
     answer.map_err(|error| error.to_string())
 }
 
-/// The receipt for a submission. Restore recovery reads it back (D-090): a
-/// new form needs a parser case and a row in its caption history test.
+/// The receipt for a submission. Restore recovery reads the sealed token on
+/// its button (D-090, D-113); the text names the turn, never a code.
 ///
 /// The receipt names the version that the app stored (MSW-281). A late file is
 /// not the final version: the track still travels (MSW-283).
-pub fn receipt_content(track_code: &str, version: u32, due_at: Option<i64>, late: bool) -> String {
+pub fn receipt_content(
+    turn: crate::copy::TurnName,
+    version: u32,
+    due_at: Option<i64>,
+    late: bool,
+) -> String {
+    let track = turn.your();
     if late {
         return format!(
-            "Received version {version} of track {track_code}. Your file is in. It arrived late; the host decides what happens to the track."
+            "Got version {version} of {track}. It arrived late, so the host decides what happens to the track."
         );
     }
     match due_at {
         Some(due) => format!(
-            "Received version {version} of track {track_code}. You can send a newer file before <t:{due}:f>."
+            "Got version {version} of {track}. You can send a newer file before <t:{due}:f>."
         ),
-        None => format!("Received version {version} of track {track_code}."),
+        None => format!("Got version {version} of {track}."),
     }
 }
 
 /// The DM when the host adds a file for a participant (MSW-201). The host
 /// name, any path, and the participant id stay out of the copy.
-pub fn host_added_file(track_code: &str, due_at: Option<i64>) -> String {
+pub fn host_added_file(turn: crate::copy::TurnName, due_at: Option<i64>) -> String {
+    let track = turn.your();
     match due_at {
         Some(due) => format!(
-            "The host added a file for track {track_code} on your behalf. You can still send a newer file until <t:{due}:f>."
+            "The host added a file for {track} on your behalf. You can still send a newer file until <t:{due}:f>."
         ),
-        None => format!("The host added a file for track {track_code} on your behalf."),
+        None => format!("The host added a file for {track} on your behalf."),
     }
 }
 
@@ -1061,7 +1308,11 @@ impl DeliveryWorker {
                 ..
             } => {
                 buttons = offer_buttons(event_id, assignment_id);
-                named(&offer_content(*due_at))
+                let text = {
+                    let db = db_guard(self);
+                    offer_text(db.conn(), assignment_id, *due_at)
+                };
+                named(&text)
             }
             PendingDelivery::File {
                 filename,
@@ -1079,12 +1330,26 @@ impl DeliveryWorker {
                     .store
                     .read(sha256)
                     .map_err(|error| DiscordError::Other(error.to_string()))?;
+                // The claimed file keeps its sealed token in the thread too.
+                let buttons = match delivery {
+                    PendingDelivery::File { track_code, .. } => {
+                        let db = db_guard(self);
+                        crate::restore_recovery::evidence_button(
+                            db.conn(),
+                            &row.event_id,
+                            user_id,
+                            crate::restore_recovery::Evidence::Claimed,
+                            track_code,
+                        )
+                    }
+                    _ => leave_button(&row.event_id),
+                };
                 discord
                     .send_file_to_channel(
                         &thread,
                         OutboundFile {
                             nonce,
-                            buttons: Vec::new(),
+                            buttons,
                             filename: filename.clone(),
                             bytes,
                             caption: named(caption),
@@ -1126,6 +1391,11 @@ impl DeliveryWorker {
                 ..
             }
             | PendingDelivery::TrackCard {
+                content,
+                buttons: stored,
+                ..
+            }
+            | PendingDelivery::TurnCard {
                 content,
                 buttons: stored,
                 ..
@@ -1175,6 +1445,21 @@ impl DeliveryWorker {
                 db.conn(),
                 &track_card_meta_key(event_id, user_id),
                 &format!("{}|{}", thread.0, message.0),
+            )
+            .map_err(|error| DiscordError::Other(error.to_string()))?;
+        }
+        if let PendingDelivery::TurnCard {
+            user_id,
+            event_id,
+            assignment_id,
+            ..
+        } = delivery
+        {
+            let db = db_guard(self);
+            MetaRepo::set(
+                db.conn(),
+                &track_card_meta_key(event_id, user_id),
+                &card_meta_value(assignment_id, &format!("{}|{}", thread.0, message.0)),
             )
             .map_err(|error| DiscordError::Other(error.to_string()))?;
         }
@@ -1379,13 +1664,35 @@ impl DeliveryWorker {
                 if stopped {
                     return Ok(SendStep::Done);
                 }
-                let name = event_name(db_guard(self).conn(), &row.event_id);
+                if let PendingDelivery::TurnCard {
+                    user_id,
+                    event_id,
+                    assignment_id,
+                    ..
+                } = delivery
+                {
+                    let previous = {
+                        let db = db_guard(self);
+                        previous_card(db.conn(), event_id, user_id, assignment_id)?
+                    };
+                    retire_card(discord, user_id, previous).await;
+                }
+                let (name, secret, offer) = {
+                    let db = db_guard(self);
+                    (
+                        event_name(db.conn(), &row.event_id),
+                        EventRepo::secret_hex(db.conn(), &row.event_id)?,
+                        offer_of(db.conn(), delivery),
+                    )
+                };
                 Ok(SendStep::Send(
                     deliver(
                         &self.store,
                         discord,
                         &row.event_id,
                         &name,
+                        secret.as_deref(),
+                        offer.as_deref(),
                         delivery,
                         &delivery_nonce(&row.id),
                     )
@@ -1437,6 +1744,22 @@ impl DeliveryWorker {
                         db.conn(),
                         &track_card_meta_key(event_id, user_id),
                         &message_id.0,
+                    )?;
+                }
+                if let (
+                    PendingDelivery::TurnCard {
+                        user_id,
+                        event_id,
+                        assignment_id,
+                        ..
+                    },
+                    Some(message_id),
+                ) = (delivery, &message_id)
+                {
+                    MetaRepo::set(
+                        db.conn(),
+                        &track_card_meta_key(event_id, user_id),
+                        &card_meta_value(assignment_id, &message_id.0),
                     )?;
                 }
                 if let Some(user_id) = user_of(delivery)
@@ -1815,12 +2138,26 @@ pub async fn dispatch_pending(
             }
             continue;
         }
+        if let PendingDelivery::TurnCard {
+            user_id,
+            event_id,
+            assignment_id,
+            ..
+        } = &delivery
+        {
+            let previous = previous_card(db.conn(), event_id, user_id, assignment_id)?;
+            retire_card(discord, user_id, previous).await;
+        }
         let event_name = event_name(db.conn(), &row.event_id);
+        let secret = EventRepo::secret_hex(db.conn(), &row.event_id)?;
+        let offer = offer_of(db.conn(), &delivery);
         match deliver(
             store,
             discord,
             &row.event_id,
             &event_name,
+            secret.as_deref(),
+            offer.as_deref(),
             &delivery,
             &nonce,
         )
@@ -1912,11 +2249,14 @@ fn cohost_card_message(
     )))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn deliver(
     store: &BlobStore,
     discord: &dyn DiscordPort,
     event_id: &str,
     event_name: &str,
+    secret: Option<&str>,
+    offer: Option<&str>,
     delivery: &PendingDelivery,
     nonce: &str,
 ) -> Result<Option<MessageId>, DiscordError> {
@@ -1944,7 +2284,7 @@ async fn deliver(
             due_at,
             ..
         } => {
-            let content = named(&offer_content(*due_at));
+            let content = named(offer.unwrap_or(&offer_content(*due_at)));
             discord
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
@@ -1960,10 +2300,10 @@ async fn deliver(
         }
         PendingDelivery::File {
             user_id,
+            track_code,
             filename,
             sha256,
             caption,
-            ..
         } => {
             let bytes = store
                 .read(sha256)
@@ -1973,7 +2313,13 @@ async fn deliver(
                     &DiscordUserId::new(user_id.clone()),
                     OutboundFile {
                         nonce: nonce.clone(),
-                        buttons: leave_button(event_id),
+                        buttons: crate::restore_recovery::evidence_button_with(
+                            event_id,
+                            secret,
+                            user_id,
+                            crate::restore_recovery::Evidence::Claimed,
+                            track_code,
+                        ),
                         filename: filename.clone(),
                         bytes,
                         caption: named(caption),
@@ -2139,6 +2485,12 @@ async fn deliver(
             content,
             buttons,
             ..
+        }
+        | PendingDelivery::TurnCard {
+            user_id,
+            content,
+            buttons,
+            ..
         } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
@@ -2174,6 +2526,79 @@ async fn deliver(
         PendingDelivery::StatusPost { .. } => Err(DiscordError::Other(
             "the status post must use the delivery worker".to_string(),
         )),
+    }
+}
+
+/// The offer text of an offer row, read at send time.
+fn offer_of(conn: &Connection, delivery: &PendingDelivery) -> Option<String> {
+    match delivery {
+        PendingDelivery::Offer {
+            assignment_id,
+            due_at,
+            ..
+        } => Some(offer_text(conn, assignment_id, *due_at)),
+        _ => None,
+    }
+}
+
+/// The card of an older turn that a new card replaces, with its closed text.
+/// `None` when the stored card is this turn's or there is none.
+fn previous_card(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+    assignment_id: &str,
+) -> Result<Option<(String, String)>, DeliveryError> {
+    let Some(stored) = MetaRepo::get(conn, &track_card_meta_key(event_id, user_id))? else {
+        return Ok(None);
+    };
+    let (previous, reference) = card_meta(&stored);
+    if previous == Some(assignment_id) || reference.is_empty() {
+        return Ok(None);
+    }
+    let older = match previous {
+        Some(previous) => AssignmentRepo::get(conn, previous)?,
+        None => None,
+    };
+    let content = match older {
+        Some(older) => closed_card_text(conn, &older),
+        None => "This track is done.".to_string(),
+    };
+    Ok(Some((
+        reference.to_string(),
+        crate::copy::name_event(&event_name(conn, event_id), &content),
+    )))
+}
+
+/// Edit the older card once to its closed text, with no buttons. A failed
+/// edit changes nothing: the new card still goes out.
+async fn retire_card(discord: &dyn DiscordPort, user_id: &str, previous: Option<(String, String)>) {
+    let Some((reference, content)) = previous else {
+        return;
+    };
+    let message = OutboundMessage::text(content);
+    let result = match reference.split_once('|') {
+        Some((thread, message_id)) => {
+            discord
+                .edit_channel_message(
+                    &DiscordChannelId::new(thread.to_string()),
+                    &MessageId::new(message_id.to_string()),
+                    message,
+                )
+                .await
+        }
+        None => {
+            discord
+                .edit_dm(
+                    &DiscordUserId::new(user_id.to_string()),
+                    &MessageId::new(reference.clone()),
+                    message,
+                )
+                .await
+        }
+    };
+    if let Err(error) = result {
+        eprintln!("older track card edit failed: {error}");
     }
 }
 
@@ -2256,6 +2681,7 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::Restore { user_id, .. }
         | PendingDelivery::RevealDm { user_id, .. }
         | PendingDelivery::TrackCard { user_id, .. }
+        | PendingDelivery::TurnCard { user_id, .. }
         | PendingDelivery::Left { user_id, .. }
         | PendingDelivery::Removed { user_id, .. }
         | PendingDelivery::CoHostInvite { user_id, .. }
@@ -2382,20 +2808,30 @@ mod tests {
 
     #[test]
     fn the_offer_is_one_line_with_no_code_and_no_rule() {
+        // M2: the classic time is the edit deadline, so the offer says so.
         let text = offer_content(1_764_412_800);
-        assert_eq!(text, "A track for you. Claim it by <t:1764412800:f>.");
+        assert_eq!(
+            text,
+            "A track for you. Claim it, edit it, and send it back by <t:1764412800:F> (<t:1764412800:R>)."
+        );
         assert_eq!(text.lines().count(), 1, "{text}");
         assert!(!text.contains("S7F3A"), "{text}");
-        assert!(!text.contains("track S7F3A"), "{text}");
         assert!(!text.to_lowercase().contains("seen"), "{text}");
-        assert_eq!(text.matches("<t:").count(), 1, "{text}");
+        // The queue names the claim window and the edit time after it.
+        assert_eq!(
+            offer_content_queue(1_764_412_800, 86_400),
+            "A track for you. Claim it by <t:1764412800:f>. After you claim, you have 24 hours to send it back."
+        );
+        assert_eq!(span(3 * 86_400), "3 days");
+        assert_eq!(span(3_600), "1 hour");
+        assert_eq!(span(36 * 3_600), "36 hours");
     }
 
     #[test]
     fn the_offer_explanation_says_what_doing_nothing_costs() {
         assert!(
             OFFER_EXPLANATION.ends_with(
-                "If you do nothing, the offer expires, and the host's expiry rule decides what happens next."
+                "If you do nothing, the offer expires: the track goes to someone else, and you move down the fill-in list."
             ),
             "{OFFER_EXPLANATION}"
         );
@@ -2426,10 +2862,10 @@ mod tests {
     fn a_late_receipt_names_the_version_and_the_next_holder() {
         // MSW-283: the track still travels, so the receipt must not say it is
         // the final version. It names the version and where the track goes.
-        let text = receipt_content("S7F3A", 3, Some(10), true);
+        let text = receipt_content(crate::copy::TurnName::Round(3), 3, Some(10), true);
         assert_eq!(
             text,
-            "Received version 3 of track S7F3A. Your file is in. It arrived late; the host decides what happens to the track."
+            "Got version 3 of your Round 3 track. It arrived late, so the host decides what happens to the track."
         );
         assert!(!text.contains("<t:"), "{text}");
         assert!(!text.contains("final"), "{text}");
@@ -2437,14 +2873,19 @@ mod tests {
 
     #[test]
     fn an_on_time_receipt_names_the_version_and_one_future_deadline() {
-        let text = receipt_content("S7F3A", 2, Some(1_764_412_800), false);
+        let text = receipt_content(
+            crate::copy::TurnName::Round(3),
+            2,
+            Some(1_764_412_800),
+            false,
+        );
         assert_eq!(
             text,
-            "Received version 2 of track S7F3A. You can send a newer file before <t:1764412800:f>."
+            "Got version 2 of your Round 3 track. You can send a newer file before <t:1764412800:f>."
         );
         assert_eq!(text.matches("<t:").count(), 1);
-        let alone = receipt_content("S7F3A", 1, None, false);
-        assert_eq!(alone, "Received version 1 of track S7F3A.");
+        let alone = receipt_content(crate::copy::TurnName::Round(3), 1, None, false);
+        assert_eq!(alone, "Got version 1 of your Round 3 track.");
     }
 
     /// One overdue turn in round 3, held by Mira.
@@ -2546,9 +2987,15 @@ mod tests {
             .find(|line| line.contains("Reassign"))
             .unwrap();
         assert!(reassign.contains("Mira"), "{reassign}");
-        assert!(reassign.contains("round 3"), "{reassign}");
-        // The card names the turn and never the event name.
-        assert!(card.content.contains("S7F3A"), "{}", card.content);
+        assert!(reassign.contains("Round 3"), "{reassign}");
+        // D-113: the card names the track by its seed owner, never the code.
+        assert!(!card.content.contains("S7F3A"), "{}", card.content);
+        assert!(
+            card.content
+                .contains(&crate::copy::seed_label(db.conn(), "evt-1", "S7F3A")),
+            "{}",
+            card.content
+        );
         assert!(
             card.content.starts_with("Host decision. "),
             "{}",
@@ -2564,8 +3011,16 @@ mod tests {
         let card = host_turn_card(db.conn(), &assignment).unwrap();
         let expected = crate::cohost_card::card_text(
             "Host decision.",
-            &host_turn_line("S7F3A", "Mira", 3),
-            &host_turn_options("Mira", "S7F3A", 3),
+            &host_turn_line(
+                &crate::copy::seed_label(db.conn(), "evt-1", "S7F3A"),
+                "Mira",
+                3,
+            ),
+            &host_turn_options(
+                "Mira",
+                &crate::copy::seed_label(db.conn(), "evt-1", "S7F3A"),
+                3,
+            ),
         );
         assert_eq!(card.content, expected);
     }
@@ -2573,12 +3028,16 @@ mod tests {
     #[test]
     fn a_skip_receipt_says_what_happens_next() {
         assert_eq!(
-            skip_receipt("S7F3A", true),
-            "You skipped track S7F3A. You are done with this track; your next offer arrives here if there is one."
+            skip_receipt(crate::copy::TurnName::Round(2), true, true),
+            "You skipped your Round 2 track. You will not get it again. Your next offer arrives here if there is one."
         );
         assert_eq!(
-            skip_receipt("S7F3A", false),
-            "You skipped track S7F3A. You are done with this track."
+            skip_receipt(crate::copy::TurnName::Turn(3), true, false),
+            "You skipped your turn 3. You will not get it again."
+        );
+        assert_eq!(
+            skip_receipt(crate::copy::TurnName::Round(2), false, false),
+            "You passed on this track. It can come back to you later."
         );
     }
 

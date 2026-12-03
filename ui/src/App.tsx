@@ -3,6 +3,7 @@ import { durationOf } from "./contract/actions";
 import { botState, gatewayFromBotHealth, type BotState } from "./botState";
 import { formatDuration, formatInstant, localZone } from "./format";
 import { reportProblem } from "./report";
+import { TrackNamesContext, capital, maskNames, trackName, type TrackNames } from "./trackNames";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import packageInfo from "../package.json";
@@ -24,6 +25,7 @@ import {
 } from "./components";
 import { Icon, type IconName } from "./icons";
 import { CommandPalette } from "./CommandPalette";
+import { PhaseStepper } from "./PhaseStepper";
 import {
   HelpView,
   HELP_PAGES,
@@ -219,6 +221,8 @@ export default function App() {
   const [plan, setPlan] = useState<PlanData | null>(null);
   const [revealPackage, setRevealPackage] = useState<RevealPackage | null>(null);
   const [carriedFillIn, setCarriedFillIn] = useState<FillInTarget | null>(null);
+  // R1 #14: Setup's "Upload the starter pack" opens the picker on mission control.
+  const [carriedUpload, setCarriedUpload] = useState(false);
   const [streamSafe, setStreamSafe] = useState(() => {
     const stored = window.sessionStorage.getItem("msw.reveal.streamSafe");
     if (stored === "0") {
@@ -237,6 +241,14 @@ export default function App() {
       setStreamSafe(false);
     }
   }, [revealPackage?.published]);
+  // D-113: one screen-sharing switch masks every seed owner name.
+  const [hideNames, setHideNames] = useState(
+    () => new URLSearchParams(window.location.search).get("hideNames") === "1",
+  );
+  const trackNames = useMemo<TrackNames>(
+    () => ({ owners: mission?.trackOwners ?? {}, hidden: hideNames, setHidden: setHideNames }),
+    [mission?.trackOwners, hideNames],
+  );
   const [settings, setSettings] = useState<HostSettings | null>(null);
   const [originalSettings, setOriginalSettings] = useState<HostSettings | null>(null);
   const [audit, setAudit] = useState<AuditEntry[] | null>(null);
@@ -819,12 +831,12 @@ export default function App() {
   }
 
   async function notify(label: string) {
-    if (label === "Set up Round 1" || label === "Set up seed intake") {
+    if (label === "Set up Round 1" || label === "Set up joining") {
       const heading = document.getElementById("seed-round-title");
       heading?.scrollIntoView({ block: "start" });
       setToast(
-        label === "Set up seed intake"
-          ? "Choose the starter pack and the seed deadline, then open seed intake."
+        label === "Set up joining"
+          ? "Choose the starter pack and the seed deadline, then open joining."
           : "Choose the starter pack and the seed deadline, then open Round 1.",
       );
       return;
@@ -857,6 +869,17 @@ export default function App() {
       return;
     }
     if (label === "Open Mission control") {
+      setView("mission");
+      return;
+    }
+    if (label === "Post the join message") {
+      // The Draft card on mission control owns the post action.
+      setView("mission");
+      requestAnimationFrame(() => document.getElementById("post-join-message")?.focus());
+      return;
+    }
+    if (label === "Upload the starter pack") {
+      setCarriedUpload(true);
       setView("mission");
       return;
     }
@@ -909,7 +932,7 @@ export default function App() {
       }
       return;
     }
-    if (label === "Send the next batch" || label === "Send offers now") {
+    if (label === "Send the next batch" || label === "Send now") {
       // The action id stays `dispatchAsyncWave`; only the toast text says batch.
       try {
         const result = await dispatchAsyncWave();
@@ -927,8 +950,13 @@ export default function App() {
     if (label === "Close joining") {
       try {
         const result = await lockRoster();
+        // D-117: a signup with no Round 1 track is dropped at the close.
         setToast(
-          `The participants are fixed. ${result.active} active, ${result.fillIns} without a seed.`,
+          `Joining closed. ${result.active} active.${
+            result.dropped > 0
+              ? ` ${countOf(result.dropped, "person", "people")} without a first track left the event and got one message.`
+              : ""
+          }`,
         );
         void refreshMission();
       } catch (error) {
@@ -1238,7 +1266,7 @@ export default function App() {
             ? result.decisionOpened
               ? "Nobody on the list can take it. A host decision is open."
               : "Nobody on the list can take it. The track passes unchanged."
-            : "List saved. The bot waits for quiet hours to end, then offers the track.",
+            : "List saved. The bot offers the track to the first person on the list.",
       );
       void refreshMission();
     } catch (error) {
@@ -1269,15 +1297,8 @@ export default function App() {
         );
       } else if (decision.kind === "Expiry" && decision.decisionId) {
         await decideExpiry(decision.decisionId, action);
-        setToast(
-          action === "reoffer"
-            ? "The same track is offered to the participant again."
-            : action === "pause"
-              ? "Participant paused until a resume or a host action."
-              : action === "cooldown"
-                ? "The participant has a 24-hour cooldown."
-                : "The expiry is closed with no change.",
-        );
+        // D-117: an old expiry card only closes.
+        setToast("The expiry is closed with no change.");
       } else if (decision.kind === "Restore" && decision.holderId) {
         await answerRestore(decision.holderId, action === "restore");
         setToast(
@@ -1306,15 +1327,19 @@ export default function App() {
             : 0;
         await decideDeadline(decision.assignmentId, action, hours, "Host decision");
         const flow = mission?.event?.fillInFlow ?? "host_appoints";
+        // D-113: the toast names the seed owner, never the code.
+        const track = capital(
+          decision.trackCode ? trackName(trackNames, decision.trackCode) : "the turn",
+        );
         setToast(
           action === "missed"
             ? mission?.event?.mode === "Async"
-              ? `Track ${decision.trackCode ?? "the turn"} goes back to the queue.`
+              ? `${track} goes back to the queue.`
               : flow === "auto_chain"
-                ? `Track ${decision.trackCode ?? "the turn"} moves on to its next person.`
-                : `Track ${decision.trackCode ?? "the turn"} has no one now. Choose a fill-in or pass it.`
+                ? `${track} moves on to its next person.`
+                : `${track} has no one now. Choose a fill-in, or pass the track on unchanged.`
             : action === "extend"
-              ? `Track ${decision.trackCode ?? "the turn"} has ${countOf(hours, "more hour")}.`
+              ? `${track} has ${countOf(hours, "more hour")}.`
               : "Deadline kept open.",
         );
       }
@@ -1523,37 +1548,46 @@ export default function App() {
   }
 
   async function handleOpenSeedRound(deadlineAt: number, channelId: string | null) {
+    // D-116: classic names the round; queue mode names the signup.
+    const step = mission?.event?.mode === "Async" ? "joining" : "Round 1";
     try {
       await openSeedRound(deadlineAt, channelId);
       setToast(
-        mission?.event?.packNeeded === false
-          ? "Round 1 is open."
-          : "Round 1 is open. The starter pack is queued for delivery.",
+        // D-117: the pack is optional; only an uploaded pack is delivered.
+        !mission?.event?.packId
+          ? `${capital(step)} is open.`
+          : `${capital(step)} is open. The starter pack is queued for delivery.`,
       );
       void refreshMission();
     } catch (error) {
-      showError(`Could not open Round 1. ${errorDetail(error)}`);
+      showError(`Could not open ${step}. ${errorDetail(error)}`);
     }
   }
 
   async function handleReopenSeedRound(deadlineAt: number) {
+    const step = mission?.event?.mode === "Async" ? "joining" : "Round 1";
     try {
       await reopenSeedRound(deadlineAt);
-      setToast("The seed round is open again. The join message works until the new deadline.");
+      setToast(`${capital(step)} is open again. The join message works until the new deadline.`);
       void refreshMission();
     } catch (error) {
-      showError(`Could not reopen the seed round. ${errorDetail(error)}`);
+      showError(`Could not reopen ${step}. ${errorDetail(error)}`);
     }
   }
 
   async function handleCloseSeedRound() {
-    const intake = mission?.event?.mode === "Async" ? "Seed intake" : "Seed round";
     try {
       const result = await lockRoster();
-      setToast(`${intake} closed. ${result.active} active, ${result.fillIns} without a seed.`);
+      setToast(
+        `Joining closed. ${result.active} active.${
+          result.dropped > 0
+            ? ` ${countOf(result.dropped, "person", "people")} without a first track left the event and got one message.`
+            : ""
+        }`,
+      );
       void refreshMission();
     } catch (error) {
-      showError(`Could not close the ${intake.toLowerCase()}. ${errorDetail(error)}`);
+      showError(`Could not close joining. ${errorDetail(error)}`);
     }
   }
 
@@ -1613,7 +1647,8 @@ export default function App() {
   async function handleDecideSeedReview(trackCode: string, keep: boolean) {
     try {
       await decideSeedReview(trackCode, keep);
-      setToast(keep ? `Track ${trackCode} kept.` : `Asked for a new file for track ${trackCode}.`);
+      const track = trackName(trackNames, trackCode);
+      setToast(keep ? `${capital(track)} kept.` : `Asked for a new file for ${track}.`);
       void refreshMission();
     } catch (error) {
       showError(`Could not decide the seed. ${errorDetail(error)}`);
@@ -1759,6 +1794,8 @@ export default function App() {
         onPassFillIn={handlePassFillIn}
         onStartFillInList={handleStartFillInList}
         carriedFillIn={carriedFillIn}
+        carriedUpload={carriedUpload}
+        onUploadTaken={() => setCarriedUpload(false)}
         onCarryTaken={() => setCarriedFillIn(null)}
         onLoadHandover={handleLoadHandover}
         onExportHandover={handleExportHandover}
@@ -1876,6 +1913,7 @@ export default function App() {
           requestAnimationFrame(focusTurn);
         }}
         mode={mission?.event?.mode}
+        event={mission?.event}
         pendingLateSeeds={mission?.lateSeeds.length ?? 0}
         decisions={mission?.decisions}
         onDecision={(decision, action, hours) => {
@@ -2010,7 +2048,7 @@ export default function App() {
       }}
     >
       <Icon name={toastTone(toast.text) === "error" ? "alert" : "check"} size={18} />
-      <span>{toast.text}</span>
+      <span>{maskNames(trackNames, toast.text)}</span>
       <button
         type="button"
         className="toast__close"
@@ -2088,10 +2126,7 @@ export default function App() {
             />
           </div>
         </header>
-        <div
-          className={`band${mission && !mission.event ? " band--flat" : ""}`}
-          aria-hidden="true"
-        />
+        <PhaseStepper event={mission?.event} />
         <Sidebar
           view={view}
           onNavigate={setView}
@@ -2175,12 +2210,14 @@ export default function App() {
               it natively, keeps the event facts in the accessibility tree, and
               leaves the reading order alone. */}
           <ReadOnlyContext.Provider value={readOnly ? "read-only-reason" : null}>
-            <fieldset
-              ref={readOnlyGate}
-              aria-describedby={readOnly ? "read-only-reason" : undefined}
-            >
-              {content}
-            </fieldset>
+            <TrackNamesContext.Provider value={trackNames}>
+              <fieldset
+                ref={readOnlyGate}
+                aria-describedby={readOnly ? "read-only-reason" : undefined}
+              >
+                {content}
+              </fieldset>
+            </TrackNamesContext.Provider>
           </ReadOnlyContext.Provider>
         </main>
         {/* Both live regions stay in the grid, empty until a message comes, so

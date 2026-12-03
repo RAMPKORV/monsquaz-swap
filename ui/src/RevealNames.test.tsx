@@ -83,11 +83,11 @@ describe("the stream-safe note lists what stays visible", () => {
     { streamSafe: true, published: false },
     { streamSafe: true, published: true },
   ])(
-    "names the titles, the codes, and the seed owner words (published=$published)",
+    "names the titles and the seed owner words (published=$published)",
     ({ streamSafe, published }) => {
       renderReveal(streamSafe, published);
       const note = screen.getByText(/names are hidden on this screen only/i);
-      expect(note).toHaveTextContent(/titles, track codes, and “Seed owner” stay visible/i);
+      expect(note).toHaveTextContent(/Titles and “Seed owner” stay visible/);
     },
   );
 });

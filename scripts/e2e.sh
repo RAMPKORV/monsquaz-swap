@@ -30,7 +30,9 @@ echo "== build the browser bridge =="
 cargo build -p swap-e2e --features bridge --bin e2e-bridge >"$OUT/bridge-build.log" 2>&1
 
 echo "== rust end-to-end journeys =="
-cargo test -p swap-e2e >"$OUT/rust-e2e.log" 2>&1
+# Keep the bridge feature so the test binary reuses the artifact built above
+# instead of rebuilding without it (a rebuild mid-run made the journey flaky).
+cargo test -p swap-e2e --features bridge >"$OUT/rust-e2e.log" 2>&1
 
 echo "== browser end-to-end journeys =="
 MSW_E2E_BRIDGE_BIN="$PWD/target/debug/e2e-bridge" \

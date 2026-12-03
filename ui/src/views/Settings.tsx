@@ -43,6 +43,7 @@ export function SettingsView({
   onOpenPeople,
   backupRefresh,
   mode,
+  eventName,
 }: {
   settings: HostSettings;
   bot: BotState;
@@ -61,9 +62,12 @@ export function SettingsView({
   onOpenPeople: () => void;
   backupRefresh: number;
   mode?: EventSummary["mode"];
+  /** D-126: the delete dialog asks the host to type this event name. */
+  eventName?: string;
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteTyped, setDeleteTyped] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
@@ -76,6 +80,10 @@ export function SettingsView({
   // The command exists only in the desktop app. A demo or an empty install
   // shows no control that cannot act.
   const canDelete = mode !== undefined && !isDemoMode();
+  // D-126: deleting the event data is as final as deleting every backup, so
+  // the dialog asks for the event name (the backup dialog asks for DELETE).
+  const deleteWord = (eventName ?? "").trim();
+  const deleteMatches = deleteWord.length > 0 && deleteTyped.trim() === deleteWord;
 
   function closeDelete() {
     if (deleteBusy || exporting) {
@@ -103,7 +111,9 @@ export function SettingsView({
     setDeleteBusy(true);
     setDeleteProblem(null);
     try {
-      const result = await invoke<{ warning: string | null }>("host_delete_event");
+      const result = await invoke<{ warning: string | null }>("host_delete_event", {
+        typedName: deleteTyped.trim(),
+      });
       setDeleteOpen(false);
       setDeleteWarning(result.warning);
       onRestored();
@@ -501,6 +511,7 @@ export function SettingsView({
                   onClick={() => {
                     setDeleteProblem(null);
                     setDeleteNotice(null);
+                    setDeleteTyped("");
                     setDeleteOpen(true);
                   }}
                 >
@@ -524,7 +535,7 @@ export function SettingsView({
           labelledBy="delete-event-dialog-title"
           onClose={closeDelete}
           closeDisabled={deleteBusy || exporting}
-          initialFocusId="delete-event-cancel"
+          initialFocusId="delete-event-confirm"
           returnFocusId="delete-event-title"
           busy={deleteBusy}
           footer={
@@ -540,7 +551,11 @@ export function SettingsView({
               <Button variant="secondary" disabled={deleteBusy || exporting} onClick={exportFirst}>
                 {exporting ? "Saving the backup…" : "Export a backup first"}
               </Button>
-              <Button variant="danger" disabled={deleteBusy || exporting} onClick={deleteEventData}>
+              <Button
+                variant="danger"
+                disabled={deleteBusy || exporting || !deleteMatches}
+                onClick={deleteEventData}
+              >
                 {deleteBusy ? "Deleting…" : "Delete event data"}
               </Button>
             </>
@@ -550,6 +565,24 @@ export function SettingsView({
             This deletes the event database, every stored track version, the previews, and the app's
             local recovery copies. Backups that you exported stay. You cannot undo this.
           </p>
+          <Field
+            label="Event name"
+            htmlFor="delete-event-confirm"
+            help={
+              deleteWord
+                ? `Type ${deleteWord} to confirm.`
+                : "The event name is not loaded, so the delete stays off."
+            }
+          >
+            <input
+              id="delete-event-confirm"
+              className="input"
+              value={deleteTyped}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setDeleteTyped(event.target.value)}
+            />
+          </Field>
           {deleteNotice ? (
             <p className="save-state" role="status">
               {deleteNotice}

@@ -53,14 +53,40 @@ pub fn delete_event(
     now: i64,
 ) -> Result<EventDeleteReport, EventDeleteError> {
     let event = EventRepo::get(db.conn(), event_id)?.ok_or(EventDeleteError::NotFound)?;
+    delete_loaded(db, event, now)
+}
+
+/// Delete one event after the host typed its name (D-126). The name check is
+/// part of the destructive call, so no caller can delete by one click. The
+/// host maps the string to its own dialog error.
+pub fn delete_event_confirmed(
+    db: &Db,
+    event_id: &str,
+    typed_name: &str,
+    now: i64,
+) -> Result<EventDeleteReport, String> {
+    let event = EventRepo::get(db.conn(), event_id)
+        .map_err(|error| EventDeleteError::from(error).to_string())?
+        .ok_or_else(|| EventDeleteError::NotFound.to_string())?;
+    if event.name.trim() != typed_name.trim() {
+        return Err("Type the event name to delete this event.".to_string());
+    }
+    delete_loaded(db, event, now).map_err(|error| error.to_string())
+}
+
+fn delete_loaded(
+    db: &Db,
+    event: EventRecord,
+    now: i64,
+) -> Result<EventDeleteReport, EventDeleteError> {
     refuse_live_work(db.conn(), &event)?;
 
-    let hashes = event_blobs(db.conn(), event_id)?;
+    let hashes = event_blobs(db.conn(), &event.id)?;
     let transaction = db.conn().unchecked_transaction()?;
-    purge_event(&transaction, event_id)?;
+    purge_event(&transaction, &event.id)?;
     let audit_hash = AuditRepo::insert(
         &transaction,
-        event_id,
+        &event.id,
         now,
         "Host",
         "Event deleted",

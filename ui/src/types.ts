@@ -151,6 +151,14 @@ export type QueueOverview = {
   nextReleaseAt: number;
   /** D-124: the queue can take no more offers. */
   done?: boolean;
+  /** D-126: the host stopped the queue; open turns can still finish. */
+  stopped?: boolean;
+  /** D-126: the turns that stay open after a stop. */
+  openTurns?: number;
+  /** D-126: the deadline of the queue title round, when it has started. */
+  titlesDueAt?: number | null;
+  /** D-126: the title window has ended; the host may publish. */
+  titlesPassed?: boolean;
   /** D-125: the tracks the stop confirmation names. Absent in older data. */
   tracksOut?: number;
 };
@@ -594,6 +602,8 @@ export type PersonRow = {
   late?: boolean;
   /** D-123: the person pressed Step in, so they rank higher for fill-ins. */
   stepIn?: boolean;
+  /** D-124: the planned exchange rounds that already hold this person's turn. */
+  plannedRounds?: number[];
   /** An open offer the person has not claimed yet. */
   offer?: {
     trackCode: string;

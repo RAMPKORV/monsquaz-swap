@@ -1,6 +1,8 @@
 //! Event lifecycle: create, sign-up, the pack, roster lock, availability, and start.
 
-use swap_core::{EventState, Membership, Readiness, Role, RoundKind, RoundStatus};
+use swap_core::{
+    AssignmentStatus, EventState, Membership, Readiness, Role, RoundKind, RoundStatus,
+};
 use swap_db::{
     AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, Connection, Db, EventRecord,
     EventRepo, EventRoundRecord, LateSeedRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord,
@@ -10,7 +12,7 @@ use swap_files::{BlobStore, FileError, MODULE_EXTENSIONS};
 
 use super::{
     EngineError, QueueWaveOutcome, begin, begin_transition, commit, dispatch_queue_wave_in,
-    is_safe_id, load_event, parse_settings, plan_roster, queue_release_stop_key,
+    is_safe_id, load_event, parse_settings, paused_signup_in, plan_roster, queue_release_stop_key,
     queue_tracks_out_in, require_seed_state, require_state, start_queue_title_round_in,
     validate_plan_assignments,
 };
@@ -122,11 +124,20 @@ pub fn signup(
         return Err(EngineError::Blocked);
     }
     let event = load_event(db, event_id)?;
-    require_seed_state(&event, "signup")?;
+    // D-126: a paused signup keeps taking new people, because the pause
+    // freezes the clock and not the seed round.
+    let paused_signup = paused_signup_in(db.conn(), event_id, event.state)?;
+    if event.state != EventState::Signup && !paused_signup {
+        require_seed_state(&event, "signup")?;
+    }
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
-    require_seed_state(&current, "signup")?;
+    if current.state != EventState::Signup
+        && !paused_signup_in(&transaction, event_id, current.state)?
+    {
+        require_seed_state(&current, "signup")?;
+    }
     if let Some(mut existing) = ParticipantRepo::get(&transaction, event_id, user_id)? {
         match existing.membership {
             Membership::SignedUp => {
@@ -568,44 +579,6 @@ pub fn list_availability(db: &Db, event_id: &str) -> Result<Vec<AvailabilityReco
     Ok(AvailabilityRepo::list_for_event(db.conn(), event_id)?)
 }
 
-/// The planned rounds whose window overlaps an away range and that already
-/// hold this person's turn (D-124). The plan does not change when the host
-/// adds the range, so the DM says which planned turns still stand.
-fn planned_away_rounds(
-    conn: &Connection,
-    event_id: &str,
-    settings: &EventSettings,
-    participant_id: &str,
-    starts_at: i64,
-    ends_at: i64,
-) -> Result<Option<Vec<u32>>, EngineError> {
-    let Some(plan) = PlanRepo::latest(conn, event_id)? else {
-        return Ok(None);
-    };
-    let assignments = PlanRepo::list_assignments(conn, event_id, plan.version)?;
-    let mut cursor = plan.committed_at;
-    let mut rounds = Vec::new();
-    for index in 0..plan.rounds {
-        let duration = if index + 1 == plan.rounds {
-            settings.final_round_secs()
-        } else {
-            settings.round_window_secs
-        };
-        let start = cursor;
-        let end = cursor.saturating_add(duration);
-        cursor = end;
-        if starts_at < end
-            && ends_at > start
-            && assignments
-                .iter()
-                .any(|cell| cell.round == index && cell.participant_id == participant_id)
-        {
-            rounds.push(index + 2);
-        }
-    }
-    Ok(Some(rounds))
-}
-
 pub fn add_availability(
     db: &Db,
     event_id: &str,
@@ -616,14 +589,13 @@ pub fn add_availability(
     now: i64,
 ) -> Result<AvailabilityRecord, EngineError> {
     let event = load_event(db, event_id)?;
-    if !matches!(
-        event.state,
-        EventState::Draft | EventState::Signup | EventState::ScheduleReview
-    ) {
+    // D-125/D-126: after the roster lock the app offers no away dates, and
+    // the engine refuses them too. Pause new offers is the tool then.
+    if !matches!(event.state, EventState::Draft | EventState::Signup) {
         return Err(EngineError::WrongEventState {
             action: "availability",
             state: event.state,
-            expected: "draft, signup, or schedule review",
+            expected: "draft or signup",
         });
     }
     if starts_at >= ends_at {
@@ -656,22 +628,14 @@ pub fn add_availability(
     };
     let transaction = begin(db)?;
     AvailabilityRepo::insert(&transaction, &range)?;
-    // D-117, D-124: the person learns which planned turns the away dates
-    // still hold, and that the host can move one.
-    let planned_rounds = planned_away_rounds(
-        &transaction,
-        event_id,
-        &settings,
-        participant_id,
-        starts_at,
-        ends_at,
-    )?;
+    // D-126: away dates exist only before the lock. The start DM names the
+    // rounds that the plan leaves out.
     enqueue_effect(
         &transaction,
         event_id,
         &Effect::Dm {
             user_id: participant_id.to_string(),
-            content: crate::copy::away_text(starts_at, ends_at, planned_rounds.as_deref()),
+            content: crate::copy::away_text(starts_at, ends_at),
             file_ask: false,
         },
         now,
@@ -992,28 +956,34 @@ pub struct QueueStopOutcome {
     pub effects: Vec<Effect>,
 }
 
-/// Stop the queue. The host keeps the event active, but the queue sends
+/// Stop the queue. The host keeps the event state, but the queue sends
 /// no further offers until a new start. Open offers and claimed turns finish
 /// (D-033). D-125: the stop tells the people with open turns, starts the short
-/// title round, and reports what it stopped.
+/// title round, and reports what it stopped. D-126: a paused queue can stop.
 pub fn stop_queue_event(
     db: &Db,
     event_id: &str,
     now: i64,
 ) -> Result<QueueStopOutcome, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Active, "queue stop", "active")?;
+    if !matches!(event.state, EventState::Active | EventState::Paused) {
+        return Err(EngineError::WrongEventState {
+            action: "queue stop",
+            state: event.state,
+            expected: "active or paused",
+        });
+    }
     if parse_settings(&event)?.mode != Mode::Queue {
         return Err(EngineError::NotQueueMode);
     }
     let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
-    if current.state != EventState::Active {
+    if !matches!(current.state, EventState::Active | EventState::Paused) {
         return Err(EngineError::WrongEventState {
             action: "queue stop",
             state: current.state,
-            expected: "active",
+            expected: "active or paused",
         });
     }
     let open = AssignmentRepo::list_active(&transaction, event_id)?;
@@ -1033,16 +1003,16 @@ pub fn stop_queue_event(
     let mut effects = Vec::new();
     for assignment in &open {
         let turn = crate::copy::turn_name(&transaction, assignment);
+        // R7 host M2: a claimed turn shows its edit deadline, not the old
+        // claim deadline that the claim left in the row.
+        let deadline = match assignment.status {
+            AssignmentStatus::Offered => assignment.claim_deadline_at.or(assignment.due_at),
+            _ => assignment.due_at.or(assignment.claim_deadline_at),
+        }
+        .unwrap_or(now);
         let effect = Effect::Dm {
             user_id: assignment.participant_id.clone(),
-            content: crate::copy::queue_stopped_turn(
-                turn,
-                assignment.status,
-                assignment
-                    .claim_deadline_at
-                    .or(assignment.due_at)
-                    .unwrap_or(now),
-            ),
+            content: crate::copy::queue_stopped_turn(turn, assignment.status, deadline),
             file_ask: false,
         };
         enqueue_effect(&transaction, event_id, &effect, now)?;

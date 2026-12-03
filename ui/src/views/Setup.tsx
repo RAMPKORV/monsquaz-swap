@@ -32,10 +32,13 @@ const NAME_FAILURE = "Add an event name to continue.";
  * S9: the engine locks the settings at the close step. D-122: rounds mode
  * closes Round 1; the queue closes joining.
  */
-function lockSentence(mode: EventDraft["mode"]): string {
-  return mode === "Queue"
-    ? `The settings lock when you ${closeVerb({ mode })}. After that you can still change the claim and edit windows, the extension rule, and auto-skip.`
-    : `The settings lock when you ${closeVerb({ mode })}. After that you can still change the round lengths, the extension rule, and auto-skip.`;
+function lockSentence(mode: EventDraft["mode"], queueStarted = false): string {
+  if (mode === "Queue") {
+    return queueStarted
+      ? "The queue has started, so the claim window and the edit window stay. You can still change the extension rule and auto-skip."
+      : `The settings lock when you ${closeVerb({ mode })}. After that you can still change the claim and edit windows, the extension rule, and auto-skip. Both windows lock when you start the queue.`;
+  }
+  return `The settings lock when you ${closeVerb({ mode })}. After that you can still change the round lengths, the extension rule, and auto-skip.`;
 }
 
 /** What the engine lets the host change on a locked event (MSW-202). */
@@ -292,6 +295,9 @@ export function SetupView({
     }
     return data.draft;
   });
+  // D-033/D-126: both queue windows stay editable until the queue starts.
+  const queueStarted =
+    draft.mode === "Queue" && (data.event?.stage === "Active" || data.event?.stage === "Paused");
 
   useEffect(() => {
     if (!data.locked) {
@@ -347,6 +353,9 @@ export function SetupView({
           data.roundLengthMinHours
         } to ${data.roundLengthMaxHours} hours.`
       : null;
+  // D-033: the queue claim window stays editable in the schedule review, so
+  // its range is refused at the field and at the save button.
+  const claimFailure = locked && editable.has("claim_window") ? claimWindowFailure(draft) : null;
   const lock: SetupLock | undefined = locked ? { data, editable, lengthFailure } : undefined;
   const readinessBlock = readinessFailure(readiness);
   // A disabled Review or Create says why, next to the button. Each failure
@@ -354,14 +363,14 @@ export function SetupView({
   // Readiness gates the event that does not exist yet; editing an existing
   // event saves its settings without asking for the bot again.
   const blocker = locked
-    ? lengthFailure
+    ? (lengthFailure ?? claimFailure)
     : nameMissing
       ? NAME_FAILURE
       : (draftFailure ??
         reminderFailure ??
         (releaseInvalid ? RELEASE_FAILURE : isLast && !editing ? readinessBlock : null));
   const saveDisabled = locked
-    ? Boolean(lengthFailure)
+    ? Boolean(lengthFailure || claimFailure)
     : nameMissing ||
       Boolean(draftFailure) ||
       Boolean(reminderFailure) ||
@@ -384,7 +393,9 @@ export function SetupView({
             : locked && editable.size === 0
               ? "The event is revealed."
               : locked
-                ? `You closed ${draft.mode === "Queue" ? "joining" : "Round 1"}, so most settings are locked. You can still change the ${draft.mode === "Queue" ? "claim and edit windows" : "round lengths"}, the extension rule, and auto-skip.`
+                ? draft.mode === "Queue" && queueStarted
+                  ? "The queue is running, so the claim and edit windows are read-only. You can still change the extension rule and auto-skip."
+                  : `You closed ${draft.mode === "Queue" ? "joining" : "Round 1"}, so most settings are locked. You can still change the ${draft.mode === "Queue" ? "claim and edit windows" : "round lengths"}, the extension rule, and auto-skip.${draft.mode === "Queue" ? " Both windows lock when you start the queue." : ""}`
                 : `Change the settings of ${data.event?.name}. These choices lock when you ${closeStep}.`
         }
         actions={editing ? null : <span className="page-header__note">New event draft</span>}
@@ -466,6 +477,7 @@ export function SetupView({
             data={data}
             draft={draft}
             readiness={readiness}
+            queueStarted={queueStarted}
             onEdit={setStep}
             onAction={onAction}
             onStatusPost={(statusPost) => update("statusPost", statusPost)}
@@ -1100,7 +1112,7 @@ function BasicsFields({
                   type="number"
                   min={1}
                   max={48}
-                  disabled={locked}
+                  disabled={Boolean(lock) && !lock!.editable.has("claim_window")}
                   value={draft.claimWindowHours}
                   onChange={(event) => update("claimWindowHours", Number(event.target.value) || 1)}
                 />
@@ -1475,7 +1487,7 @@ function FilesStep({ maxMib, mode }: { maxMib: number; mode: EventDraft["mode"] 
           no upload means none, and Round 1 never waits for one. */}
       <p className="field-help" id="pack-help">
         {mode === "Queue"
-          ? "A starter pack is optional. Upload one on mission control before you close joining, or skip it and people start from nothing."
+          ? "A starter pack is optional. Upload one on mission control before you open joining, or skip it and people start from nothing."
           : "A starter pack is optional. Upload one on mission control before Round 1 opens, or skip it and people start from nothing."}{" "}
         The bot posts it in the announcement channel so anyone can download it.
       </p>
@@ -1867,6 +1879,7 @@ function CreateReviewStep({
   data,
   draft,
   readiness,
+  queueStarted,
   onEdit,
   onAction,
   onStatusPost,
@@ -1874,6 +1887,7 @@ function CreateReviewStep({
   data: SetupData;
   draft: EventDraft;
   readiness: SetupReadiness | null;
+  queueStarted: boolean;
   onEdit: (step: number) => void;
   onAction: (label: string) => void;
   onStatusPost: (statusPost: boolean) => void;
@@ -1935,7 +1949,7 @@ function CreateReviewStep({
           label="Starter pack"
           value="Optional. Add one on mission control. The bot posts it in the announcement channel."
         />
-        <ReviewRow label="Lock" value={lockSentence(draft.mode)} />
+        <ReviewRow label="Lock" value={lockSentence(draft.mode, queueStarted)} />
         <ReviewRow
           label={draft.mode === "Queue" ? "Edit window" : "Round window"}
           value={`${draft.roundWindowHours} hours`}

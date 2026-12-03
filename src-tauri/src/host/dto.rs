@@ -181,6 +181,16 @@ pub struct QueueOverviewDto {
     /// D-124: the host stopped the queue, or no offer can be made and no turn
     /// is open.
     pub(super) done: bool,
+    /// D-126: the host stopped the queue. A stopped queue can still have open
+    /// turns, and then it is not done.
+    pub(super) stopped: bool,
+    /// D-126: the turns that stay open after a stop.
+    pub(super) open_turns: usize,
+    /// D-126: the deadline of the queue title round, when it has started.
+    pub(super) titles_due_at: Option<i64>,
+    /// D-126: the title window has ended, so the host may publish and name
+    /// any remaining track in the preview.
+    pub(super) titles_passed: bool,
     /// D-125: the tracks the stop confirmation names. Zero once the queue is
     /// done or the host stopped it.
     pub(super) tracks_out: usize,
@@ -806,6 +816,9 @@ pub(super) struct PersonRowDto {
     /// D-123: the person pressed Step in on a track card, so they rank
     /// higher for fill-ins.
     pub(super) step_in: bool,
+    /// D-124: the planned exchange rounds that already give this person a
+    /// turn. The away dialog names them.
+    pub(super) planned_rounds: Vec<u32>,
     /// The track the person holds now, when one exists.
     pub(super) holding: Option<HoldingDto>,
     /// An open offer that the person has not claimed yet.

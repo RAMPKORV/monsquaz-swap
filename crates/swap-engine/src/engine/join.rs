@@ -3,15 +3,15 @@
 use swap_core::{EventState, Membership, Readiness, Role, RoundKind, RoundStatus, TrackState};
 use swap_db::{
     AssignmentRepo, AuditRepo, Connection, Db, EventRepo, EventRoundRecord, FileRecord, FileRepo,
-    LateSeedRecord, LateSeedRepo, MetaRepo, PackRepo, ParticipantRecord, ParticipantRepo, PlanRepo,
+    LateSeedRecord, LateSeedRepo, PackRepo, ParticipantRecord, ParticipantRepo, PlanRepo,
     RoundRepo, TrackRecord, TrackRepo,
 };
 use swap_files::{BlobStore, NameGuard};
 
 use super::{
-    EngineError, PauseRecord, StoredVersion, begin, begin_transition, commit, event_pack,
-    file_record, load_event, pack_caption, parse_settings, pause_key, require_actor, require_state,
-    require_track_format, store_facts, unique_track_code, with_actor,
+    EngineError, StoredVersion, begin, begin_transition, commit, deadline_clock, event_pack,
+    file_record, load_event, pack_caption, parse_settings, paused_signup_in, require_actor,
+    require_state, require_track_format, store_facts, unique_track_code, with_actor,
 };
 use crate::delivery::{PendingDelivery, enqueue_effect, enqueue_pending};
 use crate::effects::Effect;
@@ -415,10 +415,7 @@ pub fn add_seeded_person_as(
     }
     let event = load_event(db, request.event_id)?;
     let settings = parse_settings(&event)?;
-    let paused_signup = event.state == EventState::Paused
-        && MetaRepo::get(db.conn(), &pause_key(request.event_id))?
-            .and_then(|raw| serde_json::from_str::<PauseRecord>(&raw).ok())
-            .is_some_and(|record| record.previous_state == EventState::Signup);
+    let paused_signup = paused_signup_in(db.conn(), request.event_id, event.state)?;
     let allowed = match event.state {
         EventState::Draft | EventState::Signup => true,
         EventState::ScheduleReview => settings.mode == crate::settings::Mode::Queue,
@@ -659,10 +656,7 @@ pub fn join_with_seed_from(
     let settings = parse_settings(&event)?;
     // D-055: a pause freezes the clock, not the seed round. A seed still
     // arrives while the paused event was in signup.
-    let paused_signup = event.state == EventState::Paused
-        && MetaRepo::get(db.conn(), &pause_key(request.event_id))?
-            .and_then(|raw| serde_json::from_str::<PauseRecord>(&raw).ok())
-            .is_some_and(|record| record.previous_state == EventState::Signup);
+    let paused_signup = paused_signup_in(db.conn(), request.event_id, event.state)?;
     // D-117: a late Round 1 track waits for the host in both modes, until the
     // host closes Round 1. After that no seed is taken.
     if event.state != EventState::Signup && !paused_signup {
@@ -680,7 +674,9 @@ pub fn join_with_seed_from(
             return Err(EngineError::SeedRoundClosed);
         }
         seed_deadline = round.deadline_at;
-        now > round.deadline_at.ok_or(EngineError::SeedRoundNotOpen)?
+        // D-126: a pause freezes the seed deadline too.
+        let clock = deadline_clock(db.conn(), request.event_id, now)?;
+        clock > round.deadline_at.ok_or(EngineError::SeedRoundNotOpen)?
     };
     let secret_hex = EventRepo::secret_hex(db.conn(), request.event_id)?;
 
@@ -739,7 +735,9 @@ pub fn join_with_seed_from(
         let transaction = begin(db)?;
         let current = EventRepo::get(&transaction, request.event_id)?
             .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
-        if current.state != EventState::Signup {
+        if current.state != EventState::Signup
+            && !paused_signup_in(&transaction, request.event_id, current.state)?
+        {
             return Err(EngineError::WrongEventState {
                 action: "seed replacement",
                 state: current.state,
@@ -751,9 +749,10 @@ pub fn join_with_seed_from(
         if current_round.status != RoundStatus::Open {
             return Err(EngineError::SeedRoundClosed);
         }
+        let clock = deadline_clock(&transaction, request.event_id, now)?;
         if current_round
             .deadline_at
-            .is_some_and(|deadline| now > deadline)
+            .is_some_and(|deadline| clock > deadline)
         {
             return Err(EngineError::SeedDeadlinePassed);
         }
@@ -961,7 +960,9 @@ pub fn join_with_seed_from(
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
         .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
-    if current.state != EventState::Signup {
+    if current.state != EventState::Signup
+        && !paused_signup_in(&transaction, request.event_id, current.state)?
+    {
         return Err(EngineError::WrongEventState {
             action: "seed intake",
             state: current.state,
@@ -970,10 +971,11 @@ pub fn join_with_seed_from(
     }
     let current_round =
         RoundRepo::get(&transaction, request.event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
+    let clock = deadline_clock(&transaction, request.event_id, now)?;
     if current_round.status != RoundStatus::Open
         || current_round
             .deadline_at
-            .is_some_and(|deadline| now > deadline)
+            .is_some_and(|deadline| clock > deadline)
     {
         return Err(EngineError::SeedRoundClosed);
     }

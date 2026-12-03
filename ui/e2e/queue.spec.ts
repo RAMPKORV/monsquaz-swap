@@ -167,9 +167,9 @@ test("the host runs a queue from intake to the reveal", async ({ page, bridge })
       });
 
       await page.goto(`${bridge.url}?theme=${theme}&view=plan`);
-      await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Queue", exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { level: 1, name: "Queue" })).toBeVisible();
-      await expect(page.getByText("The queue runs in batches")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Send now" })).toBeVisible();
       await page.screenshot({
         path: `../target/e2e/screens/queue-page-${theme}-${width}.png`,
         fullPage: true,

@@ -11,6 +11,7 @@ import {
 import { SplitButton } from "../components/SplitButton";
 import { Icon } from "../icons";
 import { previewUrl } from "../data/client";
+import { formatInstant } from "../format";
 import { countOf } from "../i18n";
 import { HOST_COMMENT_AUTHOR } from "../types";
 import { PublishDialog, shortBlocker } from "../PublishDialog";
@@ -24,6 +25,7 @@ import type {
   Decision,
   EventSummary,
   PublishBlocker,
+  QueueOverview,
   RevealAlbumTrack,
   RevealComment,
   RevealPackage,
@@ -115,6 +117,7 @@ export function RevealView({
   onDecision,
   mode,
   event,
+  queue,
 }: {
   data: RevealPackage;
   streamSafe: boolean;
@@ -140,6 +143,8 @@ export function RevealView({
   mode?: EventSummary["mode"];
   /** The live event, so a mid-event preview never reads as final (R1 #3). */
   event?: EventSummary | null;
+  /** D-126: the queue state, so a stopped queue never reads as still running. */
+  queue?: QueueOverview | null;
 }) {
   const [selectedCode, setSelectedCode] = useState(
     () =>
@@ -266,6 +271,15 @@ export function RevealView({
   // final one, and the open round's turns are not decisions yet.
   const roundsRemain =
     !data.published && !!event && event.phase !== "rounds-complete" && event.phase !== "revealed";
+  // D-126: a stopped queue can still hold open turns. The gate must say
+  // "stopped", not "running", and Stop is offered while the queue can stop.
+  const queueStopped = event?.mode === "Queue" && queue?.stopped === true;
+  const queuePaused = event?.mode === "Queue" && event.stage === "Paused";
+  const canStopQueue =
+    event?.mode === "Queue" &&
+    (event.stage === "Active" || event.stage === "Paused") &&
+    !queueStopped &&
+    onStopQueue !== undefined;
   const lastWord = roundsRemain ? "Latest" : "Final";
   const label = (track: RevealAlbumTrack) => trackLabel(track, streamSafe);
   // D-113: stream-safe masks "Mira's seed" in the server's blocker lines too.
@@ -487,15 +501,41 @@ export function RevealView({
 
       {roundsRemain ? (
         event?.mode === "Queue" ? (
-          // D-124: the queue gate is true only while an offer or turn still
+          // D-124/D-126: the queue gate is true while an offer or turn still
           // blocks the reveal, and it names the tracks that are still out.
-          publishBlocked.length > 0 ? (
-            <p className="reveal-gate" role="status">
+          // Stop sits in this banner, above the long list (R7 #12).
+          publishBlocked.length > 0 || queueStopped || canStopQueue ? (
+            <div className="reveal-gate" role="status">
               <Icon name="clock" size={16} />
-              {`Preview. The queue is still running. ${countOf(blockedCount, "track")} ${
-                blockedCount === 1 ? "is" : "are"
-              } still out; the list below names ${blockedCount === 1 ? "it" : "each one"}. Publish opens when the queue is done.`}
-            </p>
+              <span>
+                {queueStopped
+                  ? blockedCount > 0
+                    ? `Preview. The queue is stopped. ${countOf(blockedCount, "track")} ${
+                        blockedCount === 1 ? "is" : "are"
+                      } still out; the list below names ${
+                        blockedCount === 1 ? "it" : "each one"
+                      }. Publish opens when the last open turn ends.`
+                    : "Preview. The queue is stopped. You can publish when you are ready."
+                  : queuePaused
+                    ? `Preview. The event is paused, so every deadline waits. Publish opens when the queue is done, or when you stop it.`
+                    : `Preview. The queue is still running. ${countOf(
+                        blockedCount,
+                        "track",
+                      )} ${blockedCount === 1 ? "is" : "are"} still out; the list below names ${
+                        blockedCount === 1 ? "it" : "each one"
+                      }. Publish opens when the queue is done, or when you stop it.`}
+              </span>
+              {canStopQueue ? (
+                <Button
+                  variant="danger"
+                  actionId="stop-queue"
+                  icon="stop"
+                  onClick={() => setConfirmStopQueue(true)}
+                >
+                  Stop the queue
+                </Button>
+              ) : null}
+            </div>
           ) : null
         ) : (
           <p className="reveal-gate" role="status">
@@ -513,6 +553,23 @@ export function RevealView({
             : mode === "Queue"
               ? "You can publish when the queue is done."
               : "You can publish when every round is done."}
+        </p>
+      ) : null}
+
+      {!data.published && event?.mode === "Queue" && queue?.titlesDueAt ? (
+        <p className="field-help" role="status">
+          <Icon name="clock" size={16} />
+          {queuePaused
+            ? " The title window waits until you resume the event."
+            : queue.titlesPassed
+              ? ` The title window ended ${formatInstant(
+                  queue.titlesDueAt,
+                  event.hostTimezone,
+                )}. You can name any remaining track in Host tools, or publish.`
+              : ` Final editors can name tracks until ${formatInstant(
+                  queue.titlesDueAt,
+                  event.hostTimezone,
+                )}. You can name any remaining track in Host tools.`}
         </p>
       ) : null}
 
@@ -1007,22 +1064,6 @@ export function RevealView({
                 </Button>
               </p>
             ))}
-          {event?.mode === "Queue" && event.stage === "Active" && onStopQueue ? (
-            <div className="reveal-blockers__stop">
-              <Button
-                variant="danger"
-                actionId="stop-queue"
-                icon="stop"
-                onClick={() => setConfirmStopQueue(true)}
-                describedBy="stop-queue-help"
-              >
-                Stop the queue
-              </Button>
-              <span className="field-help" id="stop-queue-help">
-                Ends the offers and starts no new batch. Tracks that are out now finish.
-              </span>
-            </div>
-          ) : null}
         </section>
       ) : null}
 

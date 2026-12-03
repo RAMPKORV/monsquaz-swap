@@ -13,9 +13,9 @@ use swap_discord::{
 use swap_engine::{
     Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
     RemoveReason, SubmitRequest, claim, create_event_with_secret, decide_extension,
-    generate_schedule, join_with_seed, lock_roster, open_round, open_seed_round, remove_event,
-    request_extension, set_track_title_for_user_on_track, skip, start_event, start_queue_event,
-    submit,
+    generate_schedule, join_with_seed, lock_roster, open_round, open_seed_round, pause_event,
+    remove_event, request_extension, set_track_title_for_user_on_track, skip, start_event,
+    start_queue_event, stop_queue_event, submit,
 };
 use swap_files::BlobStore;
 
@@ -853,7 +853,7 @@ async fn title_without_a_code_picks_the_only_waiting_track() {
     let answer = dm_starting(
         &discord,
         &user_id,
-        "Your Round 3 track waits for a title from you.",
+        "You can name or rename your Round 3 track.",
     );
     assert!(
         answer
@@ -1623,11 +1623,14 @@ async fn the_join_asks_nothing_and_offers_one_limit_change() {
 async fn the_join_dm_names_the_seed_deadline_and_the_three_rules() {
     let (service, discord, _db, _directory) = service(signup_open());
     command(&service, "user-09", SlashCommand::Join).await;
+    service.drain_pending().await.unwrap();
     let join = last_dm_message(&discord, "user-09").content;
     let due = T0 + 1_000_000;
+    // R7 participant S12: the pack owns the seed ask, so the join points at
+    // it instead of asking for the seed twice.
     assert!(
         join.contains(&format!(
-            "Send your first track (your seed) here before <t:{due}:f>."
+            "Use it to make your first track, and send it before <t:{due}:f>."
         )),
         "{join}"
     );
@@ -1816,6 +1819,7 @@ async fn the_join_names_the_payload_upload_limit() {
         })
         .await
         .unwrap();
+    service.drain_pending().await.unwrap();
     let join = last_dm_message(&discord, user_id);
     assert!(join.content.contains("up to 10 MB"), "{}", join.content);
 }
@@ -2076,7 +2080,7 @@ async fn an_queue_join_asks_nothing_and_names_the_host() {
     assert!(join.buttons.is_empty(), "{}", join.content);
     assert!(
         join.content.contains(
-            "The number of tracks you can claim follows the tracks in the event. The host sets this number."
+            "The host can set a cap on the tracks you claim. Until then, it follows the tracks in the event."
         ),
         "{}",
         join.content
@@ -2615,10 +2619,11 @@ async fn title_command_names_the_final_editors_waiting_track() {
     let user_id = final_offers[0].0.clone();
     let (service, discord, _db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Title).await;
+    service.drain_pending().await.unwrap();
     let answer = dm_starting(
         &discord,
         &user_id,
-        "Your Round 3 track waits for a title from you.",
+        "You can name or rename your Round 3 track.",
     );
     assert_eq!(answer.buttons.len(), 1, "{answer:?}");
     assert_eq!(answer.buttons[0].label, "Name the track");
@@ -3734,8 +3739,10 @@ async fn join_in_queue_schedule_review_names_the_queue_start() {
 async fn a_paused_signup_keeps_the_seed_ask_and_its_deadline() {
     let (service, discord, db, _directory) = service(signup_open());
     command(&service, "user-09", SlashCommand::Join).await;
+    service.drain_pending().await.unwrap();
     swap_engine::pause_event(&db.lock().unwrap(), EVENT, T5).unwrap();
     command(&service, "user-09", SlashCommand::Join).await;
+    service.drain_pending().await.unwrap();
     let join = last_dm_message(&discord, "user-09").content;
     assert!(join.contains("Round 1 is open."), "{join}");
     assert!(
@@ -3745,6 +3752,7 @@ async fn a_paused_signup_keeps_the_seed_ask_and_its_deadline() {
     assert!(join.contains("The swap is paused now."), "{join}");
 
     command(&service, "user-09", SlashCommand::Status).await;
+    service.drain_pending().await.unwrap();
     let status = last_dm_message(&discord, "user-09").content;
     assert!(
         status.contains("Send one track file in this chat before <t:"),
@@ -3758,6 +3766,7 @@ async fn the_thread_claim_cap_answers_carry_the_mention_line() {
     let (service, discord, db, _directory) = service(signup_open_flexible());
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
+    service.drain_pending().await.unwrap();
     {
         let db = db.lock().unwrap();
         FallbackThreadRepo::insert(db.conn(), EVENT, user_id, "thread-limit", T5).unwrap();
@@ -3775,7 +3784,7 @@ async fn the_thread_claim_cap_answers_carry_the_mention_line() {
         .await
         .unwrap();
     let picker = last_answer(&discord);
-    let line = "Mention <@99> in the same message as your file or link.";
+    let line = "Send the file or the link alone in a message that mentions <@99>.";
     assert!(picker.content.contains(line), "{}", picker.content);
 
     let select = picker.selects.first().expect("the picker lists numbers");
@@ -3915,4 +3924,245 @@ async fn the_seed_replacement_replay_marks_the_file_ask() {
             _ => false,
         });
     assert!(flagged, "the seed replacement replay is a file ask");
+}
+
+// D-125/D-126: `/swap title` renames a track that already has a name, until
+// the reveal (R7 participant M4).
+// scenario: The title command renames a named track
+#[tokio::test]
+async fn the_title_command_renames_a_named_track() {
+    let (fixture, final_user, final_track, _effects) = final_holder_with_prompt();
+    let (service, discord, db, _directory) = service(fixture);
+
+    command(&service, &final_user, SlashCommand::Title).await;
+    service.drain_pending().await.unwrap();
+    let first = dm_starting(&discord, &final_user, "You can name or rename");
+    let name = button(&first.buttons, "Name the track").custom_id.clone();
+    press(&service, &final_user, &name).await;
+    let modal = discord.modals().last().unwrap().modal.custom_id.clone();
+    send_title(&service, &final_user, &modal, "First name").await;
+
+    command(&service, &final_user, SlashCommand::Title).await;
+    service.drain_pending().await.unwrap();
+    let again = dm_starting(&discord, &final_user, "You can name or rename");
+    assert!(
+        again.content.contains("your Round 3 track"),
+        "{}",
+        again.content
+    );
+    let name = button(&again.buttons, "Name the track").custom_id.clone();
+    press(&service, &final_user, &name).await;
+    let modal = discord.modals().last().unwrap().modal.custom_id.clone();
+    send_title(&service, &final_user, &modal, "Second name").await;
+
+    let saved = titles(&db);
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].track_code, final_track);
+    assert_eq!(saved[0].title, "Second name");
+}
+
+// D-126/R7 participant M2: a 429 on the join DM does not lose the only seed
+// ask. The durable outbox keeps it for the worker.
+// scenario: A rate-limited join DM stays in the outbox
+#[tokio::test]
+async fn a_rate_limited_join_dm_stays_in_the_outbox() {
+    let (service, discord, db, _directory) = service(signup_open());
+    {
+        let db = db.lock().unwrap();
+        // No pack, so the join DM is the only seed ask.
+        db.conn()
+            .execute("DELETE FROM packs WHERE event_id = ?1", [EVENT])
+            .unwrap();
+    }
+    discord.fail_next_dm(swap_discord::DiscordError::RateLimited);
+    command(&service, "user-09", SlashCommand::Join).await;
+    service.drain_pending().await.unwrap();
+    let pending = {
+        let db = db.lock().unwrap();
+        DeliveryRepo::pending(db.conn(), 100)
+            .unwrap()
+            .into_iter()
+            .any(|row| String::from_utf8_lossy(&row.payload).contains("You're in."))
+    };
+    assert!(pending, "the join DM waits for the next attempt");
+}
+
+// D-126: `/swap status` says that the event is paused and that deadlines
+// wait, even for a person who holds a track (R7 participant S5).
+// scenario: The status names a paused event
+#[tokio::test]
+async fn the_status_names_a_paused_event() {
+    let fixture = started();
+    let offer = open(&fixture.db, 0)[0].clone();
+    claim(&fixture.db, &fixture.store, EVENT, &offer.1, &offer.0, T4).unwrap();
+    pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &offer.0, SlashCommand::Status).await;
+    service.drain_pending().await.unwrap();
+    let status = dm_starting(&discord, &offer.0, "Test Swap: You have edited").content;
+    assert!(
+        status.contains("The swap is paused now. Deadlines wait."),
+        "{status}"
+    );
+    assert!(!status.contains("The deadline passed"), "{status}");
+    assert!(status.contains("working, due <t:"), "{status}");
+}
+
+// D-125: the stopped line stays visible while the person holds a turn
+// (R7 participant S6).
+// scenario: The status names the queue stop while a turn is held
+#[tokio::test]
+async fn the_status_names_the_queue_stop_while_a_turn_is_held() {
+    let fixture = signup_open_with(EventSettings {
+        mode: swap_engine::Mode::Queue,
+        ..EventSettings::default()
+    });
+    for index in 0..3 {
+        join_with_seed(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &user(index),
+                display_name: &format!("User {index}"),
+                timezone: "UTC",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &seed_bytes(index as u8),
+            },
+            T0,
+        )
+        .unwrap();
+    }
+    lock_roster(&fixture.db, EVENT, T1).unwrap();
+    start_queue_event(&fixture.db, EVENT, T2).unwrap();
+    let offer = AssignmentRepo::list_active(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|turn| turn.participant_id == user(0))
+        .expect("user 0 holds an offer");
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &offer.id,
+        &offer.participant_id,
+        T2 + 1,
+    )
+    .unwrap();
+    stop_queue_event(&fixture.db, EVENT, T2 + 10).unwrap();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &user(0), SlashCommand::Status).await;
+    service.drain_pending().await.unwrap();
+    let status = dm_starting(&discord, &user(0), "Test Swap: You have edited").content;
+    assert!(
+        status.contains("The host stopped the queue. You get no more offers."),
+        "{status}"
+    );
+    assert!(status.contains("working, due <t:"), "{status}");
+}
+
+// D-126: a new person who runs `/swap join` while the signup is paused gets
+// the seed ask and the pause line, not "there is no signup event".
+// scenario: A paused signup answers a new join
+#[tokio::test]
+async fn a_paused_signup_answers_a_new_join() {
+    let (service, discord, db, _directory) = service(signup_open());
+    {
+        let db = db.lock().unwrap();
+        db.conn()
+            .execute("DELETE FROM packs WHERE event_id = ?1", [EVENT])
+            .unwrap();
+    }
+    pause_event(&db.lock().unwrap(), EVENT, T5).unwrap();
+    command(&service, "user-09", SlashCommand::Join).await;
+    service.drain_pending().await.unwrap();
+    let join = dm_starting(&discord, "user-09", "Test Swap: You're in.").content;
+    assert!(
+        join.contains("Send one track file in this chat before <t:"),
+        "{join}"
+    );
+    assert!(
+        join.contains("The swap is paused now. Deadlines wait."),
+        "{join}"
+    );
+}
+
+// R7 participant S9: an Extend button from an older reminder names the stale
+// deadline but does not say the offer ended.
+// scenario: A stale Extend button names the earlier deadline
+#[tokio::test]
+async fn a_stale_extend_button_does_not_say_the_offer_ended() {
+    let (service, discord, db, _directory, user_id, assignment_id) = held_track().await;
+    let due = due_of(&db, &assignment_id);
+    for action in [
+        swap_discord::Action::ExtendAsk,
+        swap_discord::Action::ExtendConfirm,
+    ] {
+        let stale = swap_discord::CustomId::new(
+            EVENT,
+            action,
+            Some(format!("{assignment_id}-{}", due - 1)),
+        )
+        .unwrap();
+        press(&service, &user_id, &stale.to_string()).await;
+        let answer = last_answer(&discord);
+        assert!(
+            answer.content.contains("Your track is still yours"),
+            "{}",
+            answer.content
+        );
+        assert!(
+            !answer.content.contains("That offer ended"),
+            "{}",
+            answer.content
+        );
+    }
+    assert_eq!(
+        due_of(&db, &assignment_id),
+        due,
+        "the due time is unchanged"
+    );
+}
+
+// D-122/R7 participant M3: a submission receipt that names a newer-file
+// window is a file ask, so its thread copy carries the mention line.
+// scenario: The submission receipt marks the newer-file ask
+#[tokio::test]
+async fn the_submission_receipt_marks_the_newer_file_ask() {
+    let fixture = started();
+    let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
+    let (service, _discord, db, _directory) = service(fixture);
+    command(&service, &user_id, SlashCommand::Claim).await;
+    submit(
+        &db.lock().unwrap(),
+        &BlobStore::new(tempfile::tempdir().unwrap().path().join("blobs")),
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(90),
+        },
+        T5 + 1,
+    )
+    .unwrap();
+    let receipt = {
+        let db = db.lock().unwrap();
+        DeliveryRepo::pending(db.conn(), 100)
+            .unwrap()
+            .into_iter()
+            .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+            .find_map(|delivery| match delivery {
+                swap_engine::PendingDelivery::ButtonDm {
+                    content, file_ask, ..
+                } if content.contains("You can send a newer file") => Some((content, file_ask)),
+                _ => None,
+            })
+    };
+    let (content, file_ask) = receipt.expect("the submit receipt is queued");
+    assert!(content.contains("You can send a newer file"), "{content}");
+    assert!(file_ask, "the receipt is a file ask");
+    let _ = assignment_id;
 }

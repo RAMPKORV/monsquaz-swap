@@ -9,8 +9,8 @@ use swap_db::{
 use swap_files::{BlobStore, PolicyOverrides};
 
 use super::{
-    EngineError, StoredVersion, apply_expiry_policy, begin, commit, file_record, is_held,
-    latest_file, load_event, move_track, open_event_in, outage_holds, parse_settings,
+    EngineError, StoredVersion, apply_expiry_policy, begin, commit, deadline_clock, file_record,
+    is_held, latest_file, load_event, move_track, open_event_in, outage_holds, parse_settings,
     require_open_event, require_track_format, sender_guard, store_facts,
 };
 use crate::delivery::{PendingDelivery, enqueue_effect, enqueue_pending};
@@ -102,7 +102,10 @@ pub fn claim(
     }
     let due_at = assignment.due_at.ok_or(EngineError::OfferExpired)?;
     let claim_deadline_at = assignment.claim_deadline_at.unwrap_or(due_at);
-    if now > claim_deadline_at {
+    // D-126: a pause freezes the clock, so the claim window is judged at the
+    // pause start and resumes with the stored deadline shift.
+    let clock = deadline_clock(db.conn(), event_id, now)?;
+    if clock > claim_deadline_at {
         return Err(EngineError::OfferExpired);
     }
     let chained = FillInChainRepo::active_for_assignment(db.conn(), &assignment.id)?.is_some();
@@ -111,7 +114,7 @@ pub fn claim(
             if chained {
                 // D-069: the edit window of a chain or host-list offer starts
                 // at the claim.
-                now + settings.fill_in_window_secs
+                clock + settings.fill_in_window_secs
             } else {
                 // The host set this due time. A claim keeps it, even when it
                 // is before the round deadline (MSW-080).
@@ -121,11 +124,11 @@ pub fn claim(
             // A planned offer has the shared round deadline.
             RoundRepo::get(db.conn(), event_id, assignment.round + 2)?
                 .and_then(|round| round.deadline_at)
-                .unwrap_or(now + settings.round_window_secs)
+                .unwrap_or(clock + settings.round_window_secs)
                 .max(due_at)
         }
     } else {
-        now + settings.round_window_secs
+        clock + settings.round_window_secs
     };
     let current = latest_file(db, event_id, &assignment.track_code)?;
     // D-113: the file is named by the event, the turn, and the recipient.
@@ -332,11 +335,15 @@ fn submit_inner(
         )));
     }
     // Judge lateness by the time the participant sent the file. The bot can
-    // read a file after the deadline when it was offline.
+    // read a file after the deadline when it was offline. D-126: while the
+    // event is paused the clock is frozen, so a file that arrives during the
+    // pause is judged at the pause start.
+    let clock = deadline_clock(db.conn(), request.event_id, now)?;
     let sent_at = source
         .as_ref()
         .and_then(|source| crate::inbound::message_sent_at(source.message_id))
-        .map_or(now, |sent_at| sent_at.min(now));
+        .map_or(now, |sent_at| sent_at.min(now))
+        .min(clock);
     // A deadline is soft: a late file still counts while the overdue decision
     // is open (the host has not decided or chose to keep waiting) or while an
     // outage holds the deadline (D-054). A host add is accepted after the
@@ -472,15 +479,22 @@ fn submit_inner(
     // The host add does not use "late": the host acts after the deadline on
     // purpose. The copy names a newer-file window only before the deadline.
     let turn = crate::copy::turn_name(db.conn(), &assignment);
+    let receipt_content = match submitter {
+        Submitter::Participant => {
+            crate::delivery::receipt_content(turn, resolved, assignment.due_at, late)
+        }
+        Submitter::Host => crate::delivery::host_added_file(turn, assignment.due_at, clock),
+    };
+    // D-122: a receipt that names a newer-file window is a file ask, so its
+    // thread copy carries the @mention line.
+    let receipt_file_ask = match submitter {
+        Submitter::Participant => !late && assignment.due_at.is_some(),
+        Submitter::Host => assignment.due_at.is_some_and(|due| due > clock),
+    };
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
-        content: match submitter {
-            Submitter::Participant => {
-                crate::delivery::receipt_content(turn, resolved, assignment.due_at, late)
-            }
-            Submitter::Host => crate::delivery::host_added_file(turn, assignment.due_at, now),
-        },
-        file_ask: false,
+        content: receipt_content,
+        file_ask: receipt_file_ask,
     };
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
@@ -638,9 +652,10 @@ fn submit_inner(
     {
         let content = if settings.mode == crate::settings::Mode::Queue {
             let due_at = super::titles::queue_title_deadline_in(&transaction, request.event_id)?
-                .unwrap_or(now + super::titles::QUEUE_TITLE_WINDOW_SECS);
+                .unwrap_or(clock + super::titles::QUEUE_TITLE_WINDOW_SECS);
             let stopped = super::queue_stopped_in(&transaction, request.event_id)?;
-            crate::copy::queue_title_ask(turn, due_at, stopped)
+            let passed = clock > due_at;
+            crate::copy::queue_title_ask(turn, due_at, stopped, passed)
         } else {
             format!(
                 "Your edit is the last one on {}. Press Name the track to give it a title.",
@@ -866,13 +881,16 @@ fn enqueue_receipt(
 ) -> Result<(), EngineError> {
     match receipt {
         Effect::Dm {
-            user_id, content, ..
+            user_id,
+            content,
+            file_ask,
         } => {
             crate::delivery::enqueue_evidence_dm(
                 conn,
                 event_id,
                 user_id,
                 content,
+                *file_ask,
                 kind,
                 track_code,
                 extra,

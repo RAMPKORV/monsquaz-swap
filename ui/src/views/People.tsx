@@ -66,6 +66,29 @@ export function awayOffered(event: PeopleData["event"]): boolean {
   );
 }
 
+/**
+ * D-124: the away dialog names the planned rounds that already hold this
+ * person's turn. A contiguous run reads as a range, so a strict plan does not
+ * print eleven round numbers.
+ */
+export function plannedRoundsLabel(rounds: number[] | undefined): string | null {
+  if (!rounds || rounds.length === 0) {
+    return null;
+  }
+  const sorted = [...new Set(rounds)].sort((left, right) => left - right);
+  if (sorted.length === 1) {
+    return `Round ${sorted[0]}`;
+  }
+  const contiguous = sorted.every(
+    (round, index) => index === 0 || round === sorted[index - 1]! + 1,
+  );
+  if (contiguous) {
+    return `Rounds ${sorted[0]} to ${sorted[sorted.length - 1]}`;
+  }
+  const last = sorted[sorted.length - 1]!;
+  return `Rounds ${sorted.slice(0, -1).join(", ")} and ${last}`;
+}
+
 /** The cap the people view shows: the stored cap, never above the editing rounds. */
 export function shownClaimCap(
   row: Pick<PersonRow, "maxHandoffs">,
@@ -176,6 +199,7 @@ export function PeopleView({
   const [awayError, setAwayError] = useState<string | null>(null);
   const awayState: "available" | "closed" | "none" =
     data.event?.mode === "Queue" ? "none" : awayOffered(data.event) ? "available" : "closed";
+  const plannedLine = awayFor ? plannedRoundsLabel(awayFor.plannedRounds) : null;
   const canChangeClaimCap =
     Boolean(onSetClaimCap) &&
     ["Setup", "Join phase", "Schedule review"].includes(data.event?.stage ?? "");
@@ -231,6 +255,8 @@ export function PeopleView({
   // screen-sharing switch masks every seed owner as "a track".
   const track = useTrackName();
   const hideNames = track.names.hidden;
+  // D-126: while paused every deadline waits, so a due time reads as on hold.
+  const paused = data.event?.stage === "Paused";
   const [addOpen, setAddOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "add-person",
   );
@@ -712,9 +738,13 @@ export function PeopleView({
       <PageHeader
         title="Participants"
         description={
-          data.event.openSchedule
-            ? "Open schedule is on. Participants also see the full mapping."
-            : messages.privacy
+          hideNames
+            ? "Names are hidden for screen sharing. The app says “a track”."
+            : data.event.openSchedule
+              ? data.event.mode === "Queue"
+                ? "Open schedule is on. Participants see who edited what so far."
+                : "Open schedule is on. Participants also see the full mapping."
+              : messages.privacy
         }
         actions={
           <>
@@ -780,8 +810,17 @@ export function PeopleView({
         <div className="banner banner--warn" role="status">
           <Icon name="eye-off" size={20} />
           <div>
-            <strong>Open schedule is on.</strong> Participants also see the full matrix, seed
-            owners, group names, editor names, titles, and comments.
+            {data.event.mode === "Queue" ? (
+              <>
+                <strong>Open schedule is on.</strong> Participants see who edited what so far, seed
+                owners, editor names, titles, and comments.
+              </>
+            ) : (
+              <>
+                <strong>Open schedule is on.</strong> Participants also see the full matrix, seed
+                owners, group names, editor names, titles, and comments.
+              </>
+            )}
           </div>
         </div>
       ) : null}
@@ -1064,9 +1103,11 @@ export function PeopleView({
                             : `Round ${row.offer.roundNo}`}
                         </span>
                         <div className="field-help">
-                          {row.offer.dueAt
-                            ? `Claim by ${formatInstant(row.offer.dueAt, timezone)} (event time)`
-                            : "Claim window open"}
+                          {paused
+                            ? "Claim window on hold until you resume"
+                            : row.offer.dueAt
+                              ? `Claim by ${formatInstant(row.offer.dueAt, timezone)} (event time)`
+                              : "Claim window open"}
                         </div>
                       </div>
                     ) : row.holding ? (
@@ -1078,9 +1119,11 @@ export function PeopleView({
                             : `Round ${row.holding.roundNo}`}
                         </span>
                         <div className="field-help">
-                          {row.holding.dueAt
-                            ? `Due ${formatInstant(row.holding.dueAt, timezone)} (event time)`
-                            : "No due time"}
+                          {paused
+                            ? "Due time on hold until you resume"
+                            : row.holding.dueAt
+                              ? `Due ${formatInstant(row.holding.dueAt, timezone)} (event time)`
+                              : "No due time"}
                         </div>
                         <Button
                           variant="quiet"
@@ -1357,14 +1400,16 @@ export function PeopleView({
             </p>
           ) : strictAway ? (
             <p className="dialog__warning">
-              Everyone edits every round in this event, so an away date leaves empty spots. The plan
-              keeps the turns this person already holds; move one in the schedule if the dates
-              overlap.
+              Everyone edits every round in this event, so an away date leaves empty spots.{" "}
+              {plannedLine
+                ? `The plan already gives this person a turn in ${plannedLine}. The host can move one in the schedule if the dates overlap.`
+                : "The plan keeps the turns already assigned to this person; move one in the schedule if the dates overlap."}
             </p>
           ) : (
             <p>
-              The plan keeps the turns this person already holds; move one in the schedule if the
-              dates overlap. A new plan skips the rounds that overlap the dates.
+              {plannedLine
+                ? `The plan already gives this person a turn in ${plannedLine}. The host can move one in the schedule if the dates overlap. A new plan skips the rounds that overlap the dates.`
+                : "The plan keeps the turns already assigned to this person; move one in the schedule if the dates overlap. A new plan skips the rounds that overlap the dates."}
             </p>
           )}
           {awayFor.away.length > 0 ? (

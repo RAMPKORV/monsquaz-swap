@@ -110,6 +110,12 @@ pub async fn host_export_readiness(app: AppHandle) -> Result<ExportReadinessDto,
     .await
 }
 
+/// The keepsake blocker in host words. D-113: the label is the seed owner's
+/// track, such as "Mira's track", never the internal track code.
+fn missing_audio_reason(labels: &[String]) -> String {
+    format!("The final audio is missing for {}.", labels.join(", "))
+}
+
 pub(super) fn export_readiness(db: &Db) -> Result<ExportReadinessDto, String> {
     let Some(event) = current_event(db)? else {
         let reason = Some("There is no event yet.".to_string());
@@ -157,9 +163,13 @@ pub(super) fn export_readiness(db: &Db) -> Result<ExportReadinessDto, String> {
     let keepsakes = if missing.is_empty() {
         None
     } else {
-        Some(format!(
-            "The final audio is missing for {}.",
-            missing.into_iter().collect::<Vec<_>>().join(", ")
+        // D-113: the host reads the seed owner's name, never the track code.
+        let owners = track_owners(db, &event.id);
+        Some(missing_audio_reason(
+            &missing
+                .into_iter()
+                .map(|code| track_label(&owners, &code))
+                .collect::<Vec<_>>(),
         ))
     };
     Ok(ExportReadinessDto {
@@ -437,8 +447,9 @@ pub(super) fn publish_blockers(
     titles: &std::collections::HashMap<String, String>,
     mode: &Mode,
 ) -> Result<Vec<PublishBlockerDto>, String> {
-    // D-124: a queue reveal waits until every track is finished or the host
-    // stopped the queue. The engine names the tracks that are still out.
+    // D-124/D-126: a queue reveal waits until every track is finished or the
+    // host stopped the queue. After a stop the engine names only the turns
+    // that are still open, so the page is blocked exactly while they exist.
     if *mode == Mode::Queue {
         let tracks = swap_engine::queue_tracks_out(db, event_id, now_secs())
             .map_err(|error| error.to_string())?;
@@ -784,6 +795,120 @@ mod tests {
             assert!(blocker.message.ends_with('.'));
             assert!(blocker.track_code.is_none());
         }
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // D-126: a stopped queue with open turns keeps the reveal blocked and
+    // names the turns. A stopped queue with no open turn publishes at once.
+    // scenario: A stopped queue with open turns names them before the reveal
+    #[test]
+    fn a_stopped_queue_with_open_turns_keeps_the_reveal_blocked() {
+        let (db, directory) = test_db("queue-stopped-open-turns");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Stopped queue".to_string(),
+                mode: "Queue".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id.clone();
+        for (id, name) in [("u-ana", "Ana"), ("u-bo", "Bo")] {
+            seed_person(&db, &event_id, id, name);
+        }
+        for (code, owner) in [("SAA", "u-ana"), ("SBB", "u-bo")] {
+            seed_track(&db, &event_id, code, owner);
+        }
+        crate::host::setup::lock_host_roster(&db).unwrap();
+        crate::host::setup::start_host_event_with_channel(&db, None, false).unwrap();
+        let stopped = crate::host::setup::stop_host_queue(&db).unwrap();
+        assert!(stopped.open_turns > 0, "the stop leaves the offers open");
+
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let overview = mission.queue_overview.expect("a queue overview");
+        assert!(overview.stopped, "the page knows the queue stopped");
+        assert_eq!(overview.open_turns, stopped.open_turns);
+        assert!(!overview.done, "open turns keep the queue open");
+
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Queue,
+        )
+        .unwrap();
+        assert_eq!(blockers.len(), stopped.open_turns);
+        for blocker in &blockers {
+            assert!(blocker.message.contains("'s track"), "{}", blocker.message);
+            assert!(blocker.message.ends_with("still needs a turn."));
+            assert!(blocker.track_code.is_none());
+        }
+
+        // No open turn is left, so the stopped queue is done and the reveal
+        // gate names nothing.
+        let now = now_secs();
+        for assignment in AssignmentRepo::list_active(db.conn(), &event_id).unwrap() {
+            AssignmentRepo::update_status(
+                db.conn(),
+                &assignment.id,
+                AssignmentStatus::Submitted,
+                now,
+            )
+            .unwrap();
+        }
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Queue,
+        )
+        .unwrap();
+        assert!(blockers.is_empty(), "no open turn blocks: {blockers:?}");
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        assert!(mission.queue_overview.unwrap().done);
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // D-113: an export blocker names the seed owner, never the track code.
+    // scenario: The album export names the seed owner, not the track code
+    #[test]
+    fn a_missing_final_file_names_the_owner_not_the_code() {
+        let (db, directory, event_id) = running_event("keepsake-label", "Strict");
+        let now = now_secs();
+        swap_engine::start_event(&db, &event_id, now).unwrap();
+        open_round(&db, &event_id, 0, now + 1).unwrap();
+        let assignment = AssignmentRepo::list_active(db.conn(), &event_id)
+            .unwrap()
+            .into_iter()
+            .next()
+            .expect("the round opens with an offer");
+        AssignmentRepo::update_status(
+            db.conn(),
+            &assignment.id,
+            AssignmentStatus::Submitted,
+            now + 2,
+        )
+        .unwrap();
+        let owners = track_owners(&db, &event_id);
+        let expected = format!(
+            "The final audio is missing for {}.",
+            track_label(&owners, &assignment.track_code)
+        );
+        let readiness = export_readiness(&db).unwrap();
+        assert_eq!(readiness.keepsakes.as_deref(), Some(expected.as_str()));
+        assert!(
+            !readiness
+                .keepsakes
+                .as_deref()
+                .unwrap()
+                .contains(&assignment.track_code),
+            "the host copy hides the track code"
+        );
+
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

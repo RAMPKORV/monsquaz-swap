@@ -635,9 +635,9 @@ pub const ALREADY_PAUSED: &str = "The event is already paused.";
 pub const NOT_PAUSED: &str = "The event is not paused.";
 
 /// The time a deadline counts from. A pause stops the clock: the resume
-/// shifts every open deadline by the whole pause, so an extension during the
-/// pause counts from the pause start, not from now (R1 host #2).
-pub(super) fn deadline_clock(
+/// shifts every open deadline by the whole pause, so every judgement during
+/// the pause counts from the pause start, not from now (D-126).
+pub(crate) fn deadline_clock(
     conn: &Connection,
     event_id: &str,
     now: i64,
@@ -654,6 +654,22 @@ pub(super) fn deadline_clock(
 
 pub(super) fn pause_key(event_id: &str) -> String {
     format!("event-pause:{event_id}")
+}
+
+/// True when the event is paused and the pause began from Signup. A paused
+/// signup still takes people and seeds; a paused active event does not
+/// (D-126).
+pub(crate) fn paused_signup_in(
+    conn: &Connection,
+    event_id: &str,
+    state: EventState,
+) -> Result<bool, EngineError> {
+    if state != EventState::Paused {
+        return Ok(false);
+    }
+    Ok(MetaRepo::get(conn, &pause_key(event_id))?
+        .and_then(|raw| serde_json::from_str::<PauseRecord>(&raw).ok())
+        .is_some_and(|record| record.previous_state == EventState::Signup))
 }
 
 pub(super) fn pause_release_key(event_id: &str) -> String {
@@ -798,6 +814,7 @@ fn resume_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, En
     let next = current.state.transition_to(previous)?;
     let rounds = RoundRepo::shift_open_deadline(&transaction, event_id, shift)?;
     let moved_turns = AssignmentRepo::shift_open_deadlines(&transaction, event_id, shift, now)?;
+    super::titles::shift_queue_title_deadline(&transaction, event_id, shift)?;
     shift_queue_release(&transaction, event_id, paused_at, shift, now)?;
     // D-055: every holder gets one DM with the new deadline. The card is
     // refreshed by the host command; this message is the durable record.

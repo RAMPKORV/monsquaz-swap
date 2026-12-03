@@ -239,6 +239,14 @@ pub fn card_due_text(turn: crate::copy::TurnName, due_at: i64) -> String {
 
 /// The text of a card whose turn is over: one short line, no buttons.
 pub fn closed_card_text(conn: &Connection, assignment: &swap_db::AssignmentRecord) -> String {
+    // A revoked or superseded turn no longer has a number, so the card does
+    // not name one (R7 participant S10).
+    if matches!(
+        assignment.status,
+        AssignmentStatus::Revoked | AssignmentStatus::Superseded
+    ) {
+        return "This track is no longer yours.".to_string();
+    }
     let turn = crate::copy::turn_name(conn, assignment).your_start();
     match assignment.status {
         AssignmentStatus::Submitted => format!("{turn} is done."),
@@ -957,7 +965,7 @@ pub fn fill_in_welcome(
     };
     let cap_line = match maximum {
         Some(maximum) => crate::delivery::change_limit_line(maximum, false),
-        None => "The number of tracks you can claim follows the tracks in the event. The host sets this number.".to_string(),
+        None => "The host can set a cap on the tracks you claim. Until then, it follows the tracks in the event.".to_string(),
     };
     crate::copy::name_event(
         event_name,
@@ -1010,6 +1018,7 @@ pub(crate) fn enqueue_evidence_dm(
     event_id: &str,
     user_id: &str,
     content: &str,
+    file_ask: bool,
     kind: crate::restore_recovery::Evidence,
     track_code: &str,
     extra: Vec<Button>,
@@ -1024,7 +1033,7 @@ pub(crate) fn enqueue_evidence_dm(
         user_id: user_id.to_string(),
         content: content.to_string(),
         buttons,
-        file_ask: false,
+        file_ask,
     };
     match intent {
         Some(intent) => enqueue_pending_once(conn, event_id, &delivery, intent, now),
@@ -1939,12 +1948,17 @@ impl DeliveryWorker {
                 if let Some(user_id) = user_of(delivery)
                     && let Some(message_id) = message_id
                 {
+                    // The first message that the bot sends seeds the inbound
+                    // cursor, so backfill never reads history from before the
+                    // join. An offer always seeds it (MSW-105).
+                    let first = DmCursorRepo::get(db.conn(), user_id)?
+                        .is_none_or(|cursor| cursor.last_sent_message_id.is_none());
                     DmCursorRepo::set_sent(
                         db.conn(),
                         user_id,
                         "dm",
                         &message_id.0,
-                        matches!(delivery, PendingDelivery::Offer { .. }),
+                        first || matches!(delivery, PendingDelivery::Offer { .. }),
                         now,
                     )?;
                 }
@@ -2757,7 +2771,33 @@ fn previous_card(
     };
     let (previous, reference) = card_meta(&stored);
     if previous == Some(assignment_id) || reference.is_empty() {
-        return Ok(None);
+        // A closed card for the turn that already owns the stored card edits
+        // that card in place. A restore or a skip must not leave the old due
+        // and its buttons live (R7 participant S11).
+        return match (previous, reference.is_empty()) {
+            (Some(previous), false) => {
+                let Some(older) = AssignmentRepo::get(conn, previous)? else {
+                    return Ok(None);
+                };
+                if matches!(
+                    older.status,
+                    AssignmentStatus::SkippedAfterClaim
+                        | AssignmentStatus::Revoked
+                        | AssignmentStatus::Superseded
+                ) {
+                    Ok(Some((
+                        reference.to_string(),
+                        crate::copy::name_event(
+                            &event_name(conn, event_id),
+                            &closed_card_text(conn, &older),
+                        ),
+                    )))
+                } else {
+                    Ok(None)
+                }
+            }
+            _ => Ok(None),
+        };
     }
     let older = match previous {
         Some(previous) => AssignmentRepo::get(conn, previous)?,
@@ -3440,7 +3480,7 @@ mod worker_alerts {
     use swap_discord::FakeDiscord;
     use tempfile::tempdir;
 
-    fn database() -> Db {
+    pub(super) fn database() -> Db {
         let db = Db::open_in_memory().unwrap();
         EventRepo::insert(
             db.conn(),
@@ -3459,7 +3499,7 @@ mod worker_alerts {
     }
 
     /// One overdue turn in round 3, held by Mira.
-    fn host_turn(db: &Db) -> swap_db::AssignmentRecord {
+    pub(super) fn host_turn(db: &Db) -> swap_db::AssignmentRecord {
         swap_db::ParticipantRepo::upsert(
             db.conn(),
             &swap_db::ParticipantRecord {
@@ -3989,7 +4029,7 @@ mod worker_alerts {
         let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
         worker.drain(&discord, 20, 10).await.unwrap();
         let messages = discord.channel_messages();
-        let line = "Mention <@99> in the same message as your file or link.";
+        let line = "Send the file or the link alone in a message that mentions <@99>.";
         assert!(messages[0].message.content.contains(line), "the notice");
         assert!(!messages[0].message.content.contains("Links work only"));
         for (message, (_, expected)) in messages[1..].iter().zip(cases.iter()) {
@@ -4025,7 +4065,7 @@ mod worker_alerts {
         let worker = DeliveryWorker::new(db, store).with_fallback_channel("announcements");
         worker.drain(&discord, 20, 10).await.unwrap();
         let messages = discord.channel_messages();
-        let line = "Mention <@99> in the same message as your file or link.";
+        let line = "Send the file or the link alone in a message that mentions <@99>.";
         assert!(
             messages[0].message.content.contains(line),
             "{}",
@@ -4393,5 +4433,56 @@ mod worker_alerts {
         let report = worker.drain(&discord, 20 + 30 * 3_600, 10).await.unwrap();
         assert_eq!(report.failed, 0);
         assert_eq!(row(&db, &delivery, 10).status, "pending");
+    }
+}
+
+#[cfg(test)]
+mod closed_card_edit_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::FakeDiscord;
+    use tempfile::tempdir;
+
+    // R7 participant S11: a restore closes the old card in place.
+    // scenario: A closed card edits the stored card of the same turn
+    #[tokio::test]
+    async fn a_closed_card_edits_the_stored_card_of_the_same_turn() {
+        let directory = tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("blobs"));
+        let db = super::worker_alerts::database();
+        let assignment = super::worker_alerts::host_turn(&db);
+        AssignmentRepo::update_status(
+            db.conn(),
+            &assignment.id,
+            swap_core::AssignmentStatus::Revoked,
+            20,
+        )
+        .unwrap();
+        MetaRepo::set(
+            db.conn(),
+            &track_card_meta_key("evt-1", "u-mira"),
+            &card_meta_value(&assignment.id, "100"),
+        )
+        .unwrap();
+        assert!(
+            enqueue_turn_card(db.conn(), "evt-1", "u-mira", 20).unwrap(),
+            "the closed card is queued"
+        );
+        let db = Arc::new(Mutex::new(db));
+        let discord = FakeDiscord::new();
+        DeliveryWorker::new(db, store)
+            .drain(&discord, 30, 10)
+            .await
+            .unwrap();
+        let edits = discord.edits();
+        assert_eq!(edits.len(), 1, "the old card is edited once");
+        assert_eq!(edits[0].message_id.0, "100");
+        assert!(
+            edits[0].message.content.contains("is no longer yours."),
+            "{}",
+            edits[0].message.content
+        );
+        assert!(edits[0].message.buttons.is_empty(), "no live buttons");
     }
 }

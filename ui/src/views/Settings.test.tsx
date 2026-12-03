@@ -77,9 +77,11 @@ beforeEach(async () => {
 function renderSettings({
   mode = "Classic" as const,
   onRestored = vi.fn(),
+  eventName = "Night Shift Vol. 2",
 }: {
   mode?: "Classic" | "Queue";
   onRestored?: () => void;
+  eventName?: string;
 } = {}) {
   return render(
     <SettingsView
@@ -99,11 +101,15 @@ function renderSettings({
       onOpenPeople={vi.fn()}
       backupRefresh={0}
       mode={mode}
+      eventName={eventName}
     />,
   );
 }
 
 describe("delete event data", () => {
+  function confirmName(value = "Night Shift Vol. 2") {
+    fireEvent.change(screen.getByLabelText("Event name"), { target: { value } });
+  }
   it("shows the control only when the host command exists", () => {
     vi.mocked(isDemoMode).mockReturnValue(true);
     const { unmount } = renderSettings();
@@ -115,7 +121,7 @@ describe("delete event data", () => {
     expect(screen.getByRole("button", { name: "Delete event data" })).toBeInTheDocument();
   });
 
-  it("names every deleted thing and that the delete cannot be undone", () => {
+  it("names every deleted thing and asks for the event name", () => {
     renderSettings();
     fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
 
@@ -126,7 +132,13 @@ describe("delete event data", () => {
     expect(dialog).toHaveTextContent("local recovery copies");
     expect(dialog).toHaveTextContent("Backups that you exported stay");
     expect(dialog).toHaveTextContent("You cannot undo this");
+    expect(dialog).toHaveTextContent("Type Night Shift Vol. 2 to confirm.");
     expect(screen.getByRole("button", { name: "Export a backup first" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Delete event data" })[1]).toBeDisabled();
+    confirmName("Night Shift");
+    expect(screen.getAllByRole("button", { name: "Delete event data" })[1]).toBeDisabled();
+    confirmName();
+    expect(screen.getAllByRole("button", { name: "Delete event data" })[1]).toBeEnabled();
   });
 
   it("shows the reason and the action when the delete is blocked", async () => {
@@ -135,6 +147,7 @@ describe("delete event data", () => {
     );
     renderSettings();
     fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
+    confirmName();
     fireEvent.click(screen.getAllByRole("button", { name: "Delete event data" })[1]);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -151,10 +164,13 @@ describe("delete event data", () => {
     const onRestored = vi.fn();
     renderSettings({ onRestored });
     fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
+    confirmName();
     fireEvent.click(screen.getAllByRole("button", { name: "Delete event data" })[1]);
 
     await waitFor(() => expect(onRestored).toHaveBeenCalled());
-    expect(invoke).toHaveBeenCalledWith("host_delete_event");
+    expect(invoke).toHaveBeenCalledWith("host_delete_event", {
+      typedName: "Night Shift Vol. 2",
+    });
   });
 
   it("exports a backup before the delete on request", async () => {

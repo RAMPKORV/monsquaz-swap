@@ -221,6 +221,26 @@ fn a_live_offer_blocks_the_delete_and_names_the_fix() {
     assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_some());
 }
 
+// D-126: the host types the event name before the delete.
+// scenario: The delete needs the exact event name
+// scenario: Delete event data asks for the event name
+#[test]
+fn the_delete_needs_the_exact_event_name() {
+    use swap_db::delete::delete_event_confirmed;
+
+    let db = Db::open_in_memory().unwrap();
+    two_events(&db, &"3".repeat(64), &"4".repeat(64));
+
+    let wrong = delete_event_confirmed(&db, "evt-1", "Swap evt-2", T0 + 10).unwrap_err();
+    assert!(wrong.contains("Type the event name"), "{wrong}");
+    assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_some());
+
+    let report = delete_event_confirmed(&db, "evt-1", "  Swap evt-1  ", T0 + 11).unwrap();
+    assert_eq!(report.event_id, "evt-1");
+    assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_none());
+    assert!(EventRepo::get(db.conn(), "evt-2").unwrap().is_some());
+}
+
 // R4 host M2: a Round 1 that nobody sends a track to must not be a dead end.
 // The host can delete an event while people can still join; the UI confirm
 // comes first.

@@ -109,8 +109,8 @@ describe("away dates after the lock (D-125)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Away dates (auto-resume)" }));
     const dialog = await screen.findByRole("dialog", { name: "Away dates for Noor" });
-    // D-124: the plan keeps the planned turns; the host moves one if needed.
-    expect(dialog).toHaveTextContent(/The plan keeps the turns this person already holds/);
+    // D-124: the dialog names the planned rounds; the host moves one if needed.
+    expect(dialog).toHaveTextContent(/The plan already gives this person a turn in Rounds 2 to 12/);
     fireEvent.click(within(dialog).getByRole("button", { name: "Add away dates" }));
     const toast = await screen.findByText(/Away range saved/);
     expect(toast).toHaveTextContent("Planned turns stay");
@@ -154,24 +154,29 @@ describe("names and copy on person rows", () => {
 });
 
 describe("setup copy for a queue event", () => {
-  // scenario: Queue setup names joining and the windows, not Round 1
-  it("names the claim and edit windows in the lock row", async () => {
+  // scenario: Queue setup names the claim and edit windows, not Round 1
+  it("names the claim and edit windows and when both lock", async () => {
     setUrl("?demo=1&static=1&view=setup&state=seed-setup&mode=Queue&step=review");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const main = document.querySelector("main") as HTMLElement;
     expect(main.textContent ?? "").toContain("claim and edit windows");
+    expect(main.textContent ?? "").toContain("Both windows lock when you start the queue");
     expect(main.textContent ?? "").not.toMatch(/round lengths/);
   });
 
-  // scenario: Queue setup adds the pack before joining closes
-  it("says the pack goes up before joining closes and the bot posts it", async () => {
+  // D-125/D-126: a pack can go up only before joining opens.
+  // scenario: Queue setup adds the pack before opening joining
+  it("says the pack goes up before opening joining and the bot posts it", async () => {
     setUrl("?demo=1&static=1&view=setup&state=seed-setup&mode=Queue");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByText("Advanced", { exact: true }));
     const main = document.querySelector("main") as HTMLElement;
-    expect(main.textContent ?? "").toContain("before you close joining");
+    expect(main.textContent ?? "").toContain("before you open joining");
+    expect(main.textContent ?? "").not.toContain(
+      "Upload one on mission control before you close joining",
+    );
     expect(main.textContent ?? "").not.toMatch(/before Round 1 opens/);
     expect(main.textContent ?? "").toContain("The bot posts it in the announcement channel");
   });

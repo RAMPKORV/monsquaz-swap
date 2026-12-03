@@ -1314,6 +1314,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1349,6 +1361,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1384,6 +1408,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1426,6 +1462,18 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1461,6 +1509,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1503,6 +1563,18 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1545,6 +1617,18 @@
             "state": "offered",
             "trackCode": "SBXSS7"
           },
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1580,6 +1664,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1615,6 +1711,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1657,6 +1765,18 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1692,6 +1812,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1734,6 +1866,18 @@
             "state": "offered",
             "trackCode": "SZLTRR"
           },
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1769,6 +1913,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1804,6 +1960,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1839,6 +2007,18 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1881,6 +2061,18 @@
             "state": "offered",
             "trackCode": "SG9DBL"
           },
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1923,6 +2115,18 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1965,6 +2169,18 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2007,6 +2223,18 @@
             "state": "offered",
             "trackCode": "SUENNZ"
           },
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -2049,6 +2277,18 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -7629,6 +7869,7 @@
       "editable": [
         "round_length",
         "final_round_length",
+        "claim_window",
         "extension_policy",
         "auto_skip"
       ],

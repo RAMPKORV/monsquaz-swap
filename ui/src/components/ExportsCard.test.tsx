@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.mocked(loadExportReadiness).mockResolvedValue({
     revealZip: null,
     runbook: null,
-    keepsakes: "The final audio is missing for SUENNZ.",
+    keepsakes: "The final audio is missing for Mira's track.",
   });
 });
 
@@ -40,7 +40,8 @@ describe("album exports", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Download keepsakes" })).toBeDisabled(),
     );
-    expect(screen.getByText("The final audio is missing for SUENNZ.")).toBeInTheDocument();
+    expect(screen.getByText("The final audio is missing for Mira's track.")).toBeInTheDocument();
+    expect(screen.queryByText(/SUENNZ/)).toBeNull();
     // D-123: the runbook sits beside the handover sheet on Mission control.
     expect(screen.queryByRole("button", { name: "Download runbook" })).toBeNull();
     expect(screen.getByRole("button", { name: "Download reveal ZIP" })).toBeEnabled();

@@ -13,8 +13,10 @@ row for a rule that the code does not read.
 The engine has three lock states (MSW-202):
 
 - **Open** (Draft and Signup): the host can change every setting.
-- **Roster locked** (Schedule review, Active, Paused): the host can change only
-  the round length, the extension policy, and the auto-skip grace.
+- **Roster locked** (Schedule review, Active, Paused): the host can change some
+  settings. These are the round length, the final round length, the claim
+  window, the extension policy, and the auto-skip grace. The claim window
+  stays open only until the event starts.
 - **Revealed**: the host can change no setting.
 
 The engine refuses a locked change with one sentence that names when the
@@ -38,7 +40,7 @@ The app never accepts a change that breaks stored data:
 | Rounds | Automatic: every person can edit every other track (`N-1` exchange rounds) | Automatic, or a number of exchange rounds. Round 1 is the seed round and is not counted here | Open; never below the planned or opened rounds |
 | Round length | 24 hours | Above zero, at most 336 hours. In classic mode at least the claim window | Open and roster locked (rounds that did not open) |
 | Final round length | Same as the round length | Same as the round length, or a number of hours above zero. A stored value stays | Open and roster locked (until the final round opens) |
-| Claim window | 24 hours | Above zero | Open |
+| Claim window | 24 hours | Above zero | Open; roster locked until the event starts. The queue keeps it until the queue starts (D-033) |
 | Claim reminder (queue) | 12 hours after the offer | Off, or a time before the end of the claim window. A classic event keeps no reminder | Open |
 | Extension policy | Always ask the host | Always ask the host; approve the first 6 hours at once | Open and roster locked |
 | Auto-skip grace | Off | Off, or 1 to 336 hours | Open and roster locked |
@@ -135,9 +137,9 @@ These rules have no setting (D-117, D-118):
 - **Queue titles.** A queue has no plan, so the final editor of each track
   names it when the queue stops or finishes (D-125). The final editor can
   change the title until the reveal, and the audit log records each change.
-- **Away dates.** Only rounds mode has away dates, and only before the event
-  starts. A person gets no turn in a round that overlaps the dates. The bot
-  names those rounds when the schedule starts. After the start, the host
+- **Away dates.** Only rounds mode has away dates, and only before the roster
+  lock. A person gets no turn in a round that overlaps the dates. The bot
+  names those rounds when the schedule starts. After the lock, the host
   pauses the person's new offers instead. Queue mode has no away dates.
 - **Expiry.** An expired offer goes back to the queue. The pair is not seen.
   The person stays ready, gets one DM, and moves down the fill-in list. The

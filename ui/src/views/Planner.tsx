@@ -358,8 +358,8 @@ export function PlannerView({
         />
         <EmptyState
           icon="shuffle"
-          title="The queue runs in batches"
-          detail={`${releaseLine} Mission control shows the queue and can send a batch now.`}
+          title="The queue has no schedule"
+          detail={`${releaseLine} The Queue page shows the batches, Stop the queue, and the reveal.`}
         />
       </div>
     );

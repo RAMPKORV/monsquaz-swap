@@ -1,0 +1,137 @@
+import { useState } from "react";
+import { Button, PageHeader } from "../components";
+import { Icon } from "../icons";
+import { formatInstant } from "../format";
+import { countOf } from "../i18n";
+import type { EventSummary, QueueOverview } from "../types";
+import { StopQueueDialog } from "../StopQueueDialog";
+import { missionPhaseLine, turnsLine } from "./mission/phase";
+
+/**
+ * D-126: the Queue nav page is a real page, not a pointer back to Mission
+ * control. It shows the queue state and the three actions a queue has: send a
+ * batch now, stop the queue, or open the reveal.
+ */
+export function QueueView({
+  event,
+  overview,
+  timezone,
+  onAction,
+  onStopQueue,
+  onOpenReveal,
+  onOpenMission,
+}: {
+  event: EventSummary;
+  overview: QueueOverview;
+  timezone?: string;
+  onAction: (label: string) => void;
+  onStopQueue: () => Promise<void>;
+  onOpenReveal: () => void;
+  onOpenMission: () => void;
+}) {
+  const [confirmStop, setConfirmStop] = useState(false);
+  const [stopBusy, setStopBusy] = useState(false);
+  const paused = event.stage === "Paused";
+  const stopped = overview.stopped === true;
+  const done = overview.done === true;
+  const canStop = !stopped && !done && (event.stage === "Active" || paused);
+  const canSend = !paused && !stopped && !done && event.stage === "Active";
+  const line = missionPhaseLine(event, timezone, overview);
+
+  async function stop() {
+    setStopBusy(true);
+    try {
+      await onStopQueue();
+      setConfirmStop(false);
+    } finally {
+      setStopBusy(false);
+    }
+  }
+
+  return (
+    <div className="view">
+      <PageHeader
+        title="Queue"
+        description="Everyone shares one queue. The bot offers a track to a person, and they claim it when they are ready."
+      />
+      <section className="card" aria-labelledby="queue-page-status">
+        <div className="card__header">
+          <div>
+            <h2 id="queue-page-status">{line}</h2>
+            <p className="card__subtitle">
+              {stopped || done
+                ? "The bot sends no more offers. Open turns finish, then the reveal can publish."
+                : "A batch is one group of offers the bot sends. The queue sends each batch by itself at the release time."}
+            </p>
+          </div>
+          {stopped ? (
+            <span className="card__meta">Stopped</span>
+          ) : done ? (
+            <span className="card__meta">Done</span>
+          ) : paused ? (
+            <span className="card__meta">Paused</span>
+          ) : null}
+        </div>
+        <dl className="review-grid">
+          <div>
+            <dt>Tracks</dt>
+            <dd>{overview.tracks}</dd>
+          </div>
+          <div>
+            <dt>Turns</dt>
+            <dd>{turnsLine(overview)}</dd>
+          </div>
+          <div>
+            <dt>Next batch</dt>
+            <dd>
+              {stopped || done
+                ? "No batch"
+                : `Batch ${overview.nextWave}${
+                    overview.nextReleaseAt
+                      ? ` · ${formatInstant(overview.nextReleaseAt, timezone)}`
+                      : ""
+                  }`}
+            </dd>
+          </div>
+          <div>
+            <dt>Open turns</dt>
+            <dd>{countOf(overview.openTurns ?? 0, "turn")}</dd>
+          </div>
+        </dl>
+        {stopped && overview.titlesDueAt ? (
+          <p className="field-help" role="status">
+            <Icon name="clock" size={16} /> Final editors have until{" "}
+            {formatInstant(overview.titlesDueAt, timezone)} to name tracks. The host can still name
+            the rest in the reveal preview.
+          </p>
+        ) : null}
+        <div className="header-actions">
+          {canSend ? (
+            <Button variant="secondary" icon="arrow-right" onClick={() => onAction("Send now")}>
+              Send now
+            </Button>
+          ) : null}
+          {canStop ? (
+            <Button variant="danger" icon="stop" onClick={() => setConfirmStop(true)}>
+              Stop the queue
+            </Button>
+          ) : null}
+          <Button variant="primary" icon="play" onClick={onOpenReveal}>
+            {done ? "Reveal event" : "Open reveal preview"}
+          </Button>
+          <Button variant="quiet" onClick={onOpenMission}>
+            Open Mission control
+          </Button>
+        </div>
+      </section>
+      {confirmStop ? (
+        <StopQueueDialog
+          tracksOut={overview.tracksOut ?? 0}
+          busy={stopBusy}
+          onStop={stop}
+          onClose={() => setConfirmStop(false)}
+        />
+      ) : null}
+    </div>
+  );
+}

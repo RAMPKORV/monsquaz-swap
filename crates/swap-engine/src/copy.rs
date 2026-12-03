@@ -45,6 +45,46 @@ impl TurnName {
     }
 }
 
+/// True when a queue assignment counts as one of the person's turns. The
+/// status screen and every message use this one rule, so a revoked or
+/// replaced turn never gets a number (R7 participant S10).
+pub(crate) fn counted_claim(status: swap_core::AssignmentStatus) -> bool {
+    !matches!(
+        status,
+        swap_core::AssignmentStatus::Offered
+            | swap_core::AssignmentStatus::Expired
+            | swap_core::AssignmentStatus::SkippedBeforeClaim
+            | swap_core::AssignmentStatus::Revoked
+            | swap_core::AssignmentStatus::Superseded
+    )
+}
+
+/// The person's own claim number for one queue assignment, in claim order.
+/// A live offer is the next number. `None` for a turn that never counts.
+pub(crate) fn queue_turn_number(
+    assignments: &[swap_db::AssignmentRecord],
+    target: &swap_db::AssignmentRecord,
+) -> Option<u32> {
+    if !counted_claim(target.status) && target.status != swap_core::AssignmentStatus::Offered {
+        return None;
+    }
+    let mut claims: Vec<(i64, &str)> = assignments
+        .iter()
+        .filter(|other| other.participant_id == target.participant_id)
+        .filter(|other| counted_claim(other.status))
+        .filter_map(|other| other.claimed_at.map(|at| (at, other.id.as_str())))
+        .collect();
+    claims.sort_unstable();
+    let number = match target.claimed_at {
+        Some(at) => claims
+            .iter()
+            .filter(|(other_at, id)| (*other_at, *id) <= (at, target.id.as_str()))
+            .count(),
+        None => claims.len() + 1,
+    };
+    Some(u32::try_from(number.max(1)).unwrap_or(u32::MAX))
+}
+
 /// The name of one turn for its holder. The queue counts the person's claims
 /// in time order; an unclaimed queue offer is the next number.
 pub(crate) fn turn_name(
@@ -59,21 +99,10 @@ pub(crate) fn turn_name(
     if !queue {
         return TurnName::Round(assignment.round + 2);
     }
-    let claims: Vec<(i64, String)> =
-        swap_db::AssignmentRepo::list_for_event(conn, &assignment.event_id)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|other| other.participant_id == assignment.participant_id)
-            .filter_map(|other| other.claimed_at.map(|at| (at, other.id)))
-            .collect();
-    let number = match assignment.claimed_at {
-        Some(at) => claims
-            .iter()
-            .filter(|(other_at, id)| (*other_at, id.as_str()) <= (at, assignment.id.as_str()))
-            .count(),
-        None => claims.len() + 1,
-    };
-    TurnName::Turn(u32::try_from(number.max(1)).unwrap_or(u32::MAX))
+    let assignments =
+        swap_db::AssignmentRepo::list_for_event(conn, &assignment.event_id).unwrap_or_default();
+    let number = queue_turn_number(&assignments, assignment).unwrap_or(1);
+    TurnName::Turn(number)
 }
 
 /// How a host-facing text names a track (D-113, D-122): by its owner, as
@@ -280,34 +309,12 @@ pub const PAUSE_NOT_RUNNING: &str = "This swap is not running now. Nothing chang
 pub const PAUSE_NOT_IN: &str = "You are not in this swap. Nothing changed.";
 pub const PAUSE_FAILED: &str = "That did not work. Nothing changed. Try again in a minute.";
 
-/// The DM when the host sets away dates (D-117, R3 M4, D-124). Away dates
-/// exist only in rounds mode. When a plan already exists, the edit stays and
-/// the DM tells the truth: which planned rounds already hold the person's
-/// turn, and that the host can move it. Without a plan, the schedule rule
-/// stands and the start DM names the rounds.
-pub fn away_text(starts_at: i64, ends_at: i64, planned_rounds: Option<&[u32]>) -> String {
-    let Some(planned_rounds) = planned_rounds else {
-        return format!(
-            "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. You get no turn in a round that overlaps these dates. When the schedule starts, the bot tells you which rounds those are. Ask the host if the dates are wrong."
-        );
-    };
-    let current = match planned_rounds {
-        [] => {
-            return format!(
-                "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. The current schedule gives you no turn in those dates, so nothing changes. Ask the host if the dates are wrong."
-            );
-        }
-        [only] => format!("The current schedule still gives you a turn in Round {only}."),
-        [rest @ .., last] => format!(
-            "The current schedule still gives you a turn in Round {} and Round {last}.",
-            rest.iter()
-                .map(u32::to_string)
-                .collect::<Vec<_>>()
-                .join(", Round ")
-        ),
-    };
+/// The DM when the host sets away dates (D-117, R3 M4, D-126). Away dates
+/// exist only before the roster lock. The start DM names the rounds that the
+/// schedule gives the person no turn in.
+pub fn away_text(starts_at: i64, ends_at: i64) -> String {
     format!(
-        "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. {current} The host can move that turn. Ask the host if the dates are wrong."
+        "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. You get no turn in a round that overlaps these dates. When the schedule starts, the bot tells you which rounds those are. Ask the host if the dates are wrong."
     )
 }
 
@@ -375,13 +382,21 @@ pub const QUEUE_TITLE_NOT_YET: &str =
 pub const TITLE_NOT_YOU: &str = "Another person edits this track last, so only they can name it.";
 
 /// The ask to one final editor when the queue stops or finishes (D-125). The
-/// title is advisory, so the deadline is a last call before the reveal.
-pub fn queue_title_ask(turn: TurnName, due_at: i64, stopped: bool) -> String {
+/// title is advisory, so the deadline is a last call before the reveal. After
+/// the window has passed, the host may publish and the name can still change
+/// until the reveal (D-126).
+pub fn queue_title_ask(turn: TurnName, due_at: i64, stopped: bool, passed: bool) -> String {
     let start = if stopped {
         "The host stopped the queue."
     } else {
         "The queue has finished."
     };
+    if passed {
+        return format!(
+            "{start} Your edit is the last one on {}. The title window has passed, so the host may publish. You can still name it until the reveal.",
+            turn.your()
+        );
+    }
     format!(
         "{start} Your edit is the last one on {}. Press Name the track before <t:{due_at}:f> so the album can name it.",
         turn.your()
@@ -399,6 +414,10 @@ pub fn queue_stopped_turn(
         swap_core::AssignmentStatus::Offered => format!(
             "The host stopped the queue. Your offer for {} stays open. Claim it before <t:{deadline}:f>, or press Skip.",
             turn.your()
+        ),
+        swap_core::AssignmentStatus::Overdue => format!(
+            "The host stopped the queue. {} is overdue; send the file as soon as you can. The host publishes after the open turns end.",
+            turn.your_start()
         ),
         _ => format!(
             "The host stopped the queue. Finish {} before <t:{deadline}:f>. The host publishes after the open turns end.",
@@ -646,7 +665,7 @@ pub fn join_invite_for(
     // D-115: "seed" names the first track a person sends, defined here once.
     let action = match (pack, seed_due, seed_due_passed) {
         (true, Some(at), false) => format!(
-            "{pack_line} Send your first track (your seed) here before <t:{at}:f>. It must be {seed}."
+            "{pack_line} Use it to make your first track, and send it before <t:{at}:f>. It must be {seed}."
         ),
         (true, Some(_), true) => format!(
             "{pack_line} The {deadline} passed, so a track you send now waits for the host. It must be {seed}."
@@ -849,6 +868,12 @@ pub fn skip_confirm(turn: TurnName) -> String {
     )
 }
 
+/// The answer to a left person's `/swap join` or `/swap status` (D-107, R7
+/// participant S8). The leave receipt carries the button; a person who lost
+/// it still reads the route back.
+pub const LEFT_RESTORE: &str =
+    "You left this swap. Ask the host to restore you with the button below.";
+
 /// The answer when a person asks the host to restore them, twice (D-107).
 pub fn restore_asked() -> &'static str {
     "You asked the host to restore you. You get a message here when the host decides."
@@ -878,14 +903,16 @@ pub fn format_list(allowed: &[String]) -> String {
     }
 }
 
-/// The one line on how to send a file in a private fallback thread (D-121).
-/// The bot has no Message Content intent, so Discord shows it a thread file,
-/// or a link alone in its message (D-123), only in a message that mentions
-/// the bot. `<@id>` shows as "@bot name".
+/// The one line on how to send a file in a private fallback thread (D-121,
+/// D-122). The bot has no Message Content intent, so Discord shows it a thread
+/// file, or one link alone in a message, only when the message mentions the
+/// bot. `<@id>` shows as "@bot name".
 pub fn thread_file_line(bot_id: Option<&str>) -> String {
     match bot_id {
-        Some(id) => format!("Mention <@{id}> in the same message as your file or link."),
-        None => "Mention the bot in the same message as your file or link.".to_string(),
+        Some(id) => {
+            format!("Send the file or the link alone in a message that mentions <@{id}>.")
+        }
+        None => "Send the file or the link alone in a message that mentions the bot.".to_string(),
     }
 }
 
@@ -1233,7 +1260,9 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("Send your first track (your seed) here before <t:1764412800:f>."),
+            text.contains(
+                "Your starter pack arrives in this chat. It tells you what to make. Use it to make your first track, and send it before <t:1764412800:f>."
+            ),
             "{text}"
         );
         assert!(text.contains(what_happens_next(false)), "{text}");
@@ -1243,8 +1272,10 @@ mod tests {
             text.contains("It must be one track you made (.it, up to 8 MB)."),
             "{text}"
         );
-        // The pack owns the ask, so the join never asks a second time.
+        // The pack owns the ask, so the join points at the pack and never
+        // repeats "send your seed" (R7 participant S12).
         assert!(!text.contains("Send one track file"), "{text}");
+        assert!(!text.contains("Send your first track"), "{text}");
         assert!(!text.contains("The pack asks for your seed"), "{text}");
         assert_eq!(text.matches("<t:").count(), 1, "{text}");
     }
@@ -1455,42 +1486,14 @@ mod tests {
             "{}",
             paused_text(&[3, 4, 5])
         );
-        assert!(away_text(10, 20, None).contains("<t:10:f> to <t:20:f>"));
-        // R3 M4: before a plan the schedule rule stands.
+        assert!(away_text(10, 20).contains("<t:10:f> to <t:20:f>"));
+        // R3 M4/D-126: before a plan the schedule rule stands.
         assert!(
-            away_text(10, 20, None)
-                .contains("You get no turn in a round that overlaps these dates.")
+            away_text(10, 20).contains("You get no turn in a round that overlaps these dates.")
         );
-        // D-124/D-125: after a plan the current turn is named, and the host
-        // can move it. An empty list says that nothing changes.
-        assert!(
-            away_text(10, 20, Some(&[])).contains("so nothing changes"),
-            "{}",
-            away_text(10, 20, Some(&[]))
-        );
-        assert!(
-            away_text(10, 20, Some(&[2])).contains("still gives you a turn in Round 2"),
-            "{}",
-            away_text(10, 20, Some(&[2]))
-        );
-        assert!(
-            away_text(10, 20, Some(&[2, 4])).contains("Round 2 and Round 4"),
-            "{}",
-            away_text(10, 20, Some(&[2, 4]))
-        );
-        assert!(away_text(10, 20, Some(&[2])).contains("The host can move that turn."));
-        assert!(!away_text(10, 20, Some(&[])).contains("The host can move that turn."));
-        assert!(!away_text(10, 20, None).contains("deadline"));
+        assert!(!away_text(10, 20).contains("deadline"));
         assert!(away_rounds(&[4]).contains("no turn in Round 4,"));
         assert!(away_rounds(&[3, 5]).contains("no turn in Round 3 and Round 5,"));
-    }
-
-    // scenario: Away dates after a plan with no turn say nothing changes
-    #[test]
-    fn away_dates_with_no_planned_turn_change_nothing() {
-        let text = away_text(10, 20, Some(&[]));
-        assert!(text.contains("so nothing changes"), "{text}");
-        assert!(!text.contains("The host can move that turn"), "{text}");
     }
 
     #[test]
@@ -1518,12 +1521,16 @@ mod tests {
             queue_phase_text(crate::engine::QueuePhase::Done, "The queue is running."),
             "The queue is finished. You get no more offers."
         );
-        let ask = queue_title_ask(TurnName::Turn(2), 100, true);
+        let ask = queue_title_ask(TurnName::Turn(2), 100, true, false);
         assert!(
             ask.contains("Your edit is the last one on your turn 2"),
             "{ask}"
         );
         assert!(ask.contains("<t:100:f>"), "{ask}");
+        let passed = queue_title_ask(TurnName::Turn(2), 100, true, true);
+        assert!(passed.contains("The title window has passed"), "{passed}");
+        assert!(!passed.contains("<t:100"), "{passed}");
+        assert!(passed.contains("still name it"), "{passed}");
         let ended = turn_ended(TurnName::Turn(3));
         assert!(ended.contains("Your turn 3 ended"), "{ended}");
         assert!(!ended.contains("no active track"), "{ended}");
@@ -1565,5 +1572,50 @@ mod tests {
             format_list(&["it".to_string(), "xm".to_string(), "wav".to_string()]),
             ".it, .xm or .wav"
         );
+    }
+}
+
+#[cfg(test)]
+mod turn_number_tests {
+    use super::*;
+
+    fn assignment(
+        id: &str,
+        status: swap_core::AssignmentStatus,
+        claimed_at: Option<i64>,
+    ) -> swap_db::AssignmentRecord {
+        swap_db::AssignmentRecord {
+            id: id.to_string(),
+            event_id: "evt-1".to_string(),
+            track_code: format!("T-{id}"),
+            participant_id: "u-1".to_string(),
+            round: 0,
+            status,
+            offered_at: 1,
+            claimed_at,
+            due_at: None,
+            submitted_at: None,
+            created_at: 1,
+            updated_at: 1,
+            extension_secs: 0,
+            claim_deadline_at: None,
+            late_by_host: false,
+        }
+    }
+
+    // D-113/R7 participant S10: a revoked turn does not consume a number.
+    // scenario: A revoked queue turn does not change the turn numbers
+    #[test]
+    fn a_revoked_turn_does_not_consume_a_number() {
+        let all = vec![
+            assignment("a-revoked", swap_core::AssignmentStatus::Revoked, Some(10)),
+            assignment("a-done", swap_core::AssignmentStatus::Submitted, Some(20)),
+            assignment("a-open", swap_core::AssignmentStatus::Claimed, Some(30)),
+            assignment("a-offer", swap_core::AssignmentStatus::Offered, None),
+        ];
+        assert_eq!(queue_turn_number(&all, &all[1]), Some(1));
+        assert_eq!(queue_turn_number(&all, &all[2]), Some(2));
+        assert_eq!(queue_turn_number(&all, &all[3]), Some(3));
+        assert_eq!(queue_turn_number(&all, &all[0]), None);
     }
 }

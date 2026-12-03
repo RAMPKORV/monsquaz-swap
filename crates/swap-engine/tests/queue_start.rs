@@ -2,14 +2,15 @@
 //! (MSW-279, MSW-280).
 
 use swap_core::{AssignmentStatus, TrackState};
-use swap_db::{AssignmentRepo, Db, PackRecord, PackRepo, SeenRepo, TrackRepo};
+use swap_db::{AssignmentRepo, Db, EventRepo, PackRecord, PackRepo, SeenRepo, TrackRepo};
 use swap_engine::{
     Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, claim,
     create_event_with_secret, dispatch_queue_release, dispatch_queue_wave, join_with_seed,
-    link_accounts, lock_roster, next_queue_release, open_decisions, open_seed_round,
-    queue_coverage, queue_done, queue_phase, queue_title_deadline, queue_tracks_out, reveal,
-    set_track_title_for_user_on_track, start_queue_event, status_post_text, stop_queue_event,
-    submit, tick_deadlines, title_candidates, titles_waiting, update_event_settings,
+    link_accounts, lock_roster, next_queue_release, open_decisions, open_seed_round, pause_event,
+    queue_coverage, queue_done, queue_phase, queue_title_deadline, queue_title_window_passed,
+    queue_tracks_out, resume_event, reveal, set_track_title_for_user_on_track, start_queue_event,
+    status_post_text, stop_queue_event, submit, tick_deadlines, title_candidates, titles_waiting,
+    update_event_settings,
 };
 use swap_files::BlobStore;
 
@@ -882,4 +883,199 @@ fn the_reveal_waits_for_the_queue_or_the_host_stop() {
             .is_empty()
     );
     reveal(&fixture.db, EVENT, T3 + 30).expect("a stopped queue can reveal");
+}
+
+// D-124/D-126: a stopped queue with open turns still blocks the reveal, and
+// the blocker names the open turns (R7 host M1).
+// scenario: A stopped queue with open turns still blocks the reveal
+#[test]
+fn a_stopped_queue_with_open_turns_still_blocks_the_reveal() {
+    let fixture = Fixture::started(3, queue_settings());
+    let open = fixture.active();
+    assert_eq!(open.len(), 3, "the first wave offers every track");
+    stop_queue_event(&fixture.db, EVENT, T3).unwrap();
+    assert!(
+        !queue_done(&fixture.db, EVENT, T3).unwrap(),
+        "open turns keep the queue unfinished"
+    );
+    let out = queue_tracks_out(&fixture.db, EVENT, T3).unwrap();
+    assert_eq!(out.len(), open.len(), "the blocker names the open turns");
+    match reveal(&fixture.db, EVENT, T3) {
+        Err(EngineError::PendingAssignments { count, .. }) => assert_eq!(count, open.len()),
+        other => panic!("expected PendingAssignments, got {other:?}"),
+    }
+    for turn in open {
+        swap_engine::skip_turn(
+            &fixture.db,
+            EVENT,
+            &turn.participant_id,
+            Some(&turn.id),
+            T3 + 10,
+        )
+        .unwrap();
+    }
+    assert!(fixture.active().is_empty());
+    assert!(
+        queue_tracks_out(&fixture.db, EVENT, T3 + 20)
+            .unwrap()
+            .is_empty()
+    );
+    reveal(&fixture.db, EVENT, T3 + 20).expect("no open turn, so the stop can reveal");
+}
+
+// R7 host M2: the stop DM for a claimed turn names the edit deadline, not the
+// old claim deadline that the claim left in the row.
+// scenario: The stop DM names the edit deadline for a claimed turn
+#[test]
+fn the_stop_dm_names_the_edit_deadline_for_a_claimed_turn() {
+    let fixture = Fixture::started(3, queue_settings());
+    let offer = fixture
+        .active()
+        .into_iter()
+        .find(|turn| turn.status == AssignmentStatus::Offered)
+        .expect("an offer");
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &offer.id,
+        &offer.participant_id,
+        T2 + 60,
+    )
+    .unwrap();
+    let turn = AssignmentRepo::get(fixture.db.conn(), &offer.id)
+        .unwrap()
+        .unwrap();
+    let due = turn.due_at.expect("the claim sets the edit deadline");
+    let claim_deadline = turn
+        .claim_deadline_at
+        .expect("the offer had a claim deadline");
+    assert!(due > claim_deadline, "the edit deadline is later");
+    let stop = stop_queue_event(&fixture.db, EVENT, T3).unwrap();
+    let dm = stop
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm {
+                user_id, content, ..
+            } if user_id == &offer.participant_id => Some(content.clone()),
+            _ => None,
+        })
+        .expect("the holder gets one stop DM");
+    assert!(dm.contains(&format!("<t:{due}:f>")), "{dm}");
+    assert!(!dm.contains(&format!("<t:{claim_deadline}:f>")), "{dm}");
+    assert!(dm.contains("Finish"), "{dm}");
+}
+
+// D-126: the host can stop a paused queue.
+// scenario: The host stops a paused queue
+// scenario: The host can stop a paused queue
+#[test]
+fn the_host_can_stop_a_paused_queue() {
+    let fixture = Fixture::started(3, queue_settings());
+    pause_event(&fixture.db, EVENT, T3).unwrap();
+    let stop = stop_queue_event(&fixture.db, EVENT, T3 + 10).unwrap();
+    assert!(!stop.already_stopped, "the stop is accepted while paused");
+    assert_eq!(
+        queue_phase(&fixture.db, EVENT, T3 + 10).unwrap(),
+        swap_engine::QueuePhase::Stopped
+    );
+}
+
+// D-126: the title window is advisory. After it passes the host can publish,
+// and the final editor can still name the track until the reveal.
+// scenario: The title window does not block the reveal
+#[test]
+fn the_title_window_does_not_block_the_reveal() {
+    let fixture = Fixture::started(3, queue_settings());
+    for (index, turn) in fixture.active().into_iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &turn.id,
+            &turn.participant_id,
+            T3,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &swap_engine::SubmitRequest {
+                event_id: EVENT,
+                user_id: &turn.participant_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(120 + index as u8),
+            },
+            T3 + 10,
+        )
+        .unwrap();
+    }
+    let stop = stop_queue_event(&fixture.db, EVENT, T3 + 20).unwrap();
+    let due = stop.title_due_at.expect("the title round has a deadline");
+    assert!(!queue_title_window_passed(&fixture.db, EVENT, due).unwrap());
+    assert!(queue_title_window_passed(&fixture.db, EVENT, due + 1).unwrap());
+    reveal(&fixture.db, EVENT, due + 1).expect("a missing title is advisory");
+}
+
+// D-126: a queue that the host stops while paused moves the title window by
+// the pause length when the event resumes.
+// scenario: The title window moves with the pause
+#[test]
+fn the_title_window_moves_with_the_pause() {
+    let fixture = Fixture::started(3, queue_settings());
+    pause_event(&fixture.db, EVENT, T3).unwrap();
+    stop_queue_event(&fixture.db, EVENT, T3 + 10).unwrap();
+    let due = queue_title_deadline(&fixture.db, EVENT)
+        .unwrap()
+        .expect("the stop opens the title window");
+    let resumed = resume_event(&fixture.db, EVENT, T3 + 100).unwrap();
+    assert_eq!(resumed.shift_secs, 100);
+    assert_eq!(
+        queue_title_deadline(&fixture.db, EVENT).unwrap(),
+        Some(due + 100)
+    );
+}
+
+// D-033/D-126: the queue claim window changes in schedule review and locks
+// when the queue starts.
+// scenario: The queue claim window locks at the queue start
+#[test]
+fn the_queue_claim_window_locks_at_the_queue_start() {
+    let fixture = Fixture::locked(3, queue_settings());
+    let mut settings: EventSettings = serde_json::from_str(
+        &EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .settings_json,
+    )
+    .unwrap();
+    settings.claim_window_secs = 36 * 3600;
+    update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Queue Swap",
+        &settings,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2,
+    )
+    .expect("the claim window changes after joining closes");
+    start_queue_event(&fixture.db, EVENT, T2 + 10).unwrap();
+    settings.claim_window_secs = 48 * 3600;
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Queue Swap",
+        &settings,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T2 + 20,
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("after the queue starts"),
+        "{error}"
+    );
 }

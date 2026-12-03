@@ -21,6 +21,8 @@ type DemoEventState = {
   resolvedAssignments: string[];
   /** D-125: the preview stopped the queue. */
   queueStopped: boolean;
+  /** D-126: when the preview stop opened the title round. */
+  queueStoppedAt: number | null;
 };
 
 function blank(): DemoEventState {
@@ -33,6 +35,7 @@ function blank(): DemoEventState {
     decidedLateSeeds: [],
     resolvedAssignments: [],
     queueStopped: false,
+    queueStoppedAt: null,
   };
 }
 
@@ -89,6 +92,7 @@ export function demoResolveAssignment(assignmentId: string): void {
 /** D-125: the preview stops the queue, so the stop control goes away. */
 export function demoStopQueue(): void {
   state.queueStopped = true;
+  state.queueStoppedAt = Math.floor(Date.now() / 1000);
 }
 
 /** Apply the store to the fixture snapshot. The preview never edits the file. */
@@ -143,9 +147,17 @@ export function applyDemoEventState(mission: MissionControl): MissionControl {
     );
   }
   if (state.queueStopped && mission.queueOverview) {
+    mission.queueOverview.stopped = true;
     mission.queueOverview.done = true;
+    mission.queueOverview.openTurns = 0;
     mission.queueOverview.tracksOut = 0;
     mission.queueOverview.nextReleaseAt = 0;
+    // D-126: the title deadline stays on Mission control after the stop.
+    mission.queueOverview.titlesDueAt = state.queueStoppedAt
+      ? state.queueStoppedAt + 24 * 3600
+      : null;
+    event.stage = event.stage === "Paused" ? "Paused" : "Active";
+    event.phase = event.stage === "Paused" ? "paused" : "rounds-complete";
   }
   return mission;
 }

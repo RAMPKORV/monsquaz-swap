@@ -807,15 +807,15 @@ impl<'a> CaseRunner<'a> {
             self.record_effects("join", &joined.effects);
         }
         self.now += 1_000;
+        if self.spec.shape == Shape::ClassicFlexibleAway {
+            self.add_away_range()?;
+        }
         let locked = {
             let db = self.db();
             self.step("lock roster", lock_roster(&db, &event_id, self.now))?
         };
         self.expect(locked.active == self.spec.participants, "roster lock")?;
         self.expect(locked.dropped == 0, "roster lock")?;
-        if self.spec.shape == Shape::ClassicFlexibleAway {
-            self.add_away_range()?;
-        }
         if self.spec.shape.is_queue() {
             {
                 let db = self.db();

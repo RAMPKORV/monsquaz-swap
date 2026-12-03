@@ -517,6 +517,24 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let all_assignments =
         AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    // D-124: the away dialog names the planned rounds that already hold this
+    // person's turn. The plan stores exchange indexes; the host reads rounds.
+    let mut planned_rounds: std::collections::HashMap<String, Vec<u32>> =
+        std::collections::HashMap::new();
+    if let Some(plan) = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())? {
+        for assignment in PlanRepo::list_assignments(db.conn(), &event.id, plan.version)
+            .map_err(|error| error.to_string())?
+        {
+            let rounds = planned_rounds.entry(assignment.participant_id).or_default();
+            let round = assignment.round + 2;
+            if !rounds.contains(&round) {
+                rounds.push(round);
+            }
+        }
+    }
+    for rounds in planned_rounds.values_mut() {
+        rounds.sort_unstable();
+    }
     let overdue: Vec<&str> = active
         .iter()
         .filter(|assignment| assignment.status == AssignmentStatus::Overdue)
@@ -547,6 +565,10 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 late: overdue.contains(&participant.user_id.as_str()),
                 step_in: ParticipantRepo::step_in(db.conn(), &event.id, &participant.user_id)
                     .unwrap_or(false),
+                planned_rounds: planned_rounds
+                    .get(&participant.user_id)
+                    .cloned()
+                    .unwrap_or_default(),
                 offer: active
                     .iter()
                     .filter(|assignment| assignment.participant_id == participant.user_id)
@@ -1129,6 +1151,35 @@ mod tests {
     use swap_core::{AssignmentStatus, Membership, Role};
     use swap_db::{AssignmentRepo, AuditRepo, FileRepo, ParticipantRepo, PlanRepo, TrackRepo};
     use swap_engine::open_round;
+
+    // D-124: the away dialog names the planned rounds that already hold this
+    // person's turn.
+    // scenario: The away dialog names the planned rounds that hold a turn
+    #[test]
+    fn a_person_row_lists_the_planned_rounds_that_hold_a_turn() {
+        let (db, directory, _event_id) = running_event("away-planned-rounds", "Strict");
+        let rows = people_data(&db).unwrap().rows;
+        let row = rows
+            .iter()
+            .find(|row| row.id == "u-ana")
+            .expect("Ana is a participant");
+        assert!(
+            !row.planned_rounds.is_empty(),
+            "the plan gives Ana turns: {:?}",
+            row.planned_rounds
+        );
+        assert!(
+            row.planned_rounds.iter().all(|round| *round >= 2),
+            "a planned turn reads as its exchange round: {:?}",
+            row.planned_rounds
+        );
+        let mut sorted = row.planned_rounds.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(row.planned_rounds, sorted, "one entry per round");
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
 
     // scenario: The host sees who will step in
     #[test]

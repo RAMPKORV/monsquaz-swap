@@ -1217,7 +1217,7 @@ describe("App", () => {
     const publish = screen.getByRole("button", { name: "Publish reveal" });
     expect(publish).toBeDisabled();
     const gate = await screen.findByText(
-      /Preview\. The queue is still running\. \d+ tracks are still out; the list below names each one\. Publish opens when the queue is done\./,
+      /Preview\. The queue is still running\. \d+ tracks are still out; the list below names each one\. Publish opens when the queue is done, or when you stop it\./,
     );
     expect(gate).toBeInTheDocument();
     // The blocker card names the tracks, not only their count.
@@ -1269,7 +1269,7 @@ describe("App", () => {
       within(dialog).getByText(/Everyone edits every round in this event, so an away date leaves/),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/The plan keeps the turns this person already holds/),
+      within(dialog).getByText(/The plan already gives this person a turn in Rounds 2 to 12/),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/database|UTC/);

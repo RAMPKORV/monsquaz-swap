@@ -13,7 +13,9 @@ use swap_db::{
     PlanRepo, RestoreRepo,
 };
 
-use crate::delivery::{NOTICE_PREFIX, PendingDelivery, enqueue_effect, enqueue_pending};
+use crate::delivery::{
+    NOTICE_PREFIX, PendingDelivery, enqueue_effect, enqueue_pending, enqueue_turn_card,
+};
 use crate::effects::Effect;
 use crate::engine::{EngineError, begin, commit, move_track, skip_in};
 
@@ -462,6 +464,9 @@ pub fn restore_removed(
         },
         now,
     )?;
+    // R7 participant S11: the card of the revoked turn closes, so the old due
+    // and its buttons are no longer live.
+    enqueue_turn_card(&transaction, event_id, user_id, now)?;
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -695,6 +700,9 @@ pub fn answer_restore(
         participant.membership = participant.membership.transition_to(Membership::Active)?;
         participant.updated_at = now;
         ParticipantRepo::upsert(&transaction, &participant)?;
+        // R7 participant S11: a restored person's old track card closes. The
+        // turn was skipped or revoked while they were out.
+        enqueue_turn_card(&transaction, event_id, user_id, now)?;
         RestoreRepo::answer(&transaction, event_id, user_id, "accepted", now)?;
         if event.state == EventState::ScheduleReview {
             let voided = match PlanRepo::latest(&transaction, event_id)? {

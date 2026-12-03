@@ -974,6 +974,9 @@ pub struct ParticipantTurn {
     pub track_code: String,
     pub status: AssignmentStatus,
     pub due_at: Option<i64>,
+    /// The queue turn number that every message uses. `None` in rounds mode
+    /// and for a turn that does not count (R7 participant S10).
+    pub turn_no: Option<u32>,
 }
 
 /// A plan cell that the person will edit in a later round. It carries no
@@ -1040,6 +1043,7 @@ pub fn participant_schedule(
         .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
     let settings = parse_settings(&event)?;
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
+    let queue = settings.mode == Mode::Queue;
     let own = assignments
         .iter()
         // A hole is not a turn for the absent person (D-052). The person never
@@ -1052,6 +1056,9 @@ pub fn participant_schedule(
             track_code: assignment.track_code.clone(),
             status: assignment.status,
             due_at: assignment.due_at,
+            turn_no: queue
+                .then(|| crate::copy::queue_turn_number(&assignments, assignment))
+                .flatten(),
         })
         .collect();
     // The plan already knows the caller's later cells. Show them, so a person
@@ -1170,6 +1177,9 @@ pub fn participant_schedule(
             track_code: assignment.track_code.clone(),
             status: assignment.status,
             due_at: assignment.due_at,
+            turn_no: queue
+                .then(|| crate::copy::queue_turn_number(&assignments, assignment))
+                .flatten(),
         });
     let days_remaining = EventRepo::reveal_at(db.conn(), event_id)?
         .map(|at| (at - now).max(0) / 86_400)

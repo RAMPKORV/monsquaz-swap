@@ -54,10 +54,13 @@ impl SettingsLock {
 /// applies to the rounds that are not open (MSW-114). The final round length
 /// applies while the final round is not open. The extension policy acts on
 /// later requests only. Auto-skip turned on after the lock acts only on the
-/// deadlines that pass after the change (D-118, R3 host #3).
+/// deadlines that pass after the change (D-118, R3 host #3). The queue claim
+/// window stays editable until the queue starts (D-033, R7 host M4); the
+/// state check in `update_event_settings` enforces the start.
 pub const EDITABLE_AFTER_LOCK: &[&str] = &[
     "round_length",
     "final_round_length",
+    "claim_window",
     "extension_policy",
     "auto_skip",
 ];
@@ -159,11 +162,25 @@ pub fn update_event_settings(
 
     if let Some(when) = lock.when(current.mode) {
         for (key, _, _) in &changed {
-            let editable = lock == SettingsLock::RosterLocked && EDITABLE_AFTER_LOCK.contains(key);
+            // D-033: the claim window stays editable until the event starts.
+            // Every other roster-locked field follows the one list.
+            let editable = if *key == "claim_window" {
+                lock == SettingsLock::RosterLocked && event.state == EventState::ScheduleReview
+            } else {
+                lock == SettingsLock::RosterLocked && EDITABLE_AFTER_LOCK.contains(key)
+            };
             if !editable {
                 return Err(EngineError::SettingsLocked {
                     label: field_label(key),
-                    when,
+                    when: if *key == "claim_window" && lock == SettingsLock::RosterLocked {
+                        if current.mode == Mode::Queue {
+                            "after the queue starts"
+                        } else {
+                            "after the event starts"
+                        }
+                    } else {
+                        when
+                    },
                 });
             }
         }

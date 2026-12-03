@@ -190,13 +190,49 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
       (decision) => decision.dueAt == null || decision.dueAt < pausedAt || decision.dueAt > now,
     );
   }
+  // D-126: the stopped queue keeps its open turns and names the title
+  // deadline. `queuePaused=1` stops a paused queue.
+  if (query.get("queueStopped") === "1" && mission.queueOverview && mission.event) {
+    const paused = query.get("queuePaused") === "1";
+    const now = Math.floor(nowSecs());
+    mission.event.stage = paused ? "Paused" : "Active";
+    mission.event.phase = paused ? "paused" : "exchange-round";
+    if (paused) {
+      mission.event.pausedAt = now - 3_600;
+      mission.event.pausedSecs = 3_600;
+    }
+    mission.queueOverview.stopped = true;
+    mission.queueOverview.done = false;
+    mission.queueOverview.openTurns = Math.min(2, mission.queueOverview.tracksOut ?? 2);
+    mission.queueOverview.tracksOut = mission.queueOverview.openTurns;
+    mission.queueOverview.titlesDueAt = now + 24 * 3600;
+    mission.nextAction = null;
+  }
+  // D-126: the title window has ended, so the host may publish.
+  if (query.get("titleWindow") === "passed" && mission.queueOverview && mission.event) {
+    const now = Math.floor(nowSecs());
+    mission.queueOverview.stopped = true;
+    mission.queueOverview.done = true;
+    mission.queueOverview.openTurns = 0;
+    mission.queueOverview.titlesDueAt = now - 3_600;
+    mission.queueOverview.titlesPassed = true;
+    mission.nextAction = null;
+  }
+  if (query.get("openSchedule") === "1" && mission.event) {
+    mission.event.openSchedule = true;
+  }
   // Review-only state: seeds that differ from the starter pack (MSW-124).
   if (query.get("packReview") === "1" && mission.event) {
+    const started = mission.event.stage === "Active" || mission.event.stage === "Paused";
     const blocked = mission.event.seedRoundOpen
       ? null
-      : mission.event.mode === "Queue"
-        ? "Joining is closed. Reopen joining before you ask for a new seed."
-        : "Round 1 is closed. Reopen Round 1 before you ask for a new seed.";
+      : started
+        ? mission.event.mode === "Queue"
+          ? "The queue has started. Keep the seed or remove the person."
+          : "The schedule has started. Keep the seed or remove the person."
+        : mission.event.mode === "Queue"
+          ? "Joining is closed. Reopen joining before you ask for a new seed."
+          : "Round 1 is closed. Reopen Round 1 before you ask for a new seed.";
     mission.seedReviews = [
       {
         trackCode: "SP6SB8",
@@ -381,6 +417,34 @@ export async function demoSaveSetup(draft: EventDraft): Promise<SetupData> {
 export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
   const fixture = await loadFixture(scenario);
   const people = fixture.views.people;
+  // D-124: the away dialog names the planned rounds that hold a turn. The
+  // demo derives them from the same plan matrix the planner shows.
+  if (fixture.views.plan.matrix.length > 0) {
+    for (const row of people.rows) {
+      row.plannedRounds = [
+        ...new Set(
+          fixture.views.plan.matrix.flatMap((track) =>
+            track.cells
+              .filter((cell) => cell.participantId === row.id)
+              .map((cell) => cell.round + 2),
+          ),
+        ),
+      ].sort((left, right) => left - right);
+    }
+  }
+  const peopleQuery = new URLSearchParams(window.location.search);
+  if (peopleQuery.get("openSchedule") === "1" && people.event) {
+    people.event.openSchedule = true;
+  }
+  // D-126: while paused, a due time waits. The page must not read the raw
+  // deadline as expired.
+  if (peopleQuery.get("paused") === "1" && people.event) {
+    const now = Math.floor(nowSecs());
+    people.event.stage = "Paused";
+    people.event.phase = "paused";
+    people.event.pausedAt = now - 2 * 3600;
+    people.event.pausedSecs = 2 * 3600;
+  }
   if (scenario === "leave" && people.rows[0]) {
     // Review-only state. The engine fixture has no leaver; the command path
     // and the dialog are shared with the production build.
@@ -964,7 +1028,23 @@ export async function demoAuditLog(scenario: Scenario): Promise<AuditEntry[]> {
 }
 
 export async function demoRevealPackage(scenario: Scenario): Promise<RevealPackage | null> {
-  return (await loadFixture(scenario)).views.reveal;
+  const reveal = (await loadFixture(scenario)).views.reveal;
+  // D-126: a stopped queue still names its open turns. The demo carries the
+  // album track on each blocker so the card can link to it.
+  const query = new URLSearchParams(window.location.search);
+  if (reveal && query.get("titleWindow") === "passed") {
+    // D-126: the title window ended and every open turn is resolved.
+    reveal.publishBlockers = [];
+  } else if (reveal && query.get("queueStopped") === "1") {
+    // A stop leaves only the open turns. The demo keeps two, as the overlay
+    // on the mission snapshot does.
+    reveal.publishBlockers = (reveal.publishBlockers ?? []).slice(0, 2).map((blocker, index) => ({
+      ...blocker,
+      trackCode: reveal.album[index]?.trackCode ?? null,
+      roundNo: 2,
+    }));
+  }
+  return reveal;
 }
 
 export const demoBotPreview: BotPreview = {

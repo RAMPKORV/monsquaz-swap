@@ -682,28 +682,31 @@ pub fn queue_done(db: &Db, event_id: &str, now: i64) -> Result<bool, EngineError
 }
 
 /// [`queue_done`] on a connection, for a caller that already holds the write
-/// transaction (the reveal gate).
+/// transaction (the reveal gate). A stopped queue is done only when no turn
+/// is open: the reveal still waits for the open turns (D-124, R7 host M1).
 pub(crate) fn queue_done_in(
     conn: &Connection,
     event_id: &str,
     state: EventState,
     now: i64,
 ) -> Result<bool, EngineError> {
+    let active = !AssignmentRepo::list_active(conn, event_id)?.is_empty();
     if queue_stopped(conn, event_id)? {
-        return Ok(true);
+        return Ok(!active);
     }
-    if state != EventState::Active
-        || !AssignmentRepo::list_active(conn, event_id)?.is_empty()
-        || queue_has_paused_people(conn, event_id)?
-    {
+    if state != EventState::Active || active || queue_has_paused_people(conn, event_id)? {
         return Ok(false);
     }
     Ok(queue_wave_offers_in(conn, event_id, now)? == 0)
 }
 
 /// The host labels of the tracks that the queue still waits on (D-124).
-/// Empty when the queue is done or the host stopped it.
+/// Empty when the queue is done. After a stop, only the tracks with an open
+/// turn remain, because the stop ends every other wait (R7 host M1).
 pub fn queue_tracks_out(db: &Db, event_id: &str, now: i64) -> Result<Vec<String>, EngineError> {
+    if queue_stopped(db.conn(), event_id)? {
+        return queue_open_turn_labels_in(db.conn(), event_id);
+    }
     if queue_done(db, event_id, now)? {
         return Ok(Vec::new());
     }
@@ -721,6 +724,21 @@ pub(crate) fn queue_tracks_out_in(
         .filter(|track| !matches!(track.state, TrackState::Final | TrackState::Retired))
         .map(|track| crate::copy::track_label(conn, event_id, &track.code))
         .collect())
+}
+
+/// The labels of the tracks whose turn is open now, without duplicates.
+fn queue_open_turn_labels_in(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Vec<String>, EngineError> {
+    let mut labels = Vec::new();
+    for assignment in AssignmentRepo::list_active(conn, event_id)? {
+        let label = crate::copy::track_label(conn, event_id, &assignment.track_code);
+        if !labels.contains(&label) {
+            labels.push(label);
+        }
+    }
+    Ok(labels)
 }
 
 /// The readiness pass of a queue wave: who can receive an offer now, and

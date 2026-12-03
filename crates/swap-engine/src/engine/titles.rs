@@ -272,11 +272,31 @@ pub fn queue_title_deadline(db: &Db, event_id: &str) -> Result<Option<i64>, Engi
     queue_title_deadline_in(db.conn(), event_id)
 }
 
+/// True when the 24-hour title window has passed. The title stays advisory:
+/// the host may publish, and the final editor can still rename the track
+/// until the reveal (D-126, R7 host M6).
+pub fn queue_title_window_passed(db: &Db, event_id: &str, now: i64) -> Result<bool, EngineError> {
+    Ok(queue_title_deadline_in(db.conn(), event_id)?.is_some_and(|due| now > due))
+}
+
 pub(crate) fn queue_title_deadline_in(
     conn: &Connection,
     event_id: &str,
 ) -> Result<Option<i64>, EngineError> {
     Ok(MetaRepo::get(conn, &queue_title_key(event_id))?.and_then(|raw| raw.parse().ok()))
+}
+
+/// Move the queue title deadline by the pause length (D-126). A stop during a
+/// pause gives the final editors the full window after the resume.
+pub(crate) fn shift_queue_title_deadline(
+    conn: &Connection,
+    event_id: &str,
+    shift: i64,
+) -> Result<(), EngineError> {
+    if let Some(due) = queue_title_deadline_in(conn, event_id)? {
+        MetaRepo::set(conn, &queue_title_key(event_id), &(due + shift).to_string())?;
+    }
+    Ok(())
 }
 
 /// What one queue title round did.
@@ -344,7 +364,7 @@ pub(crate) fn start_queue_title_round_in(
         let effect = Effect::Prompt {
             user_id: assignment.participant_id.clone(),
             event_id: event_id.to_string(),
-            content: crate::copy::queue_title_ask(turn, due_at, stopped),
+            content: crate::copy::queue_title_ask(turn, due_at, stopped, false),
             action: Some(PromptAction::Title {
                 track_code: assignment.id.clone(),
             }),

@@ -1018,7 +1018,11 @@ impl InboundService {
         } else {
             None
         };
-        Ok(crate::copy::seed_already_in(deadline, self.now(), queue))
+        let clock = {
+            let db = self.lock();
+            self.judgement_clock(db.conn(), &event.id)?
+        };
+        Ok(crate::copy::seed_already_in(deadline, clock, queue))
     }
 
     /// The host's current event when it runs and the person is not in it.
@@ -1628,10 +1632,12 @@ impl InboundService {
                     return Ok(());
                 }
                 // D-117: a running event takes no new seed in either mode.
+                // D-118/D-126: the host add is the way in for a late person,
+                // so the answer names it (R7 participant S7).
                 if self.running_event_for_stranger(user_id)?.is_some() {
                     self.notify(
                         user_id,
-                        "This event takes no new seeds. You do not need to do anything more.",
+                        "This event takes no new seeds. Ask the host to add you.",
                     )
                     .await;
                     self.mark_processed(user_id, message_id, &attachment.id)?;
@@ -1821,16 +1827,41 @@ impl InboundService {
     /// count with buttons.
     async fn handle_join(
         &self,
+        interaction: &InteractionRef,
         user_id: &str,
         author_name: Option<&str>,
         upload_limit: Option<u64>,
     ) -> Result<(), String> {
         // Item 21: a person can sign up before Round 1 opens (Draft) and while
-        // it is open (signup).
-        let event = {
+        // it is open (signup). D-126: a paused signup still takes a new person,
+        // because the clock is frozen, not the seed round.
+        let mut event = {
             let db = self.lock();
             EventRepo::joinable_event(db.conn()).map_err(|error| error.to_string())?
         };
+        if event.is_none() {
+            event = {
+                let db = self.lock();
+                let conn = db.conn();
+                let paused = MetaRepo::get(conn, "host.current_event")
+                    .map_err(|error| error.to_string())?
+                    .and_then(|id| EventRepo::get(conn, &id).ok().flatten())
+                    .filter(|candidate| candidate.state == swap_core::EventState::Paused);
+                match paused {
+                    Some(candidate)
+                        if swap_db::ParticipantRepo::get(conn, &candidate.id, user_id)
+                            .map_err(|error| error.to_string())?
+                            .is_none()
+                            && RoundRepo::get(conn, &candidate.id, 1)
+                                .map_err(|error| error.to_string())?
+                                .is_some_and(|round| round.status == RoundStatus::Open) =>
+                    {
+                        Some(candidate)
+                    }
+                    _ => None,
+                }
+            };
+        }
         let Some(event) = event else {
             // The seed round closed, but the person is still in the event.
             // `/swap join` must answer their state, never treat them as a
@@ -1883,7 +1914,10 @@ impl InboundService {
                         has_seed: owned.is_some(),
                         replaceable: participant.membership == swap_core::Membership::Seeded,
                         may_seed: !fill_in,
-                        now: self.now(),
+                        now: {
+                            let db = self.lock();
+                            self.judgement_clock(db.conn(), &open.id)?
+                        },
                     });
                     if fill_in && owned.is_none() {
                         content.push(' ');
@@ -1901,6 +1935,17 @@ impl InboundService {
             };
             if removed.is_some() {
                 self.notify(user_id, crate::leave::REMOVED_REPLY).await;
+                return Ok(());
+            }
+            // R7 participant S8: a left person who lost the receipt still
+            // reads the route back and gets the one restore button.
+            if let Some(left) = self.left_event(user_id)? {
+                self.reply(
+                    interaction,
+                    crate::copy::LEFT_RESTORE,
+                    crate::delivery::restore_ask_button(&left.id),
+                )
+                .await;
                 return Ok(());
             }
             self.notify(user_id, crate::copy::join_refused_closed())
@@ -1971,7 +2016,10 @@ impl InboundService {
                     has_seed: owned,
                     replaceable: membership == swap_core::Membership::Seeded,
                     may_seed: true,
-                    now: self.now(),
+                    now: {
+                        let db = self.lock();
+                        self.judgement_clock(db.conn(), &event.id)?
+                    },
                 });
                 self.notify_ask(user_id, &crate::copy::name_event(&event.name, &content))
                     .await;
@@ -1982,7 +2030,12 @@ impl InboundService {
                 return Ok(());
             }
             Some(swap_core::Membership::Left) => {
-                self.notify(user_id, "You left this swap.").await;
+                self.reply(
+                    interaction,
+                    crate::copy::LEFT_RESTORE,
+                    crate::delivery::restore_ask_button(&event.id),
+                )
+                .await;
                 return Ok(());
             }
             Some(swap_core::Membership::SignedUp) | None => {}
@@ -2100,10 +2153,17 @@ impl InboundService {
         };
         let cap = match maximum {
             Some(maximum) => crate::delivery::change_limit_line(maximum, can_change),
-            None => "The number of tracks you can claim follows the tracks in the event. The host sets this number.".to_string(),
+            None => "The host can set a cap on the tracks you claim. Until then, it follows the tracks in the event.".to_string(),
         };
         let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
-        let seed_due_passed = seed_due.is_some_and(|at| at < self.now());
+        // D-126: a paused signup judges the seed deadline at the pause start
+        // and shows the deadline as it will stand when the event resumes.
+        let clock = {
+            let db = self.lock();
+            self.judgement_clock(db.conn(), &event.id)?
+        };
+        let seed_due_passed = seed_due.is_some_and(|at| at < clock);
+        let seed_due = seed_due.map(|at| at + (self.now() - clock));
         let content = crate::copy::join_invite_for(
             &seed,
             &cap,
@@ -2113,43 +2173,28 @@ impl InboundService {
             seed_due_passed,
             settings.mode == crate::settings::Mode::Queue,
         );
-        let raw_content = content;
-        let content = crate::copy::name_event(&event.name, &raw_content);
-        match self
-            .discord
-            .send_dm(
-                &DiscordUserId::new(user_id),
-                swap_discord::OutboundMessage {
-                    selects: Vec::new(),
-                    nonce: None,
-                    content,
-                    buttons: buttons.clone(),
-                },
-            )
-            .await
-        {
-            Ok(message_id) => {
-                let db = self.lock();
-                if let Err(error) = DmCursorRepo::set_sent(
-                    db.conn(),
-                    user_id,
-                    "dm",
-                    &message_id.0,
-                    true,
-                    self.now(),
-                ) {
-                    eprintln!("join cursor seed failed: {error}");
-                }
-            }
-            Err(swap_discord::DiscordError::DmClosed) => {
-                // The join text must not disappear with the DM. The outbox
-                // retries it, and the fallback thread carries it. The join
-                // invite is a file ask, so the thread copy carries the line.
-                self.notify_keyed(user_id, &raw_content, buttons, None, true)
-                    .await;
-            }
-            Err(error) => eprintln!("join DM failed: {error}"),
-        }
+        // D-126: a paused signup says that the clock waits.
+        let raw_content = if event.state == swap_core::EventState::Paused {
+            format!("{content} The swap is paused now. Deadlines wait.")
+        } else {
+            content
+        };
+        // D-126/R7: the join DM carries the only seed ask when the event has
+        // no pack, plus the deadline and the drop rule. It goes through the
+        // durable outbox under the interaction id, so a retry of this command
+        // does not send it twice.
+        let intent = format!("join-dm:{}:{}", event.id, interaction.id);
+        self.notify_keyed(
+            user_id,
+            &raw_content,
+            buttons,
+            Some(&intent),
+            // The join invite points at the seed ask (its own when there is
+            // no pack, the pack's when there is), so the thread copy carries
+            // the @mention line (D-122).
+            true,
+        )
+        .await;
         Ok(())
     }
 
@@ -2324,10 +2369,16 @@ impl InboundService {
         Ok(())
     }
 
+    /// The clock that deadline judgement uses. A paused event judges every
+    /// deadline at its pause start (D-126).
+    fn judgement_clock(&self, conn: &swap_db::Connection, event_id: &str) -> Result<i64, String> {
+        crate::engine::deadline_clock(conn, event_id, self.now()).map_err(|error| error.to_string())
+    }
+
     /// True when the offer that a button names is still open to this person:
     /// the event matches, the person owns it, it is still offered, and its
     /// claim deadline has not passed. An old button answers instead of
-    /// failing.
+    /// failing. A paused event judges the claim at the pause start (D-126).
     fn offer_is_open(
         &self,
         event_id: &str,
@@ -2337,13 +2388,14 @@ impl InboundService {
         let db = self.lock();
         let turn =
             AssignmentRepo::get(db.conn(), assignment_id).map_err(|error| error.to_string())?;
+        let clock = self.judgement_clock(db.conn(), event_id)?;
         Ok(turn.is_some_and(|turn| {
             turn.event_id == event_id
                 && turn.participant_id == user_id
                 && turn.status == swap_core::AssignmentStatus::Offered
                 && turn
                     .due_at
-                    .is_some_and(|due| self.now() <= turn.claim_deadline_at.unwrap_or(due))
+                    .is_some_and(|due| clock <= turn.claim_deadline_at.unwrap_or(due))
         }))
     }
 
@@ -2854,6 +2906,29 @@ impl InboundService {
             }))
     }
 
+    /// True when the token names the person's live turn but an earlier
+    /// deadline. The host extended the turn after the button was sent.
+    fn extend_token_is_stale(
+        &self,
+        event_id: &str,
+        user_id: &str,
+        assignment_id: &str,
+        due_at: i64,
+    ) -> Result<bool, String> {
+        let db = self.lock();
+        Ok(AssignmentRepo::get(db.conn(), assignment_id)
+            .map_err(|error| error.to_string())?
+            .is_some_and(|turn| {
+                turn.participant_id == user_id
+                    && turn.event_id == event_id
+                    && turn.due_at != Some(due_at)
+                    && matches!(
+                        turn.status,
+                        swap_core::AssignmentStatus::Claimed | swap_core::AssignmentStatus::Overdue
+                    )
+            }))
+    }
+
     /// The Extend button asks first. The confirmation is the one decision.
     async fn extend_ask(
         &self,
@@ -2867,7 +2942,12 @@ impl InboundService {
             return Ok(());
         };
         let Some(turn) = self.extendable_turn(event_id, user_id, assignment_id, due_at)? else {
-            self.reply(interaction, OLD_OFFER, Vec::new()).await;
+            let text = if self.extend_token_is_stale(event_id, user_id, assignment_id, due_at)? {
+                STALE_EXTEND
+            } else {
+                OLD_OFFER
+            };
+            self.reply(interaction, text, Vec::new()).await;
             return Ok(());
         };
         if self.extensions_left(&turn.id)? <= 0 {
@@ -2938,7 +3018,12 @@ impl InboundService {
             return Ok(());
         };
         let Some(turn) = self.extendable_turn(event_id, user_id, assignment_id, due_at)? else {
-            self.reply(interaction, OLD_OFFER, Vec::new()).await;
+            let text = if self.extend_token_is_stale(event_id, user_id, assignment_id, due_at)? {
+                STALE_EXTEND
+            } else {
+                OLD_OFFER
+            };
+            self.reply(interaction, text, Vec::new()).await;
             return Ok(());
         };
         let outcome = {
@@ -3212,26 +3297,25 @@ impl InboundService {
         Ok(())
     }
 
-    /// `/swap title`: one Name button per track that waits for a title.
+    /// `/swap title`: one Name button per track that this person can name.
+    /// D-125: a final editor can also rename a track until the reveal, so the
+    /// command reads the candidates, titled or not.
     async fn title_command(&self, event_id: &str, user_id: &str) -> Result<(), String> {
-        let waiting = {
+        let candidates = {
             let db = self.lock();
-            crate::engine::titles_waiting(&db, event_id, user_id)
+            crate::engine::title_candidates(&db, event_id, user_id)
         };
-        match waiting {
+        match candidates {
             Ok((codes, _)) if !codes.is_empty() => {
                 let turns = self.title_turns(event_id, user_id, &codes);
                 let content = match turns.as_slice() {
-                    [(_, turn)] => format!("{} waits for a title from you.", turn.your_start()),
-                    _ => "These tracks wait for a title from you. Pick one.".to_string(),
+                    [(_, turn)] => format!("You can name or rename {}.", turn.your()),
+                    _ => "You can name or rename these tracks. Pick one.".to_string(),
                 };
                 self.notify_with(user_id, &content, title_buttons(event_id, &turns))
                     .await
             }
-            Ok(_) => {
-                self.notify(user_id, "No track waits for a title from you.")
-                    .await
-            }
+            Ok(_) => self.notify(user_id, "No track is yours to name.").await,
             Err(error) => self.notify(user_id, &title_message(&error)).await,
         }
         Ok(())
@@ -3474,6 +3558,13 @@ impl InboundService {
                 .is_some_and(|round| round.status == RoundStatus::Open)
         };
         let has_seed = owned.is_some();
+        // D-126: the status judges and shows every deadline on the paused
+        // clock, so a paused event never reads as past due.
+        let clock = {
+            let db = self.lock();
+            self.judgement_clock(db.conn(), &event.id)?
+        };
+        let shift = self.now() - clock;
         let seed_line = if matches!(
             event.state,
             swap_core::EventState::Signup | swap_core::EventState::Paused
@@ -3490,14 +3581,17 @@ impl InboundService {
                     };
                     match deadline {
                         // R3 S7: the D-116 name of the deadline.
-                        Some(at) if at <= self.now() => format!(
+                        Some(at) if at <= clock => format!(
                             "The {} passed. A seed you send now waits for the host. ",
                             crate::copy::first_deadline(
                                 settings.mode == crate::settings::Mode::Queue
                             )
                         ),
                         Some(at) => {
-                            format!("Send one track file in this chat before <t:{at}:f>. ")
+                            format!(
+                                "Send one track file in this chat before <t:{}:f>. ",
+                                at + shift
+                            )
                         }
                         None => "Send one track file in this chat. ".to_string(),
                     }
@@ -3527,6 +3621,7 @@ impl InboundService {
                 } else {
                     None
                 },
+                shift,
             )
         );
         let message = OutboundMessage {
@@ -3637,8 +3732,12 @@ impl InboundService {
         if allowed == Some(Action::AskRestore) {
             return Ok(false);
         }
-        self.reply(interaction, "You left this swap.", Vec::new())
-            .await;
+        self.reply(
+            interaction,
+            crate::copy::LEFT_RESTORE,
+            crate::delivery::restore_ask_button(&event.id),
+        )
+        .await;
         Ok(true)
     }
 
@@ -4404,6 +4503,11 @@ const SIGNUPS_CLOSED: &str = "Signups are closed, so your claim cap stays as it 
 /// The answer when a button names an offer that is no longer open.
 const OLD_OFFER: &str = "That offer ended; nothing changed.";
 
+/// The answer to an Extend button whose token holds an earlier deadline. The
+/// turn is still the person's; only the button is stale (R7 participant S9).
+const STALE_EXTEND: &str =
+    "This Extend is for an earlier deadline. Your track is still yours; press Extend on your card.";
+
 impl InboundService {
     pub async fn process(&self, event: InboundEvent) -> Result<(), String> {
         if !self.wait_for_backfill(&event.user_id().0).await {
@@ -4922,6 +5026,7 @@ impl InboundService {
                     }
                     swap_discord::SlashCommand::Join => {
                         self.handle_join(
+                            &interaction,
                             &user_id.0,
                             author_name.as_deref(),
                             interaction.attachment_size_limit(),
@@ -5537,7 +5642,7 @@ fn join_message(error: &EngineError, settings: &EventSettings) -> String {
     }
     match error {
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
-        EngineError::ParticipantLeft => "You left this swap.".to_string(),
+        EngineError::ParticipantLeft => crate::copy::LEFT_RESTORE.to_string(),
         EngineError::ParticipantRemoved => crate::leave::REMOVED_REPLY.to_string(),
         EngineError::SeedRoundClosed | EngineError::WrongEventState { .. } => {
             seed_round_closed(settings.mode == crate::settings::Mode::Queue)
@@ -5649,22 +5754,18 @@ fn status_text(
     seed_open: bool,
     queue: bool,
     queue_phase: Option<crate::engine::QueuePhase>,
+    shift: i64,
 ) -> String {
     let plural = if view.edited == 1 { "" } else { "s" };
     let mut content = format!("You have edited {} track{plural}.", view.edited);
+    // D-126: a paused event says so before any deadline.
+    if state == swap_core::EventState::Paused {
+        content.push_str(" The swap is paused now. Deadlines wait.");
+    }
     // MSW-299: the screen that answers "what now" says the readiness and the
     // wait, in the order that the person needs them.
     if view.readiness == swap_core::Readiness::Paused {
         content.push_str(" Your offers are paused. Press Resume on your track card, or open /swap status and press Resume.");
-        // D-125: a stopped or finished queue is still the truth while the
-        // person is paused.
-        if queue
-            && let Some(phase) = queue_phase
-            && phase != crate::engine::QueuePhase::Running
-        {
-            content.push(' ');
-            content.push_str(crate::copy::queue_phase_text(phase, ""));
-        }
     }
     let working = view.own.iter().any(|turn| {
         matches!(
@@ -5690,12 +5791,10 @@ fn status_text(
                 }
                 // S4: the queue has no plan, so an offer never names one.
                 _ if queue => match queue_phase {
-                    Some(crate::engine::QueuePhase::Stopped) => content.push_str(
-                        " No track is yours now. The host stopped the queue, so you get no more offers.",
-                    ),
-                    Some(crate::engine::QueuePhase::Done) => content.push_str(
-                        " No track is yours now. The queue is finished, so you get no more offers.",
-                    ),
+                    Some(crate::engine::QueuePhase::Stopped)
+                    | Some(crate::engine::QueuePhase::Done) => {
+                        content.push_str(" No track is yours now.")
+                    }
                     _ => content.push_str(
                         " No track is yours now. The next offer arrives here when the queue has a track for you.",
                     ),
@@ -5709,32 +5808,29 @@ fn status_text(
     if let Some(offer) = &view.current_offer {
         content.push_str(" You have an open offer");
         match offer.due_at {
-            Some(due) => content.push_str(&format!(". Claim it by <t:{due}:f>.")),
+            Some(due) => content.push_str(&format!(". Claim it by <t:{}:f>.", due + shift)),
             None => content.push('.'),
         }
     }
+    // D-125: the stopped or finished line is always visible, even while the
+    // person holds a turn or an offer (R7 participant S6).
+    if queue
+        && let Some(phase) = queue_phase
+        && phase != crate::engine::QueuePhase::Running
+    {
+        content.push(' ');
+        content.push_str(crate::copy::queue_phase_text(phase, ""));
+    }
     content.push('\n');
-    // D-113: a line names the turn, never the track code.
-    let mut claims = 0;
+    // D-113: a line names the turn, never the track code. The queue number is
+    // the same number that every message uses (R7 participant S10).
     for turn in &view.own {
-        let claimed = !matches!(
-            turn.status,
-            swap_core::AssignmentStatus::Offered
-                | swap_core::AssignmentStatus::Expired
-                | swap_core::AssignmentStatus::SkippedBeforeClaim
-                | swap_core::AssignmentStatus::Revoked
-                | swap_core::AssignmentStatus::Superseded
-        );
-        if claimed {
-            claims += 1;
-        }
-        // R3 S5: a pass before a claim is not a turn, so it has no number.
         if queue && turn.status == swap_core::AssignmentStatus::SkippedBeforeClaim {
             content.push_str("You passed on an offer.\n");
             continue;
         }
         let name = if queue {
-            crate::copy::TurnName::Turn(claims.max(1))
+            crate::copy::TurnName::Turn(turn.turn_no.unwrap_or(1))
         } else {
             crate::copy::TurnName::Round(turn.round_no)
         };
@@ -5742,7 +5838,7 @@ fn status_text(
             swap_core::AssignmentStatus::Submitted => "done".to_string(),
             swap_core::AssignmentStatus::Claimed | swap_core::AssignmentStatus::Overdue => {
                 match turn.due_at {
-                    Some(due) => format!("working, due <t:{due}:f>"),
+                    Some(due) => format!("working, due <t:{}:f>", due + shift),
                     None => "working".to_string(),
                 }
             }
@@ -6298,6 +6394,7 @@ mod tests {
             false,
             true,
             Some(crate::engine::QueuePhase::Stopped),
+            0,
         );
         assert!(stopped.contains("The host stopped the queue"), "{stopped}");
         assert!(!stopped.contains("next offer arrives"), "{stopped}");
@@ -6307,6 +6404,7 @@ mod tests {
             false,
             true,
             Some(crate::engine::QueuePhase::Done),
+            0,
         );
         assert!(done.contains("The queue is finished"), "{done}");
         let mut paused = view;
@@ -6317,6 +6415,7 @@ mod tests {
             false,
             true,
             Some(crate::engine::QueuePhase::Stopped),
+            0,
         );
         assert!(paused.contains("The host stopped the queue"), "{paused}");
     }
@@ -6336,7 +6435,7 @@ mod tests {
             current_offer: None,
             readiness: swap_core::Readiness::Paused,
         };
-        let text = status_text(&view, swap_core::EventState::Active, false, false, None);
+        let text = status_text(&view, swap_core::EventState::Active, false, false, None, 0);
         assert!(text.contains("Your offers are paused."), "{text}");
         assert!(text.contains("/swap status"), "{text}");
         assert!(!text.contains("strike"), "{text}");
@@ -6347,18 +6446,19 @@ mod tests {
     // scenario: The queue status names each turn once
     #[test]
     fn the_queue_status_never_repeats_a_turn_number() {
-        let turn = |status, round_no| crate::ParticipantTurn {
+        let turn = |status, round_no, turn_no| crate::ParticipantTurn {
             round_no,
             track_code: "T".to_string(),
             status,
             due_at: None,
+            turn_no,
         };
         let view = crate::ParticipantScheduleView {
             open: false,
             own: vec![
-                turn(swap_core::AssignmentStatus::SkippedBeforeClaim, 2),
-                turn(swap_core::AssignmentStatus::Submitted, 3),
-                turn(swap_core::AssignmentStatus::Claimed, 4),
+                turn(swap_core::AssignmentStatus::SkippedBeforeClaim, 2, None),
+                turn(swap_core::AssignmentStatus::Submitted, 3, Some(1)),
+                turn(swap_core::AssignmentStatus::Claimed, 4, Some(2)),
             ],
             future: Vec::new(),
             full: None,
@@ -6369,7 +6469,7 @@ mod tests {
             current_offer: None,
             readiness: swap_core::Readiness::Ready,
         };
-        let text = status_text(&view, swap_core::EventState::Active, false, true, None);
+        let text = status_text(&view, swap_core::EventState::Active, false, true, None, 0);
         assert!(text.contains("You passed on an offer.\n"), "{text}");
         assert!(text.contains("Your turn 1: done\n"), "{text}");
         assert!(text.contains("Your turn 2: working\n"), "{text}");

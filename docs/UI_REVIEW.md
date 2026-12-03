@@ -69,7 +69,15 @@ Also capture:
   no person name and distinct labels (D-125);
 - queue setup with the open schedule history copy, the pack post in the
   announcement channel, and the pack review ask disabled after the close
-  (D-125).
+  (D-125);
+- a stopped queue with an open turn: the Mission control title-deadline line
+  and the blocked reveal preview, with Publish off and the open turns named
+  (D-126);
+- the Queue page running and stopped, with Send now, Stop, and the reveal
+  (R7 host);
+- the paused event's participant row, with the due time on hold (D-126);
+- Hide names on Mission control and Participants, with the privacy line
+  replaced by the screen-sharing sentence (R7 host).
 
 ## Deterministic gate
 

@@ -847,6 +847,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -875,6 +876,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -903,6 +905,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -931,6 +934,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -959,6 +963,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -987,6 +992,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1015,6 +1021,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1043,6 +1050,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1071,6 +1079,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1099,6 +1108,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1127,6 +1137,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1155,6 +1166,7 @@
             "reason": "No turn is due now."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1740,6 +1752,7 @@
       "editable": [
         "round_length",
         "final_round_length",
+        "claim_window",
         "extension_policy",
         "auto_skip"
       ],

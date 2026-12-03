@@ -1117,3 +1117,9 @@ entry has no link.
 **Status:** accepted. **Decided by:** owner.
 
 **Decision:** Queue mode: when the queue is stopped or finishes, each track's final editor is asked to name it, with a short title deadline before Publish. The open schedule works in queue mode too: participants can see a live 'who edited what so far' history (no plan is needed). The starter pack is posted in the announcement channel so anyone can download it, and a person who joins by file without /swap join still gets it once. After Round 1 closes, the pack review ask is disabled with the reason. A final editor can rename the track until the reveal, and the change is audited. 'Stop the queue' sits on Mission control and on the blocked reveal card, with one confirmation. After the lock, away dates are not offered; the pointer goes to Pause new offers. Missing titles stay advisory: the reveal shows '<owner>'s track'. A pause freezes offers, releases, reminders, and manual fill-in appointment. Blocking defaults to this event, with an option to block in every event.
+
+## D-126 — R7 review follow-ups
+
+**Status:** accepted. **Decided by:** owner.
+
+**Decision:** While an event is paused every time judgement uses the pause start: claim, seed, submit, late marks and reminders behave as if the clock stopped, and deadlines resume with the pause shift. The host can stop the queue while paused. After a queue stop, final editors get 24 hours; Mission control keeps a line naming that time, after which the host may publish and can still name remaining tracks in the preview. Deleting event data requires typing the event name. After the lock, away dates are refused by the engine too (D-125). Round 9 and later reviews focus only on high-risk areas and the latest diff (owner direction), not the whole product again.

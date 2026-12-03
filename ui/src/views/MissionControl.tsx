@@ -372,13 +372,13 @@ export function MissionControlView({
     (row) => row.kind === "exchange" && row.cells.includes("submitted"),
   );
   const canPause = event.stage === "Active" || event.stage === "Join phase";
-  // D-125: the queue can stop while it runs. A paused event must resume first,
-  // because the engine stops only an active queue.
+  // D-126: the host can stop a running or a paused queue.
   const canStopQueue =
     event.mode === "Queue" &&
-    event.stage === "Active" &&
+    (event.stage === "Active" || event.stage === "Paused") &&
     Boolean(data.queueOverview) &&
     !data.queueOverview?.done &&
+    !data.queueOverview?.stopped &&
     onStopQueue !== undefined;
 
   const handlers: QueueHandlers = {
@@ -556,10 +556,12 @@ export function MissionControlView({
       ) : null}
 
       <p className={`privacy-line${event.openSchedule ? " privacy-line--warn" : ""}`}>
-        <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
-        {event.openSchedule
-          ? `Open schedule is on. The event is not anonymous between participants: everyone can see who edits which track${event.mode === "Queue" ? "" : " in each round"}.`
-          : messages.privacy}
+        <Icon name={event.openSchedule || names.hidden ? "eye-off" : "shield"} size={16} />
+        {names.hidden
+          ? "Names are hidden for screen sharing. The app says “a track”."
+          : event.openSchedule
+            ? `Open schedule is on. The event is not anonymous between participants: everyone can see who edits which track${event.mode === "Queue" ? "" : " in each round"}.`
+            : messages.privacy}
       </p>
 
       {/* The Next call comes first on every phase. */}
@@ -1323,8 +1325,11 @@ function SeedRoundCard({
       ? `Choose a ${deadlineName} from now up to 1 year ahead.`
       : null);
   // A stored deadline that already passed is not a live choice: it is history.
-  // One action replaces it with a future default.
-  const storedDeadlinePassed = event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
+  // One action replaces it with a future default. D-126: a paused deadline
+  // has not passed; the clock waits.
+  const pausedAtRender = event.stage === "Paused";
+  const storedDeadlinePassed =
+    !pausedAtRender && event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
   // R3 #1: in Schedule review the card exists to reopen, so the field shows.
   const reviewing = event.stage === "Schedule review";
   const showDeadlineField =
@@ -1438,19 +1443,24 @@ function SeedRoundCard({
   const packExtensions = PACK_EXTENSIONS;
   const make = packMake(event.hasPack || pack !== null);
   const queueMode = event.mode === "Queue";
+  // D-126: while paused the clock waits, so a deadline that the raw clock has
+  // passed is not shown as expired.
+  const paused = event.stage === "Paused";
   // The card reads its own phase: intake can close before the host does.
-  const seedClosed = event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
+  const seedClosed = !paused && event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
   // People who joined but did not send a seed. They leave (D-117) when the
   // host closes Round 1 (or joining), so the close dialog names them.
   const missingSeeds = Math.max(0, event.participants - event.fillIns - event.seeded);
   // The chip reads the same state as the join card and the next step.
   const seedState = !event.seedRoundOpen
     ? "Not open"
-    : seedClosed
-      ? "Deadline passed"
-      : allSeedsIn(event)
-        ? "Every seed is in"
-        : "Open";
+    : paused
+      ? "On hold"
+      : seedClosed
+        ? "Deadline passed"
+        : allSeedsIn(event)
+          ? "Every seed is in"
+          : "Open";
   // Open and every-seed-in are resting states: neutral. Only a late seed
   // that waits for the host is worth a warning tone.
   const seedTone = !event.seedRoundOpen

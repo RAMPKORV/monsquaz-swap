@@ -8,7 +8,7 @@
 use swap_core::{EventState, RoundKind, RoundStatus};
 use swap_db::{AuditRepo, Db, EventRepo, FileRepo, PlanRecord, PlanRepo, RoundRepo, TrackRepo};
 use swap_engine::{
-    EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, SettingsLock,
+    EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, SettingsLock,
     create_event_with_secret, editable_fields, generate_schedule, join_with_seed, lock_roster,
     open_seed_round, start_event, update_event_settings,
 };
@@ -520,6 +520,7 @@ fn the_editable_fields_follow_the_lock() {
         vec![
             "round_length",
             "final_round_length",
+            "claim_window",
             "extension_policy",
             "auto_skip"
         ]
@@ -650,4 +651,52 @@ fn a_change_to_only_the_final_round_length_is_saved_and_audited() {
         "{:?}",
         fixture.audit_actions()
     );
+}
+
+// D-033/D-126: the claim window changes until the event starts and locks
+// after that (R7 host M4). The edit and claim windows then move together.
+// scenario: The claim window locks when the event starts
+#[test]
+fn the_claim_window_is_editable_until_the_event_starts() {
+    let fixture = Fixture::seeded(3);
+    lock_roster(&fixture.db, EVENT, T1).unwrap();
+    assert_eq!(fixture.state(), EventState::ScheduleReview);
+    let mut next = fixture.settings();
+    next.claim_window_secs = 6 * HOUR;
+    update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T1 + 1,
+    )
+    .expect("the claim window changes after joining closes");
+    assert_eq!(fixture.settings().claim_window_secs, 6 * HOUR);
+
+    generate_schedule(&fixture.db, EVENT, T2).unwrap();
+    start_event(&fixture.db, EVENT, T3).unwrap();
+    let mut after = fixture.settings();
+    after.claim_window_secs = 12 * HOUR;
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &after,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T3 + 1,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(error, EngineError::SettingsLocked { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("claim window"), "{error}");
+    assert!(
+        error.to_string().contains("after the event starts"),
+        "{error}"
+    );
+    assert_eq!(fixture.settings().claim_window_secs, 6 * HOUR);
 }

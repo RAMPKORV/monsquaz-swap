@@ -213,13 +213,14 @@ export function allSeedsIn(event: EventSummary): boolean {
 
 export function missionPhaseLine(
   event: EventSummary,
-  _timezone?: string,
+  timezone?: string,
   overview?: QueueOverview | null,
 ): string {
   const relative = (at: number) => formatRelative(at);
   if (event.mode === "Queue") {
     if (event.phase === "paused") {
-      return "Paused · no deadline runs";
+      // D-126: the host can stop a paused queue, and the page says so.
+      return overview?.stopped ? "Paused · the queue is stopped" : "Paused · no deadline runs";
     }
     if (event.phase === "setup") {
       return "Setup · open joining";
@@ -236,10 +237,41 @@ export function missionPhaseLine(
         : `Joining is open · closes ${relative(event.seedDeadlineAt)}`;
     }
     if (overview) {
+      // D-126: a stopped queue is not done while a turn is still open, and
+      // the line keeps the title deadline on screen after the stop.
+      const passed =
+        overview.titlesPassed === true ||
+        (overview.titlesDueAt != null && overview.titlesDueAt <= nowSecs());
+      const titles = overview.titlesDueAt
+        ? passed
+          ? `final editors had until ${formatInstant(overview.titlesDueAt, timezone)}`
+          : `final editors have until ${formatInstant(overview.titlesDueAt, timezone)}`
+        : null;
+      if (overview.stopped) {
+        if (overview.done) {
+          if (titles && passed) {
+            return `Queue stopped · the title window ended at ${formatInstant(
+              overview.titlesDueAt!,
+              timezone,
+            )}. You can publish.`;
+          }
+          return titles ? `Queue stopped · ${titles}` : "Queue stopped · the reveal is ready";
+        }
+        const open = overview.openTurns
+          ? `${countOf(overview.openTurns, "turn")} still ${overview.openTurns === 1 ? "finishes" : "finish"}`
+          : null;
+        return ["Queue stopped", titles, open].filter(Boolean).join(" · ");
+      }
       // R3 #10: the next call states the release time; say it once. D-124:
       // after the last turn the queue is done, not "batch 4 is next".
       if (overview.done) {
-        return "Queue done · the reveal is ready";
+        if (titles && passed) {
+          return `Queue done · the title window ended at ${formatInstant(
+            overview.titlesDueAt!,
+            timezone,
+          )}. You can publish.`;
+        }
+        return titles ? `Queue done · ${titles}` : "Queue done · the reveal is ready";
       }
       return `Queue · batch ${overview.nextWave} is next`;
     }
@@ -359,6 +391,14 @@ export function quietLine(
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return `Nothing needs you. Joining closes ${instant(event.seedDeadlineAt)}.`;
     }
+    if (overview?.stopped) {
+      if (overview.openTurns) {
+        return `Nothing needs you. The queue is stopped. ${capital(
+          countOf(overview.openTurns, "turn"),
+        )} still ${overview.openTurns === 1 ? "finishes" : "finish"}.`;
+      }
+      return "Nothing needs you. The queue is stopped. Reveal the event when you are ready.";
+    }
     if (overview?.done) {
       return "Nothing needs you. The queue is done. Reveal the event when you are.";
     }
@@ -413,6 +453,11 @@ const gapReasonLabels: Record<string, string> = {
  * offered, and not yet offered sum to the turns the claim caps allow.
  */
 export function turnsLine(overview: QueueOverview): string {
+  // D-126: a stopped queue sends no more offers, so it names open turns, not
+  // claims "still to offer".
+  if (overview.stopped) {
+    return `${overview.exposedPairs} claimed · ${overview.openTurns ?? 0} open · ${overview.targetHandoffs} in all`;
+  }
   // R3 #10: what each count means, in the host's words.
   return `${overview.exposedPairs} claimed · ${overview.offeredPairs} offered, not claimed yet · ${overview.waitingClaims} still to offer · ${overview.targetHandoffs} in all`;
 }

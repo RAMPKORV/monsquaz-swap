@@ -9,10 +9,11 @@ use swap_db::{
     AssignmentRepo, AuditRepo, Db, DeliveryRepo, MetaRepo, PackRecord, PackRepo, RoundRepo,
 };
 use swap_engine::{
-    EventSettings, JoinRequest, Mode, PassthroughPreparer, claim, create_event_with_secret,
-    dispatch_queue_release, generate_schedule, join_with_seed, lock_roster, next_queue_release,
-    open_round, open_seed_round, pause_event, paused_since, post_join_message, resume_event,
-    start_event, start_queue_event, status_post::status_post_text, tick_deadlines,
+    EventSettings, JoinRequest, Mode, PassthroughPreparer, SubmitRequest, claim,
+    create_event_with_secret, dispatch_queue_release, generate_schedule, join_with_seed,
+    lock_roster, next_queue_release, open_round, open_seed_round, pause_event, paused_since,
+    post_join_message, resume_event, start_event, start_queue_event, status_post::status_post_text,
+    submit, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -427,4 +428,107 @@ fn an_extension_during_a_pause_is_not_counted_twice() {
         .due_at
         .unwrap();
     assert_eq!(after, due + 6 * 3_600 + 7_200);
+}
+
+// D-126: a paused event judges every time on the pause start. A claim that
+// arrives after the stored claim deadline is on time.
+// scenario: A claim during a pause is on time
+#[test]
+fn a_claim_during_a_pause_is_on_time() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    let offer = fixture.active()[0].clone();
+    assert_eq!(offer.status, AssignmentStatus::Offered);
+    pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    let claimed = claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &offer.id,
+        &offer.participant_id,
+        T4 + 500,
+    )
+    .expect("the claim is on time at the pause start");
+    assert!(claimed.due_at > T4 + 10, "the claim keeps an open window");
+    let turn = AssignmentRepo::get(fixture.db.conn(), &offer.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(turn.status, AssignmentStatus::Claimed);
+}
+
+// D-126: a seed that arrives while the signup is paused is on time, so it is
+// stored and not held for the host as a late seed.
+// scenario: A seed during a paused signup is on time
+#[test]
+fn a_seed_during_a_paused_signup_is_on_time() {
+    let fixture = Fixture::new(1, window(100));
+    pause_event(&fixture.db, EVENT, T0 + 100).unwrap();
+    let late = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user(9),
+            display_name: "User 9",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(9),
+        },
+        T0 + 2_000_000,
+    )
+    .expect("the paused signup takes the seed");
+    assert!(!late.held, "the seed is not held as late");
+    assert!(late.late_seed_id.is_none(), "no late seed row");
+    assert!(
+        swap_db::ParticipantRepo::get(fixture.db.conn(), EVENT, &user(9))
+            .unwrap()
+            .is_some(),
+        "the person is in the event"
+    );
+}
+
+// D-126: a file that arrives while the event is paused is judged at the
+// pause start, so it is not marked late.
+// scenario: A submission during a pause is on time
+#[test]
+fn a_submission_during_a_pause_is_on_time() {
+    let fixture = Fixture::classic(window(100));
+    fixture.open_first_round(T4);
+    let offer = fixture.active()[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &offer.id,
+        &offer.participant_id,
+        T4 + 1,
+    )
+    .unwrap();
+    pause_event(&fixture.db, EVENT, T4 + 10).unwrap();
+    let outcome = submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &offer.participant_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(77),
+        },
+        T4 + 500,
+    )
+    .expect("the file counts at the pause start");
+    assert!(!outcome.effects.is_empty());
+    let turn = AssignmentRepo::get(fixture.db.conn(), &offer.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(turn.status, AssignmentStatus::Submitted);
+    assert!(!turn.late_by_host, "the pause makes the file on time");
+    assert!(
+        AssignmentRepo::late_ids(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_empty()
+    );
 }

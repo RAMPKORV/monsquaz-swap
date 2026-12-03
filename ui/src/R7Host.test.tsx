@@ -1,0 +1,262 @@
+// R7 host review follow-ups (D-126 and the host findings). Each test names
+// the state that the newcomer met and the sentence or control that replaces
+// it.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import App from "./App";
+import { loadRevealPackage, resetDemoPlan, resetDemoReveal, stopQueueEvent } from "./data/client";
+import { resetDemoEvent } from "./data/demoStore";
+
+vi.mock("./data/client", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./data/client")>();
+  return {
+    ...original,
+    loadRevealPackage: vi.fn(original.loadRevealPackage),
+    stopQueueEvent: vi.fn(original.stopQueueEvent),
+  };
+});
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn().mockResolvedValue(null),
+  save: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock("@tauri-apps/plugin-notification", () => ({
+  isPermissionGranted: vi.fn().mockResolvedValue(true),
+  requestPermission: vi.fn().mockResolvedValue("granted"),
+  sendNotification: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn().mockResolvedValue(undefined),
+}));
+
+function setUrl(search: string) {
+  window.history.pushState({}, "", `/${search}`);
+}
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  resetDemoReveal();
+  resetDemoPlan();
+  resetDemoEvent();
+  vi.mocked(stopQueueEvent).mockClear();
+  vi.mocked(loadRevealPackage).mockClear();
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+});
+
+describe("Hide names tells the truth on every host screen", () => {
+  // scenario: Hide names never says the host can see who made what
+  it("replaces the privacy line on Mission control and Participants", async () => {
+    setUrl("?demo=1&state=default");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const topbar = document.querySelector<HTMLElement>(".topbar")!;
+    fireEvent.click(within(topbar).getByRole("button", { name: "Hide names" }));
+    const main = document.querySelector<HTMLElement>("main")!;
+    expect(
+      within(main).getByText("Names are hidden for screen sharing. The app says “a track”."),
+    ).toBeInTheDocument();
+    expect(main.textContent ?? "").not.toContain("You can see who made what.");
+
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Event" })).getByRole("button", {
+        name: "Participants",
+      }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(main.textContent ?? "").toContain(
+      "Names are hidden for screen sharing. The app says “a track”.",
+    );
+    expect(main.textContent ?? "").not.toContain("You can see who made what.");
+  });
+});
+
+describe("the stopped queue keeps the title deadline and its open turns", () => {
+  // scenario: The queue stop keeps the title deadline on Mission control
+  it("keeps a line that names the final editors' deadline", async () => {
+    setUrl("?demo=1&state=queue&view=mission&queueStopped=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+    const main = document.querySelector<HTMLElement>("main")!;
+    expect(main.textContent ?? "").toMatch(/Queue stopped · final editors have until/);
+    expect(main.textContent ?? "").not.toContain("Queue done");
+  });
+
+  // scenario: The title window ends and the host may publish
+  it("says the title window ended after 24 hours and the host may publish", async () => {
+    setUrl("?demo=1&state=queue&view=mission&queueStopped=1&titleWindow=passed");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+    const main = document.querySelector<HTMLElement>("main")!;
+    expect(main.textContent ?? "").toMatch(/the title window ended at .*\. You can publish\./);
+  });
+
+  // scenario: The title window ends and the host may publish
+  it("keeps the ended title window on the reveal page", async () => {
+    setUrl("?demo=1&state=queue&view=reveal&queueStopped=1&titleWindow=passed&stream=0");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    expect(await screen.findByText(/The title window ended/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publish reveal" })).toBeEnabled();
+  });
+
+  // scenario: A stopped queue with open turns names them before the reveal
+  it("keeps Publish off and names the open turns on the reveal page", async () => {
+    setUrl("?demo=1&state=queue&view=reveal&queueStopped=1&stream=0");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    const gate = (
+      await screen.findByText(/The queue is stopped\./, { selector: ".reveal-gate *" })
+    ).closest(".reveal-gate") as HTMLElement;
+    expect(gate.textContent ?? "").toContain("The queue is stopped.");
+    expect(gate.textContent ?? "").toContain("Publish opens when the last open turn ends.");
+    expect(gate.textContent ?? "").not.toContain("still running");
+    expect(screen.getByRole("button", { name: "Publish reveal" })).toBeDisabled();
+    // The queue is already stopped, so no second Stop is offered.
+    expect(screen.queryByRole("button", { name: "Stop the queue" })).toBeNull();
+    const blockers = document.getElementById("publish-blockers")!;
+    expect(blockers.textContent ?? "").toMatch(/still needs a turn/);
+  });
+
+  // scenario: The promoted queue blocker card offers Stop the queue
+  it("puts Stop in the top banner and says the paused clock waits", async () => {
+    setUrl("?demo=1&state=queue&view=reveal&paused=1&stream=0");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    const gate = (
+      await screen.findByText(/The event is paused/, { selector: ".reveal-gate *" })
+    ).closest(".reveal-gate") as HTMLElement;
+    expect(gate.textContent ?? "").toContain("The event is paused");
+    expect(gate.textContent ?? "").toContain("every deadline waits");
+    expect(within(gate).getByRole("button", { name: "Stop the queue" })).toBeInTheDocument();
+  });
+});
+
+describe("the Queue page is a real page", () => {
+  // scenario: The Queue page offers the queue actions
+  it("names a stopped queue and drops the running-batch claim", async () => {
+    setUrl("?demo=1&state=queue&view=plan&queueStopped=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Queue" });
+    const main = document.querySelector<HTMLElement>("main")!;
+    expect(main.textContent ?? "").toMatch(/Queue stopped/);
+    expect(main.textContent ?? "").toContain("Final editors have until");
+    expect(main.textContent ?? "").not.toContain("The queue sends each batch by itself");
+    expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop the queue" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open reveal preview" })).toBeInTheDocument();
+  });
+});
+
+describe("the queue setup after the queue starts", () => {
+  // scenario: The claim window locks when the event starts
+  it("keeps the claim window editable after joining closes and locks it at the start", async () => {
+    setUrl("?demo=1&view=setup&state=not-started&mode=Queue");
+    const first = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByLabelText("Claim window")).toBeEnabled();
+    first.unmount();
+
+    setUrl("?demo=1&view=setup&state=queue");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByLabelText("Claim window")).toBeDisabled();
+  });
+
+  // scenario: Queue setup names the claim and edit windows, not Round 1
+  it("says both windows stay after joining closes and lock at the start", async () => {
+    setUrl("?demo=1&view=setup&state=queue");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const main = document.querySelector<HTMLElement>("main")!;
+    expect(main.textContent ?? "").toContain("claim and edit windows are read-only");
+    expect(main.textContent ?? "").not.toContain("still change the claim and edit windows");
+    expect(main.textContent ?? "").not.toMatch(/round lengths/);
+  });
+});
+
+describe("the pack review after the start", () => {
+  // scenario: The pack review ask is disabled after the start and names a real control
+  it("says keep the seed or remove the person, not reopen the step", async () => {
+    setUrl("?demo=1&state=queue&packReview=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
+    const packRow = screen.getByText("Pack review").closest("li");
+    if (packRow) {
+      fireEvent.click(within(packRow as HTMLElement).getByRole("button", { name: /Open:/ }));
+    }
+    expect(
+      (await screen.findAllByText("The queue has started. Keep the seed or remove the person."))
+        .length,
+    ).toBeGreaterThan(0);
+    const main = document.querySelector<HTMLElement>("main")!;
+    expect(main.textContent ?? "").not.toContain("Reopen joining before you ask for a new seed.");
+  });
+});
+
+describe("the People banner and the paused clock", () => {
+  // scenario: The People open schedule banner names the queue history
+  it("says a queue event shows who edited what so far", async () => {
+    setUrl("?demo=1&state=queue&view=people&openSchedule=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    const main = document.querySelector<HTMLElement>("main")!;
+    expect(main.textContent ?? "").toContain("Participants see who edited what so far");
+    expect(main.textContent ?? "").not.toContain("full matrix");
+    expect(main.textContent ?? "").not.toContain("full mapping");
+  });
+
+  // scenario: A paused event shows no expired due time
+  it("puts the stopped queue's title window on hold while paused", async () => {
+    setUrl("?demo=1&state=queue&view=reveal&paused=1&queueStopped=1&queuePaused=1&stream=0");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    expect(
+      await screen.findByText("The title window waits until you resume the event."),
+    ).toBeInTheDocument();
+  });
+
+  // scenario: A paused event shows no expired due time
+  it("reads a holding due time as on hold while the event is paused", async () => {
+    setUrl("?demo=1&state=default&view=people&paused=1&turn=holding");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    const main = document.querySelector<HTMLElement>("main")!;
+    expect(main.textContent ?? "").toContain("Due time on hold until you resume");
+    expect(main.textContent ?? "").not.toMatch(/Due \d/);
+  });
+});
+
+describe("the reveal refresh after a stop", () => {
+  // scenario: The reveal gate refreshes as soon as the queue stops
+  it("loads the reveal package again without waiting for the 30 s poll", async () => {
+    setUrl("?demo=1&state=queue&view=reveal&stream=0");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    await waitFor(() => expect(vi.mocked(loadRevealPackage)).toHaveBeenCalled());
+    const gate = (
+      await screen.findByText(/The queue is still running/, { selector: ".reveal-gate *" })
+    ).closest(".reveal-gate") as HTMLElement;
+    vi.mocked(loadRevealPackage).mockClear();
+    fireEvent.click(within(gate).getByRole("button", { name: "Stop the queue" }));
+    const dialog = screen.getByRole("dialog", { name: "Stop the queue?" });
+    expect(dialog).toHaveTextContent("24 hours");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop the queue" }));
+
+    expect(vi.mocked(stopQueueEvent)).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(vi.mocked(loadRevealPackage)).toHaveBeenCalled());
+  });
+});

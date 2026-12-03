@@ -134,6 +134,7 @@ import { SetupSkeleton, SetupView } from "./views/Setup";
 import { PeopleSkeleton, PeopleView } from "./views/People";
 import type { FillInTarget } from "./FillInLauncher";
 import { PlannerSkeleton, PlannerView } from "./views/Planner";
+import { QueueView } from "./views/QueueView";
 import { RevealSkeleton, RevealView } from "./views/Reveal";
 
 type LoadStatus = "loading" | "ready" | "error";
@@ -855,6 +856,13 @@ export default function App() {
     );
   }
 
+  /** D-124/D-126: a stop or a decision changes the reveal gate at once. */
+  function refreshReveal() {
+    return loadRevealPackage(scenario)
+      .then(setRevealPackage)
+      .catch(() => undefined);
+  }
+
   function refreshPlan() {
     return refreshRegion("plan", async () => setPlan(await loadPlan(scenario)));
   }
@@ -1389,9 +1397,13 @@ export default function App() {
         );
       }
       void refreshMission();
+      // The reveal gate reads the same turns. Refresh it now, or a resolved
+      // turn keeps Publish off until the 30 s poll (R7 #6).
+      void refreshReveal();
     } catch (error) {
       showError(`Could not apply the decision. ${errorDetail(error)}`);
       void refreshMission();
+      void refreshReveal();
     }
   }
 
@@ -1522,14 +1534,21 @@ export default function App() {
         // refusal, so a mission publish that races a new turn still explains
         // itself (MSW-254).
         const packageData = await loadRevealPackage(scenario);
+        const blockers =
+          revealed.blocked.length > 0 ? revealed.blocked : (packageData?.publishBlockers ?? []);
         if (packageData) {
           setRevealPackage({
             ...packageData,
-            publishBlockers: revealed.blocked,
+            publishBlockers: blockers,
           });
         }
+        // A refusal without a blocker used to close the dialog with no word
+        // (R7 #1). Never leave the host without a reason.
+        if (blockers.length === 0) {
+          setToast("The reveal did not publish. Open the Reveal show and try again.");
+        }
         setView("reveal");
-        return { published: false, blocked: revealed.blocked };
+        return { published: false, blocked: blockers };
       }
       // The screen reports the package's own publish state. Forcing
       // `published` here once claimed a reveal that the package still
@@ -1711,6 +1730,7 @@ export default function App() {
       if (result.alreadyStopped) {
         setToast("The queue was already stopped.");
         void refreshMission();
+        void refreshReveal();
         return;
       }
       const stopped =
@@ -1734,6 +1754,9 @@ export default function App() {
           : null;
       setToast(["Queue stopped.", stopped, titles].filter(Boolean).join(" "));
       void refreshMission();
+      // D-126: the stop changes what blocks the reveal. Refresh the package
+      // now, so Publish either enables or shows the open turns at once.
+      void refreshReveal();
     } catch (error) {
       showError(`Could not stop the queue. ${errorDetail(error)}`);
     }
@@ -1940,6 +1963,16 @@ export default function App() {
         onOpenSettings={() => setView("settings")}
         timezone={settings?.timezone}
       />
+    ) : view === "plan" && mission?.event?.mode === "Queue" && mission.queueOverview ? (
+      <QueueView
+        event={mission.event}
+        overview={mission.queueOverview}
+        timezone={settings?.timezone}
+        onAction={notify}
+        onStopQueue={handleStopQueue}
+        onOpenReveal={() => setView("reveal")}
+        onOpenMission={() => setView("mission")}
+      />
     ) : view === "plan" && plan ? (
       <PlannerView
         data={plan}
@@ -2013,6 +2046,7 @@ export default function App() {
         onStopQueue={handleStopQueue}
         mode={mission?.event?.mode}
         event={mission?.event}
+        queue={mission?.queueOverview}
         pendingLateSeeds={mission?.lateSeeds.length ?? 0}
         decisions={mission?.decisions}
         onDecision={(decision, action, hours) => {
@@ -2073,6 +2107,7 @@ export default function App() {
         onOpenPeople={() => setView("people")}
         backupRefresh={backupRefresh}
         mode={mission?.event?.mode}
+        eventName={mission?.event?.name}
       />
     ) : view === "audit" && audit ? (
       <>

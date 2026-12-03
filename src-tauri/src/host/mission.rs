@@ -2,12 +2,13 @@
 
 use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundStatus};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DeadlineRepo, EventRecord, LateSeedRepo, PackRepo,
+    AssignmentRepo, AuditRepo, Db, DeadlineRepo, EventRecord, EventRepo, LateSeedRepo, PackRepo,
     ParticipantRepo, PlanRepo, RoundRepo, TrackRepo,
 };
 use swap_engine::{
-    EventSettings, Mode, fill_in_candidates, next_queue_release, paused_since, pending_late_seeds,
-    queue_coverage, queue_done, queue_release_wall_times, queue_tracks_out, unresolved_turns,
+    EventSettings, Mode, QueuePhase, fill_in_candidates, next_queue_release, paused_since,
+    pending_late_seeds, queue_coverage, queue_done, queue_phase, queue_release_wall_times,
+    queue_title_deadline, queue_title_window_passed, queue_tracks_out, unresolved_turns,
     unresolved_turns_for_rounds,
 };
 use tauri::{AppHandle, Manager, State};
@@ -129,6 +130,8 @@ pub(super) fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, S
     // D-124: a queue has no rounds. A long queue can open more waves than the
     // track count suggests, so the tracks-derived exchange count must never
     // mark Reveal current while the queue still has a turn to offer.
+    // D-126: the engine says a stopped queue is done only when no turn is
+    // open, so the page never calls a blocked reveal ready.
     let queue_done = if settings.mode == Mode::Queue && event.state == EventState::Active {
         Some(queue_done(db, &event.id, now_secs()).map_err(|error| error.to_string())?)
     } else {
@@ -1153,12 +1156,24 @@ pub(super) fn mission_control_with_health(
         let release = next_queue_release(db, &event.id, now_secs()).ok();
         // D-124: the page knows when the queue is done, so it never says a
         // batch is next after the last turn.
+        let stopped = queue_phase(db, &event.id, now_secs()).map_err(|error| error.to_string())?
+            == QueuePhase::Stopped;
+        let active_turns =
+            AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
+        // D-126: a stopped queue with a turn still open is not done. The
+        // engine's reveal gate refuses that state, so the card must not say
+        // "the reveal is ready".
         let done = queue_done(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
         // D-125: the stop confirmation names what stops. The list is empty
         // once the queue is done, so the action never reads "0 tracks".
         let tracks_out = queue_tracks_out(db, &event.id, now_secs())
             .map_err(|error| error.to_string())?
             .len();
+        // D-126: the title deadline stays on Mission control after a stop.
+        let titles_due_at =
+            queue_title_deadline(db, &event.id).map_err(|error| error.to_string())?;
+        let titles_passed = queue_title_window_passed(db, &event.id, now_secs())
+            .map_err(|error| error.to_string())?;
         let mut counts: std::collections::BTreeMap<String, usize> =
             std::collections::BTreeMap::new();
         for gap in &coverage.gaps {
@@ -1195,6 +1210,10 @@ pub(super) fn mission_control_with_health(
             next_wave: release.map(|release| release.batch).unwrap_or(0),
             next_release_at: release.map(|release| release.next_at).unwrap_or(0),
             done,
+            stopped,
+            open_turns: active_turns.len(),
+            titles_due_at,
+            titles_passed,
             tracks_out,
         })
     } else {
@@ -1263,9 +1282,27 @@ pub(super) fn mission_control_with_health(
 /// The open starter pack review marks of one event (MSW-124).
 pub(super) fn seed_reviews(db: &Db, event_id: &str) -> Result<Vec<SeedReviewDto>, String> {
     // D-125: after the first step closes, the ask is disabled and names the
-    // step that the host must reopen. The engine owns the sentence.
-    let blocked = swap_engine::seed_review::resend_blocked_reason(db, event_id)
-        .map_err(|error| error.to_string())?;
+    // step that the host must reopen. Once the queue or the schedule starts,
+    // that step has no reopen control, so the reason names the controls that
+    // exist: keep the seed, or remove the person.
+    let event = EventRepo::get(db.conn(), event_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "there is no event".to_string())?;
+    let started = matches!(event.state, EventState::Active | EventState::Paused);
+    let blocked = if started {
+        let queue = serde_json::from_str::<EventSettings>(&event.settings_json)
+            .map(|settings| settings.mode)
+            .unwrap_or(Mode::Classic)
+            == Mode::Queue;
+        Some(if queue {
+            "The queue has started. Keep the seed or remove the person.".to_string()
+        } else {
+            "The schedule has started. Keep the seed or remove the person.".to_string()
+        })
+    } else {
+        swap_engine::seed_review::resend_blocked_reason(db, event_id)
+            .map_err(|error| error.to_string())?
+    };
     Ok(swap_engine::seed_reviews(db, event_id)
         .map_err(|error| error.to_string())?
         .into_iter()

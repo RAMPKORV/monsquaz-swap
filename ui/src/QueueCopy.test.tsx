@@ -111,11 +111,14 @@ describe("queue copy", () => {
     expectNoRound("people", "Participants");
   });
 
-  it("keeps the queue plan view in queue language", async () => {
+  it("keeps the queue page in queue language and offers its actions", async () => {
     setUrl("?demo=1&state=queue&view=plan");
     render(<App />);
-    await screen.findByRole("heading", { name: "The queue runs in batches" });
-    expectNoRound("plan", "The queue runs in batches");
+    await screen.findByRole("heading", { level: 1, name: "Queue" });
+    expect(screen.getByRole("button", { name: "Send now" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop the queue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open reveal preview" })).toBeInTheDocument();
+    expectNoRound("plan", "Send now");
   });
 
   it("keeps the queue reveal in wave language", async () => {
@@ -148,8 +151,8 @@ describe("queue copy", () => {
     await screen.findByRole("heading", { level: 1, name: "Autumn Queue" });
     fireEvent.click(screen.getByRole("button", { name: "Queue" }));
     await screen.findByRole("heading", { level: 1, name: "Queue" });
-    expect(screen.getByText("The queue runs in batches")).toBeInTheDocument();
-    expect(screen.getByText(/Batch \d releases/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send now" })).toBeInTheDocument();
+    expect(screen.getByText(/Batch \d/)).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(await screen.findByRole("option", { name: /go to queue/i })).toBeInTheDocument();
   });

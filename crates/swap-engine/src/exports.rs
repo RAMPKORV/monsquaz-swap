@@ -953,8 +953,13 @@ pub fn keepsakes(
     if !missing_final.is_empty() {
         missing_final.sort();
         missing_final.dedup();
+        // D-113: the host reads the owner's track, never an internal code.
+        let labels: Vec<String> = missing_final
+            .iter()
+            .map(|code| crate::copy::track_label(db.conn(), event_id, code))
+            .collect();
         return Err(ExportError::MissingFinalAudio {
-            tracks: missing_final.join(", "),
+            tracks: labels.join(", "),
         });
     }
     if let Some((track, round)) = missing_own.into_iter().next() {

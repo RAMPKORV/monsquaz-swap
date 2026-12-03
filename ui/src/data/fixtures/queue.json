@@ -1043,10 +1043,14 @@
         "nextReleaseAt": 1795546800,
         "nextWave": 3,
         "offeredPairs": 2,
+        "openTurns": 5,
         "paused": 0,
         "people": 10,
         "possiblePairs": 90,
+        "stopped": false,
         "targetHandoffs": 40,
+        "titlesDueAt": null,
+        "titlesPassed": false,
         "tracks": 10,
         "tracksOut": 10,
         "waitingClaims": 30
@@ -1172,6 +1176,7 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1207,6 +1212,7 @@
             "state": "offered",
             "trackCode": "SG9DBL"
           },
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1242,6 +1248,7 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1277,6 +1284,7 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1305,6 +1313,7 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1340,6 +1349,7 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1375,6 +1385,7 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1417,6 +1428,7 @@
             "state": "offered",
             "trackCode": "SUENNZ"
           },
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1445,6 +1457,7 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1480,6 +1493,7 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",

@@ -657,6 +657,10 @@
             "reason": "This turn is closed."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -685,6 +689,10 @@
             "reason": "This turn is closed."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -713,6 +721,10 @@
             "reason": "This turn is closed."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1092,6 +1104,7 @@
       "editable": [
         "round_length",
         "final_round_length",
+        "claim_window",
         "extension_policy",
         "auto_skip"
       ],

@@ -490,7 +490,13 @@ fn a_missing_final_audio_file_rejects_the_whole_batch_with_a_reason() {
     let error = keepsakes(&fixture.db, &fixture.store, EVENT, T3 + 300).unwrap_err();
     match error {
         ExportError::MissingFinalAudio { tracks } => {
-            assert!(tracks.contains(&target), "the reason names {target}");
+            // D-113: the reason names the owner's track, never a code.
+            let label = swap_engine::copy::track_label(fixture.db.conn(), EVENT, &target);
+            assert!(
+                tracks.contains(&label),
+                "the reason names {label}: {tracks}"
+            );
+            assert!(!tracks.contains(&target), "no code in {tracks}");
         }
         other => panic!("expected a stated failure, got {other}"),
     }

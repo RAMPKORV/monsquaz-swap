@@ -474,6 +474,15 @@ Feature: Host interface
     Then the step says "Start the queue"
     And no step names a schedule
 
+  Scenario: Hide names never says the host can see who made what
+    Given mission control with Hide names off
+    When the host turns on Hide names
+    Then mission control says that names are hidden for screen sharing
+    And mission control does not say that the host can see who made what
+    When the host opens the participants
+    Then the page header says that names are hidden for screen sharing
+    And the page header does not say that the host can see who made what
+
   Scenario: Hide names masks the schedule matrix
     Given a draft schedule
     And the host turned on Hide names
@@ -485,6 +494,12 @@ Feature: Host interface
     Given a rounds event whose Round 1 is open with fewer than two seeds
     When the host opens mission control
     Then the Round 1 card links to Delete event data in Settings
+
+  Scenario: Delete event data asks for the event name
+    Given an event in the desktop app
+    When the host chooses Delete event data
+    Then the dialog asks the host to type the event name
+    And the delete button stays off until the name matches
 
   Scenario: The runbook sits beside the handover sheet
     Given an event on mission control
@@ -581,6 +596,33 @@ Feature: Host interface
     Then the Queue nav item is not current
     And the sidebar keeps Mission control as the place to start the queue
 
+  Scenario: The Queue page offers the queue actions
+    Given a queue event
+    When the host opens the Queue page
+    Then the page shows the queue state
+    And the page offers Send now, Stop the queue, and the reveal
+    When the host stops the queue
+    Then the page says that the queue is stopped
+    And the page offers no batch that the bot will never send
+
+  Scenario: The People open schedule banner names the queue history
+    Given a queue event with the open schedule
+    When the host opens the participants
+    Then the banner says that participants see who edited what so far
+    And the banner does not promise a matrix or group names
+
+  Scenario: A paused event shows no expired due time
+    Given a paused event where a person holds a turn
+    When the host opens the participants
+    Then the due time reads as on hold until the host resumes
+    And the page shows no past due time
+
+  Scenario: The album export names the seed owner, not the track code
+    Given a submitted track with no final audio
+    When the host opens the album exports
+    Then the keepsake blocker names the seed owner's track
+    And the blocker shows no track code
+
   Scenario: The queue host downloads the runbook without a schedule
     Given a queue event with no schedule
     When the host opens the host files
@@ -592,7 +634,16 @@ Feature: Host interface
     When the host opens the reveal preview
     Then Publish reveal is not available
     And the page names the tracks that are still out
-    And the page says that Publish opens when the queue is done
+    And the page says that Publish opens when the queue is done or the host stops it
+
+  Scenario: A stopped queue with open turns names them before the reveal
+    Given a stopped queue with a turn still open
+    When the host opens the reveal preview
+    Then Publish reveal is not available
+    And the page says that the queue is stopped
+    And the page names each open turn
+    When the last open turn ends
+    Then Publish reveal is available
 
   Scenario: The host stops a running queue
     Given a queue event with tracks still out
@@ -603,13 +654,41 @@ Feature: Host interface
     When the host confirms
     Then the app stops the queue and starts no new batch
     And each final editor is asked to name a track
+    And Mission control keeps the final editors' title deadline
+
+  Scenario: The queue stop keeps the title deadline on Mission control
+    Given a queue event the host stopped
+    When the host opens mission control
+    Then the page names the final editors' deadline
+    And the line stays after the 30 s refresh
+
+  Scenario: The title window ends and the host may publish
+    Given a stopped queue whose title window has ended
+    When the host opens mission control
+    Then the page says that the title window ended
+    And the page says that the host can publish
+    When the host opens the reveal preview
+    Then the page keeps the title-window line
+    And Publish reveal is available
+
+  Scenario: The host can stop a paused queue
+    Given a paused queue event with a turn still open
+    When the host chooses Stop the queue
+    Then the app stops the queue without a resume first
+    And the paused page says that the queue is stopped
 
   Scenario: The promoted queue blocker card offers Stop the queue
     Given a queue event whose reveal is blocked by tracks that are still out
     When the host opens the blocked reveal card
-    Then the card offers Stop the queue
+    Then the top banner offers Stop the queue
     And the same confirmation opens
     And Publish stays off until the host stops the queue or the queue is done
+
+  Scenario: The reveal gate refreshes as soon as the queue stops
+    Given a queue reveal with tracks that are still out
+    When the host stops the queue from the reveal page
+    Then the reveal package loads again at once
+    And the page does not wait for the 30 s poll
 
   Scenario: Away dates are not offered after the lock
     Given a rounds event that has passed the schedule review
@@ -617,6 +696,12 @@ Feature: Host interface
     Then the menu offers no away dates
     And the menu names the away dates as a step before the lock
     And the menu points to Pause offers for the running event
+
+  Scenario: The away dialog names the planned rounds that hold a turn
+    Given a rounds event in the schedule review with a draft schedule
+    When the host adds away dates for a person
+    Then the dialog names the planned rounds that already give the person a turn
+    And the dialog says that the host can move one in the schedule
 
   Scenario: Away dates keep the plan and the toast says so
     Given a rounds event in the schedule review with a draft schedule
@@ -652,22 +737,24 @@ Feature: Host interface
     Then the pack review row shows the count of people
     And each review row reads "the first person" or "the second person"
 
-  Scenario: The pack review ask is disabled after Round 1 closes
-    Given a closed Round 1 with a seed that differs from the starter pack
+  Scenario: The pack review ask is disabled after the start and names a real control
+    Given an event whose first step is closed and whose schedule or queue has started
     When the host opens mission control
     Then the app disables Ask for a new file
-    And the app says that Round 1 is closed and the host can keep the seed
+    And the app says that the host can keep the seed or remove the person
+    And the app names no reopen control that the screen does not have
 
-  Scenario: Queue setup names joining and the windows, not Round 1
+  Scenario: Queue setup names the claim and edit windows, not Round 1
     Given a queue event in setup
     When the host opens the review
     Then the lock row names the claim and edit windows
+    And the lock row says that both lock when the host starts the queue
     And the lock row does not name a round length
 
-  Scenario: Queue setup adds the pack before joining closes
+  Scenario: Queue setup adds the pack before opening joining
     Given a queue event in setup
     When the host opens the starter pack help
-    Then the app says to add the pack before the host closes joining
+    Then the app says to add the pack before the host opens joining
     And the app says that the bot posts the pack in the announcement channel
 
   Scenario: A queue open schedule shows who edited what so far

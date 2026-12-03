@@ -64,6 +64,9 @@ VARIABLES
 vars == <<phase, seen, banned, holder, due, now, late, paused, pauseBegan,
           expiredWhilePaused>>
 
+\* D-126: every time judgement uses the pause start while the event is paused.
+Clock == IF paused THEN pauseBegan ELSE now
+
 Init ==
     /\ phase = [t \in Tracks |-> [p \in Participants |-> "idle"]]
     /\ seen = {}
@@ -93,7 +96,7 @@ Offer(t, p) ==
 Claim(t, p) ==
     /\ phase[t][p] = "offered"
     /\ holder[t] = NoOne
-    /\ now <= due[t][p]
+    /\ Clock <= due[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "claimed"]]
     /\ seen' = seen \cup {<<t, p>>}
     /\ holder' = [holder EXCEPT ![t] = p]
@@ -120,7 +123,7 @@ SkipBefore(t, p) ==
 
 Submit(t, p) ==
     /\ phase[t][p] = "claimed"
-    /\ now <= due[t][p]
+    /\ Clock <= due[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
     /\ UNCHANGED <<seen, banned, due, now, late, paused, pauseBegan,
@@ -129,7 +132,7 @@ Submit(t, p) ==
 \* The deadline passed and the holder still has the track. The host decides.
 PassDue(t, p) ==
     /\ phase[t][p] = "claimed"
-    /\ now > due[t][p]
+    /\ Clock > due[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "overdue"]]
     /\ UNCHANGED <<seen, banned, holder, due, now, late, paused, pauseBegan,
                    expiredWhilePaused>>
@@ -149,7 +152,7 @@ SubmitByHost(t, p) ==
 \* open. The turn ends and the late mark records it.
 SubmitLate(t, p) ==
     /\ phase[t][p] \in {"claimed", "overdue"}
-    /\ now > due[t][p]
+    /\ Clock > due[t][p]
     /\ late' = late \cup {<<t, p>>}
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]

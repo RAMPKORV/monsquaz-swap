@@ -110,6 +110,7 @@ function fromDecision(
   mode: "Classic" | "Queue",
   fillInFlow: "host_appoints" | "auto_chain" | "host_list",
   timezone?: string,
+  paused = false,
 ): QueueItem {
   const kind = (decision.kind in priority ? decision.kind : "Schedule") as QueueKind;
   let consequence = decision.detail;
@@ -123,7 +124,13 @@ function fromDecision(
       decision.dueAt != null ? formatInstant(decision.dueAt, timezone) : decision.deadline;
     consequence = [
       `${name} still has the track and can still send a file.`,
-      deadline ? `The deadline was ${deadline}.` : "",
+      // D-126: a paused event runs no deadline, so a raw due time is not
+      // "was"; it waits for the resume.
+      paused
+        ? "The deadline waits until you resume the event."
+        : deadline
+          ? `The deadline was ${deadline}.`
+          : "",
       used > 0 ? `You extended this turn ${countOf(used, "time")} of 2.` : "",
     ]
       .filter(Boolean)
@@ -327,7 +334,7 @@ export function buildQueue(
   }
   const decided = new Set<string>();
   for (const decision of mission.decisions) {
-    const item = fromDecision(decision, event.mode, event.fillInFlow, input.timezone);
+    const item = fromDecision(decision, event.mode, event.fillInFlow, input.timezone, paused);
     if (item.trackCode) {
       decided.add(`${item.trackCode}|${item.roundNo ?? 0}`);
     }

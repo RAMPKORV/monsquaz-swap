@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::Serialize;
 use swap_core::{EventState, RoundKind, RoundStatus};
-use swap_db::delete::{EventDeleteError, delete_event};
+use swap_db::delete::{EventDeleteError, delete_event_confirmed};
 use swap_db::{AuditRepo, Db, EventRecord, EventRepo, MetaRepo, PackRepo, PlanRepo, RoundRepo};
 use swap_engine::{
     EngineError, EventSettings, FillInFlow, Mode, SettingsLock, accept_late_seed, create_event_in,
@@ -204,7 +204,9 @@ pub(super) fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, S
         && matches!(event.state, EventState::Active | EventState::Paused)
     {
         // D-033: a queue claim and edit window lock when the queue starts.
-        editable.retain(|key| key != "round_length");
+        // Both are editable in the schedule review, and neither is after the
+        // start (R7 host M4).
+        editable.retain(|key| key != "round_length" && key != "claim_window");
         round_length_locked_reason =
             Some("The queue has started, so the claim and edit windows stay.".to_string());
     }
@@ -437,11 +439,25 @@ fn remove_event_files(data: &Path, hashes: &[String]) -> (usize, bool) {
 /// uses, their previews, and the app's own recovery copies. The backup folder
 /// that the host selected is an export and stays unchanged.
 #[tauri::command]
-pub async fn host_delete_event(app: AppHandle) -> Result<EventDeleteDto, String> {
+pub async fn host_delete_event(
+    app: AppHandle,
+    typed_name: String,
+) -> Result<EventDeleteDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| event_delete_error(EventDeleteError::NotFound))?;
-        let report = delete_event(&db, &event.id, now_secs()).map_err(event_delete_error)?;
+        let report = delete_event_confirmed(&db, &event.id, &typed_name, now_secs())
+            .map_err(|error| {
+                // The DB maps a live-work refusal to text. The host keeps its
+                // error codes for the dialog and passes the name check through.
+                if error.contains("open round") {
+                    event_delete_error(EventDeleteError::OpenRound)
+                } else if error.contains("live offer") {
+                    event_delete_error(EventDeleteError::LiveOffer)
+                } else {
+                    error
+                }
+            })?;
         let data = data_directory(&app)?;
 
         let (files_removed, mut warning) =
@@ -543,15 +559,15 @@ pub struct QueueStopDto {
     #[serde(flatten)]
     event: EventSummaryDto,
     /// The tracks that never reached the end of the queue.
-    tracks_out: usize,
+    pub(super) tracks_out: usize,
     /// Turns that stay open after the stop; their people were told.
-    open_turns: usize,
+    pub(super) open_turns: usize,
     /// Final editors that got a title ask (D-125).
-    titles_asked: usize,
+    pub(super) titles_asked: usize,
     /// The deadline of the title round, in UTC seconds.
-    title_due_at: Option<i64>,
+    pub(super) title_due_at: Option<i64>,
     /// True when the queue was already stopped; nothing changed.
-    already_stopped: bool,
+    pub(super) already_stopped: bool,
 }
 
 /// The host error codes for a starter pack upload (MSW-203).
@@ -1280,6 +1296,7 @@ mod tests {
             vec![
                 "round_length",
                 "final_round_length",
+                "claim_window",
                 "extension_policy",
                 "auto_skip"
             ]
@@ -1296,6 +1313,43 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error, "The rounds cannot change after Round 1 closes.");
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // D-033/D-126: both queue windows stay editable in the schedule review
+    // and lock when the queue starts. The setup names that reason.
+    #[test]
+    fn a_started_queue_locks_the_claim_and_edit_windows() {
+        let (db, directory) = test_db("queue-window-lock");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Queue Windows".to_string(),
+                mode: "Queue".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        EventRepo::set_state(
+            db.conn(),
+            &created.id,
+            swap_core::EventState::ScheduleReview,
+            100,
+        )
+        .unwrap();
+        let review = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert!(review.editable.contains(&"claim_window".to_string()));
+        assert!(review.editable.contains(&"round_length".to_string()));
+
+        EventRepo::set_state(db.conn(), &created.id, swap_core::EventState::Active, 101).unwrap();
+        let started = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert!(!started.editable.contains(&"claim_window".to_string()));
+        assert!(!started.editable.contains(&"round_length".to_string()));
+        assert_eq!(
+            started.round_length_locked_reason.as_deref(),
+            Some("The queue has started, so the claim and edit windows stay.")
+        );
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -1764,8 +1818,8 @@ mod tests {
             "the title window is 24 hours"
         );
         assert!(
-            swap_engine::queue_done(&db, &created.id, now_secs() + 60).unwrap(),
-            "the stopped queue is done"
+            !swap_engine::queue_done(&db, &created.id, now_secs() + 60).unwrap(),
+            "open turns keep the stopped queue open (D-126)"
         );
         // A second stop changes nothing and sends no second message.
         let again = stop_host_queue(&db).unwrap();

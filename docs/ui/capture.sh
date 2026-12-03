@@ -550,8 +550,17 @@ shot mission-queue-dark-zoom200 "view=mission&state=queue" 640 400
 # D-125: Stop the queue names what stops, with the still-out count.
 shot mission-queue-stop-dark-1280 "view=mission&state=queue&dialog=stop-queue" 1280 800
 shot mission-queue-stop-light-1280 "view=mission&state=queue&dialog=stop-queue&theme=light" 1280 800
-# D-125: the pack review ask is disabled after Round 1 closes.
+# D-125/D-126: the pack review ask names a real control after the start, and
+# the stopped queue keeps the title deadline on screen.
 shot mission-queue-pack-closed-dark-1280 "view=mission&state=queue&packReview=1" 1280 800
+shot mission-queue-stopped-dark-1280 "view=mission&state=queue&queueStopped=1" 1280 800
+shot mission-queue-stopped-light-1280 "view=mission&state=queue&queueStopped=1&theme=light" 1280 800
+# D-126: after the 24 h title window the host may publish.
+shot mission-queue-title-ended-dark-1280 "view=mission&state=queue&queueStopped=1&titleWindow=passed" 1280 800
+# R7 host: the Queue page is a real page, running and stopped.
+shot queue-page-dark-1280 "view=plan&state=queue" 1280 800
+shot queue-page-light-1280 "view=plan&state=queue&theme=light" 1280 800
+shot queue-page-stopped-dark-1280 "view=plan&state=queue&queueStopped=1" 1280 800
 shot mission-paused-dark-1280 "view=mission&paused=1" 1280 800
 shot mission-paused-dark-1024 "view=mission&paused=1" 1024 700
 shot mission-paused-light-1280 "view=mission&paused=1&theme=light" 1280 800
@@ -586,6 +595,10 @@ shot people-dense-dark-1280 "view=people&state=dense" 1280 800
 shot people-populated-light-1280 "view=people&theme=light" 1280 800
 shot people-away-dialog-dark-1280 "view=people&state=not-started&dialog=away" 1280 800
 shot people-away-dialog-dark-1024 "view=people&state=not-started&dialog=away" 1024 700
+# R7 host: the queue banner names the history, and a paused due time waits.
+shot people-queue-open-schedule-dark-1280 "view=people&state=queue&openSchedule=1" 1280 800
+shot people-queue-open-schedule-light-1280 "view=people&state=queue&openSchedule=1&theme=light" 1280 800
+shot people-paused-due-dark-1280 "view=people&state=default&paused=1&turn=holding" 1280 800
 # D-125: after the lock, the menu points away dates at Pause offers.
 pwshot people-away-closed-menu-dark-1280 "view=people&menu=first" 1280 800
 pwshot people-away-closed-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
@@ -974,6 +987,10 @@ pwshot reveal-queue-blockers-light-1280 "view=reveal&state=queue&stream=0&theme=
 # D-125: the blocked card offers the same Stop the queue confirmation.
 shot reveal-queue-stop-dark-1280 "view=reveal&state=queue&stream=0&dialog=stop-queue" 1280 800
 shot reveal-queue-stop-light-1280 "view=reveal&state=queue&stream=0&dialog=stop-queue&theme=light" 1280 800
+# D-126: a stopped queue names its open turns and keeps Publish off.
+shot reveal-queue-stopped-dark-1280 "view=reveal&state=queue&queueStopped=1&stream=0" 1280 1400
+shot reveal-queue-stopped-light-1280 "view=reveal&state=queue&queueStopped=1&stream=0&theme=light" 1280 1400
+shot reveal-queue-title-ended-dark-1280 "view=reveal&state=queue&queueStopped=1&titleWindow=passed&stream=0" 1280 1000
 # D-125: Hide names masks each blocker in the Publish dialog.
 shot mission-queue-publish-hide-names-dark-1280 "view=mission&state=queue&dialog=reveal&hideNames=1" 1280 800
 shot reveal-dense-dark-zoom200 "view=reveal&stream=0&state=dense" 640 1600
@@ -1120,6 +1137,14 @@ assert_text mission-expiry "view=mission&state=expiry" "Expired: 10"
 assert_text people-menu "view=people&state=not-started&menu=first" "Away dates (auto-resume)"
 assert_text people-away-closed-menu "view=people&menu=first" "Away dates (before the lock)"
 assert_text mission-queue-stop "view=mission&state=queue&dialog=stop-queue" "Stop the queue?"
+assert_text mission-queue-stopped "view=mission&state=queue&queueStopped=1" "final editors have until"
+assert_text mission-queue-pack-closed "view=mission&state=queue&packReview=1" "The queue has started. Keep the seed or remove the person."
+assert_text reveal-queue-stopped "view=reveal&state=queue&queueStopped=1&stream=0" "The queue is stopped."
+assert_text mission-queue-title-ended "view=mission&state=queue&queueStopped=1&titleWindow=passed" "the title window ended"
+assert_text reveal-queue-title-ended "view=reveal&state=queue&queueStopped=1&titleWindow=passed&stream=0" "The title window ended"
+assert_text queue-page-stopped "view=plan&state=queue&queueStopped=1" "Final editors have until"
+assert_text people-queue-open-schedule "view=people&state=queue&openSchedule=1" "who edited what so far"
+assert_text people-paused-due "view=people&state=default&paused=1&turn=holding" "Due time on hold until you resume"
 assert_text mission-queue-publish-hide-names "view=mission&state=queue&dialog=reveal&hideNames=1" "Track 10 still needs a turn."
 assert_text reveal-queue-blockers "view=reveal&state=queue&stream=0" "Stop the queue"
 assert_text settings-restore-preview-hide-names "view=settings&dialog=restore&restore=preview&hideNames=1" "A person"

@@ -371,7 +371,7 @@ export const pendingFields: readonly { file: string; count: number; reason: stri
   },
   {
     file: "views/Settings.tsx",
-    count: 2,
+    count: 3,
     reason: "Settings follows the setup flow pilot.",
   },
   {

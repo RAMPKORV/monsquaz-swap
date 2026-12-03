@@ -2612,6 +2612,7 @@ async fn a_seed_dm_to_an_queue_event_without_late_seeds_is_refused() {
                 .message
                 .content
                 .contains("This event takes no new seeds.")
+            && dm.message.content.contains("Ask the host to add you.")
     }));
 }
 
@@ -5019,6 +5020,12 @@ async fn a_join_command_creates_a_signed_up_participant() {
     assert_eq!(participant.membership, Membership::SignedUp);
     assert_eq!(participant.timezone, "UTC");
     assert_eq!(participant.max_handoffs, 20);
+    // R7 participant M2: the join DM is in the durable outbox, not sent
+    // outside it. The worker delivers it and sets the DM cursor.
+    swap_engine::DeliveryWorker::new(db.clone(), fixture.store.clone())
+        .drain(discord.as_ref(), T5 + 1, 100)
+        .await
+        .unwrap();
     let cursor = {
         let db = db.lock().unwrap();
         DmCursorRepo::get(db.conn(), "user-join").unwrap().unwrap()
@@ -6090,25 +6097,14 @@ fn the_start_names_the_rounds_that_the_away_dates_take() {
     assert!(queued_dms(&fixture.db, &user(1), "The schedule has started.").is_empty());
 }
 
-// D-124: away dates added after a plan keep the edit and name the planned
-// turns that still stand.
-// scenario: Away dates after a plan name the turns that still stand
+// D-126: after the lock the engine refuses away dates. Pause new offers is
+// the tool then.
+// scenario: Away dates are refused after the lock
 #[test]
-fn away_after_a_plan_names_the_turns_that_still_stand() {
+fn away_dates_are_refused_after_the_lock() {
     let fixture = Fixture::new(4, 0);
     fixture.lock_and_schedule();
-    let plan = PlanRepo::latest(fixture.db.conn(), EVENT)
-        .unwrap()
-        .expect("a plan exists");
-    let cells = PlanRepo::list_assignments(fixture.db.conn(), EVENT, plan.version).unwrap();
-    let rounds: Vec<u32> = cells
-        .iter()
-        .filter(|cell| cell.participant_id == user(0))
-        .map(|cell| cell.round + 2)
-        .collect();
-    assert!(!rounds.is_empty());
-
-    add_availability(
+    let refused = add_availability(
         &fixture.db,
         EVENT,
         &user(0),
@@ -6117,20 +6113,24 @@ fn away_after_a_plan_names_the_turns_that_still_stand() {
         None,
         T2 + 1,
     )
-    .unwrap();
-    let away = queued_dms(&fixture.db, &user(0), "marked you away");
-    assert_eq!(away.len(), 1, "{away:?}");
+    .unwrap_err();
     assert!(
-        away[0].contains(&format!("still gives you a turn in Round {}", rounds[0])),
-        "{away:?}"
+        matches!(
+            refused,
+            EngineError::WrongEventState {
+                expected: "draft or signup",
+                ..
+            }
+        ),
+        "{refused:?}"
     );
-    assert!(away[0].contains("The host can move that turn."), "{away:?}");
     assert!(
-        PlanRepo::latest(fixture.db.conn(), EVENT)
+        swap_db::AvailabilityRepo::list_for_event(fixture.db.conn(), EVENT)
             .unwrap()
-            .is_some(),
-        "the edit keeps the plan"
+            .is_empty(),
+        "no away range is stored"
     );
+    assert!(queued_dms(&fixture.db, &user(0), "marked you away").is_empty());
 }
 
 // R3 M4: the queue reads no away dates, so the app does not take them.

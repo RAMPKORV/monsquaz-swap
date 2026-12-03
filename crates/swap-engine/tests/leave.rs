@@ -1258,3 +1258,46 @@ async fn a_person_who_left_can_ask_the_host_to_restore_them() {
             .any(|update| update.message.content.contains("You left this swap."));
     assert!(!left);
 }
+
+// R7 participant S8 / D-107: a left person who runs join or status reads the
+// route back and gets the restore button, even without the leave receipt.
+// scenario: A left person who asks again reads the restore route
+#[tokio::test]
+async fn a_left_person_who_asks_again_reads_the_restore_route() {
+    let fixture = Fixture::started(3, EventSettings::default());
+    let person = user(0);
+    leave_event(&fixture.db, EVENT, &person, LeaveActor::Participant, T4 + 3).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let (service, _db) = service(fixture.db, fixture.store, discord.clone(), T4 + 10);
+    for command in [SlashCommand::Join, SlashCommand::Status] {
+        service
+            .process(InboundEvent::SlashCommand {
+                interaction: InteractionRef::new("i-left", "token"),
+                user_id: DiscordUserId::new(&person),
+                guild_id: None,
+                author_name: None,
+                command,
+                options: Default::default(),
+            })
+            .await
+            .unwrap();
+        let reply = discord
+            .ephemeral_replies()
+            .last()
+            .map(|reply| reply.reply.clone())
+            .expect("the answer is private");
+        assert!(
+            reply.content.contains("Ask the host to restore you"),
+            "{}",
+            reply.content
+        );
+        assert!(
+            reply
+                .buttons
+                .iter()
+                .any(|button| button.label == "Ask the host to restore me"),
+            "{:?}",
+            reply.buttons
+        );
+    }
+}

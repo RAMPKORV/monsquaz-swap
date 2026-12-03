@@ -106,8 +106,8 @@ describe("starter pack review (MSW-124)", () => {
     expect(vi.mocked(decideSeedReview)).toHaveBeenCalledWith("SP6SB8", true);
   });
 
-  // scenario: The pack review ask is disabled after Round 1 closes
-  it("disables the resend ask after Round 1 closes and names the reason", async () => {
+  // scenario: The pack review ask is disabled after the start and names a real control
+  it("disables the resend ask after the start and names a control that exists", async () => {
     await openMission("?demo=1&static=1&view=mission&state=quiet&packReview=1");
     const card = screen.getByRole("region", {
       name: "2 seeds differ from the starter pack",
@@ -116,9 +116,8 @@ describe("starter pack review (MSW-124)", () => {
       name: "Ask for a new file",
     })[0]!;
     expect(resend).toBeDisabled();
-    expect(card).toHaveTextContent(
-      "Round 1 is closed. Reopen Round 1 before you ask for a new seed.",
-    );
+    // The schedule has started, so round one cannot reopen from this screen.
+    expect(card).toHaveTextContent("The schedule has started. Keep the seed or remove the person.");
   });
 
   it("asks for a resend before Round 1 closes and states what the person gets", async () => {

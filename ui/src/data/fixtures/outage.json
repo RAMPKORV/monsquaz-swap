@@ -1394,6 +1394,19 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1429,6 +1442,19 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1464,6 +1490,19 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1499,6 +1538,19 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1534,6 +1586,19 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1569,6 +1634,19 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1604,6 +1682,19 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1646,6 +1737,19 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1674,6 +1778,19 @@
             "reason": "The file is already in."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1709,6 +1826,19 @@
             "reason": "This turn is closed."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1744,6 +1874,19 @@
             "reason": "This turn is closed."
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -1786,6 +1929,19 @@
             "reason": null
           },
           "offer": null,
+          "plannedRounds": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
           "restoreExpiresAt": null,
           "restorePending": false,
           "role": "Participant",
@@ -4313,6 +4469,7 @@
       "editable": [
         "round_length",
         "final_round_length",
+        "claim_window",
         "extension_policy",
         "auto_skip"
       ],

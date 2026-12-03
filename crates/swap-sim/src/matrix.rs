@@ -958,7 +958,7 @@ impl<'a> CaseRunner<'a> {
         self.round_deadline_at.clear();
         for round in 0..self.plan_rounds {
             let window = if round + 1 == self.plan_rounds {
-                self.settings.final_round_window_secs
+                self.settings.final_round_secs()
             } else {
                 self.settings.round_window_secs
             };
@@ -3254,7 +3254,7 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
     let mut settings = EventSettings {
         rounds: Some(rounds),
         round_window_secs: DAY,
-        final_round_window_secs: 2 * DAY,
+        final_round_window_secs: Some(2 * DAY),
         claim_window_secs: DAY,
         handoff_policy: Some("Strict".to_string()),
         group_mode: Some("Single group".to_string()),

@@ -446,7 +446,7 @@
           "subject": "Mateus's seed · Noor"
         },
         {
-          "action": "Seed intake closed and participants fixed",
+          "action": "Joining closed and participants fixed",
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "atSeconds": 1795456800,
@@ -464,7 +464,7 @@
           "subject": ""
         },
         {
-          "action": "Seed intake opened",
+          "action": "Joining opened",
           "actor": "Host",
           "at": "16 Nov, 20:01",
           "atSeconds": 1794855660,
@@ -562,10 +562,6 @@
             {
               "label": "Fill-in window (seconds)",
               "value": "86400"
-            },
-            {
-              "label": "Final round length (seconds)",
-              "value": "172800"
             },
             {
               "label": "Group count",
@@ -2096,6 +2092,7 @@
         "statusPost": true
       },
       "editable": [
+        "final_round_length",
         "extension_policy",
         "auto_skip"
       ],

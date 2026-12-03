@@ -12,8 +12,9 @@ Feature: Deadlines, reminders, and extensions
 
   Scenario: The final exchange round uses the final duration
     Given the host opens the last exchange round
-    Then the round deadline is 48 hours after the open
+    Then the round deadline is the final round length after the open
     And every offer in that round uses that deadline
+    And an event with no final round length uses the round length
 
   Scenario: The host opens at most one round at a time
     Given a classic event with one open round

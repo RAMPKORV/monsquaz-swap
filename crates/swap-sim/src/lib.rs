@@ -167,7 +167,7 @@ fn run_inner(
     let db = Db::open_in_memory()?;
     let settings = EventSettings {
         rounds: config.rounds,
-        final_round_window_secs: CLAIM_WINDOW,
+        final_round_window_secs: Some(CLAIM_WINDOW),
         ..EventSettings::default()
     };
     create_event_with_secret(

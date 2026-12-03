@@ -46,10 +46,6 @@
               "value": "86400"
             },
             {
-              "label": "Final round length (seconds)",
-              "value": "172800"
-            },
-            {
               "label": "Group count",
               "value": "2"
             },

@@ -52,7 +52,9 @@ pub enum ExtensionPolicy {
 pub struct EventSettings {
     pub mode: Mode,
     pub rounds: Option<u32>,
-    pub final_round_window_secs: i64,
+    /// The length of the final round. `None` (the default) follows the round
+    /// window. An old event keeps its stored value as an explicit choice.
+    pub final_round_window_secs: Option<i64>,
     pub seed_min: u32,
     pub claim_window_secs: i64,
     pub round_window_secs: i64,
@@ -122,7 +124,7 @@ impl Default for EventSettings {
         Self {
             mode: Mode::Classic,
             rounds: None,
-            final_round_window_secs: 48 * 60 * 60,
+            final_round_window_secs: None,
             seed_min: 2,
             claim_window_secs: 24 * 60 * 60,
             round_window_secs: 24 * 60 * 60,
@@ -228,7 +230,7 @@ impl EventSettings {
         if self.round_window_secs <= 0 {
             return Err(SettingsError::RoundWindow);
         }
-        if self.final_round_window_secs <= 0 {
+        if self.final_round_window_secs.is_some_and(|secs| secs <= 0) {
             return Err(SettingsError::FinalRoundWindow);
         }
         if self.seed_min < 2 {
@@ -341,7 +343,12 @@ impl EventSettings {
         Ok(())
     }
 
-    /// The effective pack type. An event with no value uses the default.
+    /// The length of the final round: its own value, or the round window.
+    pub fn final_round_secs(&self) -> i64 {
+        self.final_round_window_secs
+            .unwrap_or(self.round_window_secs)
+    }
+
     /// The nested level shape. An empty list means a flat plan.
     pub fn levels(&self) -> Vec<swap_core::GroupLevel> {
         self.group_levels.clone().unwrap_or_default()
@@ -494,6 +501,28 @@ mod tests {
             };
             assert_eq!(settings.validate().is_ok(), valid, "{hours}");
         }
+    }
+
+    #[test]
+    fn the_final_round_follows_the_round_window_unless_the_event_stores_one() {
+        let settings = EventSettings {
+            round_window_secs: 72 * 3_600,
+            ..EventSettings::default()
+        };
+        assert_eq!(settings.final_round_window_secs, None);
+        assert_eq!(settings.final_round_secs(), 72 * 3_600);
+        let old: EventSettings =
+            serde_json::from_str(r#"{"final_round_window_secs": 172800}"#).unwrap();
+        assert_eq!(old.final_round_window_secs, Some(172_800));
+        assert_eq!(old.final_round_secs(), 172_800);
+        let none: EventSettings =
+            serde_json::from_str(r#"{"final_round_window_secs": null}"#).unwrap();
+        assert_eq!(none.final_round_window_secs, None);
+        let zero = EventSettings {
+            final_round_window_secs: Some(0),
+            ..EventSettings::default()
+        };
+        assert_eq!(zero.validate(), Err(SettingsError::FinalRoundWindow));
     }
 
     #[test]

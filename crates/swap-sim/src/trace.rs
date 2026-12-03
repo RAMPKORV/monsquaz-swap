@@ -327,7 +327,7 @@ impl TraceContext {
                 "a fallback phase is outside the trace scope".to_string(),
             ));
         }
-        if settings.round_window_secs != settings.final_round_window_secs {
+        if settings.round_window_secs != settings.final_round_secs() {
             return Err(TraceError::Trace(
                 "the trace model needs one claim window for every round".to_string(),
             ));

@@ -969,11 +969,9 @@ mod tests {
         assert_eq!(entries.len(), 4);
         assert_eq!(entries[0].action, "Schedule generated");
         assert_eq!(entries[0].subject, "Plan v1");
-        assert_eq!(
-            entries[1].action,
-            "Seed round closed and participants fixed"
-        );
-        assert_eq!(entries[2].action, "Seed round opened");
+        // D-116: the stored seed-round actions read as Round 1.
+        assert_eq!(entries[1].action, "Round 1 closed and participants fixed");
+        assert_eq!(entries[2].action, "Round 1 opened");
 
         let again = generate_host_plan(&db).unwrap();
         assert_eq!(again.status, "Draft");

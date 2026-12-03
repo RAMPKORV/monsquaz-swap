@@ -411,7 +411,7 @@ export function SetupView({
             : locked && editable.size === 0
               ? "The event is revealed."
               : locked
-                ? "Joining is closed, so most settings are locked. You can still change the round length, the extension rule, and auto-skip."
+                ? "Joining is closed, so most settings are locked. You can still change the round lengths, the extension rule, and auto-skip."
                 : `Change the settings of ${data.event?.name}. These choices lock when you close joining.`
         }
         actions={editing ? null : <span className="page-header__note">New event draft</span>}
@@ -673,6 +673,8 @@ function LockedSetup({
   // MSW-114: the control shows the bound that the phase chain allows, and it
   // says why it is read-only when no round can change.
   const lengthEditable = editable.has("round_length");
+  // The final round length follows the round window when it is empty.
+  const finalEditable = draft.mode !== "Queue" && editable.has("final_round_length");
   // The reason belongs to the next length change, so the select starts empty.
   const [reasonPicked, setReasonPicked] = useState(false);
   const lengthReason = data.roundLengthLockedReason;
@@ -776,6 +778,37 @@ function LockedSetup({
               ) : null}
             </div>
           ) : null}
+          {finalEditable ? (
+            <div className="form-grid">
+              <Field
+                label="Final round length"
+                htmlFor="locked-final-round-window"
+                helpId="locked-final-round-help"
+                help="Hours for the last round. Leave it empty to use the round window. Once the final round opens, its deadline stays."
+              >
+                <div className="number-control">
+                  <input
+                    id="locked-final-round-window"
+                    data-field="locked-final-round-window"
+                    aria-describedby="locked-final-round-help"
+                    className="input"
+                    type="number"
+                    min={12}
+                    max={336}
+                    placeholder={String(draft.roundWindowHours)}
+                    value={draft.finalRoundWindowHours ?? ""}
+                    onChange={(event) =>
+                      update(
+                        "finalRoundWindowHours",
+                        event.target.value === "" ? null : Number(event.target.value) || 12,
+                      )
+                    }
+                  />
+                  <span>hours</span>
+                </div>
+              </Field>
+            </div>
+          ) : null}
           {/* D-118: the engine keeps these editable after the lock. */}
           {editable.has("extension_policy") || editable.has("auto_skip") ? (
             <TurnRulesFields draft={draft} update={update} />
@@ -817,6 +850,7 @@ function LockedSetup({
           onAction={onAction}
           showReadiness={false}
           hideRoundWindow={showLength}
+          hideFinalRound={finalEditable}
           onStatusPost={(statusPost) => update("statusPost", statusPost)}
         />
       </section>
@@ -2174,6 +2208,7 @@ function ReviewStep({
   onStatusPost,
   showReadiness = true,
   hideRoundWindow = false,
+  hideFinalRound = false,
 }: {
   data: SetupData;
   draft: EventDraft;
@@ -2186,6 +2221,8 @@ function ReviewStep({
   showReadiness?: boolean;
   /** The change card owns the window when the host can still change it. */
   hideRoundWindow?: boolean;
+  /** The locked setup edits the final round length in its own field. */
+  hideFinalRound?: boolean;
 }) {
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
@@ -2248,7 +2285,7 @@ function ReviewStep({
             }
           />
         )}
-        {draft.mode === "Queue" ? null : (
+        {draft.mode === "Queue" || hideFinalRound ? null : (
           <ReviewRow
             label="Final round"
             value={`${draft.finalRoundWindowHours ?? draft.roundWindowHours} hours`}

@@ -171,7 +171,7 @@ fn the_runbook_carries_the_real_settings_and_deadlines() {
         rounds: Some(3),
         claim_window_secs: 1_800,
         round_window_secs: 7_200,
-        final_round_window_secs: 3_600,
+        final_round_window_secs: Some(3_600),
         claim_reminder_secs: Some(900),
         ..EventSettings::default()
     };
@@ -185,6 +185,10 @@ fn the_runbook_carries_the_real_settings_and_deadlines() {
     assert_eq!(data.rounds, 4);
     assert_eq!(data.tracks, 5);
     assert_eq!(data.participants, 5);
+    // D-121: the runbook says when to use it, like the Exports card.
+    let when = "Use the runbook when you plan or run the event offline: it lists the settings, the steps, and what to do when something fails.";
+    assert!(markdown.contains(when), "{markdown}");
+    assert!(html.contains(when), "{html}");
     assert!(markdown.contains("| Claim window | 30 minutes (1800 s) |"));
     assert!(markdown.contains("| Turn window | 2 hours (7200 s) |"));
     assert!(markdown.contains("| Final turn window | 1 hour (3600 s) |"));
@@ -204,7 +208,8 @@ fn the_runbook_carries_the_real_settings_and_deadlines() {
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     assert!(markdown.contains(&seed_iso), "{markdown}");
     assert!(html.contains(&seed_iso));
-    assert!(markdown.contains(&format!("| R1 | Seed round | {seed_iso} |")));
+    assert!(markdown.contains(&format!("| R1 | Round 1 | {seed_iso} |")));
+    assert!(!markdown.contains("Seed round"), "{markdown}");
 
     // D-117: the runbook names no schedule commitment.
     assert!(!markdown.contains("Commitment"));

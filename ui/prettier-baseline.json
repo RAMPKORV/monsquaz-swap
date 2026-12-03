@@ -2,25 +2,7 @@
   "reason": "Files that predate the Prettier gate (MSW-146, 2026-12-01). The rollout must not reformat the tree. Format a file and remove its entry when you next change it.",
   "entries": [
     {
-      "file": "ui/e2e/queue.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/e2e/classic.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/e2e/fresh.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/e2e/playtest.ts",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1
@@ -62,18 +44,6 @@
       "count": 1
     },
     {
-      "file": "ui/e2e/playtests/wave1-host-classic.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/e2e/playtests/wave3-host.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/e2e/playtests/writer-takeover.spec.ts",
       "rule": "format",
       "text": "not formatted with Prettier",
@@ -86,13 +56,7 @@
       "count": 1
     },
     {
-      "file": "ui/e2e/stranded.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/e2e/support.ts",
+      "file": "ui/e2e/queue.spec.ts",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1

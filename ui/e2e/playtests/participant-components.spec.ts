@@ -99,14 +99,17 @@ test("join, limit, offer, skip, extension and status use native components", asy
   eventId = created.eventId;
   expect(eventId).toBeTruthy();
 
-  // Join asks nothing and offers one Change limit button (MSW-251).
+  // Join asks nothing (MSW-251). The bridge event is strict with 3 fixed
+  // rounds, so everyone edits 3 tracks and the DM offers no limit change.
   for (const user of ACTIVE) {
     await command(bridge, user, "join");
     await seed(bridge, user);
   }
   const join = await waitFor("the join DM", async () =>
-    (await dms(bridge, "mira")).find((dm) =>
-      dm.content.includes("You're in. Your starter pack arrives in this chat"),
+    (await dms(bridge, "mira")).find(
+      (dm) =>
+        dm.content.includes("You're in.") &&
+        dm.content.includes("Your starter pack arrives in this chat"),
     ),
   );
   record("join", join.content);
@@ -115,48 +118,17 @@ test("join, limit, offer, skip, extension and status use native components", asy
   expect(join.content).toMatch(
     /one track you made \(\.[a-z0-9]+, up to 20 MB\)|one tracker module \(up to 20 MB\)/,
   );
-  expect(join.content).toContain(
-    "You will edit up to 3 tracks. You can change that until joining closes.",
-  );
+  expect(join.content).toContain("You will edit up to 3 tracks. The host sets this number.");
   expect(join.content).not.toContain("How many tracks");
-  expect(join.buttons.map((candidate) => candidate.label)).toEqual(["Change limit"]);
+  expect(join.buttons).toEqual([]);
 
-  // The lower limit offers only caps that fill the schedule. A strict
-  // 3-round event needs 3 tracks from everyone, so 3 is the only offer.
-  await click(bridge, "mira", "Change limit", (dm) => dm.content.includes("You're in."));
-  const picker = await waitFor("the claim cap picker", async () =>
-    (await dms(bridge, "mira")).find(
-      (dm) => dm.content.includes("How many tracks") && dm.buttons.length > 0,
-    ),
-  );
-  record("claim cap picker", picker.content);
-  expect(picker.selects).toHaveLength(0);
-  expect(picker.buttons.map((candidate) => candidate.label)).toEqual(["3", "Other number…"]);
-  await interaction(bridge, {
-    kind: "button",
-    user: "mira",
-    custom_id: button(picker, "3")!.customId,
-  });
-  const saved = await waitFor("the claim cap confirmation", async () =>
-    (await dms(bridge, "mira")).find((dm) =>
-      dm.content.includes("You will edit at most 3 tracks."),
-    ),
-  );
-  record("claim cap saved", saved.content);
-  // The picker is its own message; the join message keeps the record.
-  await waitFor("the join DM after the cap", async () =>
-    (await dms(bridge, "mira")).find((dm) => dm.content.includes("You're in.")),
-  );
-
-  // Before the signups close, status offers both changes.
+  // Before the signups close, status offers no change: the cap is fixed and
+  // D-117 removed the timezone picker.
   await command(bridge, "mira", "status");
   const beforeStart = await waitFor("the signup status DM", async () =>
     (await dms(bridge, "mira")).find((dm) => dm.content.includes("You have edited")),
   );
-  expect(beforeStart.buttons.map((candidate) => candidate.label)).toEqual([
-    "Change limit",
-    "Change timezone",
-  ]);
+  expect(beforeStart.buttons.map((candidate) => candidate.label)).toEqual([]);
 
   // Start the event: every participant receives an offer.
   await bridgeValue(bridge, "/api/control/scenario", {
@@ -167,7 +139,10 @@ test("join, limit, offer, skip, extension and status use native components", asy
   const firstOffer = await waitFor("mira's offer", async () => offer(await dms(bridge, "mira")));
   record("offer", firstOffer.content);
   // One line, one decision: no code and no rule in the offer.
-  expect(firstOffer.content).toMatch(/A track for you\. Claim it by <t:\d+:f>\.$/);
+  // In classic mode the claim deadline is the round deadline (MSW-114).
+  expect(firstOffer.content).toMatch(
+    /A track for you\. Claim it, edit it, and send it back by <t:\d+:F> \(<t:\d+:R>\)\.$/,
+  );
   expect(firstOffer.content.toLowerCase()).not.toContain("seen");
   expect(firstOffer.buttons.map((candidate) => candidate.label)).toEqual([
     "Claim",
@@ -179,7 +154,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   // Skip states the cost and gives the receipt.
   await click(bridge, "mira", "Skip", (dm) => offer([dm]) !== undefined);
   const skipped = await waitFor("the skip receipt", async () =>
-    (await dms(bridge, "mira")).find((dm) => dm.content.includes("You skipped track")),
+    (await dms(bridge, "mira")).find((dm) => dm.content.includes("You passed on this track.")),
   );
   record("skip receipt", skipped.content);
 
@@ -187,21 +162,19 @@ test("join, limit, offer, skip, extension and status use native components", asy
   const jonasOffer = await waitFor("jonas's offer", async () => offer(await dms(bridge, "jonas")));
   await click(bridge, "jonas", "Claim", (dm) => dm.content === jonasOffer.content);
   await waitFor("jonas's claimed file", async () =>
-    (await dms(bridge, "jonas")).find(
-      (dm) => dm.content.includes("Track ") && dm.content.includes("Your turn"),
-    ),
+    (await dms(bridge, "jonas")).find((dm) => dm.content.includes("Your Round 2 track. Edit")),
   );
   const trackCard = await waitFor("jonas's track card", async () =>
-    (await dms(bridge, "jonas")).find((dm) => dm.content.includes("Your track")),
+    (await dms(bridge, "jonas")).find((dm) => dm.content.includes("Your Round 2 track is due")),
   );
   record("track card", trackCard.content);
-  expect(trackCard.content).toMatch(/Your track .+\. Due <t:\d+:f>$/);
+  expect(trackCard.content).toMatch(/Your Round 2 track is due <t:\d+:F> \(<t:\d+:R>\)\./);
   // D-107: Skip sits on the track card behind a confirm.
   expect(trackCard.buttons.map((candidate) => candidate.label)).toEqual([
     "Extend",
-    "Pause",
+    "Pause new offers",
     "Skip",
-    "Leave",
+    "Leave event",
     "Title",
     "Step in",
   ]);
@@ -213,7 +186,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   });
   const reminder = await waitFor("the progress reminder", async () =>
     (await dms(bridge, "jonas")).find(
-      (dm) => dm.content.includes("of your time is gone") && button(dm, "Extend"),
+      (dm) => dm.content.includes("Send your edited file here.") && button(dm, "Extend"),
     ),
   );
   record("extension reminder", reminder.content);
@@ -230,35 +203,36 @@ test("join, limit, offer, skip, extension and status use native components", asy
     user: "jonas",
     custom_id: button(hours, "1 more hour")!.customId,
   });
+  // D-118: "Always ask the host" is the default, so the request waits for
+  // the host and the deadline stays until they answer.
   const extended = await waitFor("the edited reminder", async () =>
-    (await dms(bridge, "jonas")).find((dm) => dm.content.includes("1 more hour. Due")),
+    (await dms(bridge, "jonas")).find((dm) =>
+      dm.content.includes("Your request for 1 more hour went to the host."),
+    ),
   );
-  record("extension confirmation", extended.content);
+  record("extension request", extended.content);
   const after = (await dms(bridge, "jonas")).length;
   expect(after).toBeLessThanOrEqual(before + 2); // the hours prompt was added once
   // The hour prompt was edited in place, not replaced by a new one.
   expect(
     (await dms(bridge, "jonas")).filter((dm) => dm.content.includes("Pick how much more time")),
   ).toHaveLength(0);
-  // The persistent card shows the new deadline and is still one message.
-  const updatedCard = await waitFor("the updated track card", async () =>
-    (await dms(bridge, "jonas")).find(
-      (dm) => dm.content.includes("Your track") && dm.content !== trackCard.content,
+  // The persistent card is still one message with the same deadline.
+  expect(
+    (await dms(bridge, "jonas")).filter((dm) =>
+      dm.content.includes("Send the edited file in this chat."),
     ),
-  );
-  expect(updatedCard.content).toMatch(/Your track .+\. Due <t:\d+:f>$/);
-  record("track card after extension", updatedCard.content);
+  ).toEqual([trackCard]);
 
   // The second status command edits the first status message.
   await command(bridge, "mira", "status");
   const status = await waitFor("the edited status DM", async () =>
-    [...(await dms(bridge, "mira"))]
-      .reverse()
-      .find((dm) => dm.content.includes("You have edited") && dm.buttons.length === 1),
+    [...(await dms(bridge, "mira"))].reverse().find((dm) => dm.content.includes("You have edited")),
   );
   record("status", status.content);
-  // The signups are closed, so the claim cap is fixed.
-  expect(status.buttons.map((candidate) => candidate.label)).toEqual(["Change timezone"]);
+  // The signups are closed, so the claim cap is fixed. D-117 removed the
+  // timezone picker, so the status offers no change.
+  expect(status.buttons).toEqual([]);
   const beforeStatus = (await dms(bridge, "mira")).length;
   await command(bridge, "mira", "status");
   await new Promise((done) => setTimeout(done, 300));

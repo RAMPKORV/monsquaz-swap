@@ -2111,7 +2111,8 @@ select.input {
   cursor: pointer;
 }
 
-.theme-option:focus-within {
+.theme-option:focus-within,
+.choice-card:focus-within {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

@@ -10,20 +10,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { bridgeToken, bridgeValue, control, type Bridge } from "./support";
+import { bridgeToken, bridgeValue, control, type Bridge, runNextStep } from "./support";
 
 export const repoRoot = resolve(import.meta.dirname, "../..");
 
 /** The roster the simulator knows, with the ids it uses for each person. */
-export const PEOPLE = [
-  "mira",
-  "jonas",
-  "selma",
-  "theo",
-  "ines",
-  "ada",
-  "rune",
-] as const;
+export const PEOPLE = ["mira", "jonas", "selma", "theo", "ines", "ada", "rune"] as const;
 
 export function shotsDir(wave: string, persona: string): string {
   const dir = join(repoRoot, "target/playtests", wave, persona);
@@ -32,12 +24,7 @@ export function shotsDir(wave: string, persona: string): string {
 }
 
 /** Screenshot the whole page, numbered so the order survives. */
-export async function shot(
-  page: Page,
-  dir: string,
-  step: number,
-  name: string,
-): Promise<string> {
+export async function shot(page: Page, dir: string, step: number, name: string): Promise<string> {
   const file = join(
     dir,
     `${String(step).padStart(2, "0")}-${name.replace(/[^a-z0-9-]+/gi, "-").toLowerCase()}.png`,
@@ -46,11 +33,7 @@ export async function shot(
   return file;
 }
 
-async function bridgeJson<T>(
-  bridge: Bridge,
-  path: string,
-  body?: unknown,
-): Promise<T> {
+async function bridgeJson<T>(bridge: Bridge, path: string, body?: unknown): Promise<T> {
   const response = await fetch(`${bridge.url}${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? undefined : { "content-type": "application/json" },
@@ -65,20 +48,12 @@ async function bridgeJson<T>(
 
 /** Every message the bot has sent to one participant, oldest first. */
 export async function dms(bridge: Bridge, user: string): Promise<string[]> {
-  return bridgeJson<string[]>(
-    bridge,
-    `/api/control/messages?user=${encodeURIComponent(user)}`,
-  );
+  return bridgeJson<string[]>(bridge, `/api/control/messages?user=${encodeURIComponent(user)}`);
 }
 
 /** The event counts the host sees. */
-export async function state(
-  bridge: Bridge,
-): Promise<{ participants: number; tracks: number }> {
-  return bridgeJson<{ participants: number; tracks: number }>(
-    bridge,
-    "/api/control/state",
-  );
+export async function state(bridge: Bridge): Promise<{ participants: number; tracks: number }> {
+  return bridgeJson<{ participants: number; tracks: number }>(bridge, "/api/control/state");
 }
 
 /** Act as a participant, as Discord would have delivered it. */
@@ -117,20 +92,14 @@ export const HOST_PEOPLE = ["mira", "jonas", "selma", "theo"] as const;
 export async function openHost(page: Page, bridge: Bridge): Promise<void> {
   const token = await bridgeToken(bridge);
   await page.goto(bridge.url);
-  await expect(
-    page.getByRole("heading", { name: "Set up Monsquaz Swap" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up Monsquaz Swap" })).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Add bot key" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Connect the Discord bot" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect the Discord bot" })).toBeVisible();
   await page.locator("#bot-token").fill(token);
   await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
-  await page
-    .locator("#bot-guild")
-    .selectOption({ label: "Monsquaz Swap Test Guild" });
+  await page.locator("#bot-guild").selectOption({ label: "Monsquaz Swap Test Guild" });
   await page.locator("#bot-announcement").selectOption("900000000000000011");
   await page.locator("#bot-reveal").selectOption("900000000000000012");
   await page.getByRole("button", { name: "Save connection" }).click();
@@ -139,10 +108,7 @@ export async function openHost(page: Page, bridge: Bridge): Promise<void> {
 }
 
 /** Create a classic event in the setup wizard. */
-export async function createClassicEvent(
-  page: Page,
-  name: string,
-): Promise<void> {
+export async function createClassicEvent(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill(name);
   await page.getByRole("button", { name: "Review settings" }).click();
@@ -152,10 +118,10 @@ export async function createClassicEvent(
 
 /** Upload the starter pack and open the seed round. */
 export async function openSeedRound(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
+  await page.getByRole("button", { name: /Upload (a |the )?starter pack/ }).click();
   await expect(page.getByText(/pack\.zip/)).toBeVisible();
   await page.getByRole("button", { name: "Open Round 1" }).click();
-  await expect(page.getByText(/Round 1 · Seed round/)).toBeVisible();
+  await expect(page.locator(".seed-round-card").getByText("Open", { exact: true })).toBeVisible();
 }
 
 /** Join and seed each named participant through the simulator. */
@@ -173,35 +139,20 @@ export async function seedPeople(
 /** Lock the roster, generate and lock the schedule, return to mission control. */
 export async function lockRosterAndPlan(page: Page): Promise<void> {
   await page.reload();
-  await page
-    .getByRole("button", { name: "Close joining" })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Close joining" }).first().click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Close joining", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Seed round closed");
-  await page.getByRole("button", { name: "Open schedule planner" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Schedule planner" }),
-  ).toBeVisible();
+  await expect(page.locator(".toast")).toContainText("Joining closed");
+  await runNextStep(page, "Open schedule planner");
+  await expect(page.getByRole("heading", { name: "Schedule planner" })).toBeVisible();
   await page.getByRole("button", { name: "Generate plan" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Assignment matrix" }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Lock schedule", exact: true })
-    .first()
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Lock schedule" })
-    .click();
+  await expect(page.getByRole("heading", { name: "Assignment matrix" })).toBeVisible();
+  await page.getByRole("button", { name: "Lock schedule", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Lock schedule" }).click();
   await page.getByRole("button", { name: "Mission control" }).click();
-  await expect(
-    page.getByRole("button", { name: "Open Round 2" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Round 2" })).toBeVisible();
 }
 
 /** Open the first exchange round (Round 2 in the host copy). */
@@ -211,11 +162,7 @@ export async function openFirstExchange(page: Page): Promise<void> {
 }
 
 /** Block or allow the bot's direct messages to one participant. */
-export async function blockDms(
-  bridge: Bridge,
-  user: string,
-  blocked = true,
-): Promise<void> {
+export async function blockDms(bridge: Bridge, user: string, blocked = true): Promise<void> {
   await bridgeValue(bridge, "/api/control/dm", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -231,10 +178,7 @@ export type FallbackThread = {
 };
 
 /** The private threads a participant can read, with the bot's posts. */
-export async function fallbackThreads(
-  bridge: Bridge,
-  user: string,
-): Promise<FallbackThread[]> {
+export async function fallbackThreads(bridge: Bridge, user: string): Promise<FallbackThread[]> {
   return (await bridgeValue(
     bridge,
     `/api/control/fallback?user=${encodeURIComponent(user)}`,
@@ -251,23 +195,18 @@ export async function waitFallbackPost(
   const deadline = Date.now() + timeoutMs;
   let last: FallbackMessage[] = [];
   while (Date.now() < deadline) {
-    const messages = (await fallbackThreads(bridge, user)).flatMap(
-      (thread) => thread.messages,
-    );
+    const messages = (await fallbackThreads(bridge, user)).flatMap((thread) => thread.messages);
     last = messages;
     const found = messages.find(
       (message) =>
-        match.test(message.content) ||
-        message.attachments.some((name) => match.test(name)),
+        match.test(message.content) || message.attachments.some((name) => match.test(name)),
     );
     if (found) {
       return found;
     }
     await new Promise((done) => setTimeout(done, 40));
   }
-  throw new Error(
-    `no fallback post for ${user} matched ${match}; got ${JSON.stringify(last)}`,
-  );
+  throw new Error(`no fallback post for ${user} matched ${match}; got ${JSON.stringify(last)}`);
 }
 
 /** Send a file that the event must refuse: `oversize` or `wrong_content`. */
@@ -303,16 +242,11 @@ export async function waitDm(
     }
     await new Promise((done) => setTimeout(done, 40));
   }
-  throw new Error(
-    `no DM to ${user} matched ${match}; got ${JSON.stringify(last)}`,
-  );
+  throw new Error(`no DM to ${user} matched ${match}; got ${JSON.stringify(last)}`);
 }
 
 /** Close every gateway socket, or let the bot connect and restart it. */
-export async function setGateway(
-  bridge: Bridge,
-  online: boolean,
-): Promise<void> {
+export async function setGateway(bridge: Bridge, online: boolean): Promise<void> {
   await bridgeValue(bridge, "/api/control/gateway", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -362,10 +296,7 @@ export async function createBackup(bridge: Bridge): Promise<string> {
 }
 
 /** Restore a backup by id and stop the bot, as the host restore does. */
-export async function restoreBackup(
-  bridge: Bridge,
-  id: string,
-): Promise<void> {
+export async function restoreBackup(bridge: Bridge, id: string): Promise<void> {
   await bridgeValue(bridge, "/api/control/backup", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -374,10 +305,7 @@ export async function restoreBackup(
 }
 
 /** Move the shared test clock. */
-export async function advanceClock(
-  bridge: Bridge,
-  seconds: number,
-): Promise<void> {
+export async function advanceClock(bridge: Bridge, seconds: number): Promise<void> {
   await bridgeValue(bridge, "/api/control/clock", {
     method: "POST",
     headers: { "content-type": "application/json" },

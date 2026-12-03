@@ -12,14 +12,44 @@ use super::{
 
 /// The audit action as the host reads it. The stored action keeps its old
 /// text, so a backup and an older app still match it; only the label says
-/// "queue" (D-119).
-pub(super) fn audit_action_label(action: &str) -> String {
-    let rest = action
+/// "queue" (D-119) and "Round 1" (D-116). A queue event has no rounds, so its
+/// Round 1 reads "Joining".
+pub(super) fn audit_action_label(action: &str, queue: bool) -> String {
+    let async_rest = action
         .strip_prefix("Async queue ")
         .or_else(|| action.strip_prefix("Async "));
-    match rest {
-        Some(rest) => format!("Queue {rest}"),
-        None => action.to_string(),
+    if let Some(rest) = async_rest {
+        return format!("Queue {rest}");
+    }
+    let round_1 = if queue { "Joining" } else { "Round 1" };
+    let seed_rest = action
+        .strip_prefix("Seed round ")
+        .or_else(|| action.strip_prefix("Seed intake "));
+    if let Some(rest) = seed_rest {
+        return format!("{round_1} {rest}");
+    }
+    if let Some(rest) = action.strip_prefix("Seed deadline ") {
+        return format!("{round_1} deadline {rest}");
+    }
+    action.to_string()
+}
+
+/// A stored round subject as the host reads it: "R01", "R1", or "Seed round"
+/// is "Round 1" (D-116). A queue event has no rounds: R1 is its joining step and a later
+/// round code is the queue. Another subject returns `None`.
+pub(super) fn round_subject(subject: &str, queue: bool) -> Option<String> {
+    if subject == "Seed round" {
+        return Some(if queue { "Joining" } else { "Round 1" }.to_string());
+    }
+    if !is_round_code(subject) {
+        return None;
+    }
+    let first = subject.trim_start_matches(['R', '0']) == "1";
+    match (queue, first) {
+        (true, true) => Some("Joining".to_string()),
+        (true, false) => Some("The queue".to_string()),
+        (false, true) => Some("Round 1".to_string()),
+        (false, false) => None,
     }
 }
 
@@ -172,15 +202,8 @@ fn audit_entries(
             let shown = |subject: &str| {
                 if owners.contains_key(subject) {
                     super::seed_label(&owners, subject)
-                } else if queue_event && is_round_code(subject) {
-                    // A queue event has no rounds: R01 is its joining step.
-                    if subject.trim_start_matches(['R', '0']) == "1" {
-                        "Joining".to_string()
-                    } else {
-                        "The queue".to_string()
-                    }
                 } else {
-                    subject.to_string()
+                    round_subject(subject, queue_event).unwrap_or_else(|| subject.to_string())
                 }
             };
             let subject = assignment
@@ -212,7 +235,7 @@ fn audit_entries(
                 });
             }
             let actor = audit_actor(&entry.actor, &names);
-            let reason = audit_reason(&entry.detail_json);
+            let reason = round_1_reason(&audit_reason(&entry.detail_json), queue_event);
             let changes = audit_changes(&detail, &settings.timezone, &names);
             // The names this entry shows, so Hide names can mask each one.
             let people = names
@@ -236,7 +259,7 @@ fn audit_entries(
                 at: format_local_time(entry.at, &settings.timezone),
                 at_seconds: entry.at,
                 actor,
-                action: audit_action_label(&entry.action),
+                action: audit_action_label(&entry.action, queue_event),
                 subject,
                 reason,
                 changes,
@@ -246,6 +269,19 @@ fn audit_entries(
             }
         })
         .collect())
+}
+
+/// The stored reason as the host reads it: "the seed round" is Round 1, or
+/// joining in a queue event (D-116). The stored text stays.
+fn round_1_reason(reason: &str, queue: bool) -> String {
+    let (round, deadline) = if queue {
+        ("joining", "the joining deadline")
+    } else {
+        ("Round 1", "the Round 1 deadline")
+    };
+    reason
+        .replace("the seed round", round)
+        .replace("the seed deadline", deadline)
 }
 
 /// "R2" or "R01": a stored round subject.
@@ -670,7 +706,7 @@ mod tests {
         }
         let moved = entries
             .iter()
-            .find(|entry| entry.action == "Seed deadline moved")
+            .find(|entry| entry.action == "Round 1 deadline moved")
             .expect("the deadline move is audited");
         assert_eq!(moved.actor, "Host");
         assert!(!moved.at.is_empty() && moved.at_seconds == now);
@@ -842,11 +878,83 @@ mod tests {
         assert!(!queue.subject.contains("S7F3A") && !queue.subject.contains("(R"));
     }
 
+    // D-116: Round 1 is a normal round. The stored seed-round actions keep
+    // their text; the label names Round 1, or joining in a queue event.
+    #[test]
+    fn the_audit_label_names_round_1_for_an_old_seed_round_action() {
+        for (stored, classic, queue) in [
+            (
+                "Seed round closed and participants fixed",
+                "Round 1 closed and participants fixed",
+                "Joining closed and participants fixed",
+            ),
+            ("Seed round closed", "Round 1 closed", "Joining closed"),
+            ("Seed round opened", "Round 1 opened", "Joining opened"),
+            (
+                "Seed round reopened",
+                "Round 1 reopened",
+                "Joining reopened",
+            ),
+            (
+                "Seed intake closed and participants fixed",
+                "Round 1 closed and participants fixed",
+                "Joining closed and participants fixed",
+            ),
+            ("Seed intake opened", "Round 1 opened", "Joining opened"),
+            (
+                "Seed intake reopened",
+                "Round 1 reopened",
+                "Joining reopened",
+            ),
+            (
+                "Seed deadline moved",
+                "Round 1 deadline moved",
+                "Joining deadline moved",
+            ),
+        ] {
+            assert_eq!(audit_action_label(stored, false), classic);
+            assert_eq!(audit_action_label(stored, true), queue);
+        }
+        assert_eq!(audit_action_label("Seed replaced", false), "Seed replaced");
+        assert_eq!(round_subject("R01", false).as_deref(), Some("Round 1"));
+        assert_eq!(round_subject("R1", false).as_deref(), Some("Round 1"));
+        assert_eq!(round_subject("R2", false), None);
+        assert_eq!(round_subject("R01", true).as_deref(), Some("Joining"));
+        assert_eq!(round_subject("R3", true).as_deref(), Some("The queue"));
+        assert_eq!(round_subject("Mira", false), None);
+        assert_eq!(
+            round_subject("Seed round", false).as_deref(),
+            Some("Round 1")
+        );
+        assert_eq!(
+            round_subject("Seed round", true).as_deref(),
+            Some("Joining")
+        );
+        assert_eq!(
+            round_1_reason(
+                "The host closed the seed round and fixed the participants.",
+                false
+            ),
+            "The host closed Round 1 and fixed the participants."
+        );
+        assert_eq!(
+            round_1_reason("The host opened the seed round.", true),
+            "The host opened joining."
+        );
+        assert_eq!(
+            round_1_reason("The host moved the seed deadline.", false),
+            "The host moved the Round 1 deadline."
+        );
+    }
+
     #[test]
     fn the_audit_label_says_queue_for_an_old_async_action() {
-        assert_eq!(audit_action_label("Async offer"), "Queue offer");
-        assert_eq!(audit_action_label("Async queue stopped"), "Queue stopped");
-        assert_eq!(audit_action_label("Round opened"), "Round opened");
+        assert_eq!(audit_action_label("Async offer", true), "Queue offer");
+        assert_eq!(
+            audit_action_label("Async queue stopped", true),
+            "Queue stopped"
+        );
+        assert_eq!(audit_action_label("Round opened", false), "Round opened");
         // S13: every stored "Async" action that the engine writes reads "Queue".
         for stored in [
             "Async queue stopped",
@@ -856,7 +964,7 @@ mod tests {
             "Async offer",
             "Async batch sent",
         ] {
-            let label = audit_action_label(stored);
+            let label = audit_action_label(stored, true);
             assert!(label.starts_with("Queue "), "{stored}: {label}");
             assert!(!label.contains("Async"), "{stored}: {label}");
         }

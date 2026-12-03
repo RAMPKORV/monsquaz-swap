@@ -240,6 +240,40 @@ async fn bot_command(
                 Err(error) => Err(error.to_string()),
             })
         }
+        // The same lookup as the real command: a server member first, then
+        // the global profile for a person who is not in the server.
+        "host_bot_member" => {
+            let account = args.get("account").and_then(Value::as_str).unwrap_or("");
+            let Some(user_id) = swap_engine::blocks::parse_discord_user(account) else {
+                return Some(Err(
+                    "That is not a Discord user id, mention, or profile link.".to_string(),
+                ));
+            };
+            let token = bridge_token(app);
+            let person = |member: swap_discord::MemberSummary, pending: bool| {
+                json!({
+                    "id": member.id,
+                    "name": member.name,
+                    "username": member.username,
+                    "bot": member.bot,
+                    "pending": pending,
+                })
+            };
+            Some(
+                match setup.member(&token, app.sim.guild_id(), &user_id).await {
+                    Ok(member) => {
+                        let pending = member.pending;
+                        Ok(json!({ "person": person(member, pending), "isMember": true }))
+                    }
+                    Err(swap_discord::SetupError::UnknownMember) => setup
+                        .user(&token, &user_id)
+                        .await
+                        .map(|user| json!({ "person": person(user, false), "isMember": false }))
+                        .map_err(|error| error.to_string()),
+                    Err(error) => Err(error.to_string()),
+                },
+            )
+        }
         "host_bot_test_dm" => {
             // The owner is the default recipient, as in the real command.
             let user_id = args

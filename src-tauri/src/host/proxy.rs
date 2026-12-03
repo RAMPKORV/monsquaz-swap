@@ -439,7 +439,7 @@ mod tests {
         let store = swap_files::BlobStore::new(directory.join("blobs"));
         let settings = EventSettings {
             round_window_secs: 100,
-            final_round_window_secs: 100,
+            final_round_window_secs: Some(100),
             ..EventSettings::default()
         };
         swap_engine::create_event_with_secret(

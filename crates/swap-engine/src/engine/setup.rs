@@ -718,7 +718,7 @@ fn start_event_inner(
     for index in 0..plan.rounds {
         let final_round = index + 1 == plan.rounds;
         cursor += if final_round {
-            settings.final_round_window_secs
+            settings.final_round_secs()
         } else {
             settings.round_window_secs
         };

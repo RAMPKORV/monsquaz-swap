@@ -4,7 +4,15 @@
 // DMs. This file is test evidence, not product code.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, bridgeValue, control, waitAssignment, type Bridge } from "../support";
+import {
+  expect,
+  test,
+  bridgeValue,
+  control,
+  waitAssignment,
+  type Bridge,
+  runNextStep,
+} from "../support";
 import {
   act,
   advance,
@@ -182,7 +190,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({ page, bri
 
   await act(bridge, THEO, "seed");
   await waitFor("Tomas's seed receipt", async () =>
-    (await richDms()).find((dm) => dm.content.includes("Seed received")),
+    (await richDms()).find((dm) => dm.content.includes("Your seed is in")),
   );
   await read("seed receipt");
 
@@ -211,7 +219,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({ page, bri
   await expect(page.getByText(/Round 1 complete/)).toBeVisible();
   await note("roster-locked");
 
-  await page.getByRole("button", { name: "Open schedule planner" }).click();
+  await runNextStep(page, "Open schedule planner");
   await expect(page.getByRole("heading", { name: "Schedule planner" })).toBeVisible();
   await note("planner");
   await page.getByRole("button", { name: "Generate plan" }).click();
@@ -247,12 +255,10 @@ test("Tomas joins a five-person classic swap from his phone", async ({ page, bri
 
   await press("Claim", isOffer);
   const file = await waitFor("Tomas's track file", async () =>
-    (await richDms()).find(
-      (dm) => dm.content.includes("Track ") && dm.content.includes("Your turn"),
-    ),
+    (await richDms()).find((dm) => dm.content.includes("Your Round 2 track. Edit")),
   );
   const card = await waitFor("Tomas's track card", async () =>
-    (await richDms()).find((dm) => dm.content.includes("Your track")),
+    (await richDms()).find((dm) => dm.content.includes("Your Round 2 track is due")),
   );
   await read("claimed: track card and file");
   console.log(`FILE ${file.content}`);
@@ -276,7 +282,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({ page, bri
   let reminder: Dm | undefined;
   for (let extra = 0; extra <= 10; extra += 1) {
     reminder = (await richDms()).find(
-      (dm) => dm.content.includes("of your time is gone") && has(dm, "Extend"),
+      (dm) => dm.content.includes("Send your edited file here.") && has(dm, "Extend"),
     );
     if (reminder) break;
     await advance(bridge, 60);
@@ -297,7 +303,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({ page, bri
   // Extend: the reminder button asks first, in a transient private message.
   // The simulator keeps that answer out of the DM history, so continue with
   // the documented command to reach a durable extension.
-  await press("Extend", (dm) => dm.content.includes("of your time is gone"));
+  await press("Extend", (dm) => dm.content.includes("Send your edited file here."));
   await page.waitForTimeout(1_500);
   appendFileSync(
     notes,
@@ -318,15 +324,21 @@ test("Tomas joins a five-person classic swap from his phone", async ({ page, bri
   console.log(`HOURS ${hours.content} ${JSON.stringify(hours.buttons.map((b) => b.label))}`);
   await press("6 more hours", (dm) => dm.content === hours.content);
   const outcome = await waitFor("the extension outcome", async () =>
-    (await richDms()).find((dm) => dm.content.includes("6 more hours. Due")),
+    // D-118: "Always ask the host" is the default, so the request waits.
+    (await richDms()).find((dm) =>
+      dm.content.includes("Your request for 6 more hours went to the host."),
+    ),
   );
   await read("extension outcome");
   console.log(`EXTENDED ${outcome.content}`);
   await page.reload();
   await note("extension-taken");
 
-  // The deadline passes with the host decision open; the file still counts.
+  // The deadline passes with the extension request open: the turn waits for
+  // the host. The host refuses, and the overdue turn becomes the decision.
   await advance(bridge, 20 * 60);
+  await page.reload();
+  await page.getByRole("button", { name: "Refuse", exact: true }).click();
   await page.reload();
   await page
     .getByRole("button", { name: "Mark missed" })

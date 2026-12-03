@@ -7,6 +7,7 @@ import {
   expect,
   test,
   bridgeToken,
+  runNextStep,
   waitAssignment,
   waitEvent,
 } from "../support";
@@ -97,8 +98,9 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   // --- Create the queue event -----------------------------------------
   await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill("Sunday Slow Swap");
+  // The mode choice is a card around a visually hidden radio.
+  await page.locator("label.choice-card", { hasText: "A shared queue" }).click();
   await page.getByText("Advanced", { exact: true }).click();
-  await page.getByRole("radio", { name: /Queue/ }).click();
   await shot(page, dir, 3, "setup-basics-queue-mode");
   await page.locator("#queue-settings").scrollIntoViewIfNeeded();
   await shot(page, dir, 4, "setup-queue-fields-defaults");
@@ -107,8 +109,7 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   await page.locator("#queue-songs").fill("4");
   await page.locator("#queue-claims").fill("2");
   await page.locator("#queue-release").fill("19:00");
-  await page.getByRole("switch", { name: "Accept late seeds" }).click();
-  await page.locator("#queue-expiry-protection").selectOption("host_review");
+  // D-117 removed the late-seed switch and the expiry protection choice.
   await shot(page, dir, 5, "setup-queue-fields-filled");
   await read(page, "setup queue fields filled");
 
@@ -123,11 +124,11 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   await shot(page, dir, 9, "event-created");
 
   // --- Seed intake -----------------------------------------------------
-  await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
+  await page.getByRole("button", { name: /Upload (a |the )?starter pack/ }).click();
   await expect(page.getByText(/pack\.zip/)).toBeVisible();
   await shot(page, dir, 10, "pack-uploaded");
-  await page.getByRole("button", { name: "Open seed intake" }).click();
-  await expect(page.getByText("Open", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open joining" }).click();
+  await expect(page.locator(".seed-round-card").getByText("Open", { exact: true })).toBeVisible();
   for (const user of PEOPLE.slice(0, 4)) {
     await act(bridge, user, "join");
     await act(bridge, user, "seed");
@@ -149,10 +150,10 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
     .getByRole("dialog")
     .getByRole("button", { name: "Close joining", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText(/Seed (round|intake) closed\./);
+  await expect(page.locator(".toast")).toContainText("Joining closed.");
   await shot(page, dir, 13, "roster-locked");
   // --- Batch 1: the start sends it (MSW-279) ---------------------------
-  await page.getByRole("button", { name: "Start queue" }).click();
+  await runNextStep(page, "Start queue");
   await expect(page.locator(".toast")).toContainText("The first batch went out");
   await waitEvent(bridge, "Active");
   await page.reload();
@@ -187,29 +188,16 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   await advance(bridge, 25 * 60);
   await page.waitForTimeout(600);
   await page.reload();
-  // The first waiting card is open; when a wave card comes first, open the
-  // expiry card before its four choices show.
-  const expiryCard = page
-    .getByRole("button", { name: /did not claim track/ })
-    .first();
-  if (await expiryCard.isVisible().catch(() => false)) {
-    await expiryCard.click();
-  }
-  await shot(page, dir, 17, "expired-offer-decision");
+  // D-117: an expired queue offer goes back to the queue by itself. It only
+  // lowers selma's priority, so no host decision waits.
+  await expect(page.getByRole("button", { name: /did not claim track/ })).toHaveCount(0);
+  await shot(page, dir, 17, "expired-offer-returned");
   await read(page, "expired offer");
   await transcript(bridge, PEOPLE, join(dir, "feed-after-expiry.txt"));
-  // The four choices sit on the card; read them, then choose the cooldown.
-  await shot(page, dir, 18, "expiry-choices");
-  await read(page, "expiry choices");
-  await page.getByRole("button", { name: "Pause selma 24 hours" }).click();
-  await page.waitForTimeout(400);
-  await page.reload();
-  await shot(page, dir, 19, "expiry-decided");
-  await read(page, "after expiry decided");
 
   // --- Wave 2 ----------------------------------------------------------
   await page.reload();
-  await page.getByRole("button", { name: "Send offers now" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
   await expect(page.locator(".toast")).toContainText("Batch sent:");
   await page.reload();
   await shot(page, dir, 20, "wave-2-dispatched");
@@ -269,7 +257,7 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   }
 
   // --- Refused file: wrong extension -----------------------------------
-  await page.getByRole("button", { name: "Send offers now" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
   await expect(page.locator(".toast")).toContainText("Batch sent:");
   await page.reload();
   await shot(page, dir, 27, "offers-before-bad-file");

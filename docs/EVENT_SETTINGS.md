@@ -37,7 +37,7 @@ The app never accepts a change that breaks stored data:
 | Mode | Classic | Classic (rounds); Queue. The host picks the mode | Open; not after a seed exists |
 | Rounds | Automatic: every person can edit every other track (`N-1` exchange rounds) | Automatic, or a number of exchange rounds. Round 1 is the seed round and is not counted here | Open; never below the planned or opened rounds |
 | Round length | 24 hours | Above zero, at most 336 hours. In classic mode at least the claim window | Open and roster locked (rounds that did not open) |
-| Final round length | 48 hours | Above zero | Open |
+| Final round length | Same as the round length | Same as the round length, or a number of hours above zero. A stored value stays | Open and roster locked (until the final round opens) |
 | Claim window | 24 hours | Above zero | Open |
 | Claim reminder (queue) | 12 hours after the offer | Off, or a time before the end of the claim window. A classic event keeps no reminder | Open |
 | Extension policy | Always ask the host | Always ask the host; approve the first 6 hours at once | Open and roster locked |
@@ -67,8 +67,9 @@ Rules for the settings:
   round (MSW-114). The change applies to every round that did not open. Each
   affected deadline moves by the same delta. The host picks one reason from a
   short list. The app writes one audit entry and one announcement.
-- **Final round length.** A change before the lock moves the planned deadline
-  of the final round.
+- **Final round length.** An empty value follows the round length. A change
+  moves the planned deadline of the final round. After the final round opens,
+  the length cannot change.
 - **Extension policy.** The participant can ask for 1, 6, or 12 more hours, at
   most 2 times for one turn. With "Always ask the host", every request goes to
   the host. With "Approve the first 6 hours at once", the app approves the

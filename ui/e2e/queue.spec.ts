@@ -1,4 +1,12 @@
-import { expect, test, bridgeToken, control, waitEvent, waitAssignment } from "./support";
+import {
+  expect,
+  test,
+  bridgeToken,
+  control,
+  runNextStep,
+  waitEvent,
+  waitAssignment,
+} from "./support";
 
 const PEOPLE = ["mira", "jonas", "selma", "theo"];
 
@@ -28,8 +36,11 @@ test("the host runs a queue from intake to the reveal", async ({
   // Create the queue event.
   await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill("Browser Queue");
+  // The mode choice is a card around a visually hidden radio.
+  await page.locator("label.choice-card", { hasText: "A shared queue" }).click();
+  await expect(page.getByRole("radio", { name: /Queue/ })).toBeChecked();
+  // The queue numbers sit in Advanced.
   await page.getByText("Advanced", { exact: true }).click();
-  await page.getByRole("radio", { name: /Queue/ }).click();
   await page.locator("#queue-songs").fill("4");
   await page.locator("#queue-claims").fill("2");
   await page.getByRole("button", { name: "Review settings" }).click();
@@ -39,9 +50,9 @@ test("the host runs a queue from intake to the reveal", async ({
   ).toBeVisible();
 
   // Open seed intake and collect four seeds.
-  await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
+  await page.getByRole("button", { name: /Upload (a |the )?starter pack/ }).click();
   await expect(page.getByText(/pack\.zip/)).toBeVisible();
-  await page.getByRole("button", { name: "Open seed intake" }).click();
+  await page.getByRole("button", { name: "Open joining" }).click();
   for (const user of PEOPLE) {
     await control(bridge, "join", user);
     await control(bridge, "seed", user);
@@ -62,8 +73,8 @@ test("the host runs a queue from intake to the reveal", async ({
     .getByRole("dialog")
     .getByRole("button", { name: "Close joining", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Seed intake closed");
-  await page.getByRole("button", { name: "Start queue" }).click();
+  await expect(page.locator(".toast")).toContainText("Joining closed");
+  await runNextStep(page, "Start queue");
   await expect(page.locator(".toast")).toContainText("The first batch went out");
   await waitEvent(bridge, "Active");
   await expect(
@@ -74,7 +85,7 @@ test("the host runs a queue from intake to the reveal", async ({
   // offer. No call asks for a batch that would send nothing, and the page
   // says when the next batch goes out by itself.
   await expect(page.getByRole("button", { name: "Send offers now" })).toHaveCount(0);
-  await expect(page.getByText(/Nothing needs you\. Batch \d+ releases/)).toBeVisible();
+  await expect(page.getByText(/Nothing needs you\. Batch \d+ goes out by itself/)).toBeVisible();
 
   // The queue language at every review width and theme (MSW-204).
   const widths: Array<[number, number]> = [
@@ -132,8 +143,9 @@ test("the host runs a queue from intake to the reveal", async ({
   // The queue overview shows real coverage.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
-  await expect(page.getByText(/4 of 8/).first()).toBeVisible();
-  await expect(page.getByText(/claims? wait for an offer/).first()).toBeVisible();
+  await expect(
+    page.getByText(/Taken 4 · Offered 0 · Not yet offered 4 \(of 8 turns\)/),
+  ).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/queue-1280.png",
     fullPage: true,

@@ -207,6 +207,14 @@ export const fields: readonly FieldSpec[] = [
     file: "views/Setup.tsx",
   },
   {
+    id: "locked-final-round-window",
+    provenance: "KEEP",
+    control: "text",
+    source:
+      "The host changes the last round's length until it opens. Empty follows the round window.",
+    file: "views/Setup.tsx",
+  },
+  {
     id: "locked-round-reason",
     provenance: "PICK",
     control: "choice",

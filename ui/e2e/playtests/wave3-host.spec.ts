@@ -4,17 +4,9 @@
 import { writeFileSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test, type Bridge } from "../support";
+import { expect, test, type Bridge, runNextStep } from "../support";
 import { bridgeValue } from "../support";
-import {
-  act,
-  advance,
-  eventState,
-  shot,
-  shotsDir,
-  transcript,
-  waitAssignment,
-} from "../playtest";
+import { act, advance, eventState, shot, shotsDir, transcript, waitAssignment } from "../playtest";
 
 const DIR = shotsDir("wave3", "host");
 const ACTIVE = ["mira", "jonas", "selma", "theo", "ines"] as const;
@@ -33,11 +25,7 @@ async function snap(page: Page, name: string): Promise<void> {
   }
 }
 
-async function bridgeInvoke(
-  bridge: Bridge,
-  command: string,
-  args: unknown,
-): Promise<unknown> {
+async function bridgeInvoke(bridge: Bridge, command: string, args: unknown): Promise<unknown> {
   return bridgeValue(bridge, "/api/invoke", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -64,35 +52,26 @@ async function waitBridge(
   throw new Error(`bridge state stuck at ${JSON.stringify(last)}`);
 }
 
-test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
-  page,
-  bridge,
-}) => {
+test("Nora hosts a classic chiptune swap from launch to ZIP", async ({ page, bridge }) => {
   test.setTimeout(1_200_000);
   page.setDefaultTimeout(30_000);
   try {
     await page.goto(bridge.url);
-    await expect(
-      page.getByRole("heading", { name: "Set up Monsquaz Swap" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Set up Monsquaz Swap" })).toBeVisible();
     await snap(page, "first-launch");
 
     // The first-run card names the next move; follow it.
     await page.getByRole("button", { name: "Connect the bot" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Connect the Discord bot" }),
-    ).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Connect the Discord bot" })).toBeVisible();
     await snap(page, "connect-bot-dialog");
 
-    const token = (await (
-      await fetch(`${bridge.url}/api/control/ready`)
-    ).json()) as { value: { token: string } };
+    const token = (await (await fetch(`${bridge.url}/api/control/ready`)).json()) as {
+      value: { token: string };
+    };
     await page.locator("#bot-token").fill(token.value.token);
     await page.getByRole("button", { name: "Check key" }).click();
     await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
-    await page
-      .locator("#bot-guild")
-      .selectOption({ label: "Monsquaz Swap Test Guild" });
+    await page.locator("#bot-guild").selectOption({ label: "Monsquaz Swap Test Guild" });
     await page.locator("#bot-announcement").selectOption("900000000000000011");
     await page.locator("#bot-reveal").selectOption("900000000000000012");
     await snap(page, "bot-key-checked");
@@ -119,11 +98,11 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     await snap(page, "event-created");
 
     // Upload the starter pack and open the seed round.
-    await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
+    await page.getByRole("button", { name: /Upload (a |the )?starter pack/ }).click();
     await expect(page.getByText(/pack\.zip/)).toBeVisible();
     await snap(page, "starter-pack-uploaded");
     await page.getByRole("button", { name: "Open Round 1" }).click();
-    await expect(page.getByText(/Round 1 · Seed round/)).toBeVisible();
+    await expect(page.locator(".seed-round-card").getByText("Open", { exact: true })).toBeVisible();
     await snap(page, "seed-round-open");
 
     // Five people join and seed.
@@ -149,7 +128,10 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     if ((await closeJoining.count()) > 0) {
       await closeJoining.first().click();
     } else {
-      await page.getByRole("button", { name: "Lock the participants", exact: true }).first().click();
+      await page
+        .getByRole("button", { name: "Lock the participants", exact: true })
+        .first()
+        .click();
     }
     const lockDialog = page.getByRole("dialog");
     const closeLock = lockDialog.getByRole("button", {
@@ -161,31 +143,19 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     await snap(page, "roster-locked");
 
     // Generate and lock the schedule.
-    await page.getByRole("button", { name: "Open schedule planner" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Schedule planner" }),
-    ).toBeVisible();
+    await runNextStep(page, "Open schedule planner");
+    await expect(page.getByRole("heading", { name: "Schedule planner" })).toBeVisible();
     await snap(page, "planner-empty");
     await page.getByRole("button", { name: "Generate plan" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Assignment matrix" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Assignment matrix" })).toBeVisible();
     await snap(page, "planner-generated");
-    await page
-      .getByRole("button", { name: "Lock schedule", exact: true })
-      .first()
-      .click();
+    await page.getByRole("button", { name: "Lock schedule", exact: true }).first().click();
     await snap(page, "planner-lock-dialog");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Lock schedule" })
-      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Lock schedule" }).click();
     await expect(page.locator(".toast")).toContainText("Schedule locked");
     await snap(page, "planner-locked");
     await page.getByRole("button", { name: /^Mission control/ }).click();
-    await expect(
-      page.getByRole("button", { name: "Open Round 2" }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open Round 2" })).toBeVisible();
     await snap(page, "schedule-locked-mission-control");
 
     // Round 2: claim, submit, skip. Jonas claims and then misses the deadline.
@@ -209,33 +179,31 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     await advance(bridge, 25 * 60);
     await new Promise((done) => setTimeout(done, 300));
     await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Extend 6 hours" }),
-    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Extend 6 hours" })).toBeVisible({
+      timeout: 30_000,
+    });
     await snap(page, "deadline-passed");
 
     // Extend through the deadline card.
     await page.getByRole("button", { name: "Extend 6 hours" }).click();
-    await expect(page.locator(".toast")).toContainText("Deadline extended");
+    // The answered card closes; the activity list records the extension.
+    await expect(
+      page.getByRole("region", { name: "Recent activity" }).getByText("Deadline extended").first(),
+    ).toBeVisible();
     await snap(page, "deadline-extended");
 
     // Let the extended deadline pass too, then mark the turn missed.
     await advance(bridge, 7 * 60);
     await new Promise((done) => setTimeout(done, 300));
     await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Mark missed" }),
-    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Mark missed" })).toBeVisible({
+      timeout: 30_000,
+    });
     await snap(page, "deadline-passed-again");
     await page.getByRole("button", { name: "Mark missed" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Mark the turn missed?" }),
-    ).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Mark the turn missed?" })).toBeVisible();
     await snap(page, "mark-missed-dialog");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Mark missed" })
-      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Mark missed" }).click();
     await waitAssignment(bridge, "jonas", "SkippedAfterClaim");
     await snap(page, "turn-marked-missed");
 
@@ -286,9 +254,7 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
       }
       await new Promise((done) => setTimeout(done, 600));
       await page.reload();
-      const still = await page
-        .locator(`section.next-call[data-turn="${turn}"]`)
-        .count();
+      const still = await page.locator(`section.next-call[data-turn="${turn}"]`).count();
       if (still > 0) {
         // The card survived the UI action. Record it and use the command the
         // UI itself calls, so the rest of the journey can continue.
@@ -333,24 +299,19 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     // The reveal, with the untitled warning and one host title. The Reveal tab
     // is the host's preview; publishing from there warns about titles.
     await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Reveal event" }),
-    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Reveal event" })).toBeVisible({
+      timeout: 30_000,
+    });
     await snap(page, "all-rounds-done");
     // MSW-254: mission control and the Reveal tab open the one publish dialog.
     await page.getByRole("button", { name: "Reveal event" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Publish the reveal?" }),
-    ).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Publish the reveal?" })).toBeVisible();
     await snap(page, "reveal-confirm-mission");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Cancel" })
-      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("button", { name: "Reveal", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: "Reveal show" }),
-    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible({
+      timeout: 30_000,
+    });
     await snap(page, "reveal-preview");
 
     // The publish dialog warns about titles. The dialog tells the host to
@@ -413,13 +374,9 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
 
     // The handover sheet.
     await page.getByRole("button", { name: "Schedule", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: "Schedule planner" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Schedule planner" })).toBeVisible();
     await page.getByRole("button", { name: "Handover sheet" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Handover sheet" }),
-    ).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Handover sheet" })).toBeVisible();
     await snap(page, "handover-sheet");
     await page
       .getByRole("dialog", { name: "Handover sheet" })

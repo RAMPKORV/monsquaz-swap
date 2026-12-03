@@ -344,7 +344,10 @@ export function quietLine(
     case "revealed":
       return "Nothing needs you. The reveal is published.";
     case "seed-complete":
-      return `${roundName(1)} is complete. Open ${roundName(2)} when you are.`;
+      // Round 2 opens only after the schedule locks.
+      return event.stage === "Schedule review"
+        ? `${roundName(1)} is complete. Build and lock the schedule, then open ${roundName(2)}.`
+        : `${roundName(1)} is complete. Open ${roundName(2)} when you are.`;
     case "setup":
       return "Choose the seed deadline, then open Round 1.";
   }

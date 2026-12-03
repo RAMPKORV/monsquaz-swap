@@ -2688,7 +2688,7 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
     let base = T4;
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);
@@ -2762,7 +2762,7 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
     let base = T4;
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);
@@ -2846,7 +2846,7 @@ async fn a_late_tick_sends_only_the_latest_reminder() {
     let base = T4;
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);
@@ -3571,7 +3571,7 @@ fn by_default_the_first_small_extension_asks_the_host() {
 
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     assert_eq!(
@@ -3603,7 +3603,7 @@ fn the_first_small_extension_is_automatic_and_the_third_is_refused() {
 
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         extension_policy: swap_engine::ExtensionPolicy::AutoFirstSixHours,
         ..EventSettings::default()
     };
@@ -4123,7 +4123,7 @@ fn a_missed_deadline_decision_records_seen_and_returns_the_track() {
 
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(2, 0, settings);
@@ -4229,7 +4229,7 @@ fn a_deadline_that_passes_after_an_extension_opens_a_fresh_decision() {
 
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);
@@ -4340,7 +4340,7 @@ fn a_round_with_an_expired_turn_does_not_close_until_the_host_passes_it() {
     let settings = EventSettings {
         rounds: Some(2),
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     // Four people and two rounds leave one person free for a fill-in on the
@@ -4419,7 +4419,7 @@ fn a_round_with_an_expired_turn_does_not_close_until_the_host_passes_it() {
 fn a_round_with_only_stranded_turns_opens_and_passes_them() {
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);
@@ -5074,8 +5074,9 @@ fn a_late_seed_is_held_and_the_host_can_accept_it() {
 }
 
 // scenario: One classic round has one shared deadline
+// scenario: The final exchange round uses the final duration
 #[test]
-fn a_classic_round_has_one_shared_deadline_and_a_final_48_hours() {
+fn a_classic_round_has_one_shared_deadline_and_the_final_round_follows_it() {
     let fixture = Fixture::new(4, 0);
     fixture.lock_and_schedule();
     fixture.start();
@@ -5159,6 +5160,7 @@ fn a_classic_round_has_one_shared_deadline_and_a_final_48_hours() {
         skip(&fixture.db, EVENT, user_id, T4 + 10).unwrap();
     }
 
+    // No final round length: the final round uses the round window.
     let final_round = fixture.open(2);
     assert_eq!(final_round.len(), 4);
     assert_eq!(
@@ -5166,7 +5168,7 @@ fn a_classic_round_has_one_shared_deadline_and_a_final_48_hours() {
             .unwrap()
             .unwrap()
             .deadline_at,
-        Some(T4 + 172_800)
+        Some(T4 + 86_400)
     );
 }
 
@@ -6156,7 +6158,7 @@ fn the_plan_check_refuses_a_lock_with_an_incomplete_round() {
 fn overdue_fixture() -> (Fixture, String, String) {
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         extension_policy: swap_engine::ExtensionPolicy::AutoFirstSixHours,
         ..EventSettings::default()
     };
@@ -6180,7 +6182,7 @@ fn overdue_fixture() -> (Fixture, String, String) {
 fn claimed_with_grace(grace: Option<u32>) -> (Fixture, String, String, i64) {
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         auto_skip_grace_hours: grace,
         ..EventSettings::default()
     };
@@ -6457,7 +6459,7 @@ fn the_host_adds_a_file_after_the_deadline_and_the_round_can_continue() {
 
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);
@@ -6740,7 +6742,7 @@ fn a_host_correction_after_an_on_time_submission_is_not_marked_late() {
 
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);
@@ -6797,7 +6799,7 @@ fn an_extension_after_a_long_silence_moves_only_the_turn_from_now() {
 
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);
@@ -6882,7 +6884,7 @@ fn an_extension_after_a_long_silence_moves_only_the_turn_from_now() {
 fn overdue_turn() -> (Fixture, String, i64) {
     let settings = EventSettings {
         round_window_secs: 100,
-        final_round_window_secs: 100,
+        final_round_window_secs: Some(100),
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);

@@ -24,16 +24,7 @@ export const test = base.extend<Fixtures>({
     const command = bin ?? "cargo";
     const args = bin
       ? []
-      : [
-          "run",
-          "-q",
-          "-p",
-          "swap-e2e",
-          "--features",
-          "bridge",
-          "--bin",
-          "e2e-bridge",
-        ];
+      : ["run", "-q", "-p", "swap-e2e", "--features", "bridge", "--bin", "e2e-bridge"];
     const repo = process.env.MSW_E2E_REPO_ROOT ?? resolve(process.cwd(), "..");
     const directory = mkdtempSync(join(tmpdir(), "msw-e2e-browser-"));
     const child = spawn(command, args, {
@@ -106,11 +97,7 @@ type ShimOptions = {
   handoverHtmlPath: string;
 };
 
-function shim({
-  exportPath,
-  handoverCsvPath,
-  handoverHtmlPath,
-}: ShimOptions) {
+function shim({ exportPath, handoverCsvPath, handoverHtmlPath }: ShimOptions) {
   const internals = {
     invoke: async (command: string, args: unknown = {}) => {
       if (command === "plugin:dialog|open") {
@@ -122,12 +109,12 @@ function shim({
         return body.value.path;
       }
       if (command === "plugin:dialog|save") {
-        const options = (args as {
-          options?: { defaultPath?: string };
-          defaultPath?: string;
-        }) ?? {};
-        const name =
-          options.options?.defaultPath ?? options.defaultPath ?? "";
+        const options =
+          (args as {
+            options?: { defaultPath?: string };
+            defaultPath?: string;
+          }) ?? {};
+        const name = options.options?.defaultPath ?? options.defaultPath ?? "";
         if (name.includes("handover")) {
           return name.endsWith(".html") ? handoverHtmlPath : handoverCsvPath;
         }
@@ -181,11 +168,7 @@ export async function bridgeValue(
   return body.value;
 }
 
-export async function control(
-  bridge: Bridge,
-  action: string,
-  user: string,
-): Promise<void> {
+export async function control(bridge: Bridge, action: string, user: string): Promise<void> {
   await bridgeValue(bridge, "/api/control/participant", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -201,11 +184,7 @@ type Assignment = {
 
 /** Block or allow the bot's DMs to one participant. A blocked DM answers
  * 50007 and the delivery worker posts in a private thread instead. */
-export async function blockDms(
-  bridge: Bridge,
-  user: string,
-  blocked = true,
-): Promise<void> {
+export async function blockDms(bridge: Bridge, user: string, blocked = true): Promise<void> {
   await bridgeValue(bridge, "/api/control/dm", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -216,10 +195,7 @@ export async function blockDms(
 type FallbackMessage = { content: string; attachments: string[] };
 type FallbackThread = { id: string; name: string; messages: FallbackMessage[] };
 
-async function fallbackThreads(
-  bridge: Bridge,
-  user: string,
-): Promise<FallbackThread[]> {
+async function fallbackThreads(bridge: Bridge, user: string): Promise<FallbackThread[]> {
   return (await bridgeValue(
     bridge,
     `/api/control/fallback?user=${encodeURIComponent(user)}`,
@@ -236,29 +212,21 @@ export async function waitFallbackPost(
   const deadline = Date.now() + timeoutMs;
   let last: FallbackMessage[] = [];
   while (Date.now() < deadline) {
-    const messages = (await fallbackThreads(bridge, user)).flatMap(
-      (thread) => thread.messages,
-    );
+    const messages = (await fallbackThreads(bridge, user)).flatMap((thread) => thread.messages);
     last = messages;
     const found = messages.find(
       (message) =>
-        match.test(message.content) ||
-        message.attachments.some((name) => match.test(name)),
+        match.test(message.content) || message.attachments.some((name) => match.test(name)),
     );
     if (found) {
       return found;
     }
     await new Promise((done) => setTimeout(done, 40));
   }
-  throw new Error(
-    `no fallback post for ${user} matched ${match}; got ${JSON.stringify(last)}`,
-  );
+  throw new Error(`no fallback post for ${user} matched ${match}; got ${JSON.stringify(last)}`);
 }
 
-export async function assignment(
-  bridge: Bridge,
-  user: string,
-): Promise<Assignment> {
+export async function assignment(bridge: Bridge, user: string): Promise<Assignment> {
   return (await bridgeValue(
     bridge,
     `/api/control/assignment?user=${encodeURIComponent(user)}`,
@@ -280,16 +248,10 @@ export async function waitAssignment(
     }
     await new Promise((done) => setTimeout(done, 40));
   }
-  throw new Error(
-    `timed out waiting for ${user} to reach ${status}; last ${JSON.stringify(last)}`,
-  );
+  throw new Error(`timed out waiting for ${user} to reach ${status}; last ${JSON.stringify(last)}`);
 }
 
-export async function waitEvent(
-  bridge: Bridge,
-  state: string,
-  timeoutMs = 20_000,
-): Promise<void> {
+export async function waitEvent(bridge: Bridge, state: string, timeoutMs = 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const current = (await bridgeValue(bridge, "/api/control/state")) as {
@@ -315,4 +277,22 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
     return document.documentElement.scrollWidth - window.innerWidth;
   });
   expect(overflow).toBeLessThanOrEqual(1);
+}
+
+/**
+ * Run the next step on mission control. An answered card closes and the next
+ * step waits as a row in the list (MSW-162), so open that row first when its
+ * card is not on screen.
+ */
+export async function runNextStep(page: Page, action: string): Promise<void> {
+  const button = page.getByRole("button", { name: action, exact: true });
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: "Next step" })
+    .getByRole("button", { name: /^Open: / });
+  await expect(button.or(row).first()).toBeVisible();
+  if (!(await button.isVisible())) {
+    await row.click();
+  }
+  await button.click();
 }

@@ -137,7 +137,7 @@ fn seed_bytes(tag: u8) -> Vec<u8> {
 fn window(seconds: i64) -> EventSettings {
     EventSettings {
         round_window_secs: seconds,
-        final_round_window_secs: seconds,
+        final_round_window_secs: Some(seconds),
         ..EventSettings::default()
     }
 }

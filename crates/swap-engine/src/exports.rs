@@ -146,8 +146,9 @@ pub fn runbook(db: &Db, event_id: &str, now: i64) -> Result<Runbook, EngineError
         .filter_map(|round| {
             round.deadline_at.map(|at| RunbookDeadline {
                 round: round.round_no,
+                // D-116: Round 1 is a normal round; a queue event joins.
                 phase: if round.kind == RoundKind::Seed {
-                    "Seed round".to_string()
+                    round_1_label(settings.mode).to_string()
                 } else if round.final_round {
                     "Final exchange round".to_string()
                 } else {
@@ -221,7 +222,7 @@ fn runbook_settings(settings: &EventSettings, exchange_rounds: u32) -> Vec<Runbo
         ),
         row(
             "Final turn window",
-            duration_with_seconds(settings.final_round_window_secs),
+            duration_with_seconds(settings.final_round_secs()),
         ),
         row(
             "Claim reminder",
@@ -263,6 +264,14 @@ fn runbook_settings(settings: &EventSettings, exchange_rounds: u32) -> Vec<Runbo
     ]
 }
 
+/// The first step: "Round 1" in classic mode, "Joining" in queue mode (D-116).
+fn round_1_label(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Classic => "Round 1",
+        Mode::Queue => "Joining",
+    }
+}
+
 fn runbook_steps(
     settings: &EventSettings,
     rounds: &[swap_db::EventRoundRecord],
@@ -286,16 +295,22 @@ fn runbook_steps(
         },
         RunbookStep {
             number: 2,
-            title: "Seed round".to_string(),
+            title: round_1_label(settings.mode).to_string(),
             when: deadline_of(1)
-                .map(|at| format!("The seed deadline is {}.", utc_iso(at)))
-                .unwrap_or_else(|| "The seed round is not open yet.".to_string()),
+                .map(|at| {
+                    format!(
+                        "The {} deadline is {}.",
+                        round_1_label(settings.mode),
+                        utc_iso(at)
+                    )
+                })
+                .unwrap_or_else(|| format!("{} is not open yet.", round_1_label(settings.mode))),
             bot: format!(
                 "Posts the join instruction in the announcement channel. {} It accepts {}+ seeds.",
                 seed_instruction(settings),
                 settings.seed_min
             ),
-            host: "Post and pin the join message. Watch the intake. Close joining before the deadline. Unseeded signups become fill-ins.".to_string(),
+            host: "Post and pin the join message. Watch the intake. Close joining before the deadline. A signup with no Round 1 track is dropped and gets one DM.".to_string(),
         },
         RunbookStep {
             number: 3,
@@ -495,10 +510,15 @@ fn fill_in_label(settings: &EventSettings) -> &'static str {
     }
 }
 
+/// When to use the runbook (D-121). The Exports card shows the same sentence.
+pub const RUNBOOK_WHEN: &str = "Use the runbook when you plan or run the event offline: it lists the settings, the steps, and what to do when something fails.";
+
 /// The Markdown runbook.
 pub fn runbook_markdown(runbook: &Runbook) -> String {
     let mut text = String::new();
     text.push_str(&format!("# Runbook — {}\n\n", runbook.event_name));
+    text.push_str(RUNBOOK_WHEN);
+    text.push_str("\n\n");
     text.push_str(
         "Host-only. Built from this computer's event database.\n\
          It names no participant, no seed owner, and no track title before the reveal.\n\
@@ -675,6 +695,7 @@ footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
 <header>
 <h1>Runbook</h1>
 <p class=\"subtitle\">{event}</p>
+<p>{when}</p>
 <p class=\"host-only\">Host-only. It names no participant, no seed owner, and no track title
 before the reveal. You can open it on a shared screen.</p>
 </header>
@@ -703,6 +724,7 @@ before the reveal. You can open it on a shared screen.</p>
 </html>
 ",
         event = escape(&runbook.event_name),
+        when = escape(RUNBOOK_WHEN),
         mode = escape(&runbook.mode),
         state = escape(&runbook.state),
         rounds = runbook.rounds,

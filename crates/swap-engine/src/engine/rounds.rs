@@ -117,7 +117,7 @@ pub fn open_round_as(
     let round_no = round + 2;
     let final_round = round + 1 == plan.rounds;
     let deadline_at = if final_round {
-        now + settings.final_round_window_secs
+        now + settings.final_round_secs()
     } else {
         now + settings.round_window_secs
     };

@@ -6,7 +6,7 @@
     "audit": {
       "entries": [
         {
-          "action": "Seed round opened",
+          "action": "Round 1 opened",
           "actor": "Host",
           "at": "16 Nov, 20:01",
           "atSeconds": 1794855660,
@@ -28,8 +28,8 @@
           ],
           "id": "audit-3",
           "people": [],
-          "reason": "The host opened the seed round.",
-          "subject": "R01"
+          "reason": "The host opened Round 1.",
+          "subject": "Round 1"
         },
         {
           "action": "Pack uploaded",
@@ -102,10 +102,6 @@
               "value": "86400"
             },
             {
-              "label": "Final round length (seconds)",
-              "value": "172800"
-            },
-            {
               "label": "Group count",
               "value": "2"
             },
@@ -167,11 +163,11 @@
     "mission": {
       "activity": [
         {
-          "action": "Seed round opened",
+          "action": "Round 1 opened",
           "actor": "Host",
           "at": "16 Nov, 20:01",
           "id": "activity-3",
-          "subject": "R01"
+          "subject": "Round 1"
         },
         {
           "action": "Pack uploaded",

@@ -14,17 +14,9 @@ import {
   control,
   waitAssignment,
   type Bridge,
+  runNextStep,
 } from "../support";
-import {
-  act,
-  advance,
-  shot,
-  shotsDir,
-  state,
-  transcript,
-  PEOPLE,
-  repoRoot,
-} from "../playtest";
+import { act, advance, shot, shotsDir, state, transcript, PEOPLE, repoRoot } from "../playtest";
 
 const ACTIVE = ["mira", "jonas", "selma", "theo", "ines"] as const;
 const NOTES = join(repoRoot, "target/playtests/wave1/ana");
@@ -60,12 +52,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
       const body = (main as HTMLElement).innerText.trim();
       const lines: string[] = [];
       const walk = (node: Element) => {
-        if (
-          node.matches(
-            "button,[role=button],a,select,input,textarea,summary",
-          ) &&
-          visible(node)
-        ) {
+        if (node.matches("button,[role=button],a,select,input,textarea,summary") && visible(node)) {
           const el = node as HTMLElement;
           const tag = el.tagName.toLowerCase();
           const name =
@@ -101,20 +88,14 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
         .join("\n--- DIALOG ---\n");
     });
     log.push(`\n### ${label} (dialogs/errors)\n\n${extra}\n`);
-    appendFileSync(
-      notesPath,
-      `\n### ${label} (dialogs/errors)\n\n${extra}\n`,
-      "utf8",
-    );
+    appendFileSync(notesPath, `\n### ${label} (dialogs/errors)\n\n${extra}\n`, "utf8");
   }
 
   const token = await bridgeToken(bridge);
 
   // 1. First launch.
   await page.goto(bridge.url);
-  await expect(
-    page.getByRole("heading", { name: "Set up Monsquaz Swap" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up Monsquaz Swap" })).toBeVisible();
   await note("first-launch");
 
   // 2. Connect the bot, exactly as the UI says.
@@ -126,9 +107,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 0));
 
   await page.getByRole("button", { name: "Add bot key" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Connect the Discord bot" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect the Discord bot" })).toBeVisible();
   await note("bot-dialog-as-arrived");
 
   // Open the only help the dialog offers: "How to create a bot key".
@@ -140,9 +119,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
   await note("token-validated");
 
-  await page
-    .locator("#bot-guild")
-    .selectOption({ label: "Monsquaz Swap Test Guild" });
+  await page.locator("#bot-guild").selectOption({ label: "Monsquaz Swap Test Guild" });
   await expect(page.locator("#bot-announcement option")).toContainText([
     "announcements",
     "reveal",
@@ -157,11 +134,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await dumpExtra("same channel for both");
   const saveButton = page.getByRole("button", { name: /Save (connection|for this session)/ });
   const saveDisabled = await saveButton.isDisabled();
-  appendFileSync(
-    notesPath,
-    `\n### same channel: Save disabled = ${saveDisabled}\n`,
-    "utf8",
-  );
+  appendFileSync(notesPath, `\n### same channel: Save disabled = ${saveDisabled}\n`, "utf8");
 
   await page.locator("#bot-reveal").selectOption("900000000000000012");
   await note("channels-corrected");
@@ -169,9 +142,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   await note("connection-saved");
 
-  await page
-    .getByRole("button", { name: "Send a test message (optional)" })
-    .click();
+  await page.getByRole("button", { name: "Send a test message (optional)" }).click();
   await expect(page.getByText("Test message sent to Mira.")).toBeVisible();
   await note("test-dm-sent");
   await page.getByRole("button", { name: "Done" }).click();
@@ -191,17 +162,15 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await note("wizard-step-4-review-bottom");
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 0));
   await page.getByRole("button", { name: "Create event" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Ana's Sunday Swap", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ana's Sunday Swap", exact: true })).toBeVisible();
   await note("mission-control-new-event");
 
   // 4. Starter pack, seed round, five seeds, one seedless join.
-  await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
+  await page.getByRole("button", { name: /Upload (a |the )?starter pack/ }).click();
   await expect(page.getByText(/pack\.zip/)).toBeVisible();
   await note("pack-uploaded");
   await page.getByRole("button", { name: "Open Round 1" }).click();
-  await expect(page.getByText(/Round 1 · Seed round/)).toBeVisible();
+  await expect(page.locator(".seed-round-card").getByText("Open", { exact: true })).toBeVisible();
   await note("seed-round-open");
 
   for (const user of ACTIVE) {
@@ -216,9 +185,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
     await new Promise((done) => setTimeout(done, 50));
   }
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Ana's Sunday Swap", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ana's Sunday Swap", exact: true })).toBeVisible();
   await note("six-joined-five-seeded");
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 1e6));
   await note("seed-round-bottom");
@@ -231,39 +198,26 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await note("back-on-mission-control");
 
   // 5. Close the seed round, lock the roster, plan and lock the schedule.
-  await page
-    .getByRole("button", { name: "Close joining" })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Close joining" }).first().click();
   await note("lock-roster-dialog");
   await dumpExtra("lock roster dialog");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Close joining", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText(/Seed (round|intake) closed\./);
+  await expect(page.locator(".toast")).toContainText("Joining closed.");
   await note("roster-locked");
 
-  await page.getByRole("button", { name: "Open schedule planner" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Schedule planner" }),
-  ).toBeVisible();
+  await runNextStep(page, "Open schedule planner");
+  await expect(page.getByRole("heading", { name: "Schedule planner" })).toBeVisible();
   await note("planner-before-generate");
   await page.getByRole("button", { name: "Generate plan" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Assignment matrix" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Assignment matrix" })).toBeVisible();
   await note("planner-generated-matrix");
-  await page
-    .getByRole("button", { name: "Lock schedule", exact: true })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Lock schedule", exact: true }).first().click();
   await note("lock-schedule-dialog");
   await dumpExtra("lock schedule dialog");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Lock schedule" })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Lock schedule" }).click();
   await page.getByRole("button", { name: "Mission control" }).click();
   await note("schedule-locked-mission-control");
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 1e6));
@@ -323,21 +277,14 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
     await markMissed.first().waitFor({ state: "visible", timeout: 15_000 });
     marked = true;
   } catch {
-    appendFileSync(
-      notesPath,
-      "\nAfter the extension, no Deadline item appeared again.\n",
-      "utf8",
-    );
+    appendFileSync(notesPath, "\nAfter the extension, no Deadline item appeared again.\n", "utf8");
   }
   if (marked) {
     await note("deadline-passed-again");
     await markMissed.first().click();
     await note("mark-missed-confirm-dialog");
     await dumpExtra("mark missed dialog");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Mark missed" })
-      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Mark missed" }).click();
     await page.waitForTimeout(500);
     await page.reload();
     await note("turn-marked-missed");
@@ -356,19 +303,28 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
     const fillInDialog = page.getByRole("dialog", { name: "Assign a fill-in" });
     await expect(fillInDialog).toBeVisible();
     const offer = fillInDialog.getByRole("button", { name: /^Offer to / });
-    await expect(offer).toBeEnabled();
-    const offeredName =
-      (await offer.textContent())?.replace(/^Offer to\s+/, "").trim() ?? "";
-    appendFileSync(notesPath, `\n(fill-in offered to: ${offeredName})\n`, "utf8");
-    await offer.click();
-    await page.waitForTimeout(400);
-    await note("fill-in-offered");
-    const fillIn = offeredName.toLowerCase();
-    if ((PEOPLE as readonly string[]).includes(fillIn)) {
-      await control(bridge, "claim", fillIn);
-      await waitAssignment(bridge, fillIn, "Claimed");
-      await control(bridge, "submit", fillIn);
-      await waitAssignment(bridge, fillIn, "Submitted");
+    const passButton = fillInDialog.getByRole("button", { name: "Pass unchanged" });
+    await expect(offer.or(passButton).first()).toBeVisible();
+    if (await offer.count()) {
+      const offeredName = (await offer.textContent())?.replace(/^Offer to\s+/, "").trim() ?? "";
+      appendFileSync(notesPath, `\n(fill-in offered to: ${offeredName})\n`, "utf8");
+      await offer.click();
+      await page.waitForTimeout(400);
+      await note("fill-in-offered");
+      const fillIn = offeredName.toLowerCase();
+      if ((PEOPLE as readonly string[]).includes(fillIn)) {
+        await control(bridge, "claim", fillIn);
+        await waitAssignment(bridge, fillIn, "Claimed");
+        await control(bridge, "submit", fillIn);
+        await waitAssignment(bridge, fillIn, "Submitted");
+      }
+    } else {
+      // D-117: with no fill-in pool, every active person can have a reason.
+      // The host then passes the track on unchanged.
+      appendFileSync(notesPath, "\n(no one can take the track; passed unchanged)\n", "utf8");
+      await passButton.click();
+      await fillInDialog.getByRole("button", { name: "Pass the track unchanged" }).click();
+      await expect(fillInDialog).toBeHidden();
     }
     await page.reload();
     await note("fill-in-submitted");
@@ -387,11 +343,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
       available = false;
     }
     if (!available) {
-      appendFileSync(
-        notesPath,
-        `\nNO "Open Round ${round}" button on mission control.\n`,
-        "utf8",
-      );
+      appendFileSync(notesPath, `\nNO "Open Round ${round}" button on mission control.\n`, "utf8");
       await note(`round-${round}-cannot-open`);
       break;
     }
@@ -419,10 +371,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
     await showNames.click();
     await note("reveal-show-names-dialog");
     await dumpExtra("show names dialog");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Show names" })
-      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Show names" }).click();
     await page.waitForTimeout(500);
     await note("reveal-names-visible-host-tools");
   }
@@ -441,25 +390,16 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
     const author = page.locator("#comment-author");
     const options = await author.locator("option").count();
     appendFileSync(notesPath, `\ncomment author options: ${options}\n`, "utf8");
-    const firstPerson = await author
-      .locator("option")
-      .nth(1)
-      .getAttribute("value");
+    const firstPerson = await author.locator("option").nth(1).getAttribute("value");
     if (firstPerson) await author.selectOption(firstPerson);
     await page.getByRole("button", { name: "Add comment" }).click();
     await page.waitForTimeout(300);
     await note("reveal-comment-added");
   } else {
     const ids = await page.evaluate(() =>
-      Array.from(document.querySelectorAll("input,textarea,select")).map(
-        (e) => e.id,
-      ),
+      Array.from(document.querySelectorAll("input,textarea,select")).map((e) => e.id),
     );
-    appendFileSync(
-      notesPath,
-      `\nno #reveal-comment-body. Inputs: ${ids.join(", ")}\n`,
-      "utf8",
-    );
+    appendFileSync(notesPath, `\nno #reveal-comment-body. Inputs: ${ids.join(", ")}\n`, "utf8");
   }
 
   const publishButton = page.getByRole("button", { name: "Publish reveal" });
@@ -467,10 +407,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
     await publishButton.click();
     await note("publish-confirm-dialog");
     await dumpExtra("publish dialog");
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Publish reveal" })
-      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish reveal" }).click();
     await page.waitForTimeout(800);
     await note("reveal-published");
   } else {
@@ -500,21 +437,9 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   } catch {
     appendFileSync(notesPath, "\nZIP was not written.\n", "utf8");
   }
-  appendFileSync(
-    notesPath,
-    `\nzip before=${zipBefore} after=${zipSize}\n`,
-    "utf8",
-  );
+  appendFileSync(notesPath, `\nzip before=${zipBefore} after=${zipSize}\n`, "utf8");
 
   // 8. Every participant's feed, exactly as delivered.
-  await transcript(
-    bridge,
-    [...PEOPLE],
-    join(dir, "participant-feed.txt"),
-  );
-  appendFileSync(
-    notesPath,
-    `\nscreenshots:\n${files.map((f) => `- ${f}`).join("\n")}\n`,
-    "utf8",
-  );
+  await transcript(bridge, [...PEOPLE], join(dir, "participant-feed.txt"));
+  appendFileSync(notesPath, `\nscreenshots:\n${files.map((f) => `- ${f}`).join("\n")}\n`, "utf8");
 });

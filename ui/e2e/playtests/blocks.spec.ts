@@ -34,14 +34,14 @@ test("the host bans a participant, blocks a person in advance, and unblocks", as
   // --- Ban from the Participants row --------------------------------
   await page.getByRole("button", { name: "Participants", exact: true }).click();
   await page.getByRole("button", { name: "Actions for Jonas" }).click();
-  await page.getByRole("menuitem", { name: "Ban…" }).click();
-  const ban = page.getByRole("dialog", { name: "Ban Jonas" });
+  await page.getByRole("menuitem", { name: "Block…" }).click();
+  const ban = page.getByRole("dialog", { name: "Block Jonas" });
   await expect(ban).toBeVisible();
-  // This event only, and the credits keep the name, are the defaults.
+  // This event only is the default. The host picks the credit choice.
   await expect(ban.getByRole("radio", { name: /^This event/ })).toBeChecked();
-  await expect(ban.getByRole("radio", { name: /Keep their name/ })).toBeChecked();
   await expect(ban.getByText(/leaves the event now/)).toBeVisible();
-  await ban.getByRole("button", { name: "Ban Jonas" }).click();
+  await ban.getByRole("radio", { name: /Keep their name/ }).check();
+  await ban.getByRole("button", { name: "Block Jonas" }).click();
 
   // The row says Removed and Blocked, and exactly one removal DM arrived.
   const personRow = page.getByRole("row", { name: /jonas/i });
@@ -64,26 +64,37 @@ test("the host bans a participant, blocks a person in advance, and unblocks", as
   await expect(page.getByText("jonas", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Block someone…" }).click();
   const ahead = page.getByRole("dialog", { name: /Block someone/ });
-  await ahead.locator("#block-account").fill("https://discord.com/users/391000000000000001");
+  // The picker searches the server; a person not in it is pasted.
+  await ahead.getByText("Paste a user id, mention, or profile link").click();
+  await ahead
+    .getByRole("textbox", { name: "User id, mention, or profile link" })
+    .fill("https://discord.com/users/391000000000000001");
+  await ahead.getByRole("button", { name: "Check account" }).click();
   await ahead.getByRole("radio", { name: /Every event/ }).check();
   await ahead.getByRole("button", { name: /^Block / }).click();
-  // A pasted account has no server name, so the list names it by its ID.
-  await expect(page.getByText("A Discord account", { exact: true })).toBeVisible();
-  await expect(page.getByText("User ID 391000000000000001", { exact: true })).toBeVisible();
+  // A pasted account outside the server is named by its Discord profile.
+  const pasted = page.getByRole("button", {
+    name: "Unblock user391000000000000001 (Every event)",
+  });
+  await expect(pasted).toBeVisible();
   await expect(page.getByText(/Every event · blocked/).first()).toBeVisible();
 
   // A typo never blocks a stranger: the dialog says what to paste.
   await page.getByRole("button", { name: "Block someone…" }).click();
   const typo = page.getByRole("dialog", { name: /Block someone/ });
-  await typo.locator("#block-account").fill("Hana");
-  await typo.getByRole("button", { name: /^Block / }).click();
-  await expect(typo.getByText(/17 to 20 digits/)).toBeVisible();
+  await typo.getByText("Paste a user id, mention, or profile link").click();
+  await typo.getByRole("textbox", { name: "User id, mention, or profile link" }).fill("Hana");
+  await typo.getByRole("button", { name: "Check account" }).click();
+  await expect(
+    typo.getByText("That is not a Discord user id, mention, or profile link."),
+  ).toBeVisible();
+  await expect(typo.getByRole("button", { name: /^Block / })).toBeDisabled();
   await typo.getByRole("button", { name: "Cancel" }).click();
 
   // --- Unblock Jonas ------------------------------------------------
   await page.getByRole("button", { name: /Unblock jonas/ }).click();
   await expect(page.getByText("jonas", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("User ID 391000000000000001", { exact: true })).toBeVisible();
+  await expect(pasted).toBeVisible();
 
   await page.screenshot({
     path: "../target/e2e/screens/banned-and-blocked-1280.png",

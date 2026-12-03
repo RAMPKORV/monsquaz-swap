@@ -25,10 +25,9 @@ use super::{
 
 /// The settings of an event from the setup form. The form carries the
 /// schedule, the pack, and the queue settings. A field that the form does not
-/// show keeps its value from `base` (MSW-202). An open event with no final
-/// round length gives the last round the round window (R2 M6); after the
-/// lock the stored final length stays, because the engine fixes it then.
-fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings, open: bool) -> EventSettings {
+/// show keeps its value from `base` (MSW-202). No final round length means
+/// the last round follows the round window (R2 M6).
+fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSettings {
     let mode = if draft.mode == "Queue" {
         Mode::Queue
     } else {
@@ -56,14 +55,10 @@ fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings, open: bool) 
             .claim_reminder_hours
             .filter(|_| mode == Mode::Queue)
             .map(|hours| hours * 3600),
+        // No value follows the round window, also after the roster lock.
         final_round_window_secs: draft
             .final_round_window_hours
-            .map(|hours| hours.max(1) * 3600)
-            .unwrap_or(if open {
-                draft.round_window_hours.max(1) * 3600
-            } else {
-                base.final_round_window_secs
-            }),
+            .map(|hours| hours.max(1) * 3600),
         extension_policy: draft.extension_policy,
         auto_skip_grace_hours: draft.auto_skip_grace_hours.filter(|hours| *hours > 0),
         fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
@@ -115,9 +110,8 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
         rounds: settings.rounds,
         claim_window_hours: settings.claim_window_secs / 3600,
         round_window_hours: settings.round_window_secs / 3600,
-        // An equal final round follows the round window on the next save.
-        final_round_window_hours: (settings.final_round_window_secs != settings.round_window_secs)
-            .then_some(settings.final_round_window_secs / 3600),
+        // A stored final length stays an explicit choice.
+        final_round_window_hours: settings.final_round_window_secs.map(|secs| secs / 3600),
         group_mode: settings
             .group_mode
             .clone()
@@ -304,8 +298,7 @@ pub(super) fn update_host_event(
     let current: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
         .unwrap_or_default()
         .normalized();
-    let open = SettingsLock::of(event.state) == SettingsLock::Open;
-    let next = settings_from_draft(&draft, &current, open);
+    let next = settings_from_draft(&draft, &current);
     let reason = swap_engine::round_length::RoundLengthReason::parse(&draft.round_length_reason);
     let outcome = update_event_settings(
         db,
@@ -348,7 +341,7 @@ pub(super) fn create_host_event_with_secret(
     if draft.name.trim().is_empty() {
         return Err("the event name is empty".to_string());
     }
-    let settings = settings_from_draft(&draft, &EventSettings::default(), true);
+    let settings = settings_from_draft(&draft, &EventSettings::default());
     settings.validate().map_err(|error| error.to_string())?;
     let now = now_secs();
     let id = format!("evt-{}", now_nanos());
@@ -1188,7 +1181,12 @@ mod tests {
         );
         assert_eq!(
             setup.editable,
-            vec!["round_length", "extension_policy", "auto_skip"]
+            vec![
+                "round_length",
+                "final_round_length",
+                "extension_policy",
+                "auto_skip"
+            ]
         );
 
         let error = update_host_event(
@@ -1825,8 +1823,7 @@ mod tests {
         assert!(created.pack_id.is_none());
 
         // D-118: the final round length is a real setting. The create path
-        // stores it. The engine settings diff does not list it yet, so an
-        // edit that changes only this field is an engine follow-up.
+        // stores it.
         let (db2, directory2) = test_db("final-round");
         let longer = create_host_event(
             &db2,
@@ -1840,7 +1837,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             stored_settings(&db2, &longer.id).final_round_window_secs,
-            48 * 3600
+            Some(48 * 3600)
         );
         fs::remove_dir_all(directory2).unwrap();
         fs::remove_dir_all(directory).unwrap();
@@ -1863,10 +1860,19 @@ mod tests {
         )
         .unwrap();
         let stored = stored_settings(&db, &created.id);
-        assert_eq!(stored.final_round_window_secs, 72 * 3600);
-        // An equal final round reads back as "follows the round window".
+        assert_eq!(stored.final_round_window_secs, None);
+        assert_eq!(stored.final_round_secs(), 72 * 3600);
         let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
         assert_eq!(draft_from(&event, &stored).final_round_window_hours, None);
+        // A stored value, also one equal to the round window, stays explicit.
+        let explicit = EventSettings {
+            final_round_window_secs: Some(72 * 3600),
+            ..stored
+        };
+        assert_eq!(
+            draft_from(&event, &explicit).final_round_window_hours,
+            Some(72)
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 }

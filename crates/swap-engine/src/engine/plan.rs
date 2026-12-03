@@ -217,7 +217,7 @@ fn generate_schedule_internal(
     let mut cursor = now;
     for index in 0..rounds {
         let duration = if index + 1 == rounds {
-            settings.final_round_window_secs
+            settings.final_round_secs()
         } else {
             settings.round_window_secs
         };

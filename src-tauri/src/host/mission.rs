@@ -17,7 +17,7 @@ use super::{
     RoundRowDto, SeedReviewDto, SettingsDto, TimelineStepDto, assignment_state_label,
     audit_action_label, capital, current_event, current_exchange_index, first_tracks_line,
     format_local_time, late_seed_dto, now_secs, open_db_read, outage_length, read_settings,
-    readable_subject, seed_label, track_owners, turn_is_stranded, unresolved_dtos,
+    readable_subject, round_subject, seed_label, track_owners, turn_is_stranded, unresolved_dtos,
 };
 
 pub(super) fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
@@ -197,7 +197,7 @@ pub(super) fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, S
             round_deadline_at,
             seed_deadline_at,
             settings.round_window_secs,
-            settings.final_round_window_secs,
+            settings.final_round_secs(),
         ),
         round_deadline_at,
         phase: phase.to_string(),
@@ -402,6 +402,8 @@ pub(super) fn mission_control_with_health(
         .ok()
         .flatten()
         .map(|pack| pack.id);
+    let activity_queue = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .is_ok_and(|settings| settings.mode == Mode::Queue);
     let activity = AuditRepo::page(db.conn(), &event.id, 6, None)
         .map_err(|error| error.to_string())?
         .iter()
@@ -414,11 +416,15 @@ pub(super) fn mission_control_with_health(
             } else {
                 entry.actor.clone()
             },
-            action: audit_action_label(&entry.action),
+            action: audit_action_label(&entry.action, activity_queue),
             subject: entry
                 .subject
                 .as_deref()
-                .map(|subject| readable_subject(subject, &activity_names, activity_pack.as_deref()))
+                .map(|subject| {
+                    round_subject(subject, activity_queue).unwrap_or_else(|| {
+                        readable_subject(subject, &activity_names, activity_pack.as_deref())
+                    })
+                })
                 .unwrap_or_default(),
         })
         .collect();
@@ -1033,13 +1039,13 @@ pub(super) fn mission_control_with_health(
         },
         EventFactDto {
             label: "Round length".to_string(),
-            value: if settings_json.round_window_secs == settings_json.final_round_window_secs {
+            value: if settings_json.round_window_secs == settings_json.final_round_secs() {
                 format!("{} hours", settings_json.round_window_secs / 3600)
             } else {
                 format!(
                     "{} hours · final round {} hours",
                     settings_json.round_window_secs / 3600,
-                    settings_json.final_round_window_secs / 3600
+                    settings_json.final_round_secs() / 3600
                 )
             },
         },

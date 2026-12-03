@@ -163,7 +163,7 @@
           "subject": "Plan v1"
         },
         {
-          "action": "Seed round closed and participants fixed",
+          "action": "Round 1 closed and participants fixed",
           "actor": "Host",
           "at": "23 Nov, 19:00",
           "atSeconds": 1795456800,
@@ -177,11 +177,11 @@
           ],
           "id": "audit-4",
           "people": [],
-          "reason": "The host closed the seed round and fixed the participants.",
-          "subject": "Seed round"
+          "reason": "The host closed Round 1 and fixed the participants.",
+          "subject": "Round 1"
         },
         {
-          "action": "Seed round opened",
+          "action": "Round 1 opened",
           "actor": "Host",
           "at": "16 Nov, 20:01",
           "atSeconds": 1794855660,
@@ -203,8 +203,8 @@
           ],
           "id": "audit-3",
           "people": [],
-          "reason": "The host opened the seed round.",
-          "subject": "R01"
+          "reason": "The host opened Round 1.",
+          "subject": "Round 1"
         },
         {
           "action": "Pack uploaded",
@@ -275,10 +275,6 @@
             {
               "label": "Fill-in window (seconds)",
               "value": "86400"
-            },
-            {
-              "label": "Final round length (seconds)",
-              "value": "172800"
             },
             {
               "label": "Group count",
@@ -1072,6 +1068,7 @@
       },
       "editable": [
         "round_length",
+        "final_round_length",
         "extension_policy",
         "auto_skip"
       ],

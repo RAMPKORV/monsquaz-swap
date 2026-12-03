@@ -232,7 +232,11 @@ fn the_safe_subset_applies_after_the_lock() {
         .unwrap()
         .deadline_at
         .unwrap();
-    assert_eq!(round_3 - round_2, 48 * HOUR, "the final round is longer");
+    assert_eq!(
+        round_3 - round_2,
+        24 * HOUR,
+        "the final round follows the round window"
+    );
 
     let mut next = fixture.settings();
     next.round_window_secs = 48 * HOUR;
@@ -276,8 +280,8 @@ fn the_safe_subset_applies_after_the_lock() {
     assert_eq!(moved_2, round_2 + 24 * HOUR);
     assert_eq!(
         moved_3,
-        moved_2 + 48 * HOUR,
-        "the final round keeps its own length"
+        round_3 + 24 * HOUR,
+        "each planned deadline moves by the same delta"
     );
     assert_eq!(
         after
@@ -513,16 +517,102 @@ fn the_editable_fields_follow_the_lock() {
     assert!(open.contains(&"allowlist"));
     assert_eq!(
         editable_fields(SettingsLock::RosterLocked),
-        vec!["round_length", "extension_policy", "auto_skip"]
+        vec![
+            "round_length",
+            "final_round_length",
+            "extension_policy",
+            "auto_skip"
+        ]
     );
     assert!(open.contains(&"final_round_length"));
+}
+
+fn deadline(fixture: &Fixture, round_no: u32) -> i64 {
+    RoundRepo::get(fixture.db.conn(), EVENT, round_no)
+        .unwrap()
+        .unwrap()
+        .deadline_at
+        .unwrap()
+}
+
+#[test]
+fn the_final_round_follows_the_round_window_by_default() {
+    let fixture = Fixture::started(3);
+    assert_eq!(fixture.settings().final_round_window_secs, None);
+    assert_eq!(
+        deadline(&fixture, 3) - deadline(&fixture, 2),
+        24 * HOUR,
+        "the final round uses the round window"
+    );
+}
+
+// scenario: The final round length changes after the lock
+#[test]
+fn the_final_round_length_changes_after_the_lock_and_moves_only_the_final_round() {
+    let fixture = Fixture::started(3);
+    let round_2 = deadline(&fixture, 2);
+    let mut next = fixture.settings();
+    next.final_round_window_secs = Some(72 * HOUR);
+    update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T3 + 10,
+    )
+    .expect("the final round length stays editable after the lock");
+    assert_eq!(fixture.settings().final_round_window_secs, Some(72 * HOUR));
+    assert_eq!(deadline(&fixture, 2), round_2, "Round 2 keeps its deadline");
+    assert_eq!(deadline(&fixture, 3), round_2 + 72 * HOUR);
+    let actions = fixture.audit_actions();
+    assert!(
+        actions.iter().any(|action| action
+            == "Settings changed: final round length Same as the round length -> 72 h"),
+        "{actions:?}"
+    );
+    assert!(
+        actions
+            .iter()
+            .any(|action| action == "Planned round deadlines shifted"),
+        "{actions:?}"
+    );
+}
+
+#[test]
+fn the_final_round_length_stays_once_the_final_round_is_open() {
+    let fixture = Fixture::started(3);
+    let conn = fixture.db.conn();
+    conn.execute(
+        "UPDATE event_rounds SET status = 'closed' WHERE event_id = ?1 AND round_no = 3",
+        [EVENT],
+    )
+    .unwrap();
+    let mut next = fixture.settings();
+    next.final_round_window_secs = Some(72 * HOUR);
+    let error = update_event_settings(
+        &fixture.db,
+        EVENT,
+        "Winter Swap",
+        &next,
+        "Host",
+        RoundLengthReason::GroupNeedsTime,
+        T3 + 10,
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "The final round length cannot change after the final round opens."
+    );
+    assert_eq!(fixture.settings().final_round_window_secs, None);
 }
 
 #[test]
 fn a_change_to_only_the_final_round_length_is_saved_and_audited() {
     let fixture = Fixture::seeded(2);
     let mut next = fixture.settings();
-    next.final_round_window_secs = 72 * 3_600;
+    next.final_round_window_secs = Some(72 * 3_600);
     update_event_settings(
         &fixture.db,
         EVENT,
@@ -533,12 +623,10 @@ fn a_change_to_only_the_final_round_length_is_saved_and_audited() {
         T2,
     )
     .expect("the final round length changes before the lock");
-    assert_eq!(fixture.settings().final_round_window_secs, 72 * 3_600);
+    assert_eq!(fixture.settings().final_round_window_secs, Some(72 * 3_600));
     assert!(
-        fixture
-            .audit_actions()
-            .iter()
-            .any(|action| action == "Settings changed: final round length 48 h -> 72 h"),
+        fixture.audit_actions().iter().any(|action| action
+            == "Settings changed: final round length Same as the round length -> 72 h"),
         "{:?}",
         fixture.audit_actions()
     );

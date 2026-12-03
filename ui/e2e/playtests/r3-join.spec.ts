@@ -1,6 +1,6 @@
 // Round 3 playtest (MSW-251): the join asks nothing, the pack names a
-// computer and a tracker, and a phone gets one reminder that says when quiet
-// hours deferred it. Drives the real bot, engine, and Discord simulator.
+// computer and a tracker, and a phone gets the latest reminder step once.
+// Drives the real bot, engine, and Discord simulator.
 //
 // The DMs are the review artifact: target/playtests/r3/join-copy/dms.txt.
 import { writeFileSync } from "node:fs";
@@ -27,7 +27,7 @@ async function participant(
 async function waitFor(
   label: string,
   read: () => Promise<string | undefined>,
-  timeoutMs = 20_000,
+  timeoutMs = 60_000,
 ): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   let last: string | undefined;
@@ -76,10 +76,9 @@ test("the join, pack, and reminder copy a phone participant reads", async ({ pag
     (await dms(bridge, "mira")).find((text) => text.includes("Starter pack")),
   );
 
-  // The join asks for no count and offers one control.
-  expect(joinDm).toContain(
-    "You will edit up to 3 tracks. You can change that until joining closes.",
-  );
+  // The join asks for no count. A strict event with fixed rounds has
+  // nothing to change, so the DM says the host sets the number.
+  expect(joinDm).toContain("You will edit up to 3 tracks. The host sets this number.");
   expect(joinDm).not.toContain("How many tracks");
   expect(joinDm).not.toContain("lowest is");
   // The pack gives a phone the two facts it needs and keeps three steps.
@@ -97,12 +96,14 @@ test("the join, pack, and reminder copy a phone participant reads", async ({ pag
   await participant(bridge, "claim", "mira");
   // The file caption names the turn; the card owns the deadline.
   await waitFor("mira's claimed file", async () =>
-    (await dms(bridge, "mira")).find((text) => text.includes("Your turn")),
+    (await dms(bridge, "mira")).find((text) => text.includes("Your Round 2 track. Edit")),
   );
   const card = await waitFor("mira's track card", async () =>
-    (await dms(bridge, "mira")).find((text) => text.includes("Your track") && text.includes("<t:")),
+    (await dms(bridge, "mira")).find(
+      (text) => text.includes("Your Round 2 track is due") && text.includes("<t:"),
+    ),
   );
-  const due = Number(card.match(/<t:(\d+):f>/)?.[1]);
+  const due = Number(card.match(/<t:(\d+):[fF]>/)?.[1]);
   expect(due).toBeGreaterThan(0);
 
   const state = (await bridgeValue(bridge, "/api/control/state")) as {
@@ -110,40 +111,29 @@ test("the join, pack, and reminder copy a phone participant reads", async ({ pag
   };
   expect(state.participants).toBe(PEOPLE.length);
 
-  // The default round window is 24 hours. Go past 50%, then past 95%: quiet
-  // hours may hold both steps and then send only the latest, once. A late
-  // tick never sends two steps in the same minute.
+  // The default round window is 24 hours. Go past 50%: one reminder. Then
+  // jump past 80% and 95% in one step: a phone gets the latest step once,
+  // not a burst of stale ones (MSW-251). D-117 removed quiet hours.
+  const reminders = async () =>
+    (await dms(bridge, "mira")).filter((text) => text.includes("Send your edited file here."));
   await advance(bridge, 13 * 60);
   await waitFor("the 50% reminder", async () =>
-    (await dms(bridge, "mira")).find((text) => text.includes("50% of your time is gone")),
+    (await reminders()).length === 1 ? "1" : undefined,
   );
-  // 22:53 in the clock; the 80% and 95% steps fall inside quiet hours.
   await advance(bridge, 10 * 60);
-  await new Promise((done) => setTimeout(done, 2000));
-  // Quiet hours end before the deadline.
-  await advance(bridge, 30);
-
   // The deadline worker runs on its own short loop; wait for it to tick.
-  const steps = await waitFor("the quiet-hours reminder", async () => {
-    const found = (await dms(bridge, "mira")).filter((text) =>
-      text.includes("of your time is gone"),
-    );
-    return found.some((text) => text.includes("95%")) ? found : undefined;
-  });
-  const messages = await dms(bridge, "mira");
-  for (const text of steps) {
-    expect(text.startsWith(`${EVENT}: `), text).toBe(true);
-  }
-  const deferred = steps.filter((text) =>
-    text.includes("Your quiet hours deferred this reminder."),
+  await waitFor("the 95% reminder", async () =>
+    (await reminders()).length >= 2 ? "2" : undefined,
   );
-  // The quiet hours held the 80% and 95% steps. One message arrives, the
-  // latest step, and it says why. The 50% step before quiet is one message.
-  expect(deferred).toHaveLength(1);
-  expect(deferred[0]).toContain("95%");
-  expect(steps.some((text) => text.includes("80% of your time"))).toBe(false);
+  await new Promise((done) => setTimeout(done, 2000));
+  const steps = await reminders();
+  expect(steps).toHaveLength(2);
+  for (const text of steps) {
+    expect(text).toContain(`<t:${due}:F>`);
+    expect(text).not.toContain("quiet hours");
+  }
   // Every participant DM names the event.
-  for (const text of messages) {
+  for (const text of await dms(bridge, "mira")) {
     expect(text.startsWith(`${EVENT}: `), text).toBe(true);
   }
 

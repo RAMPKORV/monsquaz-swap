@@ -6,6 +6,7 @@ import {
   test,
   waitAssignment,
   type Bridge,
+  runNextStep,
 } from "./support";
 
 const PEOPLE = ["mira", "jonas", "selma"];
@@ -24,10 +25,7 @@ async function advancePastDeadline(bridge: Bridge): Promise<void> {
  * must see "Open Round 3" with the empty tracks named and the pass inline, and
  * must reach the reveal without a second detour.
  */
-test("a round with stranded tracks opens the next round and reveals", async ({
-  page,
-  bridge,
-}) => {
+test("a round with stranded tracks opens the next round and reveals", async ({ page, bridge }) => {
   const token = await bridgeToken(bridge);
   await page.goto(bridge.url);
 
@@ -37,9 +35,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   await page.locator("#bot-token").fill(token);
   await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
-  await page
-    .locator("#bot-guild")
-    .selectOption({ label: "Monsquaz Swap Test Guild" });
+  await page.locator("#bot-guild").selectOption({ label: "Monsquaz Swap Test Guild" });
   await page.locator("#bot-announcement").selectOption("900000000000000011");
   await page.locator("#bot-reveal").selectOption("900000000000000012");
   await page.getByRole("button", { name: "Save connection" }).click();
@@ -52,11 +48,9 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   await page.locator("#rounds").fill("3");
   await page.getByRole("button", { name: "Review settings" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Stranded Round", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Stranded Round", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
+  await page.getByRole("button", { name: /Upload (a |the )?starter pack/ }).click();
   await expect(page.getByText(/pack\.zip/)).toBeVisible();
   await page.getByRole("button", { name: "Open Round 1" }).click();
   for (const user of PEOPLE) {
@@ -71,17 +65,11 @@ test("a round with stranded tracks opens the next round and reveals", async ({
     .getByRole("dialog")
     .getByRole("button", { name: "Close joining", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Seed round closed");
-  await page.getByRole("button", { name: "Open schedule planner" }).click();
+  await expect(page.locator(".toast")).toContainText("Joining closed");
+  await runNextStep(page, "Open schedule planner");
   await page.getByRole("button", { name: "Generate plan" }).click();
-  await page
-    .getByRole("button", { name: "Lock schedule", exact: true })
-    .first()
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Lock schedule" })
-    .click();
+  await page.getByRole("button", { name: "Lock schedule", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Lock schedule" }).click();
   await page.getByRole("button", { name: /^Mission control/ }).click();
   await expect(page.getByRole("button", { name: "Open Round 2" })).toBeVisible();
   await page.getByRole("button", { name: "Open Round 2" }).click();
@@ -100,14 +88,12 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   // The round is complete apart from the empty tracks. The next step is the
   // next round, not a stranded track card.
   await page.reload();
-  await expect(
-    page.getByText("Round 2 complete · Round 3 is ready"),
-  ).toBeVisible();
+  await expect(page.getByText("Round 2 complete · Round 3 is ready")).toBeVisible();
   expect(await page.getByText(/needs someone/).count()).toBe(0);
   await expect(page.getByText(/will stay empty\./)).toBeVisible();
   const primary = page.getByRole("button", { name: "Open Round 3" });
   await expect(primary).toBeVisible();
-  const pass = page.getByRole("button", { name: /^Pass track \w+ unchanged$/ });
+  const pass = page.getByRole("button", { name: /^Pass .+'s seed unchanged$/ });
   await expect(pass).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/stranded-next-step-1280.png",
@@ -116,6 +102,10 @@ test("a round with stranded tracks opens the next round and reveals", async ({
 
   // The pass sits on the same card, and the round card still shows the gaps.
   await pass.click();
+  await page
+    .getByRole("dialog", { name: /^Pass .+'s seed unchanged\?$/ })
+    .getByRole("button", { name: "Pass the track unchanged" })
+    .click();
   await expect(page.locator(".toast")).toContainText("Track passed unchanged");
   await page.reload();
   await expect(page.getByText(/will stay empty\./)).toBeVisible();
@@ -137,10 +127,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   // Reveal the event.
   await page.reload();
   await page.getByRole("button", { name: "Reveal event" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Publish reveal" })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish reveal" }).click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/stranded-reveal-1280.png",

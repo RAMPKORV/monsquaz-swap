@@ -16,7 +16,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::payload::{self, SimInteraction, SimOption};
-use super::state::{GUILD_ID, PARTICIPANTS, SimAttachment, SimChannel, SimMessage, SimShared};
+use super::state::{
+    GUILD_ID, PARTICIPANTS, SimAttachment, SimChannel, SimMessage, SimShared, SimUser,
+};
 
 const MAX_BODY: usize = 25 * 1024 * 1024;
 const MESSAGE_EPOCH: i64 = 1_760_000_000;
@@ -32,6 +34,11 @@ pub(crate) fn router(shared: Arc<SimShared>) -> Router {
             get(get_guild_channels),
         )
         .route("/api/v10/guilds/{guild_id}/members", get(get_guild_members))
+        .route(
+            "/api/v10/guilds/{guild_id}/members/{user_id}",
+            get(get_guild_member),
+        )
+        .route("/api/v10/users/{user_id}", get(get_user))
         .route("/api/v10/applications/@me", get(get_application))
         .route(
             "/api/v10/applications/{application_id}/guilds/{guild_id}/commands",
@@ -207,6 +214,51 @@ async fn get_guild_members(
         })
         .collect::<Vec<_>>();
     Ok(Json(Value::Array(members)))
+}
+
+/// One server member, as the account check reads it. A person who is not in
+/// the simulated server is Unknown Member, so the caller reads the profile.
+async fn get_guild_member(
+    State(shared): State<Arc<SimShared>>,
+    Path((guild_id, user_id)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let state = shared.state();
+    let Some(user) = state
+        .users
+        .get(&user_id)
+        .filter(|_| guild_id == shared.config.guild_id)
+    else {
+        return Err(ApiError {
+            status: StatusCode::NOT_FOUND,
+            code: 10007,
+            message: "Unknown Member".to_string(),
+        });
+    };
+    Ok(Json(json!({
+        "user": payload::user_json(user),
+        "nick": null,
+        "roles": [],
+        "joined_at": "2025-01-01T00:00:00.000000+00:00",
+        "deaf": false,
+        "mute": false,
+        "flags": 0,
+        "pending": false
+    })))
+}
+
+/// Any account's public profile. Discord answers for a person outside the
+/// server too, so an unknown id gets a plain profile.
+async fn get_user(
+    State(shared): State<Arc<SimShared>>,
+    Path(user_id): Path<String>,
+) -> Json<Value> {
+    let state = shared.state();
+    let user = state.users.get(&user_id).cloned().unwrap_or(SimUser {
+        id: user_id.clone(),
+        username: format!("user{user_id}"),
+        bot: false,
+    });
+    Json(payload::user_json(&user))
 }
 
 async fn get_application(State(shared): State<Arc<SimShared>>) -> Json<Value> {

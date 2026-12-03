@@ -183,6 +183,18 @@ describe("quiet line", () => {
     );
   });
 
+  // Before the schedule locks, Round 2 cannot open: the host task is the plan.
+  it("names the schedule as the host task after joining closes", () => {
+    expect(
+      quietLine(
+        event({ phase: "seed-complete", stage: "Schedule review", round: 1, nextRound: 2 }),
+      ),
+    ).toBe("Round 1 is complete. Build and lock the schedule, then open Round 2.");
+    expect(
+      quietLine(event({ phase: "seed-complete", stage: "Active", round: 1, nextRound: 2 })),
+    ).toBe("Round 1 is complete. Open Round 2 when you are.");
+  });
+
   it("names the next round as the host task, not as nothing to do", () => {
     expect(quietLine(event({ phase: "between-rounds", round: 3, nextRound: 4 }))).toBe(
       "Round 4 is ready. Open it when you are.",

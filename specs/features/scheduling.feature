@@ -109,6 +109,13 @@ Feature: Classic anonymous scheduling
     And the audit log has one entry for the round length
     And the audit log has one entry for the shifted planned deadlines
 
+  Scenario: The final round length changes after the lock
+    Given an active event with a final round that is not open
+    When the host changes the final round length
+    Then the final round uses the new length
+    And the other rounds keep their deadlines
+    And the final round length cannot change after the final round opens
+
   Scenario: A change cannot break stored data
     Given an event with seeded tracks, stored files, or a plan
     When the host lowers the rounds below the planned rounds

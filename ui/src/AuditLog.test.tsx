@@ -109,6 +109,36 @@ describe("AuditLogView", () => {
     ).toBe("");
   });
 
+  // scenario: An audit entry without a reason shows no Reason label
+  it("shows no Reason label on an entry without a reason", () => {
+    render(
+      <AuditLogView
+        entries={[
+          {
+            id: "audit-9",
+            at: "17 Nov, 08:00",
+            atSeconds: 1_794_902_400,
+            actor: "Bot",
+            action: "Offer sent",
+            subject: "",
+            reason: "",
+            changes: [],
+            details: [],
+            code: "A-0009",
+          },
+        ]}
+        hasEvent
+        timezone="Europe/Stockholm"
+        onExport={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const row = document.querySelector("tr.audit-row") as HTMLElement;
+    expect(within(row).queryByText("Reason")).toBeNull();
+    expect(within(row).getByText("Offer sent")).toBeInTheDocument();
+    expect(within(row).getByText("17 Nov, 08:00")).toBeInTheDocument();
+  });
+
   it("shows the subject and the reason as text", () => {
     renderView();
     expect(screen.getByText("SP6SB8 · Hana (Round 3)")).toBeInTheDocument();

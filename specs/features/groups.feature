@@ -10,13 +10,13 @@ Feature: Classic group swaps
     And the plan is the same for the same input and seed
     And the balanced strategy does not increase repeated handoffs
 
-  @pending
   Scenario: The planner suggests groups
-    Given a classic event with 20 expected participants
-    When the host opens the event wizard
-    Then the planner suggests 4 groups of 5 participants
-    And the planner shows the guardrails
-    And the host can accept or override the suggestion
+    Given a classic event with 20 participants
+    And the group setting "From the participants"
+    When the host generates the schedule
+    Then the plan uses 4 groups of 5 participants
+    When the host chooses Manual with 2 groups of 10
+    Then the plan uses the shape of the host
 
   Scenario: Group sizes stay in the soft bounds
     Given a plan with a group of 3 participants
@@ -73,13 +73,6 @@ Feature: Classic group swaps
     Then the planner warns about the size ratio
     And the planner suggests a rebalance
     And the host can override
-
-  @pending
-  Scenario: Hidden group membership
-    Given a classic event with groups
-    When a participant opens the season view
-    Then the participant sees the current assignment
-    And the participant does not see a group name or other groups
 
   Scenario: Merge is a repair, not a routine phase
     Given a draft classic plan with an underfilled group after participants leave

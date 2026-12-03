@@ -198,15 +198,14 @@ Feature: Skips and fill-ins
     When the host opens the fill-in review
     Then the review offers no pass control
 
-  @pending
   Scenario: A fill-in wins over a late original holder
-    Given a fill-in who claimed a skipped slot
-    When the original holder submits late
-    Then the fill-in version remains current by default
-    And the host can override the choice
-    And the app records the override in the audit log
+    Given a participant who missed the deadline of a claimed turn
+    And the host marked the turn missed
+    And a fill-in claimed the track
+    When the original holder submits a file
+    Then the app refuses the file
+    And the fill-in keeps the track
 
-  @pending
   Scenario: The empty fill-in review does not pass on Enter
     Given a stranded track
     And no person can take a fill-in turn

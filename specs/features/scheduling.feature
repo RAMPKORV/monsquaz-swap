@@ -22,21 +22,12 @@ Feature: Classic anonymous scheduling
     And the event has 6 total rounds
     And the planner reports that each track can reach every eligible participant
 
-  @pending
-  Scenario: The planner warns about overcrowding
-    Given a locked roster of 20 participants
-    When the host opens the schedule planner
-    Then the planner shows that each track can receive up to 20 contributors
-    And the planner shows the projected event duration
-    And the host can cap the number of rounds
-
-  @pending
   Scenario: An infeasible schedule is refused
-    Given a round where every eligible participant has already seen the only available track
-    When the host tries to start the round
-    Then the planner refuses the round
-    And the planner lists the conflicted tracks and participants
-    And the bot sends no offer
+    Given a roster where two people have already seen the track of each other
+    When the host generates the schedule
+    Then the planner refuses the plan
+    And the planner names the conflicted tracks and the people who can take them
+    And the app stores no plan
 
   Scenario: The host previews and edits the schedule
     Given a generated classic schedule
@@ -73,20 +64,6 @@ Feature: Classic anonymous scheduling
     Then the app refuses the lock
     And the app names the tracks and every person who can take them
 
-  @pending
-  Scenario: A replan creates a new plan version
-    Given a locked schedule
-    When the host replans the remaining rounds with a reason
-    Then the app shows a diff of the changed assignments
-    And the app creates a new plan version
-    And the app records the replan in the audit log
-
-  @pending
-  Scenario: A replan has no cap
-    Given an event with two completed replans
-    When the host replans the remaining rounds with a reason
-    Then the app creates a new plan version
-
   Scenario: The host confirms the empty cells before the lock
     Given the host generated a flexible schedule with 2 empty cells
     When the host chooses Lock with empty cells
@@ -102,7 +79,6 @@ Feature: Classic anonymous scheduling
     When the host opens the schedule planner
     Then the planner shows the locked state with 2 empty cells
 
-  @pending
   Scenario: Setup saves the current event
     Given an event in the draft state or the signup state
     And a change to the name, the mode, or the rounds

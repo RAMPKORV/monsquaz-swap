@@ -47,6 +47,7 @@ pub trait ModuleRenderer: Send + Sync {
 #[derive(Debug, Clone)]
 pub struct OpenMptRenderer {
     binary: PathBuf,
+    timeout: Duration,
 }
 
 impl Default for OpenMptRenderer {
@@ -160,6 +161,7 @@ impl OpenMptRenderer {
     pub fn new(binary: impl Into<PathBuf>) -> Self {
         Self {
             binary: binary.into(),
+            timeout: RENDER_TIMEOUT,
         }
     }
 
@@ -239,7 +241,7 @@ impl ModuleRenderer for OpenMptRenderer {
             .spawn()
             .map_err(|error| RenderError::Unavailable(error.to_string()))?;
 
-        match child.wait_timeout(RENDER_TIMEOUT)? {
+        match child.wait_timeout(self.timeout)? {
             Some(status) if status.success() => {}
             Some(_) => {
                 let mut stderr = String::new();
@@ -434,6 +436,31 @@ pub fn wav_audio_data(wav: &[u8]) -> Result<&[u8], RenderError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // scenario: A stalled audio render does not stop the app
+    #[cfg(unix)]
+    #[test]
+    fn a_stalled_render_stops_at_the_time_limit() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().unwrap();
+        let binary = directory.path().join("openmpt123");
+        fs::write(&binary, "#!/bin/sh\nexec sleep 30\n").unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        let renderer = OpenMptRenderer {
+            timeout: Duration::from_millis(300),
+            ..OpenMptRenderer::new(&binary)
+        };
+        let started = std::time::Instant::now();
+        let result = renderer.render(b"IMPM stalled module", "it", 10);
+        assert!(matches!(result, Err(RenderError::Timeout)), "{result:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "the app stops the audio process at the limit"
+        );
+        // The app keeps running: the next render call still works.
+        let again = renderer.render(b"IMPM stalled module", "it", 10);
+        assert!(matches!(again, Err(RenderError::Timeout)), "{again:?}");
+    }
 
     struct FakeRenderer {
         audio: Vec<u8>,

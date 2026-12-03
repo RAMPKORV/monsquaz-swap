@@ -707,6 +707,7 @@ mod tests {
         );
     }
 
+    // scenario: The host saves the sheet during the event
     #[test]
     fn the_sheet_reports_the_actual_holder_and_the_delivered_hash() {
         let directory = tempfile::tempdir().unwrap();
@@ -761,6 +762,7 @@ mod tests {
         assert!(!row.fill_in);
     }
 
+    // scenario: A gap and a fill-in are explicit rows
     #[test]
     fn a_gap_and_a_fill_in_are_explicit_rows() {
         let directory = tempfile::tempdir().unwrap();

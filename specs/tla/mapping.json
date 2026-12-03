@@ -23,6 +23,10 @@
       "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "PassDue", "SubmitByHost", "SubmitLate", "HostMiss", "AutoSkip", "Pause", "Resume", "Tick"],
       "covers": [
         {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
           "path": "crates/swap-engine/src/engine/rounds.rs",
           "functions": ["open_round"]
         },
@@ -40,7 +44,11 @@
         },
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["assign_fill_in", "move_track"]
+          "functions": ["move_track"]
+        },
+        {
+          "path": "crates/swap-engine/src/fill_in.rs",
+          "functions": ["assign_fill_in"]
         },
         {
           "path": "crates/swap-engine/src/engine/outage.rs",
@@ -78,6 +86,22 @@
       "configs": ["specs/tla/SwapClaimFinishPR.tla", "specs/tla/SwapClaimFinishPR.cfg", "specs/tla/SwapClaimFinishMutation.cfg", "specs/tla/SwapClaimFinishPassPR.tla", "specs/tla/SwapClaimFinishPassPR.cfg"],
       "actions": ["Offer", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "DeadlinePassed", "HostExtend", "HostResolve", "PassUnchanged", "OpenRound", "Reveal", "Tick"],
       "covers": [
+        {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["module root (D-119)"]
+        },
+        {
+          "path": "src-tauri/src/host/",
+          "functions": ["every host module (D-119 split of host.rs)"]
+        },
+        {
+          "path": "src-tauri/src/host.rs",
+          "functions": ["module root and re-exports (D-119)"]
+        },
         {
           "path": "crates/swap-engine/src/engine/deadlines.rs",
           "functions": ["tick_deadlines", "tick_event", "EventTick::due", "decide_deadline"]
@@ -119,8 +143,12 @@
       "actions": ["Enqueue", "Send", "Ack", "Retry", "Fail", "Crash", "Restart"],
       "covers": [
         {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
           "path": "crates/swap-engine/src/delivery.rs",
-          "functions": ["DeliveryWorker::drain", "DeliveryWorker::fallback", "DeliveryWorker::retry_or_fail", "DeliveryWorker::fail", "DeliveryWorker::notify_host", "dispatch_pending", "deliver", "next_attempt_at", "delivery_nonce", "PendingDelivery::dedupe_key"]
+          "functions": ["DeliveryWorker::drain", "DeliveryWorker::fallback", "DeliveryWorker::retry_or_fail", "DeliveryWorker::fail", "DeliveryWorker::notify_host", "dispatch_pending", "deliver", "next_attempt_at", "delivery_nonce", "PendingDelivery::dedupe_key", "enqueue_effect"]
         },
         {
           "path": "crates/swap-engine/src/effects.rs",
@@ -133,7 +161,7 @@
         },
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["enqueue_effect"]
+          "functions": ["module root (D-119)"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",
@@ -156,6 +184,14 @@
       "actions": ["Assign", "NextRound"],
       "covers": [
         {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["module root (D-119)"]
+        },
+        {
           "path": "crates/swap-core/src/groups.rs",
           "functions": ["group_schedule", "resplit_groups", "GroupRotation::parse"]
         },
@@ -176,6 +212,10 @@
       "actions": ["AssignRound", "Seal"],
       "covers": [
         {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
           "path": "crates/swap-core/src/schedule.rs",
           "functions": ["Schedule::generate", "Schedule::generate_with", "Schedule::generate_with_seen", "repair_seen", "cyclic_schedule", "random_schedule", "balanced_schedule", "match_round"]
         },
@@ -192,8 +232,12 @@
           "functions": ["generate_schedule", "generate_schedule_internal"]
         },
         {
+          "path": "crates/swap-engine/src/settings_update.rs",
+          "functions": ["update_event_settings (MSW-202 plan void and round length)"]
+        },
+        {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["settings_update::update_event_settings (MSW-202 plan void and round length)"]
+          "functions": ["module root (D-119)"]
         },
         {
           "path": "crates/swap-engine/tests/classic_flow.rs",
@@ -224,6 +268,14 @@
       "actions": ["Assign"],
       "covers": [
         {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["module root (D-119)"]
+        },
+        {
           "path": "crates/swap-core/src/groups.rs",
           "functions": ["nested_group_schedule", "recommend_groups", "level_conflict", "GroupLevel", "LevelMovement"]
         },
@@ -248,6 +300,22 @@
       "configs": ["specs/tla/SwapRevealPR.cfg", "specs/tla/SwapRevealNightly.cfg", "specs/tla/SwapRevealMutation.cfg", "specs/tla/SwapRevealOpenMutation.cfg"],
       "actions": ["HostPress", "Publish", "Reject", "Claim", "Resolve", "CompletePlan", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
       "covers": [
+        {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["module root (D-119)"]
+        },
+        {
+          "path": "src-tauri/src/host/",
+          "functions": ["every host module (D-119 split of host.rs)"]
+        },
+        {
+          "path": "src-tauri/src/host.rs",
+          "functions": ["module root and re-exports (D-119)"]
+        },
         {
           "path": "crates/swap-engine/src/engine/reveal.rs",
           "functions": ["reveal", "reveal_with_channel"]
@@ -288,6 +356,10 @@
       "configs": ["specs/tla/SwapFillInPR.cfg", "specs/tla/SwapFillInLeavePR.cfg", "specs/tla/SwapFillInNightly.cfg", "specs/tla/SwapFillInMutation.cfg", "specs/tla/SwapFillInLeaveMutation.cfg", "specs/tla/SwapFillInOwnerMutation.cfg", "specs/tla/SwapHolePR.cfg", "specs/tla/SwapHoleMutation.tla"],
       "actions": ["HostOpenRound", "OpenHoleCard", "StartAutoChain", "StartHostList", "AutoOfferTier1", "AutoOfferTier2", "AutoExhaust", "HostListOffer", "HostListExhaust", "HostAppoint", "PassGap", "ClaimPlanned", "ClaimFill", "SubmitPlanned", "SubmitFill", "SkipPlanned", "SkipFill", "ExpirePlanned", "ExpireFill", "Leave", "RestoreInvite", "RestoreAccept", "RestoreDecline", "RestoreExpire", "Tick"],
       "covers": [
+        {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
         {
           "path": "crates/swap-core/src/hole.rs",
           "functions": ["round_hole_reason", "HoleReason::code", "HoleReason::from_code"]
@@ -369,6 +441,14 @@
       "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "MissClaimed", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
       "covers": [
         {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["module root (D-119)"]
+        },
+        {
           "path": "crates/swap-engine/src/engine/queue.rs",
           "functions": ["dispatch_queue_wave", "dispatch_queue_wave_in", "claims_by_person", "dispatch_queue_release", "record_failed_wave", "queue_coverage", "set_participant_ready"]
         },
@@ -449,6 +529,22 @@
       "actions": ["Tick", "Send", "LiveEvent", "BackfillFetch", "BackfillProcess", "BackfillDone", "Disconnect", "Reconnect", "Crash", "Restart", "OutageHold", "HostExtend", "Expire"],
       "covers": [
         {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["module root (D-119)"]
+        },
+        {
+          "path": "src-tauri/src/host/",
+          "functions": ["every host module (D-119 split of host.rs)"]
+        },
+        {
+          "path": "src-tauri/src/host.rs",
+          "functions": ["module root and re-exports (D-119)"]
+        },
+        {
           "path": "crates/swap-engine/src/inbound.rs",
           "functions": ["InboundService::reconnected", "InboundService::disconnected", "welcome_back", "InboundService::tick_deadlines", "InboundService::startup_recovery", "InboundService::record_online", "InboundService::mark_backfill_pending", "InboundService::backfill_users", "InboundService::retry_backfill", "InboundService::wait_for_backfill", "InboundService::attachment", "terminal_submit", "message_sent_at", "message_is_current"]
         },
@@ -500,6 +596,22 @@
       "configs": ["specs/tla/SwapGuidancePR.cfg", "specs/tla/SwapGuidanceNightly.cfg", "specs/tla/SwapGuidanceMutation.cfg", "specs/tla/SwapGuidanceMutation.tla"],
       "actions": ["SendSeed", "Refuse", "Claim", "SkipOffer", "SkipClaimed", "Submit", "AskExtend", "Leave", "AnswerRestore", "Deadline", "ExpireOffer", "RestoreExpire", "LockRoster", "StartEvent", "OpenRound", "AssignFill", "Pass", "HostExtend", "MarkMissed", "InviteBack", "MapChannel", "Reveal"],
       "covers": [
+        {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["module root (D-119)"]
+        },
+        {
+          "path": "src-tauri/src/host/",
+          "functions": ["every host module (D-119 split of host.rs)"]
+        },
+        {
+          "path": "src-tauri/src/host.rs",
+          "functions": ["module root and re-exports (D-119)"]
+        },
         {
           "path": "crates/swap-engine/src/inbound.rs",
           "functions": ["join_seed (seed refusal)", "record_seed_refusal", "seed_refusal"]
@@ -604,6 +716,10 @@
       "configs": ["specs/tla/SwapCoHostPR.cfg", "specs/tla/SwapCoHostMutation.tla"],
       "actions": ["Invite", "Accept", "ExpireInvite", "Decline", "Revoke", "OpenRound", "Decide", "Reveal", "Delete", "Tick"],
       "covers": [
+        {
+          "path": "crates/swap-engine/src/engine/",
+          "functions": ["every engine module (D-119 split of engine.rs)"]
+        },
         {
           "path": "crates/swap-engine/src/cohost.rs",
           "functions": ["Actor", "CoHostDecision", "invite_cohost", "accept_cohost_invite", "decline_cohost_invite", "revoke_cohost", "execute_decision", "require_active"]

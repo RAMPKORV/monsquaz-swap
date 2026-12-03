@@ -4828,6 +4828,53 @@ mod tests {
         assert!(message_is_current(&snowflake(claimed_at + 100), claimed_at));
     }
 
+    // scenario: A format change is refused
+    #[test]
+    fn a_format_change_tells_the_holder_to_keep_the_format() {
+        let text = submit_message(
+            &EngineError::FormatChange {
+                current: "it".to_string(),
+                submitted: "xm".to_string(),
+            },
+            &EventSettings::default(),
+        );
+        assert_eq!(
+            text,
+            "Keep the same file format. This track uses .it, not .xm."
+        );
+    }
+
+    // scenario: An executable is blocked
+    #[test]
+    fn a_file_of_unknown_content_is_told_to_export_again() {
+        let text = submit_message(
+            &EngineError::File(swap_files::FileError::UnknownType),
+            &EventSettings::default(),
+        );
+        assert_eq!(text, crate::copy::seed_refused_unknown());
+        assert!(
+            text.contains("Export the track from your tracker again"),
+            "{text}"
+        );
+    }
+
+    // scenario: A stalled audio render does not stop the app
+    #[test]
+    fn a_render_timeout_refuses_the_file_with_a_reason() {
+        let error = EngineError::Prepare(swap_files::PrepareError::Render(
+            swap_files::RenderError::Timeout,
+        ));
+        let settings = EventSettings::default();
+        assert_eq!(
+            submit_message(&error, &settings),
+            crate::copy::seed_refused_audio()
+        );
+        assert_eq!(
+            join_message(&error, &settings),
+            crate::copy::seed_refused_audio()
+        );
+    }
+
     #[test]
     fn an_ogg_file_gets_a_plain_refusal() {
         let error = EngineError::Prepare(swap_files::PrepareError::Scrub(
@@ -5079,6 +5126,7 @@ mod tests {
     // MSW-268: a terminal refusal never asks for the same file again. The
     // guard holds every terminal reason, so the generic retry line cannot
     // return.
+    // scenario: A participant replaces a seed after the deadline
     #[test]
     fn a_terminal_seed_refusal_never_asks_for_the_file_again() {
         let settings = EventSettings::default();

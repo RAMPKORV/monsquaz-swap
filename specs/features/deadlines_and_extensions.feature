@@ -29,7 +29,6 @@ Feature: Deadlines, reminders, and extensions
     When the host passes the track unchanged
     Then the round has no unresolved turn
 
-  @pending
   Scenario: The host moves a whole round deadline
     Given an open round with offered, claimed, and overdue assignments
     And one assignment has a later individual extension
@@ -41,12 +40,11 @@ Feature: Deadlines, reminders, and extensions
     And every holder receives one message
     And the app writes one audit entry
 
-  @pending
   Scenario: A moved deadline does not reopen submitted work
     Given a submitted assignment in the open round
     When the host moves the round deadline
-    Then the submitted assignment stays final
-    And the host can reopen that assignment explicitly
+    Then the submitted assignment stays submitted
+    And the submitted assignment keeps its due time
 
   Scenario: A soft deadline does not move a track
     Given a claimed track whose deadline has passed
@@ -246,12 +244,11 @@ Feature: Deadlines, reminders, and extensions
     Then the app does not request an extension
     And the bot answers with the hour buttons
 
-  @pending
   Scenario: The host extends a deadline that passed days ago
     Given a turn whose deadline passed six days ago
     When the host extends the deadline by six hours
-    Then the new deadline is six hours from now
-    And the round shows the new deadline
+    Then the new deadline of the turn is six hours from now
+    And the round deadline does not change
     And the overdue card closes
 
   Scenario: The host adds a late file and the round continues

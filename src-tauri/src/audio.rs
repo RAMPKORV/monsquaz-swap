@@ -189,6 +189,7 @@ mod tests {
         assert!(support.preparer().is_verified());
     }
 
+    // scenario: The app names what is lost without the audio tool
     #[test]
     fn a_missing_renderer_still_gives_a_preparer() {
         let support = AudioSupport::from_parts(None, None);
@@ -196,6 +197,12 @@ mod tests {
         assert!(!status.available);
         assert_eq!(status.origin, "missing");
         assert!(status.detail.contains("Install openmpt123"));
+        assert!(status.detail.contains("for preview"), "{}", status.detail);
+        assert!(
+            status.detail.contains("The A/B audio check is unverified"),
+            "{}",
+            status.detail
+        );
         assert!(!support.preparer().is_verified());
         assert!(support.renderer().is_none());
     }

@@ -245,10 +245,10 @@ async fn a_thread_card_is_edited_in_its_thread() {
     );
 }
 
-// TODO(scenario): A closed DM keeps the join text in the outbox (participant review, proposal pending approval)
+// scenario: Blocked DMs use a private thread
 #[tokio::test]
 async fn a_closed_join_dm_is_kept_for_the_fallback() {
-    let (service, discord, db, _directory) = service(signup_open());
+    let (service, discord, db, directory) = service(signup_open());
     discord.close_dms(DiscordUserId::new("user-09"));
     service
         .process(InboundEvent::SlashCommand {
@@ -261,13 +261,35 @@ async fn a_closed_join_dm_is_kept_for_the_fallback() {
         })
         .await
         .unwrap();
-    let db = db.lock().unwrap();
-    let pending = DeliveryRepo::pending(db.conn(), 100).unwrap();
+    {
+        let db = db.lock().unwrap();
+        let pending = DeliveryRepo::pending(db.conn(), 100).unwrap();
+        assert!(
+            pending
+                .iter()
+                .any(|row| { String::from_utf8_lossy(&row.payload).contains("You're in.") }),
+            "the join text is queued when the DM is closed"
+        );
+    }
+    // With the host's private-thread fallback on, the outbox sends the join
+    // text in one private thread and adds the member to it.
+    swap_engine::DeliveryWorker::new(db.clone(), BlobStore::new(directory.path().join("blobs")))
+        .with_fallback_channel("fallback")
+        .drain(discord.as_ref(), T5, 100)
+        .await
+        .unwrap();
+    let threads = discord.created_threads();
+    assert_eq!(threads.len(), 1, "one private thread for the member");
     assert!(
-        pending
-            .iter()
-            .any(|row| { String::from_utf8_lossy(&row.payload).contains("You're in.") }),
-        "the join text is queued when the DM is closed"
+        discord.thread_members().iter().any(
+            |member| member.thread_id == threads[0].channel_id && member.user_id.0 == "user-09"
+        )
+    );
+    assert!(
+        discord.channel_messages().iter().any(|sent| {
+            sent.channel_id == threads[0].channel_id && sent.message.content.contains("You're in.")
+        }),
+        "the join text goes to the thread"
     );
 }
 

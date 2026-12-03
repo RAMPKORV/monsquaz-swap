@@ -551,6 +551,65 @@ mod tests {
         }
     }
 
+    // scenario: Public progress does not expose a person
+    #[test]
+    fn the_progress_post_names_no_late_person_and_counts_only_totals() {
+        let fixture = fixture(EventSettings {
+            rounds: Some(2),
+            ..EventSettings::default()
+        });
+        open_round_one(&fixture, T0);
+        for index in 1..=3 {
+            join(&fixture, index, T1);
+        }
+        lock_roster(&fixture.db, EVENT, T1).unwrap();
+        generate_schedule(&fixture.db, EVENT, T1).unwrap();
+        start_event_with_channel(&fixture.db, EVENT, Some(CHANNEL), T2).unwrap();
+        crate::engine::open_round(&fixture.db, EVENT, 0, T2).unwrap();
+        let late = AssignmentRepo::list_active(fixture.db.conn(), EVENT).unwrap()[0].clone();
+        crate::engine::claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &late.id,
+            &late.participant_id,
+            T2 + 1,
+        )
+        .unwrap();
+        AssignmentRepo::update_status(
+            fixture.db.conn(),
+            &late.id,
+            swap_core::AssignmentStatus::Overdue,
+            T2 + 2,
+        )
+        .unwrap();
+
+        let text = status_post_text(&fixture.db, EVENT, T2 + 3)
+            .unwrap()
+            .unwrap();
+        assert!(text.contains("Round 2 of"), "the round state: {text}");
+        assert!(
+            text.contains("Next deadline <t:"),
+            "the next deadline: {text}"
+        );
+        assert!(
+            text.contains("Joined 3 · Tracks: 3 · Ready 2"),
+            "totals only: {text}"
+        );
+        let late_name = ParticipantRepo::get(fixture.db.conn(), EVENT, &late.participant_id)
+            .unwrap()
+            .unwrap()
+            .display_name;
+        for secret in [
+            late_name.as_str(),
+            late.participant_id.as_str(),
+            "Person",
+            "late",
+        ] {
+            assert!(!text.contains(secret), "the post leaked {secret}: {text}");
+        }
+    }
+
     #[tokio::test]
     async fn a_burst_of_ten_joins_edits_the_post_once() {
         let fixture = fixture(default_settings());

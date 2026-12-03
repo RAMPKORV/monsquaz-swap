@@ -52,6 +52,8 @@ const BUTTON_HELPERS = {
   "prompt_buttons(": ["extend", "leave"],
   "restore_buttons(": ["restore_ok", "restore_no"],
   "leave_button(": ["leave"],
+  // The claimed track file carries Leave with its sealed token (D-090).
+  "evidence_button_with(": ["leave"],
 };
 
 /** The button actions that the production `deliver` sends for one variant. */

@@ -3727,6 +3727,7 @@ mod worker_alerts {
         assert!(FallbackThreadRepo::exists(db.conn(), "evt-1", "u1").unwrap());
     }
 
+    // scenario: A blocked reveal DM uses a private thread
     #[tokio::test]
     async fn a_closed_reveal_dm_uses_the_private_thread() {
         let directory = tempdir().unwrap();

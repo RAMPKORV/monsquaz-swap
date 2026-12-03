@@ -111,6 +111,7 @@ async fn setup_before_first_exchange() -> (HeadlessApp, String, Vec<&'static str
     (app, event, people)
 }
 
+// scenario: A file above the cap is refused
 #[tokio::test(flavor = "multi_thread")]
 async fn an_oversize_file_is_refused_before_the_download() {
     let (app, event, _people) = setup().await;

@@ -930,6 +930,7 @@ fn an_expiry_returns_the_track_and_blocks_a_late_claim() {
 }
 
 // scenario: A resubmission keeps every version
+// scenario: A format change is refused
 #[test]
 fn a_resubmission_keeps_every_version_and_a_format_change_is_refused() {
     let fixture = Fixture::new(3, 0);
@@ -1143,6 +1144,7 @@ fn a_second_seed_replaces_the_first_before_the_deadline() {
     );
 }
 
+// scenario: An infeasible schedule is refused
 #[test]
 fn a_plan_that_must_repeat_a_seen_pair_is_refused_with_the_conflict() {
     let fixture = Fixture::new(3, 0);
@@ -2281,6 +2283,7 @@ async fn a_refused_seed_names_the_reason_and_alerts_the_host_once() {
     );
 }
 
+// scenario: A seed cancels the queued pack message
 #[tokio::test]
 async fn a_seed_cancels_the_queued_seed_ask() {
     use std::sync::{Arc, Mutex};
@@ -3686,6 +3689,7 @@ fn the_first_small_extension_is_automatic_and_the_third_is_refused() {
 
 // scenario: Comments are published with attribution
 // scenario: The reveal order does not follow submission time
+// scenario: The schedule is disclosed at the reveal
 #[test]
 fn the_reveal_package_carries_titles_comments_and_credits() {
     let fixture = Fixture::new(3, 0);
@@ -3842,6 +3846,24 @@ fn the_reveal_package_carries_titles_comments_and_credits() {
     assert!(post.contains("**Midnight Draft**"));
     assert!(post.contains("A great bassline."));
     assert!(post.contains("Host: Thank you for a generous night."));
+    // The schedule is public at the reveal: each track names its seed owner
+    // and every editor with the round of the edit.
+    for album_track in &package.album {
+        assert!(
+            post.contains(&format!("Started by {}", album_track.seed_owner_name)),
+            "{post}"
+        );
+        for credit in album_track
+            .credits
+            .iter()
+            .filter(|entry| entry.status == AssignmentStatus::Submitted)
+        {
+            assert!(
+                post.contains(&format!("R{} {}", credit.round + 2, credit.display_name)),
+                "{post}"
+            );
+        }
+    }
     assert!(track.versions.iter().any(|version| {
         version.version == 2
             && version.final_version
@@ -5650,6 +5672,7 @@ fn queue_coverage_counts_open_offers() {
     );
 }
 
+// scenario: The event facts name both wave times
 #[test]
 fn queue_release_fact_shows_both_wave_times_from_one_setting() {
     let settings = EventSettings {
@@ -6767,7 +6790,7 @@ fn a_host_correction_after_an_on_time_submission_is_not_marked_late() {
     assert_eq!(assignment.submitted_at, Some(T4 + 150), "the real time");
 }
 
-// TODO(scenario): The host extends a deadline that passed days ago (proposal pending approval)
+// scenario: The host extends a deadline that passed days ago
 #[test]
 fn an_extension_after_a_long_silence_moves_only_the_turn_from_now() {
     use swap_engine::{decide_deadline, open_decisions};
@@ -8701,6 +8724,7 @@ fn the_host_adds_and_redacts_a_comment_before_the_reveal() {
 
 // A queue event in schedule review takes a host-added seed. The person is an
 // active participant, so the queue can offer them work when it starts.
+// scenario: The host adds a person to a queue event before it starts
 #[test]
 fn a_queue_event_takes_a_host_seed_before_the_start() {
     let fixture = Fixture::with_settings(
@@ -8740,6 +8764,15 @@ fn a_queue_event_takes_a_host_seed_before_the_start() {
         TrackRepo::get(fixture.db.conn(), EVENT, &outcome.track_code)
             .unwrap()
             .is_some()
+    );
+    // The queue starts with the new track in its pool.
+    start_queue_event(&fixture.db, EVENT, T3).unwrap();
+    assert!(
+        AssignmentRepo::list_active(fixture.db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .any(|assignment| assignment.track_code == outcome.track_code),
+        "the first wave offers the new track"
     );
 }
 
@@ -8833,4 +8866,534 @@ fn a_file_in_the_gap_before_the_overdue_tick_is_stored() {
         due + 30,
     );
     assert!(submitted.is_ok(), "{submitted:?}");
+}
+
+// scenario: The host moves a whole round deadline
+// scenario: A moved deadline does not reopen submitted work
+#[test]
+fn a_round_deadline_move_follows_every_open_turn_and_keeps_submitted_work() {
+    let fixture = Fixture::new(4, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (offered_user, offered_id, _) = offers[0].clone();
+    let (extended_user, extended_id, _) = offers[1].clone();
+    let (overdue_user, overdue_id, _) = offers[2].clone();
+    let (done_user, done_id, _) = offers[3].clone();
+    let conn = fixture.db.conn();
+    for (user_id, id) in [
+        (&extended_user, &extended_id),
+        (&overdue_user, &overdue_id),
+        (&done_user, &done_id),
+    ] {
+        claim(&fixture.db, &fixture.store, EVENT, id, user_id, T5).unwrap();
+    }
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &done_user,
+            filename: "edit.it",
+            bytes: &seed_bytes(140),
+        },
+        T5 + 1,
+    )
+    .unwrap();
+    AssignmentRepo::update_status(conn, &overdue_id, AssignmentStatus::Overdue, T5 + 2).unwrap();
+    let old_deadline = RoundRepo::get(conn, EVENT, 2)
+        .unwrap()
+        .unwrap()
+        .deadline_at
+        .unwrap();
+    // One turn already has a later individual extension of six hours.
+    let extension = 6 * 3_600;
+    AssignmentRepo::set_due_and_claim(
+        conn,
+        &extended_id,
+        old_deadline + extension,
+        extension,
+        old_deadline,
+        T5 + 3,
+    )
+    .unwrap();
+    for id in [&offered_id, &extended_id, &overdue_id] {
+        DeadlineRepo::ensure(conn, id).unwrap();
+        DeadlineRepo::mark_reminder(conn, id, "reminded_50").unwrap();
+    }
+    let done_before = AssignmentRepo::get(conn, &done_id).unwrap().unwrap();
+
+    let new_deadline = old_deadline + 86_400;
+    let outcome = move_round_deadline(
+        &fixture.db,
+        EVENT,
+        2,
+        new_deadline,
+        "The host needs a day",
+        T6,
+    )
+    .unwrap();
+
+    let get = |id: &str| AssignmentRepo::get(conn, id).unwrap().unwrap();
+    assert_eq!(outcome.moved, 3);
+    assert_eq!(get(&offered_id).due_at, Some(new_deadline));
+    assert_eq!(get(&offered_id).status, AssignmentStatus::Offered);
+    assert_eq!(get(&overdue_id).due_at, Some(new_deadline));
+    assert_eq!(
+        get(&overdue_id).status,
+        AssignmentStatus::Claimed,
+        "overdue returns to claimed"
+    );
+    assert_eq!(
+        get(&extended_id).due_at,
+        Some(new_deadline + extension),
+        "the individual extension is kept on top of the new deadline"
+    );
+    for id in [&offered_id, &extended_id, &overdue_id] {
+        let deadline = DeadlineRepo::get(conn, id).unwrap().unwrap();
+        assert!(!deadline.reminded_50, "the reminders are armed again");
+    }
+    let mut messaged: Vec<&str> = outcome
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Dm { user_id, .. } => Some(user_id.as_str()),
+            _ => None,
+        })
+        .collect();
+    messaged.sort_unstable();
+    let mut holders = vec![
+        offered_user.as_str(),
+        extended_user.as_str(),
+        overdue_user.as_str(),
+    ];
+    holders.sort_unstable();
+    assert_eq!(messaged, holders, "every open holder gets one message");
+    let moves = AuditRepo::list_for_event(conn, EVENT)
+        .unwrap()
+        .into_iter()
+        .filter(|entry| entry.action == "Round deadline moved")
+        .count();
+    assert_eq!(moves, 1);
+
+    // The submitted turn stays final: the move does not touch it.
+    let done = get(&done_id);
+    assert_eq!(done.status, AssignmentStatus::Submitted);
+    assert_eq!(done.due_at, done_before.due_at);
+    assert_eq!(done.submitted_at, done_before.submitted_at);
+}
+
+// scenario: A participant replaces a seed after the deadline
+#[test]
+fn a_seed_replacement_after_the_deadline_is_refused() {
+    let fixture = Fixture::new(2, 0);
+    let deadline = RoundRepo::get(fixture.db.conn(), EVENT, 1)
+        .unwrap()
+        .unwrap()
+        .deadline_at
+        .unwrap();
+    let owner = user(0);
+    let track = TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|track| track.owner_id == owner)
+        .unwrap();
+    let before = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track.code).unwrap();
+
+    let refused = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &owner,
+            display_name: "User 0",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(150),
+        },
+        deadline + 60,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(refused, EngineError::SeedRoundClosed),
+        "{refused:?}"
+    );
+    let after = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track.code).unwrap();
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[0].sha256, before[0].sha256, "the first seed stays");
+}
+
+/// One inbound service on the fixture, with one fetchable file.
+fn refusal_service(
+    fixture: Fixture,
+    url: &str,
+    bytes: &[u8],
+) -> (
+    swap_engine::InboundService,
+    std::sync::Arc<swap_discord::FakeDiscord>,
+    std::sync::Arc<std::sync::Mutex<Db>>,
+    tempfile::TempDir,
+) {
+    use std::sync::{Arc, Mutex};
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let fetcher = Arc::new(swap_discord::FakeAttachmentFetcher::new());
+    fetcher.add(url, bytes);
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = swap_engine::InboundService::new(
+        db.clone(),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(swap_engine::FixedClock(T5)),
+    );
+    (service, discord, db, fixture._directory)
+}
+
+fn seed_attachment(filename: &str, size: u64, url: &str) -> swap_discord::InboundEvent {
+    swap_discord::InboundEvent::DmAttachment {
+        user_id: swap_discord::DiscordUserId::new("user-new"),
+        channel_id: swap_discord::DiscordChannelId::new("dm-new"),
+        message_id: swap_discord::MessageId::new("m-new"),
+        author_name: Some("Nova".to_string()),
+        author_handle: None,
+        attachment: swap_discord::DmAttachment {
+            id: "a-new".to_string(),
+            filename: filename.to_string(),
+            size,
+            url: url.to_string(),
+        },
+    }
+}
+
+fn dm_texts(discord: &swap_discord::FakeDiscord) -> Vec<String> {
+    discord
+        .sent_dms()
+        .iter()
+        .map(|dm| dm.message.content.clone())
+        .collect()
+}
+
+// scenario: A seed above the limit is refused
+#[tokio::test]
+async fn a_seed_above_the_event_limit_is_refused_and_not_stored() {
+    let fixture = Fixture::with_settings(
+        0,
+        0,
+        EventSettings {
+            max_file_bytes: 8 * 1024 * 1024,
+            ..EventSettings::default()
+        },
+    );
+    let url = "https://cdn.discordapp.com/attachments/1/2/big.it";
+    let (service, discord, db, _directory) = refusal_service(fixture, url, &seed_bytes(1));
+    service
+        .process(seed_attachment("big.it", 9 * 1024 * 1024, url))
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    let sent = dm_texts(&discord);
+    assert!(
+        sent.iter().any(|text| text.contains("That file is 9 MB.")
+            && text.contains("This event takes up to 8 MB.")
+            && text.contains("Send a smaller file")),
+        "{sent:?}"
+    );
+    let db = db.lock().unwrap();
+    assert!(
+        TrackRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+// scenario: A seed of the wrong kind gets one sentence
+#[tokio::test]
+async fn a_seed_of_a_kind_the_event_does_not_take_is_refused_and_not_stored() {
+    let fixture = Fixture::new(0, 0);
+    let url = "https://cdn.discordapp.com/attachments/1/2/tool.exe";
+    let mut bytes = b"MZ".to_vec();
+    bytes.resize(64, 0x90);
+    let (service, discord, db, _directory) = refusal_service(fixture, url, &bytes);
+    service
+        .process(seed_attachment("tool.exe", bytes.len() as u64, url))
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    let sent = dm_texts(&discord);
+    let refusal = sent
+        .iter()
+        .find(|text| text.contains("This event does not take .exe files."))
+        .unwrap_or_else(|| panic!("no refusal in {sent:?}"));
+    assert!(
+        refusal.contains(".it"),
+        "the refusal names the formats: {refusal}"
+    );
+    let db = db.lock().unwrap();
+    assert!(
+        TrackRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+// scenario: A join with a pack asks for the seed in the pack message
+#[tokio::test]
+async fn a_join_with_a_pack_lets_the_pack_message_ask_for_the_seed() {
+    let fixture = Fixture::new(0, 0);
+    let (service, discord, _db, _directory) =
+        refusal_service(fixture, "https://unused.example/x", b"");
+    service
+        .process(swap_discord::InboundEvent::SlashCommand {
+            interaction: swap_discord::InteractionRef::new("i-join", "token"),
+            user_id: swap_discord::DiscordUserId::new("user-new"),
+            guild_id: None,
+            author_name: Some("Nova".to_string()),
+            command: swap_discord::SlashCommand::Join,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    let files = discord.sent_files();
+    let pack = files
+        .iter()
+        .find(|sent| sent.user_id.0 == "user-new")
+        .expect("the bot sends the pack file");
+    assert!(
+        pack.file.caption.contains("Send the file here"),
+        "the pack message asks for the seed: {}",
+        pack.file.caption
+    );
+    let sent = dm_texts(&discord);
+    assert!(
+        sent.iter()
+            .any(|text| text.contains("Your starter pack arrives in this chat.")),
+        "the join message names the pack: {sent:?}"
+    );
+}
+
+// scenario: The planner suggests groups
+#[test]
+fn the_planner_suggests_groups_and_the_host_can_override_them() {
+    let planned_groups = |settings: EventSettings| {
+        let fixture = Fixture::with_settings(20, 0, settings);
+        fixture.lock_and_schedule();
+        let plan = PlanRepo::latest(fixture.db.conn(), EVENT).unwrap().unwrap();
+        let planned: EventSettings = serde_json::from_str(&plan.settings_json).unwrap();
+        (planned.group_count, planned.group_size)
+    };
+    let suggested = planned_groups(EventSettings {
+        rounds: Some(4),
+        group_mode: Some("Lookup".to_string()),
+        ..EventSettings::default()
+    });
+    assert_eq!(suggested, (Some(4), Some(5)), "4 groups of 5");
+    let manual = planned_groups(EventSettings {
+        rounds: Some(4),
+        group_mode: Some("Manual".to_string()),
+        group_count: Some(2),
+        group_size: Some(10),
+        ..EventSettings::default()
+    });
+    assert_eq!(manual, (Some(2), Some(10)), "the host shape wins");
+}
+
+// scenario: A small event is not blocked
+#[test]
+fn an_event_with_three_people_starts() {
+    let fixture = Fixture::new(3, 0);
+    let schedule = {
+        lock_roster(&fixture.db, EVENT, T1).unwrap();
+        generate_schedule(&fixture.db, EVENT, T2).unwrap()
+    };
+    assert_eq!(schedule.gaps, 0);
+    fixture.start();
+    let event = EventRepo::get(fixture.db.conn(), EVENT).unwrap().unwrap();
+    assert_eq!(event.state, EventState::Active);
+}
+
+/// A two-person event with one submitted round, ready for the reveal.
+fn completed_pair() -> Fixture {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    for (index, (user_id, assignment_id, _)) in fixture.open(0).iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(160 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+    }
+    fixture
+}
+
+// scenario: The app exports the album package
+#[test]
+fn the_album_package_has_the_files_the_credits_the_runbook_and_the_keepsakes() {
+    let fixture = completed_pair();
+    reveal(&fixture.db, EVENT, T7).unwrap();
+    let zip = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
+    let names: Vec<String> = {
+        let archive = zip::ZipArchive::new(std::io::Cursor::new(&zip)).unwrap();
+        archive
+            .file_names()
+            .map(|name| name.unwrap().into_owned())
+            .collect()
+    };
+    let finals = names
+        .iter()
+        .filter(|name| name.ends_with(".it") && !name.contains("bside"))
+        .count();
+    assert_eq!(finals, 2, "one final file per track: {names:?}");
+    for required in ["credits.json", "cover.svg", "README.txt"] {
+        assert!(
+            names.iter().any(|name| name == required),
+            "{required}: {names:?}"
+        );
+    }
+    let runbook = swap_engine::runbook_zip(&fixture.db, EVENT, T7).unwrap();
+    let runbook_names: Vec<String> = {
+        let archive = zip::ZipArchive::new(std::io::Cursor::new(&runbook)).unwrap();
+        archive
+            .file_names()
+            .map(|name| name.unwrap().into_owned())
+            .collect()
+    };
+    assert!(
+        runbook_names
+            .iter()
+            .any(|name| name.ends_with("-runbook.md"))
+    );
+    assert!(
+        runbook_names
+            .iter()
+            .any(|name| name.ends_with("-runbook.html"))
+    );
+    let keepsakes = swap_engine::keepsakes(&fixture.db, &fixture.store, EVENT, T7).unwrap();
+    let mut people: Vec<&str> = keepsakes
+        .folders
+        .iter()
+        .map(|folder| folder.user_id.as_str())
+        .collect();
+    people.sort_unstable();
+    assert_eq!(people, vec![user(0).as_str(), user(1).as_str()]);
+}
+
+// scenario: A large export uses the host choice
+#[test]
+fn an_album_above_the_upload_limit_needs_the_host_link_and_is_not_attached() {
+    let fixture = completed_pair();
+    let refused = swap_engine::reveal_delivering(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        "chan-reveal",
+        16,
+        None,
+        T7,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(refused, EngineError::AlbumTooLarge { limit: 16, .. }),
+        "{refused:?}"
+    );
+    let outcome = swap_engine::reveal_delivering(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        "chan-reveal",
+        16,
+        Some("https://example.com/album.zip"),
+        T7,
+    )
+    .unwrap();
+    assert!(
+        !outcome
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::ChannelFile { .. })),
+        "the bot attaches no ZIP above the limit"
+    );
+    assert!(
+        outcome.effects.iter().any(|effect| matches!(
+            effect,
+            Effect::Channel { content, .. } if content.contains("https://example.com/album.zip")
+        )),
+        "the reveal post carries the host link"
+    );
+}
+
+// scenario: An executable is blocked
+#[test]
+fn an_executable_with_a_module_name_is_refused_and_not_stored() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let (user_id, assignment_id, track_code) = fixture.open(0)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    let before = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code)
+        .unwrap()
+        .len();
+    let mut bytes = b"MZ\x90\x00".to_vec();
+    bytes.resize(256, 0);
+    let refused = submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &bytes,
+        },
+        T6,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(refused, EngineError::File(FileError::UnknownType)),
+        "{refused:?}"
+    );
+    assert_eq!(
+        FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code)
+            .unwrap()
+            .len(),
+        before,
+        "the app stores no version"
+    );
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::Claimed
+    );
 }

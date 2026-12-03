@@ -19,12 +19,6 @@
       "reason": "'Discord user ID' is the Discord API term for the account identifier.",
       "issue": "MSW-095",
       "expires": null
-    },
-    "specs/features/security.feature|synonym|user": {
-      "count": 1,
-      "reason": "'user token' is the Discord term for a personal account token (self-bot), not a participant.",
-      "issue": "MSW-095",
-      "expires": null
     }
   }
 }

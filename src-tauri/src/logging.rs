@@ -163,6 +163,7 @@ mod tests {
     use super::{is_bot_token, log_dir, redact};
     use std::io::Read;
 
+    // scenario: Diagnostics are redacted
     #[test]
     fn a_bot_token_is_removed() {
         // Built at run time so no token-shaped literal lives in the tree.
@@ -172,6 +173,7 @@ mod tests {
         assert!(text.contains("[redacted token]"));
     }
 
+    // scenario: Diagnostics are redacted
     #[test]
     fn a_snowflake_is_removed() {
         let text = redact("guild 1056282345678901234 missing");

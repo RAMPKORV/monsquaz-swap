@@ -63,10 +63,10 @@ Catalog ==
       fillin     |-> [task |-> "none", actions |-> {}],
       locked     |-> [task |-> "none", actions |-> {}],
       offer      |-> [task |-> "answer_offer", actions |-> {"claim", "skip", "offer_help", "leave"}, via |-> "Offer", src |-> "crates/swap-engine/src/delivery.rs", says |-> "A track for you."],
-      pack       |-> [task |-> "seed", actions |-> {"send_file", "leave"}, via |-> "Pack", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send the file here"],
-      track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Your turn: edit the file and send it back here."],
-      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send your file here to finish, or press Extend for more time."],
-      extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send the edited file here before then."],
+      pack       |-> [task |-> "seed", actions |-> {"send_file", "leave"}, via |-> "Pack", src |-> "crates/swap-engine/src/engine/setup.rs", says |-> "Send the file here"],
+      track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Edit the file and send it back here by"],
+      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine/deadlines.rs", says |-> "Send your file here to finish, or press Extend for more time."],
+      extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/engine/deadlines.rs", says |-> "Send the edited file here before then."],
       submitted  |-> [task |-> "none", actions |-> {}],
       skipped    |-> [task |-> "none", actions |-> {}],
       missed     |-> [task |-> "none", actions |-> {}],
@@ -129,12 +129,12 @@ PhaseTask ==
 \* `says` is a literal part of the real text in `src`. A text with "Nothing
 \* needs you" announces no task; guidance-catalog.test.mjs checks that rule.
 HostViews ==
-    [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host.rs", says |-> "Close joining locks the participants. Then build the schedule."],
-      wait_seeds |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. The seed round is open."],
+    [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host/mission.rs", says |-> "Close joining locks the participants. Then build the schedule."],
+      wait_seeds |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. Round 1 is open."],
       start      |-> [task |-> "start", actions |-> {"start_event"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is complete. Open "],
       open_round |-> [task |-> "open_round", actions |-> {"open_round", "pass"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."],
       open_empty |-> [task |-> "open_round", actions |-> {"open_round", "pass"}, src |-> "ui/src/views/mission/phase.ts", says |-> "will stay empty."],
-      reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}, src |-> "src-tauri/src/host.rs", says |-> "Map the reveal channel before you reveal the event."],
+      reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}, src |-> "src-tauri/src/host/reveal.rs", says |-> "Map the reveal channel before you reveal the event."],
       reveal     |-> [task |-> "reveal", actions |-> {"reveal"}, src |-> "ui/src/views/mission/phase.ts", says |-> "Every round is complete. Reveal the event when you are."],
       working    |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you."] ]
 

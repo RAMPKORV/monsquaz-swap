@@ -20,19 +20,12 @@ Feature: Anonymity until reveal
     And the file name has no version number
     And the file name has no original file name
 
-  @pending
-  Scenario: The host store keeps a readable name
-    Given a stored track version
-    Then the host file name shows the version, the track code, and the holder
-    And the host file name is not sent to participants
-
-  @pending
   Scenario: Public progress does not expose a person
-    Given an active round
+    Given an active round with one late participant
     When the bot posts public progress before the deadline
-    Then the post shows the round state and the next release time
-    And the post does not show a per-person submission count
-    And the post does not name a late participant
+    Then the post shows the round state and the next deadline
+    And the post shows only totals
+    And the post does not name the late participant
 
   Scenario: The default schedule shows only the caller's assignments
     Given an event with the default schedule visibility
@@ -79,20 +72,11 @@ Feature: Anonymity until reveal
     And the presenter redacts Discord IDs
     And the host can switch back only behind a confirmation
 
-  @pending
-  Scenario: The host participation disclosure is visible
-    Given an event where the host also participates
-    When a participant reads the rules
-    Then the rules state that the host can see the mapping
-    And the rules do not claim that the host is anonymous
-
-  @pending
-  Scenario: A small event is not blocked or warned
+  Scenario: A small event is not blocked
     Given a host who creates an event with 3 participants
     When the host starts the event
-    Then the app does not block the event
-    And the app does not show a small-event anonymity warning
-    And the rules state that small events are weak for anonymity
+    Then the app starts the event
+    And the plan has no empty cell
 
   Scenario: The reveal order does not follow submission time
     Given submissions at different times

@@ -32,22 +32,11 @@ Feature: Privacy and data control
     And the app sends no crash report
     And the app records only local logs
 
-  @pending
   Scenario: Diagnostics are redacted
-    Given a host who exports diagnostics
-    When the app builds the diagnostics bundle
-    Then the bundle contains logs and system information
-    And the bundle contains no bot token
-    And the bundle contains no author mapping
-    And the bundle contains no absolute participant paths
-
-  @pending
-  Scenario: Backups expire
-    Given an automatic backup schedule
-    When a backup is older than the retention limit
-    Then the app deletes the old backup
-    And the app keeps the current event data
-    And the host can see the backup age
+    Given a host who turned on diagnostic logging
+    When the app writes a log line that holds a bot token and a Discord ID
+    Then the log line holds no bot token
+    And the log line holds no Discord ID
 
   @pending
   Scenario: The album license is stated

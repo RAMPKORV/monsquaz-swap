@@ -1316,6 +1316,7 @@ mod reveal_tests {
     }
 
     // The default reveal shows skips as an anonymous count (REQ-ANON-006).
+    // scenario: Skips show as an anonymous count
     #[test]
     fn the_default_reveal_post_counts_skips_without_names() {
         let post =

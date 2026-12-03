@@ -981,12 +981,14 @@ mod tests {
         assert!(text.contains("choose a file"), "{text}");
     }
 
+    // scenario: An unreadable pack zip is refused
     #[test]
     fn an_unreadable_pack_error_names_the_zip() {
         let (_, _, event) = pack_event("pack-unreadable", "Module template + samples", true);
         let text = pack_upload_error(EngineError::PackZipUnreadable, &event);
         assert!(text.starts_with(CODE_PACK_UNREADABLE), "{text}");
         assert!(text.contains("zip cannot be opened"), "{text}");
+        assert!(text.contains("choose the file again"), "{text}");
     }
 
     #[test]
@@ -1089,6 +1091,7 @@ mod tests {
         );
     }
 
+    // scenario: Setup saves the current event
     #[test]
     fn the_setup_saves_the_current_event_and_never_creates_another() {
         let (db, directory) = test_db("setup-save");
@@ -1125,6 +1128,22 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count, 1, "a save never creates a second event");
+        // One audit entry for each changed field: the name and the rounds.
+        let changed: Vec<String> = AuditRepo::list_for_event(db.conn(), &created.id)
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.action.starts_with("Settings changed:"))
+            .map(|entry| entry.action)
+            .collect();
+        assert_eq!(changed.len(), 2, "{changed:?}");
+        assert!(
+            changed.iter().any(|action| action.contains("name")),
+            "{changed:?}"
+        );
+        assert!(
+            changed.iter().any(|action| action.contains("rounds")),
+            "{changed:?}"
+        );
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

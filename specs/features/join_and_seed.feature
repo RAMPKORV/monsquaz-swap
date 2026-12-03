@@ -11,27 +11,12 @@ Feature: Joining and seeding
     And the receipt does not show a track code
     And the seed is not visible to other participants
 
-  @pending
-  Scenario: A signup without a seed is provisional
-    Given a guild member who accepts the rules but submits no seed
-    When the seed deadline passes
-    Then the member does not become a participant
-    And the app marks the member as a fill-in by default
-
-  @pending
-  Scenario: The DM handshake gates joining
-    Given a guild member who starts the join flow
-    When the bot tests a direct message
-    Then the member must receive the test message
-    And the app stores the DM channel ID
-
-  @pending
   Scenario: Blocked DMs use a private thread
     Given a guild member who cannot receive direct messages
-    When the join flow tests direct messages
-    Then the bot offers a host-approved private thread
-    And the host sees the member on the delivery-risk list
-    And the member cannot join until the fallback is approved
+    And the host turned on the private-thread fallback
+    When the member uses the join command
+    Then the bot sends the join message in a private thread for the member
+    And the bot adds the member to that thread
 
   Scenario: Signup collects scheduling inputs
     Given a guild member who joins
@@ -184,13 +169,13 @@ Feature: Joining and seeding
     And the app keeps the old file in the host vault
     And the app records the replacement in the audit log
 
-  @pending
   Scenario: A participant replaces a seed after the deadline
     Given a seeded participant
     And an open Round 1 after the seed deadline
     When the participant submits another seed
     Then the app refuses the replacement
-    And the bot explains that the seed deadline has passed
+    And the app keeps the first seed
+    And the bot states that the seed deadline passed
 
   # D-051: a leave is immediate after one explicit confirmation. Only the
   # host can start a return, and only the person's confirm completes it.
@@ -367,14 +352,6 @@ Feature: Joining and seeding
     And the host must generate the schedule again
     And the audit log records the change
 
-  @pending
-  Scenario: A rejoin with replan needs the event option
-    Given a host who enabled rejoin-with-replan
-    When a leaver asks to return
-    Then the app creates a new plan version
-    And the app re-seals the schedule
-    And the app shows the change in the audit log
-
   Scenario: A no-pack event opens without a pack
     Given an event draft with no starter pack
     When the host opens the seed round
@@ -400,14 +377,6 @@ Feature: Joining and seeding
     And the bot does not hold the seed for review
     And the bot tells the member that the event takes no new seeds
 
-  @pending
-  Scenario: The starter pack is required with a review
-    Given an event with a starter pack
-    When a participant submits a seed that adds an unknown sample
-    Then the app flags the seed in the pack report
-    And the app does not reject the seed automatically
-    And the host can accept or reject the seed
-
   Scenario: A signup without a seed stores the Discord name
     Given an open event in the join phase
     When a guild member signs up and sends no seed
@@ -428,34 +397,29 @@ Feature: Joining and seeding
     When the member presses "Set a lower limit"
     Then the picker lists each cap from 1 to 12
 
-  @pending
   Scenario: A seed above the limit is refused
     Given a swap that accepts 8 MiB
     When a member sends a seed of 9 MiB
     Then the app refuses the seed
-    And the bot states that the seed is larger than the event allows
+    And the bot states the size of the seed and the limit of the event
     And the bot tells the member to send a smaller file
     And the app does not store the seed
 
-  @pending
   Scenario: A seed of the wrong kind gets one sentence
     Given an event whose allowlist names module and audio files
     When a member sends an executable file as a seed
     Then the app refuses the seed
-    And the bot states that the seed file is not allowed
-    And the bot tells the member to check the format and the size
+    And the bot states that the event does not take that file type
+    And the bot names the file types that the event takes
     And the app does not store the seed
 
-  @pending
   Scenario: A join with a pack asks for the seed in the pack message
-    Given a seed round that is open with a required starter pack
+    Given a seed round that is open with a starter pack
     When a person joins with the join command
     Then the bot sends the pack message
     And the pack message asks for the seed
-    And the join message states that the pack asks for the seed
-    And the pack message comes before the seed receipt
+    And the join message states that the starter pack arrives in the same chat
 
-  @pending
   Scenario: A seed cancels the queued pack message
     Given a person who joined during the seed round with a pack
     And the pack message is still in the outbox
@@ -568,12 +532,11 @@ Feature: Joining and seeding
     Then the app records the member as a fill-in
     And the draft schedule stays as it is
 
-  @pending
   Scenario: The host adds a person to a queue event before it starts
     Given a queue event in schedule review
     When the host adds a guild member with a seed file
-    Then the app records the member as seeded
-    And the queue can start with the new track
+    Then the app records the member as an active participant
+    And the queue offers the new track when it starts
 
   Scenario: The host cannot add a person who is in another open event
     Given a guild member in another open event

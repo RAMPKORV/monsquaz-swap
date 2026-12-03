@@ -49,6 +49,34 @@ describe("FillInLauncher", () => {
     expect(disclosure?.querySelector("svg")).not.toBeNull();
   });
 
+  // scenario: The empty fill-in review does not pass on Enter
+  it("opens an empty review on Cancel, so Enter never passes the track", async () => {
+    const onPassUnchanged = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <FillInLauncher
+        target={{ trackCode: "SP6SB8", roundNo: 3 }}
+        flow="host_appoints"
+        editWindowHours={24}
+        claimWindowHours={6}
+        onLoadReview={vi.fn().mockResolvedValue({ ...review, candidates: [], passable: true })}
+        onOffer={vi.fn()}
+        onStartList={vi.fn()}
+        onClose={onClose}
+        onPassUnchanged={onPassUnchanged}
+      />,
+    );
+    await screen.findByText("No one can take this track now.");
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe("fill-in-cancel"));
+    const focused = document.activeElement as HTMLElement;
+    // A browser presses the focused button on Enter.
+    fireEvent.keyDown(focused, { key: "Enter" });
+    fireEvent.click(focused);
+    expect(onPassUnchanged).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByText(/unchanged\?/)).toBeNull();
+  });
+
   // TODO(scenario): map "A fill-in due time is never earlier than the round deadline" after approval.
   it("prefills the round deadline and refuses an earlier custom time", async () => {
     const deadlineAt = nowSecs() + 48 * 3_600;

@@ -451,14 +451,19 @@ impl TwilightConnector {
     }
 }
 
+/// The gateway intents of the bot. GUILD_MESSAGES is not privileged: it
+/// delivers the one private fallback thread, where a participant with closed
+/// DMs sends files. No privileged intent is asked for.
+const GATEWAY_INTENTS: Intents = Intents::GUILDS
+    .union(Intents::GUILD_MESSAGES)
+    .union(Intents::DIRECT_MESSAGES);
+
 #[async_trait]
 impl GatewayConnector for TwilightConnector {
     async fn connect(&self) -> Result<Box<dyn GatewaySession>, GatewayError> {
         validate_bot_token_shape(&self.config.token)
             .map_err(|error| GatewayError::Configuration(error.to_string()))?;
-        // GUILD_MESSAGES is not privileged: it delivers the one private
-        // fallback thread, where a participant with closed DMs sends files.
-        let intents = Intents::GUILDS | Intents::GUILD_MESSAGES | Intents::DIRECT_MESSAGES;
+        let intents = GATEWAY_INTENTS;
         let shard = match &self.proxy {
             Some(host) => {
                 let url = if host.starts_with("ws://") || host.starts_with("wss://") {
@@ -956,6 +961,20 @@ pub fn connector_with_proxy(
 
 #[cfg(test)]
 mod tests {
+    // scenario: The bot uses no privileged intents
+    #[test]
+    fn the_bot_asks_for_no_privileged_intent() {
+        use super::GATEWAY_INTENTS;
+        use twilight_gateway::Intents;
+        assert_eq!(
+            GATEWAY_INTENTS,
+            Intents::GUILDS | Intents::GUILD_MESSAGES | Intents::DIRECT_MESSAGES
+        );
+        let privileged =
+            Intents::MESSAGE_CONTENT | Intents::GUILD_MEMBERS | Intents::GUILD_PRESENCES;
+        assert!(!GATEWAY_INTENTS.intersects(privileged));
+    }
+
     use super::*;
     use crate::SlashCommand;
 

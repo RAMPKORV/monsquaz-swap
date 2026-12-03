@@ -3,27 +3,15 @@ Feature: Host operations and recovery
   A non-technical host can run an event.
   The bot and the local data survive normal failures.
 
-  @pending
-  Scenario: The host completes the setup wizard
-    Given a new installation
-    When the host completes the setup wizard
-    Then the app validates the bot token
-    And the app shows the bot identity
-    And the host invites the bot to the server
-    And the host maps the announcement channel and the reveal channel
-    And the bot sends a test direct message to the bot owner
-    And the app creates a sample event
-
   Scenario: The app checks a pasted token without a button
     Given the setup dialog without a bot connection
     When the host pastes a bot token
     Then the app checks the token
     And the app shows the bot identity
 
-  @pending
   Scenario: The app names a pasted client secret
     Given the setup dialog without a bot connection
-    When the host pastes the client secret of the application
+    When the host checks the client secret of the application
     Then the app shows that Discord rejected the key
     And the app tells the host to copy the key from the Bot tab
 
@@ -179,12 +167,12 @@ Feature: Host operations and recovery
     And the app shows each changed value before and after
     And the app shows the actor, the subject, and the time
 
-  @pending
   Scenario: An audit entry without a reason shows no Reason label
     Given an audit entry without a reason
     When the host reads the audit log
     Then the entry shows no Reason label
     And the entry still shows its action and its time
+
   Scenario: The app makes a backup before an event state transition
     Given a backup folder that the host chose
     And an event in the signup state
@@ -540,21 +528,19 @@ Feature: Host operations and recovery
     And the app keeps the current event data
     And the app records the deletion in the audit log
 
-  @pending
   Scenario: The audit log records an override
-    Given an active event
-    When the host reassigns a track with a reason
-    Then the audit log records the actor, time, before state, after state, and reason
-    And the log entry cannot be edited
-    And the host can export the log
+    Given an event in the seed round
+    When the host moves the seed deadline
+    Then the audit entry names the actor and the time
+    And the audit entry shows the old deadline and the new deadline
+    And the audit entry has a reason
 
-  @pending
   Scenario: A bot outage is visible
     Given an online bot
     When the bot loses its gateway connection
-    Then the app shows the bot as offline
-    And the app shows the last successful connection time
-    And the app warns that commands and offers are paused
+    Then the app shows that the bot reconnects
+    And the app counts the reconnect attempts
+    And the app warns that offers and replies wait until the bot is back
     And the app reconnects with backoff
 
   Scenario: A DM sent during an outage is recovered

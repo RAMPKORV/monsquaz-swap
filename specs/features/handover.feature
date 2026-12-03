@@ -10,7 +10,6 @@ Feature: Handover sheet
     And every planned cell names its planned holder
     And the header names the event, the mode, the schedule version, and the export time
 
-  @pending
   Scenario: The host saves the sheet during the event
     Given a round is open with a claimed track
     When the holder submits a file
@@ -18,7 +17,6 @@ Feature: Handover sheet
     And the file hash equals the hash of the delivered file
     And the version count equals the delivered file version
 
-  @pending
   Scenario: A gap and a fill-in are explicit rows
     Given the schedule has an empty cell
     And another person takes a stranded cell

@@ -659,6 +659,7 @@ mod tests {
         }
     }
 
+    // scenario: A bot outage is visible
     #[tokio::test]
     async fn existing_sessions_are_reused_and_backoff_is_exponential() {
         let (stop_tx, stop_rx) = watch::channel(false);

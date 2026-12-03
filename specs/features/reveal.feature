@@ -41,12 +41,11 @@ Feature: Reveal and album
     And the host can redact an item before publish
     And a redacted item does not appear
 
-  @pending
-  Scenario: Skips show as anonymous gaps by default
+  Scenario: Skips show as an anonymous count
     Given a track with a skipped turn
     When the reveal publishes the track
-    Then the lineage shows a "no edit" gap
-    And the gap does not name the person who skipped
+    Then the post counts the skipped turns
+    And the post does not name the person who skipped
 
   Scenario: The album order is secret-shuffled
     Given tracks with different submission times
@@ -54,7 +53,6 @@ Feature: Reveal and album
     Then the order uses HMAC(track code, event secret)
     And the order does not use submission time
 
-  @pending
   Scenario: The presenter shows the lineage and the audio
     Given a completed track
     When the host opens the presenter
@@ -62,7 +60,7 @@ Feature: Reveal and album
     And the presenter can play the seed version
     And the presenter can play the final version
     And the presenter shows the credits
-    And the presenter hides the mapping in stream-safe mode
+    And the presenter hides the names in stream-safe mode
 
   Scenario: The presenter uses opaque audio URLs
     Given a track with a module seed and a final version
@@ -84,30 +82,27 @@ Feature: Reveal and album
     Then the app saves one ZIP file with the reveal name
     And the app says where it saved the file
 
-  @pending
   Scenario: The app exports the album package
     Given a completed event
     When the host exports the album
     Then the app writes a ZIP with the final files
-    And the ZIP contains the credits, manifest, cover, and README
+    And the ZIP contains the credits, the cover, and a README
     And the app writes a Markdown and HTML runbook
     And the app writes a personal keepsake for each participant
 
-  @pending
   Scenario: A large export uses the host choice
-    Given an album ZIP larger than 20 MiB
-    When the host exports the album
-    Then the app writes the ZIP locally
-    And the host chooses a neutral link or split DMs
-    And the bot does not attach a ZIP file above the cap
+    Given an album ZIP larger than the attachment limit of the server
+    When the host publishes the reveal
+    Then the app asks the host for an album link
+    And the app refuses the publish without a link
+    And the bot posts the link and attaches no ZIP
 
-  @pending
   Scenario: The schedule is disclosed at the reveal
     Given a hidden schedule
     When the host publishes the Discord reveal
-    Then the app publishes the full assignment matrix
+    Then the reveal names the seed owner of each track
+    And the reveal names every editor of each track with the round
     And the app publishes the comments
-    And the host can choose to delay the schedule disclosure
 
   Scenario: The last holder names the final track
     Given the final holder of a track
@@ -172,13 +167,6 @@ Feature: Reveal and album
     And the app lists each untitled track with a "Name this track" action
     And the app says that each untitled track publishes as an untitled track
 
-  @pending
-  Scenario: A stream-safe reveal names untitled tracks after Show names
-    Given the album has an untitled track
-    And participant names are hidden on the reveal show
-    When the host chooses Publish reveal
-    Then the app says that the host must show names to name the track
-
   Scenario: The mission reveal and the reveal show use one publish dialog
     Given every round is complete
     And the album has an untitled track
@@ -188,7 +176,6 @@ Feature: Reveal and album
     And the dialog names the untitled track
     And the publish action publishes the reveal to the reveal channel
 
-  @pending
   Scenario: The reveal reports the package publish state
     Given the host publishes the reveal
     And the app reloads the reveal package

@@ -224,6 +224,24 @@ describe("BotSetupDialog channel mapping", () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Never share this key with anyone.")).toBeInTheDocument();
   });
+  // scenario: The app names a pasted client secret
+  it("tells the host to copy the bot key when Discord rejects a client secret", async () => {
+    vi.mocked(validateBotToken)
+      .mockReset()
+      .mockRejectedValue(new Error("the bot token does not have the expected three-part shape"));
+    const dialog = open("", noToken());
+    fireEvent.change(within(dialog).getByLabelText("Bot key (a long password you copy)"), {
+      target: { value: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check key" }));
+    expect(
+      await within(dialog).findByText(
+        "Discord rejected this key. Copy it again from the Bot tab in the Discord Developer Portal. Do not use the client secret.",
+      ),
+    ).toBeInTheDocument();
+    expect(saveBotSetup).not.toHaveBeenCalled();
+  });
+
   // scenario: The host replaces the stored bot token
 
   // MSW-226: the secondary action replaces the token.

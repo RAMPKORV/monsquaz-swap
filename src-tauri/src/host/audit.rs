@@ -566,6 +566,7 @@ mod tests {
 
     /// MSW-218: every audited action writes a subject and a reason, and a
     /// changed value writes its before and after values.
+    // scenario: The audit log records an override
     #[test]
     fn every_audited_action_records_what_and_why() {
         let (db, directory) = test_db("audit-text");
@@ -605,6 +606,9 @@ mod tests {
             .iter()
             .find(|entry| entry.action == "Seed deadline moved")
             .expect("the deadline move is audited");
+        assert_eq!(moved.actor, "Host");
+        assert!(!moved.at.is_empty() && moved.at_seconds == now);
+        assert!(!moved.reason.trim().is_empty());
         assert_eq!(moved.changes.len(), 1);
         assert_eq!(moved.changes[0].label, "Deadline");
         assert_ne!(moved.changes[0].before, moved.changes[0].after);

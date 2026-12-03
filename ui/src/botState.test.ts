@@ -51,6 +51,21 @@ describe("botState", () => {
     expect(state.detail).toMatch(/no bot key/i);
   });
 
+  // scenario: A bot outage is visible
+  it("says the bot reconnects and that offers wait while the gateway is down", () => {
+    const state = botState({
+      configured: true,
+      restored: false,
+      writer: own,
+      gateway: gateway("reconnecting", "Discord closed the connection"),
+    });
+    expect(state.kind).toBe("reconnecting");
+    expect(state.pill).toBe("Bot reconnecting");
+    expect(state.detail).toContain("Reconnecting, attempt 3.");
+    expect(state.detail).toContain("Offers and replies wait until the bot is back.");
+    expect(state.detail).toContain("Discord closed the connection");
+  });
+
   it("says the bot is offline when the token is stored but the gateway is down", () => {
     const state = botState({
       configured: true,

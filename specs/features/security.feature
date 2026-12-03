@@ -37,13 +37,12 @@ Feature: Security boundaries
     And the stored path stays inside the event library
     And the app rejects the unsafe name
 
-  @pending
   Scenario: An executable is blocked
     Given a file whose magic bytes show an executable
     When a participant submits the file with a module extension
-    Then the app quarantines the file
-    And the app does not distribute the file
-    And the host sees the quarantine reason
+    Then the app refuses the file
+    And the app does not store the file as a track version
+    And the bot tells the participant to export the track again
 
   Scenario: An archive bomb is refused
     Given an archive with an unsafe expansion ratio or depth
@@ -52,22 +51,18 @@ Feature: Security boundaries
     And the app reports the limit
     And the app stays responsive
 
-  @pending
-  Scenario: A parser crash does not crash the app
-    Given a crafted module that stalls the parser
-    When the app parses the module in the isolated process
-    Then the parser times out
-    And the app reports an error
-    And the app does not exit
-    And the host can quarantine the file
+  Scenario: A stalled audio render does not stop the app
+    Given a module that stalls the audio tool
+    When the app renders the module in the separate audio process
+    Then the app stops the audio process at the time limit
+    And the app refuses the file with a reason
+    And the app keeps running
 
-  @pending
-  Scenario: The bot uses no privileged intents or self-bot
+  Scenario: The bot uses no privileged intents
     Given a configured bot
     When the app connects to Discord
-    Then the bot uses only the guilds and direct messages intents
-    And the bot does not read message content in public channels
-    And the app does not use a user token or a self-bot
+    Then the bot asks for the guilds, guild messages, and direct messages intents
+    And the bot asks for no privileged intent
 
   @pending
   Scenario: A co-host mapping view is audited

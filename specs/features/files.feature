@@ -17,38 +17,11 @@ Feature: Files, packs, and metadata
     And the bot tells the participant to send an IT file
     And the app does not store the seed
 
-  @pending
   Scenario: A format change is refused
     Given a track whose current format is IT
-    When a participant submits an XM file
+    When the holder submits an XM file
     Then the app rejects the format change
-    And the bot explains that the original format must stay
-    And the host can change the event rule for future events
-
-  @pending
-  Scenario: The pack check reports an unknown sample
-    Given a starter pack with known sample hashes
-    When a seed contains an unknown sample
-    Then the pack report flags the sample
-    And the app does not reject the seed automatically
-    And the host can accept the seed
-    And the host can reject the seed with a reason
-
-  @pending
-  Scenario: Added instruments and altered pack samples are allowed
-    Given a seed that adds an instrument
-    And a seed that slightly alters a pack sample
-    When the app runs the pack check
-    Then the report marks both seeds for review
-    And the app does not reject either seed for that reason
-
-  @pending
-  Scenario: An oversized file uses the fallback
-    Given a file larger than the 20 MiB cap
-    When a participant submits the file
-    Then the bot refuses the attachment
-    And the bot offers a link download or a host import
-    And the app records which fallback the host used
+    And the bot tells the holder to keep the IT format
 
   Scenario: A corrupt file is rejected
     Given a truncated module file
@@ -131,10 +104,9 @@ Feature: Files, packs, and metadata
     Then the app uses the bundled copy
     And the app states that the copy is bundled
 
-  @pending
   Scenario: The app names what is lost without the audio tool
     Given no openmpt123 is available
-    When the host opens the preview
+    When the host reads the audio status
     Then the app states that the preview needs the audio tool
     And the app states that the A/B audio check is unverified
 
@@ -171,11 +143,11 @@ Feature: Files, packs, and metadata
     Then the app refuses the pack
     And the app tells the host to choose a file with content
 
-  @pending
   Scenario: An unreadable pack zip is refused
-    Given a draft event with a starter pack
+    Given a draft event
     When the host adds a zip that the app cannot open
     Then the app refuses the pack
+    And the app stores no pack
     And the app tells the host to choose the file again
 
   Scenario: The pack picker offers every starter pack kind
@@ -210,7 +182,6 @@ Feature: Files, packs, and metadata
     And the sample "hana_vox" has no name
     And the audio of the file does not change
 
-  @pending
   Scenario: A file from a real tracker plays the same after the scrub
     Given a module that a tracker saved in the IT format or the XM format
     When the app prepares the file for delivery

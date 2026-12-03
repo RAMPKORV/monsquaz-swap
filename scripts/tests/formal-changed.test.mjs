@@ -56,3 +56,20 @@ test("every mapped path exists", async () => {
     assert.ok(existsSync(new URL(`../../${path}`, import.meta.url)), path);
   }
 });
+
+test("any engine or host module runs the models that covered engine.rs and host.rs", () => {
+  const engineModels = [
+    "SwapClaim", "SwapClaimFinish", "SwapDelivery", "SwapRotation", "SwapSchedule", "SwapGroupLevel",
+    "SwapReveal", "SwapFillIn", "SwapQueue", "SwapInbound", "SwapGuidance", "SwapCoHost",
+  ];
+  for (const file of ["crates/swap-engine/src/engine.rs", "crates/swap-engine/src/engine/titles.rs"]) {
+    const hits = touchedModels(mapping, [file]);
+    for (const model of engineModels) assert.ok(hits.includes(model), `${file} -> ${model}`);
+  }
+  for (const file of ["src-tauri/src/host.rs", "src-tauri/src/host/people.rs"]) {
+    const hits = touchedModels(mapping, [file]);
+    for (const model of ["SwapClaimFinish", "SwapReveal", "SwapInbound", "SwapGuidance"]) {
+      assert.ok(hits.includes(model), `${file} -> ${model}`);
+    }
+  }
+});

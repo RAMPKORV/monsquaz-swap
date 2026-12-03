@@ -2240,3 +2240,82 @@ fn a_fill_in_fills_a_hole_and_never_repeats_a_seen_track() {
         "the absent person gets no credit for a hole"
     );
 }
+
+// scenario: A fill-in wins over a late original holder
+#[test]
+fn a_late_file_from_the_original_holder_does_not_replace_the_fill_in() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    add_fill_in(&fixture.db, "volunteer");
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (holder, holder_id, track) = round_zero[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &holder_id,
+        &holder,
+        T4 + 1,
+    )
+    .unwrap();
+    for (user_id, assignment_id, _) in &round_zero[1..] {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
+    }
+    let due = AssignmentRepo::get(fixture.db.conn(), &holder_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due).unwrap();
+    swap_engine::decide_deadline(
+        &fixture.db,
+        &holder_id,
+        "missed",
+        0,
+        "No file came",
+        due + 60,
+    )
+    .unwrap();
+    let fill = assign_fill_in(&fixture.db, EVENT, &track, 2, "volunteer", None, due + 120).unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &fill.assignment_id,
+        "volunteer",
+        due + 180,
+    )
+    .unwrap();
+
+    let late = submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &holder,
+            filename: "late.it",
+            bytes: &seed_bytes(210),
+        },
+        due + 240,
+    );
+    assert!(late.is_err(), "the app refuses the late file: {late:?}");
+    let holders: Vec<(String, AssignmentStatus)> =
+        AssignmentRepo::list_active(fixture.db.conn(), EVENT)
+            .unwrap()
+            .into_iter()
+            .filter(|assignment| assignment.track_code == track)
+            .map(|assignment| (assignment.participant_id, assignment.status))
+            .collect();
+    assert_eq!(
+        holders,
+        vec![("volunteer".to_string(), AssignmentStatus::Claimed)],
+        "the fill-in keeps the track"
+    );
+    let versions = swap_db::FileRepo::list_for_track(fixture.db.conn(), EVENT, &track).unwrap();
+    assert!(
+        versions
+            .iter()
+            .all(|file| file.holder_id != holder || file.version == 1),
+        "no version from the late holder"
+    );
+}

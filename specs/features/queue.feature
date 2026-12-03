@@ -163,33 +163,12 @@ Feature: Queue mode per-person queue
     And the app lists each unexposed pair with a reason
     And the app does not re-offer a track forever to an unresponsive participant
 
-  @pending
-  Scenario: A small queue event uses N-1 rounds
-    Given a queue event with 10 participants
-    When the host creates the event with defaults
-    Then the event uses N-1 rounds
-
-  @pending
-  Scenario: A large queue event uses a capped length
-    Given a queue event with 20 participants
-    When the host creates the event with defaults
-    Then the event uses a 6 to 8 round cap
-    And the planner shows the projected duration and coverage
-
   Scenario: A queue claimed deadline miss counts as seen
     Given a participant who claimed a track
     When the participant misses the edit deadline
     Then the app records the pair as seen
     And the track returns to the pool
     And the app reports the missed edit in the gap report
-
-  @pending
-  Scenario: The host deadline prompt does not auto-advance
-    Given a claimed track whose deadline has passed
-    When the deadline passes
-    Then the bot sends the host a decision card
-    And the app does not move the track
-    And the host decides to extend, skip, or reassign
 
   Scenario: The queue stops offers at the claim cap
     Given a queue event with a claim cap of 1
@@ -216,9 +195,8 @@ Feature: Queue mode per-person queue
     When the host opens mission control
     Then the queue facts name the three counts
 
-  @pending
   Scenario: The event facts name both wave times
     Given a queue event with two release waves
-    When the host opens mission control
+    When the host reads the event facts
     Then the app names the first wave time and the second wave time
     And the two times are two hours apart

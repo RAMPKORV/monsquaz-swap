@@ -51,6 +51,7 @@ describe("the album link field", () => {
     expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeEnabled();
   });
 
+  // scenario: A large export uses the host choice
   it("shows the reason and refuses the publish without a link", () => {
     const { dialog } = renderDialog({ albumBytes: 12 * MB });
     expect(within(dialog).getByLabelText("Album link")).toBeInTheDocument();
@@ -59,6 +60,7 @@ describe("the album link field", () => {
     expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeDisabled();
   });
 
+  // scenario: A large export uses the host choice
   it("passes the link to the publish", async () => {
     const { dialog, onPublish } = renderDialog({ albumBytes: 12 * MB });
     fireEvent.change(within(dialog).getByLabelText("Album link"), {

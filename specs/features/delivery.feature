@@ -59,13 +59,12 @@ Feature: Claim and submit delivery
     And the app offers that track to that participant again only when no other person can take it
     And the app offers the track to another eligible participant
 
-  @pending
-  Scenario: A file above the cap uses the fallback
-    Given a participant with a file larger than 20 MiB
-    When the participant submits the file
-    Then the bot rejects the attachment with an explanation
-    And the participant can provide a link for the bot to download
-    And the host can import the file if the bot cannot download it
+  Scenario: A file above the cap is refused
+    Given a participant who holds a claimed track
+    When the participant sends a file larger than 20 MiB
+    Then the bot refuses the file before the download
+    And the bot names the file size and the limit
+    And the track stays claimed
 
   Scenario: A participant with no assignment cannot submit
     Given a participant with no active offer or claimed track
@@ -102,7 +101,6 @@ Feature: Claim and submit delivery
     Then the app does not change an assignment
     And the bot states that the offer ended
 
-  @pending
   Scenario: A blocked reveal DM uses a private thread
     Given a participant with a blocked direct message
     When the host presses Reveal

@@ -29,6 +29,7 @@ use swap_files::{
 
 const EXTENSIONS: &[&str] = &["it", "mptm", "xm", "mod", "s3m", "mtm", "669"];
 
+// scenario: A file from a real tracker plays the same after the scrub
 #[test]
 fn every_real_module_plays_the_same_after_the_scrub() {
     let Some(directory) = std::env::var_os("SWAP_REAL_MODULES") else {

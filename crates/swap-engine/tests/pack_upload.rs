@@ -151,3 +151,26 @@ fn every_pack_kind_is_one_pack() {
             .unwrap_or_else(|error| panic!("{filename}: {error}"));
     }
 }
+
+// scenario: An unreadable pack zip is refused
+#[test]
+fn a_zip_that_cannot_be_opened_is_refused_and_not_stored() {
+    let fixture = pack_fixture();
+    let refused = upload_pack(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        "pack.zip",
+        b"PK\x03\x04 this is not a whole zip",
+        T0,
+    );
+    assert!(
+        matches!(refused, Err(EngineError::PackZipUnreadable)),
+        "{refused:?}"
+    );
+    assert!(
+        PackRepo::get_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_none()
+    );
+}

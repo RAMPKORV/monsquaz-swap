@@ -147,7 +147,7 @@
           "subject": "Event"
         },
         {
-          "action": "Async batch sent",
+          "action": "Queue batch sent",
           "actor": "Host",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -164,7 +164,7 @@
           "subject": "R00"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -185,7 +185,7 @@
           "subject": "SHCB7Z · Zeynep"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -206,7 +206,7 @@
           "subject": "SCZ7MH · Jonas"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -227,7 +227,7 @@
           "subject": "SUENNZ · Priya"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -248,7 +248,7 @@
           "subject": "SUDJCA · Ilya"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -269,7 +269,7 @@
           "subject": "S3HP9J · Sofía"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -290,7 +290,7 @@
           "subject": "SV76T6 · Kwame"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -311,7 +311,7 @@
           "subject": "SP6SB8 · Lena K"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -332,7 +332,7 @@
           "subject": "SA5BPJ · Aiko"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,
@@ -353,7 +353,7 @@
           "subject": "SG9DBL · Mateus"
         },
         {
-          "action": "Async offer",
+          "action": "Queue offer",
           "actor": "Bot",
           "at": "23 Nov, 20:00",
           "atSeconds": 1795460400,

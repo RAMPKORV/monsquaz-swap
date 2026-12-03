@@ -559,6 +559,19 @@ struct EventFactDto {
     value: String,
 }
 
+/// The audit action as the host reads it. The stored action keeps its old
+/// text, so a backup and an older app still match it; only the label says
+/// "queue" (D-119).
+fn audit_action_label(action: &str) -> String {
+    let rest = action
+        .strip_prefix("Async queue ")
+        .or_else(|| action.strip_prefix("Async "));
+    match rest {
+        Some(rest) => format!("Queue {rest}"),
+        None => action.to_string(),
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditEntryDto {
@@ -5658,7 +5671,7 @@ fn mission_control_with_health(
             } else {
                 entry.actor.clone()
             },
-            action: entry.action.clone(),
+            action: audit_action_label(&entry.action),
             subject: entry
                 .subject
                 .as_deref()
@@ -6879,7 +6892,7 @@ fn audit_entries(
                 at: format_local_time(entry.at, &settings.timezone),
                 at_seconds: entry.at,
                 actor: audit_actor(&entry.actor, &names),
-                action: entry.action,
+                action: audit_action_label(&entry.action),
                 subject,
                 reason: audit_reason(&entry.detail_json),
                 changes: audit_changes(&detail, &settings.timezone, &names),
@@ -8674,7 +8687,7 @@ mod tests {
         let entries = audit_log(&db, &SettingsDto::default()).unwrap();
         let entry = entries
             .iter()
-            .find(|entry| entry.action == "Async offer")
+            .find(|entry| entry.action == "Queue offer")
             .expect("the audit row is shown to the host");
         assert_eq!(entry.reason, "re-offer as a last resort");
 
@@ -10907,6 +10920,13 @@ mod tests {
             );
         }
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_audit_label_says_queue_for_an_old_async_action() {
+        assert_eq!(audit_action_label("Async offer"), "Queue offer");
+        assert_eq!(audit_action_label("Async queue stopped"), "Queue stopped");
+        assert_eq!(audit_action_label("Round opened"), "Round opened");
     }
 
     // scenario: The host adds a person after joining closes

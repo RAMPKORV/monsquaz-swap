@@ -96,7 +96,7 @@ user (Discord is the mobile client).
 ## 5. Scope & walking skeleton
 
 **First slice (walking skeleton):** setup wizard → create event → join/seed →
-lock roster → generate a classic schedule → one offer/claim/submit round →
+close Round 1 → generate a classic schedule → one offer/claim/submit round →
 reveal one track with credits. This proves the Tauri ↔ bot ↔ SQLite ↔ file loop.
 
 **v1 scope:** both classic and queue modes; classic groups/participant rotation;
@@ -137,7 +137,7 @@ named command. IDs are stable.
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
 | REQ-JOIN-001 | must | A guild member SHALL join by submitting a valid seed file and accepting the rules; joining without a seed is allowed but does not make them a participant. | `join_and_seed.feature` |
-| REQ-JOIN-002 | must | Joining SHALL include a DM handshake; if DMs are blocked, the bot SHALL offer a host-approved private-thread fallback. In the thread the participant SHALL send a file in a message that mentions the bot; the thread notice and each file request SHALL say so (D-121, D-122). The hint for a thread message with no visible file SHALL come at most once per day. | `join_and_seed.feature` |
+| REQ-JOIN-002 | must | Joining SHALL include a DM handshake; if DMs are blocked, the bot SHALL offer a host-approved private-thread fallback. In the thread the participant SHALL send a file, or a link alone, in a message that mentions the bot; the bot SHALL read such a link like a DM link (D-123). The thread notice and each message that asks for a file SHALL say so, and no other message SHALL (D-121, D-122). The hint for a thread message with no visible file SHALL come at most once per day. | `join_and_seed.feature` |
 | REQ-JOIN-003 | must | The signup SHALL record max handoffs, optional away dates, and notification preferences. The bot SHALL NOT ask a participant for a timezone (D-117); every time in a DM is a Discord timestamp. The join DM SHALL NOT ask for the claim cap; it SHALL state the cap and offer one Change limit button. | `join_and_seed.feature` |
 | REQ-JOIN-004 | must | When the host locks the roster, a signup with no Round 1 track SHALL leave the swap and SHALL get one DM that says so (D-117). The host CAN add the person again as a fill-in. | `join_and_seed.feature` |
 | REQ-JOIN-005 | must | A participant SHALL leave at any time after one confirmation. A claimed or overdue track SHALL become skipped_after_claim and count as seen. An unclaimed offer SHALL become skipped_before_claim and SHALL NOT count as seen. The track SHALL return unchanged. The seed SHALL stay in the event. Past credits SHALL keep the name. Future planned turns SHALL become gaps and SHALL NOT be removed. | `join_and_seed.feature` |
@@ -192,7 +192,7 @@ named command. IDs are stable.
 | REQ-DELIVERY-001 | must | The bot SHALL offer a track with its opaque code and deadline; the file SHALL be sent only after the participant claims. | `delivery.feature` |
 | REQ-DELIVERY-002 | must | An unclaimed offer SHALL expire after the claim window (default 24h) without marking the pair seen. The track SHALL go back to the queue. The person SHALL stay ready, SHALL get one DM, and SHALL move down the fill-in list. The host SHALL be told. No cooldown, strike, or automatic pause SHALL apply (D-117, D-118). | `queue.feature` |
 | REQ-DELIVERY-003 | must | A claimed submission SHALL be downloaded immediately, hashed, validated, and stored; a receipt SHALL confirm what happens next. | `files.feature` |
-| REQ-DELIVERY-004 | must | A participant SHALL resubmit before the deadline; the latest valid version wins and all versions are retained. | `delivery.feature` |
+| REQ-DELIVERY-004 | must | A participant SHALL resubmit before the deadline; the latest valid version wins and all versions are retained. A file that arrives after the deadline and before the round moves on SHALL count; its receipt SHALL say so, and the host SHALL see the turn marked late (D-123). | `delivery.feature` |
 | REQ-DELIVERY-005 | must | If a DM is blocked, the bot SHALL use a host-approved private thread and alert the host; it SHALL never silently drop a delivery. | `delivery.feature` |
 | REQ-DELIVERY-006 | must | If a claimed track cannot be submitted, the participant SHALL be able to skip after claim; the pair is seen forever and the track returns unchanged. | `delivery.feature` |
 
@@ -200,8 +200,8 @@ named command. IDs are stable.
 
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
-| REQ-DEADLINE-001 | must | Deadlines SHALL be soft by default: reminders and a host alert, never a silent automatic transfer. The one exception is the host opt-in auto-skip: when the host sets a grace, the bot SHALL skip a missed claimed turn that many hours after its deadline, count it as seen, tell the host, and send the person one DM (D-117). Auto-skip that the host turns on after the roster lock SHALL act only on deadlines that pass after the change. An approved extension SHALL reset the reminders, so the new deadline gets its own warning and skip time. | `deadlines_and_extensions.feature` |
-| REQ-DEADLINE-002 | must | Reminders SHALL fire at 50%, 80%, and 95% of the window plus at the deadline. The bot SHALL NOT ask for a timezone or keep quiet hours (D-117). | `deadlines_and_extensions.feature` |
+| REQ-DEADLINE-001 | must | Deadlines SHALL be soft by default: reminders and a host alert, never a silent automatic transfer. The one exception is the host opt-in auto-skip: when the host sets a grace, the bot SHALL skip a missed claimed turn that many hours after its deadline, count it as seen, tell the host, and send the person one DM (D-117). Auto-skip that the host turns on after Round 1 closes SHALL act only on deadlines that pass after the change. An approved extension SHALL reset the reminders, so the new deadline gets its own warning and skip time. | `deadlines_and_extensions.feature` |
+| REQ-DEADLINE-002 | must | Reminders SHALL fire at 50%, 80%, and 95% of the window plus at the deadline. In rounds mode an unclaimed offer SHALL get the same 50%, 80%, and 95% reminders, with Claim and Skip. The bot SHALL NOT ask for a timezone or keep quiet hours (D-117). | `deadlines_and_extensions.feature` |
 | REQ-DEADLINE-003 | must | A participant SHALL request +1h/+6h/+12h, at most 2 times for one turn. The extension policy SHALL be one event setting: "Always ask the host" (default) or "Approve the first 6 hours at once" (D-117). The host can override. | `deadlines_and_extensions.feature` |
 | REQ-DEADLINE-004 | must | The host SHALL be able to extend one person, extend the round, pause the event, skip, fill, or advance, each with an audit entry. Event pause: decided, building in MSW-113 (D-055). | `deadlines_and_extensions.feature` |
 | REQ-DEADLINE-005 | should | A bot outage SHALL be visible, and deadlines SHALL be extendable by the outage duration; DM messages sent while offline SHALL be reconciled on reconnect. | `ops.feature` |
@@ -211,7 +211,7 @@ named command. IDs are stable.
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
 | REQ-FILL-001 | must | A skip SHALL return the track unchanged and never count as an edit; a claim-then-skip SHALL count as seen. | `fill_ins.feature` |
-| REQ-FILL-002 | must | A fill-in SHALL be a dedicated person that the host adds or an eligible seeded participant. A seeded participant SHALL take at most one extra turn in a round. A seeded participant SHALL be eligible only after they submit their own turn and only when the plan never gives them the stranded track. A fill-in SHALL never receive a track twice. Inside a tier, fewer expired offers rank first. | `fill_ins.feature` |
+| REQ-FILL-002 | must | A fill-in SHALL be a dedicated person that the host adds or an eligible seeded participant. A seeded participant SHALL take at most one extra turn in a round. A seeded participant SHALL be eligible only after they submit their own turn and only when the plan never gives them the stranded track. A fill-in SHALL never receive a track twice. Inside a tier, a person who pressed Step in ranks first, then fewer expired offers rank first. | `fill_ins.feature` |
 | REQ-FILL-003 | must | Fill-in offers SHALL be sequential first-accept. The flow SHALL be host appointment, automatic chain, or an ordered host list. The auto-chain SHALL offer tier 2 while the 3-offer budget remains. A host decision SHALL open after the 3-offer budget or both tiers are exhausted, whichever comes first. Each chain or list offer SHALL have a claim window (default 6h) and an edit due time that starts at the claim (default 24h). A host appointment SHALL keep the due time that the host sets. The host list SHALL have no size limit. | `fill_ins.feature` |
 | REQ-FILL-004 | must | A dedicated fill-in edit SHALL count toward the claim cap. A seeded participant's extra turn SHALL NOT count toward the claim cap. | `fill_ins.feature` |
 | REQ-FILL-005 | must | If no eligible fill-in exists, classic SHALL pass the track unchanged; queue SHALL return it to the pool. | `fill_ins.feature` |

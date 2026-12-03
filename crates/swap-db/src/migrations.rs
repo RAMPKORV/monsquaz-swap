@@ -857,6 +857,14 @@ CREATE TABLE fallback_threads (
     UNIQUE (thread_id)
 ) STRICT;
 "#,
+    r#"
+-- Migration 030: D-123. A participant's file that arrives after the deadline
+-- but before the round moves on counts; `arrived_late` marks the turn so the
+-- host sees it. `step_in` is the participant's opt-in from the track card:
+-- a person who stepped in ranks higher for fill-ins.
+ALTER TABLE assignments ADD COLUMN arrived_late INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE participants ADD COLUMN step_in INTEGER NOT NULL DEFAULT 0;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

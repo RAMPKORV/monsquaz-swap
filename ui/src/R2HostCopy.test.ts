@@ -105,7 +105,7 @@ describe("the R2 host review copy", () => {
 
   it("the handover sheet says when to use it (D-121)", () => {
     const handover = files.find((file) => file.path.endsWith("HandoverSheet.tsx"))!.text;
-    const runbook = files.find((file) => file.path.endsWith("ExportsCard.tsx"))!.text;
+    const runbook = files.find((file) => file.path.endsWith("HostFiles.tsx"))!.text;
     expect(handover).toMatch(/Use this sheet when/);
     expect(runbook).toMatch(/Use the runbook when/);
   });

@@ -394,10 +394,6 @@ fn event_delete_error(error: EventDeleteError) -> String {
         EventDeleteError::NotFound => {
             "MSW-EVENT-004: There is no event to delete.".to_string()
         }
-        EventDeleteError::JoiningOpen => {
-            "MSW-EVENT-001: People can still join the event. Close joining, then delete the event."
-                .to_string()
-        }
         EventDeleteError::OpenRound => {
             "MSW-EVENT-002: The event has an open round. Finish the round, then delete the event."
                 .to_string()
@@ -406,6 +402,7 @@ fn event_delete_error(error: EventDeleteError) -> String {
             "MSW-EVENT-003: The event has a live offer. Finish the round, then delete the event."
                 .to_string()
         }
+        // An open Round 1 no longer refuses a delete (R4 M2).
         EventDeleteError::Db(_) => {
             "MSW-EVENT-005: The app could not delete the event. The app did not change the event data. Choose Delete event data again."
                 .to_string()
@@ -579,63 +576,82 @@ fn pack_upload_error(error: EngineError, event: &EventRecord) -> String {
 }
 
 /// The host sentence for a seed round open failure: the cause, then the fix.
-fn seed_open_error(error: EngineError) -> String {
+/// D-122: rounds mode names Round 1; the queue names joining.
+fn seed_open_error(error: EngineError, mode: Mode) -> String {
+    let (step, lower) = step_names(mode);
     match error {
         EngineError::WrongEventState {
             state: EventState::Signup,
             ..
-        } => format!("{CODE_SEED_OPEN}: Joining is already open, so the event can take seeds."),
+        } => format!("{CODE_SEED_OPEN}: {step} is already open, so the event can take seeds."),
         EngineError::WrongEventState { .. } => format!(
-            "{CODE_SEED_OPEN}: The event has moved past joining, so joining cannot open again."
+            "{CODE_SEED_OPEN}: The event has moved past {lower}, so {lower} cannot open again."
         ),
-        EngineError::SeedRoundNotOpen => format!(
-            "{CODE_SEED_OPEN}: The seed deadline must be in the future, so choose a later time."
-        ),
+        EngineError::SeedRoundNotOpen => {
+            format!("{CODE_SEED_OPEN}: The deadline must be in the future, so choose a later time.")
+        }
         other => other.to_string(),
     }
 }
 
+/// The stored mode of an event.
+fn event_mode(event: &EventRecord) -> Mode {
+    serde_json::from_str::<EventSettings>(&event.settings_json)
+        .unwrap_or_default()
+        .mode
+}
+
+/// "Round 1" in rounds mode, "Joining"/"joining" in the queue (D-116).
+fn step_names(mode: Mode) -> (&'static str, &'static str) {
+    if mode == Mode::Queue {
+        ("Joining", "joining")
+    } else {
+        ("Round 1", "Round 1")
+    }
+}
+
 /// The host sentence for a seed round close failure: the cause, then the fix.
-fn seed_close_error(error: EngineError) -> String {
+fn seed_close_error(error: EngineError, mode: Mode) -> String {
+    let close = super::mission::close_verb(mode);
     match error {
         EngineError::SeedMinimum { seeds, minimum } => format!(
             "{CODE_SEED_CLOSE}: At least {minimum} seeds are needed and there are {seeds}, so wait for more seeds."
         ),
         EngineError::NoSeededTracks => format!(
-            "{CODE_SEED_CLOSE}: The event has no seeded tracks, so wait for seeds before you close joining."
+            "{CODE_SEED_CLOSE}: The event has no seeded tracks, so wait for seeds before you {close}."
         ),
         EngineError::NoParticipants => format!(
-            "{CODE_SEED_CLOSE}: The event has no active participants, so wait for people to join before you close joining."
+            "{CODE_SEED_CLOSE}: The event has no active participants, so wait for people to join before you {close}."
         ),
         EngineError::LateSeedsPending { count } => format!(
             "{CODE_SEED_CLOSE}: {count} late seeds wait for a decision, so accept or decline each one."
         ),
-        EngineError::WrongEventState { .. } => {
-            format!(
-                "{CODE_SEED_CLOSE}: Joining is not open, so you cannot fix the participants yet."
-            )
-        }
+        EngineError::WrongEventState { .. } => format!(
+            "{CODE_SEED_CLOSE}: {} is not open, so you cannot fix the participants yet.",
+            step_names(mode).0
+        ),
         other => other.to_string(),
     }
 }
 
 /// The host sentence for a seed deadline move failure: the cause, then the fix.
-fn seed_extend_error(error: EngineError) -> String {
+fn seed_extend_error(error: EngineError, mode: Mode) -> String {
+    let (step, lower) = step_names(mode);
     match error {
         EngineError::SeedRoundClosed => {
-            format!("{CODE_SEED_EXTEND}: Joining is closed, so its deadline cannot move.")
+            format!("{CODE_SEED_EXTEND}: {step} is closed, so its deadline cannot move.")
         }
         EngineError::SeedRoundNotOpen => {
-            format!("{CODE_SEED_EXTEND}: Joining is not open, so there is no deadline to move.")
+            format!("{CODE_SEED_EXTEND}: {step} is not open, so there is no deadline to move.")
         }
         EngineError::WrongEventState {
             state: EventState::Draft,
             ..
-        } => format!(
-            "{CODE_SEED_EXTEND}: Joining is not open yet, so there is no seed deadline to move."
-        ),
+        } => {
+            format!("{CODE_SEED_EXTEND}: {step} is not open yet, so there is no deadline to move.")
+        }
         EngineError::WrongEventState { .. } => format!(
-            "{CODE_SEED_EXTEND}: The event has moved past joining, so its deadline cannot move."
+            "{CODE_SEED_EXTEND}: The event has moved past {lower}, so its deadline cannot move."
         ),
         other => other.to_string(),
     }
@@ -682,7 +698,7 @@ pub async fn host_open_seed_round(
             channel_id.as_deref(),
             now_secs(),
         )
-        .map_err(seed_open_error)?;
+        .map_err(|error| seed_open_error(error, event_mode(&event)))?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         summary(&db, &event)
     })
@@ -697,7 +713,8 @@ pub async fn host_extend_seed_deadline(
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        extend_seed_deadline(&db, &event.id, deadline_at, now_secs()).map_err(seed_extend_error)?;
+        extend_seed_deadline(&db, &event.id, deadline_at, now_secs())
+            .map_err(|error| seed_extend_error(error, event_mode(&event)))?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         summary(&db, &event)
     })
@@ -816,7 +833,8 @@ pub async fn host_lock_roster(app: AppHandle) -> Result<RosterLockDto, String> {
 pub(super) fn lock_host_roster(db: &Db) -> Result<RosterLockDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
-    let outcome = lock_roster(db, &event.id, now).map_err(seed_close_error)?;
+    let mode = event_mode(&event);
+    let outcome = lock_roster(db, &event.id, now).map_err(|error| seed_close_error(error, mode))?;
     Ok(RosterLockDto {
         active: outcome.active,
         dropped: outcome.dropped,
@@ -885,6 +903,27 @@ mod tests {
     use swap_core::{EventState, RoundKind, RoundStatus};
     use swap_db::{AuditRepo, Db, EventRecord, EventRepo, MetaRepo, PlanRepo, RoundRepo};
     use swap_engine::{EngineError, EventSettings, Mode, next_queue_release};
+
+    // R4 M1 / D-122: a rounds-mode error names Round 1, the queue names joining.
+    #[test]
+    fn the_round_1_errors_name_the_step_of_the_mode() {
+        let wrong = || EngineError::WrongEventState {
+            action: "test",
+            state: EventState::Active,
+            expected: "signup",
+        };
+        let rounds = [
+            seed_open_error(wrong(), Mode::Classic),
+            seed_close_error(wrong(), Mode::Classic),
+            seed_extend_error(EngineError::SeedRoundClosed, Mode::Classic),
+            seed_extend_error(wrong(), Mode::Classic),
+        ];
+        for text in &rounds {
+            assert!(text.contains("Round 1"), "{text}");
+            assert!(!text.to_lowercase().contains("joining"), "{text}");
+        }
+        assert!(seed_extend_error(EngineError::SeedRoundClosed, Mode::Queue).contains("Joining"));
+    }
 
     fn pack_event(name: &str, _pack_type: &str, _required: bool) -> (Db, PathBuf, EventRecord) {
         let (db, directory) = test_db(name);

@@ -85,8 +85,8 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto(`${demo}/?demo=1&static=1&${LONG_NAME}`);
     const actions = page.locator(".page-header__actions button");
-    // Pause the event, and Handover sheet.
-    await expect(actions).toHaveCount(2);
+    // Pause the event. D-123: the handover sheet sits in the Host files card.
+    await expect(actions).toHaveCount(1);
     const count = await actions.count();
     for (let index = 0; index < count; index += 1) {
       const button = actions.nth(index);

@@ -476,7 +476,8 @@ fn message_events(
     content: &str,
     attachments: Vec<DmAttachment>,
 ) -> Vec<InboundEvent> {
-    if in_guild && attachments.is_empty() {
+    let thread_link = || crate::link::thread_link(content).map(DmAttachment::link);
+    if in_guild && attachments.is_empty() && thread_link().is_none() {
         return vec![InboundEvent::ThreadMessage {
             user_id: author.user_id,
             channel_id,
@@ -484,7 +485,12 @@ fn message_events(
         }];
     }
     let files = if in_guild {
-        attachments
+        if attachments.is_empty() {
+            // D-123: "@bot <link>" in the thread reads like a DM link.
+            thread_link().into_iter().collect()
+        } else {
+            attachments
+        }
     } else {
         crate::InboundDm {
             message_id: message_id.clone(),
@@ -1081,9 +1087,27 @@ mod tests {
             events("", Vec::new()).as_slice(),
             [InboundEvent::ThreadMessage { .. }]
         ));
-        // A link in a thread is not a file; the hint covers it.
+        // D-123: a message that mentions the bot and holds only a link is
+        // read like a DM link.
+        for content in [
+            "<@99> https://files.example.com/a.it",
+            "<https://files.example.com/a.it> <@!99>",
+        ] {
+            assert!(
+                matches!(
+                    events(content, Vec::new()).as_slice(),
+                    [InboundEvent::ThreadAttachment { attachment, .. }] if attachment.is_link()
+                ),
+                "{content}"
+            );
+        }
+        // A link among other words is chat, as in a DM.
         assert!(matches!(
-            events("<@99> https://files.example.com/a.it", Vec::new()).as_slice(),
+            events("<@99> see https://files.example.com/a.it", Vec::new()).as_slice(),
+            [InboundEvent::ThreadMessage { .. }]
+        ));
+        assert!(matches!(
+            events("<@99>", Vec::new()).as_slice(),
             [InboundEvent::ThreadMessage { .. }]
         ));
     }

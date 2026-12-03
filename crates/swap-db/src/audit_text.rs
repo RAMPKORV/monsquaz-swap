@@ -133,6 +133,14 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
         "Round opened" => ("Round", "The host opened the round."),
         "Runbook exported" => ("Runbook", "The host exported the runbook."),
         "Schedule edited" => ("Schedule", "The host changed one planned assignment."),
+        "Stepped in" => (
+            "Participant",
+            "The participant asked to be asked first for extra tracks.",
+        ),
+        "Step in undone" => (
+            "Participant",
+            "The participant no longer asks to be asked first for extra tracks.",
+        ),
         "Schedule generated" => ("Schedule", "The planner generated a draft schedule."),
         "Track title set" => ("Track", "The person editing named the track."),
         "Seed deadline moved" => ("Seed round", "The host moved the seed deadline."),
@@ -309,6 +317,8 @@ mod tests {
             "Runbook exported",
             "Schedule edited",
             "Schedule generated",
+            "Step in undone",
+            "Stepped in",
             "Seed deadline moved",
             "Seed refused",
             "Seed replaced",

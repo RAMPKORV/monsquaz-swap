@@ -220,7 +220,7 @@ export const fields: readonly FieldSpec[] = [
     id: "seed-deadline-move",
     provenance: "PICK",
     control: "choice",
-    source: "The host picks the new seed deadline.",
+    source: "The host picks the new deadline.",
     file: "views/MissionControl.tsx",
   },
   {

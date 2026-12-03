@@ -29,40 +29,67 @@ The app stores the token in the OS keychain. It never shows the token again.
 
 ## 3. Create the event
 
-1. Choose a preset or start custom.
-2. Set the mode: classic or queue.
-3. Set the length. Default: N-1 for classic; N-1 for queue up to 12, then 6–8.
-4. Attach the host pack. It is a module template with samples.
-5. Set the allowlist. Default: modules, audio, zip.
-6. Set deadlines, claim window, release time, and reminders.
-7. Choose anonymity and reveal settings.
-8. Read the warnings. Accept or change the plan.
-9. **Not built yet:** the host dry run. Use `swap-sim` from a development
-   checkout, or skip this step.
+1. Open Setup. One page creates the event and edits it later (D-122). A field
+   that the event state locks shows read-only with the reason.
+2. Set the mode: rounds or queue. Rounds mode passes every track on in
+   numbered rounds. Queue mode offers each track as it frees up and has no
+   rounds.
+3. The number of people sets the round count (D-117). There are no size
+   presets.
+4. Upload a starter pack, or run the event with no pack. A pack is one module
+   or one zip.
+5. Set the round length, the final-round length, and the extension policy.
+   The default extension policy is "Always ask the host".
+6. Auto-skip is off by default. When you turn it on, the bot skips a missed
+   turn after the grace hours that you set. It is the one exception to "the
+   host decides" (D-117).
+7. Choose whether the schedule is open. An open schedule is not anonymous
+   between participants (D-114).
+8. Read the warnings. Save the event.
+9. **Not built yet:** the host dry run (roadmap, D-120). Use `swap-sim` from
+   a development checkout, or skip this step.
 
-## 4. Seed phase
+## 4. Round 1 (rounds mode) or joining (queue mode)
 
-1. Post the join announcement. Pin it.
-2. Tell participants to enable DMs from server members.
-3. **Not built yet:** the DM risk list. Use the test DM in setup and ask
-   participants to open their DMs.
-4. **Not built yet:** the pack report in seed intake. Listen to each seed if
-   the pack rules matter.
-5. Remind non-seeders before the seed deadline.
-6. Close joining. Unseeded signups become fill-ins by default.
+1. Open Round 1. In queue mode, open joining. Set the Round 1 deadline (queue
+   mode: the joining deadline). Round 1 uses the round length.
+2. Post the join announcement. Pin it. Anyone in the server can join with
+   `/swap join`. You can also add a person on the People page.
+3. Tell participants to enable DMs from server members. When the DMs of a
+   person are closed, the bot uses a private thread. The person mentions the
+   bot in the same message as the file or the link.
+4. The seed review card compares each Round 1 track with the starter pack.
+   Choose **Keep it** or **Ask for a new file**. The app never refuses a file
+   by itself (D-120).
+5. A track that arrives after the deadline waits for your approval until you
+   close Round 1 (D-117).
+6. Rounds mode: press **Close Round 1** after the deadline. This also closes
+   joining (D-122). Queue mode: press **Close joining**. A signup with no track
+   leaves the event and gets one DM.
+7. If too few people send a track, you can delete the event while Round 1 is
+   open. The app asks you to confirm first.
 
-## 5. Schedule
+## 5. Schedule (rounds mode) or start (queue mode)
 
-1. Generate the schedule.
-2. Read the feasibility, overcrowding, group, and fun warnings.
+Rounds mode:
+
+1. Build the schedule.
+2. Read the feasibility and group warnings.
 3. Preview the schedule as a participant.
-4. Edit only with a reason. Hard invariants are blocked.
-5. Lock and commit. The bot posts the commitment.
-6. Keep the commitment message. You need it at reveal.
+4. Edit only with a reason. The app blocks a change that breaks an invariant.
+5. Lock the schedule and start the event. There is no schedule commitment
+   (D-117).
+
+Queue mode:
+
+1. Press **Start the queue**. The queue starts with the tracks that arrived.
+   Queue mode has no schedule to build or lock (D-122).
 
 ### Handover sheet
 
-1. Select **Handover sheet** on Mission control or Schedule.
+1. Select **Handover sheet** on Mission control or Schedule. The runbook export
+   is beside it on Mission control (D-123). Use the handover sheet to rebuild
+   the event; use the runbook to plan or run the event offline.
 2. Select **Save CSV** for a spreadsheet or **Save printable page** for a
    paper copy.
 3. Use the sheet at any time. Before the lock it shows the planned cells.
@@ -79,7 +106,7 @@ The CSV columns are, in order:
 
 | Column | Meaning |
 |---|---|
-| `round` | The round. R1 is the seed round. |
+| `round` | The round. R1 is Round 1. |
 | `track_code` | The track code. |
 | `title` | The title, when the host set one. |
 | `holder` | The person who holds the cell now, or the planned person. |
@@ -93,8 +120,8 @@ The CSV columns are, in order:
 | `change` | What the edit changed: the length, the samples, and the patterns. `not measured` when the app has no facts for the file. |
 | `new_names` | The sample names and instrument names that are new in this file. Read them: a name can give a person away. |
 
-The event block before the table names the event, the mode, the commitment,
-the schedule version, and the export time. The CSV uses UTC and a fixed
+The event block before the table names the event, the mode, the schedule
+version, and the export time. The CSV uses UTC and a fixed
 column order. The printable page uses the host time zone and landscape
 pages. It has no script.
 
@@ -109,10 +136,15 @@ pages. It has no script.
 
 ### Deadlines
 
-1. The bot sends reminders and a decision card.
+1. The bot sends reminders and a decision card. In rounds mode an unclaimed
+   offer gets reminders at 50, 80, and 95 percent of the round.
 2. Decide: extend, skip, reassign, or wait.
-3. Do not auto-advance. The host owns the decision.
-4. Record the reason for an override.
+3. The bot never moves the event on by itself. The one exception is
+   auto-skip, when you turned it on: the bot skips a missed turn after the
+   grace hours.
+4. A file that arrives late, before you decide, counts. The app marks the
+   turn as late (D-123).
+5. Record the reason for an override.
 
 ### Skips and fill-ins
 
@@ -131,13 +163,13 @@ pages. It has no script.
 
 ## 7. Reveal
 
-1. **Not built yet:** the runbook export. Write the running order by hand.
+1. Export the runbook from Mission control, beside the handover sheet.
 2. Open the presenter window. Turn on stream-safe mode.
 3. Run the release stream. Show the lineage, play R1, then the final.
 4. Finish the stream.
 5. Press Reveal. The app publishes to the whole server.
 6. Verify the credits, comments, schedule, and album links.
-7. Export the reveal ZIP. **Not built yet:** the personal keepsakes.
+7. Export the reveal ZIP and the personal keepsakes.
 8. Send the album link and the runbook.
 
 ## 8. Incidents
@@ -145,10 +177,10 @@ pages. It has no script.
 | Incident | Action |
 |---|---|
 | Token leaked | Rotate the token. Stop the bot. Follow the security policy. |
-| File is malicious | Do not distribute it. Warn recipients. **Not built yet:** quarantine in the app. |
-| Schedule is infeasible | Before the start, use the planner's group repair. **Not built yet:** replan after the start. |
-| Too many dropouts | Use fill-ins. Move the round deadline. **Not built yet:** event pause (MSW-113, D-055) and active-phase regrouping. |
-| Data loss | **Not built yet:** automatic backups and the restore wizard (MSW-115, D-057). Until then, close the app and copy the app data folder by hand before each round. |
+| File is malicious | Do not distribute it. Warn recipients. Quarantine the version in the app. |
+| Schedule is infeasible | Before the start, use the planner's group repair. After the start there is no replan (D-118): use fill-ins. |
+| Too many dropouts | Use fill-ins. Move the round deadline. Pause the event if you need time. |
+| Data loss | Restore from a backup (section 10). Check the backup first. |
 | Participant harassment | Stop the event. Preserve evidence. Remove the person. |
 | Accidental reveal | Stop. Tell the participants. Record what happened. Do not amplify. |
 

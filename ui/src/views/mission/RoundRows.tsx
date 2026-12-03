@@ -27,6 +27,10 @@ export function roundCounts(row: RoundRow): string {
       parts.push(countOf(value, labels[cell][0], labels[cell][1]));
     }
   }
+  // D-123: a late file counts; the host sees how many came late.
+  if (row.late) {
+    parts.push(`${row.late} late`);
+  }
   return parts.join(" · ");
 }
 

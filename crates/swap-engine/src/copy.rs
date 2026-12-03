@@ -211,6 +211,35 @@ pub fn delivered_file_name(
     )
 }
 
+/// The delivered name of the starter pack (D-116, R4 participant S6): it is
+/// the Round 1 input, so rounds mode names it `<Event>-R1-<Recipient>.<ext>`.
+/// Queue mode has no rounds and uses `Pack` in that place. The extension of
+/// the host's file stays, so a zip is still a zip.
+pub fn pack_file_name(event: &str, queue: bool, recipient: &str, host_filename: &str) -> String {
+    let extension = host_filename
+        .rsplit_once('.')
+        .map(|(_, extension)| extension)
+        .filter(|extension| {
+            !extension.is_empty() && extension.chars().all(|c| c.is_ascii_alphanumeric())
+        })
+        .unwrap_or("zip");
+    if queue {
+        format!(
+            "{}-Pack-{}.{}",
+            file_part(event, "Swap"),
+            file_part(recipient, "You"),
+            extension.to_ascii_lowercase()
+        )
+    } else {
+        delivered_file_name(
+            event,
+            TurnName::Round(1),
+            recipient,
+            &extension.to_ascii_lowercase(),
+        )
+    }
+}
+
 /// The pause answer (D-117): it names the turns that the person gives up.
 /// In classic, a paused person's planned turns in later rounds become empty
 /// cells when those rounds open, so the answer names the rounds.
@@ -413,6 +442,19 @@ pub fn what_happens_next(queue_mode: bool) -> &'static str {
     }
 }
 
+/// The answer to `/swap join` from a person whose seed is already in (R4
+/// participant S1). A `Seeded` person can still replace the seed before the
+/// first deadline. A host-added seed (`replaceable` false) stays as it is.
+pub fn seed_already_in(replace_until: Option<i64>, now: i64, queue_mode: bool) -> String {
+    match replace_until.filter(|due| *due > now) {
+        Some(due) => format!(
+            "Your seed is in. A new file before <t:{due}:f> replaces it. {}",
+            what_happens_next(queue_mode)
+        ),
+        None => format!("Your seed is in. {}", what_happens_next(queue_mode)),
+    }
+}
+
 /// The join DM with the event mode (S3). It starts with what the swap is,
 /// then the one action and its time, then the short rules.
 #[allow(clippy::fn_params_excessive_bools)]
@@ -598,6 +640,16 @@ pub fn join_refused_closed() -> &'static str {
 
 /// A seed DM with no event that takes a seed (MSW-302). The host add is the
 /// only way in, so the refusal names it.
+/// The answer to a file from a stranger while Round 1 has not opened (R4
+/// participant S7): the join command works then.
+pub fn join_first(queue: bool) -> &'static str {
+    if queue {
+        "Run /swap join in the server first. The bot tells you here when joining opens."
+    } else {
+        "Run /swap join in the server first. The bot tells you here when Round 1 starts."
+    }
+}
+
 pub fn seed_refused_no_event() -> &'static str {
     "There is no active swap event for you. Ask the host to add you."
 }
@@ -647,35 +699,26 @@ pub fn format_list(allowed: &[String]) -> String {
 }
 
 /// The one line on how to send a file in a private fallback thread (D-121).
-/// The bot has no Message Content intent, so Discord shows it a thread file
-/// only in a message that mentions the bot. `<@id>` shows as "@bot name".
+/// The bot has no Message Content intent, so Discord shows it a thread file,
+/// or a link alone in its message (D-123), only in a message that mentions
+/// the bot. `<@id>` shows as "@bot name".
 pub fn thread_file_line(bot_id: Option<&str>) -> String {
     match bot_id {
-        Some(id) => format!("Mention <@{id}> in the same message as your file."),
-        None => "Mention the bot in the same message as your file.".to_string(),
+        Some(id) => format!("Mention <@{id}> in the same message as your file or link."),
+        None => "Mention the bot in the same message as your file or link.".to_string(),
     }
 }
 
 /// The one hint for a thread message in which the bot sees no file (D-121).
 pub fn thread_file_hint(bot_id: Option<&str>) -> String {
     format!(
-        "The bot did not see a file in that message. {} Links work only in direct messages.",
+        "The bot did not see a file in that message. {}",
         thread_file_line(bot_id)
     )
 }
 
 /// The one hint a day for a DM with text and no file (D-122).
 pub const DM_TEXT_HINT: &str = "I read files and buttons. Use /swap help.";
-
-/// True when a message asks the person to send a file, so its thread copy
-/// gets the mention line (D-121).
-pub(crate) fn asks_for_file(content: &str) -> bool {
-    let lower = content.to_ascii_lowercase();
-    lower.contains("send")
-        && ["file", "track", "seed", "edit"]
-            .iter()
-            .any(|word| lower.contains(word))
-}
 
 /// Each refused-seed sentence names the fact and the one change to make
 /// (MSW-200). The participant never reads a generic "not allowed". The bot
@@ -1164,6 +1207,27 @@ mod tests {
     }
 
     // D-113: the delivered file name is safe and names no track code.
+    // scenario: The starter pack arrives as the Round 1 file
+    #[test]
+    fn the_starter_pack_is_named_as_the_round_one_file() {
+        assert_eq!(
+            pack_file_name("Winter Swap", false, "Mira", "my pack v2.ZIP"),
+            "Winter-Swap-R1-Mira.zip"
+        );
+        assert_eq!(
+            pack_file_name("Winter Swap", false, "Åsa", "base.it"),
+            "Winter-Swap-R1-Asa.it"
+        );
+        assert_eq!(
+            pack_file_name("Winter Swap", true, "Mira", "base.xm"),
+            "Winter-Swap-Pack-Mira.xm"
+        );
+        assert_eq!(
+            pack_file_name("Swap", false, "?", "no extension"),
+            "Swap-R1-You.zip"
+        );
+    }
+
     // scenario: A file name uses ASCII letters for the recipient name
     #[test]
     fn a_delivered_file_name_is_safe_for_every_system() {

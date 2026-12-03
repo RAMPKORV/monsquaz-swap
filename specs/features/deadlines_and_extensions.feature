@@ -74,6 +74,14 @@ Feature: Deadlines, reminders, and extensions
     And the bot sends a final prompt at the deadline
     And the bot sends each reminder as a separate message
 
+  Scenario: An unclaimed round offer gets the deadline reminders
+    Given a rounds event with an open round
+    And a participant who did not claim the offer
+    When the round reaches 50 percent, 80 percent, and 95 percent of its length
+    Then the bot sends one reminder at each step
+    And each reminder has the Claim button and the Skip button
+    And each reminder tells the participant to press Claim to get the file
+
   Scenario: By default every extension request asks the host
     Given an event with the default extension policy
     And a participant with a claimed track
@@ -269,10 +277,16 @@ Feature: Deadlines, reminders, and extensions
     And nothing changes
 
   Scenario: The host add message states the deadline as a Discord timestamp
-    Given a participant with a deadline whose turn the host can add
+    Given a participant with a deadline that has not passed
     When the host adds a file for the participant
     Then the direct message states the deadline as a Discord timestamp
-    And the direct message offers to accept a newer file
+    And the direct message offers to accept a newer file until the deadline
+
+  Scenario: A host add after the deadline promises no newer file
+    Given a participant whose deadline has passed
+    When the host adds a file for the participant
+    Then the direct message says that the file counts
+    And the direct message does not offer a newer file
 
   Scenario: A clock jump delivers each missed reminder once
     Given a claimed track at 40 percent of its edit window

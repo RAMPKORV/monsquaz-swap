@@ -206,8 +206,8 @@
           "canReoffer": false,
           "deadline": null,
           "decisionId": null,
-          "detail": "The other 2 can still send one until you close joining. After that, a person without one leaves the event and gets one message.",
-          "due": "Before you close joining",
+          "detail": "The other 2 can still send one until you close Round 1. After that, a person without one leaves the event and gets one message.",
+          "due": "Before you close Round 1",
           "dueAt": null,
           "extensionsUsed": null,
           "holderId": null,
@@ -298,7 +298,7 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Close Round 1",
-        "detail": "12 of 14 people sent their first track. The other 2 can still send one until you close joining. After you close Round 1, a person without one leaves the event and gets one message.",
+        "detail": "12 of 14 people sent their first track. The other 2 can still send one until you close Round 1. After you close Round 1, a person without one leaves the event and gets one message.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
         "title": "Close Round 1",
@@ -324,6 +324,7 @@
           ],
           "deadlineAt": 1795456800,
           "kind": "seed",
+          "late": 0,
           "round": 1,
           "state": "current",
           "trackCodes": [
@@ -358,6 +359,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 2,
           "state": "planned",
           "trackCodes": [
@@ -392,6 +394,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 3,
           "state": "planned",
           "trackCodes": [
@@ -426,6 +429,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 4,
           "state": "planned",
           "trackCodes": [
@@ -460,6 +464,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 5,
           "state": "planned",
           "trackCodes": [
@@ -494,6 +499,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 6,
           "state": "planned",
           "trackCodes": [
@@ -528,6 +534,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 7,
           "state": "planned",
           "trackCodes": [
@@ -562,6 +569,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 8,
           "state": "planned",
           "trackCodes": [
@@ -596,6 +604,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 9,
           "state": "planned",
           "trackCodes": [
@@ -630,6 +639,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 10,
           "state": "planned",
           "trackCodes": [
@@ -664,6 +674,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 11,
           "state": "planned",
           "trackCodes": [
@@ -698,6 +709,7 @@
           ],
           "deadlineAt": null,
           "kind": "exchange",
+          "late": 0,
           "round": 12,
           "state": "planned",
           "trackCodes": [
@@ -836,6 +848,7 @@
           "role": "Participant",
           "seedTrack": "SCZ7MH",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Stockholm"
         },
@@ -863,6 +876,7 @@
           "role": "Participant",
           "seedTrack": "SXPNS2",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "America/Sao_Paulo"
         },
@@ -890,6 +904,7 @@
           "role": "Participant",
           "seedTrack": "S3HP9J",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Asia/Tokyo"
         },
@@ -917,6 +932,7 @@
           "role": "Participant",
           "seedTrack": "SUDJCA",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Warsaw"
         },
@@ -944,6 +960,7 @@
           "role": "Participant",
           "seedTrack": "SP6SB8",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Africa/Accra"
         },
@@ -971,6 +988,7 @@
           "role": "Participant",
           "seedTrack": "SV76T6",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Madrid"
         },
@@ -998,6 +1016,7 @@
           "role": "Participant",
           "seedTrack": "SA5BPJ",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Berlin"
         },
@@ -1025,6 +1044,7 @@
           "role": "Participant",
           "seedTrack": "SG9DBL",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Asia/Kolkata"
         },
@@ -1052,6 +1072,7 @@
           "role": "Participant",
           "seedTrack": "SHCB7Z",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Stockholm"
         },
@@ -1079,6 +1100,7 @@
           "role": "Participant",
           "seedTrack": "SUENNZ",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Istanbul"
         },
@@ -1106,6 +1128,7 @@
           "role": "Participant",
           "seedTrack": "S37GD2",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Prague"
         },
@@ -1133,6 +1156,7 @@
           "role": "Participant",
           "seedTrack": "SZCHAD",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Asia/Seoul"
         },
@@ -1160,6 +1184,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Paris"
         },
@@ -1187,6 +1212,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/London"
         }
@@ -1274,6 +1300,7 @@
               "finalVersion": true,
               "holderId": "284019376583657203",
               "holderName": "Zeynep",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1310,6 +1337,7 @@
               "finalVersion": true,
               "holderId": "284019376551980679",
               "holderName": "Sofía",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1346,6 +1374,7 @@
               "finalVersion": true,
               "holderId": "284019376536142417",
               "holderName": "Lena K",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1382,6 +1411,7 @@
               "finalVersion": true,
               "holderId": "284019376599495465",
               "holderName": "Hana",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1418,6 +1448,7 @@
               "finalVersion": true,
               "holderId": "284019376591576334",
               "holderName": "Tomáš",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1454,6 +1485,7 @@
               "finalVersion": true,
               "holderId": "284019376559899810",
               "holderName": "Ilya",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1490,6 +1522,7 @@
               "finalVersion": true,
               "holderId": "284019376544061548",
               "holderName": "Kwame",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1526,6 +1559,7 @@
               "finalVersion": true,
               "holderId": "284019376512385024",
               "holderName": "Noor",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1562,6 +1596,7 @@
               "finalVersion": true,
               "holderId": "284019376567818941",
               "holderName": "Priya",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1598,6 +1633,7 @@
               "finalVersion": true,
               "holderId": "284019376520304155",
               "holderName": "Mateus",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1634,6 +1670,7 @@
               "finalVersion": true,
               "holderId": "284019376575738072",
               "holderName": "Jonas",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1670,6 +1707,7 @@
               "finalVersion": true,
               "holderId": "284019376528223286",
               "holderName": "Aiko",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,

@@ -43,6 +43,19 @@ Feature: Skips and fill-ins
     When a track needs a fill-in
     Then the app lists no seeded participant
 
+  Scenario: A person who steps in ranks higher for fill-ins
+    Given a stranded track with three eligible people in the same tier
+    When one person presses Step in on the track card
+    Then that person is first in the fill-in ranking of the tier
+    When the person presses Step in again
+    Then the ranking is the same as before
+
+  Scenario: The Step in label shows the opt-in state
+    Given a participant with a track card
+    When the participant presses Step in
+    Then the card button says "Stepped in"
+    And the bot says that a second press undoes the opt-in
+
   Scenario: The host appoints a fill-in by default
     Given the fill-in flow is host_appoints
     And the host appoints an eligible fill-in for track S7F3A

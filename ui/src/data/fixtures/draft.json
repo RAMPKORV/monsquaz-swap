@@ -209,7 +209,7 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Set up Round 1",
-        "detail": "Set the seed deadline. In Round 1, each person makes a seed.",
+        "detail": "Set the Round 1 deadline. In Round 1, each person makes a seed.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
         "title": "Open Round 1",

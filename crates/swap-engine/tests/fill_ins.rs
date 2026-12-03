@@ -792,6 +792,25 @@ fn volunteers(fixture: &Fixture, count: usize) -> Vec<String> {
     ids
 }
 
+// D-123: a person who pressed Step in ranks first inside the tier, ahead of
+// fewer edits. Pressing again undoes it.
+// scenario: A person who steps in ranks higher for fill-ins
+#[test]
+fn a_person_who_steps_in_ranks_first_in_the_tier() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let ids = volunteers(&fixture, 3);
+    let (first, _) = fixture.strand_round_zero(1);
+    let before = fill_in_candidates(&fixture.db, EVENT, &first, 2, T4).unwrap();
+    let last = before.last().unwrap().participant_id.clone();
+    assert!(ids.contains(&last));
+    assert!(swap_engine::toggle_step_in(&fixture.db, EVENT, &last, T4).unwrap());
+    let after = fill_in_candidates(&fixture.db, EVENT, &first, 2, T4).unwrap();
+    assert_eq!(after[0].participant_id, last);
+    assert!(!swap_engine::toggle_step_in(&fixture.db, EVENT, &last, T4 + 1).unwrap());
+    let undone = fill_in_candidates(&fixture.db, EVENT, &first, 2, T4).unwrap();
+    assert_eq!(undone, before);
+}
+
 #[test]
 fn candidates_rank_by_fewest_edits() {
     let fixture = Fixture::started(4, EventSettings::default());

@@ -526,6 +526,12 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .map(|assignment| assignment.participant_id.as_str())
         .collect();
     let late: std::collections::HashSet<&str> = overdue.iter().copied().collect();
+    // D-123: the engine marks a turn whose file arrived after the deadline.
+    let late_turns: std::collections::HashSet<String> =
+        AssignmentRepo::late_ids(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .collect();
     let counts = swap_engine::counts::roster_counts(&participants, &holders, &late);
     let nudges =
         swap_engine::mid_event::nudge_states(db.conn(), &event.id, now).unwrap_or_default();
@@ -537,6 +543,8 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 .find(|state| state.participant_id == participant.user_id);
             PersonRowDto {
                 late: overdue.contains(&participant.user_id.as_str()),
+                step_in: ParticipantRepo::step_in(db.conn(), &event.id, &participant.user_id)
+                    .unwrap_or(false),
                 offer: active
                     .iter()
                     .filter(|assignment| assignment.participant_id == participant.user_id)
@@ -555,6 +563,7 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                             state: assignment_state_label(turn.status).to_string(),
                             due_at: turn.due_at,
                             late_added_by_host: turn.late_added_by_host,
+                            late: false,
                         }
                     })
                     .next(),
@@ -589,6 +598,7 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                             state: assignment_state_label(turn.status).to_string(),
                             due_at: turn.due_at,
                             late_added_by_host: turn.late_added_by_host,
+                            late: late_turns.contains(&assignment.id),
                         }
                     }),
                 holding: active
@@ -617,6 +627,7 @@ pub(super) fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                             state: assignment_state_label(turn.status).to_string(),
                             due_at: turn.due_at,
                             late_added_by_host: turn.late_added_by_host,
+                            late: false,
                         }
                     }),
                 restore_pending: restores.contains_key(&participant.user_id),
@@ -871,9 +882,11 @@ pub async fn host_add_person(
             Some(path) => {
                 let settings: EventSettings =
                     serde_json::from_str(&event.settings_json).unwrap_or_default();
+                // D-055: a paused signup still takes seeds, as the engine does.
                 let seed_allowed = match event.state {
                     EventState::Draft | EventState::Signup => true,
                     EventState::ScheduleReview => settings.mode == Mode::Queue,
+                    EventState::Paused => !check.fill_in,
                     _ => false,
                 };
                 if !seed_allowed {
@@ -1114,6 +1127,29 @@ mod tests {
     use swap_core::{AssignmentStatus, Membership, Role};
     use swap_db::{AssignmentRepo, AuditRepo, FileRepo, ParticipantRepo, PlanRepo, TrackRepo};
     use swap_engine::open_round;
+
+    // scenario: The host sees who will step in
+    #[test]
+    fn a_person_who_stepped_in_is_marked_on_their_row() {
+        let (db, directory) = test_db("step-in-row");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Step In".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-mira", "Mira");
+        seed_person(&db, &created.id, "u-noor", "Noor");
+        assert!(ParticipantRepo::set_step_in(db.conn(), &created.id, "u-mira", true).unwrap());
+        let rows = people_data(&db).unwrap().rows;
+        let flag = |id: &str| rows.iter().find(|row| row.id == id).unwrap().step_in;
+        assert!(flag("u-mira"));
+        assert!(!flag("u-noor"));
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn people_status_and_role_names() {

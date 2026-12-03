@@ -28,6 +28,12 @@ Feature: Anonymity until reveal
     Then the file name contains Asa
     And a name with fewer than 2 ASCII letters becomes You
 
+  Scenario: The starter pack arrives as the Round 1 file
+    Given a rounds event with a starter pack
+    When the bot sends the starter pack to a participant
+    Then the file name has the event name, R1, and the name of the participant
+    And the file name keeps the extension of the pack file of the host
+
   Scenario: Public progress does not expose a person
     Given an active round with one late participant
     When the bot posts public progress before the deadline

@@ -329,7 +329,7 @@ export function buildQueue(
     const item = lateSeedItem(seed, names);
     items.push({
       ...item,
-      consequence: `${item.consequence} You can close joining after you decide.`,
+      consequence: `${item.consequence} You can close Round 1 after you decide.`,
     });
   }
   const current = mission.rounds.find((row) => row.state === "current");

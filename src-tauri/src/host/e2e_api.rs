@@ -872,7 +872,7 @@ impl E2eHost {
                         "candidates": review
                             .candidates
                             .into_iter()
-                            .map(FillInCandidateDto::from)
+                            .map(|candidate| FillInCandidateDto::read(db, &event.id, candidate))
                             .map(|candidate| json!(candidate))
                             .collect::<Vec<_>>(),
                         "ineligible": review
@@ -972,10 +972,12 @@ impl E2eHost {
                     let event = current(db)?;
                     let sheet = super::reveal::host_handover(db, &event.id, now_secs())?;
                     let text = match format.as_str() {
-                        "csv" => crate::handover_export::handover_csv(&sheet),
-                        "html" => {
-                            crate::handover_export::handover_html(&sheet, &self.settings.timezone)
-                        }
+                        "csv" => crate::handover_export::handover_csv(&sheet.sheet),
+                        "html" => crate::handover_export::handover_html(
+                            &sheet.sheet,
+                            &self.settings.timezone,
+                            &sheet.late_cells,
+                        ),
                         other => return Err(format!("unknown handover format: {other}")),
                     };
                     fs::write(&path, text).map_err(|error| error.to_string())?;

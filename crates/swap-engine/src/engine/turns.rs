@@ -459,7 +459,7 @@ fn submit_inner(
         (Submitter::Host, None) => "host".to_string(),
     };
     // The host add does not use "late": the host acts after the deadline on
-    // purpose, and the copy says the person can still send a newer file.
+    // purpose. The copy names a newer-file window only before the deadline.
     let turn = crate::copy::turn_name(db.conn(), &assignment);
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
@@ -467,8 +467,9 @@ fn submit_inner(
             Submitter::Participant => {
                 crate::delivery::receipt_content(turn, resolved, assignment.due_at, late)
             }
-            Submitter::Host => crate::delivery::host_added_file(turn, assignment.due_at),
+            Submitter::Host => crate::delivery::host_added_file(turn, assignment.due_at, now),
         },
+        file_ask: false,
     };
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
@@ -497,6 +498,11 @@ fn submit_inner(
     FileRepo::insert(&transaction, &file)?;
     if !AssignmentRepo::submit(&transaction, &assignment.id, now, now, late_by_host)? {
         return Err(EngineError::WrongAssignmentState(assignment.status));
+    }
+    // D-123: a late participant file counts; the host sees the turn marked
+    // late. A newer file for a turn that was on time does not mark it.
+    if submitter == Submitter::Participant && late && !resolved {
+        AssignmentRepo::mark_late(&transaction, &assignment.id)?;
     }
     SeenRepo::record(
         &transaction,
@@ -621,6 +627,7 @@ fn submit_inner(
             action: Some(PromptAction::Title {
                 track_code: assignment.id.clone(),
             }),
+            file_ask: false,
         };
         let fallback = title_fallback_holder(
             &transaction,
@@ -648,6 +655,7 @@ fn submit_inner(
             action: Some(PromptAction::Title {
                 track_code: earlier.id.clone(),
             }),
+            file_ask: false,
         });
         (Some(final_request), fallback)
     } else {
@@ -886,7 +894,9 @@ fn enqueue_receipt(
     now: i64,
 ) -> Result<(), EngineError> {
     match receipt {
-        Effect::Dm { user_id, content } => {
+        Effect::Dm {
+            user_id, content, ..
+        } => {
             crate::delivery::enqueue_evidence_dm(
                 conn,
                 event_id,
@@ -966,6 +976,7 @@ pub fn skip_turn(
             assignment.status != AssignmentStatus::Offered,
             next_offer,
         ),
+        file_ask: false,
     };
     let transaction = begin(db)?;
     open_event_in(&transaction, event_id, "skip")?;
@@ -1053,6 +1064,7 @@ pub fn skip_for_participant(
                 next_offer
             )
         ),
+        file_ask: false,
     };
     let transaction = begin(db)?;
     open_event_in(&transaction, event_id, "skip")?;

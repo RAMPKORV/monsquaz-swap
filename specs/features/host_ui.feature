@@ -455,3 +455,57 @@ Feature: Host interface
     When the host sees the track in a host view
     Then the app calls the track "Mira's track"
     And Hide names shows "a track"
+
+  Scenario: Rounds mode host copy never says close joining
+    Given a rounds event whose Round 1 is open
+    When the host reads mission control, the participants, and the planner errors
+    Then every close step says "Close Round 1"
+    And no host text says "close joining" or "joining closes"
+
+  Scenario: A paused Round 1 still takes seeds
+    Given a rounds event that the host paused while Round 1 is open
+    When the host opens mission control
+    Then the join card says that joining is paused
+    And the join card says that seeds still arrive and the deadline waits
+
+  Scenario: The queue stepper has no schedule step
+    Given a queue event whose joining is closed
+    When the host looks at the phase stepper and the sidebar
+    Then the step says "Start the queue"
+    And no step names a schedule
+
+  Scenario: Hide names masks the schedule matrix
+    Given a draft schedule
+    And the host turned on Hide names
+    When the host opens the schedule planner
+    Then no matrix cell, graph label, or group list shows a person name
+    And each cell keeps its state
+
+  Scenario: The host can delete the event while Round 1 is open
+    Given a rounds event whose Round 1 is open with fewer than two seeds
+    When the host opens mission control
+    Then the Round 1 card links to Delete event data in Settings
+
+  Scenario: The runbook sits beside the handover sheet
+    Given an event on mission control
+    When the host opens the host files
+    Then the handover sheet and the runbook download are side by side
+    And each one has one sentence on when to use it
+
+  Scenario: The host sees a late file marked late
+    Given a file that arrived after the turn deadline and before the round moved on
+    When the host opens the participants
+    Then the turn shows "late"
+
+  Scenario: The host sees who will step in
+    Given a participant who pressed Step in on a track card
+    When the host opens the participants
+    Then the row shows "Will step in"
+
+  Scenario: The host compares the version before and after a turn
+    Given a submitted turn
+    When the host opens Compare before/after
+    Then A plays the version before and B plays the version after
+    And a switch between A and B keeps the playback position
+    And both versions play from opaque preview URLs
+    And the dialog shows the change summary

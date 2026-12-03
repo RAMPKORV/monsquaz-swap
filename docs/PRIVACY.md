@@ -9,13 +9,14 @@ project does not operate a server and does not receive event data.
 |---|---|---|
 | Discord user ID | identity, assignments, credits, audit | SQLite |
 | Display name snapshot | credits and host recognition | SQLite |
-| Timezone | deadlines, quiet hours | SQLite |
-| Consent time | proof of consent | SQLite |
+| Timezone field | none; the bot does not ask for it (D-117), and Discord shows each time in the local zone of the reader | SQLite |
 | Event role and status | scheduling | SQLite |
+| Step in choice | fill-in order (D-123) | SQLite |
+| Late mark of a turn | host review (D-123) | SQLite |
 | Seed and submitted files | the event itself | local library |
 | File hash, size, extension | integrity and dedup | SQLite |
 | Assignment, offer, claim, skip | event state | SQLite |
-| Comments and questionnaire answers | reveal and host review | SQLite |
+| Turn notes and host comments | reveal and host review | SQLite |
 | DM channel ID and message cursor | delivery and recovery | SQLite |
 | Audit entries | accountability | SQLite |
 | Local logs | support and debugging | local log files |
@@ -76,8 +77,9 @@ keychain during a restore.
 - The host can delete one event from this computer. The delete removes the
   event database rows, every stored version, the previews, and the app's own
   recovery copies. A file that another event also uses stays. The backup
-  folder that the host selected is an export and stays. The app refuses the
-  delete while people can join, while a round is open, or while an offer is
+  folder that the host selected is an export and stays. The host can delete
+  the event while Round 1 is open and people can still join, after a confirm.
+  The app refuses the delete while a later round is open or while an offer is
   live, and it names the action that resolves each block. One audit entry
   survives the event and it names no participant.
 - The app reports what it removed and what it kept.
@@ -108,7 +110,12 @@ privacy policy. The app cannot control Discord's retention or access.
 
 ## Anonymity limits
 
-- Participants are anonymous from each other until the reveal.
+- Participants are anonymous from each other until the reveal. The open
+  schedule is the one exception: when the host turns it on, participants see
+  who works on which track (D-114).
+- The app does not record consent at join. Consent at join is on the roadmap
+  (D-120); the host gets consent outside the app, for example in the server
+  rules.
 - The host can see the mapping. Co-hosts will see it too (decided, building in MSW-117).
 - The host machine, Discord, and server admins are outside the anonymity
   boundary.
@@ -118,9 +125,9 @@ privacy policy. The app cannot control Discord's retention or access.
 ## Album content
 
 - Participants keep authorship of their contributions.
-- The default album license is CC BY-NC-SA 4.0.
-- The host can choose a different license per event.
-- The export states the license and credits the participants.
+- The app sets no album license. The album license line is on the roadmap
+  (D-120). The host states the license outside the app.
+- The export credits the participants.
 - The host must have permission to distribute any samples or third-party
   material in the album.
 

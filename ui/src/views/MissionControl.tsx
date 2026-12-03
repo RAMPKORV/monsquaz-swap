@@ -26,6 +26,8 @@ import {
 } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { HandoverSheetDialog } from "../HandoverSheet";
+import { HostFilesCard } from "./mission/HostFiles";
+import { AlbumCompareDialog } from "../components/CompareDialog";
 import { Icon } from "../icons";
 import {
   formatDuration,
@@ -164,6 +166,7 @@ export function MissionControlView({
   const track = useTrackName();
   const names = track.names;
   const [handoverOpen, setHandoverOpen] = useState(() => query.get("dialog") === "handover");
+  const [compareOpen, setCompareOpen] = useState(() => query.get("dialog") === "compare");
   const [closeRequest, setCloseRequest] = useState(0);
   // The top join action posts through the outbox and reports once.
   const [joinPost, setJoinPost] = useState<"idle" | "posting" | "posted" | "failed">("idle");
@@ -355,6 +358,10 @@ export function MissionControlView({
   // decision lands. One source, no local copy to fall out of date.
   const queue = buildQueue(data, bot, { nextStep, timezone, names });
   const paused = event.stage === "Paused";
+  // D-123: an exchange round with one submitted cell has a turn to compare.
+  const canCompare = data.rounds.some(
+    (row) => row.kind === "exchange" && row.cells.includes("submitted"),
+  );
   const canPause = event.stage === "Active" || event.stage === "Join phase";
 
   const handlers: QueueHandlers = {
@@ -431,9 +438,9 @@ export function MissionControlView({
         title={event.name}
         description={missionPhaseLine(event, zone, data.queueOverview)}
         actions={
-          <div className="header-actions header-actions--stacked">
-            <div className="header-actions__row">
-              {canPause ? (
+          canPause ? (
+            <div className="header-actions header-actions--stacked">
+              <div className="header-actions__row">
                 <Button
                   id="pause-event"
                   variant="secondary"
@@ -451,21 +458,10 @@ export function MissionControlView({
                 >
                   Pause the event
                 </Button>
-              ) : null}
-              <Button
-                title="A printable sheet of the event state, for a co-host or a second computer."
-                variant="secondary"
-                icon="download"
-                readOnlyAllowed
-                onClick={() => setHandoverOpen(true)}
-              >
-                Handover sheet
-              </Button>
-            </div>
-            {canPause ? (
-              // A permanent three-line note under two buttons pushed the
-              // next call down the page (visual review, cycle 5). The
-              // explanation waits behind one quiet line.
+              </div>
+              {/* A permanent three-line note under the button pushed the next
+                  call down the page (visual review, cycle 5). The explanation
+                  waits behind one quiet line. */}
               <details className="page-help-disclosure">
                 <summary>What a pause does</summary>
                 <span className="field-help" id="pause-event-help">
@@ -473,8 +469,8 @@ export function MissionControlView({
                   the pause.
                 </span>
               </details>
-            ) : null}
-          </div>
+            </div>
+          ) : undefined
         }
       />
 
@@ -613,6 +609,7 @@ export function MissionControlView({
           onCloseSeedRound={onCloseSeedRound}
           onReopenSeedRound={onReopenSeedRound}
           onExtendSeedDeadline={onExtendSeedDeadline}
+          onOpenSettings={() => onNavigate("settings")}
         />
       ) : null}
 
@@ -631,21 +628,34 @@ export function MissionControlView({
                 </div>
                 {/* The round control stays available while a turn card is
                     open: the host may need to move the whole round. */}
-                {event.phase === "exchange-round" ? (
+                {event.phase === "exchange-round" || canCompare ? (
                   <div className="header-actions">
-                    <Button
-                      variant="quiet"
-                      icon="clock"
-                      onClick={() => {
-                        const base = Math.max(
-                          event.roundDeadlineAt ?? nowSecs() + 24 * 3600,
-                          nowSecs(),
-                        );
-                        setMoveDeadline(formatZonedField(base + 3600, zone));
-                      }}
-                    >
-                      Extend deadline
-                    </Button>
+                    {/* D-123: the A/B player for every submitted turn. */}
+                    {canCompare ? (
+                      <Button
+                        variant="quiet"
+                        icon="play"
+                        readOnlyAllowed
+                        onClick={() => setCompareOpen(true)}
+                      >
+                        Compare before/after
+                      </Button>
+                    ) : null}
+                    {event.phase === "exchange-round" ? (
+                      <Button
+                        variant="quiet"
+                        icon="clock"
+                        onClick={() => {
+                          const base = Math.max(
+                            event.roundDeadlineAt ?? nowSecs() + 24 * 3600,
+                            nowSecs(),
+                          );
+                          setMoveDeadline(formatZonedField(base + 3600, zone));
+                        }}
+                      >
+                        Extend deadline
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -663,6 +673,7 @@ export function MissionControlView({
           ) : null}
 
           <ActivityCard data={data} onNavigate={onNavigate} />
+          <HostFilesCard onOpenHandover={() => setHandoverOpen(true)} />
         </div>
 
         <aside className="mission-aside" aria-label="Event facts">
@@ -884,6 +895,9 @@ export function MissionControlView({
           ) : null}
         </Dialog>
       ) : null}
+      {compareOpen ? (
+        <AlbumCompareDialog mode={event.mode} onClose={() => setCompareOpen(false)} />
+      ) : null}
       <HandoverSheetDialog
         open={handoverOpen}
         onClose={() => setHandoverOpen(false)}
@@ -926,7 +940,7 @@ function quietAction(event: EventSummary): { label: string; detail: string | nul
     case "setup":
       return {
         label: "Open Round 1",
-        detail: "Choose the seed deadline, then open Round 1.",
+        detail: "Choose the Round 1 deadline, then open Round 1.",
       };
     case "seed-complete":
     case "between-rounds":
@@ -1187,6 +1201,7 @@ function SeedRoundCard({
   onCloseSeedRound,
   onReopenSeedRound,
   onExtendSeedDeadline,
+  onOpenSettings,
 }: {
   event: MissionControl["event"] & EventSummary;
   lateSeeds: MissionControl["lateSeeds"];
@@ -1200,6 +1215,8 @@ function SeedRoundCard({
   onCloseSeedRound: () => Promise<void>;
   onReopenSeedRound: (deadlineAt: number) => Promise<void>;
   onExtendSeedDeadline: (deadlineAt: number) => Promise<void>;
+  /** R4 M2: with too few seeds, the way out is to delete the event. */
+  onOpenSettings: () => void;
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
   // `null` means the field shows the default, which is computed at render and
@@ -1405,8 +1422,10 @@ function SeedRoundCard({
           </h2>
           {reviewing ? (
             <p className="card__subtitle">
-              Reopen {queueMode ? "joining" : "Round 1"} to take more first tracks before the
-              schedule starts. People who left need to join again.
+              {queueMode
+                ? "Reopen joining to take more first tracks before the queue starts."
+                : "Reopen Round 1 to take more first tracks before the schedule starts."}{" "}
+              People who left need to join again.
             </p>
           ) : (
             <p className="card__subtitle">
@@ -1415,7 +1434,7 @@ function SeedRoundCard({
               their <Term term="seed">seed</Term>
               {make}.{" "}
               {queueMode
-                ? "After you close joining, you lock the schedule and open the queue."
+                ? "After you close joining, you start the queue."
                 : `${passOnLine(event.totalRounds)} A person without a first track leaves the event when you close Round 1 and gets one message.`}
             </p>
           )}
@@ -1644,7 +1663,11 @@ function SeedRoundCard({
           </p>
           {event.seeded < 2 ? (
             <p className="field-help" id="seed-minimum-help">
-              You need at least two seeds before you can {closeVerb(event)}.
+              You need at least two seeds before you can {closeVerb(event)}. To start over, delete
+              the event.{" "}
+              <Button variant="quiet" onClick={onOpenSettings}>
+                Delete the event in Settings
+              </Button>
             </p>
           ) : null}
           {length ? (
@@ -1701,8 +1724,10 @@ function SeedRoundCard({
             {missingSeeds > 0
               ? ` ${missingSeeds === 1 ? "One person without a first track leaves the event and gets one message." : `${missingSeeds} people without a first track leave the event and get one message.`}`
               : ""}{" "}
-            You can reopen {queueMode ? "joining" : "Round 1"} before the schedule starts. People
-            who left need to join again.
+            {queueMode
+              ? "You can reopen joining before the queue starts."
+              : "You can reopen Round 1 before the schedule starts."}{" "}
+            People who left need to join again.
           </p>
         </Dialog>
       ) : null}

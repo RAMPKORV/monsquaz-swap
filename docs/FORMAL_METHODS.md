@@ -510,7 +510,9 @@ planned offers in that round.
 Abstractions not modeled: the per-person handoff cap and readiness (the model
 uses one `HandoffCap` and treats every participant as ready); flow selection
 from settings (the auto, host-list, and host-appoint flows interleave); ranking
-by fewest edits and a stable hash (any eligible person can be chosen); the
+by the Step in opt-in (D-123), fewest expired offers, fewest edits, and a
+stable hash (any eligible person can be chosen, so the opt-in changes no
+modeled property); the
 tier-1 role and owner relation beyond the offered track; and the full
 `CanPlan` preconditions (readiness, plan generation, and seen-ledger upgrades).
 `RoundWindow` stands for both the round window and the final-round window. The

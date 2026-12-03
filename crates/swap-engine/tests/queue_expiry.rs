@@ -185,6 +185,7 @@ fn an_expiry_counts_tells_the_host_and_never_pauses() {
                 swap_engine::PendingDelivery::Dm {
                     user_id: to,
                     content,
+                    ..
                 } if &to == user_id => Some(content),
                 _ => None,
             })

@@ -262,6 +262,7 @@ pub fn decide_seed_review(
             &PendingDelivery::Dm {
                 user_id: review.user_id.clone(),
                 content: RESEND_DM.to_string(),
+                file_ask: true,
             },
             now,
         )?;

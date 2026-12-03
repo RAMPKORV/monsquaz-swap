@@ -30,6 +30,17 @@ function maskEntry(names: TrackNames, entry: AuditEntry): AuditEntry {
   };
 }
 
+/** D-123: one filter covers both Step in actions. */
+const actionGroups: Record<string, string> = {
+  "Stepped in": "Step in",
+  "Step in undone": "Step in",
+};
+
+/** The filter option that an audit action falls under. */
+export function actionFilter(action: string): string {
+  return actionGroups[action] ?? action;
+}
+
 export function AuditLogView({
   entries: stored,
   total = stored.length,
@@ -61,14 +72,14 @@ export function AuditLogView({
   );
 
   const actions = useMemo(
-    () => Array.from(new Set(ordered.map((entry) => entry.action))).sort(),
+    () => Array.from(new Set(ordered.map((entry) => actionFilter(entry.action)))).sort(),
     [ordered],
   );
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return ordered.filter((entry) => {
-      const matchesAction = action === "all" || entry.action === action;
+      const matchesAction = action === "all" || actionFilter(entry.action) === action;
       const matchesQuery =
         needle.length === 0 ||
         [entry.actor, entry.action, roundWords(entry.subject), roundWords(entry.reason), entry.code]

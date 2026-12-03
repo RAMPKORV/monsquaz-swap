@@ -154,6 +154,8 @@ export function PlannerView({
 }) {
   // D-113: the host reads a track by its seed owner, never by its code.
   const track = useTrackName();
+  // D-123: Hide names masks who edits what. The cell keeps its state and drops the name.
+  const personName = (name: string) => (track.names.hidden ? "Person" : name);
   const [handoverOpen, setHandoverOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "handover",
   );
@@ -193,7 +195,7 @@ export function PlannerView({
           return {
             trackCode: cell.trackCode,
             roundNo: cell.round + 2,
-            holderName: cell.participantName,
+            holderName: personName(cell.participantName),
             holderState: cell.assignmentState,
             deadlineAt:
               data.event?.round === cell.round + 2 ? (data.event.roundDeadlineAt ?? null) : null,
@@ -539,7 +541,7 @@ export function PlannerView({
             <strong>Participant preview.</strong> This is not the participant app. Only this sample
             participant's assignments are visible. The participant app also shows dates.
             <span className="banner__meta">
-              Sample participant: {viewer ? viewer.participantName : "none"}.
+              Sample participant: {viewer ? personName(viewer.participantName) : "none"}.
             </span>
           </div>
         </div>
@@ -941,12 +943,12 @@ export function PlannerView({
                                     className="matrix-edit matrix-edit--fill-in"
                                     aria-haspopup="dialog"
                                     {...cellProps(trackIndex, roundIndex)}
-                                    aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} ${track.name(cell.trackCode)}, person ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
+                                    aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} ${track.name(cell.trackCode)}, person ${personName(cell.participantName)}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
                                     onClick={() =>
                                       setFillInTarget({
                                         trackCode: cell.trackCode,
                                         roundNo: cell.round + 2,
-                                        holderName: cell.participantName,
+                                        holderName: personName(cell.participantName),
                                         holderState: cell.assignmentState,
                                         deadlineAt:
                                           data.event?.round === cell.round + 2
@@ -956,7 +958,7 @@ export function PlannerView({
                                     }
                                   >
                                     <Icon name="shuffle" size={12} />
-                                    {shortName(cell.participantName)}
+                                    {shortName(personName(cell.participantName))}
                                     <span className="visually-hidden">
                                       {" "}
                                       (no one can take it ·{" "}
@@ -969,8 +971,8 @@ export function PlannerView({
                                     className="matrix-edit"
                                     aria-haspopup="dialog"
                                     {...cellProps(trackIndex, roundIndex)}
-                                    aria-label={`Edit ${roundLabel(cell.round + 2)} ${track.name(cell.trackCode)}, edited by ${cell.participantName}`}
-                                    title={cell.participantName}
+                                    aria-label={`Edit ${roundLabel(cell.round + 2)} ${track.name(cell.trackCode)}, edited by ${personName(cell.participantName)}`}
+                                    title={personName(cell.participantName)}
                                     onClick={() =>
                                       setEditCell({
                                         round: cell.round,
@@ -978,23 +980,23 @@ export function PlannerView({
                                       })
                                     }
                                   >
-                                    {shortName(cell.participantName)}
-                                    {shortName(cell.participantName) ===
-                                    cell.participantName ? null : (
+                                    {shortName(personName(cell.participantName))}
+                                    {shortName(personName(cell.participantName)) ===
+                                    personName(cell.participantName) ? null : (
                                       <span className="visually-hidden">
                                         {" "}
-                                        ({cell.participantName})
+                                        ({personName(cell.participantName)})
                                       </span>
                                     )}
                                   </button>
                                 ) : (
-                                  <span title={cell.participantName}>
-                                    {shortName(cell.participantName)}
-                                    {shortName(cell.participantName) ===
-                                    cell.participantName ? null : (
+                                  <span title={personName(cell.participantName)}>
+                                    {shortName(personName(cell.participantName))}
+                                    {shortName(personName(cell.participantName)) ===
+                                    personName(cell.participantName) ? null : (
                                       <span className="visually-hidden">
                                         {" "}
-                                        ({cell.participantName})
+                                        ({personName(cell.participantName)})
                                       </span>
                                     )}
                                   </span>
@@ -1025,7 +1027,12 @@ export function PlannerView({
                   </p>
                 </div>
               </div>
-              <PlanGraph data={data} edges={eligible} participantView={viewAsParticipant} />
+              <PlanGraph
+                data={data}
+                edges={eligible}
+                participantView={viewAsParticipant}
+                hidden={track.names.hidden}
+              />
             </section>
           </div>
 
@@ -1079,9 +1086,14 @@ export function PlannerView({
                           {countOf(group.size, "person", "people")},{" "}
                           {countOf(group.tracks, "track")}
                         </span>
-                        <span className="group-list__people" title={group.participants.join(", ")}>
-                          {group.participants.join(", ")}
-                        </span>
+                        {track.names.hidden ? null : (
+                          <span
+                            className="group-list__people"
+                            title={group.participants.join(", ")}
+                          >
+                            {group.participants.join(", ")}
+                          </span>
+                        )}
                         <details className="group-list__tracks">
                           <summary>Tracks</summary>
                           <p>{group.trackCodes.map((code) => track.Name(code)).join(", ")}</p>
@@ -1185,8 +1197,8 @@ export function PlannerView({
             <>
               <p>
                 {track.Name(editCell.trackCode)} in Round {editCell.round + 2} is edited by{" "}
-                <strong>{editTarget.participantName}</strong>. Choose a new person. The two people
-                swap tracks in this round.
+                <strong>{personName(editTarget.participantName)}</strong>. Choose a new person. The
+                two people swap tracks in this round.
               </p>
               {editCandidatesLoading ? (
                 <p className="dialog__meta" role="status">
@@ -1223,8 +1235,8 @@ export function PlannerView({
               ) : null}
               {editCandidateInfo ? (
                 <p className="dialog__meta" aria-live="polite">
-                  After the swap: {editCandidateInfo.participantName} takes{" "}
-                  {track.name(editCell.trackCode)}; {editTarget.participantName} takes{" "}
+                  After the swap: {personName(editCandidateInfo.participantName)} takes{" "}
+                  {track.name(editCell.trackCode)}; {personName(editTarget.participantName)} takes{" "}
                   {track.name(editCandidateInfo.currentTrack)}.
                 </p>
               ) : null}
@@ -1505,10 +1517,13 @@ function PlanGraph({
   data,
   edges,
   participantView,
+  hidden = false,
 }: {
   data: PlanData;
   edges: PlanData["graph"]["edges"];
   participantView: boolean;
+  /** D-123: Hide names shows "Person 1", not a name. */
+  hidden?: boolean;
 }) {
   if (edges.length === 0) {
     return (
@@ -1576,10 +1591,10 @@ function PlanGraph({
             {trackNo(track)}
           </text>
         ))}
-        {people.map((person) => (
+        {people.map((person, index) => (
           <text key={person} x="526" y={(personY.get(person) ?? 0) + 4} className="graph-label">
-            <title>{person}</title>
-            {participantView ? "You" : shortName(person)}
+            <title>{hidden ? `Person ${index + 1}` : person}</title>
+            {participantView ? "You" : hidden ? `Person ${index + 1}` : shortName(person)}
           </text>
         ))}
         <text x="24" y="16" className="graph-caption">

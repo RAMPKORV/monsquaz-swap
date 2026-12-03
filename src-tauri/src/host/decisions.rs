@@ -1,7 +1,7 @@
 //! Host decisions: open a round, deadlines, extensions, expiry, outage, pause, and fill-in turns.
 
 use serde::Serialize;
-use swap_db::AssignmentRepo;
+use swap_db::{AssignmentRepo, Db};
 use swap_engine::{
     assign_fill_in, decide_expiry, fill_in_review, move_round_deadline, open_round,
     pass_fill_in_unchanged, pause_event, resume_event,
@@ -23,6 +23,18 @@ pub struct FillInCandidateDto {
     /// "volunteer" or "extra_turn" (D-050).
     tier: &'static str,
     edits: usize,
+    /// D-123: the person pressed Step in, so they rank higher.
+    step_in: bool,
+}
+
+impl FillInCandidateDto {
+    /// The candidate with the person's Step in opt-in (D-123).
+    pub(super) fn read(db: &Db, event_id: &str, candidate: swap_engine::FillInCandidate) -> Self {
+        let mut dto = Self::from(candidate);
+        dto.step_in = swap_db::ParticipantRepo::step_in(db.conn(), event_id, &dto.participant_id)
+            .unwrap_or(false);
+        dto
+    }
 }
 
 impl From<swap_engine::FillInCandidate> for FillInCandidateDto {
@@ -37,6 +49,7 @@ impl From<swap_engine::FillInCandidate> for FillInCandidateDto {
             display_name: candidate.display_name,
             seen: candidate.seen,
             cap: candidate.cap,
+            step_in: false,
         }
     }
 }
@@ -75,7 +88,7 @@ pub async fn host_fill_in_review(
             candidates: review
                 .candidates
                 .into_iter()
-                .map(FillInCandidateDto::from)
+                .map(|candidate| FillInCandidateDto::read(&db, &event.id, candidate))
                 .collect(),
             ineligible: review
                 .ineligible

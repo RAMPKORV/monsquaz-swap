@@ -184,3 +184,39 @@ describe("the leave dialog for a fill-in", () => {
     window.history.pushState({}, "", "/");
   });
 });
+
+// D-123: the host sees a late file and the Step in opt-in on the row.
+describe("People marks a late file and a Step in (D-123)", () => {
+  // scenario: The host sees a late file marked late
+  it("marks a late submitted turn late", () => {
+    renderPeople(
+      people([
+        row({ id: "ivy", displayName: "Ivy", submitted: { ...held, late: true } }),
+        row({ id: "jo", displayName: "Quinn", submitted: { ...held, late: false } }),
+      ]),
+    );
+    const ivy = screen.getByRole("row", { name: /Ivy/ });
+    expect(within(ivy).getByText("late")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: /Quinn/ })).queryByText("late")).toBeNull();
+  });
+
+  // scenario: The host sees who will step in
+  it("shows Will step in for a person who opted in", () => {
+    renderPeople(
+      people([
+        row({ id: "kai", displayName: "Kai", stepIn: true }),
+        row({ id: "lu", displayName: "Lu" }),
+      ]),
+    );
+    expect(
+      within(screen.getByRole("row", { name: /Kai/ })).getByText("Will step in"),
+    ).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: /Lu/ })).queryByText("Will step in")).toBeNull();
+  });
+
+  it("offers Compare before/after in the row menu", () => {
+    renderPeople(people([row({ id: "kai", displayName: "Kai" })]));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Kai" }));
+    expect(screen.getByRole("menuitem", { name: /Compare before\/after/ })).toBeInTheDocument();
+  });
+});

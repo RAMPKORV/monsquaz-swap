@@ -365,6 +365,24 @@ pub fn track_card_buttons(
     .collect()
 }
 
+/// Show the Step in state on a card (D-123): "Stepped in" when the person
+/// opted in, so the label says what a press does next time.
+pub fn mark_step_in(buttons: &mut [Button], stepped_in: bool) {
+    let step_in = Action::StepIn.as_str();
+    for button in buttons
+        .iter_mut()
+        .filter(|button| button.custom_id.contains(step_in))
+    {
+        if stepped_in {
+            button.label = "Stepped in".to_string();
+            button.style = ButtonStyle::Primary;
+        } else {
+            button.label = "Step in".to_string();
+            button.style = ButtonStyle::Secondary;
+        }
+    }
+}
+
 /// The card after the file is in. It keeps the title and the explanation.
 /// The Title token is the turn, never the code (D-113).
 pub fn track_card_closed_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> {
@@ -527,6 +545,18 @@ fn apply_claim_cap(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // scenario: The Step in label shows the opt-in state
+    #[test]
+    fn the_step_in_label_shows_the_state() {
+        let mut buttons = track_card_closed_buttons("evt", "a-1");
+        mark_step_in(&mut buttons, true);
+        let labels: Vec<&str> = buttons.iter().map(|button| button.label.as_str()).collect();
+        assert!(labels.contains(&"Stepped in"), "{labels:?}");
+        assert!(labels.contains(&"Title"), "{labels:?}");
+        mark_step_in(&mut buttons, false);
+        assert!(buttons.iter().any(|button| button.label == "Step in"));
+    }
 
     #[test]
     fn a_choice_token_names_its_owner() {

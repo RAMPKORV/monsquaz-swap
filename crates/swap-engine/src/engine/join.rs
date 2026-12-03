@@ -59,8 +59,9 @@ pub fn open_seed_round(
     now: i64,
 ) -> Result<SeedOpenOutcome, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Draft, "seed round open", "draft")?;
     let settings = parse_settings(&event)?;
+    let action = first_step_action(&settings, "open Round 1", "open joining");
+    require_state(&event, EventState::Draft, action, "draft")?;
     if deadline_at <= now {
         return Err(EngineError::SeedRoundNotOpen);
     }
@@ -71,7 +72,7 @@ pub fn open_seed_round(
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::Draft {
         return Err(EngineError::WrongEventState {
-            action: "seed round open",
+            action,
             state: current.state,
             expected: "draft",
         });
@@ -112,25 +113,30 @@ pub fn open_seed_round(
             (Membership::Seeded, _) => PendingDelivery::Dm {
                 user_id: participant.user_id.clone(),
                 content: crate::copy::round_one_started_seeded(queue).to_string(),
+                file_ask: false,
             },
-            (Membership::SignedUp, Some(pack)) => PendingDelivery::Pack {
-                user_id: participant.user_id.clone(),
-                filename: pack.filename.clone(),
-                sha256: pack.sha256.clone(),
-                caption: format!(
-                    "{} {}",
-                    crate::copy::round_one_started_pack(queue),
-                    pack_caption(
-                        &pack.filename,
-                        deadline_at,
-                        now,
-                        &settings.track_extensions(),
-                    )
-                ),
-            },
+            (Membership::SignedUp, Some(pack)) => {
+                let filename = crate::copy::pack_file_name(
+                    &event.name,
+                    queue,
+                    &participant.display_name,
+                    &pack.filename,
+                );
+                PendingDelivery::Pack {
+                    user_id: participant.user_id.clone(),
+                    sha256: pack.sha256.clone(),
+                    caption: format!(
+                        "{} {}",
+                        crate::copy::round_one_started_pack(queue),
+                        pack_caption(&filename, deadline_at, now, &settings.track_extensions(),)
+                    ),
+                    filename,
+                }
+            }
             (Membership::SignedUp, None) => PendingDelivery::Dm {
                 user_id: participant.user_id.clone(),
                 content: crate::copy::round_one_started(deadline_at, &format_line, queue),
+                file_ask: true,
             },
             _ => continue,
         };
@@ -198,6 +204,20 @@ pub fn open_seed_round(
     })
 }
 
+/// The host action name for the first step (D-116, D-122): Round 1 in rounds
+/// mode, joining in queue mode.
+fn first_step_action(
+    settings: &crate::settings::EventSettings,
+    rounds: &'static str,
+    queue: &'static str,
+) -> &'static str {
+    if settings.mode == crate::settings::Mode::Queue {
+        queue
+    } else {
+        rounds
+    }
+}
+
 /// Extend the seed deadline while Round 1 is open.
 pub fn extend_seed_deadline(
     db: &Db,
@@ -206,7 +226,12 @@ pub fn extend_seed_deadline(
     now: i64,
 ) -> Result<i64, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Signup, "seed deadline move", "signup")?;
+    let action = first_step_action(
+        &parse_settings(&event)?,
+        "move the Round 1 deadline",
+        "move the joining deadline",
+    );
+    require_state(&event, EventState::Signup, action, "signup")?;
     let deadline =
         crate::copy::first_deadline(parse_settings(&event)?.mode == crate::settings::Mode::Queue);
     if deadline_at <= now {
@@ -238,24 +263,33 @@ pub fn extend_seed_deadline(
             Membership::SignedUp | Membership::Seeded | Membership::Active
         ) && participant.role == Role::Participant
     }) {
-        let seeded = matches!(
-            participant.membership,
-            Membership::Seeded | Membership::Active
-        );
+        // R4 participant S2: only a Seeded person can replace the seed; a
+        // host-added seed (Active) stays as it is.
+        let (content, file_ask) = match participant.membership {
+            Membership::Seeded => (
+                format!(
+                    "The {deadline} moved to <t:{deadline_at}:f>. Your seed is in; you can send a new file before then."
+                ),
+                true,
+            ),
+            Membership::Active => (
+                format!("The {deadline} moved to <t:{deadline_at}:f>. Your seed is in."),
+                false,
+            ),
+            _ => (
+                format!(
+                    "The {deadline} moved. Send one track file in this DM before <t:{deadline_at}:f>."
+                ),
+                true,
+            ),
+        };
         enqueue_effect(
             &transaction,
             event_id,
             &Effect::Dm {
                 user_id: participant.user_id.clone(),
-                content: if seeded {
-                    format!(
-                        "The {deadline} moved to <t:{deadline_at}:f>. Your seed is in; you can send a new file before then."
-                    )
-                } else {
-                    format!(
-                        "The {deadline} moved. Send one track file in this DM before <t:{deadline_at}:f>."
-                    )
-                },
+                content,
+                file_ask,
             },
             now,
         )?;
@@ -274,10 +308,11 @@ pub fn reopen_seed_round(
 ) -> Result<(), EngineError> {
     let event = load_event(db, event_id)?;
     let settings = parse_settings(&event)?;
+    let action = first_step_action(&settings, "reopen Round 1", "reopen joining");
     require_state(
         &event,
         EventState::ScheduleReview,
-        "seed round reopen",
+        action,
         "schedule review",
     )?;
     if deadline_at <= now {
@@ -291,7 +326,7 @@ pub fn reopen_seed_round(
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::ScheduleReview {
         return Err(EngineError::WrongEventState {
-            action: "seed round reopen",
+            action,
             state: current.state,
             expected: "schedule review",
         });
@@ -518,6 +553,7 @@ pub fn add_seeded_person_as(
         &Effect::Dm {
             user_id: request.user_id.to_string(),
             content: receipt,
+            file_ask: false,
         },
         now,
     )?;
@@ -525,20 +561,27 @@ pub fn add_seeded_person_as(
         let deadline = RoundRepo::get(&transaction, request.event_id, 1)?
             .and_then(|round| round.deadline_at)
             .unwrap_or(now);
+        let event = EventRepo::get(&transaction, request.event_id)?
+            .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
+        let filename = crate::engine::delivered_pack_name(
+            &transaction,
+            &event,
+            request.user_id,
+            &pack.filename,
+        )?;
         let caption = if deadline > now {
-            pack_caption(&pack.filename, deadline, now, &settings.track_extensions())
+            pack_caption(&filename, deadline, now, &settings.track_extensions())
+        } else if settings.mode == crate::settings::Mode::Queue {
+            format!("Starter pack {filename}. The host opens joining later.")
         } else {
-            format!(
-                "Starter pack {}. The host opens joining later.",
-                pack.filename
-            )
+            format!("Starter pack {filename}. The host opens Round 1 later.")
         };
         enqueue_pending(
             &transaction,
             request.event_id,
             &PendingDelivery::Pack {
                 user_id: request.user_id.to_string(),
-                filename: pack.filename.clone(),
+                filename,
                 sha256: pack.sha256.clone(),
                 caption,
             },
@@ -660,6 +703,7 @@ pub fn join_with_seed_from(
                 "{} It replaces your earlier file. The newest file before the deadline counts.",
                 crate::copy::seed_in(request.filename)
             ),
+            file_ask: false,
         };
         let transaction = begin(db)?;
         let current = EventRepo::get(&transaction, request.event_id)?
@@ -758,6 +802,7 @@ pub fn join_with_seed_from(
                 "Your seed arrived {arrived}: `{}`.{replaces} The host must approve it. You get a message here when the host decides.",
                 request.filename.replace('`', "")
             ),
+            file_ask: false,
         };
         let transaction = begin(db)?;
         let current = EventRepo::get(&transaction, request.event_id)?
@@ -880,6 +925,7 @@ pub fn join_with_seed_from(
             crate::copy::join_rules(open_schedule),
             crate::copy::second_account_rule()
         ),
+        file_ask: true,
     };
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
@@ -984,7 +1030,10 @@ fn late_seed_feasibility_on(
             track_min_editors: None,
         }
     } else {
-        refuse("signup_closed", "The seed round is closed.")
+        refuse(
+            "signup_closed",
+            crate::copy::first_step_closed(settings.mode == crate::settings::Mode::Queue),
+        )
     })
 }
 
@@ -1120,6 +1169,7 @@ pub fn accept_late_seed_as(
                 crate::copy::NAME_RULE,
                 crate::copy::second_account_rule(),
             ),
+            file_ask: false,
         },
         now,
     )?;
@@ -1180,6 +1230,7 @@ pub fn reject_late_seed_as(
         &Effect::Dm {
             user_id: seed.user_id.clone(),
             content: crate::copy::SEED_NOT_ADDED.to_string(),
+            file_ask: false,
         },
         now,
     )?;

@@ -51,4 +51,19 @@ describe("the handover sheet dialog", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Disk is full");
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  // D-123: a late file counts; the sheet counts the late cells.
+  it("counts the late files", async () => {
+    const late = { ...sheet, lateCells: [{ round: 3, trackCode: "SAAAA" }] };
+    render(
+      <HandoverSheetDialog
+        open
+        onClose={vi.fn()}
+        onLoad={vi.fn().mockResolvedValue(late)}
+        onExport={vi.fn()}
+      />,
+    );
+    const term = await screen.findByText("Late files");
+    expect(term.nextElementSibling).toHaveTextContent("1");
+  });
 });

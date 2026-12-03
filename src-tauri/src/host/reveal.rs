@@ -25,16 +25,37 @@ pub(crate) fn host_handover(
     db: &swap_db::Db,
     event_id: &str,
     now: i64,
-) -> Result<swap_engine::HandoverSheet, String> {
+) -> Result<HostHandoverDto, String> {
     let mut sheet = handover_sheet(db, event_id, now).map_err(|error| error.to_string())?;
     if sheet.header.mode == "Classic" {
         sheet.header.mode = "Rounds".to_string();
     }
-    Ok(sheet)
+    // D-123: the engine marks a turn whose file arrived late.
+    let late_ids =
+        AssignmentRepo::late_ids(db.conn(), event_id).map_err(|error| error.to_string())?;
+    let late_cells = AssignmentRepo::list_for_event(db.conn(), event_id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|assignment| late_ids.contains(&assignment.id))
+        .map(|assignment| crate::handover_export::LateCell {
+            round: assignment.round + 2,
+            track_code: assignment.track_code,
+        })
+        .collect();
+    Ok(HostHandoverDto { sheet, late_cells })
+}
+
+/// The engine's handover sheet plus the late cells (D-123).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostHandoverDto {
+    #[serde(flatten)]
+    pub(crate) sheet: swap_engine::HandoverSheet,
+    pub(crate) late_cells: Vec<crate::handover_export::LateCell>,
 }
 
 #[tauri::command]
-pub async fn host_handover_sheet(app: AppHandle) -> Result<swap_engine::HandoverSheet, String> {
+pub async fn host_handover_sheet(app: AppHandle) -> Result<HostHandoverDto, String> {
     crate::off_main_thread(move || {
         let db = open_db_read(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
@@ -55,12 +76,12 @@ pub async fn host_export_handover(
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let sheet = host_handover(&db, &event.id, now_secs())?;
         let text = match format.as_str() {
-            "csv" => crate::handover_export::handover_csv(&sheet),
+            "csv" => crate::handover_export::handover_csv(&sheet.sheet),
             "html" => {
                 let timezone = read_settings(&app)
                     .map(|settings| settings.timezone)
                     .unwrap_or_else(|_| "UTC".to_string());
-                crate::handover_export::handover_html(&sheet, &timezone)
+                crate::handover_export::handover_html(&sheet.sheet, &timezone, &sheet.late_cells)
             }
             other => return Err(format!("unknown handover format: {other}")),
         };
@@ -313,8 +334,8 @@ pub(crate) fn action_error(error: EngineError) -> String {
 /// "1 seed is in", "6 seeds are in".
 /// R1 #6: one count with its total, then what the rest can do. "6 of 12
 /// people sent their first track. The other 6 can still send one until you
-/// close joining."
-pub(super) fn first_tracks_line(seeded: usize, missing: usize) -> String {
+/// close Round 1." The queue says "close joining" (D-122).
+pub(super) fn first_tracks_line(seeded: usize, missing: usize, mode: swap_engine::Mode) -> String {
     let total = seeded + missing;
     let other = if missing == 1 {
         "The other person can".to_string()
@@ -322,8 +343,9 @@ pub(super) fn first_tracks_line(seeded: usize, missing: usize) -> String {
         format!("The other {missing} can")
     };
     format!(
-        "{seeded} of {total} {} sent their first track. {other} still send one until you close joining.",
-        if total == 1 { "person" } else { "people" }
+        "{seeded} of {total} {} sent their first track. {other} still send one until you {}.",
+        if total == 1 { "person" } else { "people" },
+        super::mission::close_verb(mode)
     )
 }
 
@@ -535,6 +557,10 @@ pub(super) fn reveal_package_dto(
     // attach it. Building the ZIP here is the only exact measure; the reveal
     // builds it again at publish.
     // shortcut: the preview builds the whole ZIP to measure it, cache the size when a large event makes the reveal tab slow.
+    let assignments =
+        AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let late_turns =
+        AssignmentRepo::late_ids(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let album_bytes = reveal_zip(db, store, &event.id)
         .ok()
         .map(|zip| zip.len() as u64);
@@ -548,7 +574,7 @@ pub(super) fn reveal_package_dto(
             .into_iter()
             .map(|track| RevealShowTrackDto {
                 position: track.position,
-                track_code: track.track_code,
+                track_code: track.track_code.clone(),
                 title: track.title,
                 seed_owner_id: track.seed_owner_id,
                 seed_owner_name: track.seed_owner_name,
@@ -579,6 +605,15 @@ pub(super) fn reveal_package_dto(
                     .versions
                     .into_iter()
                     .map(|version| RevealShowVersionDto {
+                        late: version.round.is_some_and(|round| {
+                            assignments.iter().any(|assignment| {
+                                assignment.track_code == track.track_code
+                                    && assignment.participant_id == version.holder_id
+                                    && assignment.round == round
+                                    && assignment.status == swap_core::AssignmentStatus::Submitted
+                                    && late_turns.contains(&assignment.id)
+                            })
+                        }),
                         version: version.version,
                         holder_id: version.holder_id,
                         holder_name: version.holder_name,

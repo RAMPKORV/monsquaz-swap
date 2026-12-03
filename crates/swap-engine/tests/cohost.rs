@@ -322,11 +322,9 @@ fn a_cohost_extend_never_names_the_decider_to_the_participant() {
         .iter()
         .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
         .find_map(|delivery| match delivery {
-            swap_engine::PendingDelivery::Dm { user_id, content }
-                if user_id == holder && content.contains("more hour") =>
-            {
-                Some(content)
-            }
+            swap_engine::PendingDelivery::Dm {
+                user_id, content, ..
+            } if user_id == holder && content.contains("more hour") => Some(content),
             _ => None,
         })
         .expect("the holder gets the extension DM");

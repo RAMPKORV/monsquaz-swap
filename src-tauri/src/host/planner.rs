@@ -568,7 +568,7 @@ pub(super) fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
     if event.state == EventState::Signup {
-        return Err("Close joining before you generate the schedule.".to_string());
+        return Err("Close Round 1 before you generate the schedule.".to_string());
     }
     generate_schedule(db, &event.id, now).map_err(|error| match error {
         EngineError::Db(_) => action_error(error),

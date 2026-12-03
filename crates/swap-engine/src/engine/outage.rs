@@ -477,6 +477,7 @@ pub fn extend_after_outage(db: &Db, decision_id: &str, now: i64) -> Result<usize
             &Effect::Dm {
                 user_id,
                 content: format!("{offline} {}", lines.join(" ")),
+                file_ask: true,
             },
             now,
         )?;
@@ -819,6 +820,7 @@ fn resume_event_in(db: &Db, event_id: &str, now: i64) -> Result<PauseOutcome, En
                         "The event resumed. {} is due <t:{due}:f>.",
                         crate::copy::turn_name(&transaction, &assignment).your_start()
                     ),
+                    file_ask: true,
                 },
                 now,
             )?;

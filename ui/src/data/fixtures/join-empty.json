@@ -206,8 +206,8 @@
           "canReoffer": false,
           "deadline": null,
           "decisionId": null,
-          "detail": "The other 12 can still send one until you close joining. After that, a person without one leaves the event and gets one message.",
-          "due": "Before you close joining",
+          "detail": "The other 12 can still send one until you close Round 1. After that, a person without one leaves the event and gets one message.",
+          "due": "Before you close Round 1",
           "dueAt": null,
           "extensionsUsed": null,
           "holderId": null,
@@ -407,6 +407,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Stockholm"
         },
@@ -434,6 +435,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "America/Sao_Paulo"
         },
@@ -461,6 +463,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Asia/Tokyo"
         },
@@ -488,6 +491,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Warsaw"
         },
@@ -515,6 +519,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Africa/Accra"
         },
@@ -542,6 +547,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Madrid"
         },
@@ -569,6 +575,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Berlin"
         },
@@ -596,6 +603,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Asia/Kolkata"
         },
@@ -623,6 +631,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Stockholm"
         },
@@ -650,6 +659,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Istanbul"
         },
@@ -677,6 +687,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Prague"
         },
@@ -704,6 +715,7 @@
           "role": "Participant",
           "seedTrack": null,
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Asia/Seoul"
         }

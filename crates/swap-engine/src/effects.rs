@@ -10,9 +10,12 @@ use swap_discord::{
 /// idempotent at the transport boundary in a later slice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
+    /// A DM. `file_ask` is true only when the text asks the person to send a
+    /// file; the private-thread copy then adds the @mention line (D-122).
     Dm {
         user_id: String,
         content: String,
+        file_ask: bool,
     },
     Offer {
         user_id: String,
@@ -51,6 +54,7 @@ pub enum Effect {
         event_id: String,
         content: String,
         action: Option<PromptAction>,
+        file_ask: bool,
     },
     /// The reveal DM: one per participant, with their credits and where the
     /// album is (MSW-224). The outbox key is stable per person and event, so
@@ -67,13 +71,15 @@ pub enum Effect {
         event_id: String,
         expires_at: i64,
     },
-    /// The one claim reminder for an offer (MSW-086). The delivery worker
-    /// drops it when the offer is no longer open.
+    /// A claim reminder for an offer (MSW-086). The delivery worker drops it
+    /// when the offer is no longer open. `step` is the reminder step: 0 for
+    /// the one queue reminder, 50, 80 or 95 for the rounds-mode ladder.
     ClaimReminder {
         user_id: String,
         event_id: String,
         assignment_id: String,
         content: String,
+        step: u8,
     },
 }
 
@@ -124,7 +130,9 @@ pub async fn dispatch(
     let mut results = Vec::with_capacity(effects.len());
     for effect in effects {
         let result = match effect {
-            Effect::Dm { user_id, content } => {
+            Effect::Dm {
+                user_id, content, ..
+            } => {
                 discord
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
@@ -142,6 +150,7 @@ pub async fn dispatch(
                 event_id,
                 content,
                 action,
+                ..
             } => {
                 discord
                     .send_dm(
@@ -303,6 +312,7 @@ mod tests {
                 Effect::Dm {
                     user_id: "u1".to_string(),
                     content: "hello".to_string(),
+                    file_ask: false,
                 },
                 Effect::Offer {
                     user_id: "u1".to_string(),

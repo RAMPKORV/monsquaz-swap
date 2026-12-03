@@ -80,7 +80,7 @@ Tell every participant, before they join:
 
 ## Part 1: before the event
 
-Start 14 days before the first seed. The seed round takes 7 days.
+Start 14 days before the first seed. Round 1 takes 7 days.
 
 ### 1.1 Choose the shape
 
@@ -88,8 +88,8 @@ Start 14 days before the first seed. The seed round takes 7 days.
 2. Use 8 to 12 people. Fewer than 8 does not test the group and fill-in paths.
    More than 12 adds a second group and a longer plan.
 3. Keep the automatic length, or read the duration in the Schedule view before
-   you lock. The default is one seed round and one exchange round for each
-   other track.
+   you lock. The default is Round 1 and one more round for each other
+   track.
 4. Set the round window to 48 hours for the first beta. A 48-hour round gives
    the group one day of slack. It does not change the expired-offer test: a
    classic offer expires at the round deadline.
@@ -145,7 +145,7 @@ estimate is in "Event facts" on Mission control.
    private threads.
 6. Invite the bot with the minimum permissions that the Developer Portal shows.
    The bot does not need a privileged intent and does not need a role.
-7. Pin the join post in the announcement channel when the seed round opens.
+7. Pin the join post in the announcement channel when Round 1 opens.
 
 Current build: the private-thread fallback creates a thread in the announcement
 channel. The participant is added to the thread. Test that the participant can
@@ -163,10 +163,10 @@ Use the current setup service. The token stays in the OS keychain.
    Portal".
 3. In the portal, select "New Application" and give it a name.
 4. Open the "Bot" tab. Select "Reset Token", then "Copy".
-5. In the app, paste the token into "Bot token". Choose "Validate token".
+5. In the app, paste the token into "Bot key (a long password you copy)". Choose "Validate token".
 6. Check "Bot identity". It shows the bot name and id.
-7. Choose "Open invite". Select the server. Authorize the bot.
-8. In the app, choose "Refresh servers" if the server is not listed.
+7. Choose "Invite the bot to a server". Select the server. Authorize the bot.
+8. In the app, choose "Check for new servers" if the server is not listed.
 9. Select "Server", "Announcement channel", "Reveal channel", and "Host
    channel". The host channel is optional.
 10. Choose "Save connection".
@@ -191,7 +191,7 @@ Portal. Do not write the token in the notes, Discord, or the tracker.
 5. In setup, choose "Starter pack type": "Module template + samples".
 6. Keep "A pack is required before Round 1 opens" on. The app flags a new
    sample for host review. It does not reject the seed automatically.
-7. On Mission control, in "Round 1 · Seed round", choose "Upload the starter
+7. On Mission control, in the "Round 1" card, choose "Upload the starter
    pack...". The app keeps the file on this computer and sends it to each
    participant by direct message.
 
@@ -219,7 +219,7 @@ Open Setup. The wizard has four steps: "Basics", "Pack and files", "Groups",
 | Allowed file types | Modules, audio, zip | The default. It matches the formats in the join card. |
 | Round window | 48 hours (or 24 hours) | See 1.1. 48 hours lets an offer expire before the round closes. |
 | Quiet hours | 22 to 08, local | Reminders wait at night. |
-| Group suggestion | From the locked roster | The app chooses the group count and size after the roster locks. |
+| Group suggestion | After Round 1 closes | The app chooses the group count and size after Round 1 closes. |
 | Swap cadence | Every K rounds | The default plan. The rotation is Participants. |
 
 The classic wizard does not show these settings. The build uses these
@@ -254,7 +254,7 @@ replace event data.
    Write the time in the notes.
 5. Create a throwaway event, for example "Restore drill - do not run". Set
    "Starter pack type" to "None". Do not invite anyone.
-6. On Mission control, choose "Open Round 1". Set a seed deadline. This is a
+6. On Mission control, choose "Open Round 1". Set the Round 1 deadline. This is a
    state change after the backup.
 7. Choose "Back up now" again if you want a second checkpoint.
 8. Choose "Restore from a backup". The dialog "Restore from a backup" opens.
@@ -308,7 +308,7 @@ other participants. The instrumented roles are in part 3.
 - [ ] The backup folder is connected and the last backup succeeded.
 - [ ] The restore drill passed.
 - [ ] The starter pack is in the event.
-- [ ] The seed deadline is set and the join post is ready.
+- [ ] The Round 1 deadline is set and the join post is ready.
 - [ ] The notes file is created:
       `node scripts/playtest-report.mjs --template > ~/monsquaz-playtest/notes.md`.
 - [ ] The survey text is ready.
@@ -359,22 +359,22 @@ Do not run a second copy of the app. Do not start a second bot session.
    participant to send the file again if the bot does not confirm it.
 5. If the outage is long, the queue can show "The bot was offline for ...".
    Choose "Extend by the outage length". Otherwise use "Extend 6 hours" or
-   "Move deadline". Write the reason and the outage length.
+   "Extend deadline". Write the reason and the outage length.
 
 ### 2.3 The decisions and where they are
 
 | Situation | Where | Choices |
 |---|---|---|
-| A turn deadline passes | Mission control, "Next call" | "Extend 6 hours", "Mark turn missed", "Keep waiting" |
+| A turn deadline passes | Mission control, "Next call" | "Extend 6 hours", "Mark missed", "Keep waiting" |
 | A participant asks for more time | Mission control, "Next call" | "Approve N hours", "Refuse" |
 | An offer expires | Mission control shows a fill-in card | No decision card in classic. Fill the gap or let the track pass unchanged. |
 | A track has no holder | Mission control, "Track X needs a fill-in" | "Appoint a fill-in", then "Offer to <name>", "Start list", "Pass unchanged" |
-| A late seed arrives | "Round 1 · Seed round" card | "Accept seed", "Decline" |
-| The seed deadline passes | "Round 1 · Seed round" card | "Close seed round and lock roster", then "Close and lock roster" |
-| The roster is locked | Schedule view | "Generate plan", then "Lock schedule" |
+| A late seed arrives | "Round 1" card | "Accept seed", "Decline" |
+| The Round 1 deadline passes | "Round 1" card | "Close Round 1", then confirm. Close Round 1 also closes joining (D-122). |
+| Round 1 is closed | Schedule view | "Generate plan", then "Lock schedule" |
 | A round is ready | Mission control, quiet "Next call" | "Open Round N" |
-| The round deadline must move | Rounds card header | "Move deadline", then "Move deadline" |
-| The event is complete | Mission control, then the dialog | "Reveal event" in the quiet card, then "Reveal event" in "Reveal the event?" |
+| The round deadline must move | Rounds card header | "Extend deadline", then "Extend deadline" |
+| The event is complete | Mission control, then the dialog | "Reveal event" in the quiet card, then "Reveal event" in "Publish the reveal?" |
 | Data must be restored | Settings, "Backups and restore" | "Restore from a backup", "Check backup", `RESTORE`, "Restore" |
 
 Rules for every decision:
@@ -382,7 +382,7 @@ Rules for every decision:
 - Read the consequence text before you choose.
 - The app never opens a round by itself. A first extension of 6 hours or less
   is automatic. Every other extension needs you.
-- "Mark turn missed" cannot be undone. The pair counts as seen.
+- "Mark missed" cannot be undone. The pair counts as seen.
 - A no-repeat rule applies to a rescue. Do not offer a track to a person who
   already saw it.
 - Write the reason for an override in the notes and in the audit when the app
@@ -416,8 +416,8 @@ Cast for the beta:
 | P1 | Skips a pre-claim offer | R2 |
 | P2 | Lets an offer expire | R2 |
 | P3 | Asks for an extension | R3 |
-| P4 | Sends a late seed | after the seed deadline |
-| P5 | Signs up without a seed; becomes a fill-in | roster lock |
+| P4 | Sends a late seed | after the Round 1 deadline |
+| P5 | The host adds P5 as a fill-in | after Round 1 closes |
 | P6 | Blocks DMs from the server | from R2 |
 | P7 | Loses the bot DM or changes device | R2 |
 | P8 | The host runs the restore | R3 |
@@ -499,16 +499,16 @@ the participant saw, and whether the host could refuse.
 
 ### 3.4 One late seed
 
-Stage: P4 does not join before the seed deadline. During R1, P4 runs
+Stage: P4 does not join before the Round 1 deadline. During R1, P4 runs
 `/swap join` and sends one seed in the DM. The host must not close the round
 yet.
 
 Expected host screen:
 
-- "Round 1 · Seed round" shows "<name> sent a late seed" and "Track <code>.
-  Accept it before you close Round 1."
+- The "Round 1" card shows "<name> sent a late seed". Accept it before you
+  close Round 1.
 - The choices are "Accept seed" and "Decline".
-- "Close seed round and lock roster" is disabled while a late seed waits.
+- "Close Round 1" is disabled while a late seed waits.
 - After "Accept seed", the seeded count and the track count change. Read the
   seeded count and the event length again before you lock. Generate the plan
   after the lock.
@@ -516,10 +516,11 @@ Expected host screen:
 
 Expected participant DM:
 
-- When the seed arrives: "Your seed for track <code> arrived after the deadline.
-  The host must approve it. You will get a message when the host decides."
-- After "Accept seed": "The host accepted your late seed for track <code>.
-  You're in. ..." and the claim count.
+- When the seed arrives: "Your seed arrived after the deadline: `<file>`. The
+  host must approve it. You get a message here when the host decides." No
+  participant message shows a track code (D-113).
+- After "Accept seed": the bot says that the seed is in and that the person is
+  in the swap, with the claim count.
 - After "Decline": "The host could not add your seed. You can still get a track
   to edit later. It arrives here."
 
@@ -528,8 +529,9 @@ track count, the new round count, and the participant DM.
 
 ### 3.5 One fill-in
 
-Stage: P1 skipped in R2. P5 signed up without a seed and became a fill-in at
-the roster lock. The host appoints P5 to P1's track.
+Stage: P1 skipped in R2. P5 is a fill-in that the host added on the People
+page. A signup with no Round 1 track leaves the event when Round 1 closes
+(D-117). The host appoints P5 to P1's track.
 
 1. In "Next call", choose "Appoint a fill-in".
 2. The dialog "Assign a fill-in" opens. Read the target: Round, Track, Holder,
@@ -670,7 +672,7 @@ whether a claim was lost. Record the exact participant error.
 2. Check the Album order. It is the running order for the stream.
 3. Check every track:
    - "Listen": R1 seed and Final;
-   - "Lineage": every version and the gaps;
+   - "Versions": every version and the gaps;
    - "Credits": seed owner and contributors;
    - "Comments and answers".
 4. Set a missing title in "Host tools". Redact a comment that must not be
@@ -684,7 +686,7 @@ whether a claim was lost. Record the exact participant error.
 
 ### 4.2 Publish
 
-1. On Mission control, choose "Reveal event". Confirm in "Reveal the event?".
+1. On Mission control, choose "Reveal event". Confirm in "Publish the reveal?".
 2. Or publish in the Reveal view: "Publish reveal", then "Publish reveal" in
    "Publish the reveal?".
 3. The bot writes the credits, titles, comments, and statistics to the reveal

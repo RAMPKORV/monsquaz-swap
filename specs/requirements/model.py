@@ -1,4 +1,5 @@
-"""Z3 model of the normative fill-in, leave, handoff, and scheduling rules.
+"""Z3 model of the normative fill-in, leave, handoff, scheduling, reminder,
+late-file, and link rules.
 
 Every rule has a stable id, one or more source links, a Z3 formula, and an
 ASD-STE100 paraphrase. The model is finite and explicit. The natural-language
@@ -261,6 +262,38 @@ class World:
         self.turn_claim_reminder_sent = [
             z3.Bool(f"turn_claim_reminder_sent_{turn}") for turn in range(TURNS)
         ]
+        # R4 participant M1: the rounds-mode reminder ladder of an unclaimed
+        # offer. The count is the ladder steps (50, 80, 95 percent) passed.
+        self.round_offer_steps = [
+            z3.Int(f"round_offer_steps_{turn}") for turn in range(TURNS)
+        ]
+        # D-123: a participant's late file before the round moves on.
+        self.late_file_arrived = [
+            z3.Bool(f"late_file_arrived_{turn}") for turn in range(TURNS)
+        ]
+        self.turn_marked_late = [
+            z3.Bool(f"turn_marked_late_{turn}") for turn in range(TURNS)
+        ]
+        # D-123: the Step in opt-in and the fill-in order of one stranded
+        # slot (track 0). `rank_before[p][q]` is true when p ranks before q.
+        self.step_in = [z3.Bool(f"step_in_{person}") for person in range(PARTICIPANTS)]
+        self.rank_before = [
+            [z3.Bool(f"rank_before_{person}_{other}") for other in range(PARTICIPANTS)]
+            for person in range(PARTICIPANTS)
+        ]
+        # D-121, D-122, D-123: a link alone in a DM, or alone with a mention
+        # of the bot in the private thread, and whether the bot downloads it.
+        self.link_sent = [z3.Bool(f"link_sent_{person}") for person in range(PARTICIPANTS)]
+        self.link_in_thread = [
+            z3.Bool(f"link_in_thread_{person}") for person in range(PARTICIPANTS)
+        ]
+        self.link_download = [
+            z3.Bool(f"link_download_{person}") for person in range(PARTICIPANTS)
+        ]
+        self.open_file_turn = [
+            z3.Bool(f"open_file_turn_{person}") for person in range(PARTICIPANTS)
+        ]
+        self.round_one_open = z3.Bool("round_one_open")
         self.host_timezone_present = z3.Bool("host_timezone_present")
         self.pre_014_event = z3.Bool("pre_014_event")
         self.release_hour = z3.Int("release_hour")
@@ -597,9 +630,24 @@ class World:
             constraints.extend(
                 [
                     self.turn_claim_reminder_count[turn] >= 0,
-                    self.turn_claim_reminder_count[turn] <= 2,
+                    self.turn_claim_reminder_count[turn] <= 3,
+                    self.round_offer_steps[turn] >= 0,
+                    self.round_offer_steps[turn] <= 3,
                 ]
             )
+        # A rank order is a strict order: never both ways, never to oneself.
+        for person in range(PARTICIPANTS):
+            constraints.append(z3.Not(self.rank_before[person][person]))
+            for other in range(PARTICIPANTS):
+                if other != person:
+                    constraints.append(
+                        z3.Not(
+                            z3.And(
+                                self.rank_before[person][other],
+                                self.rank_before[other][person],
+                            )
+                        )
+                    )
         return constraints
 
 
@@ -1604,11 +1652,14 @@ def build_rules(world: World) -> list[Rule]:
                 _setting("Claim reminder"),
                 _scenario("The bot reminds the participant to claim", "queue.feature"),
             ),
-            paraphrase="The app must send at most one claim reminder for each offer.",
+            paraphrase=(
+                "In queue mode, the app must send at most one claim reminder for "
+                "each offer."
+            ),
             formula=z3.And(
                 [
                     z3.Implies(
-                        world.reminder_tick,
+                        z3.And(world.reminder_tick, world.mode == Mode.QUEUE),
                         world.turn_claim_reminder_count[turn] <= 1,
                     )
                     for turn in range(TURNS)
@@ -1786,6 +1837,129 @@ def build_rules(world: World) -> list[Rule]:
             ),
             kind="invariant",
             tags=("queue", "expiry", "migration"),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-ROUND-OFFER-LADDER",
+            sources=(
+                _prd("REQ-DEADLINE-002"),
+                _decision("D-117"),
+                _scenario(
+                    "An unclaimed round offer gets the deadline reminders",
+                    "deadlines_and_extensions.feature",
+                ),
+            ),
+            paraphrase=(
+                "In rounds mode, an unclaimed offer must get one claim reminder "
+                "for each ladder step that the round passed."
+            ),
+            formula=z3.And(
+                [
+                    z3.Implies(
+                        z3.And(
+                            world.reminder_tick,
+                            world.mode == Mode.CLASSIC,
+                            world.turn_offered[turn],
+                            z3.Not(world.turn_claimed[turn]),
+                        ),
+                        world.turn_claim_reminder_count[turn]
+                        == world.round_offer_steps[turn],
+                    )
+                    for turn in range(TURNS)
+                ]
+            ),
+            tags=("claim", "reminder", "classic"),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-LATE-FILE-COUNTS",
+            sources=(
+                _decision("D-123"),
+                _scenario(
+                    "A late file counts and the host sees it marked late",
+                    "delivery.feature",
+                ),
+            ),
+            paraphrase=(
+                "A file that arrives after the deadline and before the round "
+                "moves on must count, and the app must mark the turn as late."
+            ),
+            formula=z3.And(
+                [
+                    z3.Implies(
+                        world.late_file_arrived[turn],
+                        z3.And(world.turn_submitted[turn], world.turn_marked_late[turn]),
+                    )
+                    for turn in range(TURNS)
+                ]
+            ),
+            tags=("deadline", "late"),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-STEPIN-RANK",
+            sources=(
+                _decision("D-123"),
+                _prd("REQ-FILL-002"),
+                _scenario("A person who steps in ranks higher for fill-ins", "fill_ins.feature"),
+            ),
+            paraphrase=(
+                "Inside a tier, a person who stepped in must rank before a "
+                "person who did not step in."
+            ),
+            formula=z3.And(
+                [
+                    z3.Implies(
+                        z3.And(
+                            z3.Or(
+                                z3.And(world.tier1_eligible[person][0], world.tier1_eligible[other][0]),
+                                z3.And(world.tier2_eligible[person][0], world.tier2_eligible[other][0]),
+                            ),
+                            world.step_in[person],
+                            z3.Not(world.step_in[other]),
+                        ),
+                        world.rank_before[person][other],
+                    )
+                    for person in range(PARTICIPANTS)
+                    for other in range(PARTICIPANTS)
+                    if person != other
+                ]
+            ),
+            tags=("fill-in", "rank"),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-LINK-OPEN-TURN",
+            sources=(
+                _decision("D-121"),
+                _decision("D-122"),
+                _decision("D-123"),
+                _scenario(
+                    "The bot answers a link from a person who cannot send a file now",
+                    "files.feature",
+                ),
+                _scenario("A link in the private thread counts like a DM link", "delivery.feature"),
+            ),
+            paraphrase=(
+                "The bot must download a link only while Round 1 is open or for "
+                "a person with a turn that takes a file. A link in the private "
+                "thread must follow the same rule as a link in a DM."
+            ),
+            formula=z3.And(
+                [
+                    z3.Implies(
+                        z3.Or(world.link_sent[person], world.link_in_thread[person]),
+                        world.link_download[person]
+                        == z3.Or(world.open_file_turn[person], world.round_one_open),
+                    )
+                    for person in range(PARTICIPANTS)
+                ]
+            ),
+            tags=("link", "security"),
         )
     )
 
@@ -2514,10 +2688,85 @@ def build_scenarios(world: World) -> list[Scenario]:
             id="S-REMINDER-ONE",
             name="The bot reminds the participant to claim",
             feature="specs/features/queue.feature",
-            precondition=world.reminder_tick,
+            precondition=z3.And(world.reminder_tick, world.mode == Mode.QUEUE),
             action=z3.BoolVal(True),
             postcondition=world.turn_claim_reminder_count[0] <= 1,
             rules=("R-REMINDER-ONE-PER-OFFER",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-ROUND-OFFER-LADDER",
+            name="An unclaimed round offer gets the deadline reminders",
+            feature="specs/features/deadlines_and_extensions.feature",
+            precondition=z3.And(
+                world.reminder_tick,
+                world.mode == Mode.CLASSIC,
+                world.turn_offered[0],
+                z3.Not(world.turn_claimed[0]),
+                world.round_offer_steps[0] == 3,
+            ),
+            action=z3.BoolVal(True),
+            postcondition=world.turn_claim_reminder_count[0] == 3,
+            rules=("R-ROUND-OFFER-LADDER",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-LATE-FILE-COUNTS",
+            name="A late file counts and the host sees it marked late",
+            feature="specs/features/delivery.feature",
+            precondition=world.late_file_arrived[0],
+            action=z3.BoolVal(True),
+            postcondition=z3.And(world.turn_submitted[0], world.turn_marked_late[0]),
+            rules=("R-LATE-FILE-COUNTS",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-STEPIN-RANK",
+            name="A person who steps in ranks higher for fill-ins",
+            feature="specs/features/fill_ins.feature",
+            precondition=z3.And(
+                world.tier1_eligible[0][0],
+                world.tier1_eligible[1][0],
+                world.step_in[1],
+                z3.Not(world.step_in[0]),
+            ),
+            action=z3.BoolVal(True),
+            postcondition=world.rank_before[1][0],
+            rules=("R-STEPIN-RANK",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-LINK-NO-TURN",
+            name="The bot answers a link from a person who cannot send a file now",
+            feature="specs/features/files.feature",
+            precondition=z3.And(
+                world.link_sent[0],
+                z3.Not(world.open_file_turn[0]),
+                z3.Not(world.round_one_open),
+            ),
+            action=z3.BoolVal(True),
+            postcondition=z3.Not(world.link_download[0]),
+            rules=("R-LINK-OPEN-TURN",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-THREAD-LINK",
+            name="A link in the private thread counts like a DM link",
+            feature="specs/features/delivery.feature",
+            precondition=z3.And(world.link_in_thread[0], world.open_file_turn[0]),
+            action=z3.BoolVal(True),
+            postcondition=world.link_download[0],
+            rules=("R-LINK-OPEN-TURN",),
             pending=False,
         )
     )

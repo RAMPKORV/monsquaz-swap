@@ -152,6 +152,10 @@ export function HandoverSheetDialog({
             <dt>Fill-ins</dt>
             <dd>{sheet.header.fillIns}</dd>
           </div>
+          <div>
+            <dt>Late files</dt>
+            <dd>{sheet.lateCells?.length ?? 0}</dd>
+          </div>
         </dl>
       ) : (
         <p className="card__meta" role="status">

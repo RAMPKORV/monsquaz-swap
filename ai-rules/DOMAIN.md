@@ -13,6 +13,8 @@ disagree, stop and decide which is wrong; record the decision.
 | **Participant** | A guild member who joins and seeds a track. |
 | **Fill-in** | A person the host adds to cover a stranded slot, or an eligible seeded participant. Never receives a track twice. |
 | **Seed** | The participant's initial track submission (Round 1 / version 1). |
+| **Step in** | A participant's opt-in from the track card or `/swap stepin` (D-123). A person who stepped in ranks first for fill-ins inside the tier. A second press removes the opt-in. It never makes a person eligible for a track that the rules refuse. |
+| **Late** | A participant file that arrives after the turn deadline and before the round moves on (D-123). The file counts, the receipt says so, and the host sees the turn marked late. A late Round 1 track is a late seed, not a late file. |
 | **Seed intake** | The queue-mode name for the seed phase. Queue mode has no rounds, so "Round 1" is wrong there. |
 | **Late seed** | A Round 1 track sent after the Round 1 deadline while Round 1 is still open, in both modes (D-117). The host accepts or declines it. A pending late seed blocks the roster lock. A running queue takes no new seeds. |
 | **Track / lineage** | The evolving file, identified by an opaque code; versions are append-only. |

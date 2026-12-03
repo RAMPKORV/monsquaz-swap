@@ -662,3 +662,15 @@ Feature: Host operations and recovery
     When the restore check finishes
     Then the DM to the participant gives one next step for each change
     And the DM names the deadline that is in effect now
+
+  Scenario: The host deletes an event while people can still join
+    Given an event with Round 1 open and fewer than 2 seeds
+    When the host confirms the delete
+    Then the app deletes the event and its seeds
+    And the app keeps every other event
+
+  Scenario: The runbook states the auto-skip opt-in honestly
+    Given an event in which the host turned on auto-skip with a grace of 4 hours
+    When the host exports the runbook
+    Then the runbook says that the bot skips a missed turn 4 hours after its deadline
+    And the runbook has no step that names a control that does not exist

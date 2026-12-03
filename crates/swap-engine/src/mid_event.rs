@@ -231,6 +231,7 @@ pub fn nudge_as(
         &Effect::Dm {
             user_id: user_id.to_string(),
             content: nudge_text(&transaction, &assignment),
+            file_ask: true,
         },
         now,
     )?;
@@ -303,8 +304,16 @@ fn phase_text(state: EventState, open: Option<&swap_db::EventRoundRecord>, queue
             "The swap has already started: Round {} is open.",
             round.round_no
         ),
+        // R4 participant S7: Round 1 already ran (D-116); the queue has no
+        // schedule and no rounds.
+        (None, EventState::ScheduleReview) if queue => {
+            "Joining is closed. The host starts the queue soon.".to_string()
+        }
         (None, EventState::ScheduleReview) => {
-            "The swap has not started yet. The host is checking the schedule.".to_string()
+            "Round 1 is closed. The host is building the schedule.".to_string()
+        }
+        (None, EventState::Paused) if queue => {
+            "The swap has already started. It is paused now.".to_string()
         }
         (None, EventState::Paused) => {
             "The swap has already started. It is paused between rounds now.".to_string()
@@ -347,19 +356,21 @@ pub fn welcome_fill_in(
         &PendingDelivery::Dm {
             user_id: user_id.to_string(),
             content,
+            file_ask: false,
         },
         now,
     )?;
     if let Some(pack) = pack {
+        let filename = crate::engine::delivered_pack_name(conn, &event, user_id, &pack.filename)?;
         enqueue_pending(
             conn,
             event_id,
             &PendingDelivery::Pack {
                 user_id: user_id.to_string(),
-                filename: pack.filename.clone(),
+                filename: filename.clone(),
                 sha256: pack.sha256.clone(),
                 caption: crate::engine::fill_in_pack_caption(
-                    &pack.filename,
+                    &filename,
                     &settings.track_extensions(),
                 ),
             },
@@ -422,19 +433,20 @@ pub fn welcome_signed_up(
         &PendingDelivery::Dm {
             user_id: user_id.to_string(),
             content: ask,
+            file_ask: true,
         },
         now,
     )?;
     if open && let Some(pack) = pack {
+        let filename = crate::engine::delivered_pack_name(conn, &event, user_id, &pack.filename)?;
         enqueue_pending(
             conn,
             event_id,
             &PendingDelivery::Pack {
                 user_id: user_id.to_string(),
-                filename: pack.filename.clone(),
                 sha256: pack.sha256.clone(),
                 caption: crate::engine::pack_caption(
-                    &pack.filename,
+                    &filename,
                     round
                         .as_ref()
                         .and_then(|row| row.deadline_at)
@@ -442,6 +454,7 @@ pub fn welcome_signed_up(
                     now,
                     &extensions,
                 ),
+                filename,
             },
             now,
         )?;
@@ -589,6 +602,20 @@ mod tests {
     use swap_db::{
         AssignmentRecord, Db, EventRecord, EventRepo, ParticipantRecord, ParticipantRepo,
     };
+
+    // R4 participant S7: a fill-in added during schedule review reads that
+    // Round 1 is closed, not that the swap has not started.
+    #[test]
+    fn the_welcome_phase_follows_the_mode() {
+        let review = phase_text(EventState::ScheduleReview, None, false);
+        assert_eq!(
+            review,
+            "Round 1 is closed. The host is building the schedule."
+        );
+        let queue = phase_text(EventState::ScheduleReview, None, true);
+        assert!(!queue.contains("schedule"), "{queue}");
+        assert!(!phase_text(EventState::Paused, None, true).contains("rounds"));
+    }
 
     fn event(db: &Db) {
         EventRepo::insert(

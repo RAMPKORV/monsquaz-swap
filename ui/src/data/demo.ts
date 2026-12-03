@@ -798,7 +798,7 @@ export async function demoHandover(scenario: Scenario): Promise<HandoverSheet> {
   return {
     header: {
       eventName: event?.name ?? "Demo swap",
-      mode: event?.mode ?? "Classic",
+      mode: event?.mode ?? "Rounds",
       scheduleVersion: plan.version,
       exportedAt: fixture.now,
       rounds: plan.totalRounds,

@@ -1721,11 +1721,11 @@ describe("App", () => {
     expect(open).toBeEnabled();
     // The help does not repeat the date the field shows.
     expect(screen.queryByText(/The seed round closes at/)).toBeNull();
-    const field = screen.getByLabelText("Seed deadline");
+    const field = screen.getByLabelText("Round 1 deadline");
     expect(field).not.toHaveAttribute("aria-invalid");
     fireEvent.change(field, { target: { value: "2000-01-01T10:00" } });
     expect(field).toHaveAttribute("aria-invalid", "true");
-    const error = screen.getByText("Choose a seed deadline from now up to 1 year ahead.");
+    const error = screen.getByText("Choose a Round 1 deadline from now up to 1 year ahead.");
     expect(field.getAttribute("aria-describedby")).toContain(error.id);
   });
 
@@ -1734,13 +1734,13 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
 
-    expect(screen.queryByLabelText("Seed deadline")).toBeNull();
-    expect(screen.getByText("Seed deadline passed")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Round 1 deadline")).toBeNull();
+    expect(screen.getByText("Round 1 deadline passed")).toBeInTheDocument();
     const choose = screen.getByRole("button", {
       name: "Choose a new deadline",
     });
     fireEvent.click(choose);
-    const field = await screen.findByLabelText("Seed deadline");
+    const field = await screen.findByLabelText("Round 1 deadline");
     expect(zonedEpoch((field as HTMLInputElement).value, "Europe/Stockholm")).toBeGreaterThan(
       nowSecs(),
     );
@@ -1751,7 +1751,7 @@ describe("App", () => {
     setUrl("?demo=1&state=seed-setup&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    const field = screen.getByLabelText("Seed deadline");
+    const field = screen.getByLabelText("Round 1 deadline");
     expect(zonedEpoch((field as HTMLInputElement).value, "Europe/Stockholm")).toBeGreaterThan(
       nowSecs(),
     );

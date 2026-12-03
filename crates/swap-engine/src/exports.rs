@@ -83,7 +83,7 @@ pub struct Runbook {
     pub revealed: bool,
     pub participants: usize,
     pub tracks: usize,
-    /// All rounds: the seed round plus the exchange rounds.
+    /// All rounds: Round 1 plus the rounds that pass each track on.
     pub rounds: u32,
     pub reveal_at: Option<i64>,
     pub settings: Vec<RunbookSetting>,
@@ -100,7 +100,7 @@ pub struct RunbookSetting {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunbookDeadline {
-    /// R1 is the seed round.
+    /// The real round number: R1 is Round 1 (D-116).
     pub round: u32,
     pub phase: String,
     pub at: i64,
@@ -150,9 +150,9 @@ pub fn runbook(db: &Db, event_id: &str, now: i64) -> Result<Runbook, EngineError
                 phase: if round.kind == RoundKind::Seed {
                     round_1_label(settings.mode).to_string()
                 } else if round.final_round {
-                    "Final exchange round".to_string()
+                    "Final round".to_string()
                 } else {
-                    "Exchange round".to_string()
+                    "Round".to_string()
                 },
                 at,
                 status: round_status(round.status).to_string(),
@@ -200,10 +200,11 @@ fn runbook_settings(settings: &EventSettings, exchange_rounds: u32) -> Vec<Runbo
         value,
     };
     let rounds = match (settings.mode, exchange_rounds) {
-        (Mode::Queue, rounds) => format!("{rounds} offer rounds after the seed intake"),
-        (Mode::Classic, 0) => "1 in total: R1 is the seed round".to_string(),
+        // D-116: the queue has no rounds; Round 1 is a normal round.
+        (Mode::Queue, _) => "none: the queue offers each track as it frees up".to_string(),
+        (Mode::Classic, 0) => "1 in total".to_string(),
         (Mode::Classic, rounds) => format!(
-            "{} in total: R1 is the seed round, R2–R{} are the exchange rounds",
+            "{} in total: Round 1 takes the first tracks; Rounds 2–{} pass each track on",
             rounds + 1,
             rounds + 1
         ),
@@ -288,7 +289,10 @@ fn runbook_steps(
         RunbookStep {
             number: 1,
             title: "Setup".to_string(),
-            when: "Before the seed round.".to_string(),
+            when: match settings.mode {
+                Mode::Classic => "Before Round 1 opens.".to_string(),
+                Mode::Queue => "Before joining opens.".to_string(),
+            },
             bot: "Sends the test DM when you ask. It sends nothing else yet.".to_string(),
             host: "Connect the bot. Map the channels. Create the event. Read the warnings."
                 .to_string(),
@@ -317,12 +321,23 @@ fn runbook_steps(
             }
             .to_string(),
         },
-        RunbookStep {
-            number: 3,
-            title: "Lock the participants and schedule".to_string(),
-            when: "After the seed round closes and before R2 opens.".to_string(),
-            bot: "Posts that the event has started.".to_string(),
-            host: "Read the warnings. Lock the participants. Lock the schedule.".to_string(),
+        // R4 host S2: Close Round 1 fixes the participants, so no step says
+        // "lock the participants". The queue has no schedule.
+        match settings.mode {
+            Mode::Classic => RunbookStep {
+                number: 3,
+                title: "Build and lock the schedule".to_string(),
+                when: "After Round 1 closes and before Round 2 opens.".to_string(),
+                bot: "Posts that the event has started when you start it.".to_string(),
+                host: "Build the schedule. Read the warnings. Lock the schedule, then start the event.".to_string(),
+            },
+            Mode::Queue => RunbookStep {
+                number: 3,
+                title: "Start the queue".to_string(),
+                when: "After joining closes.".to_string(),
+                bot: "Posts that the event has started and offers the tracks that arrived.".to_string(),
+                host: "Press Start the queue. The queue has no schedule to build or lock.".to_string(),
+            },
         },
     ];
     if settings.mode == Mode::Classic && exchange_rounds > 0 {
@@ -339,17 +354,13 @@ fn runbook_steps(
                 });
             steps.push(RunbookStep {
                 number: steps.len() as u32 + 1,
-                title: format!("R{round} exchange round"),
+                title: format!("Round {round}"),
                 when: deadline,
                 bot: format!(
-                    "Sends one offer DM for each turn. The claim window is {}. A claim reminder follows {}. At the deadline it sends the host a decision card, not a round change.",
-                    duration_with_seconds(settings.claim_window_secs),
-                    settings
-                        .claim_reminder_secs
-                        .map(duration_with_seconds)
-                        .unwrap_or_else(|| "never".to_string())
+                    "Sends one offer DM for each turn. An offer stays open until the round deadline. Reminders go out at 50, 80, and 95 percent of the round. {}",
+                    missed_turn_line(settings)
                 ),
-                host: "Watch the offers and claims. Answer each deadline decision: extend, skip, reassign, or wait. Record the reason for an override.".to_string(),
+                host: "Watch the offers and claims. Answer each deadline decision: extend, skip, reassign, or wait. Record the reason for an override. Open the next round when this one is done.".to_string(),
             });
         }
     } else {
@@ -370,7 +381,10 @@ fn runbook_steps(
                     .unwrap_or_else(|| "never".to_string()),
                 duration_with_seconds(settings.queue_wave_offset_secs)
             ),
-            host: "Run the batches. Help anyone who did not receive an offer. Answer each deadline decision. Do not auto-advance.".to_string(),
+            host: format!(
+                "Run the batches. Help anyone who did not receive an offer. Answer each deadline decision. {}",
+                missed_turn_line(settings)
+            ),
         });
     }
     steps.push(RunbookStep {
@@ -392,6 +406,18 @@ fn runbook_steps(
     steps
 }
 
+/// What happens to a missed turn, stated honestly (R4 host S2, D-117): the
+/// host decides, unless the host turned on the auto-skip opt-in.
+fn missed_turn_line(settings: &EventSettings) -> String {
+    match settings.auto_skip_grace_hours {
+        None => "At a deadline the bot asks you to decide; it never moves the event on by itself."
+            .to_string(),
+        Some(hours) => format!(
+            "At a deadline the bot asks you to decide. Auto-skip is on: the bot skips a missed turn {hours} hours after its deadline."
+        ),
+    }
+}
+
 fn seed_instruction(settings: &EventSettings) -> String {
     let send = "send one track to the bot in a direct message";
     let opening = if settings.mode == Mode::Queue {
@@ -409,14 +435,15 @@ fn runbook_recovery(settings: &EventSettings) -> Vec<RunbookRecovery> {
         situation: situation.to_string(),
         action,
     };
-    vec![
-        row(
-            "An offer is not claimed",
-            format!(
-                "The claim window is {}. Then the offer returns to the queue, the person moves down the fill-in list, and you get a notice. The same person gets the track again only as a last resort.",
-                duration_with_seconds(settings.claim_window_secs)
-            ),
+    let unclaimed = match settings.mode {
+        Mode::Queue => format!(
+            "The claim window is {}. Then the offer returns to the queue, the person moves down the fill-in list, and you get a notice. The same person gets the track again only as a last resort.",
+            duration_with_seconds(settings.claim_window_secs)
         ),
+        Mode::Classic => "The offer stays open until the round deadline, with reminders. Then the person moves down the fill-in list, the track needs a fill-in, and you get a notice.".to_string(),
+    };
+    let mut rows = vec![
+        row("An offer is not claimed", unclaimed),
         row(
             "A person editing skips",
             format!(
@@ -426,16 +453,16 @@ fn runbook_recovery(settings: &EventSettings) -> Vec<RunbookRecovery> {
         ),
         row(
             "A deadline passes",
-            "The bot sends a decision card. Extend, skip, reassign, or wait. The bot never advances a round alone.".to_string(),
+            format!(
+                "Extend, skip, reassign, or wait. {}",
+                missed_turn_line(settings)
+            ),
         ),
         row(
             "The bot goes offline",
             "Participants can still send DMs. The bot reads them on reconnect. Do not start a second bot session. Extend the deadlines by the outage time if you must.".to_string(),
         ),
-        row(
-            "The schedule no longer fits",
-            "Repair the groups before the start. After the start, use fill-ins and move the round deadline.".to_string(),
-        ),
+
         row(
             "A file looks malicious",
             "Do not distribute it. Warn the recipients. Keep the file for the report.".to_string(),
@@ -456,7 +483,18 @@ fn runbook_recovery(settings: &EventSettings) -> Vec<RunbookRecovery> {
             "The bot token leaks",
             "Stop the bot. Rotate the token. Follow the security policy.".to_string(),
         ),
-    ]
+    ];
+    // The queue has no schedule to repair (R4 host S2).
+    if settings.mode == Mode::Classic {
+        rows.insert(
+            4,
+            row(
+                "The schedule no longer fits",
+                "Repair the groups before the start. After the start, use fill-ins and move the round deadline.".to_string(),
+            ),
+        );
+    }
+    rows
 }
 
 fn mode_label(mode: Mode) -> &'static str {

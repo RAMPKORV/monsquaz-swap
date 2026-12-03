@@ -357,16 +357,25 @@ async fn help_and_step_in_use_participant_words() {
     command(&service, &user_id, SlashCommand::Help).await;
     let help = last_dm(&discord, &user_id);
     assert!(help.contains("Send the file here in this DM."), "{help}");
+    // R4 participant M2: a person with closed DMs reads the thread rule.
+    assert!(
+        help.contains("mention the bot in the same message as your file or link."),
+        "{help}"
+    );
     assert!(help.contains("its card stays in this chat"), "{help}");
     assert!(
         help.contains("Extend, Pause, Leave, Skip, Title, and Step in"),
         "{help}"
     );
     assert!(help.contains("/swap status"), "{help}");
+    // D-123: Step in is a real opt-in; pressing again undoes it.
     command(&service, &user_id, SlashCommand::StepIn).await;
     let step_in = last_dm(&discord, &user_id);
-    assert!(step_in.contains("step in"), "{step_in}");
+    assert!(step_in.contains("You stepped in."), "{step_in}");
     assert!(!step_in.to_lowercase().contains("fill-in"), "{step_in}");
+    command(&service, &user_id, SlashCommand::StepIn).await;
+    let undone = last_dm(&discord, &user_id);
+    assert!(undone.contains("You no longer step in."), "{undone}");
 }
 
 #[tokio::test]
@@ -380,7 +389,7 @@ async fn the_offer_explains_itself_in_a_private_answer() {
     let reply = last_reply(&discord);
     assert_eq!(
         reply.content,
-        "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes to someone else. You are asked later than others when a track needs an extra editor."
+        "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends, the track goes to someone else, and you are asked later for extra editors."
     );
     assert_eq!(discord.sent_dms().len(), before, "the answer stays private");
 }
@@ -1111,6 +1120,13 @@ async fn a_file_in_the_fallback_thread_is_accepted() {
         .unwrap()
         .expect("the thread file joins the person");
     assert_eq!(format!("{:?}", participant.membership), "Seeded");
+    // R4 participant S4: a thread file never moves the DM read cursor.
+    assert!(
+        swap_db::DmCursorRepo::get(db.conn(), &user(0))
+            .unwrap()
+            .is_none_or(|cursor| cursor.channel_id != "thread-1"
+                && cursor.last_seen_message_id.as_deref() != Some("m-thread-1"))
+    );
 }
 
 // TODO(scenario): A guild file outside a fallback thread is ignored (participant review, proposal pending approval)
@@ -1197,7 +1213,7 @@ async fn a_thread_message_without_a_file_gets_one_mention_hint() {
         messages[0]
             .message
             .content
-            .contains("Mention <@99> in the same message as your file."),
+            .contains("Mention <@99> in the same message as your file or link."),
         "{}",
         messages[0].message.content
     );
@@ -1392,6 +1408,52 @@ fn signup_open_with(settings: EventSettings) -> Fixture {
         store,
         _directory: directory,
     }
+}
+
+// R4 participant S1: /swap join after a seed says the seed is in and that a
+// new file replaces it before the deadline. Round 1 is running, so it never
+// says "Wait for the host to start".
+// scenario: Join after a seed names the replace window
+#[tokio::test]
+async fn join_after_a_seed_names_the_replace_window() {
+    let fixture = signup_open();
+    join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            display_name: "User 0",
+            timezone: "UTC",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(0),
+        },
+        T0,
+    )
+    .unwrap();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &user(0), SlashCommand::Join).await;
+    let join = last_dm_message(&discord, &user(0));
+    assert!(
+        join.content.contains(&format!(
+            "Your seed is in. A new file before <t:{}:f> replaces it.",
+            T0 + 1_000_000
+        )),
+        "{}",
+        join.content
+    );
+    assert!(
+        join.content.contains("When Round 1 closes"),
+        "{}",
+        join.content
+    );
+    assert!(
+        !join.content.contains("Wait for the host to start"),
+        "{}",
+        join.content
+    );
 }
 
 fn participant(db: &Arc<Mutex<Db>>, user_id: &str) -> swap_db::ParticipantRecord {
@@ -3101,6 +3163,39 @@ async fn an_early_signup_hears_once_when_round_one_opens() {
     );
 }
 
+// R4 participant S7: before Round 1 opens, a person can still join with
+// /swap join, so a file from a stranger names that step.
+// scenario: A file from a stranger before Round 1 names the join command
+#[tokio::test]
+async fn a_file_from_a_stranger_in_draft_names_the_join_command() {
+    let (service, discord, _db, _directory) = service(draft_event(false));
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new("user-77"),
+            channel_id: DiscordChannelId::new("dm-77"),
+            message_id: MessageId::new("m-77"),
+            author_name: None,
+            author_handle: None,
+            attachment: DmAttachment {
+                id: "a-77".to_string(),
+                filename: "seed.it".to_string(),
+                size: 64,
+                url: "https://cdn.example/seed.it".to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    let answer = last_dm_message(&discord, "user-77");
+    assert!(
+        answer
+            .content
+            .contains("Run /swap join in the server first."),
+        "{}",
+        answer.content
+    );
+}
+
 // scenario: The host opens Round 1 with the pack
 #[tokio::test]
 async fn the_pack_tells_an_early_signup_that_round_one_started() {
@@ -3118,7 +3213,18 @@ async fn the_pack_tells_an_early_signup_that_round_one_started() {
         .filter(|sent| sent.user_id.0 == "user-09")
         .collect();
     assert_eq!(packs.len(), 1);
-    assert_eq!(packs[0].file.filename, "pack.zip");
+    // D-116, R4 participant S6: the pack is the Round 1 input, so it arrives
+    // as Event-R1-Name with the host file's extension.
+    let name = &packs[0].file.filename;
+    assert!(
+        name.starts_with("Test-Swap-R1-") && name.ends_with(".zip"),
+        "{name}"
+    );
+    assert!(
+        !packs[0].file.caption.contains("pack.zip"),
+        "{}",
+        packs[0].file.caption
+    );
     assert!(
         packs[0].file.caption.contains("Round 1 has started."),
         "{}",
@@ -3255,6 +3361,7 @@ fn a_receipt_names_the_version_and_the_next_action() {
             Effect::Dm {
                 user_id: to,
                 content,
+                ..
             } if to == &user_id => Some(content.clone()),
             _ => None,
         })

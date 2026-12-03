@@ -448,6 +448,7 @@ pub fn restore_removed(
         &PendingDelivery::Dm {
             user_id: user_id.to_string(),
             content: RESTORED_TEXT.to_string(),
+            file_ask: false,
         },
         now,
     )?;
@@ -742,6 +743,7 @@ pub fn answer_restore(
                     "The host declined your request. You stay out of the event.".to_string()
                 }
             },
+            file_ask: false,
         },
         now,
     )?;

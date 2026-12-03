@@ -12,8 +12,7 @@ const entries: AuditEntry[] = [
     actor: "Host",
     action: "Deadline extended",
     subject: "SP6SB8 · Hana (R3)",
-    reason:
-      "The host gave Hana six more hours because the file was still rendering.",
+    reason: "The host gave Hana six more hours because the file was still rendering.",
     changes: [{ label: "Due date", before: "16 Nov, 21:00", after: "17 Nov, 03:00" }],
     details: [{ label: "Extra hours", value: "6" }],
     code: "A-0042",
@@ -86,9 +85,7 @@ describe("AuditLogView", () => {
     );
     const exportButton = screen.getByRole("button", { name: "Export CSV" });
     expect(exportButton).toBeDisabled();
-    expect(exportButton).toHaveAccessibleDescription(
-      "No entries are recorded yet.",
-    );
+    expect(exportButton).toHaveAccessibleDescription("No entries are recorded yet.");
   });
 
   // TODO(scenario): map "The empty audit log states its fact once" after approval.
@@ -105,9 +102,7 @@ describe("AuditLogView", () => {
     expect(screen.getByText("No event yet")).toBeInTheDocument();
     // One visible statement: the header must not repeat it.
     expect(screen.getByText("Audit log").parentElement).toBeTruthy();
-    expect(
-      document.querySelector(".page-header__description")?.textContent,
-    ).toBe("");
+    expect(document.querySelector(".page-header__description")?.textContent).toBe("");
   });
 
   // scenario: An audit entry without a reason shows no Reason label
@@ -144,9 +139,7 @@ describe("AuditLogView", () => {
     renderView();
     expect(screen.getByText("SP6SB8 · Hana (Round 3)")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "The host gave Hana six more hours because the file was still rendering.",
-      ),
+      screen.getByText("The host gave Hana six more hours because the file was still rendering."),
     ).toBeInTheDocument();
   });
 
@@ -199,24 +192,16 @@ describe("AuditLogView", () => {
       ),
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Before and after")).toBeInTheDocument();
-    expect(
-      within(dialog).getAllByText("16 Nov, 21:00").length,
-    ).toBeGreaterThan(0);
-    expect(
-      within(dialog).getAllByText("17 Nov, 03:00").length,
-    ).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText("16 Nov, 21:00").length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText("17 Nov, 03:00").length).toBeGreaterThan(0);
     expect(within(dialog).getByText("Extra hours")).toBeInTheDocument();
   });
 
   it("adds no per-row Open label", () => {
     renderView();
     // The row itself opens, so no cell or column repeats the verb.
-    expect(
-      screen.queryByRole("button", { name: /Open|Show entry/ }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("columnheader", { name: /Details|Open/ }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /Open|Show entry/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /Details|Open/ })).toBeNull();
   });
 
   it("opens and closes with the keyboard and puts focus back", () => {
@@ -226,9 +211,7 @@ describe("AuditLogView", () => {
     row.focus();
     expect(row).toHaveFocus();
     fireEvent.keyDown(row, { key: "Enter" });
-    expect(
-      screen.getByRole("dialog", { name: "Deadline extended · A-0042" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Deadline extended · A-0042" })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(row).toHaveFocus();
@@ -239,9 +222,7 @@ describe("AuditLogView", () => {
     const row = screen.getByText("Night Shift Vol. 2").closest("tr")!;
     row.focus();
     fireEvent.keyDown(row, { key: " " });
-    expect(
-      screen.getByRole("dialog", { name: "Event created · A-0001" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Event created · A-0001" })).toBeInTheDocument();
   });
 });
 
@@ -318,5 +299,35 @@ describe("AuditLogView with Hide names on (R2 M3)", () => {
   it("shows the names when names are visible", () => {
     renderMasked(false);
     expect(screen.getByRole("table")).toHaveTextContent("Mira's seed · Kwame (Round 3)");
+  });
+});
+
+// D-123: one audit filter covers Stepped in and Step in undone.
+describe("the Step in audit filter", () => {
+  it("groups both Step in actions under one option", () => {
+    const step = (id: string, action: string): AuditEntry => ({
+      ...entries[1]!,
+      id,
+      action,
+      subject: "Mira",
+      reason: "The person pressed Step in.",
+    });
+    render(
+      <AuditLogView
+        entries={[step("audit-9", "Stepped in"), step("audit-8", "Step in undone"), ...entries]}
+        hasEvent
+        timezone="Europe/Stockholm"
+        onExport={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const filter = screen.getByLabelText("Filter by action");
+    const options = within(filter)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(options).toContain("Step in");
+    expect(options).not.toContain("Stepped in");
+    fireEvent.change(filter, { target: { value: "Step in" } });
+    expect(screen.getByRole("status")).toHaveTextContent(/^2 of/);
   });
 });

@@ -342,6 +342,26 @@ fn format_list(extensions: &[String]) -> String {
 /// zip, make a track, export it in one named format, send that file. A
 /// reference track asks for its style, not its audio. The seed deadline is
 /// only a future action while it is in the future.
+/// The delivered name of the starter pack for one person (D-116, R4
+/// participant S6): `<Event>-R1-<Name>.<ext>` in rounds mode.
+pub(crate) fn delivered_pack_name(
+    conn: &swap_db::Connection,
+    event: &swap_db::EventRecord,
+    user_id: &str,
+    pack_filename: &str,
+) -> Result<String, EngineError> {
+    let queue = parse_settings(event)?.mode == crate::settings::Mode::Queue;
+    let name = ParticipantRepo::get(conn, &event.id, user_id)?
+        .map(|participant| participant.display_name)
+        .unwrap_or_default();
+    Ok(crate::copy::pack_file_name(
+        &event.name,
+        queue,
+        &name,
+        pack_filename,
+    ))
+}
+
 pub(crate) fn pack_caption(
     filename: &str,
     deadline_at: i64,
@@ -408,18 +428,19 @@ fn pack_steps(filename: &str, extensions: &[String], send: &str) -> String {
 
 pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(
-        &event,
-        EventState::Signup,
-        "lock the participants",
-        "signup",
-    )?;
+    // D-122: rounds mode closes Round 1; queue mode closes joining.
+    let action = if parse_settings(&event)?.mode == crate::settings::Mode::Queue {
+        "close joining"
+    } else {
+        "close Round 1"
+    };
+    require_state(&event, EventState::Signup, action, "signup")?;
     let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::Signup {
         return Err(EngineError::WrongEventState {
-            action: "lock the participants",
+            action,
             state: current.state,
             expected: "signup",
         });
@@ -471,6 +492,7 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
                         parse_settings(&event)?.mode == crate::settings::Mode::Queue,
                     )
                     .to_string(),
+                    file_ask: false,
                 },
                 now,
             )?;
@@ -580,6 +602,7 @@ pub fn add_availability(
         &Effect::Dm {
             user_id: participant_id.to_string(),
             content: crate::copy::away_text(starts_at, ends_at),
+            file_ask: false,
         },
         now,
     )?;
@@ -768,6 +791,7 @@ fn start_event_inner(
             &Effect::Dm {
                 user_id: person.clone(),
                 content: crate::copy::away_rounds(&rounds),
+                file_ask: false,
             },
             now,
         )?;

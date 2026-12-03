@@ -31,8 +31,6 @@ pub struct EventDeleteReport {
 pub enum EventDeleteError {
     #[error("the event does not exist")]
     NotFound,
-    #[error("people can still join the event. Close joining, then delete the event.")]
-    JoiningOpen,
     #[error("the event has an open round. Finish the round, then delete the event.")]
     OpenRound,
     #[error("the event has a live offer. Finish the round, then delete the event.")]
@@ -86,10 +84,14 @@ pub fn delete_event(
 }
 
 fn refuse_live_work(conn: &Connection, event: &EventRecord) -> Result<(), EventDeleteError> {
-    if event.state == EventState::Signup {
-        return Err(EventDeleteError::JoiningOpen);
-    }
-    if RoundRepo::open_for_event(conn, &event.id)?.is_some() {
+    // R4 host M2: while Round 1 is open (people can still join, paused or
+    // not), only seeds exist and no turn is live, so the host can delete the
+    // event behind the UI confirm. A Round 1 with fewer than two seeds is
+    // otherwise a dead end.
+    let joining = matches!(event.state, EventState::Signup | EventState::Paused);
+    if RoundRepo::open_for_event(conn, &event.id)?
+        .is_some_and(|round| !(joining && round.round_no == 1))
+    {
         return Err(EventDeleteError::OpenRound);
     }
     let live: Option<String> = conn

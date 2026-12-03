@@ -6755,6 +6755,32 @@ select.input {
   margin: 0;
 }
 
+/* D-123: the A/B compare player. The side switch, play, and the time sit on one
+   row that wraps on a narrow window. */
+.compare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.compare__turn {
+  margin: 0;
+}
+
+.compare__deck,
+.compare__sides {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.compare__time {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

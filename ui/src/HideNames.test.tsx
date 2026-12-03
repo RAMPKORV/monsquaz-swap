@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import App from "./App";
 import { resetDemoPlan, resetDemoReveal } from "./data/client";
+import fixture from "./data/fixtures/schedule-review.json";
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
   isPermissionGranted: vi.fn().mockResolvedValue(true),
@@ -73,5 +74,40 @@ describe("one Hide names switch (R2 S2)", () => {
       "aria-pressed",
       "true",
     );
+  });
+});
+
+describe("Hide names masks who edits what (R4 M3, D-123)", () => {
+  // scenario: Hide names masks the schedule matrix
+  it("shows no participant name in the schedule matrix or graph", async () => {
+    const plan = fixture.views.plan as {
+      matrix: { cells: { participantName: string }[] }[];
+      seedOwners: { ownerName: string }[];
+    };
+    const names = new Set(
+      plan.matrix.flatMap((row) => row.cells.map((cell) => cell.participantName)).filter(Boolean),
+    );
+    expect(names.size).toBeGreaterThan(1);
+    window.history.pushState({}, "", "/?demo=1&state=schedule-review&view=plan");
+    render(<App />);
+    const matrix = await screen.findByRole("table", { name: /assignment matrix/ });
+    // Off by default: the host sees every name.
+    expect(
+      within(matrix)
+        .getAllByText(/\S/)
+        .some((node) => names.has(node.textContent ?? "")),
+    ).toBe(true);
+    const topbar = document.querySelector<HTMLElement>(".topbar")!;
+    fireEvent.click(within(topbar).getByRole("button", { name: "Hide names" }));
+    const main = document.querySelector<HTMLElement>("main")!;
+    const text = main.textContent ?? "";
+    const labels = Array.from(main.querySelectorAll("[aria-label],[title]"))
+      .map((node) => `${node.getAttribute("aria-label") ?? ""} ${node.getAttribute("title") ?? ""}`)
+      .join(" ");
+    for (const name of names) {
+      expect(text, name).not.toMatch(new RegExp(`\\b${name}\\b`));
+      expect(labels, name).not.toMatch(new RegExp(`\\b${name}\\b`));
+    }
+    expect(within(matrix).getAllByText("Person").length).toBeGreaterThan(0);
   });
 });

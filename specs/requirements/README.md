@@ -5,8 +5,10 @@ This directory holds the finite Z3 model for the normative rules (D-076).
 `docs/generated/REQUIREMENT_CONSISTENCY.md`.
 
 The pilot scope is the fill-in, leave, handoff, scheduling, queue expiry,
-re-offer, claim reminder, zoned release, and outage hold rules. The model
-has 44 formalized scenarios and 52 rules. The other scenarios are outside
+re-offer, claim reminder, zoned release, and outage hold rules. D-121 to D-123
+add the rounds-mode reminder ladder, the late file, the Step in rank, and the
+link rule for a DM and the private thread. The model has 49 formalized
+scenarios and 56 rules. The other scenarios are outside
 the modeled scope. PASS means model satisfiability and
 entailment, not implementation.
 

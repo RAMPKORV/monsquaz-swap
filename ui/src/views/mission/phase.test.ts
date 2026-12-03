@@ -66,7 +66,7 @@ describe("mission phase line", () => {
     });
     // D-116: classic keeps Round 1; joining names the signup inside it.
     expect(missionPhaseLine(joining, "Europe/Stockholm")).toBe(
-      "Round 1 is open · joining · seed deadline in 6h",
+      "Round 1 is open · joining · deadline in 6h",
     );
     expect(missionPhaseLine({ ...joining, mode: "Queue" }, "Europe/Stockholm")).toBe(
       "Joining is open · closes in 6h",
@@ -263,7 +263,7 @@ describe("quiet line", () => {
       expect(line).toBe(
         mode === "Queue"
           ? "The joining deadline passed. Close joining when you are ready."
-          : "The seed deadline passed. Close Round 1 when you are ready.",
+          : "The Round 1 deadline passed. Close Round 1 when you are ready.",
       );
     }
   });
@@ -289,7 +289,9 @@ describe("join card phase", () => {
 
   /** A phrase that sells a join the event no longer offers. */
   const sellsJoin = (text: string) =>
-    /Joining is open|Make one track|before the seed deadline|Copy join instructions/.test(text);
+    /Joining is open|Make one track|before the (seed|Round 1|joining) deadline|Copy join instructions/.test(
+      text,
+    );
 
   const joining = event({
     stage: "Join phase",
@@ -339,7 +341,9 @@ describe("join card phase", () => {
     for (const mode of ["Classic", "Queue"] as const) {
       const card = joinCard(event({ ...joining, mode, seedDeadlineAt: now - 3 * 3600 }));
       expect(card.open).toBe(true);
-      expect(card.meta).toBe(mode === "Queue" ? "Joining deadline passed" : "Seed deadline passed");
+      expect(card.meta).toBe(
+        mode === "Queue" ? "Joining deadline passed" : "Round 1 deadline passed",
+      );
       expect(card.note).toContain(
         `People can still join until you ${mode === "Queue" ? "close joining" : "close Round 1"}.`,
       );
@@ -371,9 +375,16 @@ describe("join card phase", () => {
     expect(card.open).toBe(true);
   });
 
-  // MSW-113: a paused event is not a locked roster, and it takes no seed.
-  it("closes the join card while the event is paused", () => {
-    const card = joinCard(event({ ...joining, phase: "paused", stage: "Paused" }));
+  // MSW-113, D-055 (R4 S4): a paused signup still takes seeds; the deadline waits.
+  // scenario: A paused Round 1 still takes seeds
+  it("keeps the join card open while a paused signup takes seeds", () => {
+    const paused = joinCard(event({ ...joining, phase: "paused", stage: "Paused" }));
+    expect(paused.open).toBe(true);
+    expect(paused.meta).toBe("Joining is paused");
+    expect(paused.note).toBe("Seeds still arrive. The deadline waits.");
+    const card = joinCard(
+      event({ ...joining, phase: "paused", stage: "Paused", seedRoundOpen: false }),
+    );
     expect(card.open).toBe(false);
     expect(card.note).toBe("The event is paused.");
     expect(card.headline).not.toContain("participants are fixed");
@@ -397,7 +408,7 @@ describe("join card phase", () => {
         expect(card.meta).toBe("Joining is closed");
       }
     }
-    expect(joinCard(states[2]!).meta).toBe("Seed deadline passed");
+    expect(joinCard(states[2]!).meta).toBe("Round 1 deadline passed");
     expect(canCloseJoin(states[2]!)).toBe(true);
   });
 

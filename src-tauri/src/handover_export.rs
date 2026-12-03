@@ -5,7 +5,25 @@
 //! The page uses the host time zone, has no script, and prints on landscape
 //! pages with the table header repeated.
 
+use serde::Serialize;
 use swap_engine::{HandoverRow, HandoverSheet, local_time, utc_iso};
+
+/// D-123: a submitted cell whose file arrived after its deadline. The file
+/// counts; the sheet marks it late.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LateCell {
+    /// The round as people see it. R1 is the seed round.
+    pub round: u32,
+    pub track_code: String,
+}
+
+fn is_late(late: &[LateCell], row: &HandoverRow) -> bool {
+    row.status == "submitted"
+        && late
+            .iter()
+            .any(|cell| cell.round == row.round && cell.track_code == row.track_code)
+}
 
 /// The exact column order. A tool that reads the sheet can rely on it.
 /// The three last columns are the host-only change summary (D-102). They are
@@ -78,7 +96,7 @@ fn field(value: &str) -> String {
 
 /// A printable page. It has no script and no remote asset, so a saved file
 /// opens and prints offline.
-pub fn handover_html(sheet: &HandoverSheet, timezone: &str) -> String {
+pub fn handover_html(sheet: &HandoverSheet, timezone: &str, late: &[LateCell]) -> String {
     let mut rows = String::new();
     for row in &sheet.rows {
         let status_class = match row.status.as_str() {
@@ -89,7 +107,7 @@ pub fn handover_html(sheet: &HandoverSheet, timezone: &str) -> String {
         };
         rows.push_str(&format!(
             "<tr><td class=\"num\">{}</td><td class=\"mono\">{}</td><td>{}</td>\
-             <td>{}</td><td>{}</td><td><span class=\"{status_class}\">{}</span>{}</td>\
+             <td>{}</td><td>{}</td><td><span class=\"{status_class}\">{}</span>{}{}</td>\
              <td class=\"nowrap\">{}</td><td class=\"mono hash\">{}</td>\
              <td class=\"num\">{}</td>{}</tr>\n",
             row.round,
@@ -100,6 +118,11 @@ pub fn handover_html(sheet: &HandoverSheet, timezone: &str) -> String {
             escape(&row.status),
             if row.fill_in {
                 " <span class=\"tag\">fill-in</span>"
+            } else {
+                ""
+            },
+            if is_late(late, row) {
+                " <span class=\"tag\">late</span>"
             } else {
                 ""
             },
@@ -351,7 +374,7 @@ mod tests {
 
     #[test]
     fn the_printable_page_has_no_script_and_repeats_the_header() {
-        let html = handover_html(&sheet(), "Europe/Stockholm");
+        let html = handover_html(&sheet(), "Europe/Stockholm", &[]);
         assert!(html.contains("<!doctype html>"));
         assert!(!html.contains("<script"));
         assert!(html.contains("@media print"));
@@ -363,9 +386,21 @@ mod tests {
         assert!(html.contains(">fill-in</span>"));
     }
 
+    // D-123: a late file counts, and the printed sheet marks its cell late.
+    #[test]
+    fn the_printable_page_marks_a_late_file() {
+        let late = [LateCell {
+            round: 3,
+            track_code: "SAAAA".to_string(),
+        }];
+        let html = handover_html(&sheet(), "Europe/Stockholm", &late);
+        assert_eq!(html.matches(">late</span>").count(), 1);
+        assert!(!handover_html(&sheet(), "Europe/Stockholm", &[]).contains(">late</span>"));
+    }
+
     #[test]
     fn the_printable_page_shows_the_change_and_the_new_names() {
-        let html = handover_html(&sheet(), "Europe/Stockholm");
+        let html = handover_html(&sheet(), "Europe/Stockholm", &[]);
         assert!(html.contains("<th>Length</th><th>What changed</th>"));
         assert!(html.contains("<td class=\"num\">3:04</td>"));
         assert!(html.contains("12 s longer · 1 sample added"));

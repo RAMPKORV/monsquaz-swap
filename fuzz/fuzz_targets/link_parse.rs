@@ -11,6 +11,13 @@ fuzz_target!(|data: &[u8]| {
     if let Some(link) = swap_discord::single_link(text) {
         assert_eq!(swap_discord::link_in(text), Some(link));
     }
+    // D-123: a thread link is one link token plus at least one mention, and
+    // the link is a token of the text.
+    if let Some(link) = swap_discord::link::thread_link(text) {
+        assert!(text.contains("<@"), "{text}");
+        assert!(link.len() <= swap_discord::link::MAX_LINK_CHARS);
+        assert!(text.contains(link));
+    }
     if let Some(link) = swap_discord::link_in(text) {
         assert!(link.len() <= swap_discord::link::MAX_LINK_CHARS);
         if swap_discord::link_refusal(link).is_none() {

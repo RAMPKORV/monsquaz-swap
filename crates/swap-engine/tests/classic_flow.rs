@@ -1154,6 +1154,7 @@ fn queued_dms(db: &Db, user_id: &str, needle: &str) -> Vec<String> {
             swap_engine::PendingDelivery::Dm {
                 user_id: to,
                 content,
+                file_ask: false,
             }
             | swap_engine::PendingDelivery::ButtonDm {
                 user_id: to,
@@ -2794,6 +2795,9 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
         base,
     )
     .unwrap();
+    // The other people claim too, so the only reminders are edit steps
+    // (unclaimed offers get their own claim ladder, R4 participant M1).
+    let others = claim_others(&fixture, &offers, base);
     let discord = swap_discord::FakeDiscord::new();
 
     let early: DeadlineReport = tick_deadlines(&fixture.db, base + 40).unwrap();
@@ -2801,7 +2805,7 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
     assert_eq!(early.overdue, 0);
 
     let half = tick_deadlines(&fixture.db, base + 50).unwrap();
-    assert_eq!(half.reminders, 1);
+    assert_eq!(half.reminders, 1 + others);
     dispatch_pending(&fixture.db, &fixture.store, &discord, base + 50, 100)
         .await
         .unwrap();
@@ -2814,10 +2818,16 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
     assert_eq!(tick_deadlines(&fixture.db, base + 51).unwrap().reminders, 0);
     assert_eq!(discord.sent_dms().len(), sent_before);
 
-    assert_eq!(tick_deadlines(&fixture.db, base + 80).unwrap().reminders, 1);
-    assert_eq!(tick_deadlines(&fixture.db, base + 95).unwrap().reminders, 1);
+    assert_eq!(
+        tick_deadlines(&fixture.db, base + 80).unwrap().reminders,
+        1 + others
+    );
+    assert_eq!(
+        tick_deadlines(&fixture.db, base + 95).unwrap().reminders,
+        1 + others
+    );
     let overdue = tick_deadlines(&fixture.db, base + 100).unwrap();
-    assert_eq!(overdue.overdue, 1);
+    assert_eq!(overdue.overdue, 1 + others);
     let assignment = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
         .unwrap()
         .unwrap();
@@ -2868,13 +2878,25 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
         base,
     )
     .unwrap();
+    // The other people claim too, so the only reminders are edit steps
+    // (unclaimed offers get their own claim ladder, R4 participant M1).
+    let others = claim_others(&fixture, &offers, base);
 
     assert_eq!(tick_deadlines(&fixture.db, base + 10).unwrap().reminders, 0);
     // One step per threshold, each once, in order. A late tick never sends
     // two steps in the same minute.
-    assert_eq!(tick_deadlines(&fixture.db, base + 50).unwrap().reminders, 1);
-    assert_eq!(tick_deadlines(&fixture.db, base + 80).unwrap().reminders, 1);
-    assert_eq!(tick_deadlines(&fixture.db, base + 96).unwrap().reminders, 1);
+    assert_eq!(
+        tick_deadlines(&fixture.db, base + 50).unwrap().reminders,
+        1 + others
+    );
+    assert_eq!(
+        tick_deadlines(&fixture.db, base + 80).unwrap().reminders,
+        1 + others
+    );
+    assert_eq!(
+        tick_deadlines(&fixture.db, base + 96).unwrap().reminders,
+        1 + others
+    );
     let discord = swap_discord::FakeDiscord::new();
     dispatch_pending(&fixture.db, &fixture.store, &discord, base + 96, 100)
         .await
@@ -2882,6 +2904,7 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
     let steps: Vec<String> = discord
         .sent_dms()
         .into_iter()
+        .filter(|dm| dm.user_id.0 == user_id)
         .map(|dm| dm.message.content)
         .filter(|text| text.contains("Send your edited file here."))
         .collect();
@@ -2895,13 +2918,14 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
     assert_eq!(tick_deadlines(&fixture.db, base + 97).unwrap().reminders, 0);
 
     let deadline = tick_deadlines(&fixture.db, base + 100).unwrap();
-    assert_eq!(deadline.reminders, 1);
+    assert_eq!(deadline.reminders, 1 + others);
     dispatch_pending(&fixture.db, &fixture.store, &discord, base + 100, 100)
         .await
         .unwrap();
     let timeline: Vec<String> = discord
         .sent_dms()
         .into_iter()
+        .filter(|dm| dm.user_id.0 == user_id)
         .map(|dm| dm.message.content)
         .filter(|text| text.contains("Your Round 2 track") || text.contains("your Round 2 track"))
         .collect();
@@ -2952,8 +2976,14 @@ async fn a_late_tick_sends_only_the_latest_reminder() {
         base,
     )
     .unwrap();
+    // The other people claim too, so the only reminders are edit steps
+    // (unclaimed offers get their own claim ladder, R4 participant M1).
+    let others = claim_others(&fixture, &offers, base);
     // A late tick finds all three steps due.
-    assert_eq!(tick_deadlines(&fixture.db, base + 96).unwrap().reminders, 1);
+    assert_eq!(
+        tick_deadlines(&fixture.db, base + 96).unwrap().reminders,
+        1 + others
+    );
     let discord = swap_discord::FakeDiscord::new();
     dispatch_pending(&fixture.db, &fixture.store, &discord, base + 96, 100)
         .await
@@ -2961,6 +2991,7 @@ async fn a_late_tick_sends_only_the_latest_reminder() {
     let steps: Vec<String> = discord
         .sent_dms()
         .into_iter()
+        .filter(|dm| dm.user_id.0 == user_id)
         .map(|dm| dm.message.content)
         .filter(|text| text.contains("Send your edited file here."))
         .collect();
@@ -4446,6 +4477,45 @@ fn one_late_turn(settings: EventSettings) -> (Fixture, String, String, i64) {
     (fixture, user_id, assignment_id, due)
 }
 
+// D-123: a late file that arrives before the round moves on counts. The
+// receipt says so, and the host sees the turn marked late.
+// scenario: A late file counts and the host sees it marked late
+#[test]
+fn a_late_file_counts_and_is_marked_late_for_the_host() {
+    let (fixture, user_id, assignment_id, due) = one_late_turn(EventSettings::default());
+    tick_deadlines(&fixture.db, due + 1).unwrap();
+    let outcome = submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(91),
+        },
+        due + 60,
+    )
+    .unwrap();
+    let receipt = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .expect("a receipt");
+    assert!(
+        receipt.ends_with("It arrived late but counts."),
+        "{receipt}"
+    );
+    assert!(!receipt.contains("the host decides"), "{receipt}");
+    assert_eq!(
+        AssignmentRepo::late_ids(fixture.db.conn(), EVENT).unwrap(),
+        vec![assignment_id]
+    );
+}
+
 fn deadline_prompts(fixture: &Fixture, user_id: &str) -> Vec<String> {
     DeliveryRepo::pending(fixture.db.conn(), 1_000)
         .unwrap()
@@ -5463,7 +5533,9 @@ fn moving_a_round_deadline_keeps_unclaimed_offers_claimable() {
         .effects
         .iter()
         .find_map(|effect| match effect {
-            Effect::Dm { user_id, content } if user_id == &offers[0].0 => Some(content),
+            Effect::Dm {
+                user_id, content, ..
+            } if user_id == &offers[0].0 => Some(content),
             _ => None,
         })
         .expect("the offered person hears the new time");
@@ -5492,6 +5564,76 @@ fn moving_a_round_deadline_keeps_unclaimed_offers_claimable() {
         old_deadline + 60,
     )
     .expect("the moved deadline must allow the claim");
+}
+
+/// Claim every offer except the first at `now`; returns how many.
+fn claim_others(fixture: &Fixture, offers: &[(String, String, String)], now: i64) -> usize {
+    for (user_id, assignment_id, _) in &offers[1..] {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            now,
+        )
+        .unwrap();
+    }
+    offers.len() - 1
+}
+
+/// The claim reminders queued for one assignment, in queue order.
+fn queued_claim_reminders(db: &Db, assignment: &str) -> Vec<String> {
+    DeliveryRepo::pending(db.conn(), 1_000)
+        .unwrap()
+        .iter()
+        .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+        .filter_map(|delivery| match delivery {
+            swap_engine::PendingDelivery::ClaimReminder {
+                assignment_id,
+                content,
+                ..
+            } if assignment_id == assignment => Some(content),
+            _ => None,
+        })
+        .collect()
+}
+
+// R4 participant M1: an unclaimed rounds-mode offer gets the 50/80/95%
+// reminders with Claim and Skip, not silence until it expires.
+// scenario: An unclaimed round offer gets the deadline reminders
+#[test]
+fn an_unclaimed_round_offer_gets_the_ladder_reminders() {
+    let fixture = Fixture::new(4, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (_, assignment_id, _) = offers[0].clone();
+    let offered_at = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .offered_at;
+    let deadline = T4 + 86_400;
+    let span = deadline - offered_at;
+    tick_deadlines(&fixture.db, offered_at + span * 40 / 100).unwrap();
+    assert!(queued_claim_reminders(&fixture.db, &assignment_id).is_empty());
+    for percent in [51, 81, 96] {
+        tick_deadlines(&fixture.db, offered_at + span * percent / 100).unwrap();
+    }
+    // A second tick in the same step sends nothing new.
+    tick_deadlines(&fixture.db, offered_at + span * 97 / 100).unwrap();
+    let reminders = queued_claim_reminders(&fixture.db, &assignment_id);
+    assert_eq!(reminders.len(), 3, "{reminders:?}");
+    for reminder in &reminders {
+        assert!(
+            reminder.starts_with("Your offer is still unclaimed. Press Claim to get the file."),
+            "{reminder}"
+        );
+        assert!(
+            reminder.contains(&format!("<t:{deadline}:R>")),
+            "{reminder}"
+        );
+    }
 }
 
 #[test]
@@ -6904,10 +7046,11 @@ fn the_host_adds_a_file_after_the_deadline_and_the_round_can_continue() {
         .expect("the participant gets one DM");
     assert_eq!(
         dm,
-        format!(
-            "The host added a file for your Round 2 track on your behalf. You can still send a newer file until <t:{due_at}:f>."
-        )
+        // R4 participant S3: the deadline passed, so the DM promises no
+        // newer-file window; the file counts.
+        "The host added a file for your Round 2 track on your behalf. The deadline has passed, so this file counts."
     );
+    assert!(!dm.contains("newer file"), "{dm}");
     assert!(!dm.contains("Got your edit"), "not the participant receipt");
     assert!(!dm.contains(&user_id), "no user id in the copy");
 
@@ -7085,17 +7228,30 @@ fn a_host_add_is_scrubbed_and_uses_the_participant_intake() {
 }
 
 // The host add DM must not name the host, a file, a path, or a person id.
+// scenario: A host add after the deadline promises no newer file
 #[test]
 fn the_host_add_copy_has_no_second_sentence_without_a_deadline() {
+    let due = 1_764_412_800;
+    // Before the deadline a newer file is still taken while the track waits.
     assert_eq!(
         swap_engine::delivery::host_added_file(
             swap_engine::copy::TurnName::Round(3),
-            Some(1_764_412_800)
+            Some(due),
+            due - 60
         ),
-        "The host added a file for your Round 3 track on your behalf. You can still send a newer file until <t:1764412800:f>."
+        "The host added a file for your Round 3 track on your behalf. You can send a newer file before <t:1764412800:f> if the track has not gone on to the next person."
+    );
+    // R4 participant S3: after the deadline no window is promised.
+    assert_eq!(
+        swap_engine::delivery::host_added_file(
+            swap_engine::copy::TurnName::Round(3),
+            Some(due),
+            due
+        ),
+        "The host added a file for your Round 3 track on your behalf. The deadline has passed, so this file counts."
     );
     assert_eq!(
-        swap_engine::delivery::host_added_file(swap_engine::copy::TurnName::Round(3), None),
+        swap_engine::delivery::host_added_file(swap_engine::copy::TurnName::Round(3), None, due),
         "The host added a file for your Round 3 track on your behalf."
     );
 }

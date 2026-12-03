@@ -177,6 +177,18 @@ Feature: Joining and seeding
     Then the message states that a person with no track when Round 1 closes is not in the swap
 
   # R3 S3: the outbox key is the file, not the text of the receipt.
+  Scenario: Join after a seed names the replace window
+    Given a participant whose seed is in while Round 1 is open
+    When the participant uses the join command
+    Then the bot says that the seed is in
+    And the bot names the time until which a new file replaces the seed
+    And the bot does not tell the participant to wait for the start
+
+  Scenario: A file from a stranger before Round 1 names the join command
+    Given an event in which Round 1 has not opened
+    When a person who did not join sends a file to the bot
+    Then the bot tells the person to use the join command in the server first
+
   Scenario: Every new seed file gets its own receipt
     Given a participant who sends two seed files with the same name
     When the app stores each file
@@ -325,6 +337,12 @@ Feature: Joining and seeding
     When the host restores the participant and confirms two times
     Then the bot sends one DM with "Confirm" and "Decline" buttons
     And the participant stays left until the participant presses Confirm
+
+  Scenario: The restore DM follows the event mode
+    Given a queue event and a participant who left
+    When the bot sends the restore DM
+    Then the DM does not promise planned turns
+    And the DM says that Confirm brings offers again
 
   @leave
   Scenario: A confirmed restore starts at the next round

@@ -1,12 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ExportsCard } from "./ExportsCard";
-import {
-  exportKeepsakes,
-  exportRevealZip,
-  exportRunbook,
-  loadExportReadiness,
-} from "../data/client";
+import { exportKeepsakes, exportRevealZip, loadExportReadiness } from "../data/client";
 import { save } from "@tauri-apps/plugin-dialog";
 
 vi.mock("../data/client", () => ({
@@ -27,7 +22,6 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 beforeEach(() => {
   vi.mocked(save).mockReset();
   vi.mocked(exportRevealZip).mockReset();
-  vi.mocked(exportRunbook).mockReset();
   vi.mocked(exportKeepsakes).mockReset();
   vi.mocked(loadExportReadiness).mockResolvedValue({
     revealZip: null,
@@ -36,35 +30,20 @@ beforeEach(() => {
   });
 });
 
-// TODO(scenario): map "The host downloads the runbook", "The host downloads
-// the keepsakes", and "A download that cannot run names its reason" after
-// approval.
-// MSW-125/126: the two document exports sit next to the reveal ZIP, and a
+// TODO(scenario): map "The host downloads the keepsakes", and "A download
+// that cannot run names its reason" after approval.
+// MSW-125/126: the keepsakes sit next to the reveal ZIP, and a
 // button that cannot run names its reason.
 describe("album exports", () => {
-  it("offers all three downloads and states the keepsake blocker", async () => {
+  it("offers the album downloads and states the keepsake blocker", async () => {
     render(<ExportsCard />);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Download keepsakes" })).toBeDisabled(),
     );
     expect(screen.getByText("The final audio is missing for SUENNZ.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download runbook" })).toBeEnabled();
+    // D-123: the runbook sits beside the handover sheet on Mission control.
+    expect(screen.queryByRole("button", { name: "Download runbook" })).toBeNull();
     expect(screen.getByRole("button", { name: "Download reveal ZIP" })).toBeEnabled();
-  });
-
-  it("runs the runbook command with the path the host chose", async () => {
-    vi.mocked(save).mockResolvedValue("/home/host/monsquaz-runbook.zip");
-    vi.mocked(exportRunbook).mockResolvedValue(undefined);
-    render(<ExportsCard />);
-    const button = await screen.findByRole("button", {
-      name: "Download runbook",
-    });
-    await waitFor(() => expect(button).toBeEnabled());
-    fireEvent.click(button);
-    await waitFor(() =>
-      expect(exportRunbook).toHaveBeenCalledWith("/home/host/monsquaz-runbook.zip"),
-    );
-    expect(await screen.findByText("Runbook saved as monsquaz-runbook.zip.")).toBeInTheDocument();
   });
 
   it("runs the keepsake command and shows the host-only folder map", async () => {

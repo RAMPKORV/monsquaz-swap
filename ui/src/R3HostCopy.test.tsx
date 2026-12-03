@@ -228,3 +228,55 @@ describe("D-122 the queue has no expected track count", () => {
     );
   });
 });
+
+describe("R4 M2: an open Round 1 with too few seeds is not a dead end", () => {
+  // scenario: The host can delete the event while Round 1 is open
+  it("points to Delete event data while fewer than two seeds are in", async () => {
+    setUrl("?demo=1&state=join-empty&view=mission");
+    render(<App />);
+    const help = await screen.findByText(
+      /You need at least two seeds before you can close Round 1/,
+    );
+    const start = within(help.parentElement!).getByRole("button", {
+      name: "Delete the event in Settings",
+    });
+    fireEvent.click(start);
+    // The demo has no real event to delete, so Settings shows the card only in the app.
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+  });
+});
+
+describe("R4 M1: rounds mode never says close joining (D-122)", () => {
+  const banned = /close joining|joining closes/i;
+  const fixtureDir = join(root, "data", "fixtures");
+  const rounds = readdirSync(fixtureDir)
+    .map((name) => ({
+      name,
+      data: JSON.parse(readFileSync(join(fixtureDir, name), "utf8")) as {
+        views: { mission: { event: EventSummary | null } };
+      },
+    }))
+    .filter((fixture) => fixture.data.views.mission.event?.mode === "Classic");
+
+  // scenario: Rounds mode host copy never says close joining
+  it("keeps every rounds-mode host DTO free of close joining", () => {
+    expect(rounds.length).toBeGreaterThan(5);
+    for (const fixture of rounds) {
+      expect(JSON.stringify(fixture.data.views), fixture.name).not.toMatch(banned);
+    }
+  });
+
+  it.each(["join-phase", "join-empty", "join-late", "lock-ready"])(
+    "renders %s mission control and participants without close joining",
+    async (state) => {
+      for (const view of ["mission", "people"]) {
+        setUrl(`?demo=1&state=${state}&view=${view}`);
+        const { unmount } = render(<App />);
+        await screen.findByRole("heading", { level: 1 });
+        await screen.findAllByText(/\S/);
+        expect(document.body.textContent, `${state} ${view}`).not.toMatch(banned);
+        unmount();
+      }
+    },
+  );
+});

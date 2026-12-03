@@ -53,7 +53,7 @@ export function nextSeedDeadline(roundWindowHours: number): number {
  * a seed round, so it names the joining deadline.
  */
 export function deadlineNoun(event: Pick<EventSummary, "mode">): string {
-  return event.mode === "Queue" ? "joining deadline" : "seed deadline";
+  return event.mode === "Queue" ? "joining deadline" : "Round 1 deadline";
 }
 
 /** R2 S11: a passed deadline asks the host to close the step (D-122). */
@@ -148,8 +148,10 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     };
   }
   if (event.phase === "paused") {
-    // A paused event takes no seed. The participants are not fixed; the clock waits.
-    return card("Joining is closed", "The event is paused.", null);
+    // D-055: a paused signup still takes seeds; only the clock waits.
+    return event.seedRoundOpen
+      ? card("Joining is paused", "Seeds still arrive. The deadline waits.", null, true)
+      : card("Joining is closed", "The event is paused.", null);
   }
   if (event.phase !== "seed-round") {
     return card("Joining is closed", "Nobody can join now.", null);
@@ -169,7 +171,7 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     return card(
       `${capital(deadlineNoun(event))} passed`,
       `${late} People can still join until you ${closeVerb(event)}.`,
-      joinSeedLine(event.hasPack),
+      joinSeedLine(event.hasPack, event.mode),
     );
   }
   if (allSeedsIn(event)) {
@@ -179,10 +181,10 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     return card(
       "Every seed is in",
       "Every expected seed is in. Joining stays open until you close it.",
-      joinSeedLine(event.hasPack),
+      joinSeedLine(event.hasPack, event.mode),
     );
   }
-  return card("Joining is open", null, joinSeedLine(event.hasPack));
+  return card("Joining is open", null, joinSeedLine(event.hasPack, event.mode));
 }
 
 /**
@@ -247,14 +249,14 @@ export function missionPhaseLine(
         return "Round 1 is open · joining";
       }
       return event.seedDeadlineAt <= nowSecs()
-        ? `Seed deadline passed ${relative(event.seedDeadlineAt)} · ${
+        ? `Round 1 deadline passed ${relative(event.seedDeadlineAt)} · ${
             event.lateSeedCount > 0
               ? `${countOf(event.lateSeedCount, "late seed")} ${
                   event.lateSeedCount === 1 ? "waits" : "wait"
                 } for the host`
               : `${closeVerb(event)} when you are ready`
           }`
-        : `Round 1 is open · joining · seed deadline ${relative(event.seedDeadlineAt)}`;
+        : `Round 1 is open · joining · deadline ${relative(event.seedDeadlineAt)}`;
     case "seed-complete":
       return `${roundName(1)} complete · ${roundName(2)} is ready`;
     case "exchange-round":
@@ -310,8 +312,8 @@ export function timelineLine(event: EventSummary, timezone?: string): string | n
   if (event.seedDeadlineAt !== null) {
     parts.push(
       event.seedDeadlineAt <= nowSecs()
-        ? `Seed deadline passed ${instant(event.seedDeadlineAt)}`
-        : `Seed deadline ${instant(event.seedDeadlineAt)}`,
+        ? `Round 1 deadline passed ${instant(event.seedDeadlineAt)}`
+        : `Round 1 deadline ${instant(event.seedDeadlineAt)}`,
     );
   } else if (event.seedRoundOpen) {
     parts.push("Round 1 is open");
@@ -362,11 +364,11 @@ export function quietLine(
       return event.seedDeadlineAt
         ? event.seedDeadlineAt <= nowSecs()
           ? event.lateSeedCount > 0
-            ? `The seed deadline passed. ${capital(countOf(event.lateSeedCount, "late seed"))} ${
+            ? `The Round 1 deadline passed. ${capital(countOf(event.lateSeedCount, "late seed"))} ${
                 event.lateSeedCount === 1 ? "waits" : "wait"
               } for you.`
             : deadlinePassedLine(event)
-          : `Nothing needs you. The seed deadline is ${instant(event.seedDeadlineAt)}.`
+          : `Nothing needs you. The Round 1 deadline is ${instant(event.seedDeadlineAt)}.`
         : "Nothing needs you. Round 1 is open.";
     case "exchange-round":
       return event.roundDeadlineAt
@@ -388,7 +390,7 @@ export function quietLine(
         ? `${roundName(1)} is complete. Build and lock the schedule, then open ${roundName(2)}.`
         : `${roundName(1)} is complete. Open ${roundName(2)} when you are.`;
     case "setup":
-      return "Choose the seed deadline, then open Round 1.";
+      return "Choose the Round 1 deadline, then open Round 1.";
   }
 }
 

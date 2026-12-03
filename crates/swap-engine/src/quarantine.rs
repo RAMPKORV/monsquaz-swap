@@ -298,6 +298,7 @@ pub fn quarantine(
             &holder_turn(db.conn(), event_id, track_code, &file.holder_id),
             continues,
         ),
+        file_ask: true,
     };
 
     let transaction = begin(db)?;

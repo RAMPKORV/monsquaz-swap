@@ -827,6 +827,7 @@ mod anonymity_tests {
             Effect::Dm {
                 user_id: "user-01".to_string(),
                 content: "Claim within 24 hours.".to_string(),
+                file_ask: false,
             },
         ];
         assert_eq!(
@@ -840,6 +841,7 @@ mod anonymity_tests {
         let effects = vec![Effect::Dm {
             user_id: "user-01".to_string(),
             content: "This is Person 0's track.".to_string(),
+            file_ask: false,
         }];
         let (passed, detail) = audit_outbound(&effects, &codes(), &names());
         assert!(!passed);

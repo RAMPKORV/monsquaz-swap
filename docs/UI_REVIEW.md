@@ -22,6 +22,7 @@ Capture each view in the required states. Use realistic sample data.
 | Audit log | yes | yes | yes | yes | yes | yes |
 | Reveal presenter | yes | yes | yes | yes | yes | yes |
 | Handover sheet (print) | n/a | n/a | yes | n/a | yes | yes |
+| Compare before/after (A/B player, D-123) | yes | n/a | yes | n/a | n/a | yes |
 | Export/reveal package | yes | yes | yes | yes | n/a | yes |
 | Settings | yes | n/a | yes | yes | yes | yes |
 | Backups and restore (Settings) | yes | yes | yes | yes | yes | yes |
@@ -48,7 +49,10 @@ Also capture:
 - the reveal presenter in stream-safe mode;
 - a destructive confirmation;
 - a blocked/infeasible schedule;
-- a bot-offline state.
+- a bot-offline state;
+- the compare before/after dialog from mission control (dark and light, 1280
+  and 640 px) and from the reveal versions list, and the Host files card with
+  the handover sheet and the runbook (D-123).
 
 ## Deterministic gate
 

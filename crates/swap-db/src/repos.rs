@@ -380,6 +380,33 @@ fn row_to_raw_participant(row: &Row<'_>) -> rusqlite::Result<RawParticipant> {
 pub struct ParticipantRepo;
 
 impl ParticipantRepo {
+    /// Set the Step in opt-in (D-123). Returns false when the person is not
+    /// in the event. An upsert keeps the flag.
+    pub fn set_step_in(
+        conn: &Connection,
+        event_id: &str,
+        user_id: &str,
+        step_in: bool,
+    ) -> Result<bool, DbError> {
+        let changed = conn.execute(
+            "UPDATE participants SET step_in = ?3 WHERE event_id = ?1 AND user_id = ?2",
+            params![event_id, user_id, i64::from(step_in)],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// True when the person opted in to take extra tracks (D-123).
+    pub fn step_in(conn: &Connection, event_id: &str, user_id: &str) -> Result<bool, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT step_in FROM participants WHERE event_id = ?1 AND user_id = ?2",
+                params![event_id, user_id],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()?
+            .is_some_and(|flag| flag != 0))
+    }
+
     pub fn upsert(conn: &Connection, participant: &ParticipantRecord) -> Result<(), DbError> {
         conn.execute(
             "INSERT INTO participants
@@ -952,6 +979,25 @@ impl AssignmentRepo {
                AND (due_at IS NOT NULL OR claim_deadline_at IS NOT NULL)",
             params![event_id, delta, updated_at],
         )?)
+    }
+
+    /// Mark a participant's turn whose file arrived after the deadline
+    /// (D-123). The file counts; the host sees the mark.
+    pub fn mark_late(conn: &Connection, id: &str) -> Result<(), DbError> {
+        conn.execute(
+            "UPDATE assignments SET arrived_late = 1 WHERE id = ?1",
+            params![id],
+        )?;
+        Ok(())
+    }
+
+    /// The turns of one event whose participant file arrived late (D-123).
+    pub fn late_ids(conn: &Connection, event_id: &str) -> Result<Vec<String>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT id FROM assignments WHERE event_id = ?1 AND arrived_late = 1 ORDER BY id",
+        )?;
+        let rows = statement.query_map(params![event_id], |row| row.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
     pub fn submit(

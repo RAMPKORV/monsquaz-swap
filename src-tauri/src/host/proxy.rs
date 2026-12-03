@@ -536,6 +536,18 @@ mod tests {
             .expect("the participant row");
         assert!(row.holding.is_none(), "a submitted turn is not held");
         assert!(row.submitted.is_some(), "a submitted turn is replaceable");
+        assert!(!row.submitted.as_ref().unwrap().late);
+        // D-123: the engine marks a late file; the row shows the mark.
+        AssignmentRepo::mark_late(db.conn(), &holder.id).unwrap();
+        let rows = people_data(&db).unwrap().rows;
+        let row = rows
+            .iter()
+            .find(|row| row.id == holder.participant_id)
+            .unwrap();
+        assert!(
+            row.submitted.as_ref().unwrap().late,
+            "the late file is marked late"
+        );
 
         // The host may replace the file while the track is still in hand.
         let mut replacement = b"IMPM".to_vec();

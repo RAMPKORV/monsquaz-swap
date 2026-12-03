@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PhaseStepper, phaseSteps } from "./PhaseStepper";
+import { phaseLabel } from "./App";
 import type { EventSummary } from "./types";
 
 function event(overrides: Partial<EventSummary>): EventSummary {
@@ -85,8 +86,23 @@ describe("phase stepper (D-115)", () => {
     expect(
       phaseSteps(event({ mode: "Queue", stage: "Schedule review", phase: "seed-complete" }))
         .labels[2],
-    ).toBe("Schedule, then queue");
+    ).toBe("Start the queue");
     expect(phaseSteps(event({ stage: "Active" })).labels[2]).toBe("Rounds");
+  });
+
+  // R4 S1: the queue needs no schedule. R4 S3: the sidebar reads the stepper's words.
+  // scenario: The queue stepper has no schedule step
+  it("names no schedule step in queue mode, and the sidebar matches the stepper", () => {
+    const review = event({ mode: "Queue", stage: "Schedule review", phase: "seed-complete" });
+    expect(phaseSteps(review).labels.join(" ")).not.toMatch(/[Ss]chedule/);
+    const mission = (summary: ReturnType<typeof event>) =>
+      ({ event: summary }) as unknown as Parameters<typeof phaseLabel>[0];
+    expect(phaseLabel(mission(review))).toBe("Start queue");
+    expect(phaseLabel(mission(event({ mode: "Queue", stage: "Join phase" })))).toBe("Joining");
+    expect(phaseLabel(mission(event({ stage: "Join phase" })))).toBe("Round 1");
+    expect(phaseLabel(mission(event({ stage: "Schedule review", phase: "seed-complete" })))).toBe(
+      "Schedule",
+    );
   });
 
   it("stays a plain line with no event", () => {

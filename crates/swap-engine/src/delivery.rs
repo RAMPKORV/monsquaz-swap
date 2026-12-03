@@ -38,9 +38,14 @@ const PAYLOAD_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PendingDelivery {
+    /// A DM. `file_ask` marks a text that asks for a file, so its thread copy
+    /// gets the @mention line (D-122, R4 participant M2). Older rows have no
+    /// flag and read as false.
     Dm {
         user_id: String,
         content: String,
+        #[serde(default)]
+        file_ask: bool,
     },
     Offer {
         user_id: String,
@@ -77,6 +82,8 @@ pub enum PendingDelivery {
         user_id: String,
         event_id: String,
         content: String,
+        #[serde(default)]
+        file_ask: bool,
     },
     /// The one restore DM to a person who left (D-051). It carries Confirm
     /// and Decline buttons. It is the only DM that a leaver can get.
@@ -85,13 +92,16 @@ pub enum PendingDelivery {
         event_id: String,
         issued_at: i64,
     },
-    /// The one claim reminder for an offer (MSW-086). The worker re-checks
-    /// the offer status before it sends the DM.
+    /// A claim reminder for an offer (MSW-086). The worker re-checks the
+    /// offer status before it sends the DM. `step` keeps one row per step of
+    /// the rounds-mode ladder (R4 participant M1); the queue reminder is 0.
     ClaimReminder {
         user_id: String,
         event_id: String,
         assignment_id: String,
         content: String,
+        #[serde(default)]
+        step: u8,
     },
     /// A prompt with action buttons besides Leave (D-086): extension hours
     /// or the title modal.
@@ -100,6 +110,8 @@ pub enum PendingDelivery {
         event_id: String,
         content: String,
         action: PromptAction,
+        #[serde(default)]
+        file_ask: bool,
     },
     /// A DM with choice buttons (D-086): the claim cap, the timezone, the
     /// title, or the extension hours. The buttons are stored as sent.
@@ -107,6 +119,8 @@ pub enum PendingDelivery {
         user_id: String,
         content: String,
         buttons: Vec<Button>,
+        #[serde(default)]
+        file_ask: bool,
     },
     /// A file in a public channel. The payload holds the bytes, so a restart
     /// sends the same file.
@@ -282,6 +296,12 @@ pub fn track_card_state(
         | AssignmentStatus::Superseded => (closed_card_text(conn, &assignment), Vec::new()),
         _ => return Ok(None),
     };
+    // D-123: the Step in label shows the person's opt-in.
+    let mut buttons = buttons;
+    crate::preferences::mark_step_in(
+        &mut buttons,
+        ParticipantRepo::step_in(conn, event_id, user_id)?,
+    );
     Ok(Some(TrackCardState {
         assignment_id: assignment.id,
         content: crate::copy::name_event(&name, &content),
@@ -317,6 +337,24 @@ pub(crate) fn enqueue_turn_card(
 /// The text of the restore DM. It names no other participant.
 pub const RESTORE_TEXT: &str = "The host asks you to return to the event. Press Confirm to take planned turns again. Press Decline to stay out. If you do nothing, you stay out of the event.";
 
+/// The restore DM of a queue event (R4 participant S7): a queue plans no
+/// turns, so Confirm brings offers back.
+pub const RESTORE_TEXT_QUEUE: &str = "The host asks you to return to the event. Press Confirm to get offers again. Press Decline to stay out. If you do nothing, you stay out of the event.";
+
+/// The restore DM text for the event's mode.
+fn restore_text(conn: &Connection, event_id: &str) -> &'static str {
+    let queue = EventRepo::get(conn, event_id)
+        .ok()
+        .flatten()
+        .and_then(|event| crate::engine::parse_settings(&event).ok())
+        .is_some_and(|settings| settings.mode == crate::settings::Mode::Queue);
+    if queue {
+        RESTORE_TEXT_QUEUE
+    } else {
+        RESTORE_TEXT
+    }
+}
+
 /// A host alert key with this prefix is a notice. A notice needs no open host
 /// decision, so the worker always sends it.
 pub(crate) const NOTICE_PREFIX: &str = "notice:";
@@ -324,9 +362,14 @@ pub(crate) const NOTICE_PREFIX: &str = "notice:";
 impl PendingDelivery {
     pub fn from_effect(effect: &Effect) -> Self {
         match effect {
-            Effect::Dm { user_id, content } => Self::Dm {
+            Effect::Dm {
+                user_id,
+                content,
+                file_ask,
+            } => Self::Dm {
                 user_id: user_id.clone(),
                 content: content.clone(),
+                file_ask: *file_ask,
             },
             Effect::Offer {
                 user_id,
@@ -392,32 +435,38 @@ impl PendingDelivery {
                 event_id,
                 content,
                 action: None,
+                file_ask,
             } => Self::Prompt {
                 user_id: user_id.clone(),
                 event_id: event_id.clone(),
                 content: content.clone(),
+                file_ask: *file_ask,
             },
             Effect::Prompt {
                 user_id,
                 event_id,
                 content,
                 action: Some(action),
+                file_ask,
             } => Self::ActionPrompt {
                 user_id: user_id.clone(),
                 event_id: event_id.clone(),
                 content: content.clone(),
                 action: action.clone(),
+                file_ask: *file_ask,
             },
             Effect::ClaimReminder {
                 user_id,
                 event_id,
                 assignment_id,
                 content,
+                step,
             } => Self::ClaimReminder {
                 user_id: user_id.clone(),
                 event_id: event_id.clone(),
                 assignment_id: assignment_id.clone(),
                 content: content.clone(),
+                step: *step,
             },
             Effect::RevealDm {
                 user_id,
@@ -480,7 +529,9 @@ impl PendingDelivery {
 
     pub fn dedupe_key(&self, now: i64) -> String {
         match self {
-            Self::Dm { user_id, content }
+            Self::Dm {
+                user_id, content, ..
+            }
             | Self::ButtonDm {
                 user_id, content, ..
             } => {
@@ -522,8 +573,15 @@ impl PendingDelivery {
             Self::ClaimReminder {
                 event_id,
                 assignment_id,
+                step: 0,
                 ..
             } => format!("claim_reminder:{event_id}:{assignment_id}"),
+            Self::ClaimReminder {
+                event_id,
+                assignment_id,
+                step,
+                ..
+            } => format!("claim_reminder:{event_id}:{assignment_id}:{step}"),
             Self::Restore {
                 user_id,
                 event_id,
@@ -689,6 +747,7 @@ pub fn proxy_dm(
         &PendingDelivery::Dm {
             user_id: user_id.to_string(),
             content: content.to_string(),
+            file_ask: false,
         },
         now,
     )
@@ -889,7 +948,7 @@ pub fn fill_in_welcome(
 }
 
 /// The private answer to the offer's "What happens?" button.
-pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes to someone else. You are asked later than others when a track needs an extra editor.";
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends, the track goes to someone else, and you are asked later for extra editors.";
 
 /// The caption of the track file after a claim (M1). It names the turn and
 /// the deadline, so the newest message in view always holds the time. The
@@ -941,6 +1000,7 @@ pub(crate) fn enqueue_evidence_dm(
         user_id: user_id.to_string(),
         content: content.to_string(),
         buttons,
+        file_ask: false,
     };
     match intent {
         Some(intent) => enqueue_pending_once(conn, event_id, &delivery, intent, now),
@@ -1117,7 +1177,9 @@ pub fn receipt_content(
         format!("Got your file for {track}.")
     };
     if late {
-        return format!("{got} It arrived late, so the host decides what happens to the track.");
+        // D-123: the submission closes the overdue decision, so the file
+        // counts and the track goes on.
+        return format!("{got} It arrived late but counts.");
     }
     match due_at {
         Some(due) => format!(
@@ -1129,13 +1191,19 @@ pub fn receipt_content(
 
 /// The DM when the host adds a file for a participant (MSW-201). The host
 /// name, any path, and the participant id stay out of the copy.
-pub fn host_added_file(turn: crate::copy::TurnName, due_at: Option<i64>) -> String {
+///
+/// R4 participant S3: a newer participant file counts only before the
+/// deadline and while the track waits, so a window is named only then. After
+/// the deadline the host's file closes the turn and counts.
+pub fn host_added_file(turn: crate::copy::TurnName, due_at: Option<i64>, now: i64) -> String {
     let track = turn.your();
+    let added = format!("The host added a file for {track} on your behalf.");
     match due_at {
-        Some(due) => format!(
-            "The host added a file for {track} on your behalf. You can still send a newer file until <t:{due}:f>."
+        Some(due) if due > now => format!(
+            "{added} You can send a newer file before <t:{due}:f> if the track has not gone on to the next person."
         ),
-        None => format!("The host added a file for {track} on your behalf."),
+        Some(_) => format!("{added} The deadline has passed, so this file counts."),
+        None => added,
     }
 }
 
@@ -1329,10 +1397,19 @@ impl DeliveryWorker {
         } else {
             String::new()
         };
-        // D-121: every thread message that asks for a file says how to send
-        // one here.
+        // D-121, D-122: every thread message that asks for a file says how
+        // to send one here. The sender marks a file ask explicitly; a file or
+        // a pack caption always asks (R4 participant M2).
+        let file_ask = match delivery {
+            PendingDelivery::Dm { file_ask, .. }
+            | PendingDelivery::Prompt { file_ask, .. }
+            | PendingDelivery::ActionPrompt { file_ask, .. }
+            | PendingDelivery::ButtonDm { file_ask, .. } => *file_ask,
+            PendingDelivery::File { .. } | PendingDelivery::Pack { .. } => true,
+            _ => false,
+        };
         let named = |content: &str| {
-            let ask = if crate::copy::asks_for_file(content) {
+            let ask = if file_ask {
                 format!("\n{file_line}")
             } else {
                 String::new()
@@ -1467,7 +1544,11 @@ impl DeliveryWorker {
             }
             PendingDelivery::Restore { event_id, .. } => {
                 buttons = restore_buttons(event_id);
-                named(RESTORE_TEXT)
+                let text = {
+                    let db = db_guard(self);
+                    restore_text(db.conn(), event_id)
+                };
+                named(text)
             }
             PendingDelivery::Channel { .. }
             | PendingDelivery::ChannelFile { .. }
@@ -2316,7 +2397,9 @@ async fn deliver(
     let nonce = Some(nonce.to_string());
     let named = |content: &str| crate::copy::name_event(event_name, content);
     match delivery {
-        PendingDelivery::Dm { user_id, content }
+        PendingDelivery::Dm {
+            user_id, content, ..
+        }
         | PendingDelivery::RevealDm {
             user_id, content, ..
         } => discord
@@ -2441,6 +2524,7 @@ async fn deliver(
             user_id,
             event_id,
             content,
+            ..
         } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
@@ -2476,6 +2560,7 @@ async fn deliver(
             event_id,
             content,
             action,
+            ..
         } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
@@ -2532,6 +2617,7 @@ async fn deliver(
             user_id,
             content,
             buttons,
+            ..
         }
         | PendingDelivery::TrackCard {
             user_id,
@@ -2564,7 +2650,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: named(RESTORE_TEXT),
+                    content: named(offer.unwrap_or(RESTORE_TEXT)),
                     buttons: restore_buttons(event_id),
                 },
             )
@@ -2590,6 +2676,7 @@ fn offer_of(conn: &Connection, delivery: &PendingDelivery) -> Option<String> {
             due_at,
             ..
         } => Some(offer_text(conn, assignment_id, *due_at)),
+        PendingDelivery::Restore { event_id, .. } => Some(restore_text(conn, event_id).to_string()),
         _ => None,
     }
 }
@@ -2833,6 +2920,7 @@ mod tests {
                 &PendingDelivery::Dm {
                     user_id: "u1".to_string(),
                     content: "Seed received for track S7F3A.".to_string(),
+                    file_ask: false,
                 },
                 now,
             );
@@ -2845,6 +2933,7 @@ mod tests {
             &PendingDelivery::Dm {
                 user_id: "u2".to_string(),
                 content: "Seed received for track S7F3A.".to_string(),
+                file_ask: false,
             },
             50,
         );
@@ -2853,6 +2942,7 @@ mod tests {
             &PendingDelivery::Dm {
                 user_id: "u1".to_string(),
                 content: "Got your edit of track S7F3A.".to_string(),
+                file_ask: false,
             },
             60,
         );
@@ -2884,7 +2974,7 @@ mod tests {
     fn the_offer_explanation_says_what_doing_nothing_costs() {
         assert!(
             OFFER_EXPLANATION.ends_with(
-                "If you do nothing, the offer ends and the track goes to someone else. You are asked later than others when a track needs an extra editor."
+                "If you do nothing, the offer ends, the track goes to someone else, and you are asked later for extra editors."
             ),
             "{OFFER_EXPLANATION}"
         );
@@ -2912,13 +3002,13 @@ mod tests {
 
     // scenario: A late accepted file gets a receipt that says the track goes on
     #[test]
-    fn a_late_receipt_says_the_host_decides() {
+    fn a_late_receipt_says_the_file_counts() {
         // MSW-283: the track still travels, so the receipt must not say it is
-        // the final version.
+        // the final version. D-123: the file counts.
         let text = receipt_content(crate::copy::TurnName::Round(3), false, Some(10), true);
         assert_eq!(
             text,
-            "Got your file for your Round 3 track. It arrived late, so the host decides what happens to the track."
+            "Got your file for your Round 3 track. It arrived late but counts."
         );
         assert!(!text.contains("<t:"), "{text}");
         assert!(!text.contains("final"), "{text}");
@@ -3125,6 +3215,7 @@ mod tests {
         let delivery = PendingDelivery::Dm {
             user_id: "u1".to_string(),
             content: "hello".to_string(),
+            file_ask: false,
         };
         enqueue(&db, &delivery, 10);
         enqueue(&db, &delivery, 10);
@@ -3159,6 +3250,7 @@ mod tests {
                 &PendingDelivery::Dm {
                     user_id: "u1".to_string(),
                     content: "hello".to_string(),
+                    file_ask: false,
                 },
                 10,
             )
@@ -3212,6 +3304,7 @@ mod tests {
             &PendingDelivery::Dm {
                 user_id: "u1".to_string(),
                 content: "hello".to_string(),
+                file_ask: false,
             },
             10,
         );
@@ -3230,6 +3323,7 @@ mod tests {
             &PendingDelivery::Dm {
                 user_id: "u2".to_string(),
                 content: "hello".to_string(),
+                file_ask: false,
             },
             30,
         );
@@ -3251,6 +3345,7 @@ mod tests {
             PendingDelivery::Dm {
                 user_id: user_id.to_string(),
                 content: content.to_string(),
+                file_ask: false,
             }
             .dedupe_key(now)
         )
@@ -3585,10 +3680,12 @@ mod worker_alerts {
         let first = PendingDelivery::Dm {
             user_id: "u1".to_string(),
             content: "first".to_string(),
+            file_ask: false,
         };
         let second = PendingDelivery::Dm {
             user_id: "u2".to_string(),
             content: "second".to_string(),
+            file_ask: false,
         };
         enqueue_pending(db.conn(), "evt-1", &first, 10).unwrap();
         enqueue_pending(db.conn(), "evt-1", &second, 15).unwrap();
@@ -3614,6 +3711,7 @@ mod worker_alerts {
             &PendingDelivery::Dm {
                 user_id: "u-secret".to_string(),
                 content: "Track SAAAA belongs to u-secret".to_string(),
+                file_ask: false,
             },
             10,
         )
@@ -3626,6 +3724,7 @@ mod worker_alerts {
             PendingDelivery::Dm {
                 user_id: "u-secret".to_string(),
                 content: "Track SAAAA belongs to u-secret".to_string(),
+                file_ask: false,
             }
             .dedupe_key(10)
         );
@@ -3678,6 +3777,7 @@ mod worker_alerts {
             &PendingDelivery::Dm {
                 user_id: "u1".to_string(),
                 content: "hello".to_string(),
+                file_ask: false,
             },
             10,
         )
@@ -3699,6 +3799,7 @@ mod worker_alerts {
             PendingDelivery::Dm {
                 user_id: "u1".to_string(),
                 content: "hello".to_string(),
+                file_ask: false,
             }
             .dedupe_key(10)
         );
@@ -3735,6 +3836,7 @@ mod worker_alerts {
                 &PendingDelivery::Dm {
                     user_id: "u1".to_string(),
                     content: "hello".to_string(),
+                    file_ask: false,
                 },
                 10,
             )
@@ -3788,16 +3890,34 @@ mod worker_alerts {
     async fn the_thread_notice_and_file_asks_say_to_mention_the_bot() {
         let first = dm("u1", "hello");
         let (db, store, _directory) = worker_with(&first);
+        let ask = |content: &str| PendingDelivery::Dm {
+            user_id: "u1".to_string(),
+            content: content.to_string(),
+            file_ask: true,
+        };
+        // R4 participant M2: the sender's flag decides, not the words. A
+        // "do not send" text gets no line; a file ask without a keyword does.
+        let cases = [
+            (ask("Send your edited file here before <t:1:f>."), true),
+            (dm("u1", "Thanks."), false),
+            (
+                dm(
+                    "u1",
+                    "The time for your Round 2 track ran out, so the bot skipped it. You do not need to send a file.",
+                ),
+                false,
+            ),
+            (dm("u1", crate::copy::fill_in_notice()), false),
+            (
+                ask("No more extensions for your turn 2. Send what you have before <t:1:f>."),
+                true,
+            ),
+        ];
         {
             let db = db.lock().unwrap();
-            enqueue_pending(
-                db.conn(),
-                "evt-1",
-                &dm("u1", "Send your edited file here before <t:1:f>."),
-                11,
-            )
-            .unwrap();
-            enqueue_pending(db.conn(), "evt-1", &dm("u1", "Thanks."), 12).unwrap();
+            for (index, (delivery, _)) in cases.iter().enumerate() {
+                enqueue_pending(db.conn(), "evt-1", delivery, 11 + index as i64).unwrap();
+            }
         }
         let discord = FakeDiscord::new();
         discord.set_bot_id("99");
@@ -3805,10 +3925,49 @@ mod worker_alerts {
         let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
         worker.drain(&discord, 20, 10).await.unwrap();
         let messages = discord.channel_messages();
-        let line = "Mention <@99> in the same message as your file.";
+        let line = "Mention <@99> in the same message as your file or link.";
         assert!(messages[0].message.content.contains(line), "the notice");
-        assert!(messages[1].message.content.contains(line), "a file ask");
-        assert!(!messages[2].message.content.contains(line), "no file ask");
+        assert!(!messages[0].message.content.contains("Links work only"));
+        for (message, (_, expected)) in messages[1..].iter().zip(cases.iter()) {
+            assert_eq!(
+                message.message.content.contains(line),
+                *expected,
+                "{}",
+                message.message.content
+            );
+        }
+    }
+
+    // R4 participant S7: a queue has no planned turns, so the restore DM
+    // must not promise them.
+    // scenario: The restore DM follows the event mode
+    #[tokio::test]
+    async fn the_restore_dm_follows_the_event_mode() {
+        let restore = PendingDelivery::Restore {
+            user_id: "u1".to_string(),
+            event_id: "evt-1".to_string(),
+            issued_at: 5,
+        };
+        let (db, store, _directory) = worker_with(&restore);
+        db.lock()
+            .unwrap()
+            .conn()
+            .execute(
+                "UPDATE events SET settings_json = ?1 WHERE id = 'evt-1'",
+                [serde_json::json!({ "mode": "queue" }).to_string()],
+            )
+            .unwrap();
+        let discord = FakeDiscord::new();
+        DeliveryWorker::new(db, store)
+            .drain(&discord, 20, 10)
+            .await
+            .unwrap();
+        let text = &discord.sent_dms()[0].message.content;
+        assert!(!text.contains("planned turns"), "{text}");
+        assert!(
+            text.contains("Press Confirm to get offers again."),
+            "{text}"
+        );
     }
 
     // scenario: A blocked reveal DM uses a private thread
@@ -3889,6 +4048,7 @@ mod worker_alerts {
                 &PendingDelivery::Dm {
                     user_id: "u1".to_string(),
                     content: "hello".to_string(),
+                    file_ask: false,
                 },
                 10,
             )
@@ -3922,6 +4082,7 @@ mod worker_alerts {
         PendingDelivery::Dm {
             user_id: user_id.to_string(),
             content: content.to_string(),
+            file_ask: false,
         }
     }
 
@@ -4077,6 +4238,7 @@ mod worker_alerts {
             event_id: "evt-1".to_string(),
             assignment_id: "a-claimed".to_string(),
             content: "Your offer ends soon.".to_string(),
+            step: 0,
         };
         let (db, store, _directory) = worker_with(&delivery);
         let discord = FakeDiscord::new();

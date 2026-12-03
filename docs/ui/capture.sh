@@ -318,6 +318,14 @@ pwshot mission-split-dark-640 "view=mission&split=1" 640 900
 shot handover-dark-1280 "view=mission&dialog=handover" 1280 800
 shot handover-dark-1024 "view=mission&dialog=handover" 1024 700
 shot handover-light-1280 "view=mission&dialog=handover&theme=light" 1280 800
+# D-123: the A/B compare player, and the Host files card under the activity.
+shot compare-dark-1280 "view=mission&dialog=compare" 1280 800
+shot compare-light-1280 "view=mission&dialog=compare&theme=light" 1280 800
+shot compare-dark-640 "view=mission&dialog=compare" 640 900
+shot compare-empty-dark-1024 "view=mission&state=join-phase&dialog=compare" 1024 700
+pwshot compare-reveal-dark-1280 "view=reveal" 1280 800 "" '[["click","Compare before/after, v2"]]'
+pwshot mission-host-files-dark-1280 "view=mission" 1280 800 bottom
+pwshot mission-host-files-light-1280 "view=mission&theme=light" 1280 800 bottom
 shot mission-fill-in-dark-1280 "view=mission&dialog=fillin" 1280 800
 shot mission-missed-dark-1280 "view=mission&dialog=missed" 1280 800
 shot mission-fill-in-dark-1024 "view=mission&dialog=fillin" 1024 700

@@ -162,6 +162,11 @@ fn deleting_an_event_keeps_the_other_event_and_its_files() {
     assert_eq!(count(&db, "files", "evt-1"), 0);
     assert_eq!(count(&db, "tracks", "evt-1"), 0);
     assert_eq!(count(&db, "participants", "evt-1"), 0);
+
+    // A paused Round 1 is the same dead end.
+    EventRepo::set_state(db.conn(), "evt-2", EventState::Paused, T0).unwrap();
+    open_round(&db, "evt-2");
+    delete_event(&db, "evt-2", T0 + 20).unwrap();
 }
 
 #[test]
@@ -216,15 +221,27 @@ fn a_live_offer_blocks_the_delete_and_names_the_fix() {
     assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_some());
 }
 
+// R4 host M2: a Round 1 that nobody sends a track to must not be a dead end.
+// The host can delete an event while people can still join; the UI confirm
+// comes first.
+// scenario: The host deletes an event while people can still join
 #[test]
-fn joining_open_blocks_the_delete_and_names_the_fix() {
+fn an_event_with_joining_open_can_be_deleted() {
     let db = Db::open_in_memory().unwrap();
-    EventRepo::insert(db.conn(), &event("evt-1", EventState::Signup)).unwrap();
+    two_events(&db, &"7".repeat(64), &"8".repeat(64));
+    EventRepo::set_state(db.conn(), "evt-1", EventState::Signup, T0).unwrap();
+    open_round(&db, "evt-1");
 
-    let error = delete_event(&db, "evt-1", T0 + 10).unwrap_err();
+    delete_event(&db, "evt-1", T0 + 10).unwrap();
 
-    assert!(matches!(error, EventDeleteError::JoiningOpen));
-    assert!(error.to_string().contains("Close joining"));
+    assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_none());
+    assert!(EventRepo::get(db.conn(), "evt-2").unwrap().is_some());
+    assert_eq!(count(&db, "participants", "evt-1"), 0);
+
+    // A paused Round 1 is the same dead end.
+    EventRepo::set_state(db.conn(), "evt-2", EventState::Paused, T0).unwrap();
+    open_round(&db, "evt-2");
+    delete_event(&db, "evt-2", T0 + 20).unwrap();
 }
 
 #[test]

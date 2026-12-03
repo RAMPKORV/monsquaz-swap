@@ -617,6 +617,13 @@ async fn a_ban_from_a_running_event_silences_the_file_and_answers_the_join_neutr
 #[test]
 fn a_moved_seed_deadline_is_announced_to_everyone_who_joined() {
     let fixture = Fixture::seeded(2);
+    // R4 participant S2: a host-added seed (Active) cannot be replaced, so
+    // its DM must not offer a new file.
+    let mut host_added = swap_db::ParticipantRepo::get(fixture.db.conn(), EVENT, &user(1))
+        .unwrap()
+        .unwrap();
+    host_added.membership = swap_core::Membership::Active;
+    swap_db::ParticipantRepo::upsert(fixture.db.conn(), &host_added).unwrap();
     let new_deadline = T0 + 2_000_000;
     swap_engine::extend_seed_deadline(&fixture.db, EVENT, new_deadline, T0 + 500).unwrap();
     let pending = DeliveryRepo::pending(fixture.db.conn(), 1_000).unwrap();
@@ -634,10 +641,21 @@ fn a_moved_seed_deadline_is_announced_to_everyone_who_joined() {
             "{account} hears the new time: {told:?}"
         );
     }
-    let text = String::from_utf8_lossy(&move_rows[0].payload).into_owned();
+    let text_for = |account: &str| {
+        move_rows
+            .iter()
+            .find(|row| row.recipient_id.as_deref() == Some(account))
+            .map(|row| String::from_utf8_lossy(&row.payload).into_owned())
+            .unwrap()
+    };
+    let text = text_for(&user(0));
     assert!(text.contains(&format!("<t:{new_deadline}:f>")), "{text}");
     // A person whose seed is already in is not asked to send it again.
     assert!(text.contains("Your seed is in"), "{text}");
+    assert!(text.contains("you can send a new file"), "{text}");
+    let added = text_for(&user(1));
+    assert!(added.contains("Your seed is in."), "{added}");
+    assert!(!added.contains("send a new file"), "{added}");
 }
 
 // A block for one event must not keep the person out of another event: the

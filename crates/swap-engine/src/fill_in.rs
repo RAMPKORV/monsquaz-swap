@@ -206,7 +206,8 @@ impl Slot {
 
     /// Every eligible person in rank order across both tiers. The chain uses
     /// this list so it can fall from tier 1 to tier 2 inside one offer budget
-    /// (D-064). Inside a tier: fewest edits, then a stable hash. Under the
+    /// (D-064). Inside a tier: a person who stepped in first (D-123), fewest
+    /// expired offers (D-117), fewest edits, then a stable hash. Under the
     /// last-resort rule, an expired pair shows only when no person without an
     /// expired pair is eligible.
     pub(crate) fn ranked(&self, conn: &Connection) -> Result<Vec<FillInCandidate>, EngineError> {
@@ -247,6 +248,12 @@ impl Slot {
         if candidates.iter().any(|(_, reoffer)| !reoffer) {
             candidates.retain(|(_, reoffer)| !reoffer);
         }
+        // D-123: a person who pressed Step in ranks first inside the tier.
+        let stepped_in: HashSet<String> = candidates
+            .iter()
+            .map(|(candidate, _)| candidate.participant_id.clone())
+            .filter(|id| ParticipantRepo::step_in(conn, &self.event_id, id).unwrap_or(false))
+            .collect();
         // D-117: an expired offer only lowers the person in this ranking.
         let expiries: HashMap<String, u32> =
             swap_db::ExpiryStateRepo::list_for_event(conn, &self.event_id)?
@@ -256,6 +263,7 @@ impl Slot {
         candidates.sort_by_cached_key(|(candidate, _)| {
             (
                 candidate.tier,
+                !stepped_in.contains(&candidate.participant_id),
                 expiries
                     .get(&candidate.participant_id)
                     .copied()
@@ -649,4 +657,36 @@ pub fn waiting_fill_ins(
             due_at: assignment.due_at,
         })
         .collect())
+}
+
+/// Turn the Step in opt-in on or off for one person (D-123) and return the
+/// new state. A person who stepped in ranks first for fill-ins inside the
+/// tier; pressing again undoes it. Only a person in the event can step in.
+pub fn toggle_step_in(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<bool, EngineError> {
+    let transaction = begin(db)?;
+    let in_event = ParticipantRepo::get(&transaction, event_id, user_id)?
+        .is_some_and(|person| !matches!(person.membership, Membership::Left | Membership::Removed));
+    if !in_event {
+        return Err(EngineError::ParticipantNotFound(user_id.to_string()));
+    }
+    let next = !ParticipantRepo::step_in(&transaction, event_id, user_id)?;
+    if !ParticipantRepo::set_step_in(&transaction, event_id, user_id, next)? {
+        return Err(EngineError::ParticipantNotFound(user_id.to_string()));
+    }
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Participant",
+        if next { "Stepped in" } else { "Step in undone" },
+        None,
+        &serde_json::json!({ "participantId": user_id }).to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(next)
 }

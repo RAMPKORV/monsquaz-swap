@@ -62,6 +62,27 @@ pub fn single_link(content: &str) -> Option<&str> {
     link_in(token)
 }
 
+/// The link of a thread message that mentions the bot and holds only a link
+/// (D-123). The bot has no Message Content intent, so Discord shows it the
+/// text only because of the mention. Mention tokens (`<@id>`, `<@!id>`) are
+/// removed; the rest follows the DM rule in [`single_link`].
+pub fn thread_link(content: &str) -> Option<&str> {
+    let is_mention = |token: &str| {
+        token
+            .strip_prefix("<@")
+            .and_then(|rest| rest.strip_suffix('>'))
+            .map(|id| id.trim_start_matches('!'))
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
+    };
+    let (mentions, rest): (Vec<&str>, Vec<&str>) = content
+        .split_whitespace()
+        .partition(|token| is_mention(token));
+    match (mentions.is_empty(), rest.as_slice()) {
+        (false, [token]) => link_in(token),
+        _ => None,
+    }
+}
+
 /// The parsed host of a link, as the HTTP client sees it. The `url` crate
 /// turns `2130706433`, `0x7f000001`, `127.1` and `0177.0.0.1` into the IP
 /// address `127.0.0.1`, so every check reads this form, never the raw text.

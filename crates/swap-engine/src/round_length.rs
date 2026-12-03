@@ -398,6 +398,7 @@ fn announce(
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
                 content,
+                file_ask: true,
             },
             now,
         )? {

@@ -12,7 +12,12 @@ export function phaseSteps(event: EventSummary): { labels: string[]; current: nu
   const labels = [
     "Setup",
     event.mode === "Queue" ? "Joining" : "Round 1 · joining",
-    event.stage === "Schedule review" ? `Schedule, then ${third.toLowerCase()}` : third,
+    // R4 S1: the queue needs no schedule; the host starts it.
+    event.stage === "Schedule review"
+      ? event.mode === "Queue"
+        ? "Start the queue"
+        : `Schedule, then ${third.toLowerCase()}`
+      : third,
     "Reveal",
   ];
   let current = 2;

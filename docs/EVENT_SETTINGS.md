@@ -96,8 +96,9 @@ Rules for the settings:
 - **Fill-in flow.** The bot offers a stranded slot to one person at a time.
   Tier 1 is a dedicated fill-in that the host added. Tier 2 is a seeded
   person who submitted their own turn in the round. Inside a tier, the app
-  ranks people by fewest expired offers, then by fewest edits, then by a
-  stable hash. An auto chain stops after 3 offers and opens a host decision.
+  ranks first the people who pressed Step in on their track card (D-123).
+  Then it ranks by fewest expired offers, fewest edits, and a stable hash.
+  A second press of Step in removes the opt-in. An auto chain stops after 3 offers and opens a host decision.
   A host list has no size limit (D-070).
 - **Status post.** One message in the announcement channel, edited in place. It
   shows the phase, the counts, and the next deadline. It never names a person,

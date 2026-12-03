@@ -154,6 +154,8 @@ pub struct RoundRowDto {
     pub(super) cells: Vec<String>,
     /// The track code for each cell, in the same order. Host only.
     pub(super) track_codes: Vec<String>,
+    /// D-123: submitted turns in this round whose file arrived late.
+    pub(super) late: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -444,6 +446,8 @@ pub struct RevealShowVersionDto {
     /// reveal page is the host's page, so the summary stays host-only until
     /// the host publishes (D-100).
     pub(super) summary: Option<swap_engine::ChangeSummary>,
+    /// D-123: the file arrived after its turn deadline. The seed is never late.
+    pub(super) late: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -791,6 +795,9 @@ pub(super) struct PersonRowDto {
     pub(super) expiry_count: u32,
     /// The person holds a track past its deadline.
     pub(super) late: bool,
+    /// D-123: the person pressed Step in on a track card, so they rank
+    /// higher for fill-ins.
+    pub(super) step_in: bool,
     /// The track the person holds now, when one exists.
     pub(super) holding: Option<HoldingDto>,
     /// An open offer that the person has not claimed yet.
@@ -840,6 +847,9 @@ pub struct HoldingDto {
     pub(super) due_at: Option<i64>,
     /// The host added the current version after the deadline (MSW-201).
     pub(super) late_added_by_host: bool,
+    /// D-123: the file arrived after the turn deadline, before the round
+    /// moved on. It counts; the host sees it marked late.
+    pub(super) late: bool,
 }
 
 /// The assignment state after the host adds a file for a person (MSW-201).
@@ -1050,10 +1060,11 @@ mod tests {
             state: assignment_state_label(turn.status).to_string(),
             due_at: turn.due_at,
             late_added_by_host: turn.late_added_by_host,
+            late: false,
         };
         assert_eq!(
             serde_json::to_string(&dto).unwrap(),
-            r#"{"trackCode":"S7F3A","roundNo":2,"state":"claimed","dueAt":1764412800,"lateAddedByHost":false}"#
+            r#"{"trackCode":"S7F3A","roundNo":2,"state":"claimed","dueAt":1764412800,"lateAddedByHost":false,"late":false}"#
         );
     }
 }

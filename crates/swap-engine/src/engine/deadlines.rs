@@ -111,6 +111,7 @@ pub fn request_extension(
                         due_at,
                         now,
                     ),
+                    file_ask: true,
                 },
                 now,
             )?;
@@ -200,6 +201,7 @@ pub fn request_extension(
                         "You have {hours} more hours for {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
                         crate::copy::turn_name(&transaction, &assignment).your()
                     ),
+                    file_ask: true,
                 },
                 now,
             )?;
@@ -276,6 +278,7 @@ pub fn request_extension(
                 content: format!(
                     "You asked for {hours} more hours. You get a message here when the host decides."
                 ),
+                file_ask: false,
             },
             now,
         )?;
@@ -368,6 +371,7 @@ pub fn decide_extension_as(
                         due_at,
                         now,
                     ),
+                    file_ask: true,
                 },
                 now,
             )?;
@@ -422,6 +426,7 @@ pub fn decide_extension_as(
                         crate::copy::turn_name(&transaction, &assignment).your()
                     )
                 },
+                file_ask: true,
             },
             now,
         )?;
@@ -460,6 +465,7 @@ pub fn decide_extension_as(
                 "The host said no to more time. The edit deadline has passed. Send your file here now."
                     .to_string()
             },
+            file_ask: true,
         },
         now,
     )?;
@@ -611,6 +617,7 @@ pub fn decide_deadline_as(
                             crate::copy::turn_name(&transaction, &assignment).your()
                         )
                     },
+                    file_ask: true,
                 },
                 now,
             )?;
@@ -689,6 +696,7 @@ pub fn decide_deadline_as(
                             crate::copy::turn_name(&transaction, &assignment).your()
                         )
                     },
+                    file_ask: false,
                 },
                 now,
             )?;
@@ -863,6 +871,7 @@ pub(crate) fn apply_expiry_policy(
         &Effect::Dm {
             user_id: assignment.participant_id.clone(),
             content: expired_offer_text(),
+            file_ask: false,
         },
         now,
     )?;
@@ -1034,8 +1043,9 @@ impl EventTick<'_> {
             if classic {
                 crate::fill_in_chain::on_slot_stranded(self.conn, assignment, self.now)?;
             }
-        } else if !classic
-            && let Some(reminder_secs) = self.settings.claim_reminder_secs
+        } else if classic {
+            self.offer_ladder(assignment, claim_deadline_at, report)?;
+        } else if let Some(reminder_secs) = self.settings.claim_reminder_secs
             && claim_deadline_at - self.now <= reminder_secs
             && AssignmentRepo::mark_claim_reminder(self.conn, &assignment.id, self.now)?
         {
@@ -1049,11 +1059,65 @@ impl EventTick<'_> {
                     content: format!(
                         "Your offer is still unclaimed. Press Claim to take it, or Skip to pass it on. The claim window ends at <t:{claim_deadline_at}:f>."
                     ),
+                    step: 0,
                 },
                 self.now,
             )?;
             report.reminders += 1;
         }
+        Ok(())
+    }
+
+    /// The 50/80/95% reminders of an unclaimed rounds-mode offer, with Claim
+    /// and Skip (R4 participant M1, REQ-DEADLINE-002). The offer ends at the
+    /// round deadline, so it uses the same ladder and the same marks as the
+    /// edit reminders: a step sent before the claim does not repeat after it.
+    fn offer_ladder(
+        &self,
+        assignment: &AssignmentRecord,
+        claim_deadline_at: i64,
+        report: &mut DeadlineReport,
+    ) -> Result<(), EngineError> {
+        let total = claim_deadline_at - assignment.offered_at;
+        if total <= 0 || self.now < assignment.offered_at {
+            return Ok(());
+        }
+        let percent = ((self.now - assignment.offered_at) * 100) / total;
+        let Some((step, column)) = [
+            (95_u8, "reminded_95"),
+            (80, "reminded_80"),
+            (50, "reminded_50"),
+        ]
+        .into_iter()
+        .find(|(step, _)| percent >= i64::from(*step)) else {
+            return Ok(());
+        };
+        DeadlineRepo::ensure(self.conn, &assignment.id)?;
+        if !DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)? {
+            return Ok(());
+        }
+        // A late tick sends only the latest step (MSW-251).
+        for (_, earlier) in [(50, "reminded_50"), (80, "reminded_80")]
+            .into_iter()
+            .filter(|(earlier, _)| *earlier < step)
+        {
+            DeadlineRepo::mark_reminder(self.conn, &assignment.id, earlier)?;
+        }
+        enqueue_effect(
+            self.conn,
+            self.event_id,
+            &Effect::ClaimReminder {
+                user_id: assignment.participant_id.clone(),
+                event_id: self.event_id.to_string(),
+                assignment_id: assignment.id.clone(),
+                content: format!(
+                    "Your offer is still unclaimed. Press Claim to get the file. It ends <t:{claim_deadline_at}:R>."
+                ),
+                step,
+            },
+            self.now,
+        )?;
+        report.reminders += 1;
         Ok(())
     }
 
@@ -1133,6 +1197,7 @@ impl EventTick<'_> {
                         None => missed,
                     }
                 },
+                file_ask: false,
             },
             self.now,
         )?;
@@ -1210,6 +1275,7 @@ impl EventTick<'_> {
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
                 content: crate::copy::auto_skipped(crate::copy::turn_name(self.conn, assignment)),
+                file_ask: false,
             },
             self.now,
         )?;
@@ -1354,6 +1420,7 @@ impl EventTick<'_> {
                         event_id: self.event_id.to_string(),
                         content,
                         action,
+                        file_ask: true,
                     },
                     self.now,
                 )?;
@@ -1426,6 +1493,7 @@ impl EventTick<'_> {
                     event_id: self.event_id.to_string(),
                     content,
                     action,
+                    file_ask: true,
                 },
                 self.now,
             )?;

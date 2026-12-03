@@ -29,6 +29,8 @@ import type {
   RevealVersion,
 } from "../types";
 import { cycleLabel } from "./mission/terms";
+import { CompareDialog } from "../components/CompareDialog";
+import { compareTurns } from "../components/compare";
 
 /**
  * What one version holds and what its editor changed (D-102): the length, the
@@ -167,6 +169,8 @@ export function RevealView({
     return () => window.cancelAnimationFrame(frame);
   }, [data.publishBlockers]);
   const [missTarget, setMissTarget] = useState<Decision | null>(null);
+  // D-123: the A/B player opens on one turn of the selected track.
+  const [compareKey, setCompareKey] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [commentBody, setCommentBody] = useState("");
   const [commentKind, setCommentKind] = useState("comment");
@@ -667,8 +671,20 @@ export function RevealView({
                           : ""}
                         {version.extraMaterial ? " · kept as a B-side" : ""}
                         {version.finalVersion ? ` · ${lastWord}` : ""}
+                        {version.late ? " · late" : ""}
                       </span>
                       <VersionSummary summary={version.summary} showNames={!streamSafe} />
+                      {version.role === "edit" && !version.extraMaterial ? (
+                        <Button
+                          variant="quiet"
+                          icon="play"
+                          readOnlyAllowed
+                          ariaLabel={`Compare before/after, v${version.version}`}
+                          onClick={() => setCompareKey(`${selected.trackCode}:${version.version}`)}
+                        >
+                          Compare before/after
+                        </Button>
+                      ) : null}
                     </div>
                     <span className="reveal-lineage__kind">.{version.extension}</span>
                   </li>
@@ -950,6 +966,17 @@ export function RevealView({
         </section>
       ) : null}
 
+      {compareKey && selected ? (
+        <CompareDialog
+          title="Compare before and after"
+          turns={compareTurns([selected])}
+          initialKey={compareKey}
+          roundLabel={(index) =>
+            index === null ? "Round 1" : cycleLabel(mode ?? "Classic", index)
+          }
+          onClose={() => setCompareKey(null)}
+        />
+      ) : null}
       {missTarget ? (
         <Dialog
           title="Mark the turn missed?"

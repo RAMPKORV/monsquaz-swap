@@ -743,15 +743,23 @@ impl InboundService {
         &self,
         event: &swap_db::EventRecord,
         user_id: &str,
-        channel_id: &str,
+        cursor_channel: Option<&str>,
         message_id: &str,
         author: Author<'_>,
         attachment: &DmAttachment,
     ) -> Result<(), String> {
+        // A thread file has no cursor channel: it must not move the DM
+        // cursor (R4 participant S4).
+        let record = |message_id: &str| -> Result<(), String> {
+            match cursor_channel {
+                Some(channel_id) => self.update_cursor(user_id, channel_id, message_id),
+                None => Ok(()),
+            }
+        };
         // D-110: a blocked person's file gets no answer and is never fetched.
         if self.blocked_in(&event.id, user_id)? {
             self.mark_processed(user_id, message_id, &attachment.id)?;
-            self.update_cursor(user_id, channel_id, message_id)?;
+            record(message_id)?;
             return Ok(());
         }
         let author_name = author.name;
@@ -785,9 +793,9 @@ impl InboundService {
             ) {
                 eprintln!("seed refusal record failed: {error}");
             }
-            self.notify(user_id, &refusal.message).await;
+            self.notify_ask(user_id, &refusal.message).await;
             self.mark_processed(user_id, message_id, &attachment.id)?;
-            self.update_cursor(user_id, channel_id, message_id)?;
+            record(message_id)?;
             return Ok(());
         }
         let (bytes, filename) = match self
@@ -796,13 +804,13 @@ impl InboundService {
         {
             Download::File(bytes, filename) => (bytes, filename),
             Download::Refused(content) => {
-                self.notify(user_id, &content).await;
+                self.notify_ask(user_id, &content).await;
                 self.mark_processed(user_id, message_id, &attachment.id)?;
-                self.update_cursor(user_id, channel_id, message_id)?;
+                record(message_id)?;
                 return Ok(());
             }
             Download::Failed(error) => {
-                self.notify(
+                self.notify_ask(
                     user_id,
                     "The seed download failed. Please send the file again.",
                 )
@@ -889,7 +897,7 @@ impl InboundService {
                 }
                 drop(db);
                 self.mark_processed(user_id, message_id, &attachment.id)?;
-                self.update_cursor(user_id, channel_id, message_id)?;
+                record(message_id)?;
                 Ok(())
             }
             Err(error) if terminal_join(&error) => {
@@ -905,13 +913,19 @@ impl InboundService {
                 {
                     eprintln!("seed refusal record failed: {record}");
                 }
-                self.notify(user_id, &join_message(&error, &settings)).await;
+                // Only a file refusal asks for a new file.
+                if seed_refusal(&error, &settings).is_some() {
+                    self.notify_ask(user_id, &join_message(&error, &settings))
+                        .await;
+                } else {
+                    self.notify(user_id, &join_message(&error, &settings)).await;
+                }
                 self.mark_processed(user_id, message_id, &attachment.id)?;
-                self.update_cursor(user_id, channel_id, message_id)?;
+                record(message_id)?;
                 Ok(())
             }
             Err(error) => {
-                self.notify(user_id, SEED_NOT_STORED_RETRY).await;
+                self.notify_ask(user_id, SEED_NOT_STORED_RETRY).await;
                 Err(error.to_string())
             }
         }
@@ -971,6 +985,27 @@ impl InboundService {
         Ok(())
     }
 
+    /// The answer to a join or a seed from a person whose seed is in (R4
+    /// participant S1, S2). Only a `Seeded` person can replace the seed.
+    fn seed_already_in(
+        &self,
+        event: &swap_db::EventRecord,
+        membership: swap_core::Membership,
+    ) -> Result<String, String> {
+        let queue = serde_json::from_str::<EventSettings>(&event.settings_json)
+            .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue);
+        let deadline = if membership == swap_core::Membership::Seeded {
+            let db = self.lock();
+            RoundRepo::get(db.conn(), &event.id, 1)
+                .map_err(|error| error.to_string())?
+                .filter(|round| round.status == RoundStatus::Open)
+                .and_then(|round| round.deadline_at)
+        } else {
+            None
+        };
+        Ok(crate::copy::seed_already_in(deadline, self.now(), queue))
+    }
+
     /// The host's current event when it runs and the person is not in it.
     /// Since D-117 no event takes a seed after Round 1 closes.
     fn running_event_for_stranger(
@@ -1020,11 +1055,19 @@ impl InboundService {
             return Ok(false);
         }
         let deadline = round.deadline_at.unwrap_or(now);
+        let filename =
+            match EventRepo::get(db.conn(), event_id).map_err(|error| error.to_string())? {
+                Some(event) => {
+                    crate::engine::delivered_pack_name(db.conn(), &event, user_id, &pack.filename)
+                        .map_err(|error| error.to_string())?
+                }
+                None => pack.filename.clone(),
+            };
         let delivery = PendingDelivery::Pack {
             user_id: user_id.to_string(),
-            filename: pack.filename.clone(),
             sha256: pack.sha256.clone(),
-            caption: pack_caption(&pack.filename, deadline, now, &settings.track_extensions()),
+            caption: pack_caption(&filename, deadline, now, &settings.track_extensions()),
+            filename,
         };
         enqueue_pending(db.conn(), event_id, &delivery, now).map_err(|error| error.to_string())?;
         drop(db);
@@ -1061,8 +1104,16 @@ impl InboundService {
         if !open {
             return Ok(());
         }
-        self.handle_attachment(user_id, channel_id, message_id, author, attachment)
-            .await
+        // R4 participant S4: a thread has no DM cursor.
+        self.attachment(
+            &user_id.0,
+            &channel_id.0,
+            message_id,
+            author,
+            attachment,
+            false,
+        )
+        .await
     }
 
     /// D-121: a link counts as a file only while Round 1 is open (a seed or
@@ -1406,23 +1457,31 @@ impl InboundService {
                         None | Some(swap_core::Membership::SignedUp) => {
                             return self
                                 .join_seed(
-                                    &event, user_id, channel_id, message_id, author, attachment,
+                                    &event,
+                                    user_id,
+                                    record_cursor.then_some(channel_id),
+                                    message_id,
+                                    author,
+                                    attachment,
                                 )
                                 .await;
                         }
                         Some(swap_core::Membership::Seeded) => {
                             return self
                                 .join_seed(
-                                    &event, user_id, channel_id, message_id, author, attachment,
+                                    &event,
+                                    user_id,
+                                    record_cursor.then_some(channel_id),
+                                    message_id,
+                                    author,
+                                    attachment,
                                 )
                                 .await;
                         }
                         Some(swap_core::Membership::Active) => {
-                            self.notify(
-                                user_id,
-                                "You already sent a seed. Wait for the host to start the event.",
-                            )
-                            .await;
+                            let text =
+                                self.seed_already_in(&event, swap_core::Membership::Active)?;
+                            self.notify(user_id, &text).await;
                             self.mark_processed(user_id, message_id, &attachment.id)?;
                             record(message_id)?;
                             return Ok(());
@@ -1468,7 +1527,14 @@ impl InboundService {
                         )
                     }) {
                         return self
-                            .join_seed(&event, user_id, channel_id, message_id, author, attachment)
+                            .join_seed(
+                                &event,
+                                user_id,
+                                record_cursor.then_some(channel_id),
+                                message_id,
+                                author,
+                                attachment,
+                            )
                             .await;
                     }
                 }
@@ -1514,7 +1580,7 @@ impl InboundService {
                                 "{closed}, so your file was not stored. You can still step in when no one else can take a track."
                             ),
                         };
-                        self.notify(user_id, &content).await;
+                        self.notify_ask(user_id, &content).await;
                         self.mark_processed(user_id, message_id, &attachment.id)?;
                         record(message_id)?;
                         return Ok(());
@@ -1531,8 +1597,23 @@ impl InboundService {
                     record(message_id)?;
                     return Ok(());
                 }
-                self.notify(user_id, crate::copy::seed_refused_no_event())
-                    .await;
+                // R4 participant S7: before Round 1 opens, a person can
+                // still join with the command.
+                let draft = {
+                    let db = self.lock();
+                    MetaRepo::get(db.conn(), "host.current_event")
+                        .map_err(|error| error.to_string())?
+                        .and_then(|id| EventRepo::get(db.conn(), &id).ok().flatten())
+                        .filter(|event| event.state == swap_core::EventState::Draft)
+                };
+                let answer = match draft {
+                    Some(event) => crate::copy::join_first(
+                        serde_json::from_str::<EventSettings>(&event.settings_json)
+                            .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue),
+                    ),
+                    None => crate::copy::seed_refused_no_event(),
+                };
+                self.notify(user_id, answer).await;
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 record(message_id)?;
                 return Ok(());
@@ -1570,7 +1651,7 @@ impl InboundService {
         };
         let cutoff = assignment.claimed_at.unwrap_or(assignment.offered_at);
         if !message_is_current(message_id, cutoff) {
-            self.notify(
+            self.notify_ask(
                 user_id,
                 "That file is older than your current track. Send the file again if it is your current edit.",
             )
@@ -1581,7 +1662,7 @@ impl InboundService {
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).map_err(|error| error.to_string())?;
         if attachment.size > settings.max_file_bytes {
-            self.notify(
+            self.notify_ask(
                 user_id,
                 &crate::copy::seed_refused_too_large(attachment.size, settings.max_file_bytes),
             )
@@ -1613,13 +1694,13 @@ impl InboundService {
         {
             Download::File(bytes, filename) => (bytes, filename),
             Download::Refused(content) => {
-                self.notify(user_id, &content).await;
+                self.notify_ask(user_id, &content).await;
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 record(message_id)?;
                 return Ok(());
             }
             Download::Failed(error) => {
-                self.notify(
+                self.notify_ask(
                     user_id,
                     "The file download failed. Please send the file again.",
                 )
@@ -1675,7 +1756,7 @@ impl InboundService {
                 Ok(())
             }
             Err(error) => {
-                self.notify(user_id, EDIT_NOT_STORED).await;
+                self.notify_ask(user_id, EDIT_NOT_STORED).await;
                 Err(error.to_string())
             }
         }
@@ -1775,12 +1856,11 @@ impl InboundService {
             .as_ref()
             .map(|participant| participant.membership)
         {
-            Some(swap_core::Membership::Seeded | swap_core::Membership::Active) => {
-                self.notify(
-                    user_id,
-                    "You already sent a seed. Wait for the host to start.",
-                )
-                .await;
+            Some(membership @ (swap_core::Membership::Seeded | swap_core::Membership::Active)) => {
+                // R4 participant S1: Round 1 runs; a Seeded person can still
+                // replace the seed. A host-added seed (Active) stays.
+                let text = self.seed_already_in(&event, membership)?;
+                self.notify(user_id, &text).await;
                 return Ok(());
             }
             Some(swap_core::Membership::Left | swap_core::Membership::Removed) => {
@@ -3110,6 +3190,36 @@ impl InboundService {
         }
     }
 
+    /// Toggle the Step in opt-in (D-123), refresh the card label, and return
+    /// the answer. The button names its event; the command uses the person's
+    /// open event.
+    async fn step_in(&self, user_id: &str, event_id: Option<&str>) -> Result<String, String> {
+        let event_id = match event_id {
+            Some(event_id) => Some(event_id.to_string()),
+            None => {
+                let db = self.lock();
+                EventRepo::open_for_user(db.conn(), user_id)
+                    .map_err(|error| error.to_string())?
+                    .map(|event| event.id)
+            }
+        };
+        let Some(event_id) = event_id else {
+            return Ok(STEP_IN_NO_EVENT.to_string());
+        };
+        let result = {
+            let db = self.lock();
+            crate::fill_in::toggle_step_in(&db, &event_id, user_id, self.now())
+        };
+        match result {
+            Ok(on) => {
+                self.refresh_track_card(&event_id, user_id).await;
+                Ok(if on { STEP_IN_ON } else { STEP_IN_OFF }.to_string())
+            }
+            Err(EngineError::ParticipantNotFound(_)) => Ok(STEP_IN_NO_EVENT.to_string()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
     async fn active_event(&self, user_id: &str) -> Result<Option<String>, String> {
         let db = self.lock();
         Ok(EventRepo::active_for_user(db.conn(), user_id)
@@ -3539,6 +3649,7 @@ impl InboundService {
                     &PendingDelivery::Dm {
                         user_id: user_id.to_string(),
                         content: crate::restore_recovery::welcome_text(queue).to_string(),
+                        file_ask: false,
                     },
                     self.now(),
                 )
@@ -3846,17 +3957,25 @@ impl InboundService {
         self.notify_with(user_id, content, Vec::new()).await;
     }
 
+    /// A notice that asks the person to send a file again. Its thread copy
+    /// gets the @mention line (D-122, R4 participant M2).
+    async fn notify_ask(&self, user_id: &str, content: &str) {
+        self.notify_keyed(user_id, content, Vec::new(), None, true)
+            .await;
+    }
+
     /// A DM whose outbox key is `intent`, not its text (R3 S3), so the same
     /// text can go again for a new reason.
     async fn notify_once(&self, user_id: &str, content: &str, intent: &str) {
-        self.notify_keyed(user_id, content, Vec::new(), Some(intent))
+        self.notify_keyed(user_id, content, Vec::new(), Some(intent), false)
             .await;
     }
 
     /// A durable DM: the outbox delivers it with a nonce. Without an open
     /// event the bot sends it at once.
     async fn notify_with(&self, user_id: &str, content: &str, buttons: Vec<Button>) {
-        self.notify_keyed(user_id, content, buttons, None).await;
+        self.notify_keyed(user_id, content, buttons, None, false)
+            .await;
     }
 
     async fn notify_keyed(
@@ -3865,17 +3984,20 @@ impl InboundService {
         content: &str,
         buttons: Vec<Button>,
         intent: Option<&str>,
+        file_ask: bool,
     ) {
         let delivery = if buttons.is_empty() {
             PendingDelivery::Dm {
                 user_id: user_id.to_string(),
                 content: content.to_string(),
+                file_ask,
             }
         } else {
             PendingDelivery::ButtonDm {
                 user_id: user_id.to_string(),
                 content: content.to_string(),
                 buttons: buttons.clone(),
+                file_ask,
             }
         };
         let (queued, event_name) = {
@@ -4016,13 +4138,18 @@ const ACK_TEXT: &str = "Got it. The bot answers in your direct messages, or in y
 /// The field of the note form (D-117).
 const NOTE_FIELD: &str = "note";
 
-const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. A file too big to attach? Send a direct download link to it instead, alone in its message. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns and starts your offers again after a pause.";
+const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. A file too big to attach? Send a direct download link to it instead, alone in its message. If your DMs are closed, the bot uses a private thread: mention the bot in the same message as your file or link. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns and starts your offers again after a pause.";
 
 /// The one answer to a file from a person who left (D-051). The button lets
 /// them ask to come back (idea 6).
 const LEFT_FILE_TEXT: &str = "You left this swap, so the bot did not keep this file. If you want to come back, ask the host with the button below.";
 
-const STEP_IN_TEXT: &str = "Sometimes a track needs a new editor. The host can ask you to step in. If the host asks, an offer arrives here. Press Claim to take it or Skip to pass.";
+/// D-123: Step in is a real opt-in. The answer says what changed and how to
+/// undo it.
+const STEP_IN_ON: &str = "You stepped in. When a track needs an extra editor, you are asked before others. The offer arrives here: press Claim to take it or Skip to pass. Press Step in again to undo this.";
+const STEP_IN_OFF: &str =
+    "You no longer step in. You can still get an extra track when no one else can take it.";
+const STEP_IN_NO_EVENT: &str = "You are not in a running swap, so there is nothing to step in to.";
 
 const NO_OPEN_OFFER: &str = "You have no open offer.";
 
@@ -4316,7 +4443,8 @@ impl InboundService {
                         .await
                 }
                 Action::StepIn => {
-                    self.reply(&interaction, STEP_IN_TEXT, Vec::new()).await;
+                    let text = self.step_in(&user_id.0, Some(custom_id.event_id())).await?;
+                    self.reply(&interaction, &text, Vec::new()).await;
                     Ok(())
                 }
                 Action::Extend => {
@@ -4515,7 +4643,8 @@ impl InboundService {
                     swap_discord::SlashCommand::Status => self.handle_status(&user_id.0).await,
                     swap_discord::SlashCommand::Needs => self.handle_needs(&user_id.0).await,
                     swap_discord::SlashCommand::StepIn => {
-                        self.notify(&user_id.0, STEP_IN_TEXT).await;
+                        let text = self.step_in(&user_id.0, None).await?;
+                        self.notify(&user_id.0, &text).await;
                         Ok(())
                     }
                     swap_discord::SlashCommand::Pause => {

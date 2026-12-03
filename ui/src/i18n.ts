@@ -158,7 +158,7 @@ export const messages = {
     openSeedRound: "opens joining for the participants",
     reopenSeedRound: "reopens joining until the new deadline",
     passTrack: "passes the track on unchanged and cannot be undone",
-    extendSeedDeadline: "moves the seed deadline",
+    extendSeedDeadline: "moves the deadline",
     moveRoundDeadline: "moves the deadline for everyone editing",
     markTurnMissed: "ends this turn and records a missed turn",
     extendTurnDeadline: "moves the deadline by the length you choose",
@@ -227,10 +227,12 @@ export function joinPackLine(hasPack: boolean): string {
 }
 
 /** Step 3: what to make, with or without a starter pack. */
-export function joinSeedLine(hasPack: boolean): string {
+export function joinSeedLine(hasPack: boolean, mode: "Classic" | "Queue" = "Classic"): string {
+  // D-123: rounds mode names the Round 1 deadline; the queue names the joining deadline.
+  const deadline = mode === "Queue" ? "the joining deadline" : "the Round 1 deadline";
   return hasPack
-    ? "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline."
-    : "Make one track. Send it to the bot in a direct message before the seed deadline.";
+    ? `Make one track from the starter pack. Send it to the bot in a direct message before ${deadline}.`
+    : `Make one track. Send it to the bot in a direct message before ${deadline}.`;
 }
 
 export function joinInstructions(
@@ -243,7 +245,7 @@ export function joinInstructions(
   botOnline = false,
   hasPack = true,
   /** R3 #8: step 3, or null when the screen shows no seed step. */
-  seedStep: string | null = joinSeedLine(hasPack),
+  seedStep: string | null = joinSeedLine(hasPack, mode),
 ): string {
   const queueMode = mode === "Queue";
   return [

@@ -13,6 +13,7 @@ import {
   StatusChip,
 } from "../components";
 import { PersonPicker } from "../components/PersonPicker";
+import { AlbumCompareDialog } from "../components/CompareDialog";
 import { Icon } from "../icons";
 import {
   formatDate,
@@ -44,7 +45,7 @@ import {
 } from "../data/client";
 import { pickFile } from "../pick";
 import { messages } from "../i18n";
-import { joinCard } from "./mission/phase";
+import { closeVerb, joinCard } from "./mission/phase";
 import { BanDialog } from "./Blocks";
 import { capWords, claimCapColumnValue, claimCapSentence } from "../components/claimCap";
 import { useTrackName } from "../trackNames";
@@ -181,6 +182,7 @@ export function PeopleView({
 
   // MSW-116: the two host actions that act on a person, not on a turn.
   const [skipTarget, setSkipTarget] = useState<PersonRow | null>(null);
+  const [compareFor, setCompareFor] = useState<PersonRow | null>(null);
   const [personDialog, setPersonDialog] = useState<{
     kind: "remove" | "link";
     row: PersonRow;
@@ -221,6 +223,8 @@ export function PeopleView({
   );
   const [picked, setPicked] = useState<MemberOption | null>(null);
   const [seedPath, setSeedPath] = useState<string | null>(null);
+  // R4 S7: a queue starts with one participant per track, so the seed is required.
+  const seedRequired = data.event?.stage === "Schedule review" && data.event.mode === "Queue";
   const [addCheck, setAddCheck] = useState<AddPersonCheck | null>(null);
   const [checking, setChecking] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -263,7 +267,9 @@ export function PeopleView({
           ? addCheck.reason
           : !addCheck
             ? "The plan check has not finished."
-            : null;
+            : seedRequired && !seedPath
+              ? "Choose the seed file first."
+              : null;
 
   async function runAddCheck(id: string, name: string) {
     if (!onCheckAddPerson) {
@@ -906,7 +912,7 @@ export function PeopleView({
           detail={
             rows.length === 0
               ? data.event && joinCard(data.event).open
-                ? "Joining is open. Share the join instructions. A person without a first track leaves the event when you close joining and gets one message."
+                ? `Joining is open. Share the join instructions. A person without a first track leaves the event when you ${closeVerb(data.event)} and gets one message.`
                 : data.event?.lateSeedCount
                   ? "Join intake is closed. Open mission control to decide a late seed."
                   : "Join intake is closed. Nobody can join now."
@@ -1008,6 +1014,13 @@ export function PeopleView({
                         </StatusChip>
                       </small>
                     ) : null}
+                    {row.stepIn ? (
+                      <small className="person-expiry">
+                        <StatusChip plain tone="ok" icon="users">
+                          Will step in
+                        </StatusChip>
+                      </small>
+                    ) : null}
                     {row.blocked ? (
                       <small className="person-expiry">
                         <StatusChip plain tone="danger" icon="lock">
@@ -1075,7 +1088,12 @@ export function PeopleView({
                           {data.event?.mode === "Queue"
                             ? `Step ${Math.max(1, row.submitted.roundNo - 1)}`
                             : `Round ${row.submitted.roundNo}`}
-                        </span>
+                        </span>{" "}
+                        {row.submitted.late ? (
+                          <StatusChip plain tone="warn">
+                            late
+                          </StatusChip>
+                        ) : null}
                         <div className="field-help">
                           Submitted. You can replace the file until the track moves.
                         </div>
@@ -1120,6 +1138,7 @@ export function PeopleView({
                         row.seedTrack === null &&
                         (data.event?.stage === "Setup" ||
                           data.event?.stage === "Join phase" ||
+                          (data.event?.stage === "Paused" && data.event.seedRoundOpen) ||
                           (data.event?.stage === "Schedule review" && data.event.mode === "Queue"))
                           ? () => void addSeedFor(row)
                           : undefined
@@ -1142,6 +1161,10 @@ export function PeopleView({
                       }}
                       onCopied={setCopyNote}
                       onAddFile={() => void addFile(row)}
+                      onCompare={() => {
+                        setMenuFor(null);
+                        setCompareFor(row);
+                      }}
                     />
                     {fileError?.id === row.id ? (
                       <small className="row-error" role="alert">
@@ -1161,6 +1184,13 @@ export function PeopleView({
         </p>
       ) : null}
 
+      {compareFor ? (
+        <AlbumCompareDialog
+          mode={data.event?.mode ?? "Classic"}
+          filter={{ holderId: compareFor.id }}
+          onClose={() => setCompareFor(null)}
+        />
+      ) : null}
       {leaveFor ? (
         <Dialog
           title={
@@ -1762,17 +1792,18 @@ export function PeopleView({
           />
           {data.event?.stage === "Setup" ||
           data.event?.stage === "Join phase" ||
-          (data.event?.stage === "Schedule review" && data.event.mode === "Queue") ? (
+          (data.event?.stage === "Paused" && data.event.seedRoundOpen) ||
+          seedRequired ? (
             <Field
-              label="Seed file (optional)"
+              label={seedRequired ? "Seed file (required)" : "Seed file (optional)"}
               htmlFor="add-person-seed"
               helpId="add-person-seed-help"
               help={
                 data.event?.stage === "Setup"
                   ? "The app stores the seed now. The event includes it when joining opens."
-                  : data.event?.stage === "Schedule review"
-                    ? "A queue event starts with one active participant for each track. This seed is required."
-                    : "Without a seed, the person can still send one until joining closes."
+                  : seedRequired
+                    ? "A queue event starts with one active participant for each track."
+                    : `Without a seed, the person can still send one until you ${closeVerb(data.event!)}.`
               }
             >
               <div className="header-actions">
@@ -1856,8 +1887,8 @@ export function addPersonLead(event: PeopleData["event"], hasSeed = false): stri
     case "Paused":
       return event.seedRoundOpen
         ? hasSeed
-          ? "The person is seeded. Joining is paused, not closed."
-          : "The person is signed up. Joining is paused, not closed."
+          ? "The person is seeded. Joining is paused: seeds still arrive."
+          : "The person is signed up. Joining is paused: seeds still arrive."
         : "The person joins as a fill-in who can take a track that no one else can.";
     case "Active":
       return "The person joins as a fill-in who can take a track that no one else can.";
@@ -1902,6 +1933,7 @@ function RowActions({
   onUnlink,
   onCopied,
   onAddFile,
+  onCompare,
 }: {
   row: PersonRow;
   /** The event time zone, for the restore expiry. */
@@ -1931,6 +1963,8 @@ function RowActions({
   onUnlink: () => void;
   onCopied: (note: { ok: boolean; text: string }) => void;
   onAddFile: () => void;
+  /** D-123: play the version before and after each submitted turn. */
+  onCompare: () => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -2177,6 +2211,7 @@ function RowActions({
                 run: onLink,
               },
           addFileItem,
+          { label: "Compare before/after", icon: "play" as const, run: onCompare },
           {
             label: "Copy Discord ID (for support)",
             icon: "copy" as const,

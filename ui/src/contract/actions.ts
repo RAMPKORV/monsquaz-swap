@@ -395,7 +395,7 @@ export const passivePrimaries: readonly { file: string; action: string; reason: 
   {
     file: "views/MissionControl.tsx",
     action: "choose-new-deadline",
-    reason: "Opens the seed deadline field. It sends nothing to the engine.",
+    reason: "Opens the deadline field. It sends nothing to the engine.",
   },
   {
     file: "views/Reveal.tsx",

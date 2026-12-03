@@ -121,6 +121,11 @@ Feature: Claim and submit delivery
     And the receipt states that the file is in
     And the receipt states that the file was late and the track goes on
 
+  Scenario: A late file counts and the host sees it marked late
+    Given an overdue track with an open host decision
+    When the participant sends a file before the round moves on
+    Then the receipt states that the file arrived late and counts
+    And the app marks the turn as late for the host
 
   Scenario: A swap command gets one ephemeral answer before the DM
     Given an active participant
@@ -163,11 +168,19 @@ Feature: Claim and submit delivery
     Given a participant with a blocked direct message
     When the bot sends a message that asks for a file in the private thread
     Then the message tells the participant to mention the bot in the same message as the file
+    And a message that does not ask for a file has no mention line
 
   Scenario: A participant sends a file in the private thread by mentioning the bot
     Given a participant with a private thread
     When the participant sends a file in a thread message that mentions the bot
     Then the bot reads the file like a file in a DM
+
+  # D-123: a link is the route for a big file when DMs are closed.
+  Scenario: A link in the private thread counts like a DM link
+    Given a participant with a private thread
+    When the participant sends a thread message that mentions the bot and holds only a link
+    Then the bot reads the link like a link in a DM
+    And the bot does not move the read position of the DM
 
   Scenario: A thread message with no visible file gets one hint
     Given a participant with a private thread

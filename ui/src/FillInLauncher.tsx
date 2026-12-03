@@ -108,7 +108,11 @@ function CandidateRow({
           ) : null}
           {candidate.displayName}
         </span>
-        <span className="eligible-person__tier">{tierLabel(candidate.tier)}</span>
+        <span className="eligible-person__tier">
+          {tierLabel(candidate.tier)}
+          {/* D-123: Step in ranks the person higher for fill-ins. */}
+          {candidate.stepIn ? " · Will step in" : ""}
+        </span>
       </span>
       <PersonStats person={candidate} />
       {disabled && disabledReason ? (
@@ -123,7 +127,11 @@ function CandidateSummary({ candidate }: { candidate: FillInCandidate }) {
     <div className="eligible-person eligible-person--selected">
       <span className="eligible-person__name">
         <span>{candidate.displayName}</span>
-        <span className="eligible-person__tier">{tierLabel(candidate.tier)}</span>
+        <span className="eligible-person__tier">
+          {tierLabel(candidate.tier)}
+          {/* D-123: Step in ranks the person higher for fill-ins. */}
+          {candidate.stepIn ? " · Will step in" : ""}
+        </span>
       </span>
       <PersonStats person={candidate} />
     </div>
@@ -351,7 +359,11 @@ export function EligiblePersonPicker({
                   <div className="eligible-person eligible-person--row">
                     <span className="eligible-person__name">
                       <span>{candidate.displayName}</span>
-                      <span className="eligible-person__tier">{tierLabel(candidate.tier)}</span>
+                      <span className="eligible-person__tier">
+                        {tierLabel(candidate.tier)}
+                        {/* D-123: Step in ranks the person higher for fill-ins. */}
+                        {candidate.stepIn ? " · Will step in" : ""}
+                      </span>
                     </span>
                     <PersonStats person={candidate} />
                     <Button
@@ -733,7 +745,11 @@ export function FillInLauncher({
                     <span className="chain-preview__rank">{index + 1}</span>
                     <span>
                       <span className="eligible-person__name">{candidate.displayName}</span>
-                      <span className="eligible-person__tier">{tierLabel(candidate.tier)}</span>
+                      <span className="eligible-person__tier">
+                        {tierLabel(candidate.tier)}
+                        {/* D-123: Step in ranks the person higher for fill-ins. */}
+                        {candidate.stepIn ? " · Will step in" : ""}
+                      </span>
                     </span>
                     <PersonStats person={candidate} />
                   </li>

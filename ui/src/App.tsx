@@ -838,7 +838,7 @@ export default function App() {
       setToast(
         label === "Set up joining"
           ? "Choose the starter pack and when joining closes, then open joining."
-          : "Choose the starter pack and the seed deadline, then open Round 1.",
+          : "Choose the starter pack and the Round 1 deadline, then open Round 1.",
       );
       return;
     }
@@ -1598,11 +1598,11 @@ export default function App() {
   async function handleExtendSeedDeadline(deadlineAt: number) {
     try {
       await extendSeedDeadline(deadlineAt);
-      const noun = mission?.event ? deadlineNoun(mission.event) : "seed deadline";
+      const noun = mission?.event ? deadlineNoun(mission.event) : "Round 1 deadline";
       setToast(`${capital(noun)} moved. The new time is in the audit log.`);
       void refreshMission();
     } catch (error) {
-      const noun = mission?.event ? deadlineNoun(mission.event) : "seed deadline";
+      const noun = mission?.event ? deadlineNoun(mission.event) : "Round 1 deadline";
       showError(`Could not move the ${noun}. ${errorDetail(error)}`);
     }
   }
@@ -2118,8 +2118,8 @@ export default function App() {
                 data-read-only-allowed="true"
                 title={
                   hideNames
-                    ? "Names are hidden for screen sharing"
-                    : "Hide names for screen sharing"
+                    ? "Seed owners and who edits what are hidden for screen sharing"
+                    : "Hide seed owners and who edits what, for screen sharing"
                 }
                 onClick={() => setHideNames(!hideNames)}
               >
@@ -2448,7 +2448,10 @@ const viewTitles: Record<ViewKey, string> = {
   help: "Help",
 };
 
-/** The short phase label: "Setup", "Join", "Plan", "Round 3", or "Reveal". */
+/**
+ * The short phase label in the stepper's words (R4 S3): "Setup", "Round 1" or
+ * "Joining", "Schedule" or "Start queue", "Round 3", or "Revealed".
+ */
 export function phaseLabel(mission: MissionControl | null): string | null {
   const event = mission?.event;
   if (!event) {
@@ -2458,9 +2461,9 @@ export function phaseLabel(mission: MissionControl | null): string | null {
     case "Setup":
       return "Setup";
     case "Join phase":
-      return "Join";
+      return event.mode === "Queue" ? "Joining" : "Round 1";
     case "Schedule review":
-      return "Plan";
+      return event.mode === "Queue" ? "Start queue" : "Schedule";
     // The Reveal stage starts when the host publishes.
     case "Reveal":
       return "Revealed";

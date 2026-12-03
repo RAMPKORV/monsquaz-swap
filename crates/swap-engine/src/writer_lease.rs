@@ -347,6 +347,7 @@ mod tests {
         let dm = PendingDelivery::Dm {
             user_id: "u1".to_string(),
             content: "hello".to_string(),
+            file_ask: false,
         };
         enqueue_pending(db_a.conn(), "evt-1", &dm, NOW).unwrap();
         let db_a = Arc::new(Mutex::new(db_a));
@@ -368,6 +369,7 @@ mod tests {
             &PendingDelivery::Dm {
                 user_id: "u1".to_string(),
                 content: "hello again".to_string(),
+                file_ask: false,
             },
             NOW + 2,
         )

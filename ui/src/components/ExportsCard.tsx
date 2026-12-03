@@ -5,7 +5,6 @@ import {
   describeHostError,
   exportKeepsakes,
   exportRevealZip,
-  exportRunbook,
   isDemoMode,
   loadExportReadiness,
 } from "../data/client";
@@ -17,12 +16,13 @@ import { Icon } from "../icons";
  *
  * Each button names its blocker while it cannot run, so a host never presses
  * a control that only fails later. The ZIP command is the reveal download, and
- * it sits here so all three downloads read as one group.
+ * it sits here so both album downloads read as one group. D-123: the runbook
+ * sits beside the handover sheet on Mission control.
  */
 export function ExportsCard() {
   const [readiness, setReadiness] = useState<ExportReadiness | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"zip" | "runbook" | "keepsakes" | null>(null);
+  const [busy, setBusy] = useState<"zip" | "keepsakes" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [folders, setFolders] = useState<KeepsakeFolder[] | null>(null);
@@ -60,18 +60,13 @@ export function ExportsCard() {
     return path.split(/[\\/]/).pop() ?? path;
   }
 
-  async function run(kind: "zip" | "runbook" | "keepsakes") {
+  async function run(kind: "zip" | "keepsakes") {
     setBusy(kind);
     setProblem(null);
     setNote(null);
     setFolders(null);
     try {
-      const name =
-        kind === "zip"
-          ? "monsquaz-reveal.zip"
-          : kind === "runbook"
-            ? "monsquaz-runbook.zip"
-            : "monsquaz-keepsakes.zip";
+      const name = kind === "zip" ? "monsquaz-reveal.zip" : "monsquaz-keepsakes.zip";
       const path = await choose(name);
       if (!path) {
         return;
@@ -79,9 +74,6 @@ export function ExportsCard() {
       if (kind === "zip") {
         const saved = await exportRevealZip(path);
         setNote(`Reveal ZIP saved as ${fileName(saved)}.`);
-      } else if (kind === "runbook") {
-        await exportRunbook(path);
-        setNote(`Runbook saved as ${fileName(path)}.`);
       } else {
         const map = await exportKeepsakes(path);
         setNote(`Keepsakes saved as ${fileName(path)}.`);
@@ -100,7 +92,6 @@ export function ExportsCard() {
     checking ? "Checking what is ready…" : (reason ?? readError ?? null);
 
   const zipReason = blocked(readiness?.revealZip);
-  const runbookReason = blocked(readiness?.runbook);
   const keepsakesReason = blocked(readiness?.keepsakes);
 
   return (
@@ -109,8 +100,7 @@ export function ExportsCard() {
         <div>
           <h2 id="exports-title">Album exports</h2>
           <p className="card__subtitle">
-            One file for the reveal, one page to run the event, and one folder for each person who
-            submitted a turn.
+            One file for the reveal, and one folder for each person who submitted a turn.
           </p>
         </div>
       </div>
@@ -137,28 +127,6 @@ export function ExportsCard() {
             variant="secondary"
             icon="download"
             readOnlyAllowed
-            onClick={() => void run("runbook")}
-            disabled={busy !== null || runbookReason !== null}
-            describedBy={runbookReason ? "export-runbook-reason" : undefined}
-          >
-            {busy === "runbook" ? "Saving the runbook…" : "Download runbook"}
-          </Button>
-          {/* D-121: the runbook and the handover sheet each say when to use them. */}
-          <p className="field-help">
-            Use the runbook when you plan or run the event offline: it lists the settings, the
-            steps, and what to do when something fails.
-          </p>
-          {runbookReason ? (
-            <p className="field-help" id="export-runbook-reason">
-              {runbookReason}
-            </p>
-          ) : null}
-        </div>
-        <div className="export-row__item">
-          <Button
-            variant="secondary"
-            icon="download"
-            readOnlyAllowed
             onClick={() => void run("keepsakes")}
             disabled={busy !== null || keepsakesReason !== null}
             describedBy={keepsakesReason ? "export-keepsakes-reason" : undefined}
@@ -173,8 +141,7 @@ export function ExportsCard() {
         </div>
       </div>
       <p className="field-help">
-        The runbook and the keepsakes are host files. They stay on this computer until you send
-        them.
+        The keepsakes are host files. They stay on this computer until you send them.
       </p>
       {note ? (
         <p className="field-help" role="status">

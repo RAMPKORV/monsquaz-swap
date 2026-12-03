@@ -652,6 +652,7 @@ impl<'a> ReadinessPass<'a> {
                             content: format!(
                                 "You have no claims left in this event: you took all {cap} tracks you can get. No more tracks come to you. You do not need to do anything until the reveal."
                             ),
+                            file_ask: false,
                         },
                         self.now,
                     )?;

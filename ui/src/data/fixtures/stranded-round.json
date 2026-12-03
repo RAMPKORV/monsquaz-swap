@@ -501,6 +501,7 @@
           ],
           "deadlineAt": 1795456800,
           "kind": "seed",
+          "late": 0,
           "round": 1,
           "state": "done",
           "trackCodes": [
@@ -517,6 +518,7 @@
           ],
           "deadlineAt": 1795626000,
           "kind": "exchange",
+          "late": 0,
           "round": 2,
           "state": "current",
           "trackCodes": [
@@ -533,6 +535,7 @@
           ],
           "deadlineAt": 1795809600,
           "kind": "exchange",
+          "late": 0,
           "round": 3,
           "state": "planned",
           "trackCodes": [
@@ -659,6 +662,7 @@
           "role": "Participant",
           "seedTrack": "SCZ7MH",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Europe/Stockholm"
         },
@@ -686,6 +690,7 @@
           "role": "Participant",
           "seedTrack": "SXPNS2",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "America/Sao_Paulo"
         },
@@ -713,6 +718,7 @@
           "role": "Participant",
           "seedTrack": "S3HP9J",
           "status": "Ready",
+          "stepIn": false,
           "submitted": null,
           "timezone": "Asia/Tokyo"
         }
@@ -920,6 +926,7 @@
               "finalVersion": true,
               "holderId": "284019376512385024",
               "holderName": "Noor",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -956,6 +963,7 @@
               "finalVersion": true,
               "holderId": "284019376520304155",
               "holderName": "Mateus",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,
@@ -1000,6 +1008,7 @@
               "finalVersion": true,
               "holderId": "284019376528223286",
               "holderName": "Aiko",
+              "late": false,
               "playable": true,
               "role": "seed",
               "round": null,

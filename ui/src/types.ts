@@ -126,6 +126,8 @@ export type RoundRow = {
   deadlineAt: number | null;
   cells: Array<"submitted" | "working" | "offered" | "gap" | "planned">;
   trackCodes: string[];
+  /** D-123: submitted turns whose file arrived late. */
+  late?: number;
 };
 
 export type QueueOverview = {
@@ -243,6 +245,8 @@ export type FillInCandidate = {
   /** "volunteer" is a dedicated fill-in; "extra_turn" is a seeded participant (D-050). */
   tier: "volunteer" | "extra_turn";
   edits: number;
+  /** D-123: the person pressed Step in, so they rank higher. */
+  stepIn?: boolean;
 };
 
 export type FillInIneligible = {
@@ -582,6 +586,8 @@ export type PersonRow = {
   expiryCount: number;
   /** The person holds a track past its deadline. */
   late?: boolean;
+  /** D-123: the person pressed Step in, so they rank higher for fill-ins. */
+  stepIn?: boolean;
   /** An open offer the person has not claimed yet. */
   offer?: {
     trackCode: string;
@@ -597,6 +603,8 @@ export type PersonRow = {
     state: string;
     dueAt: number | null;
     lateAddedByHost: boolean;
+    /** D-123: the file arrived after the deadline, before the round moved on. */
+    late?: boolean;
   } | null;
   /** The track the person holds now, when one exists. */
   holding?: {
@@ -845,6 +853,8 @@ export type HandoverRow = {
 export type HandoverSheet = {
   header: HandoverHeader;
   rows: HandoverRow[];
+  /** D-123: submitted cells whose file arrived late. The printed page marks them. */
+  lateCells?: { round: number; trackCode: string }[];
 };
 
 export type PlanHole = {
@@ -934,6 +944,8 @@ export type RevealVersion = {
   finalVersion: boolean;
   /** True for a version a rewind kept as credited extra material (a B-side). */
   extraMaterial: boolean;
+  /** D-123: the file arrived after its turn deadline. */
+  late?: boolean;
   /**
    * What this version holds and what its editor changed (D-102). Host-only
    * until the reveal. Absent in data from an older version of the app.

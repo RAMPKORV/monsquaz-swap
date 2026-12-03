@@ -784,10 +784,9 @@ async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
         .await
         .expect("the participant hears about the file");
     assert!(!dm.contains(&track), "{dm}");
-    assert!(
-        dm.contains("You can still send a newer file"),
-        "the deadline sentence is there: {dm}"
-    );
+    // D-123: a host add after the deadline closes the decision, so no newer
+    // file is promised.
+    assert!(!dm.contains("You can still send a newer file"), "{dm}");
     assert!(
         app.with_db(|db| {
             swap_db::AuditRepo::list_for_event(db.conn(), &event)

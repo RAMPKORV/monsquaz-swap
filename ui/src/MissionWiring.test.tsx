@@ -159,17 +159,16 @@ describe("event timeline and the join post (MSW-240)", () => {
     await openMission("?demo=1&static=1&view=mission");
     const line = document.querySelector(".timeline-line");
     expect(line).not.toBeNull();
-    expect(line).toHaveTextContent(/Seed deadline passed/);
+    expect(line).toHaveTextContent(/Round 1 deadline passed/);
     expect(line).toHaveTextContent(/Round 3 (deadline passed|closes)/);
     expect(line).toHaveTextContent(/Reveal about/);
   });
 
-  // R1 #18 (KEEP): the handover sheet stays and says what it is in one line.
-  it("names what the handover sheet is in its tooltip", async () => {
+  // R1 #18 (KEEP), D-123: the handover sheet stays and says what it is in one line.
+  it("names what the handover sheet is in one line", async () => {
     await openMission("?demo=1&static=1&view=mission");
-    expect(screen.getByRole("button", { name: "Handover sheet" })).toHaveAttribute(
-      "title",
-      "A printable sheet of the event state, for a co-host or a second computer.",
+    expect(screen.getByRole("button", { name: "Handover sheet" })).toHaveAccessibleDescription(
+      "Use the handover sheet when a co-host or a second computer takes over.",
     );
   });
 

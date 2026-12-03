@@ -742,6 +742,7 @@ pub fn move_round_deadline_as(
                 "{opening} {} is now due <t:{due_at}:f>. {action}",
                 crate::copy::turn_name(&transaction, assignment).your_start()
             ),
+            file_ask: assignment.status != AssignmentStatus::Offered,
         });
     }
     for effect in &effects {

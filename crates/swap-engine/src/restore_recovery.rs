@@ -1221,6 +1221,7 @@ fn tell_affected(
             &PendingDelivery::Dm {
                 user_id: person.user_id.clone(),
                 content: loss_dm_text(&own, due_at),
+                file_ask: false,
             },
             now,
         )?;

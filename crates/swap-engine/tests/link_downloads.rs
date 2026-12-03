@@ -268,6 +268,47 @@ async fn a_link_edit_is_stored_like_an_attachment() {
     );
 }
 
+// D-123: in the private fallback thread a message that mentions the bot and
+// holds only a link is read like a DM link. R4 participant S4: a thread file
+// never moves the DM read cursor.
+// scenario: A link in the private thread counts like a DM link
+#[tokio::test]
+async fn a_thread_link_edit_is_stored_like_a_dm_link() {
+    let (harness, track_code) = Harness::claimed();
+    swap_db::FallbackThreadRepo::insert(
+        harness.db.lock().unwrap().conn(),
+        EVENT,
+        &user(0),
+        "thread-0",
+        T0,
+    )
+    .unwrap();
+    let url = "https://files.example.com/edit.it";
+    harness.fetcher.add(url, &seed_bytes(55));
+    // The adapter maps "<@bot> <link>" in a thread to this event.
+    harness
+        .service
+        .process(InboundEvent::ThreadAttachment {
+            user_id: DiscordUserId::new(user(0)),
+            channel_id: DiscordChannelId::new("thread-0"),
+            message_id: MessageId::new("m-thread"),
+            author_name: None,
+            author_handle: None,
+            attachment: DmAttachment::link(url),
+        })
+        .await
+        .unwrap();
+    harness.service.drain_pending().await.unwrap();
+    assert_eq!(harness.versions(&track_code), 2, "the link edit is stored");
+    assert!(
+        swap_db::DmCursorRepo::get(harness.db.lock().unwrap().conn(), &user(0))
+            .unwrap()
+            .is_none_or(|cursor| cursor.channel_id != "thread-0"
+                && cursor.last_seen_message_id.as_deref() != Some("m-thread")),
+        "a thread message must not move the DM cursor"
+    );
+}
+
 // scenario: A link can carry a seed
 #[tokio::test]
 async fn a_link_seed_joins_the_member() {

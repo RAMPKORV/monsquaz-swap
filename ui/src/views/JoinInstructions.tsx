@@ -15,7 +15,7 @@ export function joinMessageText({
   mode = "Classic",
   botOnline = false,
   hasPack = true,
-  seedStep = joinSeedLine(hasPack),
+  seedStep = joinSeedLine(hasPack, mode),
 }: {
   formats: string[];
   maxMib: number;
@@ -64,7 +64,7 @@ export function JoinInstructions({
   printSteps = true,
   meta,
   detail = messages.join.detail,
-  seedStep = joinSeedLine(hasPack),
+  seedStep = joinSeedLine(hasPack, mode),
   note = null,
   open = true,
   botOnline = false,

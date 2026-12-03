@@ -109,9 +109,9 @@ pub enum EngineError {
     NoParticipants,
     #[error("the event has no seeded tracks")]
     NoSeededTracks,
-    #[error("the seed round is not open")]
+    #[error("Round 1 is not open")]
     SeedRoundNotOpen,
-    #[error("the seed round is closed")]
+    #[error("Round 1 is closed")]
     SeedRoundClosed,
     /// R3 M3: Round 1 is open, but its deadline passed, and the person has a
     /// seed. The first file stays; only the host can change it.
@@ -127,7 +127,7 @@ pub enum EngineError {
     PackZipUnreadable,
     #[error("the pack is locked and cannot be replaced")]
     PackLocked { locked_at: i64 },
-    #[error("the seed round is already open")]
+    #[error("Round 1 is already open")]
     PackSeedRoundOpen,
     #[error("round {round} is not open")]
     RoundNotOpen { round: u32 },

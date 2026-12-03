@@ -375,11 +375,9 @@ fn a_cohost_button_executes_and_is_audited_as_a_cohost() {
         .into_iter()
         .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
         .find_map(|delivery| match delivery {
-            swap_engine::PendingDelivery::Dm { user_id, content }
-                if user_id == holder && content.contains("more hours") =>
-            {
-                Some(content)
-            }
+            swap_engine::PendingDelivery::Dm {
+                user_id, content, ..
+            } if user_id == holder && content.contains("more hours") => Some(content),
             _ => None,
         })
         .expect("the holder gets the extension DM");

@@ -29,6 +29,28 @@ const review: FillInReview = {
 };
 
 describe("FillInLauncher", () => {
+  // D-123: a person who pressed Step in shows it in the fill-in review.
+  it("marks a candidate who will step in", async () => {
+    const stepped = {
+      ...review,
+      candidates: [{ ...review.candidates[0]!, stepIn: true }],
+    };
+    render(
+      <FillInLauncher
+        target={{ trackCode: "SP6SB8", roundNo: 3 }}
+        flow="host_appoints"
+        editWindowHours={24}
+        claimWindowHours={6}
+        onLoadReview={vi.fn().mockResolvedValue(stepped)}
+        onOffer={vi.fn()}
+        onStartList={vi.fn()}
+        onClose={vi.fn()}
+        onPassUnchanged={vi.fn()}
+      />,
+    );
+    expect((await screen.findAllByText(/Will step in/)).length).toBeGreaterThan(0);
+  });
+
   it("gives the ineligible disclosure a visible marker", async () => {
     render(
       <FillInLauncher

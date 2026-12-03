@@ -229,6 +229,15 @@ pub(super) fn close_label(mode: Mode) -> &'static str {
     }
 }
 
+/// The close step inside a sentence: "close joining" or "close Round 1".
+pub(super) fn close_verb(mode: Mode) -> &'static str {
+    if mode == Mode::Queue {
+        "close joining"
+    } else {
+        "close Round 1"
+    }
+}
+
 fn reveal_next_action(reveal_channel_mapped: bool) -> NextActionDto {
     if reveal_channel_mapped {
         NextActionDto {
@@ -523,7 +532,7 @@ pub(super) fn mission_control_with_health(
             detail: if settings_json.mode == Mode::Queue {
                 "Choose when joining closes. During joining, each person sends one first track, their seed.".to_string()
             } else {
-                "Set the seed deadline. In Round 1, each person makes a seed.".to_string()
+                "Set the Round 1 deadline. In Round 1, each person makes a seed.".to_string()
             },
             action_label: if settings_json.mode == Mode::Queue {
                 "Set up joining".to_string()
@@ -616,7 +625,7 @@ pub(super) fn mission_control_with_health(
                 } else {
                     format!(
                         "{} Close joining, then start the queue.",
-                        first_tracks_line(event_summary.tracks, missing)
+                        first_tracks_line(event_summary.tracks, missing, settings_json.mode)
                     )
                 }
             } else if missing == 0 {
@@ -625,7 +634,7 @@ pub(super) fn mission_control_with_health(
             } else {
                 format!(
                     "{} After you close Round 1, a person without one leaves the event and gets one message.",
-                    first_tracks_line(event_summary.tracks, missing)
+                    first_tracks_line(event_summary.tracks, missing, settings_json.mode)
                 )
             },
             action_label: close_label(settings_json.mode).to_string(),
@@ -692,9 +701,10 @@ pub(super) fn mission_control_with_health(
                 event_summary.tracks + missing_seeds
             ),
             detail: format!(
-                "The other {missing_seeds} can still send one until you close joining. After that, a person without one leaves the event and gets one message."
+                "The other {missing_seeds} can still send one until you {}. After that, a person without one leaves the event and gets one message.",
+                close_verb(settings_json.mode)
             ),
-            due: "Before you close joining".to_string(),
+            due: format!("Before you {}", close_verb(settings_json.mode)),
             action_label: "Review".to_string(),
             assignment_id: None,
             decision_id: None,
@@ -720,7 +730,7 @@ pub(super) fn mission_control_with_health(
     // track code. An accepted seed resolves the row, so the card goes. The
     // card lives while the app still takes seeds: the open seed round, or an
     // queue event that accepts late seeds.
-    // D-117: late tracks wait for the host only until joining closes.
+    // D-117: late tracks wait for the host only until the close step.
     if !roster_locked
         && event_summary.seed_round_open
         && let Ok(refusals) = swap_db::SeedRefusalRepo::list_open(db.conn(), &event.id)
@@ -734,7 +744,7 @@ pub(super) fn mission_control_with_health(
                     "File {}: {} {}",
                     refusal.filename, refusal.reason, refusal.fix
                 ),
-                due: "Before you close joining".to_string(),
+                due: format!("Before you {}", close_verb(settings_json.mode)),
                 action_label: "Review participants".to_string(),
                 assignment_id: None,
                 decision_id: None,
@@ -1295,9 +1305,12 @@ fn round_rows(
         deadline_at: seed_round.and_then(|round| round.deadline_at),
         cells: tracks.iter().map(|_| "submitted".to_string()).collect(),
         track_codes: tracks.iter().map(|track| track.code.clone()).collect(),
+        late: 0,
     }];
     let assignments =
         AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let late_turns =
+        AssignmentRepo::late_ids(db.conn(), &event.id).map_err(|error| error.to_string())?;
     // One pass for every exchange round: the per-round call reloaded the plan,
     // the assignments, and the passed slots inside the loop (MSW-261).
     let round_indexes: Vec<u32> = (0..event_summary.exchange_rounds).collect();
@@ -1356,6 +1369,14 @@ fn round_rows(
             deadline_at,
             cells,
             track_codes: tracks.iter().map(|track| track.code.clone()).collect(),
+            late: assignments
+                .iter()
+                .filter(|assignment| {
+                    assignment.round == index
+                        && assignment.status == AssignmentStatus::Submitted
+                        && late_turns.contains(&assignment.id)
+                })
+                .count() as u32,
         });
     }
     Ok(rows)
@@ -1600,6 +1621,7 @@ mod tests {
             playable: true,
             final_version: false,
             extra_material: false,
+            late: false,
             summary: Some(swap_engine::ChangeSummary {
                 length: Some("3:04".to_string()),
                 change: Some("1 sample added".to_string()),
@@ -2090,6 +2112,52 @@ mod tests {
             .unwrap();
         assert_eq!(seeds.title, "2 of 4 people sent their first track");
         assert!(!seeds.detail.contains("invite another seed"));
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: Rounds mode host copy never says close joining
+    #[test]
+    fn rounds_mode_host_copy_never_says_close_joining() {
+        let (db, directory) = test_db("r4-close-round-1");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Round One".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-seed", "Seed");
+        seed_track(&db, &created.id, "T0", "u-seed");
+        seed_person(&db, &created.id, "u-dana", "Dana");
+        swap_db::SeedRefusalRepo::record(
+            db.conn(),
+            &swap_db::SeedRefusalRecord {
+                event_id: created.id.clone(),
+                user_id: "u-dana".to_string(),
+                track_code: String::new(),
+                reason_code: "empty".to_string(),
+                display_name: "Dana".to_string(),
+                filename: "R1.it".to_string(),
+                reason: "That file is empty.".to_string(),
+                fix: "Ask for a new file.".to_string(),
+                created_at: now_secs(),
+            },
+        )
+        .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let mut copy = serde_json::to_string(&mission).unwrap().to_lowercase();
+        copy.push_str(&generate_host_plan(&db).unwrap_err().to_lowercase());
+        copy.push_str(&lock_host_roster(&db).unwrap_err().to_lowercase());
+        assert!(copy.contains("close round 1"), "{copy}");
+        for banned in ["close joining", "joining closes"] {
+            assert!(
+                !copy.contains(banned),
+                "rounds mode says {banned:?}: {copy}"
+            );
+        }
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

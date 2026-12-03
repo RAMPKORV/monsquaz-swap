@@ -621,6 +621,41 @@ fn a_claim_reminder_is_marked_once_per_offer() {
     assert!(AssignmentRepo::claim_reminder_sent(db.conn(), "a-1").unwrap());
 }
 
+// D-123: a participant's late file is marked late for the host, and the Step
+// in opt-in is stored per participant. A later upsert keeps both.
+#[test]
+fn a_late_turn_and_the_step_in_opt_in_round_trip() {
+    let db = Db::open_in_memory().unwrap();
+    seed_event(&db);
+    TrackRepo::insert(db.conn(), &track("evt-1", "T02", "bob")).unwrap();
+    AssignmentRepo::insert(
+        db.conn(),
+        &assignment("a-1", "evt-1", "T02", "alice", AssignmentStatus::Claimed),
+    )
+    .unwrap();
+    assert!(
+        AssignmentRepo::late_ids(db.conn(), "evt-1")
+            .unwrap()
+            .is_empty()
+    );
+    AssignmentRepo::mark_late(db.conn(), "a-1").unwrap();
+    assert_eq!(
+        AssignmentRepo::late_ids(db.conn(), "evt-1").unwrap(),
+        vec!["a-1".to_string()]
+    );
+
+    assert!(!ParticipantRepo::step_in(db.conn(), "evt-1", "alice").unwrap());
+    assert!(ParticipantRepo::set_step_in(db.conn(), "evt-1", "alice", true).unwrap());
+    let alice = ParticipantRepo::get(db.conn(), "evt-1", "alice")
+        .unwrap()
+        .unwrap();
+    ParticipantRepo::upsert(db.conn(), &alice).unwrap();
+    assert!(ParticipantRepo::step_in(db.conn(), "evt-1", "alice").unwrap());
+    assert!(ParticipantRepo::set_step_in(db.conn(), "evt-1", "alice", false).unwrap());
+    assert!(!ParticipantRepo::step_in(db.conn(), "evt-1", "alice").unwrap());
+    assert!(!ParticipantRepo::set_step_in(db.conn(), "evt-1", "nobody", true).unwrap());
+}
+
 // scenario: An old event keeps its expiry protection
 #[test]
 fn migration_fourteen_backfills_expired_pairs_and_strikes() {

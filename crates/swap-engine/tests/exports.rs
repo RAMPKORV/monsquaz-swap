@@ -214,8 +214,21 @@ fn the_runbook_carries_the_real_settings_and_deadlines() {
     // D-117: the runbook names no schedule commitment.
     assert!(!markdown.contains("Commitment"));
     assert!(!html.contains("Commitment"));
-    assert!(markdown.contains("R4 exchange round"));
-    assert!(html.contains("R4 exchange round"));
+    // R4 host S2 (D-116, D-117, D-122): real round names, Close Round 1, and
+    // no lock step that has no button.
+    assert!(markdown.contains("Round 4"), "{markdown}");
+    assert!(html.contains("Round 4"));
+    let lower = markdown.to_lowercase();
+    for stale in [
+        "seed round",
+        "exchange round",
+        "lock the participants",
+        "seed intake",
+    ] {
+        assert!(!lower.contains(stale), "{stale}: {markdown}");
+    }
+    assert!(markdown.contains("Close Round 1"), "{markdown}");
+    assert!(!markdown.contains("close joining"), "{markdown}");
     assert!(!html.contains("<script"));
     // The seed deadline is 1_000 + 900_000 + 900? The stored seed deadline is
     // the value from open_seed_round.
@@ -503,6 +516,43 @@ fn the_runbook_lists_the_queue_waves() {
     assert_eq!(data.mode, "Queue");
     assert!(markdown.contains("Every day at 19:00"));
     assert!(markdown.contains("Release batches"));
+    // R4 host S2: the queue has no rounds and no schedule to lock.
+    let lower = markdown.to_lowercase();
+    for stale in [
+        "offer rounds",
+        "lock the schedule",
+        "lock the participants",
+        "seed round",
+        "round 1",
+        "before r2",
+    ] {
+        assert!(!lower.contains(stale), "{stale}: {markdown}");
+    }
+    assert!(markdown.contains("Start the queue"), "{markdown}");
+    assert!(markdown.contains("Close joining"), "{markdown}");
+}
+
+// R4 host S2: with auto-skip on, the runbook says that the bot skips a missed
+// turn after the grace; it never says "do not auto-advance" as if nothing did.
+// scenario: The runbook states the auto-skip opt-in honestly
+#[test]
+fn the_runbook_states_auto_skip_honestly() {
+    for mode in [Mode::Classic, Mode::Queue] {
+        let fixture = Fixture::new(
+            3,
+            EventSettings {
+                mode,
+                auto_skip_grace_hours: Some(4),
+                ..EventSettings::default()
+            },
+        );
+        let markdown = runbook_markdown(&runbook(&fixture.db, EVENT, T0 + 5).unwrap());
+        assert!(!markdown.contains("Do not auto-advance"), "{markdown}");
+        assert!(
+            markdown.contains("skips a missed turn 4 hours after its deadline"),
+            "{mode:?}: {markdown}"
+        );
+    }
 }
 
 #[test]

@@ -29,14 +29,14 @@ port 4173, captures each state, and writes to this directory.
 Additional states:
 
 - `setup-queue-basics-*` — the Queue Basics controls at 1280 and 1024, dark
-  and light, scrolled to the expiry, re-offer, reminder, and release fields.
+  and light, scrolled to the release time, the fixed late-track and expiry
+  rules, and the claim reminder. D-117: expiry and re-offer are not settings.
 - `setup-queue-validation-*` — the invalid claim reminder at 1280 and 1024,
   dark and light.
-- `people-expiry-*` — one paused person with two expired offers and one
-  ready person with an active cooldown.
-- `mission-expiry-*` — the expiry decision card in Mission control.
-- `mission-expiry-decision-*` — the expiry decision dialog with Ignore,
-  Cooldown 24h, Pause, and Re-offer.
+- `people-expiry-*` — Participants after expired offers. D-117: an expiry
+  only lowers the fill-in priority; there is no cooldown.
+- `mission-expiry-*` — Mission control after expired offers. D-117: an
+  expiry opens no card, so the Queue card shows "Expired" as a gap reason.
 - `mission-bot-offline-dark-1280` — gateway offline.
 - `settings-dirty-dark-1280` and `settings-dirty-dark-1024` — unsaved save bar.
 - `plan-infeasible-dark-1280` — refused round and recovery actions.

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BackupCard } from "./views/Backups";
+import { TrackNamesContext } from "./trackNames";
 import { botState, type BotState } from "./botState";
 import {
   backupNow,
@@ -172,6 +173,7 @@ function renderCard({
   onOpenDecisions = vi.fn(),
   onOpenPeople = vi.fn(),
   tokenConfigured = true,
+  hiddenNames = false,
   bot = botState({
     configured: tokenConfigured,
     restored: false,
@@ -192,20 +194,23 @@ function renderCard({
   onOpenDecisions?: () => void;
   onOpenPeople?: () => void;
   tokenConfigured?: boolean;
+  hiddenNames?: boolean;
   bot?: BotState;
 } = {}) {
   return render(
-    <BackupCard
-      timezone="Europe/Stockholm"
-      tokenConfigured={tokenConfigured}
-      bot={bot}
-      onRestored={onRestored}
-      onEnterToken={onEnterToken}
-      onBotStopped={onBotStopped}
-      onBotLock={onBotLock}
-      onOpenDecisions={onOpenDecisions}
-      onOpenPeople={onOpenPeople}
-    />,
+    <TrackNamesContext.Provider value={{ owners: {}, hidden: hiddenNames }}>
+      <BackupCard
+        timezone="Europe/Stockholm"
+        tokenConfigured={tokenConfigured}
+        bot={bot}
+        onRestored={onRestored}
+        onEnterToken={onEnterToken}
+        onBotStopped={onBotStopped}
+        onBotLock={onBotLock}
+        onOpenDecisions={onOpenDecisions}
+        onOpenPeople={onOpenPeople}
+      />
+    </TrackNamesContext.Provider>,
   );
 }
 
@@ -585,6 +590,55 @@ describe("BackupCard", () => {
     expect(document.getElementById("restore-loss")).toBeNull();
     expect(warning).not.toHaveTextContent(/0 changes/);
     expect(warning).not.toHaveTextContent(/claims and submissions/i);
+  });
+
+  // R2 I3: with Hide names on, a restore row shows no track code.
+  // scenario: The restore view numbers the tracks when names are hidden
+  it("numbers the rebuilt tracks instead of showing codes when names are hidden", async () => {
+    vi.mocked(chooseRestoreVersion).mockResolvedValue(status());
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "finished",
+          backupAt: T0 - 3_600,
+          blockedReason: null,
+          unreadParticipants: 0,
+          summary: {
+            turns: 1,
+            files: 0,
+            decisions: 0,
+            left: 0,
+            at: Math.floor(Date.now() / 1000) - 60,
+          },
+          summaryText:
+            "Restore check finished. 1 turn after the backup is back in the app. 2 tracks have a version that differs from the backup. The host decides. The bot sends again now.",
+          reconciliation: [
+            {
+              eventId: "evt-1",
+              trackCode: "S7F3A",
+              direction: "ahead",
+              backupVersion: 3,
+              rebuiltVersion: 4,
+              reason: "A file that the bot read again is the latest version.",
+              choice: null,
+            },
+            {
+              eventId: "evt-1",
+              trackCode: "SZH9NU",
+              direction: "behind",
+              backupVersion: 2,
+              rebuiltVersion: 2,
+              reason: "A skip after the backup left this turn open.",
+              choice: null,
+            },
+          ],
+        },
+      }),
+    );
+    renderCard({ hiddenNames: true });
+    expect(await screen.findByText(/A track 1: the rebuilt copy is ahead/)).toBeInTheDocument();
+    expect(screen.getByText(/A track 2: the rebuilt copy is behind/)).toBeInTheDocument();
+    expect(document.getElementById("restore-reconcile")).not.toHaveTextContent(/S7F3A|SZH9NU/);
   });
 
   it("marks a rebuilt track ahead or behind and the host keeps one version", async () => {

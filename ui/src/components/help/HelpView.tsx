@@ -99,7 +99,8 @@ function WhatPage() {
         alone.
       </p>
       <p>
-        People make a <Term term="seed">seed</Term> from a <Term term="pack">starter pack</Term>. Then
+        People make a <Term term="seed">seed</Term>, from a <Term term="pack">starter pack</Term> if
+        the host shares one. Then
         each <Term term="round">round</Term> passes every track to a new person. At the{" "}
         <Term term="reveal">reveal</Term>, the album is out and the credits are public.
       </p>
@@ -124,12 +125,14 @@ function JoinPage() {
       </p>
       <p>
         A person joins by sending one <Term term="seed">seed</Term>. The bot sends a{" "}
-        <Term term="pack">starter pack</Term> to each person who asks to join.
+        <Term term="pack">starter pack</Term> to each person who asks to join, if the host shares
+        one.
       </p>
       <p>
-        A valid <Term term="seed">seed</Term> makes a person a participant. A person who
-        joins without one becomes a <Term term="fillIn">fill-in</Term> when the participants
-        are fixed.
+        A valid <Term term="seed">seed</Term> makes a person a participant. A person without a{" "}
+        <Term term="round">Round 1</Term> track when joining closes leaves the event and gets one
+        message. You can add them
+        later as a <Term term="fillIn">fill-in</Term>.
       </p>
       <p>
         A person can leave at any time. The person keeps past credits, and the
@@ -165,8 +168,9 @@ function RoundsPage() {
       </p>
       <p>
         Every offer has a deadline, and every <Term term="round">round</Term> has a
-        deadline. The host sees a missed deadline and decides what happens
-        next. The app never moves a track by itself.
+        deadline. A missed deadline waits for the host. The app never moves a track
+        that a person holds, unless you turn on auto-skip. An offer that is not claimed in time
+        goes to the next person.
       </p>
       <p>
         An <Term term="hole">empty spot</Term> is a turn with no person. The host appoints a{" "}

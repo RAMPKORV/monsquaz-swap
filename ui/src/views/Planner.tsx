@@ -62,7 +62,7 @@ export function infeasibleFix(detail: string): { label: string; detail: string }
   if (/Participation/i.test(detail)) {
     return {
       label: "Open participation settings",
-      detail: "Set Participation to Cap-limited in Event setup.",
+      detail: 'Set Participation to "Each person edits up to their claim cap" in Event setup.',
     };
   }
   return {
@@ -546,10 +546,7 @@ export function PlannerView({
       ) : null}
 
       <div className={`plan-summary${viewAsParticipant ? " plan-summary--participant" : ""}`}>
-        <SummaryFact
-          label={`Rounds: 1 seed and ${data.exchangeRounds} editing`}
-          value={String(data.totalRounds)}
-        />
+        <SummaryFact label="Rounds" value={String(data.totalRounds)} />
         <SummaryFact label="Tracks" value={String(data.tracks)} />
         <SummaryFact label="People" value={String(data.participants)} />
         {!viewAsParticipant ? (
@@ -606,10 +603,7 @@ export function PlannerView({
                   </>
                 )
               ) : (
-                <>
-                  Locking posts a short checksum in the announcement channel. The dialog explains
-                  what participants compare.
-                </>
+                <>Locking fixes the schedule. No music file is shared.</>
               )}
             </span>
           </div>
@@ -646,7 +640,7 @@ export function PlannerView({
           <EmptyState
             icon="shuffle"
             title="No plan committed yet"
-            detail="Generate a draft, inspect the matrix and graph, then lock the schedule. Locking posts a public fingerprint of the schedule. No music file is shared."
+            detail="Generate a draft, inspect the matrix and graph, then lock the schedule. No music file is shared."
             action={
               <Button variant="primary" icon="shuffle" onClick={onGeneratePlan}>
                 Generate plan
@@ -1342,11 +1336,6 @@ export function PlannerView({
             </>
           }
         >
-          <p>
-            The bot posts a short checksum in the announcement channel. Participants compare the
-            checksum to confirm that the schedule did not change. A new schedule version has a new
-            checksum.
-          </p>
           <p>
             Locking fixes the schedule. It does not open Round 2: use Open Round 2 on Mission
             control when you are ready, and the first offers go out then.

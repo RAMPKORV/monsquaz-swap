@@ -3,10 +3,43 @@ import type { AuditEntry } from "../types";
 import { Button, Dialog, EmptyState, NoEventState, PageHeader, Skeleton } from "../components";
 import { Icon } from "../icons";
 import { roundWords } from "../format";
+import { maskNames, useTrackNames, type TrackNames } from "../trackNames";
+
+/**
+ * D-113 / R2 M3: with Hide names on, the log shows no seed owner, no person,
+ * and no track code. Each seed reads "a track" and each person "a person".
+ */
+function maskEntry(names: TrackNames, entry: AuditEntry): AuditEntry {
+  if (!names.hidden) {
+    return entry;
+  }
+  const people = [...(entry.people ?? [])].sort((left, right) => right.length - left.length);
+  const mask = (text: string) => {
+    let out = maskNames(names, text);
+    for (const person of people) {
+      out = out.split(person).join("a person");
+    }
+    return out.replace(/^a person/, "A person");
+  };
+  return {
+    ...entry,
+    actor: mask(entry.actor),
+    subject: mask(entry.subject),
+    reason: mask(entry.reason),
+    changes: entry.changes.map((change) => ({
+      ...change,
+      before: mask(change.before),
+      after: mask(change.after),
+    })),
+    details: entry.details
+      .filter((detail) => detail.label !== "Track code")
+      .map((detail) => ({ ...detail, value: mask(detail.value) })),
+  };
+}
 
 export function AuditLogView({
-  entries,
-  total = entries.length,
+  entries: stored,
+  total = stored.length,
   hasEvent,
   timezone,
   onExport,
@@ -20,6 +53,8 @@ export function AuditLogView({
   onExport: () => void;
   onNavigate: () => void;
 }) {
+  const names = useTrackNames();
+  const entries = useMemo(() => stored.map((entry) => maskEntry(names, entry)), [names, stored]);
   const [query, setQuery] = useState("");
   const [action, setAction] = useState("all");
   const [openEntry, setOpenEntry] = useState<AuditEntry | null>(null);

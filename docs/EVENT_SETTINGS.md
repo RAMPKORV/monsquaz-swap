@@ -138,7 +138,15 @@ These rules have no setting (D-117, D-118):
   `.669`, `.wav`, `.flac`, and `.mp3`. The largest file is 20 MiB.
 - **File links.** A participant can send a direct https link in a DM instead
   of an attachment. The bot downloads the file with the same limit and the
-  same checks. It never stores or forwards the link (D-120).
+  same checks. It never stores or forwards the link (D-120). The bot reads a
+  link only when the DM text is the link alone. It reads a link only from a
+  participant with an open turn, or while Round 1 is open (D-121). The host
+  computer downloads the file, so the server of the link sees the IP address
+  of the host computer (D-121).
+- **Thread files.** In the private-thread fallback, the participant mentions
+  the bot in the same message as the file. The bot has no Message Content
+  intent, so Discord shows the bot a thread file only in such a message
+  (D-121).
 - **Claim first.** The bot sends the file only after the person claims
   (D-004). An unclaimed offer is not seen. A claim, a submission, and a
   claim-then-skip are seen.

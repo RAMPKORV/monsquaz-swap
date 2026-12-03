@@ -315,18 +315,18 @@ describe("Setup consistency", () => {
     expect(numbers).toEqual(["1", "2", "3"]);
   });
 
-  it("uses Leave empty for the rounds default", async () => {
+  it("leaves the maximum rounds empty by default (I1)", async () => {
     setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
-    expect(screen.getByLabelText("Editing rounds")).toHaveAttribute("placeholder", "Leave empty");
+    const maximum = screen.getByLabelText("Maximum rounds (optional)");
+    expect(maximum).toHaveValue(null);
+    expect(maximum).toHaveAttribute("placeholder", "Follows the participants");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(
-      screen.getByText("One per seeded track, set when you close joining"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("One per track, set when you close joining")).toBeInTheDocument();
     expect(screen.queryByText(/Automatic:/)).toBeNull();
   });
 

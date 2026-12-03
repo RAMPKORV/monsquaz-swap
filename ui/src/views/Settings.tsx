@@ -260,9 +260,7 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Announcement channel</span>
                   <span className="field-help">
-                    {mode === "Queue"
-                      ? "Batch releases, deadlines, and a record that the schedule did not change."
-                      : "Round openings, deadlines, and a record that the schedule did not change."}
+                    {mode === "Queue" ? "Releases and deadlines." : "Round openings and deadlines."}
                   </span>
                 </div>
                 <span className="channel-map__value">

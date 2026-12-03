@@ -236,7 +236,6 @@ export function joinSeedLine(hasPack: boolean): string {
 }
 
 export function joinInstructions(
-  exampleTimezone: string,
   formats: string[],
   maxMib: number,
   mode: "Classic" | "Queue" = "Classic",
@@ -250,7 +249,7 @@ export function joinInstructions(
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel}${botOnline ? "" : ` ${messages.join.retry}`}`,
-    `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy, hasPack)}`,
+    `2. ${joinOptions(mode, exchangeRounds, handoffPolicy, hasPack)}`,
     `3. ${joinSeedLine(hasPack)}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
@@ -261,16 +260,15 @@ export function joinInstructions(
 
 /** Step 2 of the join card. The screen and the copied text share it. */
 export function joinOptions(
-  exampleTimezone: string,
   mode: "Classic" | "Queue" = "Classic",
   _exchangeRounds = 0,
   _handoffPolicy: "Strict" | "Flexible" = "Strict",
   hasPack = true,
 ): string {
   const packLine = joinPackLine(hasPack);
-  const options =
-    mode === "Queue"
-      ? `${packLine}. The host sets how many tracks you claim.`
-      : `${packLine} and says how many tracks you can edit.`;
-  return format(options, { timezone: exampleTimezone });
+  if (mode === "Queue") {
+    return `${packLine}. The host sets how many tracks you claim.`;
+  }
+  // Without a pack the pack line already names the cap; say it once.
+  return hasPack ? `${packLine} and says how many tracks you can edit.` : `${packLine}.`;
 }

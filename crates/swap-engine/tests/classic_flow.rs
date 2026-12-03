@@ -1050,7 +1050,7 @@ fn an_unseeded_signup_is_dropped_at_the_lock() {
             .is_none(),
         "the signup leaves the swap"
     );
-    let told = swap_engine::copy::DROPPED_AT_LOCK;
+    let told = swap_engine::copy::dropped_at_lock(false);
     assert_eq!(
         told,
         "Round 1 closed without your track, so you are not in this swap. Ask the host if you want to help."
@@ -7839,7 +7839,8 @@ fn the_roster_lock_activates_seeds_and_drops_signups_without_a_track() {
         .unwrap()
         .into_iter()
         .filter(|row| {
-            String::from_utf8_lossy(&row.payload).contains(swap_engine::copy::DROPPED_AT_LOCK)
+            String::from_utf8_lossy(&row.payload)
+                .contains(swap_engine::copy::dropped_at_lock(false))
         })
         .count();
     assert_eq!(dropped_dms, 2, "each dropped signup gets one DM");

@@ -248,6 +248,8 @@ pub struct EventSummaryDto {
     pub(super) fill_in_flow: String,
     pub(super) fill_in_window_hours: i64,
     pub(super) fill_in_claim_window_hours: i64,
+    /// The round length (queue: the edit window). Round 1 uses it (D-118).
+    pub(super) round_window_hours: i64,
     /// The estimate for the first reveal instant, when the event can predict
     /// it. The label says "about" (D-067).
     pub(super) reveal_estimate_at: Option<i64>,
@@ -553,6 +555,8 @@ pub struct AuditEntryDto {
     /// The other recorded values, as plain label and text.
     pub(super) details: Vec<AuditFieldDto>,
     pub(super) code: String,
+    /// The participant names this entry shows. Hide names masks each one.
+    pub(super) people: Vec<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -611,7 +615,6 @@ pub struct SettingsDto {
     pub(crate) host_channel_name: String,
     pub(crate) dm_fallback: bool,
     pub(super) timezone: String,
-    pub(super) retention_days: u32,
     pub(super) theme: String,
     pub(super) notifications: NotificationsDto,
 }
@@ -635,7 +638,6 @@ impl Default for SettingsDto {
             host_channel_name: String::new(),
             dm_fallback: true,
             timezone: zone_or_utc(iana_time_zone::get_timezone().ok()),
-            retention_days: 90,
             theme: "system".to_string(),
             notifications: NotificationsDto {
                 deadlines: true,
@@ -727,6 +729,8 @@ pub struct SetupDataDto {
     pub(super) round_length_from_round: Option<u32>,
     /// Why the round length control is read-only, when it is.
     pub(super) round_length_locked_reason: Option<String>,
+    /// The event's file limit in MB. Setup and the join preview quote it.
+    pub(super) max_file_mib: u64,
 }
 
 #[derive(Debug, Serialize)]

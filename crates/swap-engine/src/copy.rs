@@ -157,7 +157,14 @@ pub fn delivered_file_name(
 /// In classic, a paused person's planned turns in later rounds become empty
 /// cells when those rounds open, so the answer names the rounds.
 pub fn paused_text(rounds: &[u32]) -> String {
-    let given_up = match rounds {
+    format!(
+        "Paused. {} Your current track and its deadline do not change. Press Resume on your track card, or open /swap status and press Resume, when you are ready.",
+        given_up(rounds)
+    )
+}
+
+fn given_up(rounds: &[u32]) -> String {
+    match rounds {
         [] => "You get no new offers.".to_string(),
         [only] => format!("While you stay paused, you give up your planned turn in Round {only}."),
         [rest @ .., last] => format!(
@@ -167,11 +174,24 @@ pub fn paused_text(rounds: &[u32]) -> String {
                 .collect::<Vec<_>>()
                 .join(", Round ")
         ),
-    };
-    format!(
-        "Paused. {given_up} Your current track and its deadline do not change. Press Resume on your track card, or open /swap status and press Resume, when you are ready."
-    )
+    }
 }
+
+/// The question before a pause from the track card (S7). It names what the
+/// person gives up, as the answer will, before anything changes.
+pub fn pause_confirm(rounds: &[u32]) -> String {
+    let given_up = match rounds {
+        [] => "You get no new offers until you resume. You give up no planned turn.".to_string(),
+        rounds => given_up(rounds),
+    };
+    format!("Pause new offers? {given_up} Your current track and its deadline do not change.")
+}
+
+/// A pause or resume that did not work, in plain words (S7). The person
+/// never reads engine text.
+pub const PAUSE_NOT_RUNNING: &str = "This swap is not running now. Nothing changed.";
+pub const PAUSE_NOT_IN: &str = "You are not in this swap. Nothing changed.";
+pub const PAUSE_FAILED: &str = "That did not work. Nothing changed. Try again in a minute.";
 
 /// The DM when the host sets away dates (D-117). The schedule is not built
 /// yet, so it names the window and what the person gives up in it.
@@ -315,22 +335,26 @@ pub fn join_invite_for(
 ) -> String {
     let tracker = "Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org.";
     let pack_line = "Your starter pack arrives in this chat. It tells you what to make.";
+    let deadline = first_deadline(queue_mode);
+    // D-115: "seed" names the first track a person sends, defined here once.
     let action = match (pack, seed_due, seed_due_passed) {
-        (true, Some(at), false) => {
-            format!("{pack_line} Send your track here before <t:{at}:f>. It must be {seed}.")
-        }
+        (true, Some(at), false) => format!(
+            "{pack_line} Send your first track (your seed) here before <t:{at}:f>. It must be {seed}."
+        ),
         (true, Some(_), true) => format!(
-            "{pack_line} The seed deadline passed, so a track you send now waits for the host. It must be {seed}."
+            "{pack_line} The {deadline} passed, so a track you send now waits for the host. It must be {seed}."
         ),
         (true, None, _) => format!("{pack_line} It must be {seed}."),
         (false, Some(at), false) => format!(
-            "Send one track file in this chat before <t:{at}:f>. It must be {seed}. {tracker}\n{NAME_RULE}"
+            "Send one track file in this chat before <t:{at}:f>. This first track is your seed. It must be {seed}. {tracker}\n{NAME_RULE}"
         ),
         (false, Some(_), true) => format!(
-            "The seed deadline passed. Send one track file in this chat; the host decides whether to add it. It must be {seed}. {tracker}\n{NAME_RULE}"
+            "The {deadline} passed. Send one track file in this chat; the host decides whether to add it. It must be {seed}. {tracker}\n{NAME_RULE}"
         ),
         (false, None, _) => {
-            format!("Send one track file in this chat. It must be {seed}. {tracker}\n{NAME_RULE}")
+            format!(
+                "Send one track file in this chat. This first track is your seed. It must be {seed}. {tracker}\n{NAME_RULE}"
+            )
         }
     };
     let cap = if cap.is_empty() {
@@ -339,7 +363,7 @@ pub fn join_invite_for(
         format!(" {cap}")
     };
     format!(
-        "You're in. {}\n{action}\n{}{cap}\n{}\n{}",
+        "You're in. {}\n{action} {LINK_TIP}\n{}{cap}\n{}\n{}",
         about_line(open_schedule),
         what_happens_next(queue_mode),
         join_rules(open_schedule),
@@ -347,11 +371,40 @@ pub fn join_invite_for(
     )
 }
 
+/// The one line on links in the first messages and file asks (D-120, S3).
+pub const LINK_TIP: &str =
+    "A file too big to attach? Send a direct download link to it instead, alone in its message.";
+
+/// The name of the first deadline (D-116): Round 1 in rounds mode, joining
+/// in queue mode, which has no rounds.
+pub fn first_deadline(queue: bool) -> &'static str {
+    if queue {
+        "joining deadline"
+    } else {
+        "Round 1 deadline"
+    }
+}
+
+/// The first step is closed, at the start of a sentence (D-116).
+pub fn first_step_closed(queue: bool) -> &'static str {
+    if queue {
+        "Joining is closed"
+    } else {
+        "Round 1 is closed"
+    }
+}
+
 /// The DM for a person who signs up before Round 1 opens (item 21). Every
 /// DM starts with the event name (MSW-251), so the text does not repeat it.
-pub fn early_signup(open_schedule: bool) -> String {
+/// Queue mode has no rounds, so it says joining (D-116).
+pub fn early_signup(open_schedule: bool, queue: bool) -> String {
+    let wait = if queue {
+        "Joining has not opened yet. The bot tells you here when it opens."
+    } else {
+        "Round 1 has not started yet. The bot tells you here when it starts."
+    };
     format!(
-        "You're signed up. Round 1 has not started yet. The bot tells you here when it starts.\n{}\n{}\n{}",
+        "You're signed up. {wait}\n{}\n{}\n{}",
         about_line(open_schedule),
         join_rules(open_schedule),
         second_account_rule()
@@ -359,26 +412,57 @@ pub fn early_signup(open_schedule: bool) -> String {
 }
 
 /// The answer to a seed file before Round 1 opens (item 21).
-pub const SEED_BEFORE_ROUND_ONE: &str = "Round 1 has not started yet, so the bot did not keep this file. The bot tells you here when Round 1 starts. Send your track then.";
+pub fn seed_before_round_one(queue: bool) -> &'static str {
+    if queue {
+        "Joining has not opened yet, so the bot did not keep this file. The bot tells you here when joining opens. Send your track then."
+    } else {
+        "Round 1 has not started yet, so the bot did not keep this file. The bot tells you here when Round 1 starts. Send your track then."
+    }
+}
+
+fn first_step_open(queue: bool) -> &'static str {
+    if queue {
+        "Joining is open."
+    } else {
+        "Round 1 has started."
+    }
+}
 
 /// The one DM to an early signup when Round 1 opens with no pack (item 21).
-pub fn round_one_started(due_at: i64, format_line: &str) -> String {
+pub fn round_one_started(due_at: i64, format_line: &str, queue: bool) -> String {
     let format_line = if format_line.is_empty() {
         String::new()
     } else {
         format!(" {format_line}")
     };
     format!(
-        "Round 1 has started. Make one track and send it here before <t:{due_at}:F>.{format_line}\n{NAME_RULE}"
+        "{} Make one track and send it here before <t:{due_at}:F>.{format_line} {LINK_TIP}\n{NAME_RULE}",
+        first_step_open(queue)
     )
 }
 
+/// The start of the pack caption to an early signup when Round 1 opens.
+pub fn round_one_started_pack(queue: bool) -> &'static str {
+    first_step_open(queue)
+}
+
 /// The one DM to an early signup whose seed the host already added.
-pub const ROUND_ONE_STARTED_SEEDED: &str =
-    "Round 1 has started. Your seed is already in, so you do not need to send anything now.";
+pub fn round_one_started_seeded(queue: bool) -> &'static str {
+    if queue {
+        "Joining is open. Your seed is already in, so you do not need to send anything now."
+    } else {
+        "Round 1 has started. Your seed is already in, so you do not need to send anything now."
+    }
+}
 
 /// The one DM to a signup with no Round 1 track when Round 1 closes (D-117).
-pub const DROPPED_AT_LOCK: &str = "Round 1 closed without your track, so you are not in this swap. Ask the host if you want to help.";
+pub fn dropped_at_lock(queue: bool) -> &'static str {
+    if queue {
+        "Joining closed without your track, so you are not in this swap. Ask the host if you want to help."
+    } else {
+        "Round 1 closed without your track, so you are not in this swap. Ask the host if you want to help."
+    }
+}
 
 /// The answer when the host does not take a seed.
 pub(crate) const SEED_NOT_ADDED: &str = "The host did not add your seed. Without a Round 1 track you are not in the swap when Round 1 closes. Ask the host if you think this is a mistake.";
@@ -423,7 +507,7 @@ pub fn fill_in_notice() -> &'static str {
 /// costs: the turn is gone, and unsent work is lost.
 pub fn skip_confirm(turn: TurnName) -> String {
     format!(
-        "Skip {}? Your turn is burned. Work you have not sent is lost.",
+        "Skip {}? You will not get it again. Work you have not sent is lost.",
         turn.your()
     )
 }
@@ -457,6 +541,34 @@ pub fn format_list(allowed: &[String]) -> String {
     }
 }
 
+/// The one line on how to send a file in a private fallback thread (D-121).
+/// The bot has no Message Content intent, so Discord shows it a thread file
+/// only in a message that mentions the bot. `<@id>` shows as "@bot name".
+pub fn thread_file_line(bot_id: Option<&str>) -> String {
+    match bot_id {
+        Some(id) => format!("Mention <@{id}> in the same message as your file."),
+        None => "Mention the bot in the same message as your file.".to_string(),
+    }
+}
+
+/// The one hint for a thread message in which the bot sees no file (D-121).
+pub fn thread_file_hint(bot_id: Option<&str>) -> String {
+    format!(
+        "The bot did not see a file in that message. {} Links work only in direct messages.",
+        thread_file_line(bot_id)
+    )
+}
+
+/// True when a message asks the person to send a file, so its thread copy
+/// gets the mention line (D-121).
+pub(crate) fn asks_for_file(content: &str) -> bool {
+    let lower = content.to_ascii_lowercase();
+    lower.contains("send")
+        && ["file", "track", "seed", "edit"]
+            .iter()
+            .any(|word| lower.contains(word))
+}
+
 /// Each refused-seed sentence names the fact and the one change to make
 /// (MSW-200). The participant never reads a generic "not allowed". The bot
 /// sends the message, so participant copy never names the host app.
@@ -466,11 +578,25 @@ pub const LINK_NOT_HTTPS: &str =
     "The bot takes only https links. Send an https link, or attach the file here.";
 pub const LINK_DISCORD: &str =
     "That is a Discord file link. Attach the file to a message here instead.";
-pub const LINK_PRIVATE: &str = "That link points to a private network address. Send a public download link, or attach the file here.";
+pub const LINK_PRIVATE: &str = "That link uses a bare address or points to a private network. Send a download link with a site name, or attach the file here.";
 pub const LINK_REDIRECTS: &str = "That link sends the bot on through too many pages. Send the direct download link, or attach the file here.";
-pub const LINK_WEB_PAGE: &str =
-    "That link opens a web page, not a file. Send a direct download link, or attach the file here.";
+pub const LINK_WEB_PAGE: &str = "That link opens a web page, not a file. Send a direct download link, or attach the file here. For Dropbox, use a link that ends in dl=1.";
 pub const LINK_FAILED: &str = "The bot could not download that link. Make sure that it opens without a login, or attach the file here.";
+
+/// The short answer as soon as the bot starts a link download (S1).
+pub const LINK_DOWNLOADING: &str = "Downloading your file…";
+
+/// The answer to a second link while the first one still downloads.
+pub const LINK_BUSY: &str =
+    "The bot is still downloading your last link. Send the next one when it is done.";
+
+/// A link that downloaded, but its bytes are not a type the event takes (S5).
+pub fn link_unknown_type(allowed: &[String]) -> String {
+    format!(
+        "That file type cannot be used. Send {}, or attach the file here.",
+        format_list(allowed)
+    )
+}
 
 /// A link file over the event limit. The size is unknown before the
 /// download stops, so the message names only the limit.
@@ -655,7 +781,8 @@ mod tests {
     fn a_skip_confirm_names_the_burned_turn_and_the_lost_work() {
         let text = skip_confirm(TurnName::Turn(2));
         assert!(text.starts_with("Skip your turn 2?"), "{text}");
-        assert!(text.contains("turn is burned"), "{text}");
+        assert!(text.contains("You will not get it again."), "{text}");
+        assert!(!text.contains("burned"), "{text}");
         assert!(text.contains("Work you have not sent is lost."), "{text}");
     }
 
@@ -768,7 +895,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("Send your track here before <t:1764412800:f>."),
+            text.contains("Send your first track (your seed) here before <t:1764412800:f>."),
             "{text}"
         );
         assert!(text.contains(what_happens_next(false)), "{text}");
@@ -837,7 +964,7 @@ mod tests {
             false,
             true,
         );
-        assert!(text.contains("The seed deadline passed."), "{text}");
+        assert!(text.contains("The Round 1 deadline passed."), "{text}");
         assert!(!text.contains("before <t:1764412800:f>"), "{text}");
         assert!(
             text.contains("the host decides whether to add it"),
@@ -857,6 +984,50 @@ mod tests {
         );
         assert!(!text.contains("<t:"), "{text}");
         assert!(text.contains("Send one track file in this chat."), "{text}");
+    }
+
+    // scenario: Queue mode names joining, never Round 1
+    #[test]
+    fn queue_copy_says_joining_and_rounds_copy_says_round_one() {
+        let queue = [
+            early_signup(false, true),
+            seed_before_round_one(true).to_string(),
+            round_one_started(1, "", true),
+            round_one_started_seeded(true).to_string(),
+            dropped_at_lock(true).to_string(),
+            join_invite_for("x", "", Some(1), false, false, true, true),
+        ];
+        for text in &queue {
+            assert!(!text.contains("Round 1"), "{text}");
+            assert!(text.to_lowercase().contains("joining"), "{text}");
+        }
+        let rounds = [
+            early_signup(false, false),
+            seed_before_round_one(false).to_string(),
+            round_one_started(1, "", false),
+            round_one_started_seeded(false).to_string(),
+            dropped_at_lock(false).to_string(),
+            join_invite_for("x", "", Some(1), false, false, true, false),
+        ];
+        for text in &rounds {
+            assert!(text.contains("Round 1"), "{text}");
+        }
+        for text in queue.iter().chain(&rounds) {
+            assert!(!text.contains("seed deadline"), "{text}");
+            assert!(!text.contains("seed round"), "{text}");
+        }
+    }
+
+    // scenario: The first messages say that a direct download link works
+    #[test]
+    fn the_join_and_round_one_messages_name_the_link_once() {
+        for text in [
+            join_invite_for("x", "", Some(1), false, false, false, false),
+            join_invite_for("x", "", Some(1), true, false, false, true),
+            round_one_started(1, "", false),
+        ] {
+            assert_eq!(text.matches(LINK_TIP).count(), 1, "{text}");
+        }
     }
 
     #[test]

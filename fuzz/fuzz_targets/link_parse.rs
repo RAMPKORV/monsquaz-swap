@@ -8,9 +8,21 @@ fuzz_target!(|data: &[u8]| {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
+    if let Some(link) = swap_discord::single_link(text) {
+        assert_eq!(swap_discord::link_in(text), Some(link));
+    }
     if let Some(link) = swap_discord::link_in(text) {
         assert!(link.len() <= swap_discord::link::MAX_LINK_CHARS);
-        let _ = swap_discord::link_refusal(link);
+        if swap_discord::link_refusal(link).is_none() {
+            // An accepted link has a name host, never an address in any
+            // form (M2): the parsed host does not read as an address, and
+            // its last label is not a number.
+            let host = swap_discord::link_host(link).expect("an accepted link has a host");
+            assert!(host.parse::<std::net::IpAddr>().is_err(), "{host}");
+            let last = host.rsplit('.').next().unwrap_or_default();
+            assert!(!last.is_empty() && !last.chars().all(|c| c.is_ascii_digit()), "{host}");
+            assert!(!last.starts_with("0x"), "{host}");
+        }
         let file = swap_discord::DmAttachment::link(link);
         assert!(file.is_link());
         assert!(file.filename.len() <= 80);

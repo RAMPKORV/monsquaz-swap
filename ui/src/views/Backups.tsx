@@ -136,16 +136,21 @@ const LOSS_CAP = 5;
  * recovery, so an unknown owner falls back to the code: two rows never read
  * the same.
  */
-function restoreTrack(names: TrackNames, code: string): string {
+function restoreTrack(names: TrackNames, code: string, codes: string[]): string {
+  if (names.hidden) {
+    // R2 I3: on a shared screen a code is a stable id, so number the tracks.
+    const order = [...new Set([...codes, code])].sort();
+    return `A track ${order.indexOf(code) + 1}`;
+  }
   const owner = names.owners[code];
-  return owner && !names.hidden ? capital(seedOf(owner)) : `Track ${code}`;
+  return owner ? capital(seedOf(owner)) : `Track ${code}`;
 }
 
 /** One line per lost change: the track, the person, and the time. */
-function lossLine(entry: LossEntry, timezone: string, names: TrackNames): string {
+function lossLine(entry: LossEntry, timezone: string, names: TrackNames, codes: string[]): string {
   const parts = [
     // D-113: a track reads as its seed owner, never as its code.
-    entry.trackCode ? restoreTrack(names, entry.trackCode) : null,
+    entry.trackCode ? restoreTrack(names, entry.trackCode, codes) : null,
     entry.participantName ?? entry.participantId,
     formatStamp(entry.at, timezone),
   ].filter(Boolean);
@@ -181,7 +186,12 @@ function LossList({ loss, timezone }: { loss: LossReport; timezone: string }) {
           <ul className="restore-events">
             {entries.map((entry, index) => (
               <li key={`${entry.action}-${entry.at}-${entry.trackCode}-${index}`}>
-                {lossLine(entry, timezone, names)}
+                {lossLine(
+                  entry,
+                  timezone,
+                  names,
+                  loss.entries.flatMap((row) => (row.trackCode ? [row.trackCode] : [])),
+                )}
               </li>
             ))}
           </ul>
@@ -535,7 +545,8 @@ export function BackupCard({
     setFocusTarget(`reconcile-${trackCode}`);
     const next = await run(() => chooseRestoreVersion(trackCode, choice));
     if (next) {
-      announce(`${restoreTrack(trackNames, trackCode)}: you kept the ${choice} version.`);
+      const codes = (next.restoreCheck?.reconciliation ?? []).map((row) => row.trackCode);
+      announce(`${restoreTrack(trackNames, trackCode, codes)}: you kept the ${choice} version.`);
     }
   }
 
@@ -1109,14 +1120,17 @@ function withoutDecisionSentence(text: string): string {
 /** One track whose rebuilt version differs; the host picks (MSW-272). */
 function ReconcileRow({
   delta,
+  codes,
   busy,
   onChoose,
 }: {
   delta: TrackDelta;
+  /** Every rebuilt track on the screen, so hidden names number them. */
+  codes: string[];
   busy: boolean;
   onChoose: (trackCode: string, choice: "rebuilt" | "backup") => void;
 }) {
-  const label = restoreTrack(useTrackNames(), delta.trackCode);
+  const label = restoreTrack(useTrackNames(), delta.trackCode, codes);
   const direction =
     delta.direction === "ahead"
       ? `ahead of the backup (version ${delta.rebuiltVersion}, the backup has ${delta.backupVersion})`
@@ -1207,6 +1221,7 @@ function RestoreCheckPanel({
               <ReconcileRow
                 key={`${delta.eventId}-${delta.trackCode}`}
                 delta={delta}
+                codes={check.reconciliation.map((row) => row.trackCode)}
                 busy={busy}
                 onChoose={onChooseVersion}
               />

@@ -289,7 +289,7 @@ pub fn reassign_turn(
 /// The phase that the welcome names (MSW-260): the round that is open, or the
 /// state between rounds. A person added before the start reads that it has not
 /// started, because it has not.
-fn phase_text(state: EventState, open: Option<&swap_db::EventRoundRecord>) -> String {
+fn phase_text(state: EventState, open: Option<&swap_db::EventRoundRecord>, queue: bool) -> String {
     match (open, state) {
         (Some(round), _) if round.kind == swap_core::RoundKind::Exchange => {
             format!(
@@ -297,8 +297,10 @@ fn phase_text(state: EventState, open: Option<&swap_db::EventRoundRecord>) -> St
                 round.round_no
             )
         }
+        // D-116: Round 1 is a normal round; the queue calls it joining.
+        (Some(_), _) if queue => "The swap has already started: joining is open.".to_string(),
         (Some(round), _) => format!(
-            "The swap has already started: Round {}, the seed intake, is open.",
+            "The swap has already started: Round {} is open.",
             round.round_no
         ),
         (None, EventState::ScheduleReview) => {
@@ -331,7 +333,11 @@ pub fn welcome_fill_in(
     let content = crate::delivery::fill_in_welcome(
         &event.name,
         crate::preferences::maximum_tracks(&settings),
-        &phase_text(event.state, open.as_ref()),
+        &phase_text(
+            event.state,
+            open.as_ref(),
+            settings.mode == crate::settings::Mode::Queue,
+        ),
         pack.is_some(),
         settings.schedule_visibility.as_deref() == Some("Open"),
     );

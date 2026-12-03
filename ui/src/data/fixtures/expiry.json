@@ -22,13 +22,17 @@
               "value": "Noor"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SXPNS2"
             }
           ],
           "id": "audit-37",
+          "people": [
+            "Mateus",
+            "Noor"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "SXPNS2 · Noor (R2)"
+          "subject": "Mateus's seed · Noor (step 1)"
         },
         {
           "action": "Offer expired",
@@ -47,13 +51,17 @@
               "value": "Kwame"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SV76T6"
             }
           ],
           "id": "audit-36",
+          "people": [
+            "Kwame",
+            "Sofía"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "SV76T6 · Kwame (R2)"
+          "subject": "Sofía's seed · Kwame (step 1)"
         },
         {
           "action": "Offer expired",
@@ -72,13 +80,17 @@
               "value": "Priya"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SUENNZ"
             }
           ],
           "id": "audit-35",
+          "people": [
+            "Priya",
+            "Zeynep"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "SUENNZ · Priya (R2)"
+          "subject": "Zeynep's seed · Priya (step 1)"
         },
         {
           "action": "Offer expired",
@@ -97,13 +109,17 @@
               "value": "Ilya"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SUDJCA"
             }
           ],
           "id": "audit-34",
+          "people": [
+            "Ilya",
+            "Lena K"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "SUDJCA · Ilya (R2)"
+          "subject": "Lena K's seed · Ilya (step 1)"
         },
         {
           "action": "Offer expired",
@@ -122,13 +138,17 @@
               "value": "Lena K"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SP6SB8"
             }
           ],
           "id": "audit-33",
+          "people": [
+            "Kwame",
+            "Lena K"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "SP6SB8 · Lena K (R2)"
+          "subject": "Kwame's seed · Lena K (step 1)"
         },
         {
           "action": "Offer expired",
@@ -147,13 +167,17 @@
               "value": "Zeynep"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SHCB7Z"
             }
           ],
           "id": "audit-32",
+          "people": [
+            "Jonas",
+            "Zeynep"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "SHCB7Z · Zeynep (R2)"
+          "subject": "Jonas's seed · Zeynep (step 1)"
         },
         {
           "action": "Offer expired",
@@ -172,13 +196,17 @@
               "value": "Mateus"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SG9DBL"
             }
           ],
           "id": "audit-31",
+          "people": [
+            "Mateus",
+            "Priya"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "SG9DBL · Mateus (R2)"
+          "subject": "Priya's seed · Mateus (step 1)"
         },
         {
           "action": "Offer expired",
@@ -197,13 +225,17 @@
               "value": "Jonas"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SCZ7MH"
             }
           ],
           "id": "audit-30",
+          "people": [
+            "Jonas",
+            "Noor"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "SCZ7MH · Jonas (R2)"
+          "subject": "Noor's seed · Jonas (step 1)"
         },
         {
           "action": "Offer expired",
@@ -222,13 +254,17 @@
               "value": "Aiko"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SA5BPJ"
             }
           ],
           "id": "audit-29",
+          "people": [
+            "Aiko",
+            "Ilya"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "SA5BPJ · Aiko (R2)"
+          "subject": "Ilya's seed · Aiko (step 1)"
         },
         {
           "action": "Offer expired",
@@ -247,13 +283,17 @@
               "value": "Sofía"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "S3HP9J"
             }
           ],
           "id": "audit-28",
+          "people": [
+            "Aiko",
+            "Sofía"
+          ],
           "reason": "The claim window ended before the offer was claimed.",
-          "subject": "S3HP9J · Sofía (R2)"
+          "subject": "Aiko's seed · Sofía (step 1)"
         },
         {
           "action": "Queue release batch",
@@ -273,6 +313,7 @@
             }
           ],
           "id": "audit-27",
+          "people": [],
           "reason": "The bot sent a queue release batch.",
           "subject": "Batch 2"
         },
@@ -285,6 +326,9 @@
           "code": "A-0026",
           "details": [],
           "id": "audit-26",
+          "people": [
+            "Zeynep"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Zeynep"
         },
@@ -297,6 +341,9 @@
           "code": "A-0025",
           "details": [],
           "id": "audit-25",
+          "people": [
+            "Jonas"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Jonas"
         },
@@ -309,6 +356,9 @@
           "code": "A-0024",
           "details": [],
           "id": "audit-24",
+          "people": [
+            "Priya"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Priya"
         },
@@ -321,6 +371,9 @@
           "code": "A-0023",
           "details": [],
           "id": "audit-23",
+          "people": [
+            "Ilya"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Ilya"
         },
@@ -333,6 +386,9 @@
           "code": "A-0022",
           "details": [],
           "id": "audit-22",
+          "people": [
+            "Sofía"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Sofía"
         },
@@ -345,6 +401,9 @@
           "code": "A-0021",
           "details": [],
           "id": "audit-21",
+          "people": [
+            "Kwame"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Kwame"
         },
@@ -357,6 +416,9 @@
           "code": "A-0020",
           "details": [],
           "id": "audit-20",
+          "people": [
+            "Lena K"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Lena K"
         },
@@ -369,6 +431,9 @@
           "code": "A-0019",
           "details": [],
           "id": "audit-19",
+          "people": [
+            "Aiko"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Aiko"
         },
@@ -381,6 +446,9 @@
           "code": "A-0018",
           "details": [],
           "id": "audit-18",
+          "people": [
+            "Mateus"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Mateus"
         },
@@ -393,6 +461,9 @@
           "code": "A-0017",
           "details": [],
           "id": "audit-17",
+          "people": [
+            "Noor"
+          ],
           "reason": "The participant marked themselves ready.",
           "subject": "Noor"
         },
@@ -414,6 +485,7 @@
             }
           ],
           "id": "audit-16",
+          "people": [],
           "reason": "The host locked the schedule and started the event.",
           "subject": "Event"
         },
@@ -431,8 +503,9 @@
             }
           ],
           "id": "audit-15",
+          "people": [],
           "reason": "The host sent a batch of queue offers.",
-          "subject": "R00"
+          "subject": "The queue"
         },
         {
           "action": "Queue offer",
@@ -447,13 +520,17 @@
               "value": "Zeynep"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SHCB7Z"
             }
           ],
           "id": "audit-14",
+          "people": [
+            "Jonas",
+            "Zeynep"
+          ],
           "reason": "eligible track",
-          "subject": "SHCB7Z · Zeynep"
+          "subject": "Jonas's seed · Zeynep"
         },
         {
           "action": "Queue offer",
@@ -468,13 +545,17 @@
               "value": "Jonas"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SCZ7MH"
             }
           ],
           "id": "audit-13",
+          "people": [
+            "Jonas",
+            "Noor"
+          ],
           "reason": "eligible track",
-          "subject": "SCZ7MH · Jonas"
+          "subject": "Noor's seed · Jonas"
         },
         {
           "action": "Queue offer",
@@ -489,13 +570,17 @@
               "value": "Priya"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SUENNZ"
             }
           ],
           "id": "audit-12",
+          "people": [
+            "Priya",
+            "Zeynep"
+          ],
           "reason": "eligible track",
-          "subject": "SUENNZ · Priya"
+          "subject": "Zeynep's seed · Priya"
         },
         {
           "action": "Queue offer",
@@ -510,13 +595,17 @@
               "value": "Ilya"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SUDJCA"
             }
           ],
           "id": "audit-11",
+          "people": [
+            "Ilya",
+            "Lena K"
+          ],
           "reason": "eligible track",
-          "subject": "SUDJCA · Ilya"
+          "subject": "Lena K's seed · Ilya"
         },
         {
           "action": "Queue offer",
@@ -531,13 +620,17 @@
               "value": "Sofía"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "S3HP9J"
             }
           ],
           "id": "audit-10",
+          "people": [
+            "Aiko",
+            "Sofía"
+          ],
           "reason": "eligible track",
-          "subject": "S3HP9J · Sofía"
+          "subject": "Aiko's seed · Sofía"
         },
         {
           "action": "Queue offer",
@@ -552,13 +645,17 @@
               "value": "Kwame"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SV76T6"
             }
           ],
           "id": "audit-9",
+          "people": [
+            "Kwame",
+            "Sofía"
+          ],
           "reason": "eligible track",
-          "subject": "SV76T6 · Kwame"
+          "subject": "Sofía's seed · Kwame"
         },
         {
           "action": "Queue offer",
@@ -573,13 +670,17 @@
               "value": "Lena K"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SP6SB8"
             }
           ],
           "id": "audit-8",
+          "people": [
+            "Kwame",
+            "Lena K"
+          ],
           "reason": "eligible track",
-          "subject": "SP6SB8 · Lena K"
+          "subject": "Kwame's seed · Lena K"
         },
         {
           "action": "Queue offer",
@@ -594,13 +695,17 @@
               "value": "Aiko"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SA5BPJ"
             }
           ],
           "id": "audit-7",
+          "people": [
+            "Aiko",
+            "Ilya"
+          ],
           "reason": "eligible track",
-          "subject": "SA5BPJ · Aiko"
+          "subject": "Ilya's seed · Aiko"
         },
         {
           "action": "Queue offer",
@@ -615,13 +720,17 @@
               "value": "Mateus"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SG9DBL"
             }
           ],
           "id": "audit-6",
+          "people": [
+            "Mateus",
+            "Priya"
+          ],
           "reason": "eligible track",
-          "subject": "SG9DBL · Mateus"
+          "subject": "Priya's seed · Mateus"
         },
         {
           "action": "Queue offer",
@@ -636,13 +745,17 @@
               "value": "Noor"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SXPNS2"
             }
           ],
           "id": "audit-5",
+          "people": [
+            "Mateus",
+            "Noor"
+          ],
           "reason": "eligible track",
-          "subject": "SXPNS2 · Noor"
+          "subject": "Mateus's seed · Noor"
         },
         {
           "action": "Seed intake closed and participants fixed",
@@ -658,6 +771,7 @@
             }
           ],
           "id": "audit-4",
+          "people": [],
           "reason": "The app did not record a reason for this action.",
           "subject": ""
         },
@@ -679,8 +793,9 @@
             }
           ],
           "id": "audit-3",
+          "people": [],
           "reason": "The app did not record a reason for this action.",
-          "subject": "R01"
+          "subject": "Joining"
         },
         {
           "action": "Pack uploaded",
@@ -708,6 +823,7 @@
             }
           ],
           "id": "audit-2",
+          "people": [],
           "reason": "The host uploaded the starter pack.",
           "subject": "Starter pack"
         },
@@ -813,6 +929,7 @@
             }
           ],
           "id": "audit-1",
+          "people": [],
           "reason": "The host created the event.",
           "subject": "Autumn Queue"
         }
@@ -905,6 +1022,7 @@
         "rotation": "Participants",
         "round": 2,
         "roundDeadlineAt": null,
+        "roundWindowHours": 48,
         "rounds": 10,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -1327,6 +1445,7 @@
         "rotation": "Participants",
         "round": 2,
         "roundDeadlineAt": null,
+        "roundWindowHours": 48,
         "rounds": 10,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -1636,6 +1755,7 @@
         "rotation": "Participants",
         "round": 2,
         "roundDeadlineAt": null,
+        "roundWindowHours": 48,
         "rounds": 10,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -2055,7 +2175,6 @@
         "deadlines": true,
         "releases": true
       },
-      "retentionDays": 90,
       "revealChannelId": "1184276040002",
       "revealChannelName": "swap-reveal",
       "theme": "system",
@@ -2071,7 +2190,7 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "finalRoundWindowHours": 48,
+        "finalRoundWindowHours": null,
         "groupCount": 1,
         "groupMode": "Single group",
         "groupSize": 7,
@@ -2119,6 +2238,7 @@
         "rotation": "Participants",
         "round": 2,
         "roundDeadlineAt": null,
+        "roundWindowHours": 48,
         "rounds": 10,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -2133,9 +2253,10 @@
       ],
       "locked": true,
       "lockedWhen": "after the participants are fixed",
+      "maxFileMib": 20,
       "minExchangeRounds": 0,
       "notice": null,
-      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip in OpenMPT and use the files in it.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
+      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Unzip it, then open the module in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the deadline, not the zip. A file too big to attach? Send a direct download link to it instead, alone in its message.\nDo not write your name in the file. The next person can read the names inside it.",
       "roundLengthFromRound": 2,
       "roundLengthLockedReason": "The queue has started, so the claim and edit windows stay.",
       "roundLengthMaxHours": 336,

@@ -121,8 +121,12 @@ fn audit_entries(
         .flatten()
         .and_then(|event| serde_json::from_str::<EventSettings>(&event.settings_json).ok())
         .is_some_and(|settings| settings.mode == Mode::Queue);
-    // A deadline row names its assignment: the track, the holder, and the round.
-    let assignment_subjects: std::collections::HashMap<String, String> =
+    // D-113: a track reads as its seed owner ("Mira's seed"), never as a code.
+    let owners = super::track_owners(db, event_id);
+    // A deadline row names its assignment: the seed owner, the holder, and the
+    // round (rounds mode) or the track's step (queue mode). The code stays in
+    // the detail view.
+    let assignments: std::collections::HashMap<String, (String, String)> =
         AssignmentRepo::list_for_event(db.conn(), event_id)
             .map_err(|error| error.to_string())?
             .into_iter()
@@ -131,13 +135,19 @@ fn audit_entries(
                     .get(&assignment.participant_id)
                     .cloned()
                     .unwrap_or_else(|| assignment.participant_id.clone());
+                let step = if queue_event {
+                    format!("step {}", assignment.round + 1)
+                } else {
+                    format!("Round {}", assignment.round + 2)
+                };
                 (
                     assignment.id,
-                    format!(
-                        "{} · {} (R{})",
+                    (
+                        format!(
+                            "{} · {name} ({step})",
+                            super::seed_label(&owners, &assignment.track_code)
+                        ),
                         assignment.track_code,
-                        name,
-                        assignment.round + 2
                     ),
                 )
             })
@@ -151,11 +161,30 @@ fn audit_entries(
                 .subject
                 .or_else(|| audit_subject(&entry.detail_json))
                 .unwrap_or_default();
-            let subject = detail
+            let assignment = detail
                 .get("assignmentId")
                 .and_then(serde_json::Value::as_str)
-                .and_then(|id| assignment_subjects.get(id))
-                .cloned()
+                .and_then(|id| assignments.get(id));
+            // The raw subject can be a track code; the host reads the seed.
+            let track_code = assignment
+                .map(|(_, code)| code.clone())
+                .or_else(|| owners.contains_key(&subject).then(|| subject.clone()));
+            let shown = |subject: &str| {
+                if owners.contains_key(subject) {
+                    super::seed_label(&owners, subject)
+                } else if queue_event && is_round_code(subject) {
+                    // A queue event has no rounds: R01 is its joining step.
+                    if subject.trim_start_matches(['R', '0']) == "1" {
+                        "Joining".to_string()
+                    } else {
+                        "The queue".to_string()
+                    }
+                } else {
+                    subject.to_string()
+                }
+            };
+            let subject = assignment
+                .map(|(label, _)| label.clone())
                 .or_else(|| {
                     // A skipped turn carries the participant in the detail,
                     // not the assignment. Name the person next to the track.
@@ -169,24 +198,61 @@ fn audit_entries(
                     {
                         Some(name.clone())
                     } else {
-                        Some(format!("{subject} · {name}"))
+                        Some(format!("{} · {name}", shown(&subject)))
                     }
                 })
-                .unwrap_or_else(|| readable_subject(&subject, &names, pack_id.as_deref()));
+                .unwrap_or_else(|| readable_subject(&shown(&subject), &names, pack_id.as_deref()));
+            let mut details = audit_details(&detail, &settings.timezone, &names, queue_event);
+            if let Some(code) = track_code
+                && !details.iter().any(|field| field.value == code)
+            {
+                details.push(AuditFieldDto {
+                    label: "Track code".to_string(),
+                    value: code,
+                });
+            }
+            let actor = audit_actor(&entry.actor, &names);
+            let reason = audit_reason(&entry.detail_json);
+            let changes = audit_changes(&detail, &settings.timezone, &names);
+            // The names this entry shows, so Hide names can mask each one.
+            let people = names
+                .values()
+                .filter(|name| {
+                    let shows = |text: &str| text.contains(name.as_str());
+                    shows(&subject)
+                        || shows(&actor)
+                        || shows(&reason)
+                        || changes
+                            .iter()
+                            .any(|change| shows(&change.before) || shows(&change.after))
+                        || details.iter().any(|field| shows(&field.value))
+                })
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
             AuditEntryDto {
                 id: format!("audit-{}", entry.id),
                 at: format_local_time(entry.at, &settings.timezone),
                 at_seconds: entry.at,
-                actor: audit_actor(&entry.actor, &names),
+                actor,
                 action: audit_action_label(&entry.action),
                 subject,
-                reason: audit_reason(&entry.detail_json),
-                changes: audit_changes(&detail, &settings.timezone, &names),
-                details: audit_details(&detail, &settings.timezone, &names, queue_event),
+                reason,
+                changes,
+                details,
+                people,
                 code: format!("A-{:04}", entry.id),
             }
         })
         .collect())
+}
+
+/// "R2" or "R01": a stored round subject.
+fn is_round_code(subject: &str) -> bool {
+    subject
+        .strip_prefix('R')
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// The worker stores the offer or skip reason in the audit detail. The host
@@ -372,7 +438,7 @@ fn audit_value(value: Option<&serde_json::Value>, timezone: &str) -> String {
 fn audit_label(key: &str) -> String {
     let known = match key {
         "assignmentId" => "Assignment",
-        "trackCode" => "Track",
+        "trackCode" => "Track code",
         "claimCap" => "Claim cap",
         "hours" => "Extra hours",
         "sha256" => "File hash",
@@ -680,10 +746,119 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    /// R2 M3 / D-113: a deadline row names the seed owner, not the track
+    /// code, and a queue row names the step, not a round. The code stays in
+    /// the detail view. The entry lists the names it shows, so the view can
+    /// hide them for screen sharing.
+    fn deadline_row(mode: &str) -> AuditEntryDto {
+        let (db, directory) = test_db(&format!("audit-subject-{mode}"));
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Subjects".to_string(),
+                mode: mode.to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-mira", "Mira");
+        seed_person(&db, &created.id, "u-kwame", "Kwame");
+        seed_track(&db, &created.id, "S7F3A", "u-mira");
+        AssignmentRepo::insert(
+            db.conn(),
+            &swap_db::AssignmentRecord {
+                id: "assign-1".to_string(),
+                event_id: created.id.clone(),
+                track_code: "S7F3A".to_string(),
+                participant_id: "u-kwame".to_string(),
+                round: 1,
+                status: swap_core::AssignmentStatus::Offered,
+                offered_at: 100,
+                claimed_at: None,
+                due_at: Some(200),
+                submitted_at: None,
+                created_at: 100,
+                updated_at: 100,
+                extension_secs: 0,
+                claim_deadline_at: None,
+                late_by_host: false,
+            },
+        )
+        .unwrap();
+        AuditRepo::insert(
+            db.conn(),
+            &created.id,
+            300,
+            "Host",
+            "Deadline extended",
+            Some("S7F3A"),
+            &serde_json::json!({ "assignmentId": "assign-1", "reason": "Kwame asked." })
+                .to_string(),
+        )
+        .unwrap();
+        AuditRepo::insert(
+            db.conn(),
+            &created.id,
+            301,
+            "worker",
+            "Track returned",
+            None,
+            &serde_json::json!({ "trackCode": "S7F3A", "reason": "The offer expired." })
+                .to_string(),
+        )
+        .unwrap();
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        let returned = entries
+            .iter()
+            .find(|entry| entry.action == "Track returned")
+            .unwrap();
+        assert_eq!(returned.subject, "Mira's seed");
+        let entry = entries
+            .into_iter()
+            .find(|entry| entry.action == "Deadline extended")
+            .unwrap();
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+        entry
+    }
+
+    // scenario: The audit log names a track by its seed owner
+    #[test]
+    fn an_audit_subject_names_the_seed_owner_and_never_the_track_code() {
+        let rounds = deadline_row("Classic");
+        assert_eq!(rounds.subject, "Mira's seed · Kwame (Round 3)");
+        assert!(
+            rounds
+                .details
+                .iter()
+                .any(|field| field.label == "Track code" && field.value == "S7F3A")
+        );
+        assert!(rounds.people.contains(&"Mira".to_string()));
+        assert!(rounds.people.contains(&"Kwame".to_string()));
+
+        let queue = deadline_row("Queue");
+        assert_eq!(queue.subject, "Mira's seed · Kwame (step 2)");
+        assert!(!queue.subject.contains("S7F3A") && !queue.subject.contains("(R"));
+    }
+
     #[test]
     fn the_audit_label_says_queue_for_an_old_async_action() {
         assert_eq!(audit_action_label("Async offer"), "Queue offer");
         assert_eq!(audit_action_label("Async queue stopped"), "Queue stopped");
         assert_eq!(audit_action_label("Round opened"), "Round opened");
+        // S13: every stored "Async" action that the engine writes reads "Queue".
+        for stored in [
+            "Async queue stopped",
+            "Async release batch",
+            "Async release batch failed",
+            "Async empty spot skipped",
+            "Async offer",
+            "Async batch sent",
+        ] {
+            let label = audit_action_label(stored);
+            assert!(label.starts_with("Queue "), "{stored}: {label}");
+            assert!(!label.contains("Async"), "{stored}: {label}");
+        }
     }
 }

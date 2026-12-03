@@ -16,11 +16,19 @@
             {
               "label": "Assignment",
               "value": "afef1f57c100240b0"
+            },
+            {
+              "label": "Track code",
+              "value": "SUENNZ"
             }
           ],
           "id": "audit-22",
+          "people": [
+            "Priya",
+            "Zeynep"
+          ],
           "reason": "The deadline arrived with no submission. The host must decide.",
-          "subject": "SUENNZ · Priya (R3)"
+          "subject": "Zeynep's seed · Priya (Round 3)"
         },
         {
           "action": "Deadline passed",
@@ -33,11 +41,19 @@
             {
               "label": "Assignment",
               "value": "af44e766fe9c5d86d"
+            },
+            {
+              "label": "Track code",
+              "value": "SP6SB8"
             }
           ],
           "id": "audit-21",
+          "people": [
+            "Hana",
+            "Kwame"
+          ],
           "reason": "The deadline arrived with no submission. The host must decide.",
-          "subject": "SP6SB8 · Hana (R3)"
+          "subject": "Kwame's seed · Hana (Round 3)"
         },
         {
           "action": "Track title set",
@@ -56,13 +72,16 @@
               "value": "No"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SXPNS2"
             }
           ],
           "id": "audit-20",
+          "people": [
+            "Mateus"
+          ],
           "reason": "The host named the track.",
-          "subject": "SXPNS2"
+          "subject": "Mateus's seed"
         },
         {
           "action": "Track title set",
@@ -81,13 +100,16 @@
               "value": "No"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SV76T6"
             }
           ],
           "id": "audit-19",
+          "people": [
+            "Sofía"
+          ],
           "reason": "The host named the track.",
-          "subject": "SV76T6"
+          "subject": "Sofía's seed"
         },
         {
           "action": "Track title set",
@@ -106,13 +128,16 @@
               "value": "No"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SUDJCA"
             }
           ],
           "id": "audit-18",
+          "people": [
+            "Lena K"
+          ],
           "reason": "The host named the track.",
-          "subject": "SUDJCA"
+          "subject": "Lena K's seed"
         },
         {
           "action": "Track title set",
@@ -131,13 +156,16 @@
               "value": "No"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SP6SB8"
             }
           ],
           "id": "audit-17",
+          "people": [
+            "Kwame"
+          ],
           "reason": "The host named the track.",
-          "subject": "SP6SB8"
+          "subject": "Kwame's seed"
         },
         {
           "action": "Track title set",
@@ -156,13 +184,16 @@
               "value": "No"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SG9DBL"
             }
           ],
           "id": "audit-16",
+          "people": [
+            "Priya"
+          ],
           "reason": "The host named the track.",
-          "subject": "SG9DBL"
+          "subject": "Priya's seed"
         },
         {
           "action": "Track title set",
@@ -181,13 +212,16 @@
               "value": "No"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SCZ7MH"
             }
           ],
           "id": "audit-15",
+          "people": [
+            "Noor"
+          ],
           "reason": "The host named the track.",
-          "subject": "SCZ7MH"
+          "subject": "Noor's seed"
         },
         {
           "action": "Track title set",
@@ -206,13 +240,16 @@
               "value": "No"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "S3HP9J"
             }
           ],
           "id": "audit-14",
+          "people": [
+            "Aiko"
+          ],
           "reason": "The host named the track.",
-          "subject": "S3HP9J"
+          "subject": "Aiko's seed"
         },
         {
           "action": "Track title set",
@@ -231,13 +268,16 @@
               "value": "No"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "S37GD2"
             }
           ],
           "id": "audit-13",
+          "people": [
+            "Tomáš"
+          ],
           "reason": "The host named the track.",
-          "subject": "S37GD2"
+          "subject": "Tomáš's seed"
         },
         {
           "action": "Participant skipped",
@@ -256,13 +296,17 @@
               "value": "SkippedBeforeClaim"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SV76T6"
             }
           ],
           "id": "audit-12",
+          "people": [
+            "Sofía",
+            "Zeynep"
+          ],
           "reason": "The participant skipped the turn.",
-          "subject": "SV76T6 · Zeynep"
+          "subject": "Sofía's seed · Zeynep"
         },
         {
           "action": "Extension requested",
@@ -279,11 +323,19 @@
             {
               "label": "Extra hours",
               "value": "6"
+            },
+            {
+              "label": "Track code",
+              "value": "SUENNZ"
             }
           ],
           "id": "audit-11",
+          "people": [
+            "Priya",
+            "Zeynep"
+          ],
           "reason": "A participant asked for more time.",
-          "subject": "SUENNZ · Priya (R3)"
+          "subject": "Zeynep's seed · Priya (Round 3)"
         },
         {
           "action": "Participant skipped",
@@ -302,13 +354,17 @@
               "value": "SkippedBeforeClaim"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SCZ7MH"
             }
           ],
           "id": "audit-10",
+          "people": [
+            "Noor",
+            "Tomáš"
+          ],
           "reason": "The participant skipped the turn.",
-          "subject": "SCZ7MH · Tomáš"
+          "subject": "Noor's seed · Tomáš"
         },
         {
           "action": "Round opened",
@@ -336,6 +392,7 @@
             }
           ],
           "id": "audit-9",
+          "people": [],
           "reason": "The host opened the round.",
           "subject": "R3"
         },
@@ -356,13 +413,17 @@
               "value": "SkippedBeforeClaim"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SHCB7Z"
             }
           ],
           "id": "audit-8",
+          "people": [
+            "Ilya",
+            "Jonas"
+          ],
           "reason": "The participant skipped the turn.",
-          "subject": "SHCB7Z · Ilya"
+          "subject": "Jonas's seed · Ilya"
         },
         {
           "action": "Round opened",
@@ -390,6 +451,7 @@
             }
           ],
           "id": "audit-7",
+          "people": [],
           "reason": "The host opened the round.",
           "subject": "R2"
         },
@@ -407,6 +469,7 @@
             }
           ],
           "id": "audit-6",
+          "people": [],
           "reason": "The host locked the schedule and started the event.",
           "subject": "Plan v1"
         },
@@ -424,6 +487,7 @@
             }
           ],
           "id": "audit-5",
+          "people": [],
           "reason": "The planner generated a draft schedule.",
           "subject": "Plan v1"
         },
@@ -445,6 +509,7 @@
             }
           ],
           "id": "audit-4",
+          "people": [],
           "reason": "The host closed the seed round and fixed the participants.",
           "subject": "Seed round"
         },
@@ -470,6 +535,7 @@
             }
           ],
           "id": "audit-3",
+          "people": [],
           "reason": "The host opened the seed round.",
           "subject": "R01"
         },
@@ -499,6 +565,7 @@
             }
           ],
           "id": "audit-2",
+          "people": [],
           "reason": "The host uploaded the starter pack.",
           "subject": "Starter pack"
         },
@@ -596,6 +663,7 @@
             }
           ],
           "id": "audit-1",
+          "people": [],
           "reason": "The host created the event.",
           "subject": "Night Shift Vol. 2"
         }
@@ -764,6 +832,7 @@
         "rotation": "Participants",
         "round": 3,
         "roundDeadlineAt": 1795798800,
+        "roundWindowHours": 48,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -1321,6 +1390,7 @@
         "rotation": "Participants",
         "round": 3,
         "roundDeadlineAt": 1795798800,
+        "roundWindowHours": 48,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -1762,6 +1832,7 @@
         "rotation": "Participants",
         "round": 3,
         "roundDeadlineAt": 1795798800,
+        "roundWindowHours": 48,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -4176,7 +4247,6 @@
         "deadlines": true,
         "releases": true
       },
-      "retentionDays": 90,
       "revealChannelId": "1184276040002",
       "revealChannelName": "swap-reveal",
       "theme": "system",
@@ -4192,7 +4262,7 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "finalRoundWindowHours": 48,
+        "finalRoundWindowHours": null,
         "groupCount": 2,
         "groupMode": "Manual",
         "groupSize": 7,
@@ -4241,6 +4311,7 @@
         "rotation": "Participants",
         "round": 3,
         "roundDeadlineAt": 1795798800,
+        "roundWindowHours": 48,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -4255,9 +4326,10 @@
       ],
       "locked": true,
       "lockedWhen": "after the participants are fixed",
+      "maxFileMib": 20,
       "minExchangeRounds": 11,
       "notice": null,
-      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip in OpenMPT and use the files in it.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
+      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Unzip it, then open the module in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the deadline, not the zip. A file too big to attach? Send a direct download link to it instead, alone in its message.\nDo not write your name in the file. The next person can read the names inside it.",
       "roundLengthFromRound": 4,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,

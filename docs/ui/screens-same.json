@@ -22,5 +22,17 @@
   "setup-locked-dark-1024|setup-populated-dark-1024": "The demo has one setup state; the locked page is the same screen, and the setup tests assert the locked fields. Both captures guard the same layout.",
   "setup-locked-dark-1280|setup-populated-dark-1280": "The demo has one setup state; the locked page is the same screen, and the setup tests assert the locked fields. Both captures guard the same layout.",
   "setup-locked-dark-640|setup-populated-dark-640": "The demo has one setup state; the locked page is the same screen, and the setup tests assert the locked fields. Both captures guard the same layout.",
-  "setup-locked-light-1280|setup-populated-light-1280": "The demo has one setup state; the locked page is the same screen, and the setup tests assert the locked fields. Both captures guard the same layout."
+  "setup-locked-light-1280|setup-populated-light-1280": "The demo has one setup state; the locked page is the same screen, and the setup tests assert the locked fields. Both captures guard the same layout.",
+  "mission-seed-error-dark-1280|mission-seed-setup-dark-1280": "The seed card, which carries the upload error, sits below the fold at 1280x800 under the join card, so the error state renders the same first screen. The seed tests assert the error text.",
+  "mission-seed-error-dark-1280|mission-seed-setup-no-pack-dark-1280": "The seed card, which carries the upload error, sits below the fold at 1280x800 under the join card, so the error state renders the same first screen. The seed tests assert the error text.",
+  "mission-seed-setup-dark-1280|mission-seed-setup-no-pack-dark-1280": "D-117: one pack kind. The seed-setup fixture already has no pack, so packType=None renders the same page.",
+  "mission-seed-setup-dark-1024|mission-seed-setup-no-pack-dark-1024": "D-117: one pack kind. The seed-setup fixture already has no pack, so packType=None renders the same page.",
+  "people-leave-dialog-dark-1024|people-leave-fill-in-dialog-dark-1024": "The regenerated default fixture has no fill-in person, so person=fillin falls back to the same row. A fill-in fixture is needed to show the fill-in leave dialog.",
+  "people-leave-dialog-dark-1280|people-leave-fill-in-dialog-dark-1280": "The regenerated default fixture has no fill-in person, so person=fillin falls back to the same row. A fill-in fixture is needed to show the fill-in leave dialog.",
+  "people-leave-dialog-light-1280|people-leave-fill-in-dialog-light-1280": "The regenerated default fixture has no fill-in person, so person=fillin falls back to the same row. A fill-in fixture is needed to show the fill-in leave dialog.",
+  "settings-block-dialog-dark-1024|settings-block-search-dark-1024": "Both captures use the same query (view=settings&dialog=block); the block dialog opens on its search field.",
+  "settings-block-dialog-dark-1280|settings-block-search-dark-1280": "Both captures use the same query (view=settings&dialog=block); the block dialog opens on its search field.",
+  "settings-bot-search-dark-1024|settings-bot-test-picker-dark-1024": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker.",
+  "settings-bot-search-dark-1280|settings-bot-test-picker-dark-1280": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker.",
+  "settings-bot-search-light-1280|settings-bot-test-picker-light-1280": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker."
 }

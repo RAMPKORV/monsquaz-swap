@@ -158,3 +158,20 @@ Feature: Claim and submit delivery
     Then the bot answers that the participant has no open offer
     When the participant uses the skip command
     Then the bot answers that the participant has no open offer
+
+  Scenario: The private thread tells the person to mention the bot with a file
+    Given a participant with a blocked direct message
+    When the bot sends a message that asks for a file in the private thread
+    Then the message tells the participant to mention the bot in the same message as the file
+
+  Scenario: A participant sends a file in the private thread by mentioning the bot
+    Given a participant with a private thread
+    When the participant sends a file in a thread message that mentions the bot
+    Then the bot reads the file like a file in a DM
+
+  Scenario: A thread message with no visible file gets one hint
+    Given a participant with a private thread
+    When the participant sends a thread message in which the bot sees no file
+    Then the bot sends one hint to mention the bot with the file
+    And the bot sends no second hint for a later message
+    And the bot does not answer in another channel

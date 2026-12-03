@@ -53,32 +53,38 @@ async function openCreate() {
 describe("Setup refuses an impossible plan", () => {
   // TODO(scenario): write "The setup refuses a round count outside the allowed range"
   // in the scratchpad for approval before mapping it.
-  it("refuses 0 editing rounds", async () => {
+  it("refuses 0 rounds", async () => {
     await openCreate();
-    fireEvent.change(screen.getByLabelText("Editing rounds"), {
+    fireEvent.change(screen.getByLabelText("Maximum rounds (optional)"), {
       target: { value: "0" },
     });
-    expect((await screen.findAllByText("Enter 1 to 20 editing rounds."))[0]).toBeVisible();
+    expect(
+      (await screen.findAllByText("Enter 2 to 21 rounds, or leave the field empty."))[0],
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "Review settings" })).toBeDisabled();
-    expect(screen.queryByText(/· 0 editing rounds/)).toBeNull();
+    expect(screen.queryByText(/up to 0 rounds/)).toBeNull();
   });
 
-  it("refuses -1 editing rounds", async () => {
+  it("refuses -1 rounds", async () => {
     await openCreate();
-    fireEvent.change(screen.getByLabelText("Editing rounds"), {
+    fireEvent.change(screen.getByLabelText("Maximum rounds (optional)"), {
       target: { value: "-1" },
     });
-    expect((await screen.findAllByText("Enter 1 to 20 editing rounds."))[0]).toBeVisible();
+    expect(
+      (await screen.findAllByText("Enter 2 to 21 rounds, or leave the field empty."))[0],
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "Review settings" })).toBeDisabled();
-    expect(screen.queryByText(/-1 editing rounds/)).toBeNull();
+    expect(screen.queryByText(/up to -1 rounds/)).toBeNull();
   });
 
-  it("refuses 999 editing rounds", async () => {
+  it("refuses 999 rounds", async () => {
     await openCreate();
-    fireEvent.change(screen.getByLabelText("Editing rounds"), {
+    fireEvent.change(screen.getByLabelText("Maximum rounds (optional)"), {
       target: { value: "999" },
     });
-    expect((await screen.findAllByText("Enter 1 to 20 editing rounds."))[0]).toBeVisible();
+    expect(
+      (await screen.findAllByText("Enter 2 to 21 rounds, or leave the field empty."))[0],
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "Review settings" })).toBeDisabled();
     expect(screen.queryByText(/1000 rounds/)).toBeNull();
   });
@@ -92,10 +98,12 @@ describe("Setup refuses an impossible plan", () => {
         name: /Basics/,
       }),
     );
-    fireEvent.change(await screen.findByLabelText(/^Editing rounds/), {
+    fireEvent.change(await screen.findByLabelText("Maximum rounds (optional)"), {
       target: { value: "999" },
     });
-    expect((await screen.findAllByText("Enter 1 to 11 editing rounds."))[0]).toBeVisible();
+    expect(
+      (await screen.findAllByText("Enter 2 to 12 rounds, or leave the field empty."))[0],
+    ).toBeVisible();
     fireEvent.click(
       within(screen.getByRole("list", { name: "Setup steps" })).getByRole("button", {
         name: /^Review/,
@@ -116,11 +124,17 @@ describe("Setup refuses an impossible plan", () => {
     expect(screen.queryByText(/at most 999 tracks/)).toBeNull();
   });
 
-  it("says one round where the count is one", async () => {
+  it("refuses a maximum of one round, because Round 2 passes the tracks on", async () => {
     await openCreate();
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
-    fireEvent.change(screen.getByLabelText("Editing rounds"), {
+    fireEvent.change(screen.getByLabelText("Maximum rounds (optional)"), {
       target: { value: "1" },
+    });
+    expect(
+      (await screen.findAllByText("Enter 2 to 21 rounds, or leave the field empty."))[0],
+    ).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Maximum rounds (optional)"), {
+      target: { value: "2" },
     });
     expect(
       screen.getByText("The round count follows the number of people, up to 2 rounds."),

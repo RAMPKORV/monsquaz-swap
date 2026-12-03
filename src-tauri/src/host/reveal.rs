@@ -353,7 +353,7 @@ pub(super) fn unresolved_dtos(
 /// A pending assignment that blocks the reveal. Assignment rounds are
 /// zero-based exchange indexes, so Round = index + 2. The host can see
 /// titles, so a titled track reads "Title (Mira's seed)" (D-113). A queue
-/// event speaks of batches, not rounds.
+/// event names a track's step, not a round (R2 S1).
 /// One blocker line, naming the exact turn and what resolves it.
 fn blocker_message(
     mode: &Mode,
@@ -365,7 +365,7 @@ fn blocker_message(
 ) -> String {
     let cycle = match mode {
         Mode::Classic => format!("Round {round}"),
-        Mode::Queue => format!("Batch {}", round.saturating_sub(1)),
+        Mode::Queue => format!("Step {}", round.saturating_sub(1)),
     };
     let subject = match title {
         Some(title) => format!("{title} ({track})"),
@@ -700,7 +700,7 @@ mod tests {
         );
         assert_eq!(
             blocker_message(&Mode::Queue, 2, "Mira's seed", None, "Ana", true),
-            "Batch 1, Mira's seed: the offer expired."
+            "Step 1, Mira's seed: the offer expired."
         );
         assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
         assert_eq!(unopened_label(12, 12), "Round 12 has not opened yet.");

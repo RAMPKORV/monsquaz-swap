@@ -67,6 +67,10 @@ pub struct ModalRequest {
     pub max_length: u16,
     /// True when the field takes a whole number. The app checks the value.
     pub numeric: bool,
+    /// The text that the field starts with, such as the current note.
+    pub value: Option<String>,
+    /// False when the person can send the field empty.
+    pub required: bool,
 }
 
 impl OutboundMessage {
@@ -109,10 +113,11 @@ pub struct InboundDm {
 
 impl InboundDm {
     /// The files of the message: its attachments, or one link file when the
-    /// message has no attachment and its text holds a link (D-120).
+    /// message has no attachment and its whole text is one link (D-120,
+    /// D-121). A chat message that holds a link among other words has no file.
     pub fn files(&self) -> Vec<DmAttachment> {
         if self.attachments.is_empty() {
-            crate::link::link_in(&self.content)
+            crate::link::single_link(&self.content)
                 .map(DmAttachment::link)
                 .into_iter()
                 .collect()

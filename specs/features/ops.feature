@@ -107,7 +107,6 @@ Feature: Host operations and recovery
     Then the help text tells the participant to send the file in the DM
     And the help text names no command
 
-  @pending
   Scenario: Closing the window keeps the bot online
     Given an app with an online bot
     When the host closes the window
@@ -117,7 +116,6 @@ Feature: Host operations and recovery
     Then the app stops the bot
     And the app closes the database
 
-  @pending
   Scenario: A second instance is refused
     Given a running app instance
     When the host starts a second instance
@@ -649,3 +647,9 @@ Feature: Host operations and recovery
     And a Discord account outside the server
     When the host checks the pasted account
     Then the app refuses and says the person must join the server
+
+  Scenario: A restore loss DM gives the next step
+    Given a restore that removed a skip, a turn, and an extension of a participant
+    When the restore check finishes
+    Then the DM to the participant gives one next step for each change
+    And the DM names the deadline that is in effect now

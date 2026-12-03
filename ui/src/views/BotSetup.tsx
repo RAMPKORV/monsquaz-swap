@@ -1009,7 +1009,7 @@ export function BotSetupDialog({
             label="Announcement channel"
             htmlFor="bot-announcement"
             helpId="bot-announcement-help"
-            help="Round openings, deadlines, and a record that the schedule did not change."
+            help="Round openings and deadlines. In a queue event: releases and deadlines."
           >
             <select
               id="bot-announcement"

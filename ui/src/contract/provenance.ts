@@ -52,11 +52,17 @@ export const fields: readonly FieldSpec[] = [
     file: "views/Setup.tsx",
   },
   {
+    id: "event-mode",
+    provenance: "PICK",
+    control: "choice",
+    source: "The host picks Rounds or Queue. The app cannot know the mode.",
+    file: "views/Setup.tsx",
+  },
+  {
     id: "rounds",
     provenance: "KEEP",
     control: "text",
-    source:
-      "The host may set the editing rounds. The participants and the size preset only suggest a value.",
+    source: "The host may set a maximum. Empty means the rounds follow the number of people.",
     file: "views/Setup.tsx",
   },
   {
@@ -176,7 +182,7 @@ export const fields: readonly FieldSpec[] = [
     id: "rotation",
     provenance: "PICK",
     control: "choice",
-    source: "The host picks what moves when a group phase ends.",
+    source: "The host picks what moves when the groups swap.",
     file: "views/Setup.tsx",
   },
   {

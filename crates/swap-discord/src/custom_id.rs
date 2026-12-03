@@ -59,6 +59,8 @@ pub enum Action {
     /// Add, change, or clear the note of one submitted turn (D-117). The
     /// token is the turn.
     Note,
+    /// Confirm a pause after the bot named the turns it gives up (D-117).
+    PauseConfirm,
 }
 
 impl Action {
@@ -99,6 +101,7 @@ impl Action {
             Self::CoHostDecide => "cohost_go",
             Self::HostDecide => "host_go",
             Self::Note => "note",
+            Self::PauseConfirm => "pause_ok",
         }
     }
 
@@ -139,6 +142,7 @@ impl Action {
             "cohost_go" => Self::CoHostDecide,
             "host_go" => Self::HostDecide,
             "note" => Self::Note,
+            "pause_ok" => Self::PauseConfirm,
             _ => return None,
         })
     }
@@ -281,6 +285,7 @@ mod tests {
             Action::ExtendCancel,
             Action::OfferHelp,
             Action::StepIn,
+            Action::PauseConfirm,
         ] {
             let id = CustomId::new(
                 "evt-1",

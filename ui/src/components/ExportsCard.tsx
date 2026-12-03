@@ -143,6 +143,11 @@ export function ExportsCard() {
           >
             {busy === "runbook" ? "Saving the runbook…" : "Download runbook"}
           </Button>
+          {/* D-121: the runbook and the handover sheet each say when to use them. */}
+          <p className="field-help">
+            Use the runbook when you plan or run the event offline: it lists the settings, the
+            steps, and what to do when something fails.
+          </p>
           {runbookReason ? (
             <p className="field-help" id="export-runbook-reason">
               {runbookReason}

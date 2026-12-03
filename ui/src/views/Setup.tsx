@@ -48,6 +48,9 @@ function stepIntro(index: number, editing: boolean): string {
 const DEFAULT_FORMATS = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3"];
 
 const NAME_FAILURE = "Add an event name to continue.";
+/** S9: the engine locks the settings when the host closes joining. */
+const LOCK_SENTENCE =
+  "The settings lock when you close joining. After that you can still change the round length, the extension rule, and auto-skip.";
 const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";
 
 /**
@@ -111,15 +114,19 @@ function roundsLimit(draft: EventDraft, derivedRounds: number | null): number {
   return derivedRounds === null ? policy : Math.min(policy, Math.max(1, derivedRounds));
 }
 
-/** The refusal at the rounds field. It names the range that the field allows. */
+/**
+ * The refusal at the rounds field. It names the range that the field allows.
+ * I1: the field counts every round, Round 1 included (D-116); the draft
+ * stores the rounds after Round 1.
+ */
 function roundsRangeFailure(draft: EventDraft, derivedRounds: number | null): string | null {
   const limit = roundsLimit(draft, derivedRounds);
   if (!outOfRange(draft.rounds, 1, limit)) {
     return null;
   }
   return limit === 1
-    ? `Enter ${countOf(1, "editing round")}.`
-    : `Enter 1 to ${countOf(limit, "editing round")}.`;
+    ? "Enter 2 rounds, or leave the field empty."
+    : `Enter 2 to ${limit + 1} rounds, or leave the field empty.`;
 }
 
 /** The claim cap is the per-person limit. Enter 1 to 40. */
@@ -208,7 +215,7 @@ function roundsFailure(
     return range;
   }
   return roundsBelowPlan(draft, minimum)
-    ? `The event already has ${minimum} editing rounds. A shorter length would drop a planned round.`
+    ? `The event already has ${countOf(minimum + 1, "round")}. A lower maximum would drop a planned round.`
     : null;
 }
 
@@ -317,7 +324,7 @@ export function SetupView({
     draft.mode === "Queue"
       ? stepEntries(editing).map((entry) =>
           entry.id === "groups"
-            ? { ...entry, label: "Queue", detail: "Claims, batches, late seeds" }
+            ? { ...entry, label: "Queue", detail: "Claims and releases" }
             : entry,
         )
       : stepEntries(editing);
@@ -404,7 +411,7 @@ export function SetupView({
             : locked && editable.size === 0
               ? "The event is revealed."
               : locked
-                ? "The plan is set, so most settings are locked. You can change the round length."
+                ? "Joining is closed, so most settings are locked. You can still change the round length, the extension rule, and auto-skip."
                 : `Change the settings of ${data.event?.name}. These choices lock when you close joining.`
         }
         actions={editing ? null : <span className="page-header__note">New event draft</span>}
@@ -497,7 +504,7 @@ export function SetupView({
                       ? "Give the event a name. The defaults work for most groups. Open Advanced to change the shape."
                       : "Check what will happen, then create the event."
                     : step === 2 && draft.mode === "Queue"
-                      ? "The queue has one list for everyone. Claims, release batches, and late seeds are set in Basics. There are no groups."
+                      ? "The queue has one list for everyone. Claims and releases are set in Basics. There are no groups."
                       : stepIntro(step, editing)}
                 </p>
               </div>
@@ -514,12 +521,12 @@ export function SetupView({
                   roundsProblem={roundsProblem}
                   people={data.event?.participants ?? null}
                   tracks={data.event?.tracks ?? null}
+                  maxMib={data.maxFileMib}
                 />
               ) : (
                 <CreateReviewStep
                   data={data}
                   draft={draft}
-                  timezone={timezone}
                   readiness={readiness}
                   onEdit={setStep}
                   onAction={onAction}
@@ -539,7 +546,7 @@ export function SetupView({
                 tracks={data.event?.tracks ?? null}
               />
             ) : null}
-            {editing && step === 1 ? <FilesStep /> : null}
+            {editing && step === 1 ? <FilesStep maxMib={data.maxFileMib} /> : null}
             {editing && step === 2 ? (
               draft.mode === "Queue" ? (
                 <div className="wizard-grid">
@@ -880,20 +887,26 @@ function ModeField({
     <fieldset className="choice-field">
       <legend className="field-label">How do tracks move?</legend>
       <div className="choice-row" role="radiogroup" aria-label="Event mode">
+        {/* S14: native radios give one tab stop and arrow keys (WAI-ARIA). */}
         {(["Classic", "Queue"] as const).map((mode) => (
-          <button
+          <label
             key={mode}
-            type="button"
-            role="radio"
-            aria-checked={draft.mode === mode}
             className={`choice-card ${draft.mode === mode ? "choice-card--active" : ""}`}
-            onClick={() => {
-              update("mode", mode);
-              if (mode === "Queue" && draft.claimReminderHours === null) {
-                update("claimReminderHours", 6);
-              }
-            }}
           >
+            <input
+              className="visually-hidden"
+              type="radio"
+              name="event-mode"
+              data-field="event-mode"
+              value={mode}
+              checked={draft.mode === mode}
+              onChange={() => {
+                update("mode", mode);
+                if (mode === "Queue" && draft.claimReminderHours === null) {
+                  update("claimReminderHours", 6);
+                }
+              }}
+            />
             <Icon name={mode === "Classic" ? "shuffle" : "calendar"} size={20} />
             <span>
               <strong>{mode === "Classic" ? "Rounds" : "Queue"}</strong>
@@ -904,7 +917,7 @@ function ModeField({
               </small>
             </span>
             {draft.mode === mode ? <Icon name="check" size={16} /> : null}
-          </button>
+          </label>
         ))}
       </div>
     </fieldset>
@@ -929,7 +942,11 @@ function TurnRulesFields({
         label="More time"
         htmlFor="extension-policy"
         helpId="extension-policy-help"
-        help="What the app does when a person asks for more time."
+        help={
+          draft.extensionPolicy === "auto_first_six_hours"
+            ? "A first request of up to 6 hours is approved at once. Longer or later requests ask you."
+            : "Every request for more time asks you."
+        }
       >
         <select
           id="extension-policy"
@@ -1034,19 +1051,13 @@ function BasicsFields({
       <div className="form-grid form-grid--pairs">
         {draft.mode !== "Queue" ? (
           <Field
-            label={
-              derivedRounds === null
-                ? "Editing rounds"
-                : `Editing rounds · from ${derivedRounds + 1} tracks`
-            }
+            label="Maximum rounds (optional)"
             htmlFor="rounds"
             helpId="rounds-help"
             help={
               derivedRounds === null
-                ? draft.handoffPolicy === "Strict"
-                  ? "One seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
-                  : "One seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
-                : `One round per other track. Enter 1 to ${roundsLimit(draft, derivedRounds)}.`
+                ? `Leave it empty and the rounds follow the number of people: one round per track. Enter 2 to ${roundsLimit(draft, null) + 1} to set a maximum.`
+                : `Leave it empty for ${countOf(derivedRounds + 1, "round")}, one per track. Enter 2 to ${roundsLimit(draft, derivedRounds) + 1} to set a maximum.`
             }
           >
             <input
@@ -1056,12 +1067,14 @@ function BasicsFields({
               aria-invalid={roundsMessage ? true : undefined}
               className="input"
               type="number"
-              min={1}
-              max={roundsLimit(draft, derivedRounds)}
-              value={draft.rounds ?? derivedRounds ?? ""}
-              placeholder="Leave empty"
+              min={2}
+              max={roundsLimit(draft, derivedRounds) + 1}
+              value={draft.rounds === null ? "" : draft.rounds + 1}
+              placeholder={
+                derivedRounds === null ? "Follows the participants" : String(derivedRounds + 1)
+              }
               onChange={(event) =>
-                update("rounds", event.target.value ? Number(event.target.value) : null)
+                update("rounds", event.target.value ? Number(event.target.value) - 1 : null)
               }
             />
             {roundsMessage ? (
@@ -1526,6 +1539,7 @@ function CreateStartStep({
   roundsProblem,
   people,
   tracks,
+  maxMib,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
@@ -1535,6 +1549,7 @@ function CreateStartStep({
   roundsProblem: string | null;
   people: number | null;
   tracks: number | null;
+  maxMib: number;
 }) {
   const shapeFailure =
     roundsProblem ??
@@ -1577,12 +1592,12 @@ function CreateStartStep({
           tracks={tracks}
         />
         <h3>Starter pack and files</h3>
-        <FilesStep />
+        <FilesStep maxMib={maxMib} />
         <h3>Groups</h3>
         {draft.mode === "Queue" ? (
           <p className="field-help">
             The queue has no rounds and no groups. The claim window, edit window, expected tracks,
-            claim cap, release time, and late-seed policy are above.
+            claim cap, and release time are above.
           </p>
         ) : (
           <GroupsStep draft={draft} update={update} />
@@ -1592,7 +1607,7 @@ function CreateStartStep({
   );
 }
 
-function FilesStep() {
+function FilesStep({ maxMib }: { maxMib: number }) {
   return (
     <div className="wizard-grid">
       {/* D-117: pack or no pack. An upload on mission control means a pack;
@@ -1608,10 +1623,15 @@ function FilesStep() {
       <div className="fact-row">
         <span>
           <Icon name="shield" size={18} />
-          Metadata scrub and A/B render
+          The app removes hidden file data and checks that the audio plays the same.
         </span>
-        <span className="card__meta">20 MB cap</span>
+        <span className="card__meta">Up to {maxMib} MB per file</span>
       </div>
+      {/* D-121: a link download is a request from the host computer. */}
+      <p className="field-help">
+        People can send a file link instead of a file. The app then downloads it, so the link's
+        server sees this computer's IP address.
+      </p>
     </div>
   );
 }
@@ -1659,7 +1679,7 @@ function GroupsStep({
           helpId="group-mode-help"
           help={
             draft.groupMode === "Manual"
-              ? "Set the group count and size yourself. Soft bounds are 5 to 12 people."
+              ? "Set the group count and size yourself. Groups of 5 to 12 people work best."
               : draft.groupMode === "Single group"
                 ? "Single group uses everyone. Choose Manual to override the shape."
                 : "The planner sets the group count and size from the participants. Choose Manual to override."
@@ -1682,7 +1702,7 @@ function GroupsStep({
           label="Rotation"
           htmlFor="rotation"
           helpId="rotation-help"
-          help="What moves when a group phase ends."
+          help={rotationHelp[draft.rotation]}
         >
           <select
             id="rotation"
@@ -1692,9 +1712,9 @@ function GroupsStep({
             value={draft.rotation}
             onChange={(event) => update("rotation", event.target.value as EventDraft["rotation"])}
           >
-            <option>Participants</option>
-            <option>Track pools</option>
-            <option>Merge/re-split</option>
+            <option value="Participants">People move</option>
+            <option value="Track pools">Tracks move</option>
+            <option value="Merge/re-split">New groups</option>
           </select>
         </Field>
         <Field
@@ -1737,7 +1757,7 @@ function GroupsStep({
           helpId="group-size-help"
           help={
             draft.groupMode === "Manual"
-              ? "Between 2 and 20 people. Soft bounds are 5 to 12."
+              ? "Between 2 and 20 people. Groups of 5 to 12 people work best."
               : draft.groupMode === "Single group"
                 ? "All people."
                 : "Set from the participants."
@@ -1782,7 +1802,7 @@ function GroupsStep({
         <div>
           <h3>Groups are hidden from participants</h3>
           <p>
-            Participants see their current assignment and their own season. They never see a group
+            Participants see their current assignment and their own turns. They never see a group
             name or another group.
           </p>
         </div>
@@ -1803,6 +1823,13 @@ function GroupsStep({
     </div>
   );
 }
+
+/** S8: what each rotation does when the groups swap, in one line. */
+const rotationHelp: Record<EventDraft["rotation"], string> = {
+  Participants: "When the groups swap, participants move to another group. The tracks stay.",
+  "Track pools": "When the groups swap, the tracks move to another group. The participants stay.",
+  "Merge/re-split": "When the groups swap, the app mixes everyone into new groups.",
+};
 
 const participationLabel: Record<EventDraft["handoffPolicy"], string> = {
   Strict: "Everyone edits every round",
@@ -1981,7 +2008,6 @@ function ReadinessCheck({
 function CreateReviewStep({
   data,
   draft,
-  timezone,
   readiness,
   onEdit,
   onAction,
@@ -1989,7 +2015,6 @@ function CreateReviewStep({
 }: {
   data: SetupData;
   draft: EventDraft;
-  timezone?: string;
   readiness: SetupReadiness | null;
   onEdit: (step: number) => void;
   onAction: (label: string) => void;
@@ -2016,23 +2041,14 @@ function CreateReviewStep({
               : draft.mode === "Queue"
                 ? "No rounds. A shared queue."
                 : editing === null
-                  ? "One per other track, set when you close joining"
-                  : countOf(editing + 1, "round")
+                  ? "One per track, set when you close joining"
+                  : `Up to ${countOf(editing + 1, "round")}`
           }
         />
-        {draft.mode === "Queue" ? null : (
-          <ReviewRow
-            label="Editing rounds"
-            value={
-              roundsErrorMessage
-                ? roundsErrorMessage
-                : editing === null
-                  ? "One for each other track"
-                  : countOf(editing, "editing round")
-            }
-          />
-        )}
-        <ReviewRow label="Seed round" value="Round 1. Each person seeds one track." />
+        <ReviewRow
+          label={draft.mode === "Queue" ? "Joining" : "Round 1"}
+          value="Each person sends one first track. A late first track waits for you to accept it."
+        />
         <ReviewRow
           label="Claim cap"
           value={
@@ -2051,11 +2067,17 @@ function CreateReviewStep({
           label="Starter pack"
           value="Optional. Upload one on mission control after you create the event."
         />
-        <ReviewRow label="Lock" value="The settings lock when you start the event." />
+        <ReviewRow label="Lock" value={LOCK_SENTENCE} />
         <ReviewRow
           label={draft.mode === "Queue" ? "Edit window" : "Round window"}
           value={`${draft.roundWindowHours} hours`}
         />
+        {draft.mode === "Queue" ? null : (
+          <ReviewRow
+            label="Final round"
+            value={`${draft.finalRoundWindowHours ?? draft.roundWindowHours} hours`}
+          />
+        )}
       </ReviewSection>
       <section className="review-section" aria-label="Announcement">
         <div className="review-section__head">
@@ -2081,21 +2103,13 @@ function CreateReviewStep({
         event={data.event}
         onAction={onAction}
       />
-      <ReviewExtras data={data} draft={draft} timezone={timezone} />
+      <ReviewExtras data={data} draft={draft} />
     </div>
   );
 }
 
 /** The warnings and the join preview that both review paths share. */
-function ReviewExtras({
-  data,
-  draft,
-  timezone,
-}: {
-  data: SetupData;
-  draft: EventDraft;
-  timezone?: string;
-}) {
+function ReviewExtras({ data, draft }: { data: SetupData; draft: EventDraft }) {
   // D-117: one pack kind, so one preview of the pack message.
   const packPreview = data.packPreview ?? null;
   return (
@@ -2128,8 +2142,7 @@ function ReviewExtras({
         <summary>Preview the join message</summary>
         <JoinInstructions
           formats={data.formats}
-          maxMib={20}
-          exampleTimezone={timezone}
+          maxMib={data.maxFileMib}
           preview
           headingLevel={3}
           openSchedule={draft.scheduleVisibility === "Open"}
@@ -2207,16 +2220,15 @@ function ReviewStep({
         {draft.mode !== "Queue" ? (
           <>
             <ReviewRow
-              label="Editing rounds"
+              label="Rounds"
               value={
                 roundsErrorMessage
                   ? roundsErrorMessage
                   : (shownRounds
-                      ? `${countOf(shownRounds, "editing round")} after the seed round` +
-                        (derivedRounds !== null && draft.rounds === null
-                          ? ` · from ${derivedRounds + 1} tracks`
-                          : "")
-                      : "One per seeded track, set when you close joining") +
+                      ? draft.rounds === null
+                        ? `${countOf(shownRounds + 1, "round")}, one per track`
+                        : `Up to ${countOf(shownRounds + 1, "round")}`
+                      : "One per track, set when you close joining") +
                     (shownRounds && shownRounds > 20 && draft.handoffPolicy === "Strict"
                       ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
                       : "")
@@ -2234,6 +2246,12 @@ function ReviewStep({
                   ? `${draft.claimWindowHours} hours`
                   : `${draft.roundWindowHours} hours from when the round opens`
             }
+          />
+        )}
+        {draft.mode === "Queue" ? null : (
+          <ReviewRow
+            label="Final round"
+            value={`${draft.finalRoundWindowHours ?? draft.roundWindowHours} hours`}
           />
         )}
         {draft.mode === "Queue" && !hideRoundWindow ? (
@@ -2355,7 +2373,7 @@ function ReviewStep({
         </ReviewSection>
       ) : null}
 
-      <ReviewExtras data={data} draft={draft} timezone={timezone} />
+      <ReviewExtras data={data} draft={draft} />
     </div>
   );
 }

@@ -11,6 +11,7 @@ description = "Discord adapter contract for Monsquaz Swap"
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+url = "2"
 tokio = { version = "1", features = ["macros", "net", "sync", "time"] }
 twilight-gateway = { version = "0.18", optional = true, default-features = false, features = ["rustls-platform-verifier", "zstd"] }
 twilight-http = { version = "0.18", optional = true, default-features = false, features = ["rustls-platform-verifier"] }

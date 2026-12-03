@@ -586,7 +586,7 @@ fn plan_error_copy(error: &EngineError) -> String {
             allowed,
             required,
         } => format!(
-            "{participant}'s claim cap is {allowed}, but full coverage needs {required} editing rounds from everyone. Raise {participant}'s claim cap in Participants, or set Participation to Cap-limited in Event setup."
+            "{participant}'s claim cap is {allowed}, but full coverage needs {required} turns from everyone. Raise {participant}'s claim cap in Participants, or set Participation to \"Each person edits up to their claim cap\" in Event setup."
         ),
         other => other.to_string(),
     }
@@ -703,7 +703,7 @@ mod tests {
         });
         assert_eq!(
             copy,
-            "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Raise Kwame's claim cap in Participants, or set Participation to Cap-limited in Event setup."
+            "Kwame's claim cap is 3, but full coverage needs 11 turns from everyone. Raise Kwame's claim cap in Participants, or set Participation to \"Each person edits up to their claim cap\" in Event setup."
         );
         assert!(!copy.contains("handoff"));
     }

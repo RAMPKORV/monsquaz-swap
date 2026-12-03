@@ -118,7 +118,7 @@ export type AudioStatus = {
   detail: string;
 };
 
-/** One round as a pattern row. R1 is the seed round; R2..RN are exchanges. */
+/** One round as a pattern row. R1 makes the first tracks; R2..RN pass them on (D-116). */
 export type RoundRow = {
   round: number;
   kind: "seed" | "exchange";
@@ -201,6 +201,8 @@ export type EventSummary = {
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";
   fillInWindowHours: number;
   fillInClaimWindowHours: number;
+  /** The round length (queue: the edit window). Round 1 uses it (D-118). */
+  roundWindowHours: number;
   /** D-067: the first possible reveal instant. The UI says "about". */
   revealEstimateAt: number | null;
   /** When the event paused, for the banner's duration (MSW-113). */
@@ -350,6 +352,8 @@ export type AuditEntry = {
   /** The other recorded values, as plain label and text. */
   details: AuditDetail[];
   code: string;
+  /** The participant names this entry shows. Hide names masks each one. */
+  people?: string[];
 };
 
 /** One page of the audit log. The view loads older pages on request. */
@@ -402,7 +406,6 @@ export type HostSettings = {
   hostChannelName: string;
   dmFallback: boolean;
   timezone: string;
-  retentionDays: number;
   theme: "dark" | "light" | "system";
   notifications: {
     deadlines: boolean;
@@ -539,6 +542,8 @@ export type SetupData = {
   roundLengthFromRound: number | null;
   /** Why the round length control is read-only, when it is (MSW-114). */
   roundLengthLockedReason: string | null;
+  /** The event's file limit in MB. Setup and the join preview quote it. */
+  maxFileMib: number;
   formats: string[];
   /** The exact pack DM, built by the engine (D-117: one pack kind). */
   packPreview?: string;

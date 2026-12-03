@@ -1498,6 +1498,7 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       fillInFlow: draft.fillInFlow,
       fillInWindowHours: draft.fillInWindowHours,
       fillInClaimWindowHours: draft.fillInClaimWindowHours,
+      roundWindowHours: draft.roundWindowHours,
       revealEstimateAt: null,
     };
   }
@@ -1701,6 +1702,7 @@ function demoEventSummary(overrides: Partial<EventSummary> = {}): EventSummary {
     fillInFlow: "host_appoints",
     fillInWindowHours: 24,
     fillInClaimWindowHours: 6,
+    roundWindowHours: 24,
     revealEstimateAt: null,
     ...overrides,
   };

@@ -45,7 +45,8 @@ import {
   allSeedsIn,
   canCloseJoin,
   emptyTracksLine,
-  exchangeRangeLine,
+  nextSeedDeadline,
+  passOnLine,
   gapReasonsLine,
   joinCard,
   missionPhaseLine,
@@ -279,7 +280,6 @@ export function MissionControlView({
                 joinMessageText({
                   formats: data.join.formats,
                   maxMib: data.join.maxFileMib,
-                  exampleTimezone: zone,
                   openSchedule: event.openSchedule,
                   exchangeRounds: event.exchangeRounds,
                   handoffPolicy: event.handoffPolicy,
@@ -533,7 +533,7 @@ export function MissionControlView({
       <p className={`privacy-line${event.openSchedule ? " privacy-line--warn" : ""}`}>
         <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
         {event.openSchedule
-          ? `Open schedule is on. The event is not anonymous between participants: everyone can see who edits which track in each ${event.mode === "Queue" ? "batch" : "round"}.`
+          ? `Open schedule is on. The event is not anonymous between participants: everyone can see who edits which track${event.mode === "Queue" ? "" : " in each round"}.`
           : messages.privacy}
       </p>
 
@@ -566,7 +566,6 @@ export function MissionControlView({
         <JoinInstructions
           formats={data.join.formats}
           maxMib={data.join.maxFileMib}
-          exampleTimezone={zone}
           openSchedule={event.openSchedule}
           showOpenBanner={false}
           exchangeRounds={event.exchangeRounds}
@@ -901,10 +900,12 @@ function QuietState({
   // Nothing is open: one line says so. Every open decision is a row in the
   // index above, so a calm page never repeats the list (MSW-162).
   const line = quietLine(event, zone, overview);
+  // A line that names a host task does not wear the "all clear" check.
+  const clear = line.startsWith("Nothing needs you");
   return (
     <section className="queue queue--quiet" aria-labelledby="quiet-title">
       <div className="queue__empty-mark" aria-hidden="true">
-        <Icon name="check" size={18} />
+        <Icon name={clear ? "check" : "clock"} size={18} />
       </div>
       <div>
         <Eyebrow>What needs you</Eyebrow>
@@ -1218,7 +1219,8 @@ function SeedRoundCard({
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
   // The field says it is invalid only after the host changes it.
   const [deadlineTouched, setDeadlineTouched] = useState(false);
-  const effectiveDeadline = deadline ?? formatZonedField(nextSeedDeadline(), zone);
+  const effectiveDeadline =
+    deadline ?? formatZonedField(nextSeedDeadline(event.roundWindowHours), zone);
   const seedDeadlineAt = zonedEpoch(effectiveDeadline, zone);
   const seedDeadlineValid =
     Number.isFinite(seedDeadlineAt) &&
@@ -1390,9 +1392,7 @@ function SeedRoundCard({
             {make}.{" "}
             {queueMode
               ? "After you close joining, you lock the schedule and open the queue."
-              : `Round 1 counts in the event length. ${exchangeRangeLine(
-                  event.totalRounds,
-                )} A person without a first track leaves the event when you close joining and gets one message.`}
+              : `${passOnLine(event.totalRounds)} A person without a first track leaves the event when you close joining and gets one message.`}
           </p>
         </div>
         <StatusChip tone={seedTone}>{seedState}</StatusChip>
@@ -1459,7 +1459,7 @@ function SeedRoundCard({
                   label="Seed deadline"
                   htmlFor="seed-deadline"
                   helpId="seed-deadline-help"
-                  help="The default is 1 week ahead. A late seed does not count until you accept it."
+                  help={`${queueMode ? "Joining" : "Round 1"} uses your ${queueMode ? "edit window" : "round window"} of ${event.roundWindowHours} hours. You can move it. A late seed waits for you to accept it.`}
                 >
                   <ZonedDateTimeInput
                     id="seed-deadline"
@@ -1661,15 +1661,11 @@ function SeedRoundCard({
             {missingSeeds > 0
               ? ` ${missingSeeds === 1 ? "One person without a first track leaves the event and gets one message." : `${missingSeeds} people without a first track leave the event and get one message.`}`
               : ""}{" "}
-            You can reopen {queueMode ? "joining" : "Round 1"} before the schedule starts.
+            You can reopen {queueMode ? "joining" : "Round 1"} before the schedule starts. People
+            who left need to join again.
           </p>
         </Dialog>
       ) : null}
     </section>
   );
-}
-
-/** The default deadline: 1 week ahead, so it is never in the past. */
-function nextSeedDeadline() {
-  return Math.floor(nowSecs()) + 7 * 24 * 60 * 60;
 }

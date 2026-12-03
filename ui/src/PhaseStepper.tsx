@@ -7,10 +7,14 @@ import type { EventSummary } from "./types";
  * are "Joining" and "Queue".
  */
 export function phaseSteps(event: EventSummary): { labels: string[]; current: number } {
-  const labels =
-    event.mode === "Queue"
-      ? ["Setup", "Joining", "Queue", "Reveal"]
-      : ["Setup", "Round 1 · joining", "Rounds", "Reveal"];
+  // R2 S16: while the host builds the schedule, no round runs yet.
+  const third = event.mode === "Queue" ? "Queue" : "Rounds";
+  const labels = [
+    "Setup",
+    event.mode === "Queue" ? "Joining" : "Round 1 · joining",
+    event.stage === "Schedule review" ? `Schedule, then ${third.toLowerCase()}` : third,
+    "Reveal",
+  ];
   let current = 2;
   if (event.stage === "Setup") {
     current = 0;

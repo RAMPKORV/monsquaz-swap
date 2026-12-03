@@ -346,3 +346,9 @@ Feature: Deadlines, reminders, and extensions
     Then the participant never gets that track again
     And the bot sends one receipt that names the host
     And the audit log names the host
+
+  Scenario: With auto-skip on, the overdue message says when the bot skips
+    Given an event with auto-skip after 2 hours
+    And a participant with a claimed track
+    When the edit deadline passes
+    Then the bot tells the participant the time when it skips the turn

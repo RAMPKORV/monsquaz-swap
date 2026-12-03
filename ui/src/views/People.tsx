@@ -745,17 +745,8 @@ export function PeopleView({
         </p>
       ) : null}
       <p className="field-help">
-        Holding shows whose seed it is, {data.event?.mode === "Queue" ? "the batch" : "the round"},
-        and the due time.{" "}
-        <button
-          type="button"
-          data-read-only-allowed="true"
-          className="link-button"
-          aria-pressed={hideNames}
-          onClick={() => track.names.setHidden?.(!hideNames)}
-        >
-          {hideNames ? "Show names" : "Hide names (for screen sharing)"}
-        </button>
+        Holding shows whose seed it is, {data.event?.mode === "Queue" ? "the step" : "the round"},
+        and the due time. The eye in the top bar hides names for screen sharing.
       </p>
       {hideNames ? (
         <p className="field-help" role="status">
@@ -1040,7 +1031,7 @@ export function PeopleView({
                         <span>
                           {track.name(row.offer.trackCode)} ·{" "}
                           {data.event?.mode === "Queue"
-                            ? `Batch ${Math.max(1, row.offer.roundNo - 1)}`
+                            ? `Step ${Math.max(1, row.offer.roundNo - 1)}`
                             : `Round ${row.offer.roundNo}`}
                         </span>
                         <div className="field-help">
@@ -1054,7 +1045,7 @@ export function PeopleView({
                         <span>
                           {track.name(row.holding.trackCode)} ·{" "}
                           {data.event?.mode === "Queue"
-                            ? `Batch ${Math.max(1, row.holding.roundNo - 1)}`
+                            ? `Step ${Math.max(1, row.holding.roundNo - 1)}`
                             : `Round ${row.holding.roundNo}`}
                         </span>
                         <div className="field-help">
@@ -1082,7 +1073,7 @@ export function PeopleView({
                         <span>
                           {track.name(row.submitted.trackCode)} ·{" "}
                           {data.event?.mode === "Queue"
-                            ? `Batch ${Math.max(1, row.submitted.roundNo - 1)}`
+                            ? `Step ${Math.max(1, row.submitted.roundNo - 1)}`
                             : `Round ${row.submitted.roundNo}`}
                         </span>
                         <div className="field-help">

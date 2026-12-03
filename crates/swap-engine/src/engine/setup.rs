@@ -351,7 +351,7 @@ pub(crate) fn pack_caption(
     let send = if deadline_at > now {
         format!("Send the file here before <t:{deadline_at}:f>, not the zip.")
     } else {
-        "Send the file here, not the zip. The seed deadline has passed. The host reviews late seeds."
+        "Send the file here, not the zip. The deadline has passed, so the host decides whether to add your track."
             .to_string()
     };
     pack_steps(filename, extensions, &send)
@@ -374,7 +374,7 @@ pub fn pack_preview(filename: &str, extensions: &[String]) -> String {
     pack_steps(
         filename,
         extensions,
-        "Send the file here before the seed deadline, not the zip.",
+        "Send the file here before the deadline, not the zip.",
     )
 }
 
@@ -390,7 +390,7 @@ fn pack_steps(filename: &str, extensions: &[String], send: &str) -> String {
     let name_rule = crate::copy::NAME_RULE;
     let zip = pack_extension(filename) == "zip";
     let open = if zip {
-        "Open the zip in OpenMPT and use the files in it."
+        "Unzip it, then open the module in OpenMPT."
     } else {
         "Open the file in OpenMPT and use it as your start."
     };
@@ -401,7 +401,8 @@ fn pack_steps(filename: &str, extensions: &[String], send: &str) -> String {
         send.replace(", not the zip", "")
     };
     format!(
-        "Starter pack {filename}. {tracker}\n1. {open}\n2. {length}\n3. Export it as {formats}. {send}\n{name_rule}"
+        "Starter pack {filename}. {tracker}\n1. {open}\n2. {length}\n3. Export it as {formats}. {send} {}\n{name_rule}",
+        crate::copy::LINK_TIP
     )
 }
 
@@ -466,7 +467,10 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
                 event_id,
                 &Effect::Dm {
                     user_id: participant.user_id.clone(),
-                    content: crate::copy::DROPPED_AT_LOCK.to_string(),
+                    content: crate::copy::dropped_at_lock(
+                        parse_settings(&event)?.mode == crate::settings::Mode::Queue,
+                    )
+                    .to_string(),
                 },
                 now,
             )?;
@@ -1039,7 +1043,7 @@ mod pack_caption_tests {
         );
         assert!(text.contains("Get OpenMPT at openmpt.org."), "{text}");
         assert!(
-            text.contains("1. Open the zip in OpenMPT and use the files in it."),
+            text.contains("1. Unzip it, then open the module in OpenMPT."),
             "{text}"
         );
         assert!(
@@ -1081,7 +1085,7 @@ mod pack_caption_tests {
         let text = pack_caption("pack.zip", 1_000, 2_000, &extensions(&["it"]));
         assert!(!text.contains("<t:"), "{text}");
         assert!(
-            text.contains("3. Export it as .it. Send the file here, not the zip. The seed deadline has passed. The host reviews late seeds."),
+            text.contains("3. Export it as .it. Send the file here, not the zip. The deadline has passed, so the host decides whether to add your track."),
             "{text}"
         );
     }

@@ -57,19 +57,38 @@ pub fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         .icon(icon)
         .tooltip("Monsquaz Swap")
         .menu(&menu)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
-            }
-            "quit" => app.exit(0),
-            _ => {}
+        .on_menu_event(|app, event| match tray_action(event.id.as_ref()) {
+            Some(TrayAction::Open) => show_main_window(app),
+            // The exit handler in `run` stops the bot before the app ends.
+            Some(TrayAction::Quit) => app.exit(0),
+            None => {}
         })
         .build(app)?;
     TRAY_READY.store(true, Ordering::Relaxed);
     Ok(())
+}
+
+/// A tray menu item.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TrayAction {
+    Open,
+    Quit,
+}
+
+pub(crate) fn tray_action(id: &str) -> Option<TrayAction> {
+    match id {
+        "open" => Some(TrayAction::Open),
+        "quit" => Some(TrayAction::Quit),
+        _ => None,
+    }
+}
+
+/// Show and focus the main window: the tray's Open and a second start.
+pub(crate) fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 pub fn tray_ready() -> bool {
@@ -324,9 +343,6 @@ fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn validate_settings(settings: &SettingsDto) -> Result<(), String> {
-    if !(1..=3650).contains(&settings.retention_days) {
-        return Err("retention_days must be between 1 and 3650".to_string());
-    }
     if !matches!(settings.theme.as_str(), "dark" | "light" | "system") {
         return Err("theme must be dark, light, or system".to_string());
     }
@@ -545,6 +561,15 @@ mod tests {
         }
     }
 
+    // D-117: an old settings file with the removed retention field still reads.
+    #[test]
+    fn an_old_settings_file_with_retention_days_still_reads() {
+        let old: SettingsDto =
+            serde_json::from_str("{\"retentionDays\": 30, \"theme\": \"dark\"}").unwrap();
+        assert_eq!(old.theme, "dark");
+        validate_settings(&old).unwrap();
+    }
+
     #[test]
     fn the_default_settings_are_valid() {
         validate_settings(&SettingsDto::default()).unwrap();
@@ -552,12 +577,6 @@ mod tests {
 
     #[test]
     fn bad_settings_are_refused() {
-        let invalid_retention = SettingsDto {
-            retention_days: 0,
-            ..SettingsDto::default()
-        };
-        assert!(validate_settings(&invalid_retention).is_err());
-
         let invalid_theme = SettingsDto {
             theme: "neon".to_string(),
             ..SettingsDto::default()
@@ -606,7 +625,8 @@ mod tests {
     fn the_settings_payload_has_no_secret_field() {
         let json = serde_json::to_string(&SettingsDto::default()).unwrap();
         assert!(json.contains("\"botConfigured\""));
-        assert!(json.contains("\"retentionDays\""));
+        // D-117: files stay until the host deletes them; no retention field.
+        assert!(!json.contains("\"retentionDays\""));
         assert!(json.contains("\"tokenStorage\""));
         assert!(!json.contains("\"token\""));
         assert!(!json.contains("secret"));
@@ -702,13 +722,13 @@ mod tests {
         fs::hard_link(&path, &link).unwrap();
 
         let new = SettingsDto {
-            retention_days: old.retention_days + 1,
+            theme: if old.theme == "dark" { "light" } else { "dark" }.to_string(),
             ..SettingsDto::default()
         };
         write_settings_at(&path, &new).unwrap();
         assert_eq!(fs::read_to_string(&link).unwrap(), before);
         let saved: SettingsDto = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(saved.retention_days, new.retention_days);
+        assert_eq!(saved.theme, new.theme);
         assert!(!directory.path().join("host-settings.json.partial").exists());
     }
 
@@ -718,25 +738,25 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("host-settings.json");
         let old = SettingsDto {
-            retention_days: 30,
+            theme: "light".to_string(),
             ..SettingsDto::default()
         };
         write_settings_at(&path, &old).unwrap();
         // The app stopped after it wrote part of the new file.
         fs::write(
             directory.path().join("host-settings.json.partial"),
-            b"{\"retentionDays\": 9",
+            b"{\"theme\": \"da",
         )
         .unwrap();
         let restarted = read_settings_at(&path).unwrap();
-        assert_eq!(restarted.retention_days, 30);
+        assert_eq!(restarted.theme, "light");
         // The next save replaces the leftover partial file.
         let new = SettingsDto {
-            retention_days: 60,
+            theme: "dark".to_string(),
             ..SettingsDto::default()
         };
         write_settings_at(&path, &new).unwrap();
-        assert_eq!(read_settings_at(&path).unwrap().retention_days, 60);
+        assert_eq!(read_settings_at(&path).unwrap().theme, "dark");
     }
 
     // scenario: A failed settings save keeps the old settings
@@ -749,7 +769,7 @@ mod tests {
         // A directory in the place of the temporary file makes the write fail.
         fs::create_dir(directory.path().join("host-settings.json.partial")).unwrap();
         let new = SettingsDto {
-            retention_days: 7,
+            theme: "dark".to_string(),
             ..SettingsDto::default()
         };
         assert!(write_settings_at(&path, &new).is_err());

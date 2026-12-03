@@ -110,6 +110,10 @@ export function HandoverSheetDialog({
       }
     >
       <p>
+        Use this sheet when a co-host or a second computer takes over: it shows where every turn is
+        now.
+      </p>
+      <p>
         Every planned turn: the person editing it, its status, the deadline, the delivered file
         hash, and what each edit changed. Save it any time. The page prints offline.
       </p>

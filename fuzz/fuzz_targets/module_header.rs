@@ -5,7 +5,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use swap_files::{FileKind, scrub_metadata};
+use swap_files::{FileKind, NameGuard, scrub_metadata};
 
 const KINDS: [FileKind; 7] = [
     FileKind::It,
@@ -22,7 +22,7 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     let kind = KINDS[usize::from(*selector) % KINDS.len()];
-    if let Ok(scrubbed) = scrub_metadata(body, kind) {
+    if let Ok(scrubbed) = scrub_metadata(body, kind, &NameGuard::none()) {
         assert_eq!(scrubbed.bytes.len(), body.len());
     }
 });

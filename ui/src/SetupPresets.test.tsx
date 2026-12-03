@@ -89,7 +89,10 @@ describe("One-step event setup", () => {
     ).toBeVisible();
     // The optional host maximum stays and the line names it.
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
-    fireEvent.change(screen.getByLabelText("Editing rounds"), { target: { value: "6" } });
+    // I1: the field is an optional maximum that counts every round.
+    const maximum = screen.getByLabelText("Maximum rounds (optional)");
+    expect(maximum).toHaveValue(null);
+    fireEvent.change(maximum, { target: { value: "7" } });
     expect(
       screen.getByText("The round count follows the number of people, up to 7 rounds."),
     ).toBeVisible();
@@ -97,11 +100,11 @@ describe("One-step event setup", () => {
 
   it("keeps every setup field behind Advanced", async () => {
     await openCreate();
-    expect(screen.queryByLabelText("Editing rounds")).not.toBeVisible();
+    expect(screen.queryByLabelText("Maximum rounds (optional)")).not.toBeVisible();
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
 
     for (const field of [
-      "Editing rounds",
+      "Maximum rounds (optional)",
       "Participation",
       "Schedule visibility",
       "Fill-in flow",
@@ -136,8 +139,7 @@ describe("One-step event setup", () => {
     setUrl("?demo=1&view=setup&state=empty&setupProblem=1");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    const message =
-      "The event already has 6 editing rounds. A shorter length would drop a planned round.";
+    const message = "The event already has 7 rounds. A lower maximum would drop a planned round.";
     fireEvent.change(screen.getByLabelText("Event name"), {
       target: { value: "Winter Swap" },
     });
@@ -148,6 +150,9 @@ describe("One-step event setup", () => {
     expect(useDefaults).toHaveAccessibleDescription(message);
     expect(screen.getAllByText(message).length).toBeGreaterThan(0);
     expect(screen.getAllByText(message)[0]).toBeVisible();
-    expect(screen.getByLabelText("Editing rounds")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Maximum rounds (optional)")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
   });
 });

@@ -235,3 +235,41 @@ Feature: Files, packs, and metadata
     When the bot sends the pack message
     Then the message says that the next person can read the sample names
     And the message tells the person not to write their name in the file
+
+  Scenario: The bot ignores a link from a person who cannot send a file now
+    Given a started event after Round 1 closed
+    When a member with no open turn sends a link alone in a DM
+    Then the bot does not download the link
+    And the bot does not answer
+
+  Scenario: The bot says that it downloads a link
+    Given a participant with a claimed track
+    When the participant sends a link alone in a DM
+    Then the bot sends a short message that it downloads the file
+    And the bot sends this message before the receipt
+
+  Scenario: A slow link does not hold the person's buttons
+    Given a participant with a claimed track
+    And the server of the link answers slowly
+    When the participant sends the link and then presses a button
+    Then the bot answers the button before the download ends
+    And the bot stores the file when the download ends
+
+  Scenario: The bot refuses a link file of a type that the event does not take
+    Given a participant with a claimed track
+    When the link downloads a file that is not a track file
+    Then the bot stores no file
+    And the bot names the formats that the event takes
+    And the bot does not say that the link is a web page
+
+  Scenario: A refusal names only what the event takes
+    Given an event that takes only IT files
+    When a participant sends an Ogg file
+    Then the bot refuses the file
+    And the bot tells the participant to send an IT file
+
+  Scenario: A storage failure on an edit does not blame the settings
+    Given a participant with a claimed track
+    When the app cannot store the file because of a disk error
+    Then the bot tells the participant to send the file again later
+    And the bot does not say that the event settings blocked the file

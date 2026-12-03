@@ -52,7 +52,24 @@ describe("the mode choice on the create path (R1 #4)", () => {
     expect(screen.getByText("How do tracks move?")).toBeVisible();
     const queue = within(modes[0]!).getByRole("radio", { name: /Queue/ });
     fireEvent.click(queue);
-    expect(queue).toHaveAttribute("aria-checked", "true");
+    expect(queue).toBeChecked();
+  });
+
+  // R2 S14: native radios give one tab stop and arrow keys in every browser.
+  // scenario: The mode choice is one radio group
+  it("uses one native radio group for the mode", async () => {
+    setUrl("?demo=1&view=setup&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const radios = within(screen.getByRole("radiogroup", { name: "Event mode" })).getAllByRole(
+      "radio",
+    );
+    expect(radios).toHaveLength(2);
+    for (const radio of radios) {
+      expect(radio.tagName).toBe("INPUT");
+      expect(radio).toHaveAttribute("name", "event-mode");
+    }
+    expect(radios.filter((radio) => (radio as HTMLInputElement).checked)).toHaveLength(1);
   });
 });
 
@@ -99,6 +116,25 @@ describe("the final round length (D-118)", () => {
     expect(field).toHaveValue(48);
     fireEvent.click(screen.getByRole("radio", { name: /^Queue/ }));
     expect(screen.queryByLabelText("Final round length")).toBeNull();
+  });
+
+  // R2 M6: the final round follows the round window until the host edits it,
+  // and the review shows the final round.
+  // scenario: The final round follows the round window
+  it("follows the round window by default and shows it in the review", async () => {
+    setUrl("?demo=1&view=setup&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.change(screen.getByLabelText("Event name"), { target: { value: "Long Swap" } });
+    fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
+    fireEvent.change(screen.getByLabelText("Round window"), { target: { value: "72" } });
+    fireEvent.click(screen.getByText("Advanced timing", { selector: "summary" }));
+    expect(screen.getByLabelText("Final round length")).toHaveValue(72);
+    fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
+    const review = await screen.findByRole("region", { name: "What will happen" });
+    expect(within(review).getByText("Final round").nextElementSibling).toHaveTextContent(
+      "72 hours",
+    );
   });
 });
 

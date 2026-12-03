@@ -56,7 +56,7 @@ export function CommandPalette({
       },
       { id: "reveal", label: "Go to reveal show", hint: "Show", icon: "play", aliases: ["reveal", "presenter", "publish"], run: () => onNavigate("reveal") },
       { id: "audit", label: "Go to audit log", hint: "Records", icon: "audit", run: () => onNavigate("audit") },
-      { id: "settings", label: "Go to settings", hint: "Connection and storage", icon: "settings", aliases: ["notifications", "appearance", "theme", "retention"], run: () => onNavigate("settings") },
+      { id: "settings", label: "Go to settings", hint: "Connection and storage", icon: "settings", aliases: ["notifications", "appearance", "theme"], run: () => onNavigate("settings") },
       { id: "backups", label: "Go to backups", hint: "Backup folder and restore", icon: "download", aliases: ["backup", "restore", "delete backups"], run: () => onAction("Open backups") },
       { id: "theme", label: "Toggle light and dark theme", hint: "Appearance", icon: "sun", run: onToggleTheme },
       botConfigured

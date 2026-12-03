@@ -380,7 +380,7 @@ async fn the_offer_explains_itself_in_a_private_answer() {
     let reply = last_reply(&discord);
     assert_eq!(
         reply.content,
-        "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer expires: the track goes to someone else, and you move down the fill-in list."
+        "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes to someone else. You are asked later than others when a track needs an extra editor."
     );
     assert_eq!(discord.sent_dms().len(), before, "the answer stays private");
 }
@@ -604,7 +604,11 @@ async fn a_skip_on_the_card_asks_first_and_keeps_the_turn_on_cancel() {
     let skip = button(&card.buttons, "Skip").custom_id.clone();
     press(&service, &user_id, &skip).await;
     let ask = last_reply(&discord);
-    assert!(ask.content.contains("turn is burned"), "{}", ask.content);
+    assert!(
+        ask.content.contains("You will not get it again."),
+        "{}",
+        ask.content
+    );
     assert!(
         ask.content.contains("Work you have not sent is lost."),
         "{}",
@@ -1154,6 +1158,51 @@ async fn a_guild_file_outside_the_fallback_thread_is_ignored() {
     );
 }
 
+// scenario: A thread message with no visible file gets one hint
+#[tokio::test]
+async fn a_thread_message_without_a_file_gets_one_mention_hint() {
+    let fixture = signup_open_with(EventSettings {
+        rounds: Some(4),
+        ..EventSettings::default()
+    });
+    FallbackThreadRepo::insert(fixture.db.conn(), EVENT, &user(0), "thread-1", T0).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    discord.set_bot_id("99");
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    let message = |user: String, channel: &str, id: &str| InboundEvent::ThreadMessage {
+        user_id: DiscordUserId::new(user),
+        channel_id: DiscordChannelId::new(channel),
+        message_id: MessageId::new(id),
+    };
+    for event in [
+        message(user(0), "thread-1", "m-1"),
+        message(user(0), "thread-1", "m-2"),
+        message(user(1), "thread-1", "m-3"),
+        message(user(0), "public-channel", "m-4"),
+    ] {
+        service.process(event).await.unwrap();
+    }
+    let messages = discord.channel_messages();
+    assert_eq!(messages.len(), 1, "one hint, only in the person's thread");
+    assert_eq!(messages[0].channel_id.0, "thread-1");
+    assert!(
+        messages[0]
+            .message
+            .content
+            .contains("Mention <@99> in the same message as your file."),
+        "{}",
+        messages[0].message.content
+    );
+}
+
 // ---------------------------------------------------------------------------
 // D-086: no command takes an option. Buttons, steps, and one-field modals
 // carry every choice.
@@ -1449,7 +1498,9 @@ async fn the_join_dm_names_the_seed_deadline_and_the_three_rules() {
     let join = last_dm_message(&discord, "user-09").content;
     let due = T0 + 1_000_000;
     assert!(
-        join.contains(&format!("Send your track here before <t:{due}:f>.")),
+        join.contains(&format!(
+            "Send your first track (your seed) here before <t:{due}:f>."
+        )),
         "{join}"
     );
     assert!(
@@ -2105,6 +2156,46 @@ async fn pause_says_an_open_offer_survives() {
         text.contains("Your open offer is still yours until"),
         "{text}"
     );
+}
+
+// scenario: The pause button asks first and names the turns it gives up
+#[tokio::test]
+async fn the_pause_button_asks_first_and_errors_read_plain() {
+    let fixture = started();
+    let (user_id, _assignment_id, _track) = open(&fixture.db, 0)[0].clone();
+    let (service, discord, db, _directory) = service(fixture);
+    let readiness = |db: &Arc<Mutex<Db>>| {
+        let db = db.lock().unwrap();
+        swap_db::ParticipantRepo::get(db.conn(), EVENT, &user_id)
+            .unwrap()
+            .unwrap()
+            .readiness
+    };
+    let before = readiness(&db);
+    press(&service, &user_id, &format!("swap:{EVENT}:pause:")).await;
+    let ask = discord.ephemeral_replies().last().unwrap().reply.clone();
+    assert!(
+        ask.content.starts_with("Pause new offers?"),
+        "{}",
+        ask.content
+    );
+    assert!(ask.content.contains("give up"), "{}", ask.content);
+    assert_eq!(labels(&ask.buttons), ["Pause", "Keep offers coming"]);
+    assert_eq!(readiness(&db), before, "one tap changes nothing");
+
+    press(&service, &user_id, &ask.buttons[0].custom_id).await;
+    assert_eq!(format!("{:?}", readiness(&db)), "Paused");
+
+    // A press for an event that is gone reads plain, never engine text.
+    press(&service, &user_id, "swap:evt-gone:pause_ok:").await;
+    let error = discord
+        .ephemeral_replies()
+        .last()
+        .unwrap()
+        .reply
+        .content
+        .clone();
+    assert_eq!(error, "This swap is not running now. Nothing changed.");
 }
 
 /// Final holders submit; returns the fixture, the final holder, and the track.
@@ -2764,7 +2855,10 @@ async fn a_seed_before_round_one_opens_is_not_stored() {
     service.drain_pending().await.unwrap();
     assert_eq!(
         last_dm(&discord, "user-09"),
-        format!("Test Swap: {}", swap_engine::copy::SEED_BEFORE_ROUND_ONE)
+        format!(
+            "Test Swap: {}",
+            swap_engine::copy::seed_before_round_one(false)
+        )
     );
     let db = db.lock().unwrap();
     assert!(
@@ -2822,14 +2916,18 @@ async fn an_early_signup_hears_once_when_round_one_opens() {
     assert_eq!(
         started.content,
         format!(
-            "Test Swap: Round 1 has started. Make one track and send it here before <t:{due}:F>. Use an .it file.\n{}",
+            "Test Swap: Round 1 has started. Make one track and send it here before <t:{due}:F>. Use an .it file. {}\n{}",
+            swap_engine::copy::LINK_TIP,
             swap_engine::copy::NAME_RULE
         )
     );
     let seeded = dm_starting(&discord, "user-08", "Round 1 has started.");
     assert_eq!(
         seeded.content,
-        format!("Test Swap: {}", swap_engine::copy::ROUND_ONE_STARTED_SEEDED)
+        format!(
+            "Test Swap: {}",
+            swap_engine::copy::round_one_started_seeded(false)
+        )
     );
 }
 
@@ -3100,6 +3198,7 @@ fn notes(db: &Db, track_code: &str) -> Vec<swap_engine::RevealComment> {
 // scenario: The submission receipt has an Add a note button
 // scenario: The note button opens a form with one field
 // scenario: A note shows at the reveal next to the edit
+// scenario: The note form shows the current note
 #[tokio::test]
 async fn the_receipt_note_button_saves_one_note_for_the_reveal() {
     let (fixture, user_id, _, track_code) = submitted_turn();
@@ -3121,6 +3220,8 @@ async fn the_receipt_note_button_saves_one_note_for_the_reveal() {
     let modal = discord.modals().last().unwrap().modal.clone();
     assert_eq!(modal.max_length, 300);
     assert!(!modal.numeric);
+    assert_eq!(modal.value, None, "no note yet");
+    assert!(!modal.required, "an empty note removes the note");
 
     press_modal(&service, &user_id, &note, "note", "  I doubled the bass.  ").await;
     assert_eq!(last_reply(&discord).content, swap_engine::copy::NOTE_SAVED);
@@ -3129,6 +3230,11 @@ async fn the_receipt_note_button_saves_one_note_for_the_reveal() {
     assert_eq!(saved[0].body, "I doubled the bass.");
     assert_eq!(saved[0].participant_id, user_id);
     assert_eq!(saved[0].kind, "note");
+
+    // The form starts with the current note.
+    press(&service, &user_id, &note).await;
+    let modal = discord.modals().last().unwrap().modal.clone();
+    assert_eq!(modal.value.as_deref(), Some("I doubled the bass."));
 
     // A second note replaces the first: one note per turn.
     press_modal(&service, &user_id, &note, "note", "Bass and drums.").await;

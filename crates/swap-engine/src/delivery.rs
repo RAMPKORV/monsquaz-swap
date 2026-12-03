@@ -857,15 +857,16 @@ pub fn fill_in_welcome(
 }
 
 /// The private answer to the offer's "What happens?" button.
-pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer expires: the track goes to someone else, and you move down the fill-in list.";
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip hands the track back; it may come to you again later. If you do nothing, the offer ends and the track goes to someone else. You are asked later than others when a track needs an extra editor.";
 
 /// The caption of the track file after a claim (M1). It names the turn and
 /// the deadline, so the newest message in view always holds the time. The
 /// file carries the sealed track token on its Leave button (D-090, D-113).
 pub fn track_file_caption(turn: crate::copy::TurnName, due_at: i64) -> String {
     format!(
-        "{}. Edit the file and send it back here by <t:{due_at}:F> (<t:{due_at}:R>).",
-        turn.your_start()
+        "{}. Edit the file and send it back here by <t:{due_at}:F> (<t:{due_at}:R>). {}",
+        turn.your_start(),
+        crate::copy::LINK_TIP
     )
 }
 
@@ -1135,7 +1136,7 @@ pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> 
 
 /// The one button on the leave receipt (D-107). It asks the host to restore
 /// the person who pressed it, and it audits the ask.
-fn restore_ask_button(event_id: &str) -> Vec<Button> {
+pub(crate) fn restore_ask_button(event_id: &str) -> Vec<Button> {
     CustomId::new(event_id, Action::AskRestore, None)
         .map(|custom_id| {
             vec![Button {
@@ -1282,13 +1283,28 @@ impl DeliveryWorker {
         };
         // The first message explains the thread; later messages do not repeat
         // it. The notice rides on the payload so one message does the work.
+        let bot = discord.current_user_id().await.ok();
+        let file_line = crate::copy::thread_file_line(bot.as_ref().map(|bot| bot.0.as_str()));
         let notice = if created {
-            "Your direct messages are closed, so this private thread carries your swap messages. Send files here. The buttons on each message work here.\n\n"
+            format!(
+                "Your direct messages are closed, so this private thread carries your swap messages. {file_line} The buttons on each message work here.\n\n"
+            )
         } else {
-            ""
+            String::new()
         };
-        let named =
-            |content: &str| format!("{notice}{}", crate::copy::name_event(&event_name, content));
+        // D-121: every thread message that asks for a file says how to send
+        // one here.
+        let named = |content: &str| {
+            let ask = if crate::copy::asks_for_file(content) {
+                format!("\n{file_line}")
+            } else {
+                String::new()
+            };
+            format!(
+                "{notice}{}{ask}",
+                crate::copy::name_event(&event_name, content)
+            )
+        };
         // Add the person only when the thread is new. A later send
         // unarchives the thread; Discord rejects a member add on an archived
         // thread, which used to stop every message after a 24-hour gap.
@@ -2831,7 +2847,7 @@ mod tests {
     fn the_offer_explanation_says_what_doing_nothing_costs() {
         assert!(
             OFFER_EXPLANATION.ends_with(
-                "If you do nothing, the offer expires: the track goes to someone else, and you move down the fill-in list."
+                "If you do nothing, the offer ends and the track goes to someone else. You are asked later than others when a track needs an extra editor."
             ),
             "{OFFER_EXPLANATION}"
         );
@@ -3725,6 +3741,34 @@ mod worker_alerts {
         );
         let db = db.lock().unwrap();
         assert!(FallbackThreadRepo::exists(db.conn(), "evt-1", "u1").unwrap());
+    }
+
+    // scenario: The private thread tells the person to mention the bot with a file
+    #[tokio::test]
+    async fn the_thread_notice_and_file_asks_say_to_mention_the_bot() {
+        let first = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&first);
+        {
+            let db = db.lock().unwrap();
+            enqueue_pending(
+                db.conn(),
+                "evt-1",
+                &dm("u1", "Send your edited file here before <t:1:f>."),
+                11,
+            )
+            .unwrap();
+            enqueue_pending(db.conn(), "evt-1", &dm("u1", "Thanks."), 12).unwrap();
+        }
+        let discord = FakeDiscord::new();
+        discord.set_bot_id("99");
+        discord.close_dms(DiscordUserId::new("u1"));
+        let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
+        worker.drain(&discord, 20, 10).await.unwrap();
+        let messages = discord.channel_messages();
+        let line = "Mention <@99> in the same message as your file.";
+        assert!(messages[0].message.content.contains(line), "the notice");
+        assert!(messages[1].message.content.contains(line), "a file ask");
+        assert!(!messages[2].message.content.contains(line), "no file ask");
     }
 
     // scenario: A blocked reveal DM uses a private thread

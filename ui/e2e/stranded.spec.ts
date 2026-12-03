@@ -45,11 +45,11 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   await page.getByRole("button", { name: "Save connection" }).click();
   await page.getByRole("button", { name: "Done" }).click();
 
-  // A short classic event: one seed round and two exchange rounds.
+  // A short classic event: three rounds at most (Round 1 and two more).
   await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill("Stranded Round");
   await page.getByText("Advanced", { exact: true }).click();
-  await page.locator("#rounds").fill("2");
+  await page.locator("#rounds").fill("3");
   await page.getByRole("button", { name: "Review settings" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
   await expect(

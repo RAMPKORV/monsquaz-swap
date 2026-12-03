@@ -451,9 +451,83 @@ impl TwilightConnector {
     }
 }
 
+/// The author of a message, as the engine needs it.
+struct MessageAuthor {
+    user_id: DiscordUserId,
+    name: Option<String>,
+    handle: Option<String>,
+}
+
+/// The inbound events of one message from a person.
+///
+/// A DM is the normal path: its files, or one direct link when the whole
+/// text is a link (D-120, D-121). A guild message can only matter in a
+/// private fallback thread; the engine checks the thread map and drops
+/// anything else. The bot has no Message Content intent, so Discord shows a
+/// guild message's files only when the message mentions the bot (D-121). A
+/// guild message with no visible file becomes one `ThreadMessage`, so the
+/// engine can tell the person to mention the bot.
+fn message_events(
+    author: MessageAuthor,
+    channel_id: DiscordChannelId,
+    message_id: MessageId,
+    in_guild: bool,
+    content: &str,
+    attachments: Vec<DmAttachment>,
+) -> Vec<InboundEvent> {
+    if in_guild && attachments.is_empty() {
+        return vec![InboundEvent::ThreadMessage {
+            user_id: author.user_id,
+            channel_id,
+            message_id,
+        }];
+    }
+    let files = if in_guild {
+        attachments
+    } else {
+        crate::InboundDm {
+            message_id: message_id.clone(),
+            content: content.to_string(),
+            attachments,
+        }
+        .files()
+    };
+    files
+        .into_iter()
+        .map(|attachment| {
+            let (user_id, channel_id, message_id) = (
+                author.user_id.clone(),
+                channel_id.clone(),
+                message_id.clone(),
+            );
+            let (author_name, author_handle) = (author.name.clone(), author.handle.clone());
+            if in_guild {
+                InboundEvent::ThreadAttachment {
+                    user_id,
+                    channel_id,
+                    message_id,
+                    author_name,
+                    author_handle,
+                    attachment,
+                }
+            } else {
+                InboundEvent::DmAttachment {
+                    user_id,
+                    channel_id,
+                    message_id,
+                    author_name,
+                    author_handle,
+                    attachment,
+                }
+            }
+        })
+        .collect()
+}
+
 /// The gateway intents of the bot. GUILD_MESSAGES is not privileged: it
 /// delivers the one private fallback thread, where a participant with closed
-/// DMs sends files. No privileged intent is asked for.
+/// DMs sends files by mentioning the bot (D-121). No privileged intent is
+/// asked for.
 const GATEWAY_INTENTS: Intents = Intents::GUILDS
     .union(Intents::GUILD_MESSAGES)
     .union(Intents::DIRECT_MESSAGES);
@@ -550,75 +624,34 @@ impl TwilightSession {
                 self.pending.extend(map_interaction(&interaction));
             }
             Event::MessageCreate(message) => {
-                // Guild files are forwarded too; the engine checks the
-                // fallback-thread map and drops files from any other channel.
                 if !message.author.bot {
-                    let user_id = DiscordUserId::new(message.author.id.get().to_string());
-                    let channel_id = DiscordChannelId::new(message.channel_id.get().to_string());
-                    let message_id = MessageId::new(message.id.get().to_string());
-                    // D-120: a DM with no attachment can carry one direct
-                    // file link. A guild message carries no text for the bot
-                    // (no message content intent), so only a DM can.
-                    if message.attachments.is_empty()
-                        && message.guild_id.is_none()
-                        && let Some(link) = crate::link::link_in(&message.content)
-                    {
-                        self.pending.push_back(InboundEvent::DmAttachment {
-                            user_id: user_id.clone(),
-                            channel_id: channel_id.clone(),
-                            message_id: message_id.clone(),
-                            author_name: message
-                                .author
-                                .global_name
-                                .clone()
-                                .or_else(|| Some(message.author.name.clone())),
-                            author_handle: Some(message.author.name.clone()),
-                            attachment: DmAttachment::link(link),
-                        });
-                    }
-                    for attachment in &message.attachments {
-                        // A DM is the normal path. A guild file can only be a
-                        // file in a private fallback thread; the engine checks
-                        // the thread map and drops anything else.
-                        let event = if message.guild_id.is_none() {
-                            InboundEvent::DmAttachment {
-                                user_id: user_id.clone(),
-                                channel_id: channel_id.clone(),
-                                message_id: message_id.clone(),
-                                author_name: message
-                                    .author
-                                    .global_name
-                                    .clone()
-                                    .or_else(|| Some(message.author.name.clone())),
-                                author_handle: Some(message.author.name.clone()),
-                                attachment: DmAttachment {
-                                    id: attachment.id.get().to_string(),
-                                    filename: attachment.filename.clone(),
-                                    size: attachment.size,
-                                    url: attachment.url.clone(),
-                                },
-                            }
-                        } else {
-                            InboundEvent::ThreadAttachment {
-                                user_id: user_id.clone(),
-                                channel_id: channel_id.clone(),
-                                message_id: message_id.clone(),
-                                author_name: message
-                                    .author
-                                    .global_name
-                                    .clone()
-                                    .or_else(|| Some(message.author.name.clone())),
-                                author_handle: Some(message.author.name.clone()),
-                                attachment: DmAttachment {
-                                    id: attachment.id.get().to_string(),
-                                    filename: attachment.filename.clone(),
-                                    size: attachment.size,
-                                    url: attachment.url.clone(),
-                                },
-                            }
-                        };
-                        self.pending.push_back(event);
-                    }
+                    let author = MessageAuthor {
+                        user_id: DiscordUserId::new(message.author.id.get().to_string()),
+                        name: message
+                            .author
+                            .global_name
+                            .clone()
+                            .or_else(|| Some(message.author.name.clone())),
+                        handle: Some(message.author.name.clone()),
+                    };
+                    let attachments = message
+                        .attachments
+                        .iter()
+                        .map(|attachment| DmAttachment {
+                            id: attachment.id.get().to_string(),
+                            filename: attachment.filename.clone(),
+                            size: attachment.size,
+                            url: attachment.url.clone(),
+                        })
+                        .collect();
+                    self.pending.extend(message_events(
+                        author,
+                        DiscordChannelId::new(message.channel_id.get().to_string()),
+                        MessageId::new(message.id.get().to_string()),
+                        message.guild_id.is_some(),
+                        &message.content,
+                        attachments,
+                    ));
                 }
             }
             Event::Ready(_) => self.ready = true,
@@ -996,6 +1029,76 @@ mod tests {
     }
 
     use super::*;
+
+    fn author() -> MessageAuthor {
+        MessageAuthor {
+            user_id: DiscordUserId::new("1"),
+            name: Some("Mira".to_string()),
+            handle: Some("mira".to_string()),
+        }
+    }
+
+    fn attached(id: &str) -> DmAttachment {
+        DmAttachment {
+            id: id.to_string(),
+            filename: "a.it".to_string(),
+            size: 4,
+            url: format!("https://cdn.discordapp.com/attachments/1/{id}/a.it"),
+        }
+    }
+
+    // scenario: A participant sends a file in the private thread by mentioning the bot
+    #[test]
+    fn a_guild_message_maps_to_thread_events() {
+        let events = |content: &str, attachments: Vec<DmAttachment>| {
+            message_events(
+                author(),
+                DiscordChannelId::new("t-1"),
+                MessageId::new("m-1"),
+                true,
+                content,
+                attachments,
+            )
+        };
+        // Discord shows the file because the message mentions the bot.
+        let with_file = events("<@99> here", vec![attached("5")]);
+        assert!(matches!(
+            with_file.as_slice(),
+            [InboundEvent::ThreadAttachment { attachment, .. }] if attachment.id == "5"
+        ));
+        // Without the mention Discord hides the file: the engine sees a
+        // message with no file and gives the hint.
+        assert!(matches!(
+            events("", Vec::new()).as_slice(),
+            [InboundEvent::ThreadMessage { .. }]
+        ));
+        // A link in a thread is not a file; the hint covers it.
+        assert!(matches!(
+            events("<@99> https://files.example.com/a.it", Vec::new()).as_slice(),
+            [InboundEvent::ThreadMessage { .. }]
+        ));
+    }
+
+    #[test]
+    fn a_dm_maps_to_its_files_or_one_link() {
+        let events = |content: &str, attachments: Vec<DmAttachment>| {
+            message_events(
+                author(),
+                DiscordChannelId::new("dm-1"),
+                MessageId::new("m-1"),
+                false,
+                content,
+                attachments,
+            )
+        };
+        assert_eq!(events("two", vec![attached("5"), attached("6")]).len(), 2);
+        assert!(matches!(
+            events(" <https://files.example.com/a.it> ", Vec::new()).as_slice(),
+            [InboundEvent::DmAttachment { attachment, .. }] if attachment.is_link()
+        ));
+        assert!(events("see https://files.example.com/a.it", Vec::new()).is_empty());
+        assert!(events("hello", Vec::new()).is_empty());
+    }
     use crate::SlashCommand;
 
     #[test]

@@ -378,8 +378,8 @@ shot setup-refused-light-1280 "view=setup&state=seed-setup&setupProblem=1" 1280 
 shot setup-refused-light-1024 "view=setup&state=seed-setup&setupProblem=1" 1024 700
 shot setup-refused-light-640 "view=setup&state=seed-setup&setupProblem=1" 640 1400
 shot setup-revealed-dark-1280 "view=setup&state=published" 1280 800
-# The locked plan, before the reveal: the round length and quiet hours stay
-# editable, and every other setting is read-only.
+# The locked plan, before the reveal: the round length stays editable, and
+# every other setting is read-only.
 shot setup-locked-dark-1280 "view=setup" 1280 800
 shot setup-locked-light-1280 "view=setup&theme=light" 1280 800
 shot setup-locked-dark-1024 "view=setup" 1024 700
@@ -414,11 +414,8 @@ shot setup-new-dark-1024 "view=setup&state=empty" 1024 700
 shot setup-new-light-1024 "view=setup&state=empty" 1024 700
 shot setup-new-dark-640 "view=setup&state=empty" 640 400
 shot setup-new-light-640 "view=setup&state=empty" 640 400
-pwshot setup-new-preset-dark-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small · 3 tracks each"]]'
-pwshot setup-new-preset-light-1280 "view=setup&state=empty" 1280 800 "" '[["click","Medium · 7 tracks each"]]'
-pwshot setup-new-preset-dark-1024 "view=setup&state=empty" 1024 700 "" '[["click","Large · 15 tracks each"]]'
-pwshot setup-new-custom-dark-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small · 3 tracks each"],["text","Advanced"],["fill","Editing rounds","2"]]'
-pwshot setup-new-custom-light-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small · 3 tracks each"],["text","Advanced"],["fill","Editing rounds","2"]]'
+pwshot setup-new-custom-dark-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"],["fill","Maximum rounds (optional)","3"]]'
+pwshot setup-new-custom-light-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"],["fill","Maximum rounds (optional)","3"]]'
 pwshot setup-new-advanced-dark-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"]]'
 pwshot setup-new-advanced-light-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"]]'
 pwshot setup-new-review-dark-1280 "view=setup&state=empty" 1280 800 "" '[["fill","Event name","Winter Swap"],["click","Review settings"]]'
@@ -527,14 +524,6 @@ shot mission-queue-dark-1280 "view=mission&state=queue" 1280 800
 shot mission-queue-dark-1024 "view=mission&state=queue" 1024 700
 shot mission-queue-light-1280 "view=mission&state=queue&theme=light" 1280 800
 shot mission-queue-dark-zoom200 "view=mission&state=queue" 640 400
-shot mission-queue-late-dark-1280 "view=mission&state=queue-late" 1280 800
-shot mission-queue-late-dark-1024 "view=mission&state=queue-late" 1024 700
-shot mission-queue-late-light-1280 "view=mission&state=queue-late&theme=light" 1280 800
-shot mission-queue-late-dark-640 "view=mission&state=queue-late" 640 900
-shot mission-queue-late-light-640 "view=mission&state=queue-late&theme=light" 640 900
-shot mission-queue-late-light-1024 "view=mission&state=queue-late&theme=light" 1024 700
-shot mission-queue-late-dark-zoom200 "view=mission&state=queue-late" 640 400
-shot mission-queue-late-light-zoom200 "view=mission&state=queue-late&theme=light" 640 400
 shot mission-paused-dark-1280 "view=mission&paused=1" 1280 800
 shot mission-paused-dark-1024 "view=mission&paused=1" 1024 700
 shot mission-paused-light-1280 "view=mission&paused=1&theme=light" 1280 800
@@ -600,7 +589,6 @@ shot people-dense-dark-1024 "view=people&state=dense" 1024 700
 shot people-populated-dark-zoom200 "view=people" 640 1600
 shot people-holding-dark-1280 "view=people&turn=holding" 1280 800
 shot people-nudge-dark-1280 "view=people&turn=holding&nudged=1" 1280 800
-shot people-hide-codes-dark-1280 "view=people&turn=holding&hideCodes=1" 1280 800
 shot people-add-person-dark-1280 "view=people&dialog=add-person&person=1184276030002" 1280 800
 shot people-add-person-refused-dark-1280 "view=people&state=not-started&dialog=add-person&person=1184276030002" 1280 800
 shot people-expiry-dark-1280 "view=people&state=expiry" 1280 800
@@ -661,8 +649,6 @@ shot settings-blocks-empty-dark-1280x2000 "view=settings" 1280 2000
 shot settings-block-dialog-dark-1280 "view=settings&dialog=block" 1280 800
 shot settings-block-dialog-dark-1024 "view=settings&dialog=block" 1024 700
 shot settings-block-dialog-light-1280 "view=settings&dialog=block" 1280 800
-shot settings-block-dialog-in-event-dark-1280 "view=settings&dialog=block&paste=284019376512385024" 1280 900
-shot settings-block-dialog-in-event-light-1280 "view=settings&dialog=block&paste=284019376512385024" 1280 900
 shot settings-full-light-1280x2000 "view=settings&theme=light" 1280 2000
 shot settings-bot-search-dark-1280 "view=settings&dialog=bot&botPicker=1" 1280 800
 shot settings-bot-search-dark-1024 "view=settings&dialog=bot&botPicker=1" 1024 700
@@ -701,18 +687,12 @@ shot settings-bot-one-channel-light-640 "view=settings&dialog=bot&botChannels=on
 shot settings-bot-dialog-empty-dark-1280 "view=settings&dialog=bot&state=empty" 1280 800
 shot settings-bot-dialog-token-error-dark-1280 "view=settings&dialog=bot&botError=token" 1280 800
 shot settings-bot-dialog-test-error-dark-1280 "view=settings&dialog=bot&botError=test" 1280 800
-shot settings-bot-test-owner-dark-1280 "view=settings&dialog=bot&botIntent=on" 1280 800
-shot settings-bot-test-owner-dark-1024 "view=settings&dialog=bot&botIntent=on" 1024 700
-shot settings-bot-test-owner-dark-640 "view=settings&dialog=bot&botIntent=on" 640 900
-shot settings-bot-test-owner-light-1280 "view=settings&dialog=bot&botIntent=on&theme=light" 1280 800
-shot settings-bot-test-owner-light-1024 "view=settings&dialog=bot&botIntent=on&theme=light" 1024 700
-shot settings-bot-test-owner-light-640 "view=settings&dialog=bot&botIntent=on&theme=light" 640 900
-shot settings-bot-test-picker-dark-1280 "view=settings&dialog=bot&botIntent=on&botPicker=1" 1280 800
-shot settings-bot-test-picker-dark-1024 "view=settings&dialog=bot&botIntent=on&botPicker=1" 1024 700
-shot settings-bot-test-picker-dark-640 "view=settings&dialog=bot&botIntent=on&botPicker=1" 640 900
-shot settings-bot-test-picker-light-1280 "view=settings&dialog=bot&botIntent=on&botPicker=1&theme=light" 1280 800
-shot settings-bot-test-picker-light-1024 "view=settings&dialog=bot&botIntent=on&botPicker=1&theme=light" 1024 700
-shot settings-bot-test-picker-light-640 "view=settings&dialog=bot&botIntent=on&botPicker=1&theme=light" 640 900
+shot settings-bot-test-picker-dark-1280 "view=settings&dialog=bot&botPicker=1" 1280 800
+shot settings-bot-test-picker-dark-1024 "view=settings&dialog=bot&botPicker=1" 1024 700
+shot settings-bot-test-picker-dark-640 "view=settings&dialog=bot&botPicker=1" 640 900
+shot settings-bot-test-picker-light-1280 "view=settings&dialog=bot&botPicker=1&theme=light" 1280 800
+shot settings-bot-test-picker-light-1024 "view=settings&dialog=bot&botPicker=1&theme=light" 1024 700
+shot settings-bot-test-picker-light-640 "view=settings&dialog=bot&botPicker=1&theme=light" 640 900
 shot settings-bot-test-intent-off-dark-1280 "view=settings&dialog=bot" 1280 800
 shot settings-bot-test-intent-off-dark-1024 "view=settings&dialog=bot" 1024 700
 shot settings-bot-test-intent-off-dark-640 "view=settings&dialog=bot" 640 900
@@ -1090,7 +1070,8 @@ assert_text() {
   echo "verified $name"
 }
 
-assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
+# D-117: an expiry opens no card; it is one gap reason on the Queue card.
+assert_text mission-expiry "view=mission&state=expiry" "Expired: 10"
 assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
 assert_text people-delivery-risk "view=people&risk=1" "participants did not get the join DM"
 assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"

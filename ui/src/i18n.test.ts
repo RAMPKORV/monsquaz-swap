@@ -16,7 +16,7 @@ describe("i18n", () => {
   });
 
   it("builds the copyable join instructions", () => {
-    const text = joinInstructions("Europe/Stockholm", ["it", "xm"], 20);
+    const text = joinInstructions(["it", "xm"], 20);
     expect(text).toContain("1. Run /swap join in the server.");
     expect(text).toContain(
       "If the bot does not answer within a minute, you can run /swap join again.",
@@ -27,6 +27,10 @@ describe("i18n", () => {
       "2. The bot then sends your starter pack and says how many tracks you can edit.",
     );
     expect(text).not.toContain("timezone");
+    // Without a pack, step 2 says the cap once.
+    const noPack = joinInstructions(["it"], 20, "Classic", 0, "Strict", false, false);
+    expect(noPack).toContain("2. The bot then says how many tracks you can edit.");
+    expect(noPack).not.toMatch(/edit and says/);
     expect(text).not.toMatch(/\(\d+–20\)/);
     expect(text).not.toContain("{minimum}");
     expect(text).not.toMatch(/Set your timezone|option/);
@@ -44,16 +48,16 @@ describe("i18n", () => {
   });
 
   it("drops the run-it-again advice while the bot is online", () => {
-    const online = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 0, "Strict", true);
+    const online = joinInstructions(["it"], 20, "Classic", 0, "Strict", true);
     expect(online).not.toMatch(/run \/swap join again/i);
     expect(online).not.toMatch(/within a minute/i);
     expect(online).toContain("1. Run /swap join in the server.");
-    const offline = joinInstructions("Europe/Stockholm", ["it"], 20);
+    const offline = joinInstructions(["it"], 20);
     expect(offline).toMatch(/run \/swap join again/i);
   });
 
   it("names no cap and no timezone question in the strict options", () => {
-    const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
+    const text = joinInstructions(["it"], 20, "Classic", 4);
     // R1 #19: the "needs no numbers" sentence is gone.
     expect(text).not.toContain("needs no numbers");
     expect(text).not.toMatch(/\(\d+–20\)/);
@@ -62,7 +66,7 @@ describe("i18n", () => {
   });
 
   it("uses mode-specific copy in queue", () => {
-    const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Queue");
+    const text = joinInstructions(["it"], 20, "Queue");
     expect(text).toContain("The host sets how many tracks you claim.");
     // D-117: no participant timezone picker and no quiet hours.
     expect(text).not.toMatch(/quiet hours|Change timezone/);

@@ -1205,12 +1205,22 @@ fn tell_affected(
         if own.is_empty() {
             continue;
         }
+        // S11: an extension that went back names the deadline that holds now.
+        let due_at =
+            swap_db::AssignmentRepo::latest_for_participant(conn, event_id, &person.user_id)?
+                .filter(|turn| {
+                    matches!(
+                        turn.status,
+                        swap_core::AssignmentStatus::Claimed | swap_core::AssignmentStatus::Overdue
+                    )
+                })
+                .and_then(|turn| turn.due_at);
         enqueue_pending(
             conn,
             event_id,
             &PendingDelivery::Dm {
                 user_id: person.user_id.clone(),
-                content: loss_dm_text(&own),
+                content: loss_dm_text(&own, due_at),
             },
             now,
         )?;
@@ -1218,8 +1228,9 @@ fn tell_affected(
     Ok(())
 }
 
-/// The group of a lost change, in the words that the person reads.
-fn loss_line(entry: &swap_db::backup::LossEntry) -> String {
+/// The group of a lost change, in the words that the person reads, with
+/// the one next step when there is one (S11).
+fn loss_line(entry: &swap_db::backup::LossEntry, due_at: Option<i64>) -> String {
     let what = match entry.kind.as_str() {
         "extension" => "Your extension",
         "skip" => "Your skip",
@@ -1231,18 +1242,33 @@ fn loss_line(entry: &swap_db::backup::LossEntry) -> String {
         "delivery" => "A message to you",
         _ => "A change to you",
     };
+    let next = match entry.kind.as_str() {
+        "skip" => {
+            "You hold this track again. Send your file or press Skip on its card.".to_string()
+        }
+        "turn" | "quarantine" => "Send your file again.".to_string(),
+        "extension" => due_at.map_or_else(
+            || "Your track card shows your deadline.".to_string(),
+            |due_at| format!("Your deadline is <t:{due_at}:f>."),
+        ),
+        _ => String::new(),
+    };
     // D-113: the line names the kind of change, never the track code.
-    format!("{what} went back.")
+    if next.is_empty() {
+        format!("{what} went back.")
+    } else {
+        format!("{what} went back. {next}")
+    }
 }
 
 /// The one DM to a person that a restore touched (MSW-272).
-fn loss_dm_text(own: &[&swap_db::backup::LossEntry]) -> String {
+fn loss_dm_text(own: &[&swap_db::backup::LossEntry], due_at: Option<i64>) -> String {
     let mut text = String::from(
         "The host restored the swap from an earlier copy. These changes to you went back:",
     );
     for entry in own.iter().take(5) {
         text.push_str("\n- ");
-        text.push_str(&loss_line(entry));
+        text.push_str(&loss_line(entry, due_at));
     }
     if own.len() > 5 {
         text.push_str(&format!("\n- {} more changes.", own.len() - 5));
@@ -1322,6 +1348,42 @@ pub fn summary_text_with(
 
 #[cfg(test)]
 mod tests {
+    // scenario: A restore loss DM gives the next step
+    #[test]
+    fn a_loss_line_gives_the_next_step() {
+        let entry = |kind: &str| swap_db::backup::LossEntry {
+            event_id: "evt-1".to_string(),
+            kind: kind.to_string(),
+            action: String::new(),
+            at: 1,
+            track_code: Some("S7F3A".to_string()),
+            participant_id: Some("u1".to_string()),
+            participant_name: None,
+            subject: None,
+        };
+        let (skip, turn, extension, title) = (
+            entry("skip"),
+            entry("turn"),
+            entry("extension"),
+            entry("title"),
+        );
+        let text = super::loss_dm_text(&[&skip, &turn, &extension, &title], Some(99));
+        assert!(
+            text.contains("Your skip went back. You hold this track again. Send your file or press Skip on its card."),
+            "{text}"
+        );
+        assert!(
+            text.contains("Your turn went back. Send your file again."),
+            "{text}"
+        );
+        assert!(
+            text.contains("Your extension went back. Your deadline is <t:99:f>."),
+            "{text}"
+        );
+        assert!(text.contains("Your track title went back."), "{text}");
+        assert!(!text.contains("S7F3A"), "{text}");
+    }
+
     use super::*;
 
     #[test]

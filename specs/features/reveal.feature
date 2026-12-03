@@ -194,6 +194,11 @@ Feature: Reveal and album
     Then the bot opens a form with one note field
     And the field takes at most 300 characters
 
+  Scenario: The note form shows the current note
+    Given a participant who added a note to a submitted turn
+    When the participant presses "Add a note" again
+    Then the note field shows the current note
+
   Scenario: A note shows at the reveal next to the edit
     Given a participant who saved a note for one edit
     When the host builds the reveal
@@ -216,3 +221,9 @@ Feature: Reveal and album
     Given a revealed event
     When a participant sends a note
     Then the app refuses the note
+
+  Scenario: The queue reveal post names no batch
+    Given a queue event at the reveal
+    When the bot posts the reveal
+    Then the post lists the editors of each track in order
+    And the post does not name a batch

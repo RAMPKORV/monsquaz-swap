@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { AuditLogView } from "./views/AuditLog";
 import type { AuditEntry } from "./types";
+import { TrackNamesContext } from "./trackNames";
 
 const entries: AuditEntry[] = [
   {
@@ -264,5 +265,58 @@ describe("audit log keyboard", () => {
     expect(document.activeElement).toBe(rows[1]);
     fireEvent.keyDown(rows[1]!, { key: "ArrowUp" });
     expect(document.activeElement).toBe(rows[0]);
+  });
+});
+
+describe("AuditLogView with Hide names on (R2 M3)", () => {
+  const masked: AuditEntry[] = [
+    {
+      id: "audit-9",
+      at: "16 Nov, 21:00",
+      atSeconds: 1_794_855_600,
+      actor: "Kwame",
+      action: "Deadline extended",
+      subject: "Mira's seed · Kwame (Round 3)",
+      reason: "Kwame asked for six more hours.",
+      changes: [{ label: "Holder", before: "Hana", after: "Kwame" }],
+      details: [
+        { label: "Participant", value: "Kwame" },
+        { label: "Track code", value: "S7F3A" },
+      ],
+      code: "A-0042",
+      people: ["Hana", "Kwame", "Mira"],
+    },
+  ];
+
+  function renderMasked(hidden: boolean) {
+    render(
+      <TrackNamesContext.Provider value={{ owners: { S7F3A: "Mira" }, hidden }}>
+        <AuditLogView
+          entries={masked}
+          hasEvent
+          timezone="Europe/Stockholm"
+          onExport={vi.fn()}
+          onNavigate={vi.fn()}
+        />
+      </TrackNamesContext.Provider>,
+    );
+  }
+
+  // scenario: Hide names hides every name in the audit log
+  it("hides every person name and the seed owner when names are hidden", () => {
+    renderMasked(true);
+    const table = screen.getByRole("table");
+    expect(table).toHaveTextContent("A track · a person (Round 3)");
+    expect(table).not.toHaveTextContent(/Mira|Kwame|Hana/);
+    fireEvent.click(screen.getByText("A track · a person (Round 3)"));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).not.toHaveTextContent(/Mira|Kwame|Hana/);
+    // The code is internal: with names hidden it stays out of view too.
+    expect(dialog).not.toHaveTextContent("S7F3A");
+  });
+
+  it("shows the names when names are visible", () => {
+    renderMasked(false);
+    expect(screen.getByRole("table")).toHaveTextContent("Mira's seed · Kwame (Round 3)");
   });
 });

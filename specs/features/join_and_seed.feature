@@ -549,3 +549,14 @@ Feature: Joining and seeding
     When the host adds a seed for the person
     Then the person becomes seeded
     And the audit log names the host
+
+  Scenario: Queue mode names joining, never Round 1
+    Given a queue event before joining opens
+    When a member signs up, joining opens, and joining closes
+    Then each message to the member names joining
+    And no message to the member names Round 1
+
+  Scenario: The first messages say that a direct download link works
+    Given an open event in the join phase
+    When a member joins
+    Then the join message says once that a direct download link works for a big file

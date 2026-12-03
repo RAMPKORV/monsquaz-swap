@@ -5235,6 +5235,7 @@ dependencies = [
  "twilight-gateway",
  "twilight-http",
  "twilight-model",
+ "url",
  "wiremock",
 ]
 

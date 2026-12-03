@@ -50,51 +50,67 @@ pub fn link_in(content: &str) -> Option<&str> {
     })
 }
 
-/// The host of an `https://` link, in lowercase, without a port. `None` when
-/// the link is not a plain https link.
-pub fn link_host(url: &str) -> Option<String> {
-    if url.len() > MAX_LINK_CHARS || !url.get(..8)?.eq_ignore_ascii_case("https://") {
+/// The whole message text when it is one link and nothing else, or `None`
+/// (D-121). Whitespace and Discord's `<https://...>` form are allowed. A chat
+/// message that holds a link among other words is not a file.
+pub fn single_link(content: &str) -> Option<&str> {
+    let mut tokens = content.split_whitespace();
+    let token = tokens.next()?;
+    if tokens.next().is_some() {
         return None;
     }
-    let rest = &url[8..];
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if authority.contains('@') || authority.contains('\\') {
-        return None;
-    }
-    let host = if let Some(bracketed) = authority.strip_prefix('[') {
-        let (host, after) = bracketed.split_once(']')?;
-        if !(after.is_empty() || after.starts_with(':')) {
-            return None;
-        }
-        host
-    } else {
-        authority.split(':').next().unwrap_or_default()
-    };
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    if host.is_empty()
-        || !host
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'))
-    {
-        return None;
-    }
-    Some(host)
+    link_in(token)
 }
 
-/// The checks that need no network. `None` means the fetcher can try.
+/// The parsed host of a link, as the HTTP client sees it. The `url` crate
+/// turns `2130706433`, `0x7f000001`, `127.1` and `0177.0.0.1` into the IP
+/// address `127.0.0.1`, so every check reads this form, never the raw text.
+enum LinkHost {
+    Name(String),
+    Address(IpAddr),
+}
+
+fn parse_link(url: &str) -> Option<LinkHost> {
+    if url.len() > MAX_LINK_CHARS {
+        return None;
+    }
+    let parsed = url::Url::parse(url).ok()?;
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+        return None;
+    }
+    match parsed.host()? {
+        url::Host::Domain(name) => {
+            let name = name.trim_end_matches('.').to_ascii_lowercase();
+            (!name.is_empty()).then_some(LinkHost::Name(name))
+        }
+        url::Host::Ipv4(ip) => Some(LinkHost::Address(IpAddr::V4(ip))),
+        url::Host::Ipv6(ip) => Some(LinkHost::Address(IpAddr::V6(ip))),
+    }
+}
+
+/// The host of an `https://` link, in lowercase, without a port or
+/// brackets. An address host is in its normal form. `None` when the link is
+/// not a plain https link.
+pub fn link_host(url: &str) -> Option<String> {
+    Some(match parse_link(url)? {
+        LinkHost::Name(name) => name,
+        LinkHost::Address(ip) => ip.to_string(),
+    })
+}
+
+/// The checks that need no network. `None` means the fetcher can try. A link
+/// with an address instead of a name is always refused: a file host has a
+/// name, and an address skips the DNS check in the fetcher.
 pub fn link_refusal(url: &str) -> Option<LinkRefusal> {
-    let Some(host) = link_host(url) else {
-        return Some(LinkRefusal::NotHttps);
+    let host = match parse_link(url) {
+        None => return Some(LinkRefusal::NotHttps),
+        Some(LinkHost::Address(_)) => return Some(LinkRefusal::PrivateAddress),
+        Some(LinkHost::Name(name)) => name,
     };
     if is_discord_host(&host) {
         return Some(LinkRefusal::Discord);
     }
     if host == "localhost" || host.ends_with(".localhost") {
-        return Some(LinkRefusal::PrivateAddress);
-    }
-    if let Ok(ip) = host.parse::<IpAddr>()
-        && !is_public_ip(ip)
-    {
         return Some(LinkRefusal::PrivateAddress);
     }
     None
@@ -132,6 +148,12 @@ fn is_public_v4(ip: Ipv4Addr) -> bool {
         || a >= 240)
 }
 
+fn v4_from(high: u16, low: u16) -> Ipv4Addr {
+    Ipv4Addr::from((u32::from(high) << 16) | u32::from(low))
+}
+
+/// Only global unicast (2000::/3) is public, less its special blocks. An
+/// address that carries an IPv4 address is judged by that address.
 fn is_public_v6(ip: Ipv6Addr) -> bool {
     if let Some(v4) = ip.to_ipv4_mapped() {
         return is_public_v4(v4);
@@ -139,15 +161,18 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
     let segments = ip.segments();
     // NAT64 (64:ff9b::/96) carries an IPv4 address in the low 32 bits.
     if segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
-        let [.., high, low] = segments;
-        return is_public_v4(Ipv4Addr::from((u32::from(high) << 16) | u32::from(low)));
+        return is_public_v4(v4_from(segments[6], segments[7]));
     }
-    !(ip.is_loopback()
-        || ip.is_unspecified()
-        || ip.is_multicast()
-        || (segments[0] & 0xfe00) == 0xfc00
-        || (segments[0] & 0xffc0) == 0xfe80
-        || (segments[0] == 0x2001 && segments[1] == 0x0db8))
+    // 6to4 (2002::/16) carries an IPv4 address in bits 16 to 47.
+    if segments[0] == 0x2002 {
+        return is_public_v4(v4_from(segments[1], segments[2]));
+    }
+    let global_unicast = (segments[0] & 0xe000) == 0x2000;
+    // 2001::/23 holds Teredo (2001::/32) and other IETF special blocks.
+    let ietf_special = segments[0] == 0x2001 && segments[1] < 0x0200;
+    let documentation = (segments[0] == 0x2001 && segments[1] == 0x0db8)
+        || (segments[0] == 0x3fff && segments[1] < 0x1000);
+    global_unicast && !ietf_special && !documentation
 }
 
 /// A safe file name from the last path part of a link. Only letters, digits,
@@ -215,7 +240,11 @@ mod tests {
             link_refusal("https://user:pw@files.example.com/a.it"),
             Some(LinkRefusal::NotHttps)
         );
-        assert_eq!(link_refusal("https:///a.it"), Some(LinkRefusal::NotHttps));
+        assert_eq!(link_refusal("https://"), Some(LinkRefusal::NotHttps));
+        assert_eq!(
+            link_refusal("https://:443/a.it"),
+            Some(LinkRefusal::NotHttps)
+        );
         assert_eq!(
             link_refusal("https://cdn.discordapp.com/attachments/1/2/a.it"),
             Some(LinkRefusal::Discord)
@@ -245,11 +274,97 @@ mod tests {
         }
     }
 
+    // scenario: The bot refuses a link to a private address
+    #[test]
+    fn an_address_in_any_form_is_refused() {
+        for url in [
+            "https://2130706433/a.it",
+            "https://0x7f000001/a.it",
+            "https://127.1/a.it",
+            "https://0177.0.0.1:8443/a.it",
+            "https://10.1/a.it",
+            "https://0xa.1.2.3/a.it",
+            "https://127.0.0.1./a.it",
+            "https://[::7f00:1]/a.it",
+            "https://[2002:7f00:1::]/a.it",
+            "https://[2001::1]/a.it",
+            "https://[fec0::1]/a.it",
+            "https://[64:ff9b::a00:1]/a.it",
+            // A public address is refused too: a file host has a name.
+            "https://93.184.216.34/a.it",
+            "https://[2606:4700::1111]/a.it",
+        ] {
+            assert_eq!(
+                link_refusal(url),
+                Some(LinkRefusal::PrivateAddress),
+                "{url}"
+            );
+        }
+        assert_eq!(
+            link_host("https://2130706433/a.it").as_deref(),
+            Some("127.0.0.1")
+        );
+        assert_eq!(link_host("https://[::1]:8443/").as_deref(), Some("::1"));
+        assert_eq!(
+            link_host("https://Files.Example.COM./a").as_deref(),
+            Some("files.example.com")
+        );
+    }
+
     #[test]
     fn public_addresses_are_public() {
-        assert!(is_public_ip("93.184.216.34".parse().unwrap()));
-        assert!(is_public_ip("2606:4700::1111".parse().unwrap()));
-        assert!(!is_public_ip("64:ff9b::7f00:1".parse().unwrap()));
+        for public in [
+            "93.184.216.34",
+            "2606:4700::1111",
+            "2002:5db8:d822::1",
+            "64:ff9b::5db8:d822",
+        ] {
+            assert!(is_public_ip(public.parse().unwrap()), "{public}");
+        }
+        for private in [
+            "64:ff9b::7f00:1",
+            "64:ff9b:1::1",
+            "::",
+            "::1",
+            "::7f00:1",
+            "::5db8:d822",
+            "::ffff:10.0.0.1",
+            "2002:c0a8:1::1",
+            "2002:7f00:1::",
+            "2001::1",
+            "2001:0:4136:e378::1",
+            "2001:db8::1",
+            "3fff::1",
+            "fc00::1",
+            "fd12::1",
+            "fe80::1",
+            "fec0::1",
+            "ff02::1",
+            "100::1",
+        ] {
+            assert!(!is_public_ip(private.parse().unwrap()), "{private}");
+        }
+    }
+
+    #[test]
+    fn only_a_message_that_is_one_link_carries_a_link() {
+        assert_eq!(
+            single_link("  <https://files.example.com/a.it>\n"),
+            Some("https://files.example.com/a.it")
+        );
+        assert_eq!(
+            single_link("https://files.example.com/a.it"),
+            Some("https://files.example.com/a.it")
+        );
+        assert_eq!(
+            single_link("inspired by https://files.example.com/a.it"),
+            None
+        );
+        assert_eq!(
+            single_link("https://a.example/a.it https://b.example/b.it"),
+            None
+        );
+        assert_eq!(single_link(""), None);
     }
 
     #[test]
@@ -257,7 +372,7 @@ mod tests {
         use crate::{DmAttachment, InboundDm, MessageId};
         let link = InboundDm {
             message_id: MessageId::new("m-1"),
-            content: "here: https://files.example.com/a.it".to_string(),
+            content: " <https://files.example.com/a.it>\n".to_string(),
             attachments: Vec::new(),
         };
         let files = link.files();
@@ -276,6 +391,13 @@ mod tests {
             ..link
         };
         assert_eq!(both.files(), vec![attached], "an attachment wins");
+
+        let chat = InboundDm {
+            message_id: MessageId::new("m-2"),
+            content: "inspired by https://files.example.com/a.it".to_string(),
+            attachments: Vec::new(),
+        };
+        assert!(chat.files().is_empty(), "a link among words is not a file");
     }
 
     #[test]

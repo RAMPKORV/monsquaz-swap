@@ -684,11 +684,11 @@ impl DiscordPort for HttpDiscordPort {
             id: None,
             label: None,
             max_length: Some(modal.max_length),
-            min_length: Some(1),
+            min_length: Some(u16::from(modal.required)),
             placeholder: modal.numeric.then(|| "A whole number".to_string()),
-            required: Some(true),
+            required: Some(modal.required),
             style: TextInputStyle::Short,
-            value: None,
+            value: modal.value,
         };
         let response = InteractionResponse {
             kind: InteractionResponseType::Modal,
@@ -906,7 +906,12 @@ pub struct HttpAttachmentFetcher {
     client: reqwest::Client,
     link_client: reqwest::Client,
     prefixes: Vec<String>,
+    /// The offline link check. Production uses `link_refusal`; only a unit
+    /// test swaps it to reach a local server.
+    link_check: LinkCheck,
 }
+
+type LinkCheck = fn(&str) -> Option<crate::link::LinkRefusal>;
 
 /// The total time for one link download. A 20 MiB file on a slow line fits.
 const LINK_TIMEOUT_SECS: u64 = 120;
@@ -933,6 +938,18 @@ impl reqwest::dns::Resolve for PublicResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         let host = name.as_str().to_string();
         Box::pin(async move {
+            // hyper does not resolve an address host, but a name that reads
+            // as an address must never reach the network either.
+            if host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok()
+            {
+                return Err(Box::new(LinkStop(AttachmentError::Link(
+                    crate::link::LinkRefusal::PrivateAddress,
+                )))
+                    as Box<dyn std::error::Error + Send + Sync>);
+            }
             let addresses: Vec<std::net::SocketAddr> =
                 tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
             if addresses.is_empty()
@@ -952,12 +969,12 @@ impl reqwest::dns::Resolve for PublicResolver {
 
 /// Follow at most `MAX_LINK_REDIRECTS` redirects, and only to a link that
 /// passes the same checks as the first one.
-fn link_redirects() -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(|attempt| {
+fn link_redirects(check: LinkCheck) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(move |attempt| {
         if attempt.previous().len() > crate::link::MAX_LINK_REDIRECTS {
             return attempt.error(LinkStop(AttachmentError::TooManyRedirects));
         }
-        match crate::link::link_refusal(attempt.url().as_str()) {
+        match check(attempt.url().as_str()) {
             Some(refusal) => attempt.error(LinkStop(AttachmentError::Link(refusal))),
             None => attempt.follow(),
         }
@@ -1028,19 +1045,48 @@ impl HttpAttachmentFetcher {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|error| AttachmentError::Transport(error.to_string()))?;
+        // No proxy: a system proxy must not see a participant link or
+        // reach an address that the resolver refuses.
         let link_client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(LINK_TIMEOUT_SECS))
             .connect_timeout(std::time::Duration::from_secs(LINK_CONNECT_TIMEOUT_SECS))
-            .redirect(link_redirects())
+            .redirect(link_redirects(crate::link::link_refusal))
             .dns_resolver(std::sync::Arc::new(PublicResolver))
             .https_only(true)
+            .no_proxy()
             .build()
             .map_err(|error| AttachmentError::Transport(error.to_string()))?;
         Ok(Self {
             client,
             link_client,
             prefixes,
+            link_check: crate::link::link_refusal,
         })
+    }
+
+    /// A fetcher whose link client also reaches plain http on 127.0.0.1, so
+    /// a unit test runs the real redirect, size, type, and timeout code
+    /// against a local server. Every other link gets the production check.
+    #[cfg(test)]
+    fn for_local_test(timeout: std::time::Duration) -> Self {
+        fn local_check(url: &str) -> Option<crate::link::LinkRefusal> {
+            if url.starts_with("http://127.0.0.1:") {
+                return None;
+            }
+            crate::link::link_refusal(url)
+        }
+        let link_client = reqwest::Client::builder()
+            .timeout(timeout)
+            .redirect(link_redirects(local_check))
+            .dns_resolver(std::sync::Arc::new(PublicResolver))
+            .no_proxy()
+            .build()
+            .expect("the test link client must build");
+        Self {
+            link_client,
+            link_check: local_check,
+            ..Self::new().expect("the attachment HTTP client must build")
+        }
     }
 }
 
@@ -1075,7 +1121,7 @@ impl AttachmentFetcher for HttpAttachmentFetcher {
     }
 
     async fn fetch_link(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>, AttachmentError> {
-        if let Some(refusal) = crate::link::link_refusal(url) {
+        if let Some(refusal) = (self.link_check)(url) {
             return Err(AttachmentError::Link(refusal));
         }
         let response = self
@@ -1176,6 +1222,207 @@ mod tests {
                 )))
             ),
             "{error}"
+        );
+    }
+
+    /// One canned answer of the local test server.
+    #[derive(Clone)]
+    enum Reply {
+        /// Raw response head and body; the server closes the connection.
+        Raw(String, Vec<u8>),
+        /// Never answer.
+        Hang,
+    }
+
+    /// A plain HTTP/1.1 server on 127.0.0.1 that answers each path with its
+    /// canned reply and records every requested path.
+    async fn serve(
+        routes: Vec<(&'static str, Reply)>,
+    ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let hits = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = hits.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let routes = routes.clone();
+                let seen = seen.clone();
+                tokio::spawn(async move {
+                    let mut head = Vec::new();
+                    let mut buffer = [0_u8; 1024];
+                    while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+                        match socket.read(&mut buffer).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(read) => head.extend_from_slice(&buffer[..read]),
+                        }
+                    }
+                    let head = String::from_utf8_lossy(&head);
+                    let path = head.split_whitespace().nth(1).unwrap_or("/").to_string();
+                    seen.lock().unwrap().push(path.clone());
+                    match routes
+                        .iter()
+                        .find(|(route, _)| *route == path)
+                        .map(|(_, r)| r)
+                    {
+                        Some(Reply::Raw(head, body)) => {
+                            let _ = socket.write_all(head.as_bytes()).await;
+                            let _ = socket.write_all(body).await;
+                        }
+                        Some(Reply::Hang) => {
+                            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                        }
+                        None => {
+                            let _ = socket
+                                .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                                .await;
+                        }
+                    }
+                    let _ = socket.shutdown().await;
+                });
+            }
+        });
+        (base, hits)
+    }
+
+    fn file(body: &[u8], content_type: &str) -> Reply {
+        Reply::Raw(
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            ),
+            body.to_vec(),
+        )
+    }
+
+    fn redirect(location: &str) -> Reply {
+        Reply::Raw(
+            format!(
+                "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            ),
+            Vec::new(),
+        )
+    }
+
+    fn local_fetcher() -> HttpAttachmentFetcher {
+        HttpAttachmentFetcher::for_local_test(std::time::Duration::from_secs(5))
+    }
+
+    #[tokio::test]
+    async fn the_production_fetcher_never_reaches_a_local_server() {
+        let (base, hits) = serve(vec![("/a.it", file(b"IMPM", "application/octet-stream"))]).await;
+        let production = HttpAttachmentFetcher::new().unwrap();
+        assert_eq!(
+            production.fetch_link(&format!("{base}/a.it"), 100).await,
+            Err(AttachmentError::Link(crate::link::LinkRefusal::NotHttps))
+        );
+        let https = base.replace("http://", "https://");
+        assert_eq!(
+            production.fetch_link(&format!("{https}/a.it"), 100).await,
+            Err(AttachmentError::Link(
+                crate::link::LinkRefusal::PrivateAddress
+            ))
+        );
+        // The local fetcher reaches it, so the server is really there.
+        assert_eq!(
+            local_fetcher()
+                .fetch_link(&format!("{base}/a.it"), 100)
+                .await,
+            Ok(b"IMPM".to_vec())
+        );
+        assert_eq!(hits.lock().unwrap().as_slice(), ["/a.it"]);
+    }
+
+    #[tokio::test]
+    async fn the_link_fetcher_follows_three_redirects_and_refuses_a_fourth() {
+        let (base, _) = serve(vec![
+            ("/r4", redirect("/r3")),
+            ("/r3", redirect("/r2")),
+            ("/r2", redirect("/r1")),
+            ("/r1", redirect("/a.it")),
+            ("/a.it", file(b"IMPM", "application/octet-stream")),
+        ])
+        .await;
+        let fetcher = local_fetcher();
+        assert_eq!(
+            fetcher.fetch_link(&format!("{base}/r3"), 100).await,
+            Ok(b"IMPM".to_vec())
+        );
+        assert_eq!(
+            fetcher.fetch_link(&format!("{base}/r4"), 100).await,
+            Err(AttachmentError::TooManyRedirects)
+        );
+    }
+
+    // scenario: The bot refuses a link to a private address
+    #[tokio::test]
+    async fn a_redirect_to_a_private_address_is_refused_before_it_connects() {
+        let (base, hits) = serve(vec![
+            ("/numeric", redirect("https://2130706433/a.it")),
+            ("/lan", redirect("https://[::ffff:192.168.0.1]/a.it")),
+            ("/loopback-name", redirect("https://localhost/a.it")),
+        ])
+        .await;
+        let fetcher = local_fetcher();
+        for path in ["/numeric", "/lan", "/loopback-name"] {
+            assert_eq!(
+                fetcher.fetch_link(&format!("{base}{path}"), 100).await,
+                Err(AttachmentError::Link(
+                    crate::link::LinkRefusal::PrivateAddress
+                )),
+                "{path}"
+            );
+        }
+        assert_eq!(
+            hits.lock().unwrap().as_slice(),
+            ["/numeric", "/lan", "/loopback-name"],
+            "no request leaves for a refused target"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_body_over_the_cap_is_refused_while_it_streams() {
+        let big = vec![7_u8; 4096];
+        let (base, _) = serve(vec![
+            (
+                "/no-length",
+                Reply::Raw(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n"
+                        .to_string(),
+                    big.clone(),
+                ),
+            ),
+            ("/declared", file(&big, "application/octet-stream")),
+        ])
+        .await;
+        let fetcher = local_fetcher();
+        for path in ["/no-length", "/declared"] {
+            assert_eq!(
+                fetcher.fetch_link(&format!("{base}{path}"), 1000).await,
+                Err(AttachmentError::TooLarge),
+                "{path}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_web_page_and_a_slow_link_are_refused() {
+        let (base, _) = serve(vec![
+            ("/page", file(b"<html></html>", "text/html; charset=utf-8")),
+            ("/slow", Reply::Hang),
+        ])
+        .await;
+        let fetcher = HttpAttachmentFetcher::for_local_test(std::time::Duration::from_millis(300));
+        assert_eq!(
+            fetcher.fetch_link(&format!("{base}/page"), 1000).await,
+            Err(AttachmentError::WebPage)
+        );
+        assert_eq!(
+            fetcher.fetch_link(&format!("{base}/slow"), 1000).await,
+            Err(AttachmentError::Transport("the link timed out".to_string()))
         );
     }
 

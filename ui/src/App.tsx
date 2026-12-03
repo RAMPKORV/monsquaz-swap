@@ -4,7 +4,7 @@ import { botState, gatewayFromBotHealth, type BotState } from "./botState";
 import { formatDuration, formatInstant, localZone } from "./format";
 import { reportProblem } from "./report";
 import { TrackNamesContext, capital, maskNames, trackName, type TrackNames } from "./trackNames";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import packageInfo from "../package.json";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -223,31 +223,30 @@ export default function App() {
   const [carriedFillIn, setCarriedFillIn] = useState<FillInTarget | null>(null);
   // R1 #14: Setup's "Upload the starter pack" opens the picker on mission control.
   const [carriedUpload, setCarriedUpload] = useState(false);
-  const [streamSafe, setStreamSafe] = useState(() => {
-    const stored = window.sessionStorage.getItem("msw.reveal.streamSafe");
-    if (stored === "0") {
-      return false;
+  // D-113 / R2 S2: one screen-sharing switch for the whole app. The top bar
+  // and the reveal header change the same state, and every view reads it.
+  const [hideNames, setHideNamesState] = useState(() => {
+    const stored = window.sessionStorage.getItem("msw.hideNames");
+    if (stored === "0" || stored === "1") {
+      return stored === "1";
     }
-    if (stored === "1") {
-      return true;
-    }
-    return new URLSearchParams(window.location.search).get("stream") !== "0";
+    return new URLSearchParams(window.location.search).get("hideNames") === "1";
   });
   // A published reveal shows the published data (names) unless the host hid
   // them for screen sharing. The preview stays hidden by default (MSW-243).
-  const streamSafeChosen = useRef(false);
+  const hideNamesChosen = useRef(false);
+  const setHideNames = useCallback((hidden: boolean) => {
+    hideNamesChosen.current = true;
+    setHideNamesState(hidden);
+  }, []);
   useEffect(() => {
-    if (revealPackage?.published && !streamSafeChosen.current) {
-      setStreamSafe(false);
+    if (revealPackage?.published && !hideNamesChosen.current) {
+      setHideNamesState(false);
     }
   }, [revealPackage?.published]);
-  // D-113: one screen-sharing switch masks every seed owner name.
-  const [hideNames, setHideNames] = useState(
-    () => new URLSearchParams(window.location.search).get("hideNames") === "1",
-  );
   const trackNames = useMemo<TrackNames>(
     () => ({ owners: mission?.trackOwners ?? {}, hidden: hideNames, setHidden: setHideNames }),
-    [mission?.trackOwners, hideNames],
+    [mission?.trackOwners, hideNames, setHideNames],
   );
   const [settings, setSettings] = useState<HostSettings | null>(null);
   const [originalSettings, setOriginalSettings] = useState<HostSettings | null>(null);
@@ -578,14 +577,14 @@ export default function App() {
   }, [resolvedTheme]);
 
   useEffect(() => {
-    window.sessionStorage.setItem("msw.reveal.streamSafe", streamSafe ? "1" : "0");
-  }, [streamSafe]);
+    window.sessionStorage.setItem("msw.hideNames", hideNames ? "1" : "0");
+  }, [hideNames]);
 
   // The reveal always opens stream-safe. An explicit `stream=0` is a review
   // override for the design gate; it is not a participant or host control.
   useEffect(() => {
     if (view === "reveal" && new URLSearchParams(window.location.search).get("stream") !== "0") {
-      setStreamSafe(true);
+      setHideNamesState(true);
     }
   }, [view]);
 
@@ -850,7 +849,7 @@ export default function App() {
       setView("setup");
       setToast(
         label === "Open participation settings"
-          ? "Set Participation to Cap-limited."
+          ? 'Set Participation to "Each person edits up to their claim cap".'
           : "Change the claim cap.",
       );
       window.requestAnimationFrame(() => {
@@ -1871,12 +1870,9 @@ export default function App() {
     ) : view === "reveal" && revealPackage ? (
       <RevealView
         data={revealPackage}
-        streamSafe={streamSafe}
+        streamSafe={hideNames}
         audio={mission?.audio}
-        onStreamSafeChange={(value) => {
-          streamSafeChosen.current = true;
-          setStreamSafe(value);
-        }}
+        onStreamSafeChange={setHideNames}
         onAction={(message) => {
           if (message === "Open event setup") {
             void notify(message);
@@ -2105,6 +2101,24 @@ export default function App() {
               initiallyOpen={initialStatusMenuOpen}
               onOpenSettings={() => setView("settings")}
             />
+            {/* The reveal header carries the same switch with its confirm. */}
+            {view === "reveal" ? null : (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Hide names"
+                aria-pressed={hideNames}
+                data-read-only-allowed="true"
+                title={
+                  hideNames
+                    ? "Names are hidden for screen sharing"
+                    : "Hide names for screen sharing"
+                }
+                onClick={() => setHideNames(!hideNames)}
+              >
+                <Icon name={hideNames ? "eye-off" : "eye"} size={18} />
+              </button>
+            )}
             <button
               type="button"
               className="icon-button"

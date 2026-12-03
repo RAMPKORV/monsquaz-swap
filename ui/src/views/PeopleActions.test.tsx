@@ -63,6 +63,7 @@ function event(): EventSummary {
     fillInFlow: "host_appoints",
     fillInWindowHours: 24,
     fillInClaimWindowHours: 6,
+    roundWindowHours: 24,
     revealEstimateAt: null,
   } as EventSummary;
 }

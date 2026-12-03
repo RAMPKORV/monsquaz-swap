@@ -28,7 +28,9 @@ pub use gateway::{
 pub use http::{HttpAttachmentFetcher, HttpDiscordPort};
 pub use ids::{DiscordChannelId, DiscordGuildId, DiscordUserId, MessageId};
 pub use inbound::{DmAttachment, InboundEvent, InteractionRef};
-pub use link::{LinkRefusal, MAX_LINK_REDIRECTS, is_public_ip, link_host, link_in, link_refusal};
+pub use link::{
+    LinkRefusal, MAX_LINK_REDIRECTS, is_public_ip, link_host, link_in, link_refusal, single_link,
+};
 pub use port::{
     AttachmentError, AttachmentFetcher, Button, ButtonStyle, ChannelMessage, DiscordError,
     DiscordPort, EphemeralReply, FakeAttachmentFetcher, FakeDiscord, InboundDm, InteractionReply,

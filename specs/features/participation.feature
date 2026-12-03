@@ -102,3 +102,11 @@ Feature: Participation, availability, and schedule visibility
     Then the bot confirms the pause
     And the confirmation states that the open offer is still theirs
     And the confirmation names the claim time
+
+  Scenario: The pause button asks first and names the turns it gives up
+    Given a participant with planned turns in later rounds
+    When the participant presses Pause new offers on the track card
+    Then the bot asks for a confirmation that names the turns that the participant gives up
+    And the readiness of the participant does not change
+    When the participant presses Pause
+    Then the participant is paused

@@ -31,6 +31,7 @@
             }
           ],
           "id": "audit-9",
+          "people": [],
           "reason": "The host opened the round.",
           "subject": "R3"
         },
@@ -51,13 +52,17 @@
               "value": "SkippedBeforeClaim"
             },
             {
-              "label": "Track",
+              "label": "Track code",
               "value": "SHCB7Z"
             }
           ],
           "id": "audit-8",
+          "people": [
+            "Ilya",
+            "Jonas"
+          ],
           "reason": "The participant skipped the turn.",
-          "subject": "SHCB7Z · Ilya"
+          "subject": "Jonas's seed · Ilya"
         },
         {
           "action": "Round opened",
@@ -85,6 +90,7 @@
             }
           ],
           "id": "audit-7",
+          "people": [],
           "reason": "The host opened the round.",
           "subject": "R2"
         },
@@ -102,6 +108,7 @@
             }
           ],
           "id": "audit-6",
+          "people": [],
           "reason": "The host locked the schedule and started the event.",
           "subject": "Plan v1"
         },
@@ -119,6 +126,7 @@
             }
           ],
           "id": "audit-5",
+          "people": [],
           "reason": "The planner generated a draft schedule.",
           "subject": "Plan v1"
         },
@@ -140,6 +148,7 @@
             }
           ],
           "id": "audit-4",
+          "people": [],
           "reason": "The host closed the seed round and fixed the participants.",
           "subject": "Seed round"
         },
@@ -165,6 +174,7 @@
             }
           ],
           "id": "audit-3",
+          "people": [],
           "reason": "The host opened the seed round.",
           "subject": "R01"
         },
@@ -194,6 +204,7 @@
             }
           ],
           "id": "audit-2",
+          "people": [],
           "reason": "The host uploaded the starter pack.",
           "subject": "Starter pack"
         },
@@ -291,6 +302,7 @@
             }
           ],
           "id": "audit-1",
+          "people": [],
           "reason": "The host created the event.",
           "subject": "Night Shift Vol. 2"
         }
@@ -383,6 +395,7 @@
         "rotation": "Participants",
         "round": 3,
         "roundDeadlineAt": 1795798800,
+        "roundWindowHours": 48,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -932,6 +945,7 @@
         "rotation": "Participants",
         "round": 3,
         "roundDeadlineAt": 1795798800,
+        "roundWindowHours": 48,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -1367,6 +1381,7 @@
         "rotation": "Participants",
         "round": 3,
         "roundDeadlineAt": 1795798800,
+        "roundWindowHours": 48,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -3868,7 +3883,6 @@
         "deadlines": true,
         "releases": true
       },
-      "retentionDays": 90,
       "revealChannelId": "1184276040002",
       "revealChannelName": "swap-reveal",
       "theme": "system",
@@ -3884,7 +3898,7 @@
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
-        "finalRoundWindowHours": 48,
+        "finalRoundWindowHours": null,
         "groupCount": 2,
         "groupMode": "Manual",
         "groupSize": 7,
@@ -3933,6 +3947,7 @@
         "rotation": "Participants",
         "round": 3,
         "roundDeadlineAt": 1795798800,
+        "roundWindowHours": 48,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
         "seedRoundOpen": false,
@@ -3947,9 +3962,10 @@
       ],
       "locked": true,
       "lockedWhen": "after the participants are fixed",
+      "maxFileMib": 20,
       "minExchangeRounds": 11,
       "notice": null,
-      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Open the zip in OpenMPT and use the files in it.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the seed deadline, not the zip.\nDo not write your name in the file. The next person can read the names inside it.",
+      "packPreview": "Starter pack night-shift-pack.zip. Use a computer with a tracker (free: OpenMPT). Get OpenMPT at openmpt.org. A tracker is a music app that edits these files.\n1. Unzip it, then open the module in OpenMPT.\n2. Make one or two minutes of music. An unfinished idea is fine.\n3. Export it as .mptm. Send the file here before the deadline, not the zip. A file too big to attach? Send a direct download link to it instead, alone in its message.\nDo not write your name in the file. The next person can read the names inside it.",
       "roundLengthFromRound": 4,
       "roundLengthLockedReason": null,
       "roundLengthMaxHours": 336,

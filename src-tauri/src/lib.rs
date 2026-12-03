@@ -117,6 +117,23 @@ fn health() -> Health {
     }
 }
 
+/// What a close of the main window does.
+#[derive(Debug, PartialEq, Eq)]
+enum CloseAction {
+    /// The window hides; the app and the bot keep running in the tray.
+    HideToTray,
+    /// No tray: the app closes, so the host is never left without a window.
+    Close,
+}
+
+fn close_action(tray_ready: bool) -> CloseAction {
+    if tray_ready {
+        CloseAction::HideToTray
+    } else {
+        CloseAction::Close
+    }
+}
+
 /// Open the log for this run. Called first by `main`, before the webview.
 pub fn start_logging() {
     if !logging::enabled() {
@@ -133,10 +150,7 @@ pub fn run() {
     let builder = preview::register_protocol(tauri::Builder::default());
     let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            host::show_main_window(app);
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
@@ -178,7 +192,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
-                && host::tray_ready()
+                && close_action(host::tray_ready()) == CloseAction::HideToTray
             {
                 let _ = window.hide();
                 api.prevent_close();
@@ -327,6 +341,50 @@ pub(crate) async fn off_main_thread<T: Send + 'static>(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    // scenario: Closing the window keeps the bot online
+    #[test]
+    fn closing_the_window_hides_it_to_the_tray_and_quit_exits() {
+        // With a tray, a close hides the window: the process and the bot run on.
+        assert_eq!(close_action(true), CloseAction::HideToTray);
+        // Without a tray the host could not reach the app again, so it closes.
+        assert_eq!(close_action(false), CloseAction::Close);
+        assert_eq!(host::tray_action("open"), Some(host::TrayAction::Open));
+        assert_eq!(host::tray_action("quit"), Some(host::TrayAction::Quit));
+        assert_eq!(host::tray_action("other"), None);
+        // Quit exits the app; the exit handler stops the bot before the
+        // process (and its database connections) ends.
+        let source = include_str!("lib.rs");
+        let exit = source
+            .find("RunEvent::ExitRequested")
+            .expect("an exit handler");
+        assert!(source[exit..].contains("live.stop()"));
+    }
+
+    // scenario: A second instance is refused
+    #[test]
+    fn a_second_instance_only_raises_the_first_window() {
+        // The single-instance plugin is the first thing the builder registers,
+        // so a second start exits before `setup` can start a bot session.
+        let source = include_str!("lib.rs");
+        let run = source.find("pub fn run()").expect("the run function");
+        let plugin = source[run..]
+            .find("tauri_plugin_single_instance::init")
+            .expect("the single-instance plugin");
+        let setup = source[run..].find(".setup(").expect("the setup hook");
+        assert!(plugin < setup);
+        // The callback in the first instance raises its window and starts
+        // nothing.
+        let callback = &source[run + plugin..run + setup];
+        let callback = &callback[..callback.find(".plugin(tauri_plugin_notification").unwrap()];
+        assert!(
+            callback.contains("host::show_main_window(app)"),
+            "{callback}"
+        );
+        assert!(!callback.contains("start"), "{callback}");
+    }
+
     // MSW-147: only `health`, which does no I/O, may run on the main thread.
     // A recorded chore check, not a Gherkin scenario: the owner dropped the
     // "window does not freeze" scenario and kept this guard.

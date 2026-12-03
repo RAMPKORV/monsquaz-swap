@@ -189,6 +189,7 @@ fn the_stop_freezes_further_dispatch() {
 }
 
 // scenario: With auto-skip on, a queue deadline miss returns the track after the grace
+// scenario: With auto-skip on, the overdue message says when the bot skips
 #[test]
 fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
     let fixture = Fixture::started(
@@ -222,6 +223,19 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
 
     // During the grace the turn is overdue and the host can decide.
     let report = tick_deadlines(&fixture.db, due).unwrap();
+    // S6: the overdue DM says when the bot skips the turn.
+    let skip_at = due + 2 * 60 * 60;
+    let overdue: Vec<String> = swap_db::DeliveryRepo::pending(fixture.db.conn(), 500)
+        .unwrap()
+        .into_iter()
+        .map(|record| String::from_utf8_lossy(&record.payload).into_owned())
+        .collect();
+    assert!(
+        overdue.iter().any(|payload| payload.contains(&format!(
+            "If no file arrives by <t:{skip_at}:F>, the bot skips this turn."
+        ))),
+        "{overdue:?}"
+    );
     assert_eq!(report.missed_edits, 0, "the grace holds the track");
     assert_eq!(
         AssignmentRepo::get(fixture.db.conn(), &offer.id)
@@ -246,9 +260,8 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
         .map(|record| String::from_utf8_lossy(&record.payload).into_owned())
         .collect();
     assert!(
-        queued
-            .iter()
-            .any(|payload| payload.contains("the queue offers it to the next person")),
+        queued.iter().any(|payload| payload
+            .contains("Your time on your turn 1 ran out, so the track goes to someone else.")),
         "{queued:?}"
     );
     assert!(

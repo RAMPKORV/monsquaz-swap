@@ -106,18 +106,20 @@ pub fn open_seed_round(
         [only] => format!("Use {}.", format_phrase(only)),
         _ => String::new(),
     };
+    let queue = settings.mode == crate::settings::Mode::Queue;
     for participant in ParticipantRepo::list_for_event(&transaction, event_id)? {
         let delivery = match (participant.membership, &pack) {
             (Membership::Seeded, _) => PendingDelivery::Dm {
                 user_id: participant.user_id.clone(),
-                content: crate::copy::ROUND_ONE_STARTED_SEEDED.to_string(),
+                content: crate::copy::round_one_started_seeded(queue).to_string(),
             },
             (Membership::SignedUp, Some(pack)) => PendingDelivery::Pack {
                 user_id: participant.user_id.clone(),
                 filename: pack.filename.clone(),
                 sha256: pack.sha256.clone(),
                 caption: format!(
-                    "Round 1 has started. {}",
+                    "{} {}",
+                    crate::copy::round_one_started_pack(queue),
                     pack_caption(
                         &pack.filename,
                         deadline_at,
@@ -128,7 +130,7 @@ pub fn open_seed_round(
             },
             (Membership::SignedUp, None) => PendingDelivery::Dm {
                 user_id: participant.user_id.clone(),
-                content: crate::copy::round_one_started(deadline_at, &format_line),
+                content: crate::copy::round_one_started(deadline_at, &format_line, queue),
             },
             _ => continue,
         };
@@ -205,6 +207,8 @@ pub fn extend_seed_deadline(
 ) -> Result<i64, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(&event, EventState::Signup, "seed deadline move", "signup")?;
+    let deadline =
+        crate::copy::first_deadline(parse_settings(&event)?.mode == crate::settings::Mode::Queue);
     if deadline_at <= now {
         return Err(EngineError::SeedRoundNotOpen);
     }
@@ -245,11 +249,11 @@ pub fn extend_seed_deadline(
                 user_id: participant.user_id.clone(),
                 content: if seeded {
                     format!(
-                        "The seed deadline moved to <t:{deadline_at}:f>. Your seed is in; you can send a new file before then."
+                        "The {deadline} moved to <t:{deadline_at}:f>. Your seed is in; you can send a new file before then."
                     )
                 } else {
                     format!(
-                        "The seed deadline moved. Send one track file in this DM before <t:{deadline_at}:f>."
+                        "The {deadline} moved. Send one track file in this DM before <t:{deadline_at}:f>."
                     )
                 },
             },
@@ -426,8 +430,14 @@ pub fn add_seeded_person_as(
     };
     let queue_mode = settings.mode == crate::settings::Mode::Queue;
     let next = match event.state {
+        EventState::Draft if queue_mode => {
+            "Joining has not opened yet. The bot tells you here when it opens."
+        }
         EventState::Draft => "Round 1 has not started yet. The bot tells you here when it starts.",
-        EventState::ScheduleReview => "The host starts the queue when the intake is ready.",
+        EventState::ScheduleReview if queue_mode => {
+            "Joining is closed. The host starts the queue soon."
+        }
+        EventState::ScheduleReview => "Round 1 is closed. The host is building the schedule.",
         _ => crate::copy::what_happens_next(queue_mode),
     };
     let can_change = crate::preferences::picks_tracks(&settings)
@@ -647,7 +657,7 @@ pub fn join_with_seed_from(
         let receipt = Effect::Dm {
             user_id: request.user_id.to_string(),
             content: format!(
-                "{} It replaces your earlier file. The newest file before the seed deadline counts.",
+                "{} It replaces your earlier file. The newest file before the deadline counts.",
                 crate::copy::seed_in(request.filename)
             ),
         };
@@ -834,7 +844,7 @@ pub fn join_with_seed_from(
     };
     let replace_due = seed_deadline
         .map(|at| format!(" before <t:{at}:f>"))
-        .unwrap_or_else(|| " before the seed deadline".to_string());
+        .unwrap_or_else(|| " before the deadline".to_string());
     let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),

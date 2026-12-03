@@ -112,16 +112,18 @@ describe("the R1 seed band", () => {
 describe("infeasibleFix", () => {
   it("opens the claim cap control named as the cause", () => {
     const fix = infeasibleFix(
-      "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Set Participation to Cap-limited in Event setup.",
+      "Kwame's claim cap is 3, but full coverage needs 11 turns from everyone. Raise Kwame's claim cap in Participants, or set Participation to \"Each person edits up to their claim cap\" in Event setup.",
     );
     expect(fix.label).toBe("Open participants");
     expect(fix.detail).toMatch(/claim cap/i);
   });
 
   it("opens the participation setting when no cap is named", () => {
-    const fix = infeasibleFix(
-      "An away range blocks the plan. Switch Participation to Cap-limited.",
-    );
+    const fix = infeasibleFix("An away range blocks the plan. Switch Participation.");
     expect(fix.label).toBe("Open participation settings");
+    // R2 S5: the fix names the option label that the setup shows.
+    expect(fix.detail).toBe(
+      'Set Participation to "Each person edits up to their claim cap" in Event setup.',
+    );
   });
 });

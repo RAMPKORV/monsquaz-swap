@@ -697,7 +697,7 @@ export function RevealView({
               <div className="card__header">
                 <h2 id="reveal-credits-title">Credits</h2>
                 <span className="card__meta">
-                  Seed owner and every {mode === "Queue" ? "batch" : "round"}
+                  Seed owner and every {mode === "Queue" ? "step" : "round"}
                 </span>
               </div>
               <ol className="reveal-credits" role="list">

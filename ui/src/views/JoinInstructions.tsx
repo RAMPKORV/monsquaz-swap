@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components";
 import { format, joinInstructions, joinOptions, joinSeedLine, messages } from "../i18n";
-import { localZone } from "../format";
 
 /**
  * The exact join text that the card previews and posts. One builder for the
@@ -10,7 +9,6 @@ import { localZone } from "../format";
 export function joinMessageText({
   formats,
   maxMib,
-  exampleTimezone,
   openSchedule = false,
   exchangeRounds = 0,
   handoffPolicy = "Strict",
@@ -20,7 +18,6 @@ export function joinMessageText({
 }: {
   formats: string[];
   maxMib: number;
-  exampleTimezone?: string;
   openSchedule?: boolean;
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
@@ -29,19 +26,8 @@ export function joinMessageText({
   /** D-117: the event has an uploaded starter pack. */
   hasPack?: boolean;
 }): string {
-  const exampleOverride = new URLSearchParams(window.location.search).get("joinTimezone");
-  const zone = exampleOverride?.trim() || exampleTimezone?.trim() || localZone();
   return [
-    joinInstructions(
-      zone,
-      formats,
-      maxMib,
-      mode,
-      exchangeRounds,
-      handoffPolicy,
-      botOnline,
-      hasPack,
-    ),
+    joinInstructions(formats, maxMib, mode, exchangeRounds, handoffPolicy, botOnline, hasPack),
     openSchedule
       ? // D-114: no participant message promises secrecy in the open schedule.
         "Open schedule: this event is not anonymous. Everyone can see who edits which track in each round."
@@ -54,7 +40,6 @@ export function joinMessageText({
 export function JoinInstructions({
   formats,
   maxMib,
-  exampleTimezone,
   closed = false,
   preview = false,
   headingLevel = 2,
@@ -76,7 +61,6 @@ export function JoinInstructions({
 }: {
   formats: string[];
   maxMib: number;
-  exampleTimezone?: string;
   closed?: boolean;
   preview?: boolean;
   headingLevel?: 2 | 3;
@@ -119,7 +103,6 @@ export function JoinInstructions({
   const text = joinMessageText({
     formats,
     maxMib,
-    exampleTimezone,
     openSchedule,
     exchangeRounds,
     handoffPolicy,
@@ -127,8 +110,6 @@ export function JoinInstructions({
     botOnline,
     hasPack,
   });
-  const exampleOverride = new URLSearchParams(window.location.search).get("joinTimezone");
-  const zone = exampleOverride?.trim() || exampleTimezone?.trim() || localZone();
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const state =
     meta ?? (preview ? messages.join.preview : closed ? messages.join.closed : messages.join.open);
@@ -197,7 +178,7 @@ export function JoinInstructions({
               {botOnline ? null : <p>{messages.join.retryShort}</p>}
             </li>
             <li>
-              <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy, hasPack)}</p>
+              <p>{joinOptions(mode, exchangeRounds, handoffPolicy, hasPack)}</p>
             </li>
             {seedStep ? (
               <li>

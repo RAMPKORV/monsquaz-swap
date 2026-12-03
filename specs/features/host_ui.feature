@@ -14,8 +14,8 @@ Feature: Host interface
   Scenario: The host sees the round numbering
     Given an active classic event in round 3
     When the host opens mission control
-    Then the round grid shows R01 as the seed round
-    And the round grid shows R02 and R03 as exchange rounds
+    Then the round grid shows R01 as the round that makes the first tracks
+    And the round grid shows R02 and R03 as the rounds that pass the tracks on
     And the next call names the current round as Round 3
     And each round shows submitted, working, offered, and gap counts as text
     And the app collapses the planned rounds into one row
@@ -258,6 +258,43 @@ Feature: Host interface
     And the app shows no seed owner name in mission control
     And the app shows no track code
 
+  Scenario: One Hide names switch serves every view
+    Given an active event
+    When the host turns on Hide names in the top bar
+    Then each view shows the names as hidden
+    And the participant table has no second switch
+
+  Scenario: The audit log names a track by its seed owner
+    Given an audit entry for a turn on a seed of another person
+    When the host opens the audit log
+    Then the subject names the seed owner and the person on the turn
+    And the subject shows no track code
+    And a queue event names the step, not a round
+    And the detail view shows the track code
+
+  Scenario: Hide names hides every name in the audit log
+    Given an audit entry that names a seed owner and a person
+    When the host turns on Hide names
+    Then the audit log shows "a track" and "a person"
+    And the audit log shows no track code
+
+  Scenario: The restore view numbers the tracks when names are hidden
+    Given a restore check with two rebuilt tracks
+    When the host turns on Hide names
+    Then the restore view names the tracks "A track 1" and "A track 2"
+    And the restore view shows no track code
+
+  Scenario: The stepper names the schedule step during the schedule review
+    Given an event in the schedule review
+    When the host opens any view
+    Then the third step says "Schedule, then rounds"
+
+  Scenario: A passed seed deadline asks the host to close joining
+    Given an open seed round whose seed deadline passed
+    When the host opens mission control
+    Then the page line tells the host to close joining
+    And the page line does not say that nothing needs the host
+
   Scenario: The reveal preview says that rounds remain
     Given an active classic event in round 3 of 12
     When the host opens the reveal view
@@ -313,6 +350,25 @@ Feature: Host interface
     When the host opens the round timing
     Then the app shows the final round length next to the round window
     And the final round length starts at the round window
+
+  Scenario: The final round follows the round window
+    Given the host creates a classic event
+    When the host sets a round window of 72 hours
+    And the host does not change the final round length
+    Then the final round length is 72 hours
+    And the review shows the final round length
+
+  Scenario: Round 1 uses the round length
+    Given a classic event with a round window of 48 hours
+    When the host opens Round 1
+    Then the seed deadline starts 48 hours from now
+    And the help says that the host can move the deadline
+
+  Scenario: The mode choice is one radio group
+    Given the host creates a new event
+    When the host moves through the mode choice with the keyboard
+    Then the mode choice has one tab stop
+    And the arrow keys move between Rounds and Queue
 
   Scenario: The host chooses how more time and missed turns are handled
     Given the host creates a new event

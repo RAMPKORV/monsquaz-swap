@@ -169,11 +169,6 @@
       "contrast": true
     },
     {
-      "id": "people-hide-codes",
-      "query": "demo=1&static=1&view=people&turn=holding&hideCodes=1",
-      "contrast": true
-    },
-    {
       "id": "people-add-person",
       "query": "demo=1&static=1&view=people&dialog=add-person&person=1184276030002",
       "contrast": true,
@@ -225,16 +220,6 @@
     {
       "id": "mission-join",
       "query": "demo=1&static=1&view=mission&state=join-phase",
-      "contrast": true
-    },
-    {
-      "id": "mission-queue-late",
-      "query": "demo=1&static=1&view=mission&state=queue-late",
-      "contrast": true
-    },
-    {
-      "id": "mission-queue-late-light",
-      "query": "demo=1&static=1&view=mission&state=queue-late&theme=light",
       "contrast": true
     },
     {
@@ -583,16 +568,6 @@
       "contrast": true
     },
     {
-      "id": "settings-block-dialog-in-event",
-      "query": "demo=1&static=1&view=settings&dialog=block&paste=284019376512385024",
-      "contrast": true
-    },
-    {
-      "id": "settings-block-dialog-in-event-light",
-      "query": "demo=1&static=1&view=settings&dialog=block&paste=284019376512385024&theme=light",
-      "contrast": true
-    },
-    {
       "id": "settings-bot",
       "query": "demo=1&static=1&view=settings&dialog=bot"
     },
@@ -639,11 +614,6 @@
     {
       "id": "settings-bot-map-light",
       "query": "demo=1&static=1&view=settings&dialog=bot&botMap=1&theme=light",
-      "contrast": true
-    },
-    {
-      "id": "settings-bot-test-owner",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botIntent=on",
       "contrast": true
     },
     {

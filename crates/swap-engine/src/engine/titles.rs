@@ -298,6 +298,22 @@ fn note_id(assignment_id: &str) -> String {
     )
 }
 
+/// The current note of one turn, or `None`. The note form starts with it.
+pub fn turn_note(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    assignment_id: &str,
+) -> Result<Option<String>, EngineError> {
+    Ok(TrackCommentRepo::get(db.conn(), &note_id(assignment_id))?
+        .filter(|note| {
+            note.event_id == event_id
+                && note.participant_id == user_id
+                && note.redacted_at.is_none()
+        })
+        .map(|note| note.body))
+}
+
 /// Add, change, or clear the one optional note of a submitted turn (D-117).
 /// The note shows at the reveal next to the person's edit; the author is the
 /// person. An empty body clears the note. It can change until the reveal.

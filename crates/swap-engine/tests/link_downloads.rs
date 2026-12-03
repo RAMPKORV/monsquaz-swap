@@ -122,7 +122,7 @@ impl Harness {
     }
 
     async fn send_link(&self, user_id: &str, message_id: &str, content: &str) {
-        let link = swap_discord::link_in(content).expect("the message holds a link");
+        let link = swap_discord::single_link(content).expect("the message is one link");
         self.service
             .process(InboundEvent::DmAttachment {
                 user_id: DiscordUserId::new(user_id),
@@ -228,7 +228,7 @@ async fn a_link_edit_is_stored_like_an_attachment() {
     harness.fetcher.add(url, &edit);
 
     harness
-        .send_link(&user(0), "m-1", &format!("my edit: <{url}>"))
+        .send_link(&user(0), "m-1", &format!(" <{url}> "))
         .await;
 
     // The intake stored the bytes by hash as version 2 of the track.
@@ -373,4 +373,149 @@ async fn a_link_to_a_web_page_is_refused() {
         .await;
     let audit = harness.link_audit();
     assert!(audit[0].contains("web_page"), "{audit:?}");
+}
+
+// ---------------------------------------------------------------------------
+// D-121: who can send a link, what the bot says while it downloads, and a
+// file for a person who holds two open turns.
+
+fn link_event(user_id: &str, message_id: &str, url: &str) -> InboundEvent {
+    InboundEvent::DmAttachment {
+        user_id: DiscordUserId::new(user_id),
+        channel_id: DiscordChannelId::new("dm-1"),
+        message_id: MessageId::new(message_id),
+        author_name: None,
+        author_handle: None,
+        attachment: DmAttachment::link(url),
+    }
+}
+
+fn button(user_id: &str, custom_id: &str) -> InboundEvent {
+    InboundEvent::Button {
+        interaction: swap_discord::InteractionRef::new("i-1", "token"),
+        user_id: DiscordUserId::new(user_id),
+        guild_id: None,
+        custom_id: swap_discord::CustomId::parse(custom_id).unwrap(),
+    }
+}
+
+// scenario: The bot ignores a link from a person who cannot send a file now
+#[tokio::test]
+async fn a_link_from_a_person_without_an_open_turn_is_ignored() {
+    let (harness, _) = Harness::claimed();
+    let url = "https://files.example.com/a.it";
+    harness.fetcher.add(url, &seed_bytes(5));
+    harness
+        .service
+        .process(link_event("user-stranger", "m-x", url))
+        .await
+        .unwrap();
+    harness.service.drain_pending().await.unwrap();
+    assert!(harness.dms_to("user-stranger").is_empty(), "no answer");
+    assert!(harness.link_audit().is_empty(), "no download");
+}
+
+// scenario: The bot says that it downloads a link
+#[tokio::test]
+async fn a_link_download_starts_with_a_short_answer() {
+    let (harness, track) = Harness::claimed();
+    let url = "https://files.example.com/a.it";
+    harness.fetcher.add(url, &seed_bytes(78));
+    harness.send_link(&user(0), "m-ack", url).await;
+    let dms = harness.dms_to(&user(0));
+    let ack = dms
+        .iter()
+        .position(|dm| dm.ends_with(swap_engine::copy::LINK_DOWNLOADING))
+        .unwrap_or_else(|| panic!("{dms:?}"));
+    let receipt = dms
+        .iter()
+        .position(|dm| dm.contains("Got version 2 of your"))
+        .unwrap_or_else(|| panic!("{dms:?}"));
+    assert!(ack < receipt, "{dms:?}");
+    assert_eq!(harness.versions(&track), 2);
+}
+
+// scenario: The bot refuses a link file of a type that the event does not take
+#[tokio::test]
+async fn a_link_with_an_unknown_file_type_gets_a_true_refusal() {
+    let (harness, track) = Harness::claimed();
+    let url = "https://files.example.com/a.pdf";
+    harness.fetcher.add(url, b"%PDF-1.4 not a track at all");
+    harness
+        .assert_refused(
+            &track,
+            url,
+            &swap_engine::copy::link_unknown_type(&EventSettings::default().track_extensions()),
+        )
+        .await;
+    let dms = harness.dms_to(&user(0));
+    assert!(!dms.iter().any(|dm| dm.contains("web page")), "{dms:?}");
+}
+
+/// A fetcher that holds every link download until the test opens the gate.
+struct GatedFetcher {
+    gate: tokio::sync::Semaphore,
+    bytes: Vec<u8>,
+}
+
+#[async_trait::async_trait]
+impl swap_discord::AttachmentFetcher for GatedFetcher {
+    async fn fetch(&self, _url: &str, _max: u64) -> Result<Vec<u8>, AttachmentError> {
+        Err(AttachmentError::InvalidUrl)
+    }
+
+    async fn fetch_link(&self, _url: &str, _max: u64) -> Result<Vec<u8>, AttachmentError> {
+        let _permit = self.gate.acquire().await.unwrap();
+        Ok(self.bytes.clone())
+    }
+}
+
+// scenario: A slow link does not hold the person's buttons
+#[tokio::test]
+async fn a_slow_link_does_not_hold_the_persons_buttons() {
+    use swap_discord::InboundHandler;
+    let (harness, track) = Harness::claimed();
+    let fetcher = Arc::new(GatedFetcher {
+        gate: tokio::sync::Semaphore::new(0),
+        bytes: seed_bytes(79),
+    });
+    let service = InboundService::new(
+        harness.db.clone(),
+        harness.store.clone(),
+        Arc::new(PassthroughPreparer),
+        harness.discord.clone(),
+        fetcher.clone(),
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .handle(link_event(
+            &user(0),
+            "m-slow",
+            "https://files.example.com/a.it",
+        ))
+        .await
+        .unwrap();
+    service
+        .handle(button(&user(0), &format!("swap:{EVENT}:offer_help:")))
+        .await
+        .unwrap();
+    let mut answered = false;
+    for _ in 0..200 {
+        if !harness.discord.ephemeral_replies().is_empty() {
+            answered = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(answered, "the press is answered while the link downloads");
+    assert_eq!(harness.versions(&track), 1, "the link is still downloading");
+    fetcher.gate.add_permits(1);
+    for _ in 0..200 {
+        if harness.versions(&track) == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(harness.versions(&track), 2, "the link file is stored");
+    service.stop_queues().await;
 }

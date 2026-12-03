@@ -515,11 +515,11 @@ fn reveal_messages(
             let names = submitted
                 .iter()
                 .map(|entry| {
-                    let mut pass = format!(
-                        "{} {}",
-                        pass_label(mode, entry.round),
-                        safe_reveal_text(&entry.display_name)
-                    );
+                    let name = safe_reveal_text(&entry.display_name);
+                    let mut pass = match pass_label(mode, entry.round) {
+                        Some(label) => format!("{label} {name}"),
+                        None => name,
+                    };
                     if entry.fill_in {
                         pass.push_str(" (stepped in)");
                     }
@@ -605,11 +605,12 @@ fn reveal_messages(
 }
 
 /// The label of one pass in the public reveal post (MSW-282). Classic rounds
-/// start at R2 because R1 is the seed round; queue waves start at wave 1.
-fn pass_label(mode: Mode, round: u32) -> String {
+/// start at R2 because R1 is the first round. The queue has no label: a
+/// participant never saw a batch, and the editors are in order (idea 4).
+fn pass_label(mode: Mode, round: u32) -> Option<String> {
     match mode {
-        Mode::Classic => format!("R{}", round + 2),
-        Mode::Queue => format!("Batch {}", round + 1),
+        Mode::Classic => Some(format!("R{}", round + 2)),
+        Mode::Queue => None,
     }
 }
 
@@ -1326,6 +1327,17 @@ mod reveal_tests {
         let two = post(2);
         assert!(two.ends_with("Started by Seed · edited by R2 Editor · 2 skipped turns"));
         assert!(!two.contains("Skipper"));
+    }
+
+    // scenario: The queue reveal post names no batch
+    #[test]
+    fn the_queue_reveal_post_lists_editors_in_order_without_a_batch() {
+        let post = reveal_messages("R", &[skipped_track(0)], Mode::Queue, None).join("\n");
+        assert!(
+            post.ends_with("Started by Seed · edited by Editor"),
+            "{post}"
+        );
+        assert!(!post.contains("Batch"), "{post}");
     }
 
     #[test]

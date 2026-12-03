@@ -42,7 +42,6 @@ function settings(owner: string): HostSettings {
     hostChannelName: "",
     dmFallback: true,
     timezone: "Europe/Stockholm",
-    retentionDays: 90,
     theme: "dark",
     notifications: { deadlines: true, botOffline: true, releases: true },
   };

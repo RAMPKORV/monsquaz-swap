@@ -622,7 +622,7 @@ fn a_moved_seed_deadline_is_announced_to_everyone_who_joined() {
     let pending = DeliveryRepo::pending(fixture.db.conn(), 1_000).unwrap();
     let move_rows: Vec<&swap_db::DeliveryRecord> = pending
         .iter()
-        .filter(|row| String::from_utf8_lossy(&row.payload).contains("seed deadline moved"))
+        .filter(|row| String::from_utf8_lossy(&row.payload).contains("Round 1 deadline moved"))
         .collect();
     let told: Vec<String> = move_rows
         .iter()

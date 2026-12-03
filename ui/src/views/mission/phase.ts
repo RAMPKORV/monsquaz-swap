@@ -1,7 +1,7 @@
 // One plain line for the mission-control header. No status pills.
 //
-// The line names the phase and the next moment that matters. R1 is the seed
-// round; R2..RN are exchanges. The event phase is explicit in the host DTO, so
+// The line names the phase and the next moment that matters. D-116: Round 1
+// is a normal round that makes the first tracks. The event phase is explicit in the host DTO, so
 // "seed complete before R2" never reads as "not started".
 
 import type { QueueOverview, EventSummary } from "../../types";
@@ -25,21 +25,39 @@ export function roundName(round: number): string {
 }
 
 /**
- * The exchange rounds after the seed round. The range is empty when the plan
- * has no exchange round, so "Rounds 2 to 1" can never render (MSW-253).
+ * D-116: Round 1 makes the first tracks and the later rounds pass them on.
+ * The range is empty when the plan has one round, so "Rounds 2 to 1" can
+ * never render (MSW-253).
  */
-export function exchangeRangeLine(totalRounds: number): string {
+export function passOnLine(totalRounds: number): string {
+  const first = "Round 1 makes the first tracks";
   if (totalRounds <= 0) {
-    return "The later rounds are exchanges.";
+    return `${first}; the later rounds pass them on.`;
   }
-  const exchanges = totalRounds - 1;
-  if (exchanges === 0) {
-    return "There are no exchange rounds.";
+  if (totalRounds === 1) {
+    return `${first}.`;
   }
-  if (exchanges === 1) {
-    return "Round 2 is an exchange.";
+  if (totalRounds === 2) {
+    return `${first}; Round 2 passes them on.`;
   }
-  return `Rounds 2 to ${totalRounds} are exchanges.`;
+  return `${first}; Rounds 2 to ${totalRounds} pass them on.`;
+}
+
+/** D-118: Round 1 uses the round length, so the default is never in the past. */
+export function nextSeedDeadline(roundWindowHours: number): number {
+  return Math.floor(nowSecs()) + Math.max(1, roundWindowHours) * 60 * 60;
+}
+
+/** R2 S11: a passed seed deadline asks the host to close joining. */
+export const SEED_DEADLINE_PASSED = "The seed deadline passed. Close joining when you are ready.";
+
+/** True when joining is open and its deadline is in the past. */
+export function seedDeadlinePassed(event: EventSummary): boolean {
+  return (
+    event.phase === "seed-round" &&
+    event.seedDeadlineAt !== null &&
+    event.seedDeadlineAt <= nowSecs()
+  );
 }
 
 /**
@@ -290,6 +308,9 @@ export function quietLine(
     if (event.phase === "setup") {
       return "Choose the seed deadline, then open joining.";
     }
+    if (seedDeadlinePassed(event) && event.lateSeedCount === 0) {
+      return SEED_DEADLINE_PASSED;
+    }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return `Nothing needs you. The seed deadline is ${instant(event.seedDeadlineAt)}.`;
     }
@@ -302,10 +323,10 @@ export function quietLine(
       return event.seedDeadlineAt
         ? event.seedDeadlineAt <= nowSecs()
           ? event.lateSeedCount > 0
-            ? `Nothing needs you. The seed deadline passed; ${countOf(event.lateSeedCount, "late seed")} ${
+            ? `The seed deadline passed. ${capital(countOf(event.lateSeedCount, "late seed"))} ${
                 event.lateSeedCount === 1 ? "waits" : "wait"
               } for you.`
-            : "Nothing needs you. The seed deadline passed; close joining when you are ready."
+            : SEED_DEADLINE_PASSED
           : `Nothing needs you. The seed deadline is ${instant(event.seedDeadlineAt)}.`
         : "Nothing needs you. Round 1 is open.";
     case "exchange-round":

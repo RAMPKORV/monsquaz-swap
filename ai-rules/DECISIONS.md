@@ -1085,3 +1085,11 @@ entry has no link.
 **Status:** accepted. **Decided by:** owner.
 
 **Decision:** Keep the seed review card: the app compares Round 1 samples with the starter pack and shows the host Keep it / Ask for a new file; it never refuses a file by itself (amends D-118's 'host review only'). A missed claimed deadline in queue mode follows the auto-skip setting: with auto-skip on it returns to the queue after the grace period; with auto-skip off it opens a host decision like rounds mode, and the track waits. Build link downloads before v0.3.0: a participant can send a direct https file link instead of an attachment; the bot checks size (the event file limit) and type before storing, stores the bytes and hash, and never forwards the link. Not built for v0.3.0 and moved to the roadmap (scenarios deleted): dry run, event library, consent at join, album license line, display-name change handling, co-host mapping audit.
+
+## D-121 — R2 review follow-ups: thread files by mention, link privacy, two open turns
+
+**Status:** accepted. **Decided by:** owner.
+
+**Decision:** In the private-thread fallback a participant sends a file by @mentioning the bot in the same message; the thread notice says so (no Message Content intent, no command options). Link downloads stay; the privacy note and Setup tell the host that the link's server sees the host computer's IP; links are accepted only from joined participants with an open turn or while Round 1 is open, and only when the DM text is a single link. When a person holds two or more open turns, a file is not stored until they pick the turn from buttons ('Round 2 track', 'Round 3 track'). The handover sheet and the runbook both stay, each with one sentence on when to use it.
+
+**Amended by D-121:** The two-open-turns case cannot happen: the database allows one offered, claimed, or overdue turn per person, and a round opens only after the one before resolves. A file always goes to the one open turn; an earlier submitted turn cannot be replaced once its track has moved. No turn picker is built.

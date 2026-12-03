@@ -73,6 +73,9 @@ pub struct InboundService {
     /// thread under it (MSW-281).
     alert_channel: Option<String>,
     startup_done: Arc<AtomicBool>,
+    /// People with a link download in flight. A link runs outside the
+    /// per-person queue, so a slow server never holds a button press (S1).
+    links_in_flight: Arc<Mutex<HashSet<String>>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -115,6 +118,7 @@ impl InboundService {
             fallback_channel: None,
             alert_channel: None,
             startup_done: Arc::new(AtomicBool::new(false)),
+            links_in_flight: Arc::new(Mutex::new(HashSet::new())),
         }
     }
 
@@ -787,7 +791,7 @@ impl InboundService {
             return Ok(());
         }
         let (bytes, filename) = match self
-            .download(&event.id, attachment, settings.max_file_bytes)
+            .download(user_id, &event.id, attachment, &settings)
             .await
         {
             Download::File(bytes, filename) => (bytes, filename),
@@ -1052,21 +1056,99 @@ impl InboundService {
         }
         let open = {
             let db = self.lock();
-            EventRepo::get(db.conn(), &event_id).map_err(|error| error.to_string())?
+            event_takes_files(db.conn(), &event_id)?
         };
-        if !open.is_some_and(|event| {
-            matches!(
-                event.state,
-                swap_core::EventState::Signup
-                    | swap_core::EventState::ScheduleReview
-                    | swap_core::EventState::Active
-                    | swap_core::EventState::Paused
-            )
-        }) {
+        if !open {
             return Ok(());
         }
         self.handle_attachment(user_id, channel_id, message_id, author, attachment)
             .await
+    }
+
+    /// D-121: a link counts as a file only while Round 1 is open (a seed or
+    /// a join by seed) or from a person who holds an open turn. The check
+    /// runs before any download, so a stranger cannot make the host computer
+    /// contact a server.
+    fn link_allowed(&self, user_id: &str) -> Result<bool, String> {
+        let db = self.lock();
+        let conn = db.conn();
+        let round_one_open = |event_id: &str| -> Result<bool, String> {
+            Ok(RoundRepo::get(conn, event_id, 1)
+                .map_err(|error| error.to_string())?
+                .is_some_and(|round| round.status == RoundStatus::Open))
+        };
+        if let Some(event) = EventRepo::signup_event(conn).map_err(|error| error.to_string())?
+            && round_one_open(&event.id)?
+        {
+            return Ok(true);
+        }
+        if let Some(event) =
+            EventRepo::open_for_user(conn, user_id).map_err(|error| error.to_string())?
+            && round_one_open(&event.id)?
+        {
+            return Ok(true);
+        }
+        let Some(event) =
+            EventRepo::active_for_user(conn, user_id).map_err(|error| error.to_string())?
+        else {
+            return Ok(false);
+        };
+        Ok(AssignmentRepo::list_active(conn, &event.id)
+            .map_err(|error| error.to_string())?
+            .iter()
+            .any(|assignment| assignment.participant_id == user_id))
+    }
+
+    /// A message with no visible file in a private fallback thread (D-121).
+    /// Discord hides a guild message's file from the bot unless the message
+    /// mentions the bot, so the person gets one hint for each thread. Any
+    /// other channel, and a thread of someone else, gets nothing.
+    async fn handle_thread_message(
+        &self,
+        user_id: &DiscordUserId,
+        channel_id: &DiscordChannelId,
+    ) -> Result<(), String> {
+        let hint_key = format!("thread_hint:{}", channel_id.0);
+        {
+            let db = self.lock();
+            let Some((event_id, owner)) =
+                FallbackThreadRepo::participant_for_thread(db.conn(), &channel_id.0)
+                    .map_err(|error| error.to_string())?
+            else {
+                return Ok(());
+            };
+            if owner != user_id.0 || !event_takes_files(db.conn(), &event_id)? {
+                return Ok(());
+            }
+            if MetaRepo::get(db.conn(), &hint_key)
+                .map_err(|error| error.to_string())?
+                .is_some()
+            {
+                return Ok(());
+            }
+        }
+        let bot = self.discord.current_user_id().await.ok();
+        let content = crate::copy::thread_file_hint(bot.as_ref().map(|bot| bot.0.as_str()));
+        match self
+            .discord
+            .send_channel_message(
+                channel_id,
+                swap_discord::OutboundMessage {
+                    content,
+                    buttons: Vec::new(),
+                    selects: Vec::new(),
+                    nonce: None,
+                },
+            )
+            .await
+        {
+            Ok(_) => {
+                let db = self.lock();
+                MetaRepo::set(db.conn(), &hint_key, "1").map_err(|error| error.to_string())?;
+                Ok(())
+            }
+            Err(error) => Err(error.to_string()),
+        }
     }
 
     /// Download one file. An attachment comes from the Discord CDN. A link
@@ -1074,16 +1156,21 @@ impl InboundService {
     /// before the intake runs (D-120). The audit records the link host only.
     async fn download(
         &self,
+        user_id: &str,
         event_id: &str,
         attachment: &DmAttachment,
-        max_bytes: u64,
+        settings: &EventSettings,
     ) -> Download {
+        let max_bytes = settings.max_file_bytes;
         if !attachment.is_link() {
             return match self.fetcher.fetch(&attachment.url, max_bytes).await {
                 Ok(bytes) => Download::File(bytes, attachment.filename.clone()),
                 Err(error) => Download::Failed(error.to_string()),
             };
         }
+        // S1: a link can take a while, so the person hears at once that the
+        // bot has it.
+        self.notify(user_id, crate::copy::LINK_DOWNLOADING).await;
         let result = match self.fetcher.fetch_link(&attachment.url, max_bytes).await {
             Ok(bytes) => {
                 let extension = attachment
@@ -1092,9 +1179,14 @@ impl InboundService {
                     .map(|(_, extension)| extension.to_ascii_lowercase())
                     .unwrap_or_default();
                 match swap_files::detect_kind(&bytes, &extension) {
-                    swap_files::FileKind::Unknown => {
+                    swap_files::FileKind::Unknown if looks_like_web_page(&bytes) => {
                         Err(("web_page", crate::copy::LINK_WEB_PAGE.to_string()))
                     }
+                    // S5: a real file of a type the event cannot use.
+                    swap_files::FileKind::Unknown => Err((
+                        "unknown_type",
+                        crate::copy::link_unknown_type(&settings.track_extensions()),
+                    )),
                     kind if kind.matches_extension(&extension) => {
                         Ok((bytes, attachment.filename.clone()))
                     }
@@ -1176,6 +1268,13 @@ impl InboundService {
                 return Ok(());
             }
         }
+        // D-121: a link is a file only from a person who can send one now.
+        // Any other link is a normal chat message and gets no answer.
+        if attachment.is_link() && !self.link_allowed(user_id)? {
+            self.mark_processed(user_id, message_id, &attachment.id)?;
+            record(message_id)?;
+            return Ok(());
+        }
 
         // D-110: a blocked person with no event of their own to send to gets
         // no answer at all, whatever the file. A person who is in another
@@ -1203,7 +1302,12 @@ impl InboundService {
             // D-110: a blocked person's file gets no answer at all. D-051: a
             // person who left gets one direct answer, and nothing else.
             if !self.blocked_in(&left.id, user_id)? && !self.blocked_everywhere(user_id)? {
-                self.notify(user_id, "You left this swap.").await;
+                self.notify_with(
+                    user_id,
+                    LEFT_FILE_TEXT,
+                    crate::delivery::restore_ask_button(&left.id),
+                )
+                .await;
             }
             self.mark_processed(user_id, message_id, &attachment.id)?;
             record(message_id)?;
@@ -1281,7 +1385,12 @@ impl InboundService {
                             return Ok(());
                         }
                         Some(swap_core::Membership::Left | swap_core::Membership::Removed) => {
-                            self.notify(user_id, "You left this swap.").await;
+                            self.notify_with(
+                                user_id,
+                                LEFT_FILE_TEXT,
+                                crate::delivery::restore_ask_button(&event.id),
+                            )
+                            .await;
                             self.mark_processed(user_id, message_id, &attachment.id)?;
                             record(message_id)?;
                             return Ok(());
@@ -1334,10 +1443,12 @@ impl InboundService {
                         swap_db::ParticipantRepo::get(db.conn(), &closed_event.id, user_id)
                             .map_err(|error| error.to_string())?
                     };
+                    let queue = serde_json::from_str::<EventSettings>(&closed_event.settings_json)
+                        .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue);
                     if participant.is_some() && closed_event.state == swap_core::EventState::Draft {
                         // Item 21: an early signup sent a seed before Round 1
                         // opened. The file is not kept; the bot says when.
-                        self.notify(user_id, crate::copy::SEED_BEFORE_ROUND_ONE)
+                        self.notify(user_id, crate::copy::seed_before_round_one(queue))
                             .await;
                         self.mark_processed(user_id, message_id, &attachment.id)?;
                         record(message_id)?;
@@ -1351,9 +1462,14 @@ impl InboundService {
                                 .into_iter()
                                 .find(|track| track.owner_id == user_id)
                         };
+                        let closed = crate::copy::first_step_closed(queue);
                         let content = match owned {
-                            Some(_) => "The seed round is closed, so your file was not stored. Your seed stays as it is.".to_string(),
-                            None => "The seed round is closed, so your file was not stored. You can still step in when no one else can take a track.".to_string(),
+                            Some(_) => format!(
+                                "{closed}, so your file was not stored. Your seed stays as it is."
+                            ),
+                            None => format!(
+                                "{closed}, so your file was not stored. You can still step in when no one else can take a track."
+                            ),
                         };
                         self.notify(user_id, &content).await;
                         self.mark_processed(user_id, message_id, &attachment.id)?;
@@ -1432,7 +1548,7 @@ impl InboundService {
         }
 
         let (bytes, filename) = match self
-            .download(&event.id, attachment, settings.max_file_bytes)
+            .download(user_id, &event.id, attachment, &settings)
             .await
         {
             Download::File(bytes, filename) => (bytes, filename),
@@ -1499,11 +1615,7 @@ impl InboundService {
                 Ok(())
             }
             Err(error) => {
-                self.notify(
-                    user_id,
-                    "The file was not stored. Please try again or ask the host.",
-                )
-                .await;
+                self.notify(user_id, EDIT_NOT_STORED).await;
                 Err(error.to_string())
             }
         }
@@ -1672,7 +1784,8 @@ impl InboundService {
             // Item 21: Round 1 has not started. The person is signed up and
             // hears in this chat when it starts; nothing asks for a seed yet.
             let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
-            self.notify(user_id, &crate::copy::early_signup(open_schedule))
+            let queue = settings.mode == crate::settings::Mode::Queue;
+            self.notify(user_id, &crate::copy::early_signup(open_schedule, queue))
                 .await;
             return Ok(());
         }
@@ -2194,8 +2307,19 @@ impl InboundService {
     async fn note_button(
         &self,
         interaction: &InteractionRef,
+        user_id: &str,
         custom_id: &CustomId,
     ) -> Result<(), String> {
+        // Idea 2: the form starts with the current note, so the person sees
+        // it and an unchanged send keeps it.
+        let current = match custom_id.token() {
+            Some(assignment_id) => {
+                let db = self.lock();
+                crate::engine::turn_note(&db, custom_id.event_id(), user_id, assignment_id)
+                    .map_err(|error| error.to_string())?
+            }
+            None => None,
+        };
         let modal = swap_discord::ModalRequest {
             custom_id: custom_id.to_string(),
             title: "A note for the reveal".to_string(),
@@ -2203,6 +2327,8 @@ impl InboundService {
             label: "Your note (leave it empty to remove it)".to_string(),
             max_length: crate::engine::NOTE_MAX_CHARS as u16,
             numeric: false,
+            value: current,
+            required: false,
         };
         if let Err(error) = self.discord.show_modal(interaction, modal).await {
             eprintln!("note modal failed: {error}");
@@ -2488,9 +2614,14 @@ impl InboundService {
                 }
                 crate::engine::ExtensionStatus::PendingHost => {
                     let due = outcome.due_at.unwrap_or(due_at);
-                    format!(
-                        "Your request for 6 more hours went to the host. Your deadline stays <t:{due}:f> until they answer."
-                    )
+                    // S6: a deadline that already passed does not "stay".
+                    if due > self.now() {
+                        format!(
+                            "Your request for 6 more hours went to the host. Your deadline stays <t:{due}:f> until they answer."
+                        )
+                    } else {
+                        "Your request for 6 more hours went to the host. Send your file here as soon as you can.".to_string()
+                    }
                 }
                 crate::engine::ExtensionStatus::Refused => crate::copy::no_more_extensions(
                     self.turn_of(&turn),
@@ -2533,11 +2664,48 @@ impl InboundService {
                 Ok(())
             }
             Err(error) => {
-                self.reply(interaction, &error.to_string(), Vec::new())
-                    .await;
+                let content = match error {
+                    EngineError::EventNotFound(_) | EngineError::WrongEventState { .. } => {
+                        crate::copy::PAUSE_NOT_RUNNING
+                    }
+                    EngineError::ParticipantNotFound(_) => crate::copy::PAUSE_NOT_IN,
+                    _ => crate::copy::PAUSE_FAILED,
+                };
+                self.reply(interaction, content, Vec::new()).await;
                 Ok(())
             }
         }
+    }
+
+    /// S7: "Pause new offers" asks once and names the turns that the person
+    /// gives up. Nothing changes until they press Pause.
+    async fn pause_ask(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+    ) -> Result<(), String> {
+        let content = crate::copy::pause_confirm(&self.given_up_rounds(event_id, user_id));
+        let buttons = [
+            (Action::PauseConfirm, "Pause", ButtonStyle::Danger),
+            (
+                Action::SkipCancel,
+                "Keep offers coming",
+                ButtonStyle::Secondary,
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(action, label, style)| {
+            let custom_id = CustomId::new(event_id, action, None).ok()?;
+            Some(Button {
+                custom_id: custom_id.to_string(),
+                label: label.to_string(),
+                style,
+            })
+        })
+        .collect();
+        self.reply(interaction, &content, buttons).await;
+        Ok(())
     }
 
     /// An extension button. The token binds it to one turn and its deadline,
@@ -3125,7 +3293,7 @@ impl InboundService {
                 self.update_cursor(&user_id.0, &channel_id.0, &message_id.0)?;
                 Ok(())
             }
-            InboundEvent::MemberJoin { .. } => Ok(()),
+            InboundEvent::ThreadMessage { .. } | InboundEvent::MemberJoin { .. } => Ok(()),
         }
     }
 
@@ -3714,12 +3882,20 @@ fn restored_participants(conn: &swap_db::Connection) -> Result<Vec<String>, swap
 
 /// The private answer to a command or button. The real answer is a DM, or
 /// the one private thread when the DMs are closed.
+/// S8: the answer when storing an edit fails for a reason the person
+/// cannot fix, such as a disk or database error.
+const EDIT_NOT_STORED: &str = "The bot could not store your file. Send it again in a few minutes. If it fails again, tell the host.";
+
 const ACK_TEXT: &str = "Got it. The bot answers in your direct messages, or in your private thread if your DMs are closed.";
 
 /// The field of the note form (D-117).
 const NOTE_FIELD: &str = "note";
 
-const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns and starts your offers again after a pause.";
+const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. A file too big to attach? Send a direct download link to it instead, alone in its message. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns and starts your offers again after a pause.";
+
+/// The one answer to a file from a person who left (D-051). The button lets
+/// them ask to come back (idea 6).
+const LEFT_FILE_TEXT: &str = "You left this swap, so the bot did not keep this file. If you want to come back, ask the host with the button below.";
 
 const STEP_IN_TEXT: &str = "Sometimes a track needs a new editor. The host can ask you to step in. If the host asks, an offer arrives here. Press Claim to take it or Skip to pass.";
 
@@ -3795,6 +3971,11 @@ impl InboundService {
                 )
                 .await
             }
+            InboundEvent::ThreadMessage {
+                user_id,
+                channel_id,
+                ..
+            } => self.handle_thread_message(&user_id, &channel_id).await,
             InboundEvent::Button {
                 interaction,
                 user_id,
@@ -3997,6 +4178,10 @@ impl InboundService {
                     Ok(())
                 }
                 Action::Pause => {
+                    self.pause_ask(&interaction, &user_id.0, custom_id.event_id())
+                        .await
+                }
+                Action::PauseConfirm => {
                     self.pause_button(&interaction, &user_id.0, custom_id.event_id(), true)
                         .await
                 }
@@ -4038,7 +4223,7 @@ impl InboundService {
                     self.title_button(&interaction, &user_id.0, &custom_id)
                         .await
                 }
-                Action::Note => self.note_button(&interaction, &custom_id).await,
+                Action::Note => self.note_button(&interaction, &user_id.0, &custom_id).await,
                 _ => Ok(()),
             },
             InboundEvent::SelectMenu {
@@ -4300,6 +4485,7 @@ impl InboundHandler for InboundService {
             | InboundEvent::ModalSubmit { interaction, .. } => Some(interaction),
             InboundEvent::DmAttachment { .. }
             | InboundEvent::ThreadAttachment { .. }
+            | InboundEvent::ThreadMessage { .. }
             | InboundEvent::MemberJoin { .. } => None,
         };
         if let Some(interaction) = interaction
@@ -4307,6 +4493,35 @@ impl InboundHandler for InboundService {
         {
             self.reply(interaction, crate::restore_recovery::PAUSE_TEXT, Vec::new())
                 .await;
+            return Ok(());
+        }
+        // S1: a link download can take up to two minutes. It runs outside
+        // the per-person queue, so the person's button presses never wait
+        // behind it; Discord drops a press that gets no answer in 3 seconds.
+        // One link at a time for each person keeps the order of their links.
+        if let InboundEvent::DmAttachment { attachment, .. } = &event
+            && attachment.is_link()
+        {
+            let first = self
+                .links_in_flight
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .insert(user_id.clone());
+            if !first {
+                self.notify(&user_id, crate::copy::LINK_BUSY).await;
+                return Ok(());
+            }
+            let service = self.clone();
+            tokio::spawn(async move {
+                if let Err(error) = service.process(event).await {
+                    eprintln!("link event failed: {error}");
+                }
+                service
+                    .links_in_flight
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .remove(&user_id);
+            });
             return Ok(());
         }
         self.queue_sender(&user_id)?
@@ -4454,18 +4669,54 @@ const SEED_NOT_STORED_RETRY: &str =
 const SEED_SETTINGS_BLOCKED: &str =
     "The event settings blocked that file, so your seed was not stored. The host can fix it.";
 
-/// A closed seed round is terminal. Sending the file again can never work, so
-/// the sentence names the fact and the one change that can reopen the round.
-const SEED_ROUND_CLOSED: &str = "The seed deadline passed or the host closed the round, so the replacement was not stored. Ask the host to extend the deadline or reopen the round.";
+/// The same for an edit (S8): an edit is not a seed.
+const EDIT_SETTINGS_BLOCKED: &str =
+    "The event settings blocked that file, so it was not stored. The host can fix it.";
 
-const SEED_ROUND_NOT_OPEN: &str =
-    "The seed round is not open, so your seed was not stored. The host can open it.";
+/// S8: a seed that could not be stored for a reason the person cannot fix,
+/// such as a disk or database error.
+const SEED_NOT_STORED: &str = "The bot could not store your seed. Send it again in a few minutes. If it fails again, tell the host.";
+
+/// A closed Round 1 is terminal. Sending the file again can never work, so
+/// the sentence names the fact and the one person who can change it.
+fn seed_round_closed(queue: bool) -> String {
+    format!(
+        "{}, so this file was not stored. Ask the host if you need to change your track.",
+        crate::copy::first_step_closed(queue)
+    )
+}
+
+fn seed_round_not_open(queue: bool) -> &'static str {
+    if queue {
+        "Joining has not opened yet, so this file was not stored. The bot tells you here when it opens."
+    } else {
+        "Round 1 has not started yet, so this file was not stored. The bot tells you here when it starts."
+    }
+}
 
 /// The scrub cannot remove Ogg tags safely, so the app refuses Ogg (MSW-182).
+/// The default event takes WAV, FLAC and MP3; another event names its own
+/// formats (S8).
+#[cfg(test)]
 const OGG_REFUSED: &str = "Ogg files are not accepted. Send WAV, FLAC or MP3 instead.";
 
+fn ogg_refused(settings: &EventSettings) -> String {
+    let extensions = settings.track_extensions();
+    let audio = ["wav", "flac", "mp3"];
+    if audio
+        .iter()
+        .all(|format| extensions.iter().any(|extension| extension == format))
+    {
+        return "Ogg files are not accepted. Send WAV, FLAC or MP3 instead.".to_string();
+    }
+    format!(
+        "Ogg files are not accepted. Send {} instead.",
+        crate::copy::format_list(&extensions)
+    )
+}
+
 /// A zip is only for the starter pack, never a seed or an edit (MSW-182).
-const ZIP_REFUSED: &str = "Send the module file itself, not a zip.";
+const ZIP_REFUSED: &str = "Send the track file itself, not a zip.";
 
 /// One refused seed: the reason for the person, the fix for the host, and a
 /// stable code for the dedupe key (MSW-200, MSW-258).
@@ -4508,6 +4759,34 @@ enum Download {
 }
 
 /// The audit code and the participant text for a refused link (D-120).
+/// True when downloaded bytes are a web page: a login or share page.
+fn looks_like_web_page(bytes: &[u8]) -> bool {
+    let start: Vec<u8> = bytes
+        .iter()
+        .skip_while(|byte| byte.is_ascii_whitespace())
+        .take(256)
+        .map(u8::to_ascii_lowercase)
+        .collect();
+    start.starts_with(b"<!doctype html")
+        || start.starts_with(b"<html")
+        || (start.starts_with(b"<") && start.windows(5).any(|window| window == b"<html"))
+}
+
+/// True while the event can still take a file from a participant.
+fn event_takes_files(conn: &swap_db::Connection, event_id: &str) -> Result<bool, String> {
+    Ok(EventRepo::get(conn, event_id)
+        .map_err(|error| error.to_string())?
+        .is_some_and(|event| {
+            matches!(
+                event.state,
+                swap_core::EventState::Signup
+                    | swap_core::EventState::ScheduleReview
+                    | swap_core::EventState::Active
+                    | swap_core::EventState::Paused
+            )
+        }))
+}
+
 fn link_refusal_copy(error: &AttachmentError, max_bytes: u64) -> (&'static str, String) {
     use swap_discord::LinkRefusal;
     match error {
@@ -4552,12 +4831,15 @@ fn kind_extension(kind: swap_files::FileKind) -> &'static str {
     }
 }
 
-fn refused_kind_refusal(kind: swap_files::FileKind) -> Option<SeedRefusal> {
+fn refused_kind_refusal(
+    kind: swap_files::FileKind,
+    settings: &EventSettings,
+) -> Option<SeedRefusal> {
     use swap_files::FileKind;
     let (code, message, fix) = match kind {
         FileKind::Ogg => (
             "ogg",
-            OGG_REFUSED.to_string(),
+            ogg_refused(settings),
             "Ask them for a WAV, FLAC, or MP3 file.".to_string(),
         ),
         FileKind::Zip => (
@@ -4577,7 +4859,7 @@ fn seed_refusal(error: &EngineError, settings: &EventSettings) -> Option<SeedRef
     use swap_files::{FileError, PrepareError, RenderError, ScrubError};
 
     if let EngineError::Prepare(PrepareError::Scrub(ScrubError::Unsupported(kind))) = error
-        && let Some(refusal) = refused_kind_refusal(*kind)
+        && let Some(refusal) = refused_kind_refusal(*kind, settings)
     {
         return Some(refusal);
     }
@@ -4627,7 +4909,7 @@ fn seed_refusal(error: &EngineError, settings: &EventSettings) -> Option<SeedRef
             extension,
             detected,
         }) => {
-            if let Some(refusal) = refused_kind_refusal(*detected) {
+            if let Some(refusal) = refused_kind_refusal(*detected, settings) {
                 return Some(refusal);
             }
             let target = kind_extension(*detected);
@@ -4688,14 +4970,16 @@ fn join_message(error: &EngineError, settings: &EventSettings) -> String {
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
         EngineError::ParticipantLeft => "You left this swap.".to_string(),
         EngineError::SeedRoundClosed | EngineError::WrongEventState { .. } => {
-            SEED_ROUND_CLOSED.to_string()
+            seed_round_closed(settings.mode == crate::settings::Mode::Queue)
         }
-        EngineError::SeedRoundNotOpen => SEED_ROUND_NOT_OPEN.to_string(),
+        EngineError::SeedRoundNotOpen => {
+            seed_round_not_open(settings.mode == crate::settings::Mode::Queue).to_string()
+        }
         // The event settings refused the file, so the file is not the cause.
         EngineError::Settings(_) => SEED_SETTINGS_BLOCKED.to_string(),
         // Every file reason is in `seed_refusal`. Anything else is a storage
-        // failure, and the host is the one actor who can look at it.
-        _ => SEED_SETTINGS_BLOCKED.to_string(),
+        // failure: a retry can work, and the host can look at it.
+        _ => SEED_NOT_STORED.to_string(),
     }
 }
 
@@ -4771,8 +5055,9 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
         return refusal.message;
     }
     match error {
+        // The turn ended, for example after the host marked it missed.
         EngineError::NoActiveAssignment => {
-            "You have no active track. Claim an offer first.".to_string()
+            "You hold no track that takes a file now, so this file was not stored. /swap status shows your turns.".to_string()
         }
         EngineError::FormatChange { current, submitted } => {
             format!("Keep the same file format. This track uses .{current}, not .{submitted}.")
@@ -4790,9 +5075,10 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
             "That track cannot take a file now. Check your track card for what you hold."
                 .to_string()
         }
-        // Every file reason is in `seed_refusal`. The host is the one actor
-        // who can look at a storage failure.
-        _ => SEED_SETTINGS_BLOCKED.to_string(),
+        EngineError::Settings(_) => EDIT_SETTINGS_BLOCKED.to_string(),
+        // Every file reason is in `seed_refusal`. Anything else is a storage
+        // failure (S8): a retry can work, and the host can look at it.
+        _ => EDIT_NOT_STORED.to_string(),
     }
 }
 
@@ -4996,6 +5282,36 @@ mod tests {
         );
     }
 
+    // scenario: A refusal names only what the event takes
+    #[test]
+    fn the_ogg_refusal_names_the_event_formats() {
+        let error = EngineError::Prepare(swap_files::PrepareError::Scrub(
+            swap_files::ScrubError::Unsupported(swap_files::FileKind::Ogg),
+        ));
+        let settings = EventSettings {
+            allowed_extensions: vec!["it".to_string()],
+            ..EventSettings::default()
+        };
+        assert_eq!(
+            submit_message(&error, &settings),
+            "Ogg files are not accepted. Send .it instead."
+        );
+    }
+
+    // scenario: A storage failure on an edit does not blame the settings
+    #[test]
+    fn a_storage_failure_reads_right_for_a_seed_and_for_an_edit() {
+        let error = EngineError::Store(swap_files::StoreError::InvalidHash);
+        let settings = EventSettings::default();
+        assert_eq!(submit_message(&error, &settings), EDIT_NOT_STORED);
+        let seed = join_message(&error, &settings);
+        assert!(seed.contains("could not store your seed"), "{seed}");
+        assert!(!seed.contains("settings"), "{seed}");
+        let closed = join_message(&EngineError::SeedRoundClosed, &settings);
+        assert!(closed.starts_with("Round 1 is closed"), "{closed}");
+        assert!(!closed.contains("replacement"), "{closed}");
+    }
+
     #[test]
     fn a_zip_file_gets_a_plain_refusal() {
         let error = EngineError::Prepare(swap_files::PrepareError::Scrub(
@@ -5003,11 +5319,11 @@ mod tests {
         ));
         assert_eq!(
             join_message(&error, &EventSettings::default()),
-            "Send the module file itself, not a zip."
+            "Send the track file itself, not a zip."
         );
         assert_eq!(
             submit_message(&error, &EventSettings::default()),
-            "Send the module file itself, not a zip."
+            "Send the track file itself, not a zip."
         );
     }
 
@@ -5263,11 +5579,11 @@ mod tests {
         }
         assert_eq!(
             join_message(&EngineError::SeedRoundClosed, &settings),
-            "The seed deadline passed or the host closed the round, so the replacement was not stored. Ask the host to extend the deadline or reopen the round."
+            "Round 1 is closed, so this file was not stored. Ask the host if you need to change your track."
         );
         assert_eq!(
             join_message(&EngineError::SeedRoundNotOpen, &settings),
-            "The seed round is not open, so your seed was not stored. The host can open it."
+            "Round 1 has not started yet, so this file was not stored. The bot tells you here when it starts."
         );
     }
 

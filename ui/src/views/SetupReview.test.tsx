@@ -57,7 +57,9 @@ describe("the create review", () => {
     expect(screen.queryByRole("button", { name: "Use the defaults" })).toBeNull();
 
     fireEvent.click(screen.getByText("Advanced", { selector: "summary" }));
-    fireEvent.change(screen.getByLabelText("Editing rounds"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Maximum rounds (optional)"), {
+      target: { value: "3" },
+    });
     expect(screen.getByRole("button", { name: "Review settings" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Use the defaults" })).toBeNull();
   });

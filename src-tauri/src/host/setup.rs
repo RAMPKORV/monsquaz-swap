@@ -25,8 +25,10 @@ use super::{
 
 /// The settings of an event from the setup form. The form carries the
 /// schedule, the pack, and the queue settings. A field that the form does not
-/// show keeps its value from `base` (MSW-202).
-fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSettings {
+/// show keeps its value from `base` (MSW-202). An open event with no final
+/// round length gives the last round the round window (R2 M6); after the
+/// lock the stored final length stays, because the engine fixes it then.
+fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings, open: bool) -> EventSettings {
     let mode = if draft.mode == "Queue" {
         Mode::Queue
     } else {
@@ -57,7 +59,11 @@ fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSett
         final_round_window_secs: draft
             .final_round_window_hours
             .map(|hours| hours.max(1) * 3600)
-            .unwrap_or(base.final_round_window_secs),
+            .unwrap_or(if open {
+                draft.round_window_hours.max(1) * 3600
+            } else {
+                base.final_round_window_secs
+            }),
         extension_policy: draft.extension_policy,
         auto_skip_grace_hours: draft.auto_skip_grace_hours.filter(|hours| *hours > 0),
         fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
@@ -76,7 +82,7 @@ pub(super) fn default_draft() -> EventDraftDto {
         rounds: None,
         claim_window_hours: 24,
         round_window_hours: 24,
-        final_round_window_hours: Some(24),
+        final_round_window_hours: None,
         group_mode: "Lookup".to_string(),
         group_count: 1,
         group_size: 5,
@@ -109,7 +115,9 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
         rounds: settings.rounds,
         claim_window_hours: settings.claim_window_secs / 3600,
         round_window_hours: settings.round_window_secs / 3600,
-        final_round_window_hours: Some(settings.final_round_window_secs / 3600),
+        // An equal final round follows the round window on the next save.
+        final_round_window_hours: (settings.final_round_window_secs != settings.round_window_secs)
+            .then_some(settings.final_round_window_secs / 3600),
         group_mode: settings
             .group_mode
             .clone()
@@ -159,6 +167,8 @@ pub async fn host_event_setup(app: AppHandle) -> Result<SetupDataDto, String> {
     .await
 }
 
+const MEGABYTE: u64 = 1024 * 1024;
+
 pub(super) fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
     let Some(event) = current_event(db)? else {
         let mut draft = default_draft();
@@ -185,6 +195,7 @@ pub(super) fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, S
             round_length_max_hours: swap_engine::MAX_ROUND_SECS / 3_600,
             round_length_from_round: Some(2),
             round_length_locked_reason: None,
+            max_file_mib: EventSettings::default().max_file_bytes / MEGABYTE,
         });
     };
     let settings: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
@@ -237,6 +248,7 @@ pub(super) fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, S
         round_length_max_hours: bound.max_secs / 3_600,
         round_length_from_round: bound.from_round,
         round_length_locked_reason,
+        max_file_mib: settings.max_file_bytes / MEGABYTE,
     })
 }
 
@@ -292,7 +304,8 @@ pub(super) fn update_host_event(
     let current: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
         .unwrap_or_default()
         .normalized();
-    let next = settings_from_draft(&draft, &current);
+    let open = SettingsLock::of(event.state) == SettingsLock::Open;
+    let next = settings_from_draft(&draft, &current, open);
     let reason = swap_engine::round_length::RoundLengthReason::parse(&draft.round_length_reason);
     let outcome = update_event_settings(
         db,
@@ -335,7 +348,7 @@ pub(super) fn create_host_event_with_secret(
     if draft.name.trim().is_empty() {
         return Err("the event name is empty".to_string());
     }
-    let settings = settings_from_draft(&draft, &EventSettings::default());
+    let settings = settings_from_draft(&draft, &EventSettings::default(), true);
     settings.validate().map_err(|error| error.to_string())?;
     let now = now_secs();
     let id = format!("evt-{}", now_nanos());
@@ -1830,6 +1843,30 @@ mod tests {
             48 * 3600
         );
         fs::remove_dir_all(directory2).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // R2 M6: a host who changes only the round window gets an equal final
+    // round. The draft stores no final length until the host edits it.
+    #[test]
+    fn the_final_round_follows_the_round_window_by_default() {
+        assert_eq!(default_draft().final_round_window_hours, None);
+        let (db, directory) = test_db("final-follows");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Follows".to_string(),
+                rounds: Some(2),
+                round_window_hours: 72,
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let stored = stored_settings(&db, &created.id);
+        assert_eq!(stored.final_round_window_secs, 72 * 3600);
+        // An equal final round reads back as "follows the round window".
+        let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
+        assert_eq!(draft_from(&event, &stored).final_round_window_hours, None);
         fs::remove_dir_all(directory).unwrap();
     }
 }

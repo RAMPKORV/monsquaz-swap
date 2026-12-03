@@ -33,6 +33,7 @@ function event(overrides: Partial<EventSummary>): EventSummary {
     fillInFlow: "host_appoints",
     fillInWindowHours: 24,
     fillInClaimWindowHours: 6,
+    roundWindowHours: 24,
     revealEstimateAt: null,
     ...overrides,
   };
@@ -73,6 +74,19 @@ describe("phase stepper (D-115)", () => {
     expect(
       phaseSteps(event({ stage: "Paused", phase: "paused", seedRoundOpen: true })).current,
     ).toBe(1);
+  });
+
+  // R2 S16: no round runs while the host builds the schedule.
+  // scenario: The stepper names the schedule step during the schedule review
+  it("names the schedule step while the host reviews the schedule", () => {
+    const steps = phaseSteps(event({ stage: "Schedule review", phase: "seed-complete" }));
+    expect(steps.current).toBe(2);
+    expect(steps.labels[2]).toBe("Schedule, then rounds");
+    expect(
+      phaseSteps(event({ mode: "Queue", stage: "Schedule review", phase: "seed-complete" }))
+        .labels[2],
+    ).toBe("Schedule, then queue");
+    expect(phaseSteps(event({ stage: "Active" })).labels[2]).toBe("Rounds");
   });
 
   it("stays a plain line with no event", () => {

@@ -188,6 +188,7 @@ pub(super) fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, S
         .to_string(),
         fill_in_window_hours: settings.fill_in_window_secs / 3600,
         fill_in_claim_window_hours: settings.fill_in_claim_window_secs / 3600,
+        round_window_hours: settings.round_window_secs / 3600,
         reveal_estimate_at: reveal_estimate(
             phase,
             now_secs(),

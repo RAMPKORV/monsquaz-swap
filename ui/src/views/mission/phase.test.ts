@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   canCloseJoin,
   emptyTracksLine,
-  exchangeRangeLine,
+  nextSeedDeadline,
+  passOnLine,
   gapReasonsLine,
   joinCard,
   missionPhaseLine,
@@ -44,6 +45,7 @@ function event(overrides: Partial<EventSummary>): EventSummary {
     fillInFlow: "host_appoints",
     fillInWindowHours: 24,
     fillInClaimWindowHours: 6,
+    roundWindowHours: 24,
     revealEstimateAt: null,
     ...overrides,
   };
@@ -150,11 +152,12 @@ describe("mission phase line", () => {
   });
 
   it("never renders an empty round range", () => {
-    expect(exchangeRangeLine(1)).toBe("There are no exchange rounds.");
-    expect(exchangeRangeLine(2)).toBe("Round 2 is an exchange.");
-    expect(exchangeRangeLine(12)).toBe("Rounds 2 to 12 are exchanges.");
-    for (const total of [0, 1, 2]) {
-      expect(exchangeRangeLine(total)).not.toMatch(/Rounds 2 to 1\b/);
+    // D-116: Round 1 is a normal round; the later rounds pass the tracks on.
+    expect(passOnLine(1)).toBe("Round 1 makes the first tracks.");
+    expect(passOnLine(2)).toBe("Round 1 makes the first tracks; Round 2 passes them on.");
+    expect(passOnLine(12)).toBe("Round 1 makes the first tracks; Rounds 2 to 12 pass them on.");
+    for (const total of [0, 1, 2, 12]) {
+      expect(passOnLine(total)).not.toMatch(/Rounds 2 to 1\b|exchange/);
     }
   });
 
@@ -187,6 +190,30 @@ describe("quiet line", () => {
     expect(quietLine(event({ phase: "rounds-complete", round: 12, nextRound: null }))).toBe(
       "Every round is complete. Reveal the event when you are.",
     );
+  });
+
+  // R2 S11: a passed seed deadline is a host task, not "nothing needs you".
+  // scenario: A passed seed deadline asks the host to close joining
+  it("names closing joining as the host task once the seed deadline passed", () => {
+    for (const mode of ["Classic", "Queue"] as const) {
+      const line = quietLine(
+        event({
+          mode,
+          phase: "seed-round",
+          stage: "Join phase",
+          seedRoundOpen: true,
+          seedDeadlineAt: 1_795_798_800 - 7 * 3600,
+        }),
+        "Europe/Stockholm",
+      );
+      expect(line).toBe("The seed deadline passed. Close joining when you are ready.");
+    }
+  });
+
+  // scenario: Round 1 uses the round length
+  it("starts the Round 1 deadline one round length ahead (D-118)", () => {
+    expect(nextSeedDeadline(48)).toBe(1_795_798_800 - 6 * 3600 + 48 * 3600);
+    expect(nextSeedDeadline(24)).toBe(1_795_798_800 - 6 * 3600 + 24 * 3600);
   });
 
   it("says the round is past its deadline without naming a missing control", () => {

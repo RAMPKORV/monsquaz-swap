@@ -1082,11 +1082,18 @@ impl EventTick<'_> {
             self.event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: match self.settings.queue_claims_per_participant {
-                    Some(cap) => format!(
-                        "Your time on this track ran out, so the queue offers it to the next person. You do not need to send a file. This turn counts as one of your {cap} tracks."
-                    ),
-                    None => "Your time on this track ran out, so the queue offers it to the next person. You do not need to send a file.".to_string(),
+                content: {
+                    // S6, D-113: name the turn, in plain words.
+                    let turn = crate::copy::turn_name(self.conn, assignment).your();
+                    let missed = format!(
+                        "Your time on {turn} ran out, so the track goes to someone else. You do not need to send a file."
+                    );
+                    match self.settings.queue_claims_per_participant {
+                        Some(cap) => {
+                            format!("{missed} This turn counts as one of your {cap} tracks.")
+                        }
+                        None => missed,
+                    }
                 },
             },
             self.now,
@@ -1288,6 +1295,14 @@ impl EventTick<'_> {
                         due_at,
                         self.now,
                     )
+                };
+                // S6: with auto-skip on, say when the bot skips the turn.
+                let content = match self.settings.auto_skip_grace_hours {
+                    Some(grace) => format!(
+                        "{content} If no file arrives by <t:{}:F>, the bot skips this turn.",
+                        due_at + i64::from(grace) * 3_600
+                    ),
+                    None => content,
                 };
                 let action = (extensions_left > 0).then(|| PromptAction::Extend {
                     assignment_id: assignment.id.clone(),

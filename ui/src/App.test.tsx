@@ -513,10 +513,14 @@ describe("App", () => {
     expect(priya).not.toHaveTextContent("Zeynep");
     expect(priya).not.toHaveTextContent("SUENNZ");
     expect(screen.getByText(/Seed owner names are hidden for screen sharing/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show names" }));
+    // R2 S2: the one switch is in the top bar.
+    const toggle = within(document.querySelector<HTMLElement>(".topbar")!).getByRole("button", {
+      name: "Hide names",
+    });
+    fireEvent.click(toggle);
     expect(within(priya).getByText(/Zeynep's seed/)).toBeInTheDocument();
     // One switch for the app: mission control masks the names too.
-    fireEvent.click(screen.getByRole("button", { name: "Hide names (for screen sharing)" }));
+    fireEvent.click(toggle);
     fireEvent.click(screen.getByRole("button", { name: /^Mission control/ }));
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     expect(document.querySelector(".queue")?.textContent ?? "").not.toMatch(/'s seed/);
@@ -1191,7 +1195,7 @@ describe("App", () => {
     const alert = screen
       .getAllByRole("alert")
       .find((node) => node.textContent?.includes("claim cap"));
-    expect(alert).toHaveTextContent(/Participation to Cap-limited/);
+    expect(alert).toHaveTextContent(/Participation to "Each person edits up to their claim cap"/);
     expect(document.body.textContent).not.toMatch(/host_generate_plan|handoffs|engine refused/i);
     expect(screen.queryByRole("table", { name: /assignment matrix/i })).not.toBeInTheDocument();
     expect(screen.getByText("No assignments yet")).toBeInTheDocument();
@@ -2146,9 +2150,8 @@ describe("App", () => {
     setUrl("?demo=1&view=setup&state=seed-setup&setupProblem=1");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    const message =
-      "The event already has 6 editing rounds. A shorter length would drop a planned round.";
-    const field = screen.getByLabelText("Editing rounds");
+    const message = "The event already has 7 rounds. A lower maximum would drop a planned round.";
+    const field = screen.getByLabelText("Maximum rounds (optional)");
     expect(field).toHaveAttribute("aria-invalid", "true");
     const error = document.getElementById("rounds-error")!;
     expect(error).toHaveTextContent(message);
@@ -2158,31 +2161,32 @@ describe("App", () => {
     expect(next).toHaveAccessibleDescription(message);
     expect(screen.getByLabelText("Event name")).toBeInTheDocument();
 
-    // The offered fix works: keep at least 6.
-    fireEvent.change(field, { target: { value: "6" } });
+    // The offered fix works: keep at least 7 rounds.
+    fireEvent.change(field, { target: { value: "7" } });
     expect(next).toBeEnabled();
     expect(screen.queryByText(message, { exact: false })).not.toBeInTheDocument();
   });
 
-  it("prefills the editing rounds from the seeded tracks and keeps them editable", async () => {
+  it("shows the rounds from the seeded tracks and keeps the maximum editable", async () => {
     setUrl("?demo=1&view=setup&state=join-seeded");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    const rounds = screen.getByLabelText("Editing rounds · from 12 tracks");
-    expect(rounds).toHaveValue(11);
-    fireEvent.change(rounds, { target: { value: "7" } });
-    expect(rounds).toHaveValue(7);
+    const rounds = screen.getByLabelText("Maximum rounds (optional)");
+    expect(rounds).toHaveAttribute("placeholder", "12");
+    expect(rounds).toHaveAccessibleDescription(/Leave it empty for 12 rounds, one per track\./);
+    fireEvent.change(rounds, { target: { value: "8" } });
+    expect(rounds).toHaveValue(8);
   });
 
   it("attaches a refused round length to the editing rounds field", async () => {
     setUrl("?demo=1&view=setup&state=join-seeded&setupProblem=1");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    const rounds = screen.getByLabelText(/Editing rounds/);
+    const rounds = screen.getByLabelText("Maximum rounds (optional)");
     expect(rounds).toHaveAttribute("aria-invalid", "true");
     expect(rounds.getAttribute("aria-describedby")).toContain("rounds-error");
     expect(document.getElementById("rounds-error")).toHaveTextContent(
-      "The event already has 6 editing rounds. A shorter length would drop a planned round.",
+      "The event already has 7 rounds. A lower maximum would drop a planned round.",
     );
   });
 
@@ -2910,7 +2914,6 @@ describe("App", () => {
       hostChannelName: "",
       dmFallback: true,
       timezone: "Europe/Stockholm",
-      retentionDays: 90,
       theme: "dark",
       notifications: { deadlines: true, botOffline: true, releases: true },
     } as HostSettings;
@@ -3486,8 +3489,12 @@ it("sets the fill-in flow and both fill-in windows", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   const basics = await screen.findByRole("region", { name: "Basics" });
   expect(within(basics).getByText("Automatic chain")).toBeInTheDocument();
-  expect(within(basics).getByText("12 hours")).toBeInTheDocument();
-  expect(within(basics).getByText("48 hours")).toBeInTheDocument();
+  expect(within(basics).getByText("Fill-in claim window").nextElementSibling).toHaveTextContent(
+    "12 hours",
+  );
+  expect(within(basics).getByText("Fill-in edit window").nextElementSibling).toHaveTextContent(
+    "48 hours",
+  );
 });
 
 it("appoints the top eligible person in one click", async () => {

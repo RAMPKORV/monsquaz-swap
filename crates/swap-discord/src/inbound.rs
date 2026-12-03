@@ -145,6 +145,15 @@ pub enum InboundEvent {
         author_handle: Option<String>,
         attachment: DmAttachment,
     },
+    /// A guild message with no visible file. Without the Message Content
+    /// intent, Discord shows the bot a guild message's files only when the
+    /// message mentions the bot (D-121). The engine answers once in a private
+    /// fallback thread and ignores any other channel.
+    ThreadMessage {
+        user_id: DiscordUserId,
+        channel_id: DiscordChannelId,
+        message_id: MessageId,
+    },
     MemberJoin {
         user_id: DiscordUserId,
         guild_id: DiscordGuildId,
@@ -249,6 +258,16 @@ impl fmt::Debug for InboundEvent {
                 .field("author_handle", author_handle)
                 .field("attachment", attachment)
                 .finish(),
+            Self::ThreadMessage {
+                user_id,
+                channel_id,
+                message_id,
+            } => formatter
+                .debug_struct("ThreadMessage")
+                .field("user_id", user_id)
+                .field("channel_id", channel_id)
+                .field("message_id", message_id)
+                .finish(),
             Self::MemberJoin { user_id, guild_id } => formatter
                 .debug_struct("MemberJoin")
                 .field("user_id", user_id)
@@ -267,6 +286,7 @@ impl InboundEvent {
             | Self::ModalSubmit { user_id, .. }
             | Self::DmAttachment { user_id, .. }
             | Self::ThreadAttachment { user_id, .. }
+            | Self::ThreadMessage { user_id, .. }
             | Self::MemberJoin { user_id, .. } => user_id,
         }
     }
@@ -278,7 +298,9 @@ impl InboundEvent {
             | Self::SelectMenu { guild_id, .. }
             | Self::ModalSubmit { guild_id, .. } => guild_id.as_ref(),
             Self::MemberJoin { guild_id, .. } => Some(guild_id),
-            Self::DmAttachment { .. } | Self::ThreadAttachment { .. } => None,
+            Self::DmAttachment { .. }
+            | Self::ThreadAttachment { .. }
+            | Self::ThreadMessage { .. } => None,
         }
     }
 }

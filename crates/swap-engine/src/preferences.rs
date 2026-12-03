@@ -175,6 +175,8 @@ pub fn limit_modal(custom_id: &str, minimum: u32, maximum: u32) -> ModalRequest 
         label: format!("Tracks to edit ({minimum} to {maximum})"),
         max_length: 2,
         numeric: true,
+        value: None,
+        required: true,
     }
 }
 
@@ -428,6 +430,8 @@ pub fn title_modal(custom_id: &str, turn: crate::copy::TurnName) -> ModalRequest
         label: "Track title".to_string(),
         max_length: 80,
         numeric: false,
+        value: None,
+        required: true,
     }
 }
 

@@ -74,7 +74,8 @@ The models describe the event rules, not the implementation. See
   never offered to the track seeder and never marks the pair seen.
 - `SwapQueue.tla`: the Ready gate, the claim window, the fixed expiry rule
   (no pause, no cooldown, last-resort re-offer; D-117, D-118), pause/resume,
-  the claim target, and one wave.
+  the claim target, one wave, and a missed edit deadline: a host decision
+  holds the track, and only the auto-skip opt-in returns it (D-120).
 - `SwapQueuePR.tla`: 2 participants × 2 tracks, 3 ticks, one claim each.
 - `SwapQueueNightly.tla`: 3 participants × 2 tracks, 6 ticks, one claim each,
   with a left participant.

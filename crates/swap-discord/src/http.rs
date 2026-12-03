@@ -900,10 +900,106 @@ pub fn is_text_channel(kind: ChannelType) -> bool {
     )
 }
 
-/// Downloads Discord CDN attachments for immediate intake.
+/// Downloads Discord CDN attachments and participant links for immediate
+/// intake.
 pub struct HttpAttachmentFetcher {
     client: reqwest::Client,
+    link_client: reqwest::Client,
     prefixes: Vec<String>,
+}
+
+/// The total time for one link download. A 20 MiB file on a slow line fits.
+const LINK_TIMEOUT_SECS: u64 = 120;
+const LINK_CONNECT_TIMEOUT_SECS: u64 = 10;
+
+/// A link check failed during the download: in DNS or in a redirect. The
+/// fetcher finds it in the reqwest error chain.
+#[derive(Debug)]
+struct LinkStop(AttachmentError);
+
+impl std::fmt::Display for LinkStop {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl std::error::Error for LinkStop {}
+
+/// Resolves a link host and refuses it when any address is not public. Every
+/// connection, also after a redirect, resolves here (D-120).
+struct PublicResolver;
+
+impl reqwest::dns::Resolve for PublicResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_string();
+        Box::pin(async move {
+            let addresses: Vec<std::net::SocketAddr> =
+                tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
+            if addresses.is_empty()
+                || addresses
+                    .iter()
+                    .any(|address| !crate::link::is_public_ip(address.ip()))
+            {
+                return Err(Box::new(LinkStop(AttachmentError::Link(
+                    crate::link::LinkRefusal::PrivateAddress,
+                )))
+                    as Box<dyn std::error::Error + Send + Sync>);
+            }
+            Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+/// Follow at most `MAX_LINK_REDIRECTS` redirects, and only to a link that
+/// passes the same checks as the first one.
+fn link_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() > crate::link::MAX_LINK_REDIRECTS {
+            return attempt.error(LinkStop(AttachmentError::TooManyRedirects));
+        }
+        match crate::link::link_refusal(attempt.url().as_str()) {
+            Some(refusal) => attempt.error(LinkStop(AttachmentError::Link(refusal))),
+            None => attempt.follow(),
+        }
+    })
+}
+
+/// The link check in a reqwest error chain, or a transport error.
+fn link_error(error: &reqwest::Error) -> AttachmentError {
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(current) = source {
+        if let Some(LinkStop(stop)) = current.downcast_ref::<LinkStop>() {
+            return stop.clone();
+        }
+        source = current.source();
+    }
+    AttachmentError::Transport(if error.is_timeout() {
+        "the link timed out".to_string()
+    } else {
+        "the link download failed".to_string()
+    })
+}
+
+/// Read a response body with a hard cap. The body is never buffered past
+/// `max_bytes`.
+async fn capped_body(
+    mut response: reqwest::Response,
+    max_bytes: u64,
+    error: fn(&reqwest::Error) -> AttachmentError,
+) -> Result<Vec<u8>, AttachmentError> {
+    if let Some(length) = response.content_length()
+        && length > max_bytes
+    {
+        return Err(AttachmentError::TooLarge);
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|source| error(&source))? {
+        if bytes.len() as u64 + chunk.len() as u64 > max_bytes {
+            return Err(AttachmentError::TooLarge);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 impl HttpAttachmentFetcher {
@@ -932,7 +1028,19 @@ impl HttpAttachmentFetcher {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|error| AttachmentError::Transport(error.to_string()))?;
-        Ok(Self { client, prefixes })
+        let link_client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(LINK_TIMEOUT_SECS))
+            .connect_timeout(std::time::Duration::from_secs(LINK_CONNECT_TIMEOUT_SECS))
+            .redirect(link_redirects())
+            .dns_resolver(std::sync::Arc::new(PublicResolver))
+            .https_only(true)
+            .build()
+            .map_err(|error| AttachmentError::Transport(error.to_string()))?;
+        Ok(Self {
+            client,
+            link_client,
+            prefixes,
+        })
     }
 }
 
@@ -960,24 +1068,39 @@ impl AttachmentFetcher for HttpAttachmentFetcher {
                 response.status()
             )));
         }
-        if let Some(length) = response.content_length()
-            && length > max_bytes
-        {
-            return Err(AttachmentError::TooLarge);
+        capped_body(response, max_bytes, |error| {
+            AttachmentError::Transport(error.to_string())
+        })
+        .await
+    }
+
+    async fn fetch_link(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>, AttachmentError> {
+        if let Some(refusal) = crate::link::link_refusal(url) {
+            return Err(AttachmentError::Link(refusal));
         }
-        let mut response = response;
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
+        let response = self
+            .link_client
+            .get(url)
+            .send()
             .await
-            .map_err(|error| AttachmentError::Transport(error.to_string()))?
-        {
-            if bytes.len() as u64 + chunk.len() as u64 > max_bytes {
-                return Err(AttachmentError::TooLarge);
-            }
-            bytes.extend_from_slice(&chunk);
+            .map_err(|error| link_error(&error))?;
+        if !response.status().is_success() {
+            return Err(AttachmentError::Transport(format!(
+                "the link returned {}",
+                response.status()
+            )));
         }
-        Ok(bytes)
+        // A login page or a share page is HTML. The intake also checks the
+        // bytes, so a page with another content type still fails there.
+        let html = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.to_ascii_lowercase().contains("html"));
+        if html {
+            return Err(AttachmentError::WebPage);
+        }
+        capped_body(response, max_bytes, link_error).await
     }
 }
 
@@ -1004,6 +1127,55 @@ mod tests {
         assert_eq!(
             fetcher.fetch("http://localhost/file", 10).await,
             Err(AttachmentError::InvalidUrl)
+        );
+    }
+
+    // scenario: The bot refuses a link to a private address
+    #[tokio::test]
+    async fn the_link_fetcher_refuses_a_link_before_any_request() {
+        let fetcher = HttpAttachmentFetcher::new().unwrap();
+        for (url, refusal) in [
+            (
+                "http://files.example.com/a.it",
+                crate::link::LinkRefusal::NotHttps,
+            ),
+            (
+                "https://cdn.discordapp.com/attachments/1/2/a.it",
+                crate::link::LinkRefusal::Discord,
+            ),
+            (
+                "https://127.0.0.1/a.it",
+                crate::link::LinkRefusal::PrivateAddress,
+            ),
+        ] {
+            assert_eq!(
+                fetcher.fetch_link(url, 10).await,
+                Err(AttachmentError::Link(refusal)),
+                "{url}"
+            );
+        }
+    }
+
+    // scenario: The bot refuses a link to a private address
+    #[tokio::test]
+    async fn the_link_resolver_refuses_a_name_that_resolves_to_loopback() {
+        use reqwest::dns::Resolve;
+        use std::str::FromStr;
+        // The plain name check passes `localhost.localdomain`; the resolver
+        // is the guard for every name, also after a redirect.
+        let name = reqwest::dns::Name::from_str("localhost").unwrap();
+        let error = match PublicResolver.resolve(name).await {
+            Ok(_) => panic!("a loopback name must not resolve"),
+            Err(error) => error,
+        };
+        assert!(
+            matches!(
+                error.downcast_ref::<LinkStop>(),
+                Some(LinkStop(AttachmentError::Link(
+                    crate::link::LinkRefusal::PrivateAddress
+                )))
+            ),
+            "{error}"
         );
     }
 

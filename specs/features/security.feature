@@ -63,10 +63,3 @@ Feature: Security boundaries
     When the app connects to Discord
     Then the bot asks for the guilds, guild messages, and direct messages intents
     And the bot asks for no privileged intent
-
-  @pending
-  Scenario: A co-host mapping view is audited
-    Given a co-host with mapping access
-    When the co-host opens the author mapping
-    Then the app records the access time and actor
-    And the host can review the access log

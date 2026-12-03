@@ -47,7 +47,8 @@ This file is a router. Detailed rules live in `ai-rules/`.
 4. **Discord is transport, not storage.** Download attachments on receipt,
    store bytes locally, and never forward a Discord CDN URL.
 5. **No silent auto-advance.** Deadlines trigger reminders and host alerts, not
-   automatic transitions. The host decides.
+   automatic transitions. The host decides. The only exception is the host's
+   auto-skip opt-in (D-117, D-120), in rounds mode and in queue mode.
 6. **Files never travel through IPC.** The UI receives opaque IDs and preview
    URLs, not bytes or absolute paths.
 7. **Secrets never leak.** The bot token lives only in the OS keychain and the

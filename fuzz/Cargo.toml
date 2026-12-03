@@ -40,5 +40,12 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "link_parse"
+path = "fuzz_targets/link_parse.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]
 members = ["."]

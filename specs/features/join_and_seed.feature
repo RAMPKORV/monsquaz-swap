@@ -141,7 +141,8 @@ Feature: Joining and seeding
     Given an event with 8 seeded participants and 2 unseeded signups
     When the host closes Round 1 and locks the roster
     Then the 8 seeded participants become active
-    And the 2 unseeded signups become fill-ins
+    And the app removes the 2 unseeded signups from the swap
+    And the bot sends each removed signup one DM
     And Round 1 is closed
     And no new seeds are accepted until the host reopens Round 1
 

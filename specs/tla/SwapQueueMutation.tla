@@ -8,7 +8,7 @@ CONSTANTS Participants, Tracks, NoTrack, ClaimWindow,
           ClaimsPerParticipant, MaxTime, Left, FillIns
 VARIABLES offered, claimed, seen, expired, due, claim_at, self_paused,
           readiness, bad_ready_offer, bad_paused_wave, bad_last_resort,
-          eventState, now
+          eventState, now, autoSkip, decision, bad_silent_move
 INSTANCE SwapQueue WITH
     Owner <-
         [t \in Tracks |->

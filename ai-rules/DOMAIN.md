@@ -36,7 +36,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Note** | One optional participant note, at most 300 characters, on one submitted turn. It shows at the reveal next to that edit (D-117). |
 | **Skip** | A deliberate pass. Pre-claim skip does not consume "seen"; claim-then-skip does. |
 | **Seen ledger** | Append-only set of `(track, participant)` pairs that may never repeat. |
-| **Pack** | The optional starter pack the host adds: a module, a zip, or one audio file. An event has a pack or no pack (D-117). The host reviews it; the app checks no samples. |
+| **Pack** | The optional starter pack the host adds: a module, a zip, or one audio file. An event has a pack or no pack (D-117). The app compares Round 1 samples with it and shows the host a review card; it never refuses a file by itself (D-120). |
 | **Reveal** | The host-triggered publication of titles, credits, schedule, comments, and the album. |
 | **Backup record** | A local copy of the event data, the stored track files, and the audit log. A backup record never holds the bot token. |
 | **Backup folder** | The host-chosen folder that holds backup records. The folder must be outside the app data folder. |
@@ -66,8 +66,8 @@ table as history.
 3. **One active custody per track and one active track per person.** A person
    may hold at most one claimed track at a time; a track has at most one holder.
 4. **No silent auto-advance.** A missed deadline creates a host decision and
-   reminders; it does not move a track by itself unless the host explicitly
-   configured a standing order (and that order was disclosed).
+   reminders; it does not move a track by itself. The only exception is the
+   host's auto-skip opt-in (D-117, D-120), in rounds mode and in queue mode.
 5. **Anonymity until reveal.** Participant-facing DTOs contain no owner,
    contributor, original title, comments, or full schedule before reveal.
 6. **Seen means seen.** Claim/receipt, submission, and claim-then-skip count.

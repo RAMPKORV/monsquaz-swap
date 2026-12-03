@@ -176,8 +176,8 @@ pub(crate) fn on_round_open(
     close_decisions(conn, event_id, None, None, "the next round opened", now)
 }
 
-/// Retry every chain that waits without an offer. D-117 removed quiet hours,
-/// so only an older chain row can wait. The deadline tick calls this.
+/// Retry every chain that waits without an offer. Only an older chain row
+/// can wait. The deadline tick calls this.
 pub(crate) fn resume_waiting(
     conn: &Connection,
     event_id: &str,

@@ -22,7 +22,7 @@ pub use pack::{
 };
 pub use policy::{
     DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FileError, FileKind, FilePolicy, MODULE_EXTENSIONS,
-    PolicyOverrides, ValidatedFile, is_safe_extension, sha256_hex,
+    PolicyOverrides, ValidatedFile, detect_kind, is_safe_extension, sha256_hex,
 };
 pub use render::{
     AbResult, LocatedRenderer, ModuleRenderer, OpenMptRenderer, PREVIEW_SECONDS, PrepareError,

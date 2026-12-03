@@ -18,9 +18,9 @@ use swap_db::{
     SeedRefusalRepo, TrackRepo,
 };
 use swap_discord::{
-    Action, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError,
-    DiscordPort, DiscordUserId, DmAttachment, InboundEvent, InboundHandler, InteractionRef,
-    InteractionReply, MessageId, OutboundMessage,
+    Action, AttachmentError, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId,
+    DiscordError, DiscordPort, DiscordUserId, DmAttachment, InboundEvent, InboundHandler,
+    InteractionRef, InteractionReply, MessageId, OutboundMessage,
 };
 use swap_files::BlobStore;
 
@@ -647,7 +647,7 @@ impl InboundService {
             let mut user_failed = false;
             for message in messages {
                 let mut complete = true;
-                for attachment in &message.attachments {
+                for attachment in &message.files() {
                     match self
                         .attachment(
                             &user_id,
@@ -786,19 +786,24 @@ impl InboundService {
             self.update_cursor(user_id, channel_id, message_id)?;
             return Ok(());
         }
-        let bytes = match self
-            .fetcher
-            .fetch(&attachment.url, settings.max_file_bytes)
+        let (bytes, filename) = match self
+            .download(&event.id, attachment, settings.max_file_bytes)
             .await
         {
-            Ok(bytes) => bytes,
-            Err(error) => {
+            Download::File(bytes, filename) => (bytes, filename),
+            Download::Refused(content) => {
+                self.notify(user_id, &content).await;
+                self.mark_processed(user_id, message_id, &attachment.id)?;
+                self.update_cursor(user_id, channel_id, message_id)?;
+                return Ok(());
+            }
+            Download::Failed(error) => {
                 self.notify(
                     user_id,
                     "The seed download failed. Please send the file again.",
                 )
                 .await;
-                return Err(error.to_string());
+                return Err(error);
             }
         };
         let timezone = participant
@@ -814,7 +819,6 @@ impl InboundService {
         let preparer = self.preparer.clone();
         let event_id = event.id.clone();
         let user = user_id.to_string();
-        let filename = attachment.filename.clone();
         let record_name = display_name.clone();
         let outcome = tokio::task::spawn_blocking(move || {
             let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -1063,6 +1067,68 @@ impl InboundService {
         }
         self.handle_attachment(user_id, channel_id, message_id, author, attachment)
             .await
+    }
+
+    /// Download one file. An attachment comes from the Discord CDN. A link
+    /// goes through the link checks, and its bytes must be a known file type
+    /// before the intake runs (D-120). The audit records the link host only.
+    async fn download(
+        &self,
+        event_id: &str,
+        attachment: &DmAttachment,
+        max_bytes: u64,
+    ) -> Download {
+        if !attachment.is_link() {
+            return match self.fetcher.fetch(&attachment.url, max_bytes).await {
+                Ok(bytes) => Download::File(bytes, attachment.filename.clone()),
+                Err(error) => Download::Failed(error.to_string()),
+            };
+        }
+        let result = match self.fetcher.fetch_link(&attachment.url, max_bytes).await {
+            Ok(bytes) => {
+                let extension = attachment
+                    .filename
+                    .rsplit_once('.')
+                    .map(|(_, extension)| extension.to_ascii_lowercase())
+                    .unwrap_or_default();
+                match swap_files::detect_kind(&bytes, &extension) {
+                    swap_files::FileKind::Unknown => {
+                        Err(("web_page", crate::copy::LINK_WEB_PAGE.to_string()))
+                    }
+                    kind if kind.matches_extension(&extension) => {
+                        Ok((bytes, attachment.filename.clone()))
+                    }
+                    kind => Ok((bytes, format!("link.{}", kind_extension(kind)))),
+                }
+            }
+            Err(error) => Err(link_refusal_copy(&error, max_bytes)),
+        };
+        let outcome = match &result {
+            Ok(_) => "downloaded",
+            Err((code, _)) => code,
+        };
+        {
+            let db = self.lock();
+            if let Err(error) = AuditRepo::insert(
+                db.conn(),
+                event_id,
+                self.now(),
+                "Participant",
+                "File link used",
+                None,
+                &serde_json::json!({
+                    "host": swap_discord::link_host(&attachment.url),
+                    "result": outcome,
+                })
+                .to_string(),
+            ) {
+                eprintln!("link audit failed: {error}");
+            }
+        }
+        match result {
+            Ok((bytes, filename)) => Download::File(bytes, filename),
+            Err((_, content)) => Download::Refused(content),
+        }
     }
 
     async fn handle_attachment(
@@ -1365,19 +1431,24 @@ impl InboundService {
             return Ok(());
         }
 
-        let bytes = match self
-            .fetcher
-            .fetch(&attachment.url, settings.max_file_bytes)
+        let (bytes, filename) = match self
+            .download(&event.id, attachment, settings.max_file_bytes)
             .await
         {
-            Ok(bytes) => bytes,
-            Err(error) => {
+            Download::File(bytes, filename) => (bytes, filename),
+            Download::Refused(content) => {
+                self.notify(user_id, &content).await;
+                self.mark_processed(user_id, message_id, &attachment.id)?;
+                record(message_id)?;
+                return Ok(());
+            }
+            Download::Failed(error) => {
                 self.notify(
                     user_id,
                     "The file download failed. Please send the file again.",
                 )
                 .await;
-                return Err(error.to_string());
+                return Err(error);
             }
         };
 
@@ -1386,7 +1457,6 @@ impl InboundService {
         let preparer = self.preparer.clone();
         let event_id = event.id.clone();
         let user = user_id.to_string();
-        let filename = attachment.filename.clone();
         let source_message = message_id.to_string();
         let source_attachment = attachment.id.clone();
         let sender_names = author.names();
@@ -4424,6 +4494,41 @@ fn kind_label(kind: swap_files::FileKind) -> &'static str {
         FileKind::Ogg => "an Ogg audio file",
         FileKind::Zip => "a zip archive",
         FileKind::Unknown => "an unknown file",
+    }
+}
+
+/// The result of one file download.
+enum Download {
+    /// The bytes and the file name for the intake.
+    File(Vec<u8>, String),
+    /// A link the bot refuses. The text tells the person how to fix it.
+    Refused(String),
+    /// A transport failure on a Discord attachment. The caller retries.
+    Failed(String),
+}
+
+/// The audit code and the participant text for a refused link (D-120).
+fn link_refusal_copy(error: &AttachmentError, max_bytes: u64) -> (&'static str, String) {
+    use swap_discord::LinkRefusal;
+    match error {
+        AttachmentError::Link(LinkRefusal::NotHttps) => {
+            ("not_https", crate::copy::LINK_NOT_HTTPS.to_string())
+        }
+        AttachmentError::Link(LinkRefusal::Discord) => {
+            ("discord_link", crate::copy::LINK_DISCORD.to_string())
+        }
+        AttachmentError::Link(LinkRefusal::PrivateAddress) => {
+            ("private_address", crate::copy::LINK_PRIVATE.to_string())
+        }
+        AttachmentError::TooManyRedirects => (
+            "too_many_redirects",
+            crate::copy::LINK_REDIRECTS.to_string(),
+        ),
+        AttachmentError::WebPage => ("web_page", crate::copy::LINK_WEB_PAGE.to_string()),
+        AttachmentError::TooLarge => ("too_large", crate::copy::link_too_large(max_bytes)),
+        AttachmentError::InvalidUrl | AttachmentError::Transport(_) => {
+            ("failed", crate::copy::LINK_FAILED.to_string())
+        }
     }
 }
 

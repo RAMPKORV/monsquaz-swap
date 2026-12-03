@@ -173,7 +173,7 @@ named command. IDs are stable.
 | REQ-ASYNC-005 | should | The host SHALL be able to change the release time. Unclaimed offers SHALL shift. Claimed assignments SHALL keep their stated due date. | `queue.feature` |
 | REQ-ASYNC-006 | must | The app SHALL protect against repeated unclaimed offers. It SHALL offer only to a Ready participant and SHALL report exposure gaps without looping. An expiry SHALL NOT start a cooldown or pause the person (D-117). The app SHALL offer an expired pair again only as a last resort, when no other eligible person can take the track (D-118). The app SHALL keep the expiry count of each person; the count only orders the fill-in list. | `queue.feature` |
 | REQ-ASYNC-007 | must | The app SHALL show each participant a personal season view: tracks seen, tracks edited, days remaining, and the current offer. It SHALL NOT show group labels or a global queue. | `queue.feature` |
-| REQ-ASYNC-008 | must | At the deadline the bot SHALL notify the host and show a decision card with a 6-hour response target. It SHALL NOT auto-advance. | `queue.feature` |
+| REQ-ASYNC-008 | must | At the deadline the bot SHALL notify the host and show a decision card with a 6-hour response target. It SHALL NOT auto-advance. The one exception is the host opt-in auto-skip: after the grace, the track SHALL go back to the queue and count as seen (D-120). | `queue.feature` |
 | REQ-ASYNC-009 | could | Queue mode MAY add optional genre or mood content tags to the diversity score after v1. It SHALL NOT add participant groups. | deferred |
 
 ### Groups
@@ -222,10 +222,10 @@ named command. IDs are stable.
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
 | REQ-FILES-001 | must | The pipeline SHALL enforce the event's track format: the uploaded starter pack fixes it (D-087); with no pack it uses the default module set. It SHALL block executables and scripts. | `files.feature` |
-| REQ-FILES-002 | must | The starter pack SHALL be optional: an event has a pack or no pack (D-117). A module file or a zip with one module format sets the track format. The host reviews the pack; the app SHALL NOT check samples or auto-reject a seed for a sample (D-118). | `files.feature` |
-| REQ-FILES-003 | removed | Removed by D-118: pack rules are host review only. | none |
+| REQ-FILES-002 | must | The starter pack SHALL be optional: an event has a pack or no pack (D-117). A module file or a zip with one module format sets the track format. The app SHALL compare the samples of each Round 1 track with the pack and SHALL show the host a review card (Keep it or Ask for a new file). The app SHALL NOT refuse a file by itself (D-120). | `files.feature` |
+| REQ-FILES-003 | removed | Merged into REQ-FILES-002 (D-118, D-120): the pack check is a host review card only. | none |
 | REQ-FILES-004 | must | Format changes SHALL be forbidden by default. | `files.feature` |
-| REQ-FILES-005 | must | Files over 20 MiB SHALL be rejected with alternatives; the bot SHALL download external links when possible, otherwise the host mediates. | `files.feature` |
+| REQ-FILES-005 | must | Files over the event file limit SHALL be rejected with alternatives. A participant SHALL be able to send a direct https file link instead of an attachment (D-120). The bot SHALL refuse a link that is not https, a Discord file link, a private, loopback, or link-local address (also after a redirect), more than 3 redirects, a file over the event limit, and a web page. The bot SHALL run the normal intake on the bytes, SHALL NOT store or forward the link, and SHALL record only the link host in the audit log. | `files.feature` |
 | REQ-FILES-006 | must | Corrupt files SHALL be rejected with a clear reason and resubmission allowed; the app SHALL never crash on a bad file. | `files.feature` |
 | REQ-FILES-007 | must | Module metadata SHALL be scrubbed where safe and A/B-render validated; untouched originals SHALL remain in a host-only vault. The scrub SHALL remove the song title, the song message, and the internal file names. It SHALL keep the sample names and the instrument names, except a name that holds the sender's own name (D-108). | `files.feature` |
 | REQ-FILES-008 | should | A short module preview SHALL be available in the app; album audio rendering is deferred. | UI test |
@@ -291,7 +291,7 @@ named command. IDs are stable.
 |---|---|---|---|
 | DM delivery fails (closed DMs, no mutual guild) | high | high | mandatory handshake, private-thread fallback, host alert, preflight |
 | Anonymity leak via filename/metadata/timing | high | high | opaque outbound names, scrub+A/B, batched release, public aggregate rules |
-| Host becomes the bottleneck | high | high | mission control, one-click decisions, co-host, pause, dry run |
+| Host becomes the bottleneck | high | high | mission control, one-click decisions, co-host, pause; dry run after v0.3.0 |
 | Scheduler dead-ends after churn | medium | high | matching + Hall certificate, fill-ins, global fallback, never relax invariants |
 | Linux WebKitGTK/packaging issues | medium | medium | test Ubuntu 22.04/24.04, `.deb` primary, simple UI |
 | Discord API/limit change | medium | medium | pin Twilight, adapter boundary, capability probe, fix-it messages |

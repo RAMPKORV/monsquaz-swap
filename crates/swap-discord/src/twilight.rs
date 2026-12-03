@@ -556,6 +556,26 @@ impl TwilightSession {
                     let user_id = DiscordUserId::new(message.author.id.get().to_string());
                     let channel_id = DiscordChannelId::new(message.channel_id.get().to_string());
                     let message_id = MessageId::new(message.id.get().to_string());
+                    // D-120: a DM with no attachment can carry one direct
+                    // file link. A guild message carries no text for the bot
+                    // (no message content intent), so only a DM can.
+                    if message.attachments.is_empty()
+                        && message.guild_id.is_none()
+                        && let Some(link) = crate::link::link_in(&message.content)
+                    {
+                        self.pending.push_back(InboundEvent::DmAttachment {
+                            user_id: user_id.clone(),
+                            channel_id: channel_id.clone(),
+                            message_id: message_id.clone(),
+                            author_name: message
+                                .author
+                                .global_name
+                                .clone()
+                                .or_else(|| Some(message.author.name.clone())),
+                            author_handle: Some(message.author.name.clone()),
+                            attachment: DmAttachment::link(link),
+                        });
+                    }
                     for attachment in &message.attachments {
                         // A DM is the normal path. A guild file can only be a
                         // file in a private fallback thread; the engine checks

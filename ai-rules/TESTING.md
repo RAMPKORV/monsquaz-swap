@@ -153,7 +153,7 @@ in `ci-gate`.
 |---|---|---|---|
 | Miri | `swap-core` ledger, state, reveal, queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and intake policy | fixed cases and the ledger, reveal, queue, and scrub proptests; 4 proptest cases | The pinned nightly and Miri. The product has no unsafe code (the e2e bridge is the only unsafe block), so Miri is the dependency and future-unsafe backstop. Miri runs with `-Zmiri-disable-isolation` because proptest reads the current directory. SQLite FFI and child processes are outside Miri. |
 | Kani | custom-ID segment predicate; `detect_kind`; checked size arithmetic; the in-bounds range clear; group sizes and cadence | 8-byte segment, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice | Kani 0.68.0, CBMC 6.11.0, the pinned toolchain, and the harness bounds. It proves safety, not functional correctness at scale. |
-| cargo-fuzz | module-header scrub, zip intake, custom-ID parse | 60 seconds per target locally, 120 seconds nightly | In-memory bytes only. The targets read no file and open no socket. |
+| cargo-fuzz | module-header scrub, zip intake, custom-ID parse, DM link parse | 60 seconds per target locally, 120 seconds nightly | In-memory bytes only. The targets read no file and open no socket. |
 | Loom | `QueueRegistry` registration, stop, and drain | 2 threads | The product type is compiled with `--cfg loom` and uses Loom's `Arc`, `Mutex`, and `AtomicBool`. Tokio tasks, `Notify`, and SQLite are outside the model; `SwapDelivery.tla` covers the durable outbox. |
 
 Each tool has a known-bad demonstration that fails and is not committed:

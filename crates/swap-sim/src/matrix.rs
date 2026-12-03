@@ -1204,7 +1204,7 @@ impl<'a> CaseRunner<'a> {
         let open = self.round_open_at[round as usize];
         let deadline = self.round_deadline_at[round as usize];
         let span = deadline - open;
-        // D-117 removed quiet hours: every holder gets each ladder step.
+        // Every holder gets each ladder step.
         let (first_at_50, second_at_50) = (true, true);
         let (first_at_80, second_at_80) = (true, true);
         self.now = open + span / 2;

@@ -78,8 +78,9 @@ Rules for the settings:
   "no silent auto-advance" (D-117). When the host sets a grace, the bot skips
   a claimed or overdue turn that many hours after its deadline. The skip
   counts as seen, like a skip after a claim. The host gets one notice and the
-  person gets one DM. A paused event skips nothing. When the grace is off,
-  every missed turn waits for the host.
+  person gets one DM. In queue mode the skipped track goes back to the queue
+  (D-120). A paused event skips nothing. When the grace is off, every missed
+  turn waits for the host, in rounds mode and in queue mode.
 - **Participation.** Strict participation needs every claim cap to cover every
   exchange round. The host can raise one claim cap during schedule review. The
   raise writes one audit entry.
@@ -128,11 +129,16 @@ These rules have no setting (D-117, D-118):
   shows only the assignments.
 - **Starter pack.** An event has a pack or no pack. When the host adds a pack,
   the event is a pack event. Without a pack file, there is no pack. A module file, or a zip
-  with one module format, sets the track format (D-087). The host reviews the
-  pack; the app checks no samples.
+  with one module format, sets the track format (D-087). The app compares the
+  samples of each Round 1 track with the pack. When they differ, the host gets
+  a review card: Keep it or Ask for a new file. The app never refuses a file
+  by itself (D-120).
 - **File formats.** Without a module template, each track keeps the format of
   its seed. The default set is `.it`, `.mptm`, `.xm`, `.mod`, `.s3m`, `.mtm`,
   `.669`, `.wav`, `.flac`, and `.mp3`. The largest file is 20 MiB.
+- **File links.** A participant can send a direct https link in a DM instead
+  of an attachment. The bot downloads the file with the same limit and the
+  same checks. It never stores or forwards the link (D-120).
 - **Claim first.** The bot sends the file only after the person claims
   (D-004). An unclaimed offer is not seen. A claim, a submission, and a
   claim-then-skip are seen.

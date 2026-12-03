@@ -7835,6 +7835,14 @@ fn the_roster_lock_activates_seeds_and_drops_signups_without_a_track() {
             "{index}: a signup with no track is dropped"
         );
     }
+    let dropped_dms = DeliveryRepo::pending(fixture.db.conn(), 100)
+        .unwrap()
+        .into_iter()
+        .filter(|row| {
+            String::from_utf8_lossy(&row.payload).contains(swap_engine::copy::DROPPED_AT_LOCK)
+        })
+        .count();
+    assert_eq!(dropped_dms, 2, "each dropped signup gets one DM");
     assert_eq!(
         RoundRepo::get(fixture.db.conn(), EVENT, 1)
             .unwrap()

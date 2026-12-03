@@ -551,23 +551,6 @@ Feature: Host operations and recovery
     And the app stores the file once
     And the app sends a receipt
 
-  @pending
-  Scenario: The host runs a dry run
-    Given a draft event
-    When the host starts a dry run
-    Then the app uses fake participants and a fake clock
-    And the app does not contact Discord
-    And the app injects one late submission and one skip
-    And the app reports the result
-
-  @pending
-  Scenario: The event library keeps a past event
-    Given a completed event
-    When the host opens the event library
-    Then the host can open the archive
-    And the host can clone the settings into a new event
-    And the host can export the event bundle
-
   Scenario: A message outside an active event gets one answer
     Given a person who is not in an active event
     And the person sent a file to the bot

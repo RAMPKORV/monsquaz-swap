@@ -1,7 +1,7 @@
 ---------------------------- MODULE SwapQueue ----------------------------
 \* Design model for the queue: the Ready gate, the claim window, the
 \* fixed expiry rule (D-117, D-118), pause/resume, the per-participant claim
-\* target, and one wave of offers.
+\* target, one wave of offers, and a missed edit deadline (D-120).
 \*
 \* D-117 and D-118 fix the expiry rule: an expiry never pauses or cools down
 \* a person, and an expired pair returns only as a last resort, when no other
@@ -39,13 +39,17 @@ ASSUME FillIns \subseteq Participants
 
 \* `self_paused` holds the people who paused themselves. Only a person's own
 \* pause makes them not ready; an expiry never does (D-117).
+\* `autoSkip` is the host's auto-skip opt-in (D-117). It is fixed for one run;
+\* Init explores both values. `decision` holds the claimed pairs with an open
+\* host decision after a missed edit deadline. `bad_silent_move` records a
+\* track that left a person at a deadline without the opt-in (D-120).
 VARIABLES offered, claimed, seen, expired, due, claim_at, self_paused,
           readiness, bad_ready_offer, bad_paused_wave, bad_last_resort,
-          eventState, now
+          eventState, now, autoSkip, decision, bad_silent_move
 
 vars == <<offered, claimed, seen, expired, due, claim_at, self_paused,
           readiness, bad_ready_offer, bad_paused_wave, bad_last_resort,
-          eventState, now>>
+          eventState, now, autoSkip, decision, bad_silent_move>>
 
 Init ==
     /\ offered = {}
@@ -61,6 +65,9 @@ Init ==
     /\ bad_last_resort = FALSE
     /\ eventState = "active"
     /\ now = 0
+    /\ autoSkip \in BOOLEAN
+    /\ decision = {}
+    /\ bad_silent_move = FALSE
 
 \* The number of tracks that one participant has claimed or skipped after a
 \* claim. `seen` is the engine's seen ledger for the queue.
@@ -126,7 +133,7 @@ Wave(f) ==
     /\ bad_last_resort' = (bad_last_resort \/
          (\E pair \in NewOffers(f) :
              pair \in expired /\ OtherCanTake(pair[1], pair[2])))
-    /\ UNCHANGED <<claimed, seen, expired, claim_at, self_paused, readiness, eventState, now>>
+    /\ UNCHANGED <<claimed, seen, expired, claim_at, self_paused, readiness, eventState, now, autoSkip, decision, bad_silent_move>>
 
 Claim(t, p) ==
     /\ <<t, p>> \in offered
@@ -137,7 +144,7 @@ Claim(t, p) ==
     /\ claim_at' = [claim_at EXCEPT ![t][p] = now]
     /\ UNCHANGED <<expired, due, self_paused, readiness,
                    bad_ready_offer, bad_paused_wave, bad_last_resort,
-                   eventState, now>>
+                   eventState, now, autoSkip, decision, bad_silent_move>>
 
 \* D-117: an expiry records the pair and nothing else. It never pauses the
 \* person and starts no cooldown. The track goes back to the pool.
@@ -148,38 +155,74 @@ Expire(t, p) ==
     /\ expired' = expired \cup {<<t, p>>}
     /\ UNCHANGED <<claimed, seen, due, claim_at, self_paused, readiness,
                    bad_ready_offer, bad_paused_wave, bad_last_resort,
-                   eventState, now>>
+                   eventState, now, autoSkip, decision, bad_silent_move>>
 
 \* A pre-claim skip is not seen. The pair can return through a later wave.
 SkipBefore(t, p) ==
     /\ <<t, p>> \in offered
     /\ offered' = offered \ {<<t, p>>}
     /\ UNCHANGED <<claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
-                   bad_last_resort, eventState, now>>
+                   bad_last_resort, eventState, now, autoSkip, decision, bad_silent_move>>
 
+\* A submission ends the turn. A late file also counts while the host
+\* decision is open (D-120), and it closes the decision.
 Submit(t, p) ==
     /\ <<t, p>> \in claimed
     /\ claimed' = claimed \ {<<t, p>>}
+    /\ decision' = decision \ {<<t, p>>}
     /\ UNCHANGED <<offered, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
-                   bad_last_resort, eventState, now>>
+                   bad_last_resort, eventState, now, autoSkip, bad_silent_move>>
 
 \* A skip after the claim is a seen pair. It counts toward the claim target.
 SkipAfter(t, p) ==
     /\ <<t, p>> \in claimed
     /\ claimed' = claimed \ {<<t, p>>}
+    /\ decision' = decision \ {<<t, p>>}
     /\ UNCHANGED <<offered, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
-                   bad_last_resort, eventState, now>>
+                   bad_last_resort, eventState, now, autoSkip, bad_silent_move>>
 
-\* MSW-280, S12: the edit deadline of a claimed turn passed. Seen means seen:
-\* the pair stays in the ledger and counts against the claim target, and the
-\* track returns to the pool for the next wave. The model has no separate edit
-\* window, so any tick after the claim can be the deadline.
-MissClaimed(t, p) ==
+\* D-120: the edit deadline of a claimed turn passed. The turn becomes
+\* overdue and a host decision opens. The track stays with the person. The
+\* model has no separate edit window, so any tick after the claim can be the
+\* deadline.
+Deadline(t, p) ==
     /\ <<t, p>> \in claimed
+    /\ <<t, p>> \notin decision
     /\ now > claim_at[t][p]
+    /\ decision' = decision \cup {<<t, p>>}
+    /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
+                   bad_paused_wave, bad_last_resort, eventState, now, autoSkip, bad_silent_move>>
+
+\* MSW-280, D-120: only with the host's auto-skip opt-in, the grace after the
+\* deadline ends the turn. Seen means seen: the pair stays in the ledger and
+\* counts against the claim target, and the track returns to the pool for the
+\* next wave. The model lets any later tick end the grace.
+MissClaimed(t, p) ==
+    /\ autoSkip
+    /\ <<t, p>> \in decision
     /\ claimed' = claimed \ {<<t, p>>}
+    /\ decision' = decision \ {<<t, p>>}
+    /\ bad_silent_move' = (bad_silent_move \/ ~autoSkip)
     /\ UNCHANGED <<offered, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
-                   bad_last_resort, eventState, now>>
+                   bad_last_resort, eventState, now, autoSkip>>
+
+\* The host extends the turn: the decision closes and the person keeps the
+\* track. The model has no edit window, so a later tick can miss the moved
+\* deadline and open a new decision.
+HostExtend(t, p) ==
+    /\ <<t, p>> \in decision
+    /\ decision' = decision \ {<<t, p>>}
+    /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
+                   bad_paused_wave, bad_last_resort, eventState, now, autoSkip, bad_silent_move>>
+
+\* The host skips the turn: the pair stays seen and the track goes back to
+\* the queue.
+HostSkip(t, p) ==
+    /\ <<t, p>> \in decision
+    /\ claimed' = claimed \ {<<t, p>>}
+    /\ decision' = decision \ {<<t, p>>}
+    /\ UNCHANGED <<offered, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
+                   bad_last_resort, eventState, now, autoSkip, bad_silent_move>>
 
 Pause(p) ==
     /\ readiness[p] = "ready"
@@ -187,7 +230,7 @@ Pause(p) ==
     /\ self_paused' = self_paused \cup {p}
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at,
                    bad_ready_offer, bad_paused_wave, bad_last_resort,
-                   eventState, now>>
+                   eventState, now, autoSkip, decision, bad_silent_move>>
 
 Resume(p) ==
     /\ readiness[p] = "paused"
@@ -195,25 +238,25 @@ Resume(p) ==
     /\ self_paused' = self_paused \ {p}
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at,
                    bad_ready_offer, bad_paused_wave, bad_last_resort,
-                   eventState, now>>
+                   eventState, now, autoSkip, decision, bad_silent_move>>
 
 EventPause ==
     /\ eventState = "active"
     /\ eventState' = "paused"
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
-                   bad_paused_wave, bad_last_resort, now>>
+                   bad_paused_wave, bad_last_resort, now, autoSkip, decision, bad_silent_move>>
 
 EventResume ==
     /\ eventState = "paused"
     /\ eventState' = "active"
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
-                   bad_paused_wave, bad_last_resort, now>>
+                   bad_paused_wave, bad_last_resort, now, autoSkip, decision, bad_silent_move>>
 
 Tick ==
     /\ now < MaxTime
     /\ now' = now + 1
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
-                   bad_paused_wave, bad_last_resort, eventState>>
+                   bad_paused_wave, bad_last_resort, eventState, autoSkip, decision, bad_silent_move>>
 
 Next ==
     \/ \E f \in [Participants -> Tracks \cup {NoTrack}] : Wave(f)
@@ -222,7 +265,10 @@ Next ==
     \/ \E t \in Tracks, p \in Participants : SkipBefore(t, p)
     \/ \E t \in Tracks, p \in Participants : Submit(t, p)
     \/ \E t \in Tracks, p \in Participants : SkipAfter(t, p)
+    \/ \E t \in Tracks, p \in Participants : Deadline(t, p)
     \/ \E t \in Tracks, p \in Participants : MissClaimed(t, p)
+    \/ \E t \in Tracks, p \in Participants : HostExtend(t, p)
+    \/ \E t \in Tracks, p \in Participants : HostSkip(t, p)
     \/ \E p \in Participants : Pause(p)
     \/ \E p \in Participants : Resume(p)
     \/ EventPause
@@ -245,6 +291,9 @@ TypeOK ==
     /\ bad_last_resort \in BOOLEAN
     /\ eventState \in {"active", "paused"}
     /\ now \in Nat
+    /\ autoSkip \in BOOLEAN
+    /\ decision \subseteq Tracks \X Participants
+    /\ bad_silent_move \in BOOLEAN
 
 \* A seen pair is never offered again, and a pair is seen only by a claim or
 \* a skip after the claim. A pre-claim skip does not count.
@@ -301,6 +350,13 @@ LastResortOnlyNeeded == ~bad_last_resort
 NoExpiryPause ==
     \A p \in Participants : readiness[p] = "paused" => p \in self_paused
 
+\* D-120: an open host decision holds the track. The person keeps it until
+\* the host decides, a file arrives, or the auto-skip grace ends.
+DecisionHoldsTrack == decision \subseteq claimed
+
+\* Invariant 5: without the auto-skip opt-in, a deadline never moves a track.
+NoSilentMove == ~bad_silent_move
+
 Inv ==
     /\ TypeOK
     /\ NoRepeat
@@ -316,4 +372,6 @@ Inv ==
     /\ ClaimWithinWindow
     /\ LastResortOnlyNeeded
     /\ NoExpiryPause
+    /\ DecisionHoldsTrack
+    /\ NoSilentMove
 =============================================================================

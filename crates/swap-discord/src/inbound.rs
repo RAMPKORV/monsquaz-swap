@@ -12,6 +12,24 @@ pub struct DmAttachment {
     pub url: String,
 }
 
+impl DmAttachment {
+    /// A direct link that a participant sent instead of an attachment
+    /// (D-120). The size is unknown until the download; the fetcher caps it.
+    pub fn link(url: &str) -> Self {
+        Self {
+            id: crate::link::LINK_ATTACHMENT_ID.to_string(),
+            filename: crate::link::link_filename(url),
+            size: 0,
+            url: url.to_string(),
+        }
+    }
+
+    /// True for a participant link, false for a Discord attachment.
+    pub fn is_link(&self) -> bool {
+        self.id == crate::link::LINK_ATTACHMENT_ID
+    }
+}
+
 /// The short-lived interaction context needed to acknowledge an interaction.
 /// The token is redacted in Debug output. `attachment_size_limit` is the
 /// upload limit that the interaction payload named, when it named one.

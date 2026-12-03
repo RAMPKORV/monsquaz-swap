@@ -1019,14 +1019,28 @@ impl EventTick<'_> {
         Ok(())
     }
 
-    /// Resolve a claimed queue turn whose edit deadline passed (MSW-280).
-    /// Seen means seen: the pair is recorded, the turn becomes a claimed skip,
-    /// and the track goes back to the queue for the next holder.
+    /// Resolve a claimed queue turn after the auto-skip grace (MSW-280,
+    /// D-120). Seen means seen: the pair is recorded, the turn becomes a
+    /// claimed skip, and the track goes back to the queue for the next holder.
     fn miss_claimed(
         &self,
         assignment: &AssignmentRecord,
+        grace: u32,
         report: &mut DeadlineReport,
     ) -> Result<(), EngineError> {
+        for kind in ["extension", "overdue"] {
+            if let Some(open) =
+                HostDecisionRepo::open_for_assignment(self.conn, &assignment.id, kind)?
+            {
+                HostDecisionRepo::close(
+                    self.conn,
+                    &open.id,
+                    "addressed",
+                    self.now,
+                    "the auto-skip grace after the deadline passed",
+                )?;
+            }
+        }
         SeenRepo::record(
             self.conn,
             self.event_id,
@@ -1059,6 +1073,7 @@ impl EventTick<'_> {
                 "assignmentId": assignment.id,
                 "trackCode": assignment.track_code,
                 "participantId": assignment.participant_id,
+                "graceHours": grace,
             })
             .to_string(),
         )?;
@@ -1082,7 +1097,7 @@ impl EventTick<'_> {
             &Effect::HostAlert {
                 key: assignment.id.clone(),
                 content: format!(
-                    "{} missed the edit deadline on {}. They cannot get it again; the queue offers it to someone else.",
+                    "{} did not send {} in time. The bot passed it on {grace} hours after the deadline, as your auto-skip setting says. The queue offers it to someone else.",
                     ParticipantRepo::get(self.conn, self.event_id, &assignment.participant_id)?
                         .map(|person| person.display_name)
                         .unwrap_or_else(|| "A participant".to_string()),
@@ -1180,21 +1195,19 @@ impl EventTick<'_> {
             assignment.claimed_at.unwrap_or(assignment.offered_at)
         };
         if self.now >= due_at {
-            // MSW-280: a queue claimed miss ends the turn at the deadline.
-            // The pair counts as seen and the track returns to the pool. The
-            // host hears about it, but no open decision holds the track.
-            if self.settings.mode == Mode::Queue && assignment.status == AssignmentStatus::Claimed {
-                self.miss_claimed(assignment, report)?;
-                return Ok(());
-            }
             // D-117: the one host-chosen exception to invariant 5 (no silent
             // auto-advance). Only when the host set a grace, a missed claimed
             // or overdue turn is skipped that many hours after its deadline.
-            // It counts as seen, like a skip after a claim.
+            // It counts as seen, like a skip after a claim. In queue mode the
+            // track goes back to the queue (MSW-280, D-120).
             if let Some(grace) = self.settings.auto_skip_grace_hours
                 && self.now >= due_at + i64::from(grace) * 3_600
             {
-                self.auto_skip(assignment, grace, report)?;
+                if self.settings.mode == Mode::Queue {
+                    self.miss_claimed(assignment, grace, report)?;
+                } else {
+                    self.auto_skip(assignment, grace, report)?;
+                }
                 return Ok(());
             }
             // An overdue turn stays open. When the host extends it, the moved

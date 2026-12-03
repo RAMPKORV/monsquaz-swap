@@ -273,7 +273,7 @@ fn a_claim_and_submit_record_the_pair_once_and_a_retry_is_idempotent() {
 }
 
 fn add_fill_in(db: &Db, user_id: &str) {
-    add_fill_in_in(db, user_id, "UTC");
+    add_fill_in_with_cap(db, user_id, 20);
 }
 
 fn add_fill_in_with_cap(db: &Db, user_id: &str, cap: u32) {
@@ -288,25 +288,6 @@ fn add_fill_in_with_cap(db: &Db, user_id: &str, cap: u32) {
             readiness: Readiness::Ready,
             timezone: "UTC".to_string(),
             max_handoffs: cap,
-            created_at: T0,
-            updated_at: T0,
-        },
-    )
-    .unwrap();
-}
-
-fn add_fill_in_in(db: &Db, user_id: &str, timezone: &str) {
-    ParticipantRepo::upsert(
-        db.conn(),
-        &ParticipantRecord {
-            event_id: EVENT.to_string(),
-            user_id: user_id.to_string(),
-            display_name: format!("Volunteer {user_id}"),
-            role: Role::FillIn,
-            membership: Membership::Active,
-            readiness: Readiness::Ready,
-            timezone: timezone.to_string(),
-            max_handoffs: 20,
             created_at: T0,
             updated_at: T0,
         },
@@ -775,22 +756,10 @@ fn an_extra_turn_does_not_use_the_handoff_cap() {
 
 // ---- MSW-083: fill-in flows -------------------------------------------------
 
-/// 09:38 in Tokyo at T4, outside the default quiet hours (22:00 to 08:00).
-const AWAKE: &str = "Asia/Tokyo";
-
 fn flow(flow: FillInFlow) -> EventSettings {
     EventSettings {
         fill_in_flow: flow,
         ..EventSettings::default()
-    }
-}
-
-/// The seeded participants use UTC in the fixture. T4 is 00:38 UTC, inside
-/// the default quiet hours. A chain test moves them to an awake timezone.
-fn wake_everyone(fixture: &Fixture) {
-    for mut participant in ParticipantRepo::list_for_event(fixture.db.conn(), EVENT).unwrap() {
-        participant.timezone = AWAKE.to_string();
-        ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
     }
 }
 
@@ -818,7 +787,7 @@ fn volunteers(fixture: &Fixture, count: usize) -> Vec<String> {
         .map(|index| format!("volunteer-{index}"))
         .collect();
     for id in &ids {
-        add_fill_in_in(&fixture.db, id, AWAKE);
+        add_fill_in(&fixture.db, id);
     }
     ids
 }
@@ -1038,7 +1007,7 @@ fn a_declined_host_appointment_opens_a_host_decision() {
 #[test]
 fn a_chain_offer_does_not_open_the_next_round() {
     let fixture = Fixture::started(4, flow(FillInFlow::AutoChain));
-    add_fill_in(&fixture.db, "sleeper");
+    add_fill_in(&fixture.db, "helper");
     let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
     for (index, (user_id, assignment_id, _)) in round_zero.iter().enumerate() {
         if index == 0 {
@@ -1047,10 +1016,10 @@ fn a_chain_offer_does_not_open_the_next_round() {
             fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
         }
     }
-    // D-117: no quiet hours, so the chain offers the slot at once.
+    // The chain offers the slot at once.
     let track = &round_zero[0].2;
     let (user_id, _) = fill_in_offer(&fixture.db, track).unwrap();
-    assert_eq!(user_id, "sleeper");
+    assert_eq!(user_id, "helper");
     // The host decides when the next round opens (invariant 5).
     tick_deadlines(&fixture.db, T4 + 8 * 3_600).unwrap();
     assert!(
@@ -1073,7 +1042,7 @@ fn a_chain_resumes_after_a_restart() {
         generate_schedule(&db, EVENT, T2).unwrap();
         start_event(&db, EVENT, T3).unwrap();
         for index in 0..3 {
-            add_fill_in_in(&db, &format!("volunteer-{index}"), AWAKE);
+            add_fill_in(&db, &format!("volunteer-{index}"));
         }
         let round_zero = offers(&open_round(&db, EVENT, 0, T4).unwrap().effects);
         let (holder, _, track) = round_zero[0].clone();
@@ -1124,7 +1093,6 @@ fn a_person_cannot_take_two_extra_turns_in_the_same_round() {
 #[test]
 fn an_auto_chain_does_not_offer_a_second_extra_turn() {
     let fixture = Fixture::started(10, group_flow(FillInFlow::AutoChain));
-    wake_everyone(&fixture);
     let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
     let (holder, _, first_track) = round_zero[0].clone();
     let (second_holder, _, second_track) = round_zero[1].clone();
@@ -1168,7 +1136,6 @@ fn an_auto_chain_does_not_offer_a_second_extra_turn() {
 #[test]
 fn an_auto_chain_falls_to_tier_two_after_tier_one_declines() {
     let fixture = Fixture::started(10, group_flow(FillInFlow::AutoChain));
-    wake_everyone(&fixture);
     let people = volunteers(&fixture, 2);
     let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
     let (holder, _, track) = round_zero[0].clone();
@@ -1226,7 +1193,7 @@ fn a_host_list_accepts_a_long_ordered_list() {
 #[test]
 fn a_chain_offer_has_a_claim_window_and_a_separate_edit_due() {
     let fixture = Fixture::started(4, flow(FillInFlow::AutoChain));
-    add_fill_in_in(&fixture.db, "volunteer", AWAKE);
+    add_fill_in(&fixture.db, "volunteer");
     let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
     let (holder, _, track) = round_zero[0].clone();
     skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
@@ -1539,7 +1506,6 @@ fn a_host_list_offers_tier_one_before_a_tier_two_entry() {
 #[test]
 fn an_auto_chain_with_one_volunteer_falls_to_tier_two() {
     let fixture = Fixture::started(10, group_flow(FillInFlow::AutoChain));
-    wake_everyone(&fixture);
     let people = volunteers(&fixture, 1);
     let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
     let (holder, _, track) = round_zero[0].clone();
@@ -2166,8 +2132,8 @@ fn a_fill_in_fills_a_hole_and_never_repeats_a_seen_track() {
     );
 
     // A dedicated fill-in who already saw the hole track is refused.
-    add_fill_in_in(&fixture.db, "volunteer-seen", AWAKE);
-    add_fill_in_in(&fixture.db, "volunteer-new", AWAKE);
+    add_fill_in(&fixture.db, "volunteer-seen");
+    add_fill_in(&fixture.db, "volunteer-new");
     SeenRepo::record(
         fixture.db.conn(),
         EVENT,

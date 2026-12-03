@@ -460,6 +460,27 @@ pub fn format_list(allowed: &[String]) -> String {
 /// Each refused-seed sentence names the fact and the one change to make
 /// (MSW-200). The participant never reads a generic "not allowed". The bot
 /// sends the message, so participant copy never names the host app.
+// D-120: link refusals. Each one says what is wrong and how to fix it. None
+// of them repeats the link.
+pub const LINK_NOT_HTTPS: &str =
+    "The bot takes only https links. Send an https link, or attach the file here.";
+pub const LINK_DISCORD: &str =
+    "That is a Discord file link. Attach the file to a message here instead.";
+pub const LINK_PRIVATE: &str = "That link points to a private network address. Send a public download link, or attach the file here.";
+pub const LINK_REDIRECTS: &str = "That link sends the bot on through too many pages. Send the direct download link, or attach the file here.";
+pub const LINK_WEB_PAGE: &str =
+    "That link opens a web page, not a file. Send a direct download link, or attach the file here.";
+pub const LINK_FAILED: &str = "The bot could not download that link. Make sure that it opens without a login, or attach the file here.";
+
+/// A link file over the event limit. The size is unknown before the
+/// download stops, so the message names only the limit.
+pub fn link_too_large(limit: u64) -> String {
+    format!(
+        "That file is larger than {}, the limit of this event. Send a smaller file, or ask the host to raise the limit.",
+        megabytes(limit)
+    )
+}
+
 pub fn seed_refused_too_large(size: u64, limit: u64) -> String {
     let limit = megabytes(limit);
     let mut size = megabytes(size);

@@ -71,7 +71,7 @@ This file describes the current tools, the planned routes, and the gates.
   does not run SQLite FFI, child processes, or the full schedule generator.
   `scripts/miri.sh` owns the bounded scope.
 - **cargo-fuzz 0.13.2** fuzzes the module-header parser, the audio tag scrub,
-  the zip intake, and the custom-ID codec with in-memory bytes. The targets read no file and open
+  the zip intake, the custom-ID codec, and the DM link parser (D-120) with in-memory bytes. The targets read no file and open
   no socket. `scripts/fuzz.sh` builds on every matching pull request and runs
   for 120 seconds per target nightly.
 - **Loom 0.7** checks every interleaving of the inbound queue registry. The
@@ -302,7 +302,7 @@ release (D-119).
 |---|---|---|---|
 | Miri `--all` | `swap-core` ledger, state, reveal, queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and policy | fixed cases and the ledger, reveal, queue, and scrub proptests; 4 proptest cases | about 3 min 30 s warm (93 tests) |
 | Kani | eight harnesses in `swap-core`, `swap-files`, and `swap-discord` | 9-byte input against an 8-byte segment bound, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice, one 4-byte MPEG or syncsafe header | about 5 min |
-| cargo-fuzz | module header, audio tags, zip intake, custom ID | 60 s per target locally, 120 s nightly | 3 min 4 s for 60 s per target |
+| cargo-fuzz | module header, audio tags, zip intake, custom ID, DM link parse | 60 s per target locally, 120 s nightly | 3 min 4 s for 60 s per target |
 | Loom | `QueueRegistry` registration, stop, and drain | 2 threads | about 1 min cold, under 1 s warm |
 
 The trust boundaries are:
@@ -841,8 +841,10 @@ replaces ITF replay until a pinned converter is justified.
 those models. `SwapQueue.tla` models the queue: the Ready gate, the claim
 window including the early-expiry guard `now >= due`, the expiry ban and
 cooldown, pause/resume, the re-offer policy (never, after-cooldown,
-last-resort), the per-participant claim target, one release wave, and the
-fill-in exclusion. `SwapDelivery.tla` owns delivery. The model uses a finite
+last-resort), the per-participant claim target, one release wave, the
+fill-in exclusion, and a missed edit deadline (D-120): the host decision holds
+the track, and only the auto-skip opt-in returns it to the queue.
+`SwapDelivery.tla` owns delivery. The model uses a finite
 roster and a bounded logical clock.
 
 The model includes the transitions behind these Gherkin scenarios: "An expiry

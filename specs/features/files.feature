@@ -38,15 +38,57 @@ Feature: Files, packs, and metadata
     And the app accepts the scrub only when the audio matches
     And the app keeps the untouched original in the host vault
 
-  @pending
   Scenario: The bot downloads an external link
-    Given a participant who provides an allowed external link
-    When the bot can download the file
-    Then the app stores the bytes and the hash
-    And the app uses the stored bytes for delivery
-    When the bot cannot download the file
-    Then the host can import the file manually
-    And the app records the source
+    Given a participant who sends a direct https file link in a DM instead of an attachment
+    When the bot downloads the file
+    Then the app checks the file like an attachment
+    And the app stores the bytes and the hash
+    And no message to a participant holds the link
+    And the audit log records the link host and not the full link
+
+  Scenario: A link can carry a seed
+    Given an event with an open Round 1
+    And a member who sends a direct https link to a seed file
+    When the bot downloads the file
+    Then the member joins with that seed
+
+  Scenario: The bot refuses a link that is not https
+    Given a participant with a claimed track
+    When the participant sends an http link
+    Then the bot stores no file
+    And the bot tells the participant to send an https link or attach the file
+
+  Scenario: The bot refuses a Discord file link
+    Given a participant with a claimed track
+    When the participant sends a Discord file link
+    Then the bot stores no file
+    And the bot tells the participant to attach the file
+
+  Scenario: The bot refuses a link to a private address
+    Given a participant with a claimed track
+    When the participant sends a link to a private network address
+    Then the bot does not connect to that address
+    And the bot stores no file
+    And the bot tells the participant to send a public link or attach the file
+
+  Scenario: The bot refuses a link with too many redirects
+    Given a participant with a claimed track
+    When the link redirects more than 3 times
+    Then the bot stores no file
+    And the bot tells the participant to send the direct download link
+
+  Scenario: The bot refuses a link file over the event limit
+    Given a participant with a claimed track
+    When the linked file is larger than the event file limit
+    Then the bot stops the download at the limit
+    And the bot stores no file
+    And the bot names the limit
+
+  Scenario: The bot refuses a link that opens a web page
+    Given a participant with a claimed track
+    When the link opens a login page or another web page
+    Then the bot stores no file
+    And the bot tells the participant to send a direct download link
 
   Scenario: A stored file has a stable identity
     Given a stored file

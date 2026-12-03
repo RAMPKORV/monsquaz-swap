@@ -158,6 +158,17 @@ no hard fail; a clean-machine restore drill passes.
 | In-app chat/ratings | Not planned |
 | Public archive page | Not planned; Discord + ZIP only |
 
+## After v0.3.0 (D-120)
+
+These features are not built. Their scenarios are deleted until work starts.
+
+- Host dry run with fake participants and a fake clock.
+- Event library: open a past event, clone its settings, export its bundle.
+- Consent at join: the member accepts the event rules and the privacy note.
+- Album license line and participant credits in the album package.
+- Display-name change: the host confirms the new credit name.
+- Co-host mapping audit: the app records each view of the author mapping.
+
 ## v1 definition
 
 v1 is complete when:

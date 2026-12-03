@@ -163,12 +163,25 @@ Feature: Queue mode per-person queue
     And the app lists each unexposed pair with a reason
     And the app does not re-offer a track forever to an unresponsive participant
 
-  Scenario: A queue claimed deadline miss counts as seen
-    Given a participant who claimed a track
+  Scenario: With auto-skip on, a queue deadline miss returns the track after the grace
+    Given a queue event with an auto-skip grace of 2 hours
+    And a participant who claimed a track
     When the participant misses the edit deadline
+    Then the turn stays overdue for 2 hours
+    When the grace period ends
     Then the app records the pair as seen
     And the track returns to the pool
+    And the bot tells the host and the participant
     And the app reports the missed edit in the gap report
+
+  Scenario: With auto-skip off, a queue deadline miss waits for the host
+    Given a queue event with no auto-skip grace
+    And a participant who claimed a track
+    When the edit deadline passed many days ago
+    Then the turn stays overdue
+    And the track stays with the participant
+    And the host decides the turn
+    And the participant can send a late file before the host decides
 
   Scenario: The queue stops offers at the claim cap
     Given a queue event with a claim cap of 1

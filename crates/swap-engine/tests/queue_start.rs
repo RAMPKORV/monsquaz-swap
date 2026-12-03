@@ -6,8 +6,8 @@ use swap_db::{AssignmentRepo, Db, PackRecord, PackRepo, SeenRepo, TrackRepo};
 use swap_engine::{
     Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, claim,
     create_event_with_secret, dispatch_queue_release, dispatch_queue_wave, join_with_seed,
-    lock_roster, open_seed_round, queue_coverage, start_queue_event, stop_queue_event,
-    tick_deadlines, update_event_settings,
+    lock_roster, open_decisions, open_seed_round, queue_coverage, start_queue_event,
+    stop_queue_event, tick_deadlines, update_event_settings,
 };
 use swap_files::BlobStore;
 
@@ -188,10 +188,16 @@ fn the_stop_freezes_further_dispatch() {
     assert!(fixture.active().is_empty(), "the stop sends no offer");
 }
 
-// scenario: A queue claimed deadline miss counts as seen
+// scenario: With auto-skip on, a queue deadline miss returns the track after the grace
 #[test]
 fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
-    let fixture = Fixture::started(3, queue_settings());
+    let fixture = Fixture::started(
+        3,
+        EventSettings {
+            auto_skip_grace_hours: Some(2),
+            ..queue_settings()
+        },
+    );
     let offer = fixture
         .active()
         .into_iter()
@@ -214,8 +220,25 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
         .due_at
         .expect("the claim sets the edit deadline");
 
+    // During the grace the turn is overdue and the host can decide.
+    let report = tick_deadlines(&fixture.db, due).unwrap();
+    assert_eq!(report.missed_edits, 0, "the grace holds the track");
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &offer.id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::Overdue
+    );
+    assert_eq!(open_decisions(&fixture.db, EVENT).unwrap().len(), 1);
+
+    let due = due + 2 * 60 * 60;
     let report = tick_deadlines(&fixture.db, due).unwrap();
     assert_eq!(report.missed_edits, 1, "the tick resolves the claimed miss");
+    assert!(
+        open_decisions(&fixture.db, EVENT).unwrap().is_empty(),
+        "the auto-skip closes the host decision"
+    );
     // The queue moves the track itself, so the DM never says the host decides.
     let queued: Vec<String> = swap_db::DeliveryRepo::pending(fixture.db.conn(), 500)
         .unwrap()
@@ -232,6 +255,12 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
         !queued
             .iter()
             .any(|payload| payload.contains("The host decides"))
+    );
+    assert!(
+        queued
+            .iter()
+            .any(|payload| payload.contains("as your auto-skip setting says")),
+        "the host hears that the auto-skip moved the track: {queued:?}"
     );
 
     assert!(
@@ -268,6 +297,87 @@ fn a_claimed_miss_marks_the_pair_and_returns_the_track() {
     assert_ne!(next.participant_id, user(0), "the pair is never repeated");
     assert_eq!(next.status, AssignmentStatus::Offered);
     assert!(wave.offers >= 1);
+}
+
+// scenario: With auto-skip off, a queue deadline miss waits for the host
+#[test]
+fn a_claimed_miss_without_auto_skip_waits_for_the_host() {
+    let fixture = Fixture::started(3, queue_settings());
+    let offer = fixture
+        .active()
+        .into_iter()
+        .find(|assignment| assignment.participant_id == user(0))
+        .expect("the first wave offers user 0 a track");
+    let track = offer.track_code.clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &offer.id,
+        &offer.participant_id,
+        T2 + 60,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &offer.id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .expect("the claim sets the edit deadline");
+
+    let report = tick_deadlines(&fixture.db, due).unwrap();
+    assert_eq!(report.missed_edits, 0, "the track does not move");
+    assert_eq!(report.overdue, 1);
+    // Days later the track still waits for the host (invariant 5).
+    tick_deadlines(&fixture.db, due + 10 * DAY).unwrap();
+    let row = AssignmentRepo::get(fixture.db.conn(), &offer.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.status, AssignmentStatus::Overdue);
+    assert_eq!(
+        TrackRepo::get(fixture.db.conn(), EVENT, &track)
+            .unwrap()
+            .unwrap()
+            .state,
+        TrackState::InCustody,
+        "the track waits"
+    );
+    let decisions = open_decisions(&fixture.db, EVENT).unwrap();
+    assert_eq!(decisions.len(), 1, "one host decision opens");
+    assert_eq!(decisions[0].kind, "overdue");
+    let queued: Vec<String> = swap_db::DeliveryRepo::pending(fixture.db.conn(), 500)
+        .unwrap()
+        .into_iter()
+        .map(|record| String::from_utf8_lossy(&record.payload).into_owned())
+        .collect();
+    assert!(
+        !queued
+            .iter()
+            .any(|payload| payload.contains("the queue offers it to the next person")),
+        "the person is not told that the track moved: {queued:?}"
+    );
+
+    // The person can still send a late file while the decision is open.
+    let bytes = seed_bytes(90);
+    swap_engine::submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &swap_engine::SubmitRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            filename: "edit.it",
+            bytes: &bytes,
+        },
+        due + 10 * DAY + 1,
+    )
+    .unwrap();
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &offer.id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::Submitted
+    );
 }
 
 // The host's next call for a queue must name a batch that would send

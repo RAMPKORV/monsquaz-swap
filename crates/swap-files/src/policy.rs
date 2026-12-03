@@ -64,7 +64,7 @@ impl FileKind {
         )
     }
 
-    fn matches_extension(self, extension: &str) -> bool {
+    pub fn matches_extension(self, extension: &str) -> bool {
         matches!(
             (extension, self),
             ("it", Self::It)

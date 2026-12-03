@@ -438,7 +438,7 @@
       "name": "SwapQueue",
       "spec": "specs/tla/SwapQueue.tla",
       "configs": ["specs/tla/SwapQueuePR.cfg", "specs/tla/SwapQueueNightly.cfg", "specs/tla/SwapQueueMutation.cfg"],
-      "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "MissClaimed", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
+      "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "Deadline", "MissClaimed", "HostExtend", "HostSkip", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine/",
@@ -458,7 +458,7 @@
         },
         {
           "path": "crates/swap-engine/src/engine/deadlines.rs",
-          "functions": ["tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::miss_claimed", "apply_expiry_policy", "decide_expiry"]
+          "functions": ["tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::miss_claimed", "apply_expiry_policy", "decide_expiry", "decide_deadline_as"]
         },
         {
           "path": "crates/swap-core/src/queue.rs",

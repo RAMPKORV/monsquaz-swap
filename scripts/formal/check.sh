@@ -697,6 +697,17 @@ run_queue_mutation "left participant gets an offer" "EligibilityGate" \
 run_queue_mutation "own track offered" "NoOwnOffer" \
   '    /\ Owner[t] /= p' \
   '    /\ TRUE'
+run_queue_mutation "a missed deadline moves the track without auto-skip" "NoSilentMove" \
+  'MissClaimed(t, p) ==
+    /\ autoSkip' \
+  'MissClaimed(t, p) ==
+    /\ TRUE'
+run_queue_mutation "a missed deadline drops the track before a decision" "DecisionHoldsTrack" \
+  "    /\ decision' = decision \\cup {<<t, p>>}
+    /\ UNCHANGED <<offered, claimed," \
+  "    /\ decision' = decision \\cup {<<t, p>>}
+    /\ claimed' = claimed \\ {<<t, p>>}
+    /\ UNCHANGED <<offered,"
 
 echo "TLA+ alt-account link and host remove PR model"
 run_tlc specs/tla/SwapLinkPR.cfg specs/tla/SwapLinkPR.tla

@@ -107,6 +107,21 @@ pub struct InboundDm {
     pub attachments: Vec<DmAttachment>,
 }
 
+impl InboundDm {
+    /// The files of the message: its attachments, or one link file when the
+    /// message has no attachment and its text holds a link (D-120).
+    pub fn files(&self) -> Vec<DmAttachment> {
+        if self.attachments.is_empty() {
+            crate::link::link_in(&self.content)
+                .map(DmAttachment::link)
+                .into_iter()
+                .collect()
+        } else {
+            self.attachments.clone()
+        }
+    }
+}
+
 /// A message the bot itself sent to a channel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelMessage {
@@ -156,6 +171,15 @@ pub enum AttachmentError {
     TooLarge,
     #[error("the attachment download failed: {0}")]
     Transport(String),
+    /// A participant link failed a link check (D-120).
+    #[error("{0}")]
+    Link(crate::link::LinkRefusal),
+    /// A participant link redirected more than `MAX_LINK_REDIRECTS` times.
+    #[error("the link redirected too many times")]
+    TooManyRedirects,
+    /// A participant link answered with a web page, not a file.
+    #[error("the link opens a web page")]
+    WebPage,
 }
 
 /// Downloads an attachment from a Discord CDN URL. The app calls this on
@@ -163,6 +187,12 @@ pub enum AttachmentError {
 #[async_trait]
 pub trait AttachmentFetcher: Send + Sync {
     async fn fetch(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>, AttachmentError>;
+
+    /// Download a direct https link that a participant sent (D-120). The
+    /// fetcher refuses a link that `link_refusal` refuses, an address that is
+    /// not public (also after DNS and after each redirect), more than
+    /// `MAX_LINK_REDIRECTS` redirects, a body over `max_bytes`, and a web page.
+    async fn fetch_link(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>, AttachmentError>;
 }
 
 #[derive(Debug, Default)]
@@ -198,6 +228,15 @@ impl FakeAttachmentFetcher {
 
 #[async_trait]
 impl AttachmentFetcher for FakeAttachmentFetcher {
+    /// The fake runs the same link checks as the real fetcher and then serves
+    /// the bytes that a test added for the link.
+    async fn fetch_link(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>, AttachmentError> {
+        if let Some(refusal) = crate::link::link_refusal(url) {
+            return Err(AttachmentError::Link(refusal));
+        }
+        self.fetch(url, max_bytes).await
+    }
+
     async fn fetch(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>, AttachmentError> {
         let mut state = self.lock();
         if let Some(error) = state.fail_next.take() {

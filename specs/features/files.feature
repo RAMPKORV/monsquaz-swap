@@ -265,6 +265,20 @@ Feature: Files, packs, and metadata
     Then the bot answers the button before the download ends
     And the bot stores the file when the download ends
 
+  # R6 participant M4/D-125: a thread link takes the same path as a DM link.
+  Scenario: A thread link downloads off the serial queue
+    Given a participant with a claimed track and a private thread
+    When the participant sends a link in the thread
+    Then the link downloads outside the person's serial queue
+    And Claim and Extend never wait behind the download
+
+  Scenario: A file after a turn ended names the turn
+    Given a participant whose claimed turn the bot skipped after the grace
+    When the participant sends a file
+    Then the bot does not store the file
+    And the bot says that the turn ended
+    And the bot does not say that the person has no active track
+
   Scenario: The bot refuses a link file of a type that the event does not take
     Given a participant with a claimed track
     When the link downloads a file that is not a track file

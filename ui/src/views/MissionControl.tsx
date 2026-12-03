@@ -13,6 +13,7 @@ import type {
 } from "../types";
 import type { PublishResult } from "../PublishDialog";
 import { PublishDialog } from "../PublishDialog";
+import { StopQueueDialog } from "../StopQueueDialog";
 import { describeHostError } from "../data/client";
 import {
   Button,
@@ -97,6 +98,7 @@ export function MissionControlView({
   onExportHandover,
   onPauseEvent,
   onResumeEvent,
+  onStopQueue,
   onDecideSeedReview,
   onPostJoinMessage,
   publish,
@@ -146,6 +148,8 @@ export function MissionControlView({
   /** MSW-113: pause or resume the whole event. */
   onPauseEvent: () => Promise<void>;
   onResumeEvent: () => Promise<void>;
+  /** D-125: stop the queue. Open offers and claimed turns finish. */
+  onStopQueue?: () => Promise<void>;
   /** MSW-124: keep one pack mark, or ask that person for a new seed. */
   onDecideSeedReview: (trackCode: string, keep: boolean) => Promise<void>;
   /** MSW-240: post the join message through the outbox. */
@@ -181,6 +185,10 @@ export function MissionControlView({
   );
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
   const [pauseBusy, setPauseBusy] = useState(false);
+  const [confirmStopQueue, setConfirmStopQueue] = useState(
+    () => query.get("dialog") === "stop-queue",
+  );
+  const [stopBusy, setStopBusy] = useState(false);
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
     if (carriedFillIn) {
       return carriedFillIn;
@@ -364,6 +372,14 @@ export function MissionControlView({
     (row) => row.kind === "exchange" && row.cells.includes("submitted"),
   );
   const canPause = event.stage === "Active" || event.stage === "Join phase";
+  // D-125: the queue can stop while it runs. A paused event must resume first,
+  // because the engine stops only an active queue.
+  const canStopQueue =
+    event.mode === "Queue" &&
+    event.stage === "Active" &&
+    Boolean(data.queueOverview) &&
+    !data.queueOverview?.done &&
+    onStopQueue !== undefined;
 
   const handlers: QueueHandlers = {
     onNextStep: (item) => {
@@ -442,6 +458,16 @@ export function MissionControlView({
           canPause ? (
             <div className="header-actions header-actions--stacked">
               <div className="header-actions__row">
+                {canStopQueue ? (
+                  <Button
+                    variant="secondary"
+                    icon="stop"
+                    disabled={stopBusy}
+                    onClick={() => setConfirmStopQueue(true)}
+                  >
+                    Stop the queue
+                  </Button>
+                ) : null}
                 <Button
                   id="pause-event"
                   variant="secondary"
@@ -466,8 +492,8 @@ export function MissionControlView({
               <details className="page-help-disclosure">
                 <summary>What a pause does</summary>
                 <span className="field-help" id="pause-event-help">
-                  No offers, reminders, or expiries run. Each deadline moves later by the length of
-                  the pause.
+                  No offers, reminders, expiries, or fill-in appointments run. Each deadline moves
+                  later by the length of the pause.
                 </span>
               </details>
             </div>
@@ -488,8 +514,8 @@ export function MissionControlView({
               {event.pausedSecs != null ? ` ${formatDuration(event.pausedSecs)}` : ""}
             </h2>
             <p>
-              No offers, reminders, or expiries run. Each open deadline moves later by the length of
-              the pause.
+              No offers, reminders, expiries, or fill-in appointments run. Each open deadline moves
+              later by the length of the pause.
             </p>
             <div className="banner__actions">
               <Button
@@ -792,12 +818,30 @@ export function MissionControlView({
           pendingLateSeeds={data.lateSeeds.length}
           mode={event.mode}
           maskPosts={names.hidden}
+          names={names}
           onSetTitle={publish.onSetTitle}
           onPublish={publish.onPublish}
           onClose={() => setConfirmReveal(false)}
           onReviewTurns={() => {
             setConfirmReveal(false);
             publish.onReviewTurns();
+          }}
+        />
+      ) : null}
+
+      {confirmStopQueue && onStopQueue ? (
+        <StopQueueDialog
+          tracksOut={data.queueOverview?.tracksOut ?? 0}
+          busy={stopBusy}
+          onClose={() => setConfirmStopQueue(false)}
+          onStop={async () => {
+            setStopBusy(true);
+            try {
+              await onStopQueue();
+              setConfirmStopQueue(false);
+            } finally {
+              setStopBusy(false);
+            }
           }}
         />
       ) : null}
@@ -1027,17 +1071,26 @@ function ActivityCard({
         </Button>
       </div>
       <ul className="activity-list">
-        {data.activity.slice(0, 6).map((entry) => (
-          <li className="activity" key={entry.id}>
-            <span className="activity__time">{entry.at}</span>
-            <span className="activity__text">
-              <strong>{maskPeople(names, entry.people, entry.actor)}</strong> {entry.action}{" "}
-              <span className="activity__subject">
-                {maskPeople(names, entry.people, entry.subject)}
+        {data.activity.slice(0, 6).map((entry) => {
+          const actor = maskPeople(names, entry.people, entry.actor);
+          // The engine's ready row reads "Participant ready": the actor is
+          // already in the action. Printing both read "Participant Participant
+          // ready Zeynep" (R6).
+          const actionNamesActor =
+            actor.length > 0 && entry.action.toLowerCase().startsWith(actor.toLowerCase());
+          return (
+            <li className="activity" key={entry.id}>
+              <span className="activity__time">{entry.at}</span>
+              <span className="activity__text">
+                <strong>{actionNamesActor ? entry.action : actor}</strong>
+                {actionNamesActor ? null : ` ${entry.action}`}{" "}
+                <span className="activity__subject">
+                  {maskPeople(names, entry.people, entry.subject)}
+                </span>
               </span>
-            </span>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -1080,7 +1133,7 @@ function FirstRun({
     },
     {
       title: "Set up the event",
-      copy: "Choose the name, the event shape, and the starter pack. Then people join by sending one track.",
+      copy: "Choose the name and the event shape. Add a starter pack later if you want one. Then people join by sending one track.",
     },
   ];
   return (
@@ -1477,7 +1530,8 @@ function SeedRoundCard({
               <div>
                 <strong>Starter pack (optional)</strong>
                 <p className="field-help">
-                  People start from it in Round 1. Without one, they start from nothing.
+                  People start from it in Round 1. Without one, they start from nothing. The bot
+                  posts it in the announcement channel.
                 </p>
                 {/* The same chip list as the join card's formats. */}
                 <div className="join-formats">
@@ -1516,12 +1570,14 @@ function SeedRoundCard({
             <>
               <div className="seed-round-row seed-round-row--field">
                 <Field
-                  label={capital(deadlineName)}
+                  label={reviewing ? `New ${deadlineName}` : capital(deadlineName)}
                   htmlFor="seed-deadline"
                   helpId="seed-deadline-help"
                   help={
                     reviewing
-                      ? `${queueMode ? "Joining" : "Round 1"} takes first tracks again until this time. A late seed waits for you to accept it.`
+                      ? `Used only if you reopen ${queueMode ? "joining" : "Round 1"}. ${
+                          queueMode ? "Joining" : "Round 1"
+                        } takes first tracks again until this time. A late seed waits for you to accept it.`
                       : `${queueMode ? "Joining" : "Round 1"} uses your ${queueMode ? "edit window" : "round window"} of ${event.roundWindowHours} hours. You can move it. A late seed waits for you to accept it.`
                   }
                 >

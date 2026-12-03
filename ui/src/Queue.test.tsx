@@ -8,6 +8,7 @@ import {
   type QueueItem,
 } from "./views/mission/Queue";
 import { botState } from "./botState";
+import { TrackNamesContext } from "./trackNames";
 
 const botOk = botState({
   configured: true,
@@ -334,6 +335,99 @@ describe("one card per turn", () => {
     render(<Queue items={items} handlers={h} empty={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Appoint a fill-in" }));
     expect(h.onAppointFillIn).toHaveBeenCalledWith(items[0]);
+  });
+});
+
+describe("a paused event holds manual fill-ins (D-125)", () => {
+  function mission(): Parameters<typeof buildQueue>[0] {
+    return {
+      event: {
+        mode: "Classic",
+        phase: "exchange-round",
+        stage: "Paused",
+        round: 2,
+        roundDeadlineAt: 0,
+      },
+      bot: { lock: null, status: "Online", detail: "" },
+      decisions: [],
+      lateSeeds: [],
+      rounds: [
+        {
+          round: 2,
+          kind: "exchange",
+          state: "current",
+          deadlineAt: 0,
+          cells: ["gap"],
+          trackCodes: ["T1"],
+        },
+      ],
+      unresolved: [{ trackCode: "T1", roundNo: 2, passOnly: false }],
+    } as unknown as Parameters<typeof buildQueue>[0];
+  }
+
+  it("shows no Appoint a fill-in while the event is paused", () => {
+    const items = build(mission());
+    const h = handlers();
+    render(<Queue items={items} handlers={h} empty={null} paused />);
+    expect(screen.queryByRole("button", { name: "Appoint a fill-in" })).toBeNull();
+    expect(
+      screen.getByText(/A pause stops every offer\. Resume the event to choose someone/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Hide names on the pack review (D-124, D-125)", () => {
+  it("uses a count for the summary and keeps each row distinct", () => {
+    const mission = {
+      event: {
+        mode: "Classic",
+        phase: "exchange-round",
+        round: 2,
+        roundDeadlineAt: 0,
+        seedRoundOpen: false,
+      },
+      bot: { lock: null, status: "Online", detail: "" },
+      decisions: [],
+      lateSeeds: [],
+      rounds: [],
+      seedReviews: [
+        {
+          trackCode: "SP6SB8",
+          displayName: "Hana",
+          reasons: ["It adds an instrument."],
+          fix: "Ask for a file that uses only the pack, or keep it.",
+          flaggedAt: 0,
+          resendBlockedReason: "Round 1 is closed. Reopen Round 1 before you ask for a new seed.",
+        },
+        {
+          trackCode: "SV76T6",
+          displayName: "Tove",
+          reasons: ["It changes a sample level."],
+          fix: "Ask for the unedited sample, or keep it.",
+          flaggedAt: 0,
+          resendBlockedReason: "Round 1 is closed. Reopen Round 1 before you ask for a new seed.",
+        },
+      ],
+    } as unknown as Parameters<typeof buildQueue>[0];
+    const items = buildQueue(mission, botOk, {
+      names: { owners: {}, hidden: true },
+    });
+    const pack = items.find((item) => item.kind === "Pack review")!;
+    expect(pack.summary).toBe("2 people");
+    expect(pack.resendBlockedReason).toBe(
+      "Round 1 is closed. Reopen Round 1 before you ask for a new seed.",
+    );
+    render(
+      <TrackNamesContext.Provider value={{ owners: {}, hidden: true }}>
+        <Queue items={items} handlers={handlers()} empty={null} />
+      </TrackNamesContext.Provider>,
+    );
+    const card = screen.getByRole("region", {
+      name: "2 seeds differ from the starter pack",
+    });
+    expect(within(card).getByText(/the first person/)).toBeInTheDocument();
+    expect(within(card).getByText(/the second person/)).toBeInTheDocument();
+    expect(within(card).getAllByRole("button", { name: "Ask for a new file" })[0]).toBeDisabled();
   });
 });
 

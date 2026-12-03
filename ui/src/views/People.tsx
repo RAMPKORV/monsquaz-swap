@@ -58,6 +58,14 @@ export function claimCapLimit(event: PeopleData["event"]): number {
   return event?.claimCap ?? 20;
 }
 
+/** D-125: away dates are offered only before the roster lock. */
+export function awayOffered(event: PeopleData["event"]): boolean {
+  return (
+    event?.mode !== "Queue" &&
+    ["Setup", "Join phase", "Schedule review"].includes(event?.stage ?? "")
+  );
+}
+
 /** The cap the people view shows: the stored cap, never above the editing rounds. */
 export function shownClaimCap(
   row: Pick<PersonRow, "maxHandoffs">,
@@ -86,6 +94,7 @@ export function PeopleView({
   onNudgeNeeding,
   onCheckAddPerson,
   onAddPerson,
+  onOpenSettings,
   timezone,
 }: {
   data: PeopleData;
@@ -120,6 +129,8 @@ export function PeopleView({
   onCheckAddPerson?: (userId: string, name: string) => Promise<AddPersonCheck>;
   /** Add a person on their behalf, with an optional seed file. */
   onAddPerson?: (userId: string, name: string, seedPath?: string) => Promise<void>;
+  /** D-125: the blocked row points to the block list in Settings. */
+  onOpenSettings?: () => void;
   timezone?: string;
 }) {
   const [rows, setRows] = useState<PersonRow[]>(data.rows);
@@ -155,7 +166,7 @@ export function PeopleView({
     return row ? { row, leave: dialog === "leave", step: 1 } : null;
   });
   const [awayFor, setAwayFor] = useState<PersonRow | null>(() =>
-    new URLSearchParams(window.location.search).get("dialog") === "away"
+    new URLSearchParams(window.location.search).get("dialog") === "away" && awayOffered(data.event)
       ? (data.rows[0] ?? null)
       : null,
   );
@@ -163,6 +174,8 @@ export function PeopleView({
   const [awayEnd, setAwayEnd] = useState(() => formatZonedField(nowSecs() + 2 * 86_400, timezone));
   const [awayNote, setAwayNote] = useState("");
   const [awayError, setAwayError] = useState<string | null>(null);
+  const awayState: "available" | "closed" | "none" =
+    data.event?.mode === "Queue" ? "none" : awayOffered(data.event) ? "available" : "closed";
   const canChangeClaimCap =
     Boolean(onSetClaimCap) &&
     ["Setup", "Join phase", "Schedule review"].includes(data.event?.stage ?? "");
@@ -458,6 +471,9 @@ export function PeopleView({
     Number.isFinite(awayStartAt) && Number.isFinite(awayEndAt) && awayStartAt < awayEndAt;
 
   function openAway(row: PersonRow) {
+    if (!awayOffered(data.event)) {
+      return;
+    }
     setMenuFor(null);
     setAwayFor(row);
     setAwayStart(formatZonedField(nowSecs() + 86_400, timezone));
@@ -1095,7 +1111,9 @@ export function PeopleView({
                           </StatusChip>
                         ) : null}
                         <div className="field-help">
-                          Submitted. You can replace the file until the track moves.
+                          {row.status === "Removed" || row.blocked
+                            ? "Their last file stays until the track moves."
+                            : "Submitted. You can replace the file until the track moves."}
                         </div>
                       </div>
                     ) : (
@@ -1128,7 +1146,7 @@ export function PeopleView({
                       onClaimCap={() => openClaim(row)}
                       canSetClaimCap={canChangeClaimCap}
                       capAction={capWords(data.event?.mode).action}
-                      queueMode={data.event?.mode === "Queue"}
+                      awayState={awayState}
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
@@ -1165,6 +1183,7 @@ export function PeopleView({
                         setMenuFor(null);
                         setCompareFor(row);
                       }}
+                      onOpenSettings={onOpenSettings}
                     />
                     {fileError?.id === row.id ? (
                       <small className="row-error" role="alert">
@@ -1302,7 +1321,7 @@ export function PeopleView({
         </Dialog>
       ) : null}
 
-      {awayFor ? (
+      {awayFor && awayOffered(data.event) ? (
         <Dialog
           title={`Away dates for ${awayFor.displayName}`}
           onClose={() => setAwayFor(null)}
@@ -1338,13 +1357,14 @@ export function PeopleView({
             </p>
           ) : strictAway ? (
             <p className="dialog__warning">
-              This blocks the whole schedule until the dates are removed: everyone edits every round
-              in this event.
+              Everyone edits every round in this event, so an away date leaves empty spots. The plan
+              keeps the turns this person already holds; move one in the schedule if the dates
+              overlap.
             </p>
           ) : (
             <p>
-              The planner skips this person in the rounds that overlap the away dates. Each empty
-              round needs someone to take it, or a manual edit.
+              The plan keeps the turns this person already holds; move one in the schedule if the
+              dates overlap. A new plan skips the rounds that overlap the dates.
             </p>
           )}
           {awayFor.away.length > 0 ? (
@@ -1924,7 +1944,7 @@ function RowActions({
   onClaimCap,
   canSetClaimCap,
   capAction,
-  queueMode,
+  awayState,
   onPause,
   onLeave,
   onRestore,
@@ -1941,6 +1961,7 @@ function RowActions({
   onCopied,
   onAddFile,
   onCompare,
+  onOpenSettings,
 }: {
   row: PersonRow;
   /** The event time zone, for the restore expiry. */
@@ -1952,8 +1973,8 @@ function RowActions({
   canSetClaimCap: boolean;
   /** R3 #11: the menu label in the event's mode. */
   capAction: string;
-  /** The queue has no away dates; the engine refuses them (AwayInQueue). */
-  queueMode: boolean;
+  /** D-125: away dates are offered before the lock, never in queue mode. */
+  awayState: "available" | "closed" | "none";
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
@@ -1972,6 +1993,8 @@ function RowActions({
   onAddFile: () => void;
   /** D-123: play the version before and after each submitted turn. */
   onCompare: () => void;
+  /** D-125: the block is lifted in Settings. */
+  onOpenSettings?: () => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -2083,7 +2106,15 @@ function RowActions({
   }, [open, onToggle]);
 
   if (row.status === "Removed") {
-    return <span className="muted">No action</span>;
+    return onOpenSettings ? (
+      <span className="row-action-note">
+        <Button variant="quiet" icon="lock" onClick={onOpenSettings}>
+          Unblock in Settings
+        </Button>
+      </span>
+    ) : (
+      <span className="muted">No action. Unblock in Settings.</span>
+    );
   }
 
   // The host can act for a person who cannot use Discord. The action names
@@ -2186,11 +2217,21 @@ function RowActions({
           ]
       : [
           ...proxyItems,
-          // The engine refuses away dates in queue mode: the queue just skips
-          // a person who does not claim.
-          ...(queueMode
-            ? []
-            : [{ label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway }]),
+          // D-125: after the lock, away dates are not offered. The row points
+          // to Pause offers, which is the tool a running event has.
+          ...(awayState === "available"
+            ? [{ label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway }]
+            : awayState === "closed"
+              ? [
+                  {
+                    label: "Away dates (before the lock)",
+                    icon: "calendar" as const,
+                    run: () => undefined,
+                    disabled: true,
+                    hint: "Use Pause offers to hold this person's offers now.",
+                  },
+                ]
+              : []),
           ...(canSetClaimCap
             ? [
                 {

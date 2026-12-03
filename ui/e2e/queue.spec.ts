@@ -10,6 +10,74 @@ import {
 
 const PEOPLE = ["mira", "jonas", "selma", "theo"];
 
+test("the host stops a running queue and publishes", async ({ page, bridge }) => {
+  const token = await bridgeToken(bridge);
+  await page.goto(bridge.url);
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Add bot key" }).click();
+  await page.locator("#bot-token").fill(token);
+  await page.getByRole("button", { name: "Check key" }).click();
+  await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
+  await page.locator("#bot-guild").selectOption({ label: "Monsquaz Swap Test Guild" });
+  await page.locator("#bot-announcement").selectOption("900000000000000011");
+  await page.locator("#bot-reveal").selectOption("900000000000000012");
+  await page.getByRole("button", { name: "Save connection" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
+  await page.locator("#event-name").fill("Stopped Queue");
+  await page.locator("label.choice-card", { hasText: "A shared queue" }).click();
+  await page.getByRole("button", { name: "Review settings" }).click();
+  await page.getByRole("button", { name: "Create event" }).click();
+  await expect(page.getByRole("heading", { name: "Stopped Queue", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Open joining" }).click();
+  for (const user of PEOPLE) {
+    await control(bridge, "join", user);
+    await control(bridge, "seed", user);
+  }
+  await waitRoster(bridge, 4, 4);
+  await page.reload();
+  await page
+    .getByRole("region", { name: "Close joining" })
+    .getByRole("button", { name: "Close joining", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close joining", exact: true })
+    .click();
+  await runNextStep(page, "Start queue");
+  await waitEvent(bridge, "Active");
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
+
+  // D-125: Stop the queue is on mission control and takes one confirmation.
+  await page.getByRole("button", { name: "Stop the queue" }).click();
+  const dialog = page.getByRole("dialog", { name: "Stop the queue?" });
+  await expect(dialog).toContainText("Open offers and claimed turns finish.");
+  await expect(dialog).toContainText(/tracks? (?:is|are) still out now/);
+  await dialog.getByRole("button", { name: "Stop the queue", exact: true }).click();
+  await expect(page.locator(".toast")).toContainText("Queue stopped");
+  await expect(page.getByRole("button", { name: "Stop the queue" })).toHaveCount(0);
+
+  // Open offers and claimed turns finish after the stop. The people still
+  // claim and submit their turns, and Publish then opens.
+  for (const user of PEOPLE) {
+    await control(bridge, "claim", user);
+    await waitAssignment(bridge, user, "Claimed");
+    await control(bridge, "submit", user);
+    await waitAssignment(bridge, user, "Submitted");
+  }
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
+
+  // The stop opens Publish. The reveal names the tracks that never finished.
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await page.getByRole("button", { name: "Publish reveal" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish reveal" }).click();
+  await expect(page.getByText("Published", { exact: true })).toBeVisible();
+});
+
 test("the host runs a queue from intake to the reveal", async ({ page, bridge }) => {
   const token = await bridgeToken(bridge);
   await page.goto(bridge.url);

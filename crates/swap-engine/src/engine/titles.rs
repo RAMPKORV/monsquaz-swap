@@ -1,12 +1,23 @@
 //! Track titles and notes.
 
+use std::collections::HashMap;
+
 use swap_core::{AssignmentStatus, EventState};
 use swap_db::{
-    AssignmentRepo, AuditRepo, Connection, Db, ParticipantRepo, PlanRepo, TrackCommentRecord,
-    TrackCommentRepo, TrackRepo, TrackTitleRecord, TrackTitleRepo,
+    AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, EventRepo, MetaRepo,
+    ParticipantRepo, PlanRepo, TrackCommentRecord, TrackCommentRepo, TrackRepo, TrackTitleRecord,
+    TrackTitleRepo,
 };
 
 use super::{EngineError, HOST_COMMENT_AUTHOR, begin, commit, load_event, open_event_in};
+use crate::delivery::enqueue_effect;
+use crate::effects::{Effect, PromptAction};
+use crate::settings::Mode;
+
+/// How long the final editors have to name the tracks after the queue stops
+/// or finishes (D-125). Publish is not blocked by a missing title, so this is
+/// a short last call, not a gate.
+pub const QUEUE_TITLE_WINDOW_SECS: i64 = 24 * 60 * 60;
 
 pub fn set_track_title(
     db: &Db,
@@ -36,24 +47,16 @@ pub fn set_track_title(
     let track = TrackRepo::get(&transaction, event_id, track_code)?
         .ok_or_else(|| EngineError::TrackNotFound(track_code.to_string()))?;
     if actor_id != "host" {
-        if TrackTitleRepo::get(&transaction, event_id, track_code)?.is_some() {
-            return Err(EngineError::TitleAlreadySet);
-        }
         // D-124: only the final editor names the track before the reveal.
-        let assignments = AssignmentRepo::list_for_event(&transaction, event_id)?;
-        let final_round = PlanRepo::latest(&transaction, event_id)?
-            .map(|plan| plan.rounds.saturating_sub(1))
-            .ok_or(EngineError::NoPlan)?;
-        let holds_final = assignments.iter().any(|assignment| {
-            assignment.track_code == track_code
-                && assignment.participant_id == actor_id
-                && assignment.status == AssignmentStatus::Submitted
-                && assignment.round == final_round
-        });
-        if !holds_final {
+        // D-125: the final editor can change the name until the reveal.
+        if !is_final_editor_in(&transaction, event_id, track_code, actor_id)? {
             return Err(EngineError::NotTitleHolder);
         }
+        if !title_open_in(&transaction, event_id)? {
+            return Err(EngineError::QueueTitlesNotOpen);
+        }
     }
+    let previous = TrackTitleRepo::get(&transaction, event_id, track_code)?;
     let record = TrackTitleRecord {
         event_id: event_id.to_string(),
         track_code: track.code,
@@ -63,12 +66,19 @@ pub fn set_track_title(
     };
     TrackTitleRepo::upsert(&transaction, &record)?;
     let (action, detail) = (
-        "Track title set",
+        if previous.is_some() {
+            "Track title changed"
+        } else {
+            "Track title set"
+        },
         serde_json::json!({
             "trackCode": track_code,
             "actor": actor_id,
             "fallback": false,
-            "reason": if actor_id == "host" {
+            "previous": previous.as_ref().map(|title| title.title.clone()),
+            "reason": if previous.is_some() {
+                "The final editor changed the title before the reveal."
+            } else if actor_id == "host" {
                 "The host named the track."
             } else {
                 "The person editing named the track."
@@ -95,11 +105,17 @@ pub fn set_track_title_for_user(
     title: &str,
     now: i64,
 ) -> Result<TrackTitleRecord, EngineError> {
-    set_track_title_for_user_on_track(db, event_id, user_id, None, title, now)
+    let (candidates, _) = title_candidates_in(db.conn(), event_id, user_id)?;
+    let track_code = match candidates.as_slice() {
+        [] => return Err(EngineError::NotTitleHolder),
+        [only] => only.clone(),
+        _ => return Err(EngineError::TitleTrackChoice(candidates)),
+    };
+    set_track_title(db, event_id, &track_code, title, user_id, now)
 }
 
 /// Set a title for one of the person's final edits. The optional track code
-/// picks the track; the person must hold its final edit (D-124).
+/// picks the track; the person must hold its final edit (D-124, D-125).
 pub fn set_track_title_for_user_on_track(
     db: &Db,
     event_id: &str,
@@ -111,20 +127,12 @@ pub fn set_track_title_for_user_on_track(
     if let Some(track_code) = track_code {
         return set_track_title(db, event_id, track_code, title, user_id, now);
     }
-    let (waiting, holds_final) = titles_waiting(db, event_id, user_id)?;
-    let mut waiting = waiting;
-    let track_code = match waiting.len() {
-        0 if holds_final => return Err(EngineError::TitleAlreadySet),
-        0 => return Err(EngineError::NotTitleHolder),
-        1 => waiting.remove(0),
-        _ => return Err(EngineError::TitleTrackChoice(waiting)),
-    };
-    set_track_title(db, event_id, &track_code, title, user_id, now)
+    set_track_title_for_user(db, event_id, user_id, title, now)
 }
 
-/// The tracks that wait for a title from this person, and whether the person
-/// holds a submitted final edit. D-124: only the final editor is asked, so a
-/// track waits only when this person holds its final edit.
+/// The tracks that wait for an untitled final edit from this person, and
+/// whether the person holds any final edit. D-124: only the final editor is
+/// asked, so a track waits only when this person holds its final edit.
 pub fn titles_waiting(
     db: &Db,
     event_id: &str,
@@ -139,26 +147,269 @@ pub(crate) fn titles_waiting_in(
     event_id: &str,
     user_id: &str,
 ) -> Result<(Vec<String>, bool), EngineError> {
-    let final_round = PlanRepo::latest(conn, event_id)?
-        .map(|plan| plan.rounds.saturating_sub(1))
-        .ok_or(EngineError::NoPlan)?;
-    let assignments = AssignmentRepo::list_for_event(conn, event_id)?;
-    let own: Vec<String> = assignments
-        .iter()
-        .filter(|assignment| {
-            assignment.participant_id == user_id
-                && assignment.status == AssignmentStatus::Submitted
-                && assignment.round == final_round
-        })
-        .map(|assignment| assignment.track_code.clone())
-        .collect();
+    let final_edits = final_edits_in(conn, event_id)?;
     let mut waiting = Vec::new();
-    for code in &own {
-        if !waiting.contains(code) && TrackTitleRepo::get(conn, event_id, code)?.is_none() {
-            waiting.push(code.clone());
+    let mut holds_final = false;
+    let title_open = title_open_in(conn, event_id)?;
+    for assignment in &final_edits {
+        if assignment.participant_id != user_id {
+            continue;
+        }
+        holds_final = true;
+        if title_open && TrackTitleRepo::get(conn, event_id, &assignment.track_code)?.is_none() {
+            waiting.push(assignment.track_code.clone());
         }
     }
-    Ok((waiting, !own.is_empty()))
+    Ok((waiting, holds_final))
+}
+
+/// The tracks that this person can name now, titled or untitled (D-125). A
+/// final editor can change the name until the reveal.
+pub fn title_candidates(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+) -> Result<(Vec<String>, bool), EngineError> {
+    title_candidates_in(db.conn(), event_id, user_id)
+}
+
+fn title_candidates_in(
+    conn: &Connection,
+    event_id: &str,
+    user_id: &str,
+) -> Result<(Vec<String>, bool), EngineError> {
+    if !title_open_in(conn, event_id)? {
+        return Ok((Vec::new(), false));
+    }
+    let final_edits = final_edits_in(conn, event_id)?;
+    let mut candidates = Vec::new();
+    let mut holds_final = false;
+    for assignment in &final_edits {
+        if assignment.participant_id != user_id {
+            continue;
+        }
+        holds_final = true;
+        candidates.push(assignment.track_code.clone());
+    }
+    Ok((candidates, holds_final))
+}
+
+/// True when the person holds the final submitted edit of the track (D-124).
+pub fn is_final_editor(
+    db: &Db,
+    event_id: &str,
+    track_code: &str,
+    user_id: &str,
+) -> Result<bool, EngineError> {
+    is_final_editor_in(db.conn(), event_id, track_code, user_id)
+}
+
+pub(crate) fn is_final_editor_in(
+    conn: &Connection,
+    event_id: &str,
+    track_code: &str,
+    user_id: &str,
+) -> Result<bool, EngineError> {
+    Ok(final_edits_in(conn, event_id)?.iter().any(|assignment| {
+        assignment.track_code == track_code && assignment.participant_id == user_id
+    }))
+}
+
+/// The final submitted edit of each track. In rounds mode that is the plan's
+/// last round. In queue mode it is the track's latest submitted turn; the
+/// queue asks its final editors when the host stops it or it finishes
+/// (D-125).
+fn final_edits_in(conn: &Connection, event_id: &str) -> Result<Vec<AssignmentRecord>, EngineError> {
+    let event = EventRepo::get(conn, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    let settings = super::parse_settings(&event)?;
+    let assignments = AssignmentRepo::list_for_event(conn, event_id)?;
+    if settings.mode == Mode::Queue {
+        let mut latest: HashMap<String, AssignmentRecord> = HashMap::new();
+        for assignment in assignments {
+            if assignment.status != AssignmentStatus::Submitted {
+                continue;
+            }
+            let replace = latest.get(&assignment.track_code).is_none_or(|current| {
+                (assignment.round, assignment.updated_at) > (current.round, current.updated_at)
+            });
+            if replace {
+                latest.insert(assignment.track_code.clone(), assignment);
+            }
+        }
+        return Ok(latest.into_values().collect());
+    }
+    let Some(plan) = PlanRepo::latest(conn, event_id)? else {
+        return Ok(Vec::new());
+    };
+    let final_round = plan.rounds.saturating_sub(1);
+    Ok(assignments
+        .into_iter()
+        .filter(|assignment| {
+            assignment.round == final_round && assignment.status == AssignmentStatus::Submitted
+        })
+        .collect())
+}
+
+/// True when a participant can name a track now. Rounds mode opens titles
+/// when the final round opens. Queue mode opens them when the title round
+/// starts, after the stop or the finish (D-125).
+pub(crate) fn title_open_in(conn: &Connection, event_id: &str) -> Result<bool, EngineError> {
+    let event = EventRepo::get(conn, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if super::parse_settings(&event)?.mode != Mode::Queue {
+        return Ok(true);
+    }
+    Ok(queue_title_deadline_in(conn, event_id)?.is_some())
+}
+
+fn queue_title_key(event_id: &str) -> String {
+    format!("queue_titles:{event_id}")
+}
+
+/// The deadline of the queue title round, when it has started (D-125).
+pub fn queue_title_deadline(db: &Db, event_id: &str) -> Result<Option<i64>, EngineError> {
+    queue_title_deadline_in(db.conn(), event_id)
+}
+
+pub(crate) fn queue_title_deadline_in(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Option<i64>, EngineError> {
+    Ok(MetaRepo::get(conn, &queue_title_key(event_id))?.and_then(|raw| raw.parse().ok()))
+}
+
+/// What one queue title round did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QueueTitleOutcome {
+    /// Final editors that got a title ask.
+    pub asked: usize,
+    pub due_at: Option<i64>,
+    pub effects: Vec<Effect>,
+}
+
+/// Start the queue title round once, when the host stops the queue or the
+/// queue finishes (D-125). Each track's final editor gets one ask with a
+/// short deadline before the reveal. A second call changes nothing.
+pub fn start_queue_title_round(
+    db: &Db,
+    event_id: &str,
+    now: i64,
+) -> Result<QueueTitleOutcome, EngineError> {
+    let transaction = begin(db)?;
+    let effects = start_queue_title_round_in(&transaction, event_id, now)?;
+    commit(transaction)?;
+    Ok(QueueTitleOutcome {
+        asked: effects.len(),
+        due_at: queue_title_deadline(db, event_id)?,
+        effects,
+    })
+}
+
+/// [`start_queue_title_round`] inside the caller's transaction. Returns the
+/// asks that this call enqueued; an already open title round returns none.
+pub(crate) fn start_queue_title_round_in(
+    conn: &Connection,
+    event_id: &str,
+    now: i64,
+) -> Result<Vec<Effect>, EngineError> {
+    let event = EventRepo::get(conn, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if super::parse_settings(&event)?.mode != Mode::Queue {
+        return Ok(Vec::new());
+    }
+    if queue_title_deadline_in(conn, event_id)?.is_some() {
+        return Ok(Vec::new());
+    }
+    let due_at = now + QUEUE_TITLE_WINDOW_SECS;
+    MetaRepo::set(conn, &queue_title_key(event_id), &due_at.to_string())?;
+    let stopped = super::queue_stopped_in(conn, event_id)?;
+    let mut effects = Vec::new();
+    for assignment in final_edits_in(conn, event_id)? {
+        if TrackTitleRepo::get(conn, event_id, &assignment.track_code)?.is_some() {
+            continue;
+        }
+        // A person who left or was removed gets no ask and cannot answer.
+        let present = ParticipantRepo::get(conn, event_id, &assignment.participant_id)?
+            .is_some_and(|participant| {
+                !matches!(
+                    participant.membership,
+                    swap_core::Membership::Left | swap_core::Membership::Removed
+                )
+            });
+        if !present {
+            continue;
+        }
+        let turn = crate::copy::turn_name(conn, &assignment);
+        let effect = Effect::Prompt {
+            user_id: assignment.participant_id.clone(),
+            event_id: event_id.to_string(),
+            content: crate::copy::queue_title_ask(turn, due_at, stopped),
+            action: Some(PromptAction::Title {
+                track_code: assignment.id.clone(),
+            }),
+            file_ask: false,
+        };
+        enqueue_effect(conn, event_id, &effect, now)?;
+        effects.push(effect);
+    }
+    AuditRepo::insert(
+        conn,
+        event_id,
+        now,
+        if stopped { "Host" } else { "worker" },
+        "Queue title round opened",
+        None,
+        &serde_json::json!({
+            "asked": effects.len(),
+            "dueAt": due_at,
+            "stopped": stopped,
+        })
+        .to_string(),
+    )?;
+    Ok(effects)
+}
+
+/// True when the person holds a submitted turn on the track but is not its
+/// final editor. The Title answer can then say "not you", not "not yet".
+pub fn holds_earlier_edit(
+    db: &Db,
+    event_id: &str,
+    track_code: &str,
+    user_id: &str,
+) -> Result<bool, EngineError> {
+    if is_final_editor(db, event_id, track_code, user_id)? {
+        return Ok(false);
+    }
+    Ok(AssignmentRepo::list_for_event(db.conn(), event_id)?
+        .iter()
+        .any(|assignment| {
+            assignment.track_code == track_code
+                && assignment.participant_id == user_id
+                && assignment.status == AssignmentStatus::Submitted
+        }))
+}
+
+/// Map a title write error to the participant answer. D-125 separates "not
+/// you" from "not yet" and keeps the queue truth.
+pub fn title_error_text(error: &EngineError) -> String {
+    match error {
+        EngineError::EmptyTitle | EngineError::TitleTooLong => {
+            "Use a title between 1 and 80 characters.".to_string()
+        }
+        EngineError::NotTitleHolder => {
+            "Another person edits this track last, so only they can name it.".to_string()
+        }
+        EngineError::QueueTitlesNotOpen => {
+            "The queue is still running. The last editor names each track when the queue stops."
+                .to_string()
+        }
+        EngineError::TitleTrackChoice(_) => {
+            "More than one track waits for a title from you. Press Title and pick one.".to_string()
+        }
+        EngineError::WrongEventState { .. } => "Titles are closed for this event now.".to_string(),
+        _ => "The title was not saved. Try again or ask the host.".to_string(),
+    }
 }
 
 pub fn add_track_comment(

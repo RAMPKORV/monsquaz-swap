@@ -3,7 +3,7 @@
 use swap_core::{AssignmentStatus, EventState, Membership, TrackState};
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, DeadlineRepo, EventRepo,
-    FileRecord, FileRepo, FillInChainRepo, HostDecisionRepo, ParticipantRepo, PlanRepo,
+    FileRecord, FileRepo, FillInChainRepo, HostDecisionRepo, ParticipantRepo,
     ProcessedAttachmentRepo, RoundRepo, SeenRepo, TrackRepo, TrackTitleRepo,
 };
 use swap_files::{BlobStore, PolicyOverrides};
@@ -623,20 +623,34 @@ fn submit_inner(
         &format!("receipt:{}:v{version}", assignment.id),
         now,
     )?;
-    // D-124: only the final editor is asked to name the track before the
-    // reveal. The host can name an untitled track in the reveal preview.
+    // D-124/D-125: only the final editor is asked to name the track before
+    // the reveal. In queue mode the ask opens when the queue stops or ends;
+    // a later submission in that window is asked at once.
     let title_request = if assignment.status != AssignmentStatus::Submitted
-        && let Some(plan) = PlanRepo::latest(&transaction, request.event_id)?
-        && assignment.round + 1 == plan.rounds
         && TrackTitleRepo::get(&transaction, request.event_id, &assignment.track_code)?.is_none()
+        && super::titles::is_final_editor_in(
+            &transaction,
+            request.event_id,
+            &assignment.track_code,
+            request.user_id,
+        )?
+        && super::titles::title_open_in(&transaction, request.event_id)?
     {
+        let content = if settings.mode == crate::settings::Mode::Queue {
+            let due_at = super::titles::queue_title_deadline_in(&transaction, request.event_id)?
+                .unwrap_or(now + super::titles::QUEUE_TITLE_WINDOW_SECS);
+            let stopped = super::queue_stopped_in(&transaction, request.event_id)?;
+            crate::copy::queue_title_ask(turn, due_at, stopped)
+        } else {
+            format!(
+                "Your edit is the last one on {}. Press Name the track to give it a title.",
+                turn.your()
+            )
+        };
         Some(Effect::Prompt {
             user_id: request.user_id.to_string(),
             event_id: request.event_id.to_string(),
-            content: format!(
-                "Your edit is the last one on {}. Press Name the track to give it a title.",
-                turn.your()
-            ),
+            content,
             action: Some(PromptAction::Title {
                 track_code: assignment.id.clone(),
             }),

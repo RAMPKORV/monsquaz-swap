@@ -593,3 +593,109 @@ Feature: Host interface
     Then Publish reveal is not available
     And the page names the tracks that are still out
     And the page says that Publish opens when the queue is done
+
+  Scenario: The host stops a running queue
+    Given a queue event with tracks still out
+    When the host chooses Stop the queue on mission control
+    Then the app asks for confirmation once
+    And the confirmation names the tracks that are still out
+    And the confirmation says that open offers and claimed turns finish
+    When the host confirms
+    Then the app stops the queue and starts no new batch
+    And each final editor is asked to name a track
+
+  Scenario: The promoted queue blocker card offers Stop the queue
+    Given a queue event whose reveal is blocked by tracks that are still out
+    When the host opens the blocked reveal card
+    Then the card offers Stop the queue
+    And the same confirmation opens
+    And Publish stays off until the host stops the queue or the queue is done
+
+  Scenario: Away dates are not offered after the lock
+    Given a rounds event that has passed the schedule review
+    When the host opens the participant menu
+    Then the menu offers no away dates
+    And the menu names the away dates as a step before the lock
+    And the menu points to Pause offers for the running event
+
+  Scenario: Away dates keep the plan and the toast says so
+    Given a rounds event in the schedule review with a draft schedule
+    When the host adds away dates
+    Then the toast says that the planned turns stay
+    And the toast does not tell the host to regenerate the draft schedule
+
+  Scenario: Hide names masks the Publish dialog blockers
+    Given a queue event whose publish is blocked by tracks that are still out
+    And the host turned on Hide names
+    When the host opens the Publish dialog
+    Then each blocker names a track and no seed owner
+    And each blocker shows no person name
+
+  Scenario: The restore preview names no person while names are hidden
+    Given a restore preview that lists people who changed the event
+    And the host turned on Hide names
+    When the host opens the restore preview
+    Then each lost change names a track and a person
+    And the person reads as "a person"
+    And no restore line shows a real name
+
+  Scenario: Recent activity never repeats the actor
+    Given an audit entry whose action starts with the actor
+    When the host opens mission control
+    Then Recent activity prints the actor once
+    And Recent activity shows no repeated actor word
+
+  Scenario: Hide names keeps each pack review row distinct
+    Given a pack review with two seeds
+    And the host turned on Hide names
+    When the host opens mission control
+    Then the pack review row shows the count of people
+    And each review row reads "the first person" or "the second person"
+
+  Scenario: The pack review ask is disabled after Round 1 closes
+    Given a closed Round 1 with a seed that differs from the starter pack
+    When the host opens mission control
+    Then the app disables Ask for a new file
+    And the app says that Round 1 is closed and the host can keep the seed
+
+  Scenario: Queue setup names joining and the windows, not Round 1
+    Given a queue event in setup
+    When the host opens the review
+    Then the lock row names the claim and edit windows
+    And the lock row does not name a round length
+
+  Scenario: Queue setup adds the pack before joining closes
+    Given a queue event in setup
+    When the host opens the starter pack help
+    Then the app says to add the pack before the host closes joining
+    And the app says that the bot posts the pack in the announcement channel
+
+  Scenario: A queue open schedule shows who edited what so far
+    Given a queue event in setup
+    When the host chooses the open schedule
+    Then the setting says that people see a live list of who edited what so far
+
+  Scenario: The reopen field holds the future deadline
+    Given a classic event in the schedule review
+    When the host opens the Round 1 card
+    Then the deadline field is labelled "New Round 1 deadline"
+    And the help says that the field is used only if the host reopens Round 1
+
+  Scenario: First run makes the starter pack optional
+    Given a new install with no event
+    When the host opens mission control
+    Then the setup step names the event name and the event shape
+    And the setup step says that the host can add a starter pack later
+
+  Scenario: A blocked row never offers a file replacement
+    Given a removed person who holds a submitted file
+    When the host opens the participant table
+    Then the row says that the last file stays until the track moves
+    And the row offers no file replacement
+    And the row points to Unblock in Settings
+
+  Scenario: Blocking starts in this event and offers every event
+    Given a host who blocks a person in advance
+    When the host opens the block dialog
+    Then the scope starts on this event
+    And the dialog offers the every-event scope

@@ -52,6 +52,8 @@ export type QueueItem = {
   passTurns?: { trackCode: string; roundNo: number }[];
   /** The open marks of the one starter pack review card. */
   reviews?: SeedReview[];
+  /** D-125: the engine's reason the ask for a new seed is disabled. */
+  resendBlockedReason?: string | null;
   /** Where the track goes when the host marks the turn missed. */
   missedConsequence?: string;
   /** The next step happens by itself; its button is secondary. */
@@ -162,6 +164,15 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
+/** A distinct row label while names are hidden (R6). */
+function ordinalPerson(index: number): string {
+  return index === 0
+    ? "the first person"
+    : index === 1
+      ? "the second person"
+      : `person ${index + 1}`;
+}
+
 function lateSeedItem(seed: LateSeed, names: TrackNames, mode: "Classic" | "Queue"): QueueItem {
   const track = trackName(names, seed.trackCode);
   const { allowed, reason, claimCap, lateJoinerQuota, trackMinEditors } = seed.feasibility;
@@ -267,6 +278,8 @@ export function buildQueue(
   }
   const names = input.names ?? noNames;
   const name = (code: string) => trackName(names, code);
+  // D-125: a pause freezes every offer, including a fill-in appointment.
+  const paused = event.stage === "Paused";
   const items: QueueItem[] = [];
   const botCard = botItem(bot);
   if (botCard) {
@@ -302,11 +315,14 @@ export function buildQueue(
       summary:
         reviews.length === 1
           ? first.reasons.join(" ")
-          : reviews.map((review) => review.displayName).join(", "),
+          : names.hidden
+            ? `${reviews.length} people`
+            : reviews.map((review) => review.displayName).join(", "),
       consequence:
         "Keep: the seed stays as it is. Ask for a new file: the person gets a message and sends a new file. Only you see why.",
       at: first.flaggedAt,
       reviews,
+      resendBlockedReason: first.resendBlockedReason ?? null,
     });
   }
   const decided = new Set<string>();
@@ -363,8 +379,9 @@ export function buildQueue(
         kind: "Fill-in",
         title: `${capital(name(code))} needs someone`,
         summary: `No one is editing ${name(code)} in Round ${current.round}`,
-        consequence:
-          "Ask someone to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
+        consequence: paused
+          ? "A pause stops every offer. Resume the event to choose someone for this track."
+          : "Ask someone to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
         at: current.deadlineAt,
         trackCode: code,
         roundNo: current.round,
@@ -386,7 +403,9 @@ export function buildQueue(
       kind: "Fill-in",
       title: `${capital(name(hole.trackCode))} needs someone`,
       summary: `${hole.displayName} left, so no one is editing ${name(hole.trackCode)} in Round ${hole.roundNo}`,
-      consequence: `${hole.displayName} left. Round ${hole.roundNo} has no one for ${name(hole.trackCode)}. Choose another person, or the track goes on unchanged.`,
+      consequence: paused
+        ? "A pause stops every offer. Resume the event to choose someone for this track."
+        : `${hole.displayName} left. Round ${hole.roundNo} has no one for ${name(hole.trackCode)}. Choose another person, or the track goes on unchanged.`,
       at: current.deadlineAt,
       trackCode: hole.trackCode,
       roundNo: hole.roundNo,
@@ -515,11 +534,14 @@ function Actions({
   handlers,
   primary,
   timezone,
+  paused = false,
 }: {
   item: QueueItem;
   handlers: QueueHandlers;
   primary: boolean;
   timezone?: string;
+  /** D-125: a pause freezes every offer, including a fill-in appointment. */
+  paused?: boolean;
 }) {
   const main = primary ? "primary" : "secondary";
   const track = useTrackName();
@@ -681,6 +703,12 @@ function Actions({
         </ul>
       );
     case "Fill-in":
+      // D-125: a pause freezes offers, releases, reminders, and manual fill-in
+      // appointment. The card consequence names the way back, so no control
+      // appears that the engine refuses.
+      if (paused) {
+        return null;
+      }
       // No candidate means no appointment: the engine already knows there is
       // nobody to offer, so the card names the only action that can succeed.
       if (item.passOnly || item.decision?.passOnly) {
@@ -774,35 +802,45 @@ function Actions({
       );
     case "Pack review":
       // One row per person: the differences once, then the two choices. The
-      // card intro states each consequence once (R1 #15).
+      // card intro states each consequence once (R1 #15). Hide names keeps
+      // each row distinct: "the first person", "the second person" (R6).
       return (
         <ul className="queue__choices" role="list">
-          {(item.reviews ?? []).map((review) => (
-            <li key={review.trackCode}>
-              <span className="queue__pair">
-                <Button
-                  variant="secondary"
-                  icon="check"
-                  describedBy={`review-${review.trackCode}-help`}
-                  onClick={() => handlers.onSeedReview?.(review.trackCode, true)}
-                >
-                  Keep
-                </Button>
-                <Button
-                  variant="secondary"
-                  icon="mail"
-                  describedBy={`review-${review.trackCode}-help`}
-                  onClick={() => handlers.onSeedReview?.(review.trackCode, false)}
-                >
-                  Ask for a new file
-                </Button>
-              </span>
-              <span className="field-help" id={`review-${review.trackCode}-help`}>
-                <strong>{track.mask(review.displayName)}</strong> · {review.reasons.join(" ")}{" "}
-                {review.fix}
-              </span>
-            </li>
-          ))}
+          {(item.reviews ?? []).map((review, index) => {
+            const blocked = review.resendBlockedReason ?? item.resendBlockedReason ?? null;
+            return (
+              <li key={review.trackCode}>
+                <span className="queue__pair">
+                  <Button
+                    variant="secondary"
+                    icon="check"
+                    describedBy={`review-${review.trackCode}-help`}
+                    onClick={() => handlers.onSeedReview?.(review.trackCode, true)}
+                  >
+                    Keep
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    icon="mail"
+                    describedBy={`review-${review.trackCode}-help`}
+                    disabled={Boolean(blocked)}
+                    onClick={() => handlers.onSeedReview?.(review.trackCode, false)}
+                  >
+                    Ask for a new file
+                  </Button>
+                </span>
+                <span className="field-help" id={`review-${review.trackCode}-help`}>
+                  {track.names.hidden ? (
+                    <strong>{ordinalPerson(index)}</strong>
+                  ) : (
+                    <strong>{track.mask(review.displayName)}</strong>
+                  )}{" "}
+                  · {review.reasons.join(" ")} {review.fix}
+                </span>
+                {blocked ? <span className="field-help">{blocked}</span> : null}
+              </li>
+            );
+          })}
         </ul>
       );
     case "Bot":
@@ -1114,7 +1152,13 @@ export function Queue({
             </p>
           </div>
           <div className="queue__actions">
-            <Actions item={expanded} handlers={handlers} primary={primary} timezone={timezone} />
+            <Actions
+              item={expanded}
+              handlers={handlers}
+              primary={primary}
+              timezone={timezone}
+              paused={paused}
+            />
           </div>
         </section>
       ) : null}

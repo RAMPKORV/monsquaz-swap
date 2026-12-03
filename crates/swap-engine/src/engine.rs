@@ -83,6 +83,9 @@ pub enum EngineError {
     AlreadySeeded,
     #[error("the participant left the event")]
     ParticipantLeft,
+    /// D-058/D-125: removal is not a leave.
+    #[error("the host removed the participant from the event")]
+    ParticipantRemoved,
     #[error("participant {0} is not in the event; pick a participant from the event")]
     ParticipantNotInEvent(String),
     #[error("an account cannot be linked to itself; pick another account")]
@@ -282,8 +285,9 @@ pub enum EngineError {
     NotTitleHolder,
     #[error("more than one track waits for a title: {0:?}")]
     TitleTrackChoice(Vec<String>),
-    #[error("the host has already named this track")]
-    TitleAlreadySet,
+    /// D-125: a queue title opens when the queue stops or finishes.
+    #[error("the queue title round has not started")]
+    QueueTitlesNotOpen,
     #[error("the comment is empty")]
     EmptyComment,
     #[error("the comment is longer than 1000 characters")]
@@ -485,7 +489,7 @@ pub(crate) fn parse_settings(event: &EventRecord) -> Result<EventSettings, Engin
     Ok(serde_json::from_str::<EventSettings>(&event.settings_json)?.normalized())
 }
 
-fn require_state(
+pub(crate) fn require_state(
     event: &EventRecord,
     expected: EventState,
     action: &'static str,

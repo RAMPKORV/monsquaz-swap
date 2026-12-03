@@ -94,7 +94,7 @@ const rowMenuCases = [
     effect: /the bot sends one DM/i,
   },
   {
-    scenario: "?demo=1",
+    scenario: "?demo=1&state=not-started",
     item: "Away dates (auto-resume)",
     effect: /Away dates for Noor/i,
   },
@@ -378,7 +378,14 @@ describe("App", () => {
     expect(screen.getByLabelText("Participant totals")).toHaveTextContent("edits up to 11 tracks");
     // The menu says what each action does to offers.
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
-    expect(screen.getByRole("menuitem", { name: "Away dates (auto-resume)" })).toBeInTheDocument();
+    // D-125: a running event has no away dates. The row points to Pause offers.
+    expect(
+      screen.getByRole("menuitem", { name: /^Away dates \(before the lock\)/ }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/Use Pause offers to hold this person's offers now/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Away dates (auto-resume)" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Pause offers" })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     // Hana holds an overdue track in the default demo.
@@ -690,15 +697,16 @@ describe("App", () => {
     const menu = screen.getByRole("menu");
     expect(menu).toHaveAttribute("aria-labelledby", trigger.id);
     const items = within(menu).getAllByRole("menuitem");
-    expect(document.activeElement).toBe(items[0]);
-    fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(items[1]);
-    fireEvent.keyDown(items[1]!, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(items[0]);
-    fireEvent.keyDown(items[0]!, { key: "End" });
-    expect(document.activeElement).toBe(items[items.length - 1]);
-    expect(items[items.length - 1]).toHaveTextContent("Block…");
-    fireEvent.keyDown(items[0]!, { key: "Tab" });
+    const enabled = items.filter((item) => !item.hasAttribute("disabled"));
+    expect(document.activeElement).toBe(enabled[0]);
+    fireEvent.keyDown(enabled[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(enabled[1]);
+    fireEvent.keyDown(enabled[1]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(enabled[0]);
+    fireEvent.keyDown(enabled[0]!, { key: "End" });
+    expect(document.activeElement).toBe(enabled[enabled.length - 1]);
+    expect(enabled[enabled.length - 1]).toHaveTextContent("Block…");
+    fireEvent.keyDown(enabled[0]!, { key: "Tab" });
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
   });
@@ -1250,7 +1258,7 @@ describe("App", () => {
   });
 
   it("does not make blocking away dates the primary action", async () => {
-    setUrl("?demo=1&view=people&dialog=away");
+    setUrl("?demo=1&view=people&state=not-started&dialog=away");
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: /Away dates for/ });
     // Full coverage: adding dates blocks the schedule, so it is not primary.
@@ -1258,7 +1266,10 @@ describe("App", () => {
     const add = within(dialog).getByRole("button", { name: "Add away dates" });
     expect(add).not.toHaveClass("button--primary");
     expect(
-      within(dialog).getByText(/This blocks the whole schedule until the dates are removed/),
+      within(dialog).getByText(/Everyone edits every round in this event, so an away date leaves/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/The plan keeps the turns this person already holds/),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/database|UTC/);
@@ -3165,7 +3176,7 @@ describe("App", () => {
     expect(screen.queryByText("Untitled")).toBeNull();
     // An untitled row names its seed owner, so the list is still scannable
     // when several tracks have no title (MSW-262, D-113).
-    expect(screen.getAllByText(/^Untitled · .+'s track$/).length).toBeGreaterThan(1);
+    expect(screen.getAllByText(/^[A-Z][\p{L} ]+'s track$/u).length).toBeGreaterThan(1);
   });
   // scenario: The reveal is refused while work is pending
 

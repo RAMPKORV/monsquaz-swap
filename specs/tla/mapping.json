@@ -297,8 +297,8 @@
       "name": "SwapReveal",
       "spec": "specs/tla/SwapReveal.tla",
       "note": "MSW-105: the reveal capability is now a Rust type (swap-core::anonymity::Revealed). The reveal gate in the model is unchanged; this is a type-only refactor.",
-      "configs": ["specs/tla/SwapRevealPR.cfg", "specs/tla/SwapRevealNightly.cfg", "specs/tla/SwapRevealMutation.cfg", "specs/tla/SwapRevealOpenMutation.cfg"],
-      "actions": ["HostPress", "Publish", "Reject", "Claim", "Resolve", "CompletePlan", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
+      "configs": ["specs/tla/SwapRevealPR.cfg", "specs/tla/SwapRevealNightly.cfg", "specs/tla/SwapRevealMutation.cfg", "specs/tla/SwapRevealOpenMutation.cfg", "specs/tla/SwapRevealQueuePR.cfg"],
+      "actions": ["HostPress", "Publish", "Reject", "Claim", "Resolve", "CompletePlan", "StopQueue", "FinishQueue", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine/",

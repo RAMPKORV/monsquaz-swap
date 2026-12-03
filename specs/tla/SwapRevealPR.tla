@@ -1,9 +1,9 @@
 ---------------------------- MODULE SwapRevealPR -----------------------------
 \* PR bound: 2 participants and 2 tracks.
 EXTENDS Naturals, TLC
-CONSTANTS Participants, Tracks, NoOne, OpenSchedule
+CONSTANTS Participants, Tracks, NoOne, OpenSchedule, QueueMode
 VARIABLES eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-          confirmed, planComplete, projection, presenter
+          confirmed, planComplete, queueDone, projection, presenter
 INSTANCE SwapReveal WITH
     Owner <-
         [t \in Tracks |->

@@ -33,6 +33,17 @@ pub const BLOCKED_TEXT: &str =
 /// host hid. The removal of `reveal_package` uses the same words.
 pub const HIDDEN_CREDIT_NAME: &str = "Removed participant";
 
+/// The reach of a block (D-125). The default is this event; "every event" is
+/// an explicit option.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BlockScope {
+    /// Only the event in the request.
+    #[default]
+    Event,
+    /// Every event of this host.
+    EveryEvent,
+}
+
 /// A ban or a block in advance.
 #[derive(Debug, Clone, Copy)]
 pub struct BlockRequest<'a> {
@@ -56,6 +67,36 @@ pub struct BlockOutcome {
     pub blocked: Vec<String>,
     /// The accounts that the ban took out of the event.
     pub removed: Vec<String>,
+}
+
+impl<'a> BlockRequest<'a> {
+    /// A block or ban in one event. This is the default scope (D-125); the
+    /// caller sets `every_event` only when the host chose every event.
+    pub fn in_event(
+        event_id: &'a str,
+        user_id: &'a str,
+        display_name: &'a str,
+        hide_credit: bool,
+        note: &'a str,
+    ) -> Self {
+        Self {
+            event_id: Some(event_id),
+            user_id,
+            display_name,
+            every_event: false,
+            hide_credit,
+            note,
+        }
+    }
+
+    /// The scope that the request names.
+    pub fn scope(&self) -> BlockScope {
+        if self.every_event {
+            BlockScope::EveryEvent
+        } else {
+            BlockScope::Event
+        }
+    }
 }
 
 /// True when a block covers this account, or an account linked to it, in this
@@ -326,5 +367,16 @@ mod tests {
         assert!(!BLOCKED_TEXT.to_lowercase().contains("block"));
         assert!(!BLOCKED_TEXT.to_lowercase().contains("ban"));
         assert!(BLOCKED_TEXT.contains("Ask the host"));
+    }
+
+    // D-125: a block covers this event unless the host picks every event.
+    // scenario: A block defaults to this event
+    #[test]
+    fn a_block_defaults_to_this_event() {
+        assert_eq!(BlockScope::default(), BlockScope::Event);
+        let request = BlockRequest::in_event("evt-1", "u1", "Mira", false, "");
+        assert_eq!(request.scope(), BlockScope::Event);
+        assert!(!request.every_event);
+        assert_eq!(request.event_id, Some("evt-1"));
     }
 }

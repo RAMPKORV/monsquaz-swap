@@ -137,6 +137,14 @@ run_reveal_open_mutation() {
     "$3" "$4"
 }
 
+run_reveal_queue_mutation() {
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapReveal.tla \
+    specs/tla/SwapRevealQueuePR.cfg \
+    specs/tla/SwapRevealQueuePR.tla \
+    "$3" "$4"
+}
+
 run_fill_in_mutation() {
   run_named_mutation "$1" "$2" \
     specs/tla/SwapFillIn.tla \
@@ -427,20 +435,23 @@ run_rotation_mutation specs/tla/SwapRotationMergeResplitPR.cfg "a re-split chang
 
 echo "TLA+ reveal PR model"
 run_tlc specs/tla/SwapRevealPR.cfg specs/tla/SwapRevealPR.tla
+echo "TLA+ queue reveal PR model"
+run_tlc specs/tla/SwapRevealQueuePR.cfg specs/tla/SwapRevealQueuePR.tla
 run_reveal_mutation "event state leaves the domain" "TypeOK" \
   '    /\ eventState'"'"' = "revealed"' \
   '    /\ eventState'"'"' = "reveal"'
 run_reveal_mutation "publish ignores the host command" "NoRevealBeforeHostAction" \
   '    /\ hostCommand
     /\ hostEligible
-    /\ active = {}' \
+    /\ ReadyToPublish' \
   '    /\ TRUE
-    /\ active = {}'
+    /\ TRUE
+    /\ ReadyToPublish'
 run_reveal_mutation "publish ignores active assignments" "NoRevealWithActiveAssignments" \
   '    /\ hostEligible
-    /\ active = {}' \
+    /\ ReadyToPublish' \
   '    /\ hostEligible
-    /\ TRUE'
+    /\ (IF QueueMode THEN queueDone ELSE planComplete)'
 run_reveal_mutation "assignment fact leaks in hidden mode" "NoIdentityBeforeReveal" \
   '    /\ projection = SafeProjection' \
   '    /\ projection = AssignmentFacts'
@@ -471,16 +482,19 @@ run_reveal_mutation "stream-safe turns off without confirmation" "StreamSafeDefa
     /\ streamSafe'"'"' = FALSE'
 run_reveal_mutation "publish ignores an incomplete plan" "PublishedImpliesPlanComplete" \
   '    /\ hostEligible
-    /\ active = {}
-    /\ planComplete' \
-  '    /\ TRUE
-    /\ active = {}
-    /\ TRUE'
-run_reveal_mutation "a blocked press publishes without a new press" "NoBlockedPressPublishes" \
-  '    /\ hostEligible
-    /\ active = {}' \
+    /\ ReadyToPublish' \
   '    /\ TRUE
     /\ active = {}'
+run_reveal_queue_mutation "a queue publishes before it is done" "PublishedImpliesQueueDone" \
+  '    /\ hostEligible
+    /\ ReadyToPublish' \
+  '    /\ TRUE
+    /\ active = {}'
+run_reveal_mutation "a blocked press publishes without a new press" "NoBlockedPressPublishes" \
+  '    /\ hostEligible
+    /\ ReadyToPublish' \
+  '    /\ TRUE
+    /\ ReadyToPublish'
 
 echo "TLA+ fill-in PR model"
 run_tlc specs/tla/SwapFillInPR.cfg specs/tla/SwapFillInPR.tla

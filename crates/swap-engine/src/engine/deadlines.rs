@@ -26,6 +26,9 @@ pub struct DeadlineReport {
     pub expired_offers: usize,
     /// Claimed queue turns that the tick resolved as seen (MSW-280).
     pub missed_edits: usize,
+    /// Final editors that the tick asked to name a finished queue track
+    /// (D-125).
+    pub titles_asked: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -891,6 +894,7 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
     let mut first_error = None;
     for event in EventRepo::list_active(db.conn())? {
         let queue_mode = parse_settings(&event).map(|settings| settings.mode == Mode::Queue);
+        let is_queue = matches!(queue_mode, Ok(true));
         let results = [
             match queue_mode {
                 Ok(true) => dispatch_queue_release(db, &event.id, now).map(|_| ()),
@@ -901,6 +905,23 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
         ];
         for error in results.into_iter().filter_map(Result::err) {
             first_error.get_or_insert(error);
+        }
+        // D-125: a queue that has finished asks its final editors for a title
+        // on the next tick. The ask runs once; `queue_done` is false while a
+        // turn is open or a wave can still offer a track.
+        if is_queue {
+            match crate::engine::queue_done(db, &event.id, now) {
+                Ok(true) => match crate::engine::start_queue_title_round(db, &event.id, now) {
+                    Ok(outcome) => report.titles_asked += outcome.asked,
+                    Err(error) => {
+                        first_error.get_or_insert(error);
+                    }
+                },
+                Ok(false) => {}
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
         }
         status_post::refresh_quietly(db, &event.id, None, now);
     }
@@ -914,6 +935,7 @@ impl DeadlineReport {
         self.decisions += other.decisions;
         self.expired_offers += other.expired_offers;
         self.missed_edits += other.missed_edits;
+        self.titles_asked += other.titles_asked;
     }
 }
 

@@ -292,7 +292,11 @@ pub fn away_text(starts_at: i64, ends_at: i64, planned_rounds: Option<&[u32]>) -
         );
     };
     let current = match planned_rounds {
-        [] => "The current schedule gives you no turn in those dates.".to_string(),
+        [] => {
+            return format!(
+                "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. The current schedule gives you no turn in those dates, so nothing changes. Ask the host if the dates are wrong."
+            );
+        }
         [only] => format!("The current schedule still gives you a turn in Round {only}."),
         [rest @ .., last] => format!(
             "The current schedule still gives you a turn in Round {} and Round {last}.",
@@ -361,9 +365,67 @@ pub const NOTE_CLOSED: &str = "The reveal happened, so the note cannot change no
 pub const TIMEZONE_GONE: &str =
     "The bot no longer asks for a timezone. Every time in these messages shows in your own time.";
 
-/// The answer to Title before naming opens (D-117: the last editor titles
-/// the track).
-pub const TITLE_NOT_YET: &str = "It is too early to name this track. The last person who edits a track names it, after they send their file. The bot asks them then.";
+/// The answer to Title before naming opens in a queue (D-125: the final
+/// editor names each track when the queue stops or finishes).
+pub const QUEUE_TITLE_NOT_YET: &str =
+    "The queue is still running. The last editor names each track when the queue stops.";
+
+/// The answer to Title from a person who edited the track but is not its
+/// final editor (D-125: "not you", not "not yet").
+pub const TITLE_NOT_YOU: &str = "Another person edits this track last, so only they can name it.";
+
+/// The ask to one final editor when the queue stops or finishes (D-125). The
+/// title is advisory, so the deadline is a last call before the reveal.
+pub fn queue_title_ask(turn: TurnName, due_at: i64, stopped: bool) -> String {
+    let start = if stopped {
+        "The host stopped the queue."
+    } else {
+        "The queue has finished."
+    };
+    format!(
+        "{start} Your edit is the last one on {}. Press Name the track before <t:{due_at}:f> so the album can name it.",
+        turn.your()
+    )
+}
+
+/// The DM to a person with an open turn when the host stops the queue
+/// (D-125). The turn still finishes; the stop only ends new offers.
+pub fn queue_stopped_turn(
+    turn: TurnName,
+    status: swap_core::AssignmentStatus,
+    deadline: i64,
+) -> String {
+    match status {
+        swap_core::AssignmentStatus::Offered => format!(
+            "The host stopped the queue. Your offer for {} stays open. Claim it before <t:{deadline}:f>, or press Skip.",
+            turn.your()
+        ),
+        _ => format!(
+            "The host stopped the queue. Finish {} before <t:{deadline}:f>. The host publishes after the open turns end.",
+            turn.your()
+        ),
+    }
+}
+
+/// The answer after a turn ended without an edit, such as an auto-skip or a
+/// host miss (R6 participant S10). The file is not stored because the turn
+/// ended, not because the person had no track.
+pub fn turn_ended(turn: TurnName) -> String {
+    format!(
+        "{} ended without an edit, so this file was not stored. You do not need to send it. /swap status shows your turns.",
+        turn.your_start()
+    )
+}
+
+/// How a message names a stopped or finished queue (D-125). `running` is the
+/// sentence for a queue that can still send an offer.
+pub fn queue_phase_text(phase: crate::engine::QueuePhase, running: &'static str) -> &'static str {
+    match phase {
+        crate::engine::QueuePhase::Running => running,
+        crate::engine::QueuePhase::Stopped => "The host stopped the queue. You get no more offers.",
+        crate::engine::QueuePhase::Done => "The queue is finished. You get no more offers.",
+    }
+}
 
 /// How many extensions one turn still allows, as one sentence. The ask and
 /// the answer both name it, so a person never spends the last one unseen.
@@ -479,6 +541,8 @@ pub struct JoinPhase<'a> {
     pub state: swap_core::EventState,
     pub open_round: Option<&'a swap_db::EventRoundRecord>,
     pub queue: bool,
+    /// D-125: the queue reads as running, stopped, or finished.
+    pub queue_phase: Option<crate::engine::QueuePhase>,
     pub has_seed: bool,
     /// A `Seeded` person can replace the seed before the first deadline.
     pub replaceable: bool,
@@ -495,6 +559,7 @@ pub fn joined_phase(phase: JoinPhase<'_>) -> String {
         state,
         open_round,
         queue,
+        queue_phase,
         has_seed,
         replaceable,
         may_seed,
@@ -540,9 +605,17 @@ pub fn joined_phase(phase: JoinPhase<'_>) -> String {
                 let seed = if has_seed { " Your seed is in." } else { "" };
                 format!("The host is building the schedule.{seed}")
             }
-            swap_core::EventState::Active if queue => "The queue is running.".to_string(),
+            swap_core::EventState::Active if queue => queue_phase_text(
+                queue_phase.unwrap_or(crate::engine::QueuePhase::Running),
+                "The queue is running.",
+            )
+            .to_string(),
             swap_core::EventState::Active => "No round is open now.".to_string(),
-            swap_core::EventState::Paused if queue => "The queue is paused now.".to_string(),
+            swap_core::EventState::Paused if queue => queue_phase_text(
+                queue_phase.unwrap_or(crate::engine::QueuePhase::Running),
+                "The queue is paused now.",
+            )
+            .to_string(),
             swap_core::EventState::Paused => "The swap is paused between rounds now.".to_string(),
             _ => "You're in this event.".to_string(),
         },
@@ -817,11 +890,18 @@ pub fn thread_file_line(bot_id: Option<&str>) -> String {
 }
 
 /// The one hint for a thread message in which the bot sees no file (D-121).
+/// A message can mention the bot and still be unreadable when words surround
+/// the file or the link, so the hint names both causes (R6 participant S9).
 pub fn thread_file_hint(bot_id: Option<&str>) -> String {
-    format!(
-        "The bot did not see a file in that message. {}",
-        thread_file_line(bot_id)
-    )
+    match bot_id {
+        Some(id) => format!(
+            "The bot did not see a file in that message. Send the file or the link alone in a message that mentions <@{id}>."
+        ),
+        None => {
+            "The bot did not see a file in that message. Send the file or the link alone in a message that mentions the bot."
+                .to_string()
+        }
+    }
 }
 
 /// The one hint a day for a DM with text and no file (D-122).
@@ -1381,10 +1461,10 @@ mod tests {
             away_text(10, 20, None)
                 .contains("You get no turn in a round that overlaps these dates.")
         );
-        // D-124: after a plan the current turn is named, and the host can move it.
+        // D-124/D-125: after a plan the current turn is named, and the host
+        // can move it. An empty list says that nothing changes.
         assert!(
-            away_text(10, 20, Some(&[]))
-                .contains("The current schedule gives you no turn in those dates."),
+            away_text(10, 20, Some(&[])).contains("so nothing changes"),
             "{}",
             away_text(10, 20, Some(&[]))
         );
@@ -1398,10 +1478,83 @@ mod tests {
             "{}",
             away_text(10, 20, Some(&[2, 4]))
         );
-        assert!(away_text(10, 20, Some(&[])).contains("The host can move that turn."));
+        assert!(away_text(10, 20, Some(&[2])).contains("The host can move that turn."));
+        assert!(!away_text(10, 20, Some(&[])).contains("The host can move that turn."));
         assert!(!away_text(10, 20, None).contains("deadline"));
         assert!(away_rounds(&[4]).contains("no turn in Round 4,"));
         assert!(away_rounds(&[3, 5]).contains("no turn in Round 3 and Round 5,"));
+    }
+
+    // scenario: Away dates after a plan with no turn say nothing changes
+    #[test]
+    fn away_dates_with_no_planned_turn_change_nothing() {
+        let text = away_text(10, 20, Some(&[]));
+        assert!(text.contains("so nothing changes"), "{text}");
+        assert!(!text.contains("The host can move that turn"), "{text}");
+    }
+
+    #[test]
+    fn a_removed_person_never_reads_a_leave_sentence() {
+        let removed = crate::leave::REMOVED_REPLY;
+        assert!(removed.contains("removed you"), "{removed}");
+        assert!(
+            removed.contains("Only the host can add you back"),
+            "{removed}"
+        );
+        assert!(!removed.contains("You left"), "{removed}");
+        let file = crate::leave::REMOVED_FILE_TEXT;
+        assert!(file.contains("did not keep this file"), "{file}");
+        assert!(!file.contains("You left"), "{file}");
+    }
+
+    // scenario: A file after a turn ended names the turn
+    #[test]
+    fn a_stopped_queue_says_what_it_stops() {
+        assert_eq!(
+            queue_phase_text(crate::engine::QueuePhase::Stopped, "The queue is running."),
+            "The host stopped the queue. You get no more offers."
+        );
+        assert_eq!(
+            queue_phase_text(crate::engine::QueuePhase::Done, "The queue is running."),
+            "The queue is finished. You get no more offers."
+        );
+        let ask = queue_title_ask(TurnName::Turn(2), 100, true);
+        assert!(
+            ask.contains("Your edit is the last one on your turn 2"),
+            "{ask}"
+        );
+        assert!(ask.contains("<t:100:f>"), "{ask}");
+        let ended = turn_ended(TurnName::Turn(3));
+        assert!(ended.contains("Your turn 3 ended"), "{ended}");
+        assert!(!ended.contains("no active track"), "{ended}");
+        let hint = thread_file_hint(Some("99"));
+        assert!(
+            hint.contains("Send the file or the link alone in a message that mentions <@99>."),
+            "{hint}"
+        );
+        let stopped = joined_phase(JoinPhase {
+            state: swap_core::EventState::Active,
+            open_round: None,
+            queue: true,
+            queue_phase: Some(crate::engine::QueuePhase::Stopped),
+            has_seed: true,
+            replaceable: false,
+            may_seed: true,
+            now: 10,
+        });
+        assert!(stopped.contains("The host stopped the queue"), "{stopped}");
+        assert!(!stopped.contains("queue is running"), "{stopped}");
+        let done = joined_phase(JoinPhase {
+            state: swap_core::EventState::Active,
+            open_round: None,
+            queue: true,
+            queue_phase: Some(crate::engine::QueuePhase::Done),
+            has_seed: true,
+            replaceable: false,
+            may_seed: true,
+            now: 10,
+        });
+        assert!(done.contains("The queue is finished"), "{done}");
     }
 
     #[test]

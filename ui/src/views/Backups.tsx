@@ -12,7 +12,7 @@ import type {
   TrackDelta,
   WriterStatus,
 } from "../types";
-import { capital, trackOf, useTrackNames, type TrackNames } from "../trackNames";
+import { capital, maskNames, trackOf, useTrackNames, type TrackNames } from "../trackNames";
 import { Button, Dialog, Field, Skeleton, StatusPill } from "../components";
 import type { BotState } from "../botState";
 import { Icon } from "../icons";
@@ -148,10 +148,12 @@ function restoreTrack(names: TrackNames, code: string, codes: string[]): string 
 
 /** One line per lost change: the track, the person, and the time. */
 function lossLine(entry: LossEntry, timezone: string, names: TrackNames, codes: string[]): string {
+  const person = entry.participantName ?? entry.participantId;
   const parts = [
     // D-113: a track reads as its seed owner, never as its code.
     entry.trackCode ? restoreTrack(names, entry.trackCode, codes) : null,
-    entry.participantName ?? entry.participantId,
+    // D-124: Hide names covers the person on a lost change too.
+    person ? (names.hidden ? maskNames(names, person) : person) : null,
     formatStamp(entry.at, timezone),
   ].filter(Boolean);
   return parts.join(" · ");
@@ -170,7 +172,23 @@ function groupLoss(entries: LossEntry[]): [string, LossEntry[]][] {
 /** Every change that the restore removes, grouped by kind (MSW-272). */
 function LossList({ loss, timezone }: { loss: LossReport; timezone: string }) {
   const [all, setAll] = useState(false);
-  const names = useTrackNames();
+  const baseNames = useTrackNames();
+  // A backup can name people that the live event snapshot does not, so the
+  // restore report carries its own people. Hide names masks each one.
+  const names: TrackNames = baseNames.hidden
+    ? {
+        ...baseNames,
+        people: [
+          ...new Set([
+            ...(baseNames.people ?? []),
+            ...loss.people.map((person) => person.displayName),
+            ...loss.entries.flatMap((entry) =>
+              entry.participantName ? [entry.participantName] : [],
+            ),
+          ]),
+        ].filter(Boolean),
+      }
+    : baseNames;
   if (loss.entries.length === 0) {
     return null;
   }
@@ -1130,7 +1148,10 @@ function ReconcileRow({
   busy: boolean;
   onChoose: (trackCode: string, choice: "rebuilt" | "backup") => void;
 }) {
-  const label = restoreTrack(useTrackNames(), delta.trackCode, codes);
+  const names = useTrackNames();
+  const label = restoreTrack(names, delta.trackCode, codes);
+  // D-124: a rebuilt-file reason can name the editor. Hide names masks it.
+  const reason = names.hidden ? maskNames(names, delta.reason) : delta.reason;
   const direction =
     delta.direction === "ahead"
       ? `ahead of the backup (version ${delta.rebuiltVersion}, the backup has ${delta.backupVersion})`
@@ -1147,8 +1168,7 @@ function ReconcileRow({
   return (
     <div className="restore-check__actions" id={`reconcile-${delta.trackCode}`}>
       <p className="field-label">
-        {label}: the rebuilt copy is {direction}. {delta.reason} Choose the version that stays
-        current.
+        {label}: the rebuilt copy is {direction}. {reason} Choose the version that stays current.
       </p>
       <div className="chip-row">
         <Button

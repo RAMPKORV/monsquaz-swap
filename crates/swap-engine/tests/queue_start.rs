@@ -7,8 +7,9 @@ use swap_engine::{
     Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, claim,
     create_event_with_secret, dispatch_queue_release, dispatch_queue_wave, join_with_seed,
     link_accounts, lock_roster, next_queue_release, open_decisions, open_seed_round,
-    queue_coverage, queue_tracks_out, reveal, start_queue_event, stop_queue_event, tick_deadlines,
-    update_event_settings,
+    queue_coverage, queue_done, queue_phase, queue_title_deadline, queue_tracks_out, reveal,
+    set_track_title_for_user_on_track, start_queue_event, status_post_text, stop_queue_event,
+    submit, tick_deadlines, title_candidates, titles_waiting, update_event_settings,
 };
 use swap_files::BlobStore;
 
@@ -267,6 +268,294 @@ fn the_stop_freezes_further_dispatch() {
     let release = dispatch_queue_release(&fixture.db, EVENT, 86_460).unwrap();
     assert_eq!(release.offers, 0, "a stopped queue sends no wave");
     assert!(fixture.active().is_empty(), "the stop sends no offer");
+}
+
+// scenario: The host stops the queue and reports what it stops
+#[test]
+fn the_stop_reports_the_open_turns_and_starts_the_title_round() {
+    let fixture = Fixture::started(4, queue_settings());
+    let turn = fixture
+        .active()
+        .into_iter()
+        .find(|assignment| assignment.participant_id == user(0))
+        .expect("the first wave offers user 0 a track");
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &turn.id,
+        &turn.participant_id,
+        T2 + 60,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &swap_engine::SubmitRequest {
+            event_id: EVENT,
+            user_id: &turn.participant_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(40),
+        },
+        T2 + 120,
+    )
+    .unwrap();
+    let open_before = fixture.active().len();
+    let stop = stop_queue_event(&fixture.db, EVENT, T3).unwrap();
+    assert!(!stop.already_stopped);
+    assert_eq!(stop.open_turns, open_before);
+    assert!(
+        stop.tracks_out >= 1,
+        "the stop reports the tracks still out"
+    );
+    assert_eq!(stop.titles_asked, 1, "the final editor is asked once");
+    assert!(stop.title_due_at.is_some());
+    assert_eq!(
+        queue_phase(&fixture.db, EVENT, T3).unwrap(),
+        swap_engine::QueuePhase::Stopped
+    );
+    assert!(
+        !stop.effects.iter().any(|effect| matches!(
+            effect,
+            Effect::Dm { user_id, content, .. }
+                if user_id == &turn.participant_id && content.contains("The host stopped the queue")
+        )),
+        "a submitted turn is not an open turn"
+    );
+    assert!(
+        stop.effects
+            .iter()
+            .filter(|effect| matches!(effect, Effect::Dm { .. }))
+            .count()
+            == open_before,
+        "one stop DM for each open turn"
+    );
+    assert!(stop.effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Prompt { user_id, content, .. }
+            if user_id == &turn.participant_id && content.contains("Name the track")
+    )));
+    assert_eq!(
+        queue_title_deadline(&fixture.db, EVENT).unwrap(),
+        stop.title_due_at
+    );
+    // A second stop changes nothing and sends no second message.
+    let again = stop_queue_event(&fixture.db, EVENT, T3 + 10).unwrap();
+    assert!(again.already_stopped);
+    assert!(again.effects.is_empty());
+    // The status post reports the truth.
+    let post = status_post_text(&fixture.db, EVENT, T3).unwrap().unwrap();
+    assert!(post.contains("Queue stopped"), "{post}");
+}
+
+// scenario: A queue with the open schedule shows who edited what so far
+#[test]
+fn the_open_schedule_shows_the_queue_history() {
+    let settings = EventSettings {
+        mode: swap_engine::Mode::Queue,
+        schedule_visibility: Some("Open".to_string()),
+        ..queue_settings()
+    };
+    let fixture = Fixture::started(3, settings);
+    let turn = fixture
+        .active()
+        .into_iter()
+        .find(|assignment| assignment.participant_id == user(0))
+        .expect("the start wave offers user 0 a track");
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &turn.id,
+        &turn.participant_id,
+        T2 + 60,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &swap_engine::SubmitRequest {
+            event_id: EVENT,
+            user_id: &turn.participant_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(70),
+        },
+        T2 + 120,
+    )
+    .unwrap();
+    let view = swap_engine::participant_schedule(&fixture.db, EVENT, &user(1), T2 + 130).unwrap();
+    let history = view.queue_history.clone().expect("the open queue history");
+    assert_eq!(history.len(), 3, "one line for each track");
+    let edited: Vec<_> = history
+        .iter()
+        .filter(|track| !track.editors.is_empty())
+        .collect();
+    assert_eq!(edited.len(), 1);
+    assert_eq!(edited[0].editors, vec!["User 0".to_string()]);
+}
+
+// scenario: A paused queue is not done
+#[test]
+fn a_paused_queue_is_not_done() {
+    let fixture = Fixture::started(2, queue_settings());
+    for index in 0..2 {
+        swap_engine::set_participant_ready(&fixture.db, EVENT, &user(index), false, T2 + 30)
+            .unwrap();
+    }
+    tick_deadlines(&fixture.db, T2 + DAY + 1).unwrap();
+    assert!(fixture.active().is_empty());
+    assert!(!queue_done(&fixture.db, EVENT, T2 + DAY + 2).unwrap());
+    assert_eq!(
+        queue_phase(&fixture.db, EVENT, T2 + DAY + 2).unwrap(),
+        swap_engine::QueuePhase::Running
+    );
+}
+
+// scenario: A finished queue asks its final editors for a title
+#[test]
+fn a_finished_queue_starts_the_title_round_once() {
+    let settings = EventSettings {
+        mode: swap_engine::Mode::Queue,
+        queue_claims_per_participant: Some(1),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::started(2, settings);
+    let offers = fixture.active();
+    assert_eq!(offers.len(), 2, "each person gets one offer");
+    for (index, turn) in offers.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &turn.id,
+            &turn.participant_id,
+            T2 + 60,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &swap_engine::SubmitRequest {
+                event_id: EVENT,
+                user_id: &turn.participant_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(60 + index as u8),
+            },
+            T2 + 120,
+        )
+        .unwrap();
+    }
+    assert!(fixture.active().is_empty());
+    assert!(queue_done(&fixture.db, EVENT, T2 + 130).unwrap());
+    let report = tick_deadlines(&fixture.db, T2 + 140).unwrap();
+    assert_eq!(report.titles_asked, 2, "both final editors are asked");
+    assert_eq!(
+        queue_phase(&fixture.db, EVENT, T2 + 140).unwrap(),
+        swap_engine::QueuePhase::Done
+    );
+    let post = status_post_text(&fixture.db, EVENT, T2 + 140)
+        .unwrap()
+        .unwrap();
+    assert!(post.contains("Queue finished"), "{post}");
+    // A second tick sends no second ask.
+    let again = tick_deadlines(&fixture.db, T2 + 150).unwrap();
+    assert_eq!(again.titles_asked, 0);
+}
+
+// scenario: The final editor names a queue track and can correct it until the reveal
+// scenario: A final editor changes a title until the reveal
+#[test]
+fn a_queue_title_is_editable_and_audited() {
+    let fixture = Fixture::started(3, queue_settings());
+    let turn = fixture
+        .active()
+        .into_iter()
+        .find(|assignment| assignment.participant_id == user(0))
+        .expect("the first wave offers user 0 a track");
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &turn.id,
+        &turn.participant_id,
+        T2 + 60,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &swap_engine::SubmitRequest {
+            event_id: EVENT,
+            user_id: &turn.participant_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(50),
+        },
+        T2 + 120,
+    )
+    .unwrap();
+    // Before the stop, a queue title is not open.
+    assert!(matches!(
+        set_track_title_for_user_on_track(
+            &fixture.db,
+            EVENT,
+            &turn.participant_id,
+            Some(&turn.track_code),
+            "Too Soon",
+            T2 + 130,
+        ),
+        Err(EngineError::QueueTitlesNotOpen)
+    ));
+    stop_queue_event(&fixture.db, EVENT, T3).unwrap();
+    let first = set_track_title_for_user_on_track(
+        &fixture.db,
+        EVENT,
+        &turn.participant_id,
+        Some(&turn.track_code),
+        "First Name",
+        T3 + 10,
+    )
+    .unwrap();
+    assert_eq!(first.set_by, turn.participant_id);
+    let second = set_track_title_for_user_on_track(
+        &fixture.db,
+        EVENT,
+        &turn.participant_id,
+        Some(&turn.track_code),
+        "Second Name",
+        T3 + 20,
+    )
+    .unwrap();
+    assert_eq!(second.title, "Second Name");
+    let audit = swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    assert!(audit.iter().any(|entry| {
+        entry.action == "Track title changed" && entry.detail_json.contains("First Name")
+    }));
+    let (waiting, holds_final) = titles_waiting(&fixture.db, EVENT, &turn.participant_id).unwrap();
+    assert!(waiting.is_empty() && holds_final);
+    let (candidates, _) = title_candidates(&fixture.db, EVENT, &turn.participant_id).unwrap();
+    assert!(candidates.contains(&turn.track_code));
+    // A person who never edited the track cannot name it.
+    let other = fixture
+        .active()
+        .into_iter()
+        .map(|assignment| assignment.participant_id)
+        .find(|participant| participant != &turn.participant_id)
+        .unwrap();
+    assert!(matches!(
+        set_track_title_for_user_on_track(
+            &fixture.db,
+            EVENT,
+            &other,
+            Some(&turn.track_code),
+            "Not Mine",
+            T3 + 30,
+        ),
+        Err(EngineError::NotTitleHolder)
+    ));
 }
 
 // scenario: With auto-skip on, a queue deadline miss returns the track after the grace

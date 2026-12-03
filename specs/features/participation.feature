@@ -45,6 +45,14 @@ Feature: Participation, availability, and schedule visibility
     And the bot names the planned rounds that still hold the participant's turn
     And the bot says that the host can move the turn
 
+  # D-125: away dates that overlap no planned turn change nothing.
+  Scenario: Away dates after a plan with no turn say nothing changes
+    Given a participant with a plan that gives them no turn in the away dates
+    When the host records the away range
+    Then the app keeps the plan
+    And the bot says that nothing changes
+    And the bot does not offer to move a turn
+
   # R3 M4: the queue has no rounds and reads no away dates.
   Scenario: Queue mode has no away dates
     Given a queue event
@@ -112,6 +120,12 @@ Feature: Participation, availability, and schedule visibility
     Then the bot sends one track card
     And the card carries Extend, Pause, Leave, Title, and Step in
     And the card stays in the chat
+
+  Scenario: A submitted card keeps the pause control
+    Given a participant who submitted their turn
+    When the bot sends the card of the submitted turn
+    Then the card carries Pause new offers
+    And the help sentence that lists the card controls is true
 
   Scenario: The second status command sends a new status message
     Given a participant who used the status command

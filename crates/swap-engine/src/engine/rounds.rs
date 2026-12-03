@@ -1002,6 +1002,9 @@ pub struct ParticipantScheduleView {
     /// The caller's plan cells in rounds that have no assignment row yet.
     pub future: Vec<PlannedTurn>,
     pub full: Option<Vec<ParticipantCell>>,
+    /// D-125: the live edit history of a queue with the open schedule. Each
+    /// track has a stable number, never its code.
+    pub queue_history: Option<Vec<QueueHistoryTrack>>,
     pub seen: usize,
     pub edited: usize,
     pub days_remaining: i64,
@@ -1009,6 +1012,14 @@ pub struct ParticipantScheduleView {
     /// MSW-299: the answer to "what now". A paused person reads the state and
     /// the way back from `/swap status`.
     pub readiness: Readiness,
+}
+
+/// One track in the queue's open-schedule history (D-125). The editors are
+/// named in step order. The seed owner is not part of the history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct QueueHistoryTrack {
+    pub track_no: u32,
+    pub editors: Vec<String>,
 }
 
 /// The participant schedule surface. With the default visibility it returns
@@ -1103,6 +1114,42 @@ pub fn participant_schedule(
     } else {
         None
     };
+    let queue_history = if open && settings.mode == Mode::Queue {
+        let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
+        let hidden = swap_db::HiddenCreditRepo::list_for_event(db.conn(), event_id)?;
+        let name_for = |id: &str| {
+            if hidden.iter().any(|hidden| hidden == id) {
+                return crate::blocks::HIDDEN_CREDIT_NAME.to_string();
+            }
+            participants
+                .iter()
+                .find(|participant| participant.user_id == id)
+                .map(|participant| participant.display_name.clone())
+                .unwrap_or_else(|| id.to_string())
+        };
+        let tracks = TrackRepo::list_for_event(db.conn(), event_id)?;
+        let mut history = Vec::with_capacity(tracks.len());
+        for (index, track) in tracks.iter().enumerate() {
+            let mut edits: Vec<&swap_db::AssignmentRecord> = assignments
+                .iter()
+                .filter(|assignment| {
+                    assignment.track_code == track.code
+                        && assignment.status == AssignmentStatus::Submitted
+                })
+                .collect();
+            edits.sort_by_key(|assignment| (assignment.round, assignment.updated_at));
+            history.push(QueueHistoryTrack {
+                track_no: u32::try_from(index + 1).unwrap_or(u32::MAX),
+                editors: edits
+                    .into_iter()
+                    .map(|assignment| name_for(&assignment.participant_id))
+                    .collect(),
+            });
+        }
+        Some(history)
+    } else {
+        None
+    };
     let seen = SeenRepo::list_for_event(db.conn(), event_id)?
         .into_iter()
         .filter(|pair| pair.participant_id == user_id)
@@ -1133,6 +1180,7 @@ pub fn participant_schedule(
             own,
             future,
             full,
+            queue_history,
             seen,
             edited,
             days_remaining,

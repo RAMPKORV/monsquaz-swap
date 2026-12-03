@@ -199,6 +199,30 @@ impl EventRepo {
         raw.map(TryInto::try_into).transpose()
     }
 
+    /// The newest event that is not revealed or archived and that the host
+    /// removed the person from (D-058). A removed person is not a leaver, so
+    /// every copy path names the removal, not a leave.
+    pub fn removed_for_user(
+        conn: &Connection,
+        user_id: &str,
+    ) -> Result<Option<EventRecord>, DbError> {
+        let raw = conn
+            .query_row(
+                "SELECT e.id, e.name, e.state, e.seed, e.settings_json, e.created_at,
+                        e.updated_at
+                 FROM events e
+                 JOIN participants p ON p.event_id = e.id
+                 WHERE p.user_id = ?1
+                   AND p.membership = 'removed'
+                   AND e.state NOT IN ('reveal', 'archived')
+                 ORDER BY e.updated_at DESC LIMIT 1",
+                params![user_id],
+                row_to_raw_event,
+            )
+            .optional()?;
+        raw.map(TryInto::try_into).transpose()
+    }
+
     pub fn get(conn: &Connection, id: &str) -> Result<Option<EventRecord>, DbError> {
         let raw = conn
             .query_row(

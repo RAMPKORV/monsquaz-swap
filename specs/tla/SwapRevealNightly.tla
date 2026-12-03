@@ -1,9 +1,9 @@
 -------------------------- MODULE SwapRevealNightly --------------------------
 \* Nightly bound: 3 participants and 3 tracks.
 EXTENDS Naturals, TLC
-CONSTANTS Participants, Tracks, NoOne, OpenSchedule
+CONSTANTS Participants, Tracks, NoOne, OpenSchedule, QueueMode
 VARIABLES eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-          confirmed, planComplete, projection, presenter
+          confirmed, planComplete, queueDone, projection, presenter
 INSTANCE SwapReveal WITH
     Owner <-
         [t \in Tracks |->

@@ -13,13 +13,15 @@
 use std::collections::BTreeSet;
 
 use serde_json::Value;
-use swap_db::{AuditRecord, AuditRepo, Db};
+use swap_core::RoundStatus;
+use swap_db::{AuditRecord, AuditRepo, Db, RoundRepo};
 use swap_files::policy::detect_kind;
 use swap_files::{BlobStore, PackReport, intake_report, module_profile, pack_baseline, sha256_hex};
 use thiserror::Error;
 
 use crate::delivery::{DeliveryError, PendingDelivery, enqueue_pending};
-use crate::engine::{EngineError, event_pack, load_event};
+use crate::engine::{EngineError, event_pack, load_event, parse_settings};
+use crate::settings::Mode;
 
 pub const REVIEW_ACTION: &str = "Seed pack review";
 pub const KEEP_ACTION: &str = "Seed pack kept";
@@ -43,6 +45,27 @@ pub enum SeedReviewError {
     Delivery(#[from] DeliveryError),
     #[error("that seed has no open review: {0}")]
     NotOpen(String),
+    /// D-125: after the first step closes, the pack review ask is disabled.
+    #[error("{0}")]
+    ResendBlocked(String),
+}
+
+/// Why the host cannot ask for a new seed now (D-125). `None` means the ask
+/// is open. The reason names the step that the host must reopen first.
+pub fn resend_blocked_reason(db: &Db, event_id: &str) -> Result<Option<String>, SeedReviewError> {
+    let event = load_event(db, event_id)?;
+    let queue = parse_settings(&event)?.mode == Mode::Queue;
+    let Some(round) = RoundRepo::get(db.conn(), event_id, 1)? else {
+        return Ok(None);
+    };
+    if round.status == RoundStatus::Open {
+        return Ok(None);
+    }
+    Ok(Some(if queue {
+        "Joining is closed. Reopen joining before you ask for a new seed.".to_string()
+    } else {
+        "Round 1 is closed. Reopen Round 1 before you ask for a new seed.".to_string()
+    }))
 }
 
 /// One open review mark. It names the person and the track for the host, and it
@@ -233,6 +256,9 @@ pub fn decide_seed_review(
         decided_by
     };
     let action = if keep { KEEP_ACTION } else { RESEND_ACTION };
+    if !keep && let Some(reason) = resend_blocked_reason(db, event_id)? {
+        return Err(SeedReviewError::ResendBlocked(reason));
+    }
     let reason = if keep {
         "The host kept the seed."
     } else {

@@ -289,8 +289,14 @@ pub fn reassign_turn(
 
 /// The phase that the welcome names (MSW-260): the round that is open, or the
 /// state between rounds. A person added before the start reads that it has not
-/// started, because it has not.
-fn phase_text(state: EventState, open: Option<&swap_db::EventRoundRecord>, queue: bool) -> String {
+/// started, because it has not. D-125: a running queue never reads as "no
+/// round is open".
+fn phase_text(
+    state: EventState,
+    open: Option<&swap_db::EventRoundRecord>,
+    queue: bool,
+    queue_phase: Option<crate::engine::QueuePhase>,
+) -> String {
     match (open, state) {
         (Some(round), _) if round.kind == swap_core::RoundKind::Exchange => {
             format!(
@@ -312,9 +318,16 @@ fn phase_text(state: EventState, open: Option<&swap_db::EventRoundRecord>, queue
         (None, EventState::ScheduleReview) => {
             "Round 1 is closed. The host is building the schedule.".to_string()
         }
-        (None, EventState::Paused) if queue => {
-            "The swap has already started. It is paused now.".to_string()
-        }
+        (None, EventState::Active) if queue => crate::copy::queue_phase_text(
+            queue_phase.unwrap_or(crate::engine::QueuePhase::Running),
+            "The queue is running.",
+        )
+        .to_string(),
+        (None, EventState::Paused) if queue => crate::copy::queue_phase_text(
+            queue_phase.unwrap_or(crate::engine::QueuePhase::Running),
+            "The swap has already started. It is paused now.",
+        )
+        .to_string(),
         (None, EventState::Paused) => {
             "The swap has already started. It is paused between rounds now.".to_string()
         }
@@ -339,14 +352,21 @@ pub fn welcome_fill_in(
     let settings = crate::engine::parse_settings(&event)?;
     let open = swap_db::RoundRepo::open_for_event(conn, event_id)?;
     let pack = crate::engine::event_pack(conn, event_id)?;
+    let queue = settings.mode == crate::settings::Mode::Queue;
+    let tracks = swap_db::TrackRepo::list_for_event(conn, event_id)?.len();
+    // D-125: the welcome names the real queue cap, never the rounds bound.
+    let maximum = if queue {
+        crate::preferences::queue_claim_cap(&settings, tracks)
+    } else {
+        Some(crate::preferences::maximum_tracks(&settings))
+    };
+    let queue_phase = queue
+        .then(|| crate::engine::queue_phase_in(conn, event_id, event.state, now))
+        .transpose()?;
     let content = crate::delivery::fill_in_welcome(
         &event.name,
-        crate::preferences::maximum_tracks(&settings),
-        &phase_text(
-            event.state,
-            open.as_ref(),
-            settings.mode == crate::settings::Mode::Queue,
-        ),
+        maximum,
+        &phase_text(event.state, open.as_ref(), queue, queue_phase),
         pack.is_some(),
         settings.schedule_visibility.as_deref() == Some("Open"),
     );
@@ -607,14 +627,22 @@ mod tests {
     // Round 1 is closed, not that the swap has not started.
     #[test]
     fn the_welcome_phase_follows_the_mode() {
-        let review = phase_text(EventState::ScheduleReview, None, false);
+        let review = phase_text(EventState::ScheduleReview, None, false, None);
         assert_eq!(
             review,
             "Round 1 is closed. The host is building the schedule."
         );
-        let queue = phase_text(EventState::ScheduleReview, None, true);
+        let queue = phase_text(EventState::ScheduleReview, None, true, None);
         assert!(!queue.contains("schedule"), "{queue}");
-        assert!(!phase_text(EventState::Paused, None, true).contains("rounds"));
+        assert!(!phase_text(EventState::Paused, None, true, None).contains("rounds"));
+        // D-125: a running queue never reads as "No round is open now".
+        let running = phase_text(
+            EventState::Active,
+            None,
+            true,
+            Some(crate::engine::QueuePhase::Running),
+        );
+        assert_eq!(running, "The queue is running.");
     }
 
     fn event(db: &Db) {
@@ -877,7 +905,7 @@ mod tests {
     fn the_welcome_names_no_control_that_does_not_exist() {
         let text = crate::delivery::fill_in_welcome(
             "Welcome Swap",
-            4,
+            Some(4),
             "The swap has already started: Round 2 is open.",
             true,
             false,
@@ -885,6 +913,63 @@ mod tests {
         for banned in ["time button", "handoff", "assignment", "roster"] {
             assert!(!text.to_lowercase().contains(banned), "{banned}: {text}");
         }
+    }
+
+    #[test]
+    fn the_fill_in_welcome_names_the_queue_cap() {
+        let db = Db::open_in_memory().unwrap();
+        EventRepo::insert(
+            db.conn(),
+            &EventRecord {
+                id: "evt".to_string(),
+                name: "Queue Welcome".to_string(),
+                state: EventState::Active,
+                seed: 42,
+                settings_json: serde_json::to_string(&crate::settings::EventSettings {
+                    mode: crate::settings::Mode::Queue,
+                    queue_claims_per_participant: Some(2),
+                    ..Default::default()
+                })
+                .unwrap(),
+                created_at: 100,
+                updated_at: 100,
+            },
+        )
+        .unwrap();
+        for (code, owner) in [("S7F3A", "u-owner1"), ("S8B4C", "u-owner2")] {
+            swap_db::TrackRepo::insert(
+                db.conn(),
+                &swap_db::TrackRecord {
+                    event_id: "evt".to_string(),
+                    code: code.to_string(),
+                    owner_id: owner.to_string(),
+                    state: swap_core::TrackState::Seeded,
+                    created_at: 100,
+                },
+            )
+            .unwrap();
+            ParticipantRepo::upsert(
+                db.conn(),
+                &ParticipantRecord {
+                    event_id: "evt".to_string(),
+                    user_id: owner.to_string(),
+                    display_name: owner.to_string(),
+                    role: Role::Participant,
+                    membership: Membership::Active,
+                    readiness: Readiness::Ready,
+                    timezone: "UTC".to_string(),
+                    max_handoffs: 20,
+                    created_at: 100,
+                    updated_at: 100,
+                },
+            )
+            .unwrap();
+        }
+        welcome_fill_in(db.conn(), "evt", "u-new", 1_000).unwrap();
+        let text = pending_text(&db, "dm").join("\n");
+        assert!(text.contains("You will edit up to 2 tracks."), "{text}");
+        assert!(!text.contains("No round is open now"), "{text}");
+        assert!(text.contains("The queue is running."), "{text}");
     }
 
     fn assignment(db: &Db, id: &str, user: &str, status: AssignmentStatus) {

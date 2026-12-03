@@ -2,8 +2,10 @@
 \* Design model for the reveal gate.
 \* The host command is one-shot. A successful publish consumes it. A blocked
 \* press is rejected and also consumes it; the host must press again.
-\* The app publishes only when no assignment is active and the plan is
-\* complete. D-117 removed the schedule commitment.
+\* Rounds mode publishes only when no assignment is active and the plan is
+\* complete. Queue mode has no plan: it publishes when no assignment is active
+\* and the queue is done, either because every track finished or because the
+\* host stopped it (D-124, D-125).
 \* Before the gate, the participant projection never carries a seed owner,
 \* title, or comment. An open schedule can show the editor assignment.
 \* The presenter starts in stream-safe mode. The host must confirm before names
@@ -11,13 +13,14 @@
 \* SQLite, Discord, files, and wall-clock time are outside the model.
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS Participants, Tracks, Owner, NoOne, OpenSchedule
+CONSTANTS Participants, Tracks, Owner, NoOne, OpenSchedule, QueueMode
 
 ASSUME Participants # {}
 ASSUME Tracks # {}
 ASSUME NoOne \notin Participants
 ASSUME Owner \in [Tracks -> Participants]
 ASSUME OpenSchedule \in BOOLEAN
+ASSUME QueueMode \in BOOLEAN
 
 EventStates == {"active", "paused", "revealed"}
 
@@ -52,10 +55,10 @@ SafeProjection == IF OpenSchedule THEN AssignmentFacts ELSE {}
 FullProjection == OwnerTitleCommentFacts \cup AssignmentFacts
 
 VARIABLES eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-          confirmed, planComplete, projection, presenter
+          confirmed, planComplete, queueDone, projection, presenter
 
 vars == <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-          confirmed, planComplete, projection, presenter>>
+          confirmed, planComplete, queueDone, projection, presenter>>
 
 Init ==
     /\ eventState = "active"
@@ -66,6 +69,7 @@ Init ==
     /\ streamSafe = TRUE
     /\ confirmed = FALSE
     /\ planComplete = FALSE
+    /\ queueDone = FALSE
     /\ projection = SafeProjection
     /\ presenter = {}
 
@@ -73,35 +77,62 @@ Pause ==
     /\ eventState = "active"
     /\ eventState' = "paused"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
-                   planComplete, projection, presenter>>
+                   planComplete, queueDone, projection, presenter>>
 
 Resume ==
     /\ eventState = "paused"
     /\ eventState' = "active"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
-                   planComplete, projection, presenter>>
+                   planComplete, queueDone, projection, presenter>>
 
 Claim(t, p) ==
     /\ eventState = "active"
     /\ <<t, p>> \notin active
     /\ active' = active \cup {<<t, p>>}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
-                   planComplete, projection, presenter>>
+                   planComplete, queueDone, projection, presenter>>
 
 Resolve(t, p) ==
     /\ eventState \in {"active", "paused"}
     /\ <<t, p>> \in active
     /\ active' = active \ {<<t, p>>}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
-                   planComplete, projection, presenter>>
+                   planComplete, queueDone, projection, presenter>>
 
-\* The plan must have every round before the reveal.
+\* Rounds: the plan must have every round before the reveal (D-124 keeps this
+\* for rounds mode only).
 CompletePlan ==
     /\ eventState \in {"active", "paused"}
+    /\ ~QueueMode
     /\ ~planComplete
     /\ planComplete' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   confirmed, projection, presenter>>
+                   confirmed, queueDone, projection, presenter>>
+
+\* D-125: the host can stop a queue. It ends new offers, not the event.
+StopQueue ==
+    /\ QueueMode
+    /\ eventState = "active"
+    /\ ~queueDone
+    /\ queueDone' = TRUE
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+                   confirmed, planComplete, projection, presenter>>
+
+\* D-124: a queue is done when every turn is resolved and no offer is possible.
+\* The model reads "no assignment is active" as "every track finished".
+FinishQueue ==
+    /\ QueueMode
+    /\ eventState \in {"active", "paused"}
+    /\ active = {}
+    /\ ~queueDone
+    /\ queueDone' = TRUE
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
+                   planComplete, projection, presenter>>
+
+\* The one gate: no active assignment, and the mode's own finish condition.
+ReadyToPublish ==
+    /\ active = {}
+    /\ (IF QueueMode THEN queueDone ELSE planComplete)
 
 \* The host action is a one-shot command. It is a precondition of the publish.
 HostPress ==
@@ -109,34 +140,34 @@ HostPress ==
     /\ ~hostCommand
     /\ hostAction' = TRUE
     /\ hostCommand' = TRUE
-    /\ hostEligible' = (active = {} /\ planComplete)
-    /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, projection, presenter>>
+    /\ hostEligible' = ReadyToPublish
+    /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, queueDone,
+                   projection, presenter>>
 
-\* One atomic publish. It checks the host command, the active assignments, the
-\* and the plan. The command token is consumed.
+\* One atomic publish. It checks the host command, the active assignments, and
+\* the mode's finish condition. The command token is consumed.
 Publish ==
     /\ eventState \in {"active", "paused"}
     /\ hostCommand
     /\ hostEligible
-    /\ active = {}
-    /\ planComplete
+    /\ ReadyToPublish
     /\ eventState' = "revealed"
     /\ hostCommand' = FALSE
     /\ projection' = FullProjection
     /\ UNCHANGED <<hostAction, hostEligible, active, streamSafe, confirmed,
-                   planComplete, presenter>>
+                   planComplete, queueDone, presenter>>
 
 \* A blocked host press is rejected. It consumes the command and the eligibility
 \* snapshot, so a later publish needs a new host press.
 Reject ==
     /\ eventState \in {"active", "paused"}
     /\ hostCommand
-    /\ (~hostEligible \/ active /= {} \/ ~planComplete)
+    /\ (~hostEligible \/ ~ReadyToPublish)
     /\ hostAction' = FALSE
     /\ hostCommand' = FALSE
     /\ hostEligible' = FALSE
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed,
-                   planComplete, projection, presenter>>
+                   planComplete, queueDone, projection, presenter>>
 
 \* Stream-safe can turn off before or after the publish, after a confirmation.
 ConfirmStreamSafeOff ==
@@ -144,7 +175,7 @@ ConfirmStreamSafeOff ==
     /\ ~confirmed
     /\ confirmed' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   planComplete, projection, presenter>>
+                   planComplete, queueDone, projection, presenter>>
 
 DisableStreamSafe ==
     /\ streamSafe
@@ -152,7 +183,7 @@ DisableStreamSafe ==
     /\ streamSafe' = FALSE
     /\ presenter' = FullProjection
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, confirmed,
-                   planComplete, projection>>
+                   planComplete, queueDone, projection>>
 
 EnableStreamSafe ==
     /\ ~streamSafe
@@ -160,7 +191,7 @@ EnableStreamSafe ==
     /\ confirmed' = FALSE
     /\ presenter' = {}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active,
-                   planComplete, projection>>
+                   planComplete, queueDone, projection>>
 
 Next ==
     \/ Pause
@@ -168,6 +199,8 @@ Next ==
     \/ \E t \in Tracks, p \in Participants : Claim(t, p)
     \/ \E t \in Tracks, p \in Participants : Resolve(t, p)
     \/ CompletePlan
+    \/ StopQueue
+    \/ FinishQueue
     \/ HostPress
     \/ Publish
     \/ Reject
@@ -207,8 +240,14 @@ StreamSafeDefault ==
     /\ (streamSafe => presenter \cap AllFacts = {})
     /\ (~streamSafe => confirmed)
 
+\* Rounds mode publishes only after the plan is complete (D-124).
 PublishedImpliesPlanComplete ==
-    (eventState = "revealed") => planComplete
+    (eventState = "revealed" /\ ~QueueMode) => planComplete
+
+\* Queue mode publishes only after the queue is stopped or finished (D-124,
+\* D-125). A queue has no plan to complete.
+PublishedImpliesQueueDone ==
+    (eventState = "revealed" /\ QueueMode) => queueDone
 
 TypeOK ==
     /\ eventState \in EventStates
@@ -219,6 +258,7 @@ TypeOK ==
     /\ streamSafe \in BOOLEAN
     /\ confirmed \in BOOLEAN
     /\ planComplete \in BOOLEAN
+    /\ queueDone \in BOOLEAN
     /\ projection \subseteq AllFacts
     /\ presenter \subseteq AllFacts
 
@@ -230,4 +270,5 @@ Inv ==
     /\ NoIdentityBeforeReveal
     /\ StreamSafeDefault
     /\ PublishedImpliesPlanComplete
+    /\ PublishedImpliesQueueDone
 =============================================================================

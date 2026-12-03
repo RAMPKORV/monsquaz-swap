@@ -80,6 +80,8 @@ export type SeedReview = {
   /** One line that tells the host what to do. */
   fix: string;
   flaggedAt: number;
+  /** D-125: why the ask for a new seed is disabled, or null while it is open. */
+  resendBlockedReason?: string | null;
 };
 
 /** One hole in the open round that has no assignment row (MSW-259). */
@@ -149,6 +151,8 @@ export type QueueOverview = {
   nextReleaseAt: number;
   /** D-124: the queue can take no more offers. */
   done?: boolean;
+  /** D-125: the tracks the stop confirmation names. Absent in older data. */
+  tracksOut?: number;
 };
 
 export type JoinInfo = {

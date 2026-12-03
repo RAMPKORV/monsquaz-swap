@@ -94,6 +94,71 @@ Feature: Queue mode per-person queue
     Then the scheduler prefers the unfamiliar track
     And the scheduler does not use participant group labels
 
+  # D-125: a paused queue is not finished.
+  Scenario: A paused queue is not done
+    Given a started queue with no open turn
+    And every participant paused their offers
+    When the host asks whether the queue is done
+    Then the queue reads as running
+    And the title round does not start
+
+  # D-125: the stop reports what it stops and starts the title round.
+  Scenario: The host stops the queue and reports what it stops
+    Given a started queue with an open turn
+    When the host stops the queue
+    Then the app sends no further offer
+    And the stop reports the open turns and the tracks that are still out
+    And each person with an open turn gets one stop message
+    And each track's final editor is asked to name it with a short deadline
+    And the status post says that the queue is stopped
+
+  # D-125: a queue that finishes asks its final editors without a host stop.
+  Scenario: A finished queue asks its final editors for a title
+    Given a started queue where every track has a final edit
+    And no offer can go out
+    When the deadline tick runs
+    Then the app asks each final editor to name their track
+    And the status post says that the queue is finished
+    And a second tick sends no second ask
+
+  # D-125: the final editor can correct a title until the reveal.
+  Scenario: The final editor names a queue track and can correct it until the reveal
+    Given a stopped queue with a final edit on a track
+    When the final editor names the track
+    Then the app stores the title
+    And the app audits the change when the final editor names it again
+    And another participant cannot name the track
+
+  # D-125: the status screen tells the truth about a stopped or finished queue.
+  Scenario: A queue status reports a stopped or finished queue
+    Given a queue participant with no offer and no claimed track
+    When the queue is stopped
+    Then the status says that the host stopped the queue
+    And the status says that no more offers come
+    When the queue is finished
+    Then the status says that the queue is finished
+
+  # D-125: the open schedule works in a queue without a plan.
+  Scenario: A queue with the open schedule shows who edited what so far
+    Given a started queue with the open schedule
+    And one participant submitted an edit
+    When a participant uses the status command
+    Then the bot lists each track with the people who edited it so far
+    And the list names no track code and no seed owner
+
+  # D-125: a normal queue join names the cap, not a placeholder.
+  Scenario: A queue join names the real claim cap
+    Given a queue event with a claim cap of 2
+    When a person joins
+    Then the join message says that the person can edit up to 2 tracks
+    And the join message names the host as the one who sets the number
+    Given an idle participant and two eligible tracks
+    And one track has an owner the participant has worked with before
+    And one track has an owner the participant has never worked with
+    When the scheduler assigns the next track
+    Then the scheduler prefers the unfamiliar track
+    And the scheduler does not use participant group labels
+
   Scenario: A daily window runs two dispatch waves
     Given a daily release window at 18:00 in the host IANA zone
     When the first wave runs

@@ -110,6 +110,10 @@ These rules have no setting (D-117, D-118):
 
 - **Joining.** Anyone in the server can join, and the host can add a person.
   There is no participant cap and no waitlist.
+- **Block scope.** A block covers the event in hand by default. The host can
+  choose every event (D-125). A block covers every linked account.
+- **Pause.** A pause freezes automatic offers, releases, reminders, and
+  manual fill-in appointment (D-125). A paused event takes no new offer.
 - **Round 1.** Round 1 uses the round length. It needs at least 2 tracks. A
   late Round 1 track waits for host approval until the host closes Round 1,
   in both modes. A running queue takes no new seeds.
@@ -123,9 +127,18 @@ These rules have no setting (D-117, D-118):
   expected-tracks number (D-122). A track whose owner left still goes round.
   An active participant with no track blocks the start; the host removes the
   person or reopens joining.
-- **Away dates.** Only rounds mode has away dates. A person gets no turn in a
-  round that overlaps the dates. The bot names those rounds when the schedule
-  starts. Queue mode has no away dates; the host pauses the person instead.
+- **Queue stop.** The host can stop the queue from Mission control or the
+  blocked reveal card (D-125). The stop sends no new offers. It tells each
+  person with an open turn, and it reports the open turns and the tracks that
+  are still out. It also asks each track's final editor to name the track
+  with a 24-hour deadline. A missing title does not block the reveal.
+- **Queue titles.** A queue has no plan, so the final editor of each track
+  names it when the queue stops or finishes (D-125). The final editor can
+  change the title until the reveal, and the audit log records each change.
+- **Away dates.** Only rounds mode has away dates, and only before the event
+  starts. A person gets no turn in a round that overlaps the dates. The bot
+  names those rounds when the schedule starts. After the start, the host
+  pauses the person's new offers instead. Queue mode has no away dates.
 - **Expiry.** An expired offer goes back to the queue. The pair is not seen.
   The person stays ready, gets one DM, and moves down the fill-in list. The
   host is told. There is no cooldown, no strike, and no automatic pause.
@@ -140,10 +153,14 @@ These rules have no setting (D-117, D-118):
   shows only the assignments.
 - **Starter pack.** An event has a pack or no pack. When the host adds a pack,
   the event is a pack event. Without a pack file, there is no pack. A module file, or a zip
-  with one module format, sets the track format (D-087). The app compares the
+  with one module format, sets the track format (D-087). The app posts the
+  pack in the announcement channel when joining opens, and sends it to each
+  person who joins. A person who joins by sending a file gets it once (D-125).
+  The app compares the
   samples of each Round 1 track with the pack. When they differ, the host gets
   a review card: Keep it or Ask for a new file. The app never refuses a file
-  by itself (D-120).
+  by itself (D-120). After Round 1 closes, the Ask for a new file action is
+  disabled with the reason; the host reopens Round 1 first (D-125).
 - **File formats.** Without a module template, each track keeps the format of
   its seed. The default set is `.it`, `.mptm`, `.xm`, `.mod`, `.s3m`, `.mtm`,
   `.669`, `.wav`, `.flac`, and `.mp3`. The largest file is 20 MiB.
@@ -165,7 +182,9 @@ These rules have no setting (D-117, D-118):
   at most 300 characters. The note shows at the reveal next to that edit. The
   person can change or clear it until the reveal. Comments are always
   optional.
-- **Titles.** The last editor names the track.
+- **Titles.** The last editor names the track. The final editor can change
+  the title until the reveal, and the audit log records each change. A queue
+  opens titles when the queue stops or finishes (D-125).
 - **Reveal.** The host triggers the reveal. The layout is fixed. The album
   order is secret-shuffled. A large export goes through a link that the host
   shares.

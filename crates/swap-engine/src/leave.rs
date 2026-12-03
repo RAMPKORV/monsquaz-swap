@@ -33,7 +33,17 @@ pub const LEAVE_WARNING: &str = "Leave the swap? Work you have not sent is lost.
 /// The one message that a removed person gets (D-058). It is plain, it names
 /// no other person, and it carries no blame. The reason stays in the host
 /// audit log.
-pub const REMOVED_TEXT: &str = "The host removed you from this swap. Your seed and any edit you sent stay in the album. You will get no more messages about it.";
+pub const REMOVED_TEXT: &str = "The host removed you from this swap. Your seed and any edit you sent stay in the album. Only the host can add you back. You will get no more messages about it.";
+
+/// The answer to a removed person who uses `/swap join` or presses an old
+/// button (D-058, D-125). Removal is not a leave, so the answer never says
+/// that the person left or that they are back.
+pub const REMOVED_REPLY: &str =
+    "The host removed you from this swap. Only the host can add you back.";
+
+/// The answer to a file from a removed person (D-058, D-125). The file is
+/// not stored. It offers no restore ask: only the host can add the person.
+pub const REMOVED_FILE_TEXT: &str = "The host removed you from this swap, so the bot did not keep this file. Only the host can add you back.";
 
 /// The one message that a restored person gets (MSW-284). It is plain, and it
 /// says that the history stays.
@@ -485,8 +495,12 @@ pub fn ask_restore(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<b
     }
     let participant = ParticipantRepo::get(&transaction, event_id, user_id)?
         .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
-    if participant.membership != Membership::Left {
-        return Err(EngineError::ParticipantLeft);
+    match participant.membership {
+        Membership::Left => {}
+        // D-058/D-125: removal is not a leave. The host adds the person back;
+        // a restore ask is not available to them.
+        Membership::Removed => return Err(EngineError::ParticipantRemoved),
+        _ => return Err(EngineError::ParticipantLeft),
     }
     let id = format!("restore:{user_id}");
     if HostDecisionRepo::get(&transaction, &id)?.is_some_and(|decision| decision.status == "open") {

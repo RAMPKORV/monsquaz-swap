@@ -285,7 +285,8 @@ export function BlockDialog({
 }) {
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [picked, setPicked] = useState<MemberOption | null>(null);
-  const [everyEvent, setEveryEvent] = useState(true);
+  // D-125: a block starts on this event, and the host can pick every event.
+  const [everyEvent, setEveryEvent] = useState(false);
   // D-115: no default credit for a person in the event.
   const [hideCredit, setHideCredit] = useState<boolean | null>(null);
   const [note, setNote] = useState("");
@@ -296,7 +297,6 @@ export function BlockDialog({
     // Without People data the dialog still blocks for every event.
     currentPeople().then(setPeople, () => setPeople({ event: null, rows: [] }));
   }, []);
-
   const eventName = people?.event?.name ?? null;
   const target = picked?.id ?? null;
   const row = target ? (people?.rows.find((entry) => entry.id === target) ?? null) : null;

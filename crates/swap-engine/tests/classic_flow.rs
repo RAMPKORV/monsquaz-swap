@@ -6622,6 +6622,8 @@ fn a_fill_in_covers_a_stranded_track_and_keeps_the_invariants() {
     ));
 }
 // scenario: The reveal ZIP names the file and says where it saved it
+// scenario: An untitled track reads as the owner's track on the cover
+// scenario: The classic album credits keep the real round numbers
 
 #[test]
 fn the_reveal_zip_carries_the_tracks_and_credits() {
@@ -6665,6 +6667,32 @@ fn the_reveal_zip_carries_the_tracks_and_credits() {
     assert!(cover.contains("Test Swap"), "{cover}");
     assert!(cover.contains("User 0"), "{cover}");
     assert!(cover.contains("Seed: User 0"), "{cover}");
+    // D-113/D-125: an untitled track reads as "<owner>'s track" on the cover,
+    // never as its internal code.
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    assert!(
+        cover.contains("track</text>"),
+        "the cover names the owner's track: {cover}"
+    );
+    for track in &package.album {
+        assert!(
+            !cover.contains(&track.track_code),
+            "the cover must not show the track code {}: {cover}",
+            track.track_code
+        );
+    }
+    // D-116: the classic credits name the same round as the reveal post.
+    let credits: serde_json::Value =
+        serde_json::from_slice(&zip_entry(&bytes, "credits.json").unwrap()).unwrap();
+    let first = credits
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|track| track["credits"].as_array().unwrap())
+        .map(|credit| credit["round"].as_u64().unwrap())
+        .min()
+        .unwrap();
+    assert_eq!(first, 2, "the first exchange round is Round 2: {credits}");
 }
 
 #[test]

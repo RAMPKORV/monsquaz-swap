@@ -66,7 +66,7 @@ function entry(over: Partial<BlockEntry>): BlockEntry {
   };
 }
 
-function renderPeople(data: PeopleData) {
+function renderPeople(data: PeopleData, onOpenSettings?: () => void) {
   return render(
     <PeopleView
       data={data}
@@ -74,6 +74,7 @@ function renderPeople(data: PeopleData) {
       onSetPaused={vi.fn()}
       onAddAvailability={vi.fn()}
       onRemoveAvailability={vi.fn()}
+      onOpenSettings={onOpenSettings}
       timezone="Europe/Stockholm"
     />,
   );
@@ -162,6 +163,31 @@ describe("a blocked row (D-110)", () => {
     expect(screen.getByText("Blocked")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Actions for Noor" })).not.toBeInTheDocument();
   });
+
+  // scenario: A blocked row never offers a file replacement
+  it("keeps the last file, never says replace, and points to Settings", () => {
+    const openSettings = vi.fn();
+    renderPeople(
+      people([
+        row({
+          status: "Removed",
+          blocked: true,
+          submitted: {
+            trackCode: "SUENNZ",
+            roundNo: 2,
+            state: "Submitted",
+            dueAt: 1_800_000_000,
+            lateAddedByHost: false,
+          },
+        }),
+      ]),
+      openSettings,
+    );
+    expect(screen.getByText("Their last file stays until the track moves.")).toBeInTheDocument();
+    expect(screen.queryByText(/You can replace the file until the track moves/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Unblock in Settings" }));
+    expect(openSettings).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("the Blocked people card (D-110)", () => {
@@ -197,6 +223,7 @@ describe("the Blocked people card (D-110)", () => {
   });
 
   // scenario: The host blocks a person in advance with a pasted link
+  // scenario: Blocking starts in this event and offers every event
   it("blocks a pasted link for a person outside the server", async () => {
     const person = {
       id: "391204857720193024",
@@ -210,6 +237,10 @@ describe("the Blocked people card (D-110)", () => {
     render(<BlockedPeopleCard />);
     fireEvent.click(await screen.findByRole("button", { name: "Block someone…" }));
     const dialog = screen.getByRole("dialog", { name: "Block someone" });
+    await waitFor(() =>
+      expect(within(dialog).getByRole("radio", { name: /^This event/ })).toBeChecked(),
+    );
+    expect(within(dialog).getByRole("radio", { name: /Every event/ })).not.toBeChecked();
     fireEvent.click(within(dialog).getByText("Paste a user id, mention, or profile link"));
     fireEvent.change(within(dialog).getByLabelText("User id, mention, or profile link"), {
       target: { value: "https://discord.com/users/391204857720193024" },
@@ -223,7 +254,7 @@ describe("the Blocked people card (D-110)", () => {
       expect(blockPerson).toHaveBeenCalledWith({
         account: "391204857720193024",
         displayName: "nightjar",
-        everyEvent: true,
+        everyEvent: false,
         hideCredit: false,
         note: "",
       }),

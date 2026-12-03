@@ -174,8 +174,15 @@ Reveal properties:
 | `NoBlockedPressPublishes` | A publish requires a host press whose eligibility snapshot was true. A blocked press is rejected and consumed. | PRD REQ-REVEAL-001 |
 | `NoIdentityBeforeReveal` | Before the gate, the participant projection has no seed owner, title, or comment fact in any mode. It has no editor assignment fact in hidden mode. An open schedule can show the editor assignment (D-045). | PRD REQ-ANON-001, REQ-ANON-004 |
 | `StreamSafeDefault` | Stream-safe is on at Init. While it is on, the presenter has no identity or assignment fact. It turns off only after host confirmation, before or after publish. | PRD REQ-ANON-007, REQ-REVEAL-003 |
-| `PublishedImpliesPlanComplete` | A reveal is published only after the plan is complete. | PRD REQ-REVEAL-001 |
+| `PublishedImpliesPlanComplete` | In rounds mode, a reveal is published only after the plan is complete. | PRD REQ-REVEAL-001 |
+| `PublishedImpliesQueueDone` | In queue mode, a reveal is published only after every turn is resolved and the queue is stopped or finished (D-124, D-125). | PRD REQ-REVEAL-001 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
+
+The reveal model has a rounds config and a queue config
+(`SwapRevealQueuePR.cfg`). The queue config turns on `QueueMode`, so
+`CompletePlan` is disabled and `StopQueue` and `FinishQueue` open the gate.
+The reveal mutation set has one queue mutation: a publish that ignores the
+queue's finish condition.
 
 Queue properties:
 
@@ -268,6 +275,8 @@ the exchange matching), `NoRepeat`, `NoOwnTrack`, `NoSeenRepeat`,
 and comment leaks, and a seed owner as an open assignment),
 `StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
 `NoBlockedPressPublishes`, and `PublishedImpliesPlanComplete`. The queue
+reveal mutation breaks `PublishedImpliesQueueDone` (a publish that ignores the
+stopped or finished queue). The queue
 mutation set breaks `NoExpiryPause`, `ReadyGate`, `ClaimWithinWindow`,
 `LastResortOnlyNeeded`, `NoPausedWave`, `ClaimsWithinCap`,
 `AtMostOneOfferPerPerson`, `AtMostOneOfferPerTrack`,
@@ -275,7 +284,7 @@ mutation set breaks `NoExpiryPause`, `ReadyGate`, `ClaimWithinWindow`,
 `EligibilityGate`, and `NoOwnOffer`. The fill-in set adds 29 distinct mutations. The delivery set also
 breaks `NoDuplicateDelivery` (a send that ignores the nonce), `NoLostEffect`
 under a crash (a crash that drops in-flight rows), and the liveness property
-`EventuallyTerminal` (a spec without fairness). The gate detects 84 mutations
+`EventuallyTerminal` (a spec without fairness). The gate detects 85 mutations
 in total.
 
 ## Trace validation
@@ -509,7 +518,7 @@ The queue PR model is 2 participants × 2 tracks with 87,712 distinct states
 (539,685 generated) and finishes in about two seconds on 4 workers. The queue
 nightly model is 3 participants × 2 tracks with 3,413,280 distinct states
 (22,996,901 generated) and finishes in 1 minute 4 seconds on 4 workers. The
-full PR script, with all models and 84 mutations, finishes in 3 minutes 48
+full PR script, with all models and 85 mutations, finishes in 3 minutes 48
 seconds on a 4-core runner. The full nightly script finishes in 15 minutes 4
 seconds on 4 cores.
 

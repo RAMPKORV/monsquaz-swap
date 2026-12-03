@@ -12,7 +12,7 @@ use swap_engine::{
     EngineError, EventSettings, FillInFlow, Mode, SettingsLock, accept_late_seed, create_event_in,
     editable_fields, extend_seed_deadline, lock_roster, open_seed_round, pending_late_seeds,
     reject_late_seed, reopen_seed_round, start_event_accepting_gaps, start_event_with_channel,
-    start_queue_event, update_event_settings, upload_pack,
+    start_queue_event, stop_queue_event, update_event_settings, upload_pack,
 };
 use tauri::{AppHandle, Manager};
 
@@ -501,6 +501,57 @@ pub struct QueueStartDto {
     #[serde(flatten)]
     event: EventSummaryDto,
     offers: usize,
+}
+
+/// D-125: the stopped queue. Open offers and claimed turns finish. The count
+/// is what the host confirmed, so the result names the same number.
+#[tauri::command]
+pub async fn host_stop_queue(app: AppHandle) -> Result<QueueStopDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let stopped = stop_host_queue(&db)?;
+        // The stop queues a DM for every open turn and the title asks. The bot
+        // sends them now, not at its next tick.
+        if stopped.open_turns > 0 || stopped.titles_asked > 0 {
+            #[cfg(feature = "live")]
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
+        Ok(stopped)
+    })
+    .await
+}
+
+/// Stop the queue. The one path for the app and for the e2e bridge, so the
+/// host shows the counts that the engine stopped.
+pub(crate) fn stop_host_queue(db: &Db) -> Result<QueueStopDto, String> {
+    let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    let outcome = stop_queue_event(db, &event.id, now_secs()).map_err(action_error)?;
+    let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    Ok(QueueStopDto {
+        event: summary(db, &event)?,
+        tracks_out: outcome.tracks_out,
+        open_turns: outcome.open_turns,
+        titles_asked: outcome.titles_asked,
+        title_due_at: outcome.title_due_at,
+        already_stopped: outcome.already_stopped,
+    })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueStopDto {
+    #[serde(flatten)]
+    event: EventSummaryDto,
+    /// The tracks that never reached the end of the queue.
+    tracks_out: usize,
+    /// Turns that stay open after the stop; their people were told.
+    open_turns: usize,
+    /// Final editors that got a title ask (D-125).
+    titles_asked: usize,
+    /// The deadline of the title round, in UTC seconds.
+    title_due_at: Option<i64>,
+    /// True when the queue was already stopped; nothing changed.
+    already_stopped: bool,
 }
 
 /// The host error codes for a starter pack upload (MSW-203).
@@ -1674,6 +1725,51 @@ mod tests {
                 .state,
             EventState::ScheduleReview
         );
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // D-125: the host stops the queue through the app, not only the engine.
+    #[test]
+    fn the_host_stops_a_queue_and_names_the_tracks_that_were_out() {
+        let (db, directory) = test_db("host-stop-queue");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Stopped Queue".to_string(),
+                mode: "Queue".to_string(),
+                rounds: Some(3),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for index in 0..4 {
+            let id = format!("u-{index:02}");
+            seed_person(&db, &created.id, &id, &format!("Person {index:02}"));
+            seed_track(&db, &created.id, &format!("T{index:02}"), &id);
+        }
+        lock_host_roster(&db).unwrap();
+        let started = start_host_queue(&db).unwrap();
+        assert!(started.offers > 0, "the first batch went out");
+        let stopped = stop_host_queue(&db).unwrap();
+        assert_eq!(stopped.tracks_out, 4);
+        assert_eq!(stopped.open_turns, 4);
+        assert_eq!(stopped.titles_asked, 0, "no one submitted a final edit yet");
+        let due = stopped
+            .title_due_at
+            .expect("the stop opens the title round");
+        assert!(
+            due >= now_secs() + 23 * 3600 && due <= now_secs() + 25 * 3600,
+            "the title window is 24 hours"
+        );
+        assert!(
+            swap_engine::queue_done(&db, &created.id, now_secs() + 60).unwrap(),
+            "the stopped queue is done"
+        );
+        // A second stop changes nothing and sends no second message.
+        let again = stop_host_queue(&db).unwrap();
+        assert!(again.already_stopped);
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

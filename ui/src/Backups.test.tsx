@@ -481,6 +481,23 @@ describe("BackupCard", () => {
     expect(onEnterToken).not.toHaveBeenCalled();
   });
 
+  // scenario: The restore preview names no person while names are hidden
+  it("masks the people in the restore preview while names are hidden", async () => {
+    renderCard({ hiddenNames: true });
+    const dialog = await openRestore();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    const loss = await within(dialog).findByRole("heading", { name: "Check result" });
+    expect(loss).toBeInTheDocument();
+    const list = document.getElementById("restore-loss") as HTMLElement;
+    for (const name of ["Alex", "Bea", "Cai", "Dana"]) {
+      expect(list.textContent ?? "").not.toMatch(new RegExp(`\\b${name}\\b`));
+    }
+    expect(list.textContent ?? "").toContain("A person");
+    // The tracks keep distinct labels, never "A track" twice.
+    expect(list.textContent ?? "").toMatch(/A track 1/);
+    expect(list.textContent ?? "").toMatch(/A track 2/);
+  });
+
   // MSW-185: the restore is reversible, so it takes one plain confirm.
   it("confirms the restore with one button and no text input", async () => {
     renderCard();

@@ -134,6 +134,28 @@ Feature: Reveal and album
     Then the app does not record the title
     And the bot refuses with one sentence that names the limit
 
+  # D-125: the final editor can correct a title until the reveal.
+  Scenario: A final editor changes a title until the reveal
+    Given a track with a title from its final editor
+    When the final editor sends a new title
+    Then the app stores the new title
+    And the audit log records the change
+    When the reveal happens
+    Then the app refuses a later title
+
+  # D-113/D-125: the album never shows a code and keeps the real rounds.
+  Scenario: An untitled track reads as the owner's track on the cover
+    Given an album with an untitled track
+    When the app builds the album cover
+    Then the cover names the track as the owner's track
+    And the cover shows no track code
+
+  Scenario: The classic album credits keep the real round numbers
+    Given a classic album with a Round 2 edit
+    When the app builds credits.json
+    Then the credits name the edit in Round 2
+    And the credits do not name Round 0
+
   Scenario: Each participant gets the reveal and their own credits in a DM
     Given an event whose assignments are all resolved
     And a participant who edited tracks in the event

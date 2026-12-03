@@ -12,9 +12,10 @@ use swap_discord::{
 };
 use swap_engine::{
     Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
-    SubmitRequest, claim, create_event_with_secret, decide_extension, generate_schedule,
-    join_with_seed, lock_roster, open_round, open_seed_round, request_extension,
-    set_track_title_for_user_on_track, skip, start_event, start_queue_event, submit,
+    RemoveReason, SubmitRequest, claim, create_event_with_secret, decide_extension,
+    generate_schedule, join_with_seed, lock_roster, open_round, open_seed_round, remove_event,
+    request_extension, set_track_title_for_user_on_track, skip, start_event, start_queue_event,
+    submit,
 };
 use swap_files::BlobStore;
 
@@ -1186,7 +1187,7 @@ async fn a_thread_message_without_a_file_gets_one_mention_hint() {
         messages[0]
             .message
             .content
-            .contains("Mention <@99> in the same message as your file or link."),
+            .contains("Send the file or the link alone in a message that mentions <@99>."),
         "{}",
         messages[0].message.content
     );
@@ -2074,10 +2075,134 @@ async fn an_queue_join_asks_nothing_and_names_the_host() {
     let join = last_dm_message(&discord, "user-09");
     assert!(join.buttons.is_empty(), "{}", join.content);
     assert!(
-        join.content
-            .contains("The host sets how many tracks you claim. A claim is one track you take when it is offered."),
+        join.content.contains(
+            "The number of tracks you can claim follows the tracks in the event. The host sets this number."
+        ),
         "{}",
         join.content
+    );
+}
+
+// scenario: A queue join names the real claim cap
+#[tokio::test]
+async fn a_queue_join_names_the_claim_cap() {
+    let fixture = signup_open_with(EventSettings {
+        mode: swap_engine::Mode::Queue,
+        queue_claims_per_participant: Some(2),
+        ..EventSettings::default()
+    });
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, "user-09", SlashCommand::Join).await;
+    let join = last_dm_message(&discord, "user-09");
+    assert!(
+        join.content.contains("You will edit up to 2 tracks."),
+        "{}",
+        join.content
+    );
+}
+
+// scenario: A removed person reads the removal truth and is not offered a restore
+#[tokio::test]
+async fn a_removed_person_reads_the_removal_truth() {
+    let fixture = started();
+    remove_event(&fixture.db, EVENT, &user(0), RemoveReason::Other, T3 + 10).unwrap();
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let discord = Arc::new(FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher.clone(),
+        Arc::new(FixedClock(T5)),
+    );
+    command(&service, &user(0), SlashCommand::Join).await;
+    let join = last_dm(&discord, &user(0));
+    assert!(join.contains("removed you"), "{join}");
+    assert!(join.contains("Only the host can add you back"), "{join}");
+    assert!(!join.contains("You left"), "{join}");
+
+    // A file from the removed person keeps nothing and offers no restore ask.
+    let bytes = seed_bytes(90);
+    let url = "https://cdn.example/removed.it";
+    fetcher.add(url, &bytes);
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new(user(0)),
+            channel_id: DiscordChannelId::new("dm"),
+            message_id: MessageId::new("m-removed"),
+            author_name: Some("User 0".to_string()),
+            author_handle: Some("user0".to_string()),
+            attachment: DmAttachment {
+                id: "a-removed".to_string(),
+                filename: "edit.it".to_string(),
+                size: bytes.len() as u64,
+                url: url.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    let file = last_dm(&discord, &user(0));
+    assert!(file.contains("did not keep this file"), "{file}");
+    assert!(file.contains("Only the host can add you back"), "{file}");
+    assert!(!file.contains("You left"), "{file}");
+}
+
+// scenario: A person who joins by file still gets the starter pack once
+#[tokio::test]
+async fn a_join_by_file_gets_the_starter_pack_once() {
+    let fixture = signup_open();
+    let bytes = seed_bytes(7);
+    let url = "https://cdn.example/file-join.it";
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &bytes);
+    let discord = Arc::new(FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    let user_id = "user-09";
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new(user_id),
+            channel_id: DiscordChannelId::new("dm"),
+            message_id: MessageId::new("m-file-join"),
+            author_name: Some("User 9".to_string()),
+            author_handle: Some("user9".to_string()),
+            attachment: DmAttachment {
+                id: "a-file-join".to_string(),
+                filename: "seed.it".to_string(),
+                size: bytes.len() as u64,
+                url: url.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    assert_eq!(
+        discord.sent_files().len(),
+        1,
+        "the file join sends the starter pack"
+    );
+    {
+        let db = db.lock().unwrap();
+        let participant = swap_db::ParticipantRepo::get(db.conn(), EVENT, user_id)
+            .unwrap()
+            .expect("the file join creates the person");
+        assert_eq!(participant.membership, swap_core::Membership::Seeded);
+    }
+    command(&service, user_id, SlashCommand::Join).await;
+    assert_eq!(
+        discord.sent_files().len(),
+        1,
+        "a later join sends no second pack"
     );
 }
 

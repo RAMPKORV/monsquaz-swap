@@ -373,15 +373,15 @@ shot people-populated-dark-640 "view=people" 640 900
 shot people-dense-dark-640 "view=people&state=dense" 640 1200
 shot people-delivery-risk-dark-1280 "view=people&risk=1" 1280 800
 shot people-delivery-risk-light-1280 "view=people&risk=1&theme=light" 1280 800
-pwshot people-menu-dark-1280 "view=people&menu=first" 1280 800
-pwshot people-menu-dark-1024 "view=people&menu=first" 1024 700
-pwshot people-menu-dark-640 "view=people&menu=first" 640 900
+pwshot people-menu-dark-1280 "view=people&state=not-started&menu=first" 1280 800
+pwshot people-menu-dark-1024 "view=people&state=not-started&menu=first" 1024 700
+pwshot people-menu-dark-640 "view=people&state=not-started&menu=first" 640 900
 shot people-claim-dark-1280 "view=people&dialog=claim" 1280 800
 shot people-claim-dark-1024 "view=people&dialog=claim" 1024 700
 shot people-claim-dark-640 "view=people&dialog=claim" 640 900
-pwshot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
-pwshot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
-pwshot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
+pwshot people-menu-light-1280 "view=people&state=not-started&menu=first&theme=light" 1280 800
+pwshot people-menu-light-1024 "view=people&state=not-started&menu=first&theme=light" 1024 700
+pwshot people-menu-light-640 "view=people&state=not-started&menu=first&theme=light" 640 900
 shot setup-populated-dark-640 "view=setup" 640 900
 shot setup-populated-light-1024 "view=setup" 1024 700
 shot setup-populated-light-640 "view=setup" 640 900
@@ -472,6 +472,9 @@ shot setup-queue-review-light-1280 "view=setup&state=seed-setup&mode=Queue&step=
 shot setup-queue-basics-dark-1280 "view=setup&state=seed-setup&mode=Queue&focus=queue-settings" 1280 800
 shot setup-queue-basics-dark-1024 "view=setup&state=seed-setup&mode=Queue&focus=queue-settings" 1024 700
 shot setup-queue-basics-light-1280 "view=setup&state=seed-setup&mode=Queue&focus=queue-settings" 1280 800
+# D-125: the open schedule works in queue mode and shows who edited what so far.
+shot setup-queue-open-schedule-dark-1280 "view=setup&state=seed-setup&mode=Queue&visibility=Open&advanced=1&focus=visibility" 1280 800
+shot setup-queue-open-schedule-light-1280 "view=setup&state=seed-setup&mode=Queue&visibility=Open&advanced=1&focus=visibility&theme=light" 1280 800
 shot setup-queue-validation-dark-1280 "view=setup&state=seed-setup&mode=Queue&queueInvalid=1&focus=queue-settings" 1280 800
 shot setup-queue-validation-dark-1024 "view=setup&state=seed-setup&mode=Queue&queueInvalid=1&focus=queue-settings" 1024 700
 shot setup-queue-validation-light-1280 "view=setup&state=seed-setup&mode=Queue&queueInvalid=1&focus=queue-settings" 1280 800
@@ -544,6 +547,11 @@ shot mission-queue-dark-1280 "view=mission&state=queue" 1280 800
 shot mission-queue-dark-1024 "view=mission&state=queue" 1024 700
 shot mission-queue-light-1280 "view=mission&state=queue&theme=light" 1280 800
 shot mission-queue-dark-zoom200 "view=mission&state=queue" 640 400
+# D-125: Stop the queue names what stops, with the still-out count.
+shot mission-queue-stop-dark-1280 "view=mission&state=queue&dialog=stop-queue" 1280 800
+shot mission-queue-stop-light-1280 "view=mission&state=queue&dialog=stop-queue&theme=light" 1280 800
+# D-125: the pack review ask is disabled after Round 1 closes.
+shot mission-queue-pack-closed-dark-1280 "view=mission&state=queue&packReview=1" 1280 800
 shot mission-paused-dark-1280 "view=mission&paused=1" 1280 800
 shot mission-paused-dark-1024 "view=mission&paused=1" 1024 700
 shot mission-paused-light-1280 "view=mission&paused=1&theme=light" 1280 800
@@ -576,8 +584,11 @@ shot people-error-dark-1280 "view=people&state=error" 1280 800
 shot people-long-dark-1280 "view=people&state=long" 1280 800
 shot people-dense-dark-1280 "view=people&state=dense" 1280 800
 shot people-populated-light-1280 "view=people&theme=light" 1280 800
-shot people-away-dialog-dark-1280 "view=people&dialog=away" 1280 800
-shot people-away-dialog-dark-1024 "view=people&dialog=away" 1024 700
+shot people-away-dialog-dark-1280 "view=people&state=not-started&dialog=away" 1280 800
+shot people-away-dialog-dark-1024 "view=people&state=not-started&dialog=away" 1024 700
+# D-125: after the lock, the menu points away dates at Pause offers.
+pwshot people-away-closed-menu-dark-1280 "view=people&menu=first" 1280 800
+pwshot people-away-closed-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
 shot people-leave-dialog-dark-1280 "view=people&dialog=leave" 1280 800
 shot people-leave-dialog-dark-1024 "view=people&dialog=leave" 1024 700
 shot people-leave-dialog-light-1280 "view=people&dialog=leave&theme=light" 1280 800
@@ -813,6 +824,9 @@ shot settings-restore-dense-light-1024 "view=settings&dialog=restore&restore=den
 shot settings-restore-dense-dark-640 "view=settings&dialog=restore&restore=dense" 640 900
 shot settings-restore-dense-light-640 "view=settings&dialog=restore&restore=dense&theme=light" 640 900
 shot settings-restore-preview-dark-1280 "view=settings&dialog=restore&restore=preview" 1280 800
+# D-125: Hide names masks every person in the restore preview.
+shot settings-restore-preview-hide-names-dark-1280 "view=settings&dialog=restore&restore=preview&hideNames=1" 1280 800
+shot settings-restore-preview-hide-names-light-1280 "view=settings&dialog=restore&restore=preview&hideNames=1&theme=light" 1280 800
 shot settings-restore-preview-dark-zoom200 "view=settings&dialog=restore&restore=preview" 640 400
 shot settings-restore-preview-light-1280 "view=settings&dialog=restore&restore=preview&theme=light" 1280 800
 shot settings-restore-preview-dark-1024 "view=settings&dialog=restore&restore=preview" 1024 700
@@ -957,6 +971,11 @@ shot reveal-queue-blocked-light-1280 "view=reveal&state=queue&stream=0&theme=lig
 shot reveal-queue-blocked-dark-1024 "view=reveal&state=queue&stream=0" 1024 1200
 pwshot reveal-queue-blockers-dark-1280 "view=reveal&state=queue&stream=0" 1280 900 bottom
 pwshot reveal-queue-blockers-light-1280 "view=reveal&state=queue&stream=0&theme=light" 1280 900 bottom
+# D-125: the blocked card offers the same Stop the queue confirmation.
+shot reveal-queue-stop-dark-1280 "view=reveal&state=queue&stream=0&dialog=stop-queue" 1280 800
+shot reveal-queue-stop-light-1280 "view=reveal&state=queue&stream=0&dialog=stop-queue&theme=light" 1280 800
+# D-125: Hide names masks each blocker in the Publish dialog.
+shot mission-queue-publish-hide-names-dark-1280 "view=mission&state=queue&dialog=reveal&hideNames=1" 1280 800
 shot reveal-dense-dark-zoom200 "view=reveal&stream=0&state=dense" 640 1600
 shot reveal-dense-light-zoom200 "view=reveal&stream=0&state=dense" 640 1600
 shot reveal-long-dark-1280 "view=reveal&stream=0&state=long" 1280 800
@@ -1098,7 +1117,13 @@ assert_text() {
 
 # D-117: an expiry opens no card; it is one gap reason on the Queue card.
 assert_text mission-expiry "view=mission&state=expiry" "Expired: 10"
-assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
+assert_text people-menu "view=people&state=not-started&menu=first" "Away dates (auto-resume)"
+assert_text people-away-closed-menu "view=people&menu=first" "Away dates (before the lock)"
+assert_text mission-queue-stop "view=mission&state=queue&dialog=stop-queue" "Stop the queue?"
+assert_text mission-queue-publish-hide-names "view=mission&state=queue&dialog=reveal&hideNames=1" "Track 10 still needs a turn."
+assert_text reveal-queue-blockers "view=reveal&state=queue&stream=0" "Stop the queue"
+assert_text settings-restore-preview-hide-names "view=settings&dialog=restore&restore=preview&hideNames=1" "A person"
+assert_text setup-queue-open-schedule "view=setup&state=seed-setup&mode=Queue&visibility=Open" "who edited what so far"
 assert_text people-delivery-risk "view=people&risk=1" "participants did not get the join DM"
 assert_text plan-infeasible "view=plan&state=infeasible" "set Participation to \"Gaps allowed\""
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"

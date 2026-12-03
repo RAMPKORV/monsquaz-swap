@@ -94,6 +94,7 @@ import {
   demoSetRoundDeadline,
   demoSetSeedDeadline,
   demoShiftRoundDeadline,
+  demoStopQueue,
   resetDemoEvent,
 } from "./demoStore";
 
@@ -627,6 +628,40 @@ export async function startQueueEvent(): Promise<EventSummary & { offers: number
     return { ...demoEventSummary({ stage: "Active" }), offers: 8 };
   }
   return invoke<EventSummary & { offers: number }>("host_start_queue_event");
+}
+
+/**
+ * D-125: stop the queue. Open offers and claimed turns finish; no new batch
+ * starts. The final editors get a short title round before the reveal.
+ */
+export type QueueStopResult = EventSummary & {
+  /** Tracks that never reached the end of the queue. */
+  tracksOut: number;
+  /** Turns that stay open after the stop; their people were told. */
+  openTurns: number;
+  /** Final editors that got a title ask. */
+  titlesAsked: number;
+  /** The deadline of the title round, in UTC seconds. */
+  titleDueAt: number | null;
+  /** True when the queue was already stopped; nothing changed. */
+  alreadyStopped: boolean;
+};
+
+export async function stopQueueEvent(): Promise<QueueStopResult> {
+  if (isDemoMode()) {
+    await pause(200);
+    const event = (await demoMissionControl(initialScenario())).event!;
+    demoStopQueue();
+    return {
+      ...event,
+      tracksOut: 0,
+      openTurns: 0,
+      titlesAsked: 0,
+      titleDueAt: null,
+      alreadyStopped: false,
+    };
+  }
+  return invoke<QueueStopResult>("host_stop_queue");
 }
 
 export async function dispatchQueueWave(): Promise<{ offers: number }> {

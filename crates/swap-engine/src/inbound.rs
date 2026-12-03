@@ -905,6 +905,12 @@ impl InboundService {
                     eprintln!("seed refusal clear failed: {error}");
                 }
                 drop(db);
+                // D-125: a person who joins by sending a file still gets the
+                // starter pack once. The pack key keeps a second join from
+                // sending it again. A pack failure must not fail the join.
+                if let Err(error) = self.enqueue_pack_after_join(&event.id, user_id, true, now) {
+                    eprintln!("join-by-file pack failed: {error}");
+                }
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 record(message_id)?;
                 Ok(())
@@ -1045,6 +1051,7 @@ impl InboundService {
         &self,
         event_id: &str,
         user_id: &str,
+        seed_in: bool,
         now: i64,
     ) -> Result<bool, String> {
         let db = self.lock();
@@ -1060,7 +1067,7 @@ impl InboundService {
         else {
             return Ok(false);
         };
-        if round.status != RoundStatus::Open {
+        if round.status != RoundStatus::Open && !seed_in {
             return Ok(false);
         }
         let deadline = round.deadline_at.unwrap_or(now);
@@ -1075,7 +1082,11 @@ impl InboundService {
         let delivery = PendingDelivery::Pack {
             user_id: user_id.to_string(),
             sha256: pack.sha256.clone(),
-            caption: pack_caption(&filename, deadline, now, &settings.track_extensions()),
+            caption: if seed_in {
+                crate::engine::pack_after_file_caption(&filename, &settings.track_extensions())
+            } else {
+                pack_caption(&filename, deadline, now, &settings.track_extensions())
+            },
             filename,
         };
         enqueue_pending(db.conn(), event_id, &delivery, now).map_err(|error| error.to_string())?;
@@ -1495,13 +1506,19 @@ impl InboundService {
                             record(message_id)?;
                             return Ok(());
                         }
-                        Some(swap_core::Membership::Left | swap_core::Membership::Removed) => {
+                        Some(swap_core::Membership::Left) => {
                             self.notify_with(
                                 user_id,
                                 LEFT_FILE_TEXT,
                                 crate::delivery::restore_ask_button(&event.id),
                             )
                             .await;
+                            self.mark_processed(user_id, message_id, &attachment.id)?;
+                            record(message_id)?;
+                            return Ok(());
+                        }
+                        Some(swap_core::Membership::Removed) => {
+                            self.notify(user_id, crate::leave::REMOVED_FILE_TEXT).await;
                             self.mark_processed(user_id, message_id, &attachment.id)?;
                             record(message_id)?;
                             return Ok(());
@@ -1595,6 +1612,21 @@ impl InboundService {
                         return Ok(());
                     }
                 }
+                // D-058/D-125: a removed person gets the removal truth and no
+                // restore ask, not "there is no active swap event".
+                let removed = {
+                    let db = self.lock();
+                    EventRepo::removed_for_user(db.conn(), user_id)
+                        .map_err(|error| error.to_string())?
+                };
+                if let Some(removed) = removed {
+                    if !self.blocked_in(&removed.id, user_id)? {
+                        self.notify(user_id, crate::leave::REMOVED_FILE_TEXT).await;
+                    }
+                    self.mark_processed(user_id, message_id, &attachment.id)?;
+                    record(message_id)?;
+                    return Ok(());
+                }
                 // D-117: a running event takes no new seed in either mode.
                 if self.running_event_for_stranger(user_id)?.is_some() {
                     self.notify(
@@ -1650,11 +1682,25 @@ impl InboundService {
                     | swap_core::AssignmentStatus::Submitted
             )
         }) else {
-            self.notify(
-                user_id,
-                "You have no active track. Claim an offer before you send a file.",
-            )
-            .await;
+            // R6 participant S10: a file after an auto-skip or a host miss
+            // names the turn that ended. The person had a track, so "no
+            // active track" is false.
+            let ended = {
+                let db = self.lock();
+                AssignmentRepo::latest_for_participant(db.conn(), &event.id, user_id)
+                    .map_err(|error| error.to_string())?
+                    .filter(|assignment| {
+                        assignment.status == swap_core::AssignmentStatus::SkippedAfterClaim
+                    })
+                    .map(|assignment| crate::copy::turn_name(db.conn(), &assignment))
+            };
+            let content = match ended {
+                Some(turn) => crate::copy::turn_ended(turn),
+                None => {
+                    "You have no active track. Claim an offer before you send a file.".to_string()
+                }
+            };
+            self.notify(user_id, &content).await;
             self.mark_processed(user_id, message_id, &attachment.id)?;
             return Ok(());
         };
@@ -1800,6 +1846,12 @@ impl InboundService {
                         .map_err(|error| error.to_string())?
                 };
                 if let Some(participant) = participant {
+                    // D-058/D-125: a removed person never reads a leave
+                    // sentence. Only the host can add them back.
+                    if participant.membership == swap_core::Membership::Removed {
+                        self.notify(user_id, crate::leave::REMOVED_REPLY).await;
+                        return Ok(());
+                    }
                     let owned = {
                         let db = self.lock();
                         TrackRepo::list_for_event(db.conn(), &open.id)
@@ -1815,10 +1867,19 @@ impl InboundService {
                             .map_err(|error| error.to_string())?
                     };
                     let fill_in = participant.role == swap_core::Role::FillIn;
+                    let queue = settings.mode == crate::settings::Mode::Queue;
+                    let queue_phase = if queue {
+                        let db = self.lock();
+                        crate::engine::queue_phase_in(db.conn(), &open.id, open.state, self.now())
+                            .ok()
+                    } else {
+                        None
+                    };
                     let mut content = crate::copy::joined_phase(crate::copy::JoinPhase {
                         state: open.state,
                         open_round: open_round.as_ref(),
-                        queue: settings.mode == crate::settings::Mode::Queue,
+                        queue,
+                        queue_phase,
                         has_seed: owned.is_some(),
                         replaceable: participant.membership == swap_core::Membership::Seeded,
                         may_seed: !fill_in,
@@ -1832,6 +1893,15 @@ impl InboundService {
                         .await;
                     return Ok(());
                 }
+            }
+            let removed = {
+                let db = self.lock();
+                EventRepo::removed_for_user(db.conn(), user_id)
+                    .map_err(|error| error.to_string())?
+            };
+            if removed.is_some() {
+                self.notify(user_id, crate::leave::REMOVED_REPLY).await;
+                return Ok(());
             }
             self.notify(user_id, crate::copy::join_refused_closed())
                 .await;
@@ -1891,6 +1961,13 @@ impl InboundService {
                     state: event.state,
                     open_round: open_round.as_ref(),
                     queue: settings.mode == crate::settings::Mode::Queue,
+                    queue_phase: if settings.mode == crate::settings::Mode::Queue {
+                        let db = self.lock();
+                        crate::engine::queue_phase_in(db.conn(), &event.id, event.state, self.now())
+                            .ok()
+                    } else {
+                        None
+                    },
                     has_seed: owned,
                     replaceable: membership == swap_core::Membership::Seeded,
                     may_seed: true,
@@ -1900,7 +1977,11 @@ impl InboundService {
                     .await;
                 return Ok(());
             }
-            Some(swap_core::Membership::Left | swap_core::Membership::Removed) => {
+            Some(swap_core::Membership::Removed) => {
+                self.notify(user_id, crate::leave::REMOVED_REPLY).await;
+                return Ok(());
+            }
+            Some(swap_core::Membership::Left) => {
                 self.notify(user_id, "You left this swap.").await;
                 return Ok(());
             }
@@ -1909,13 +1990,19 @@ impl InboundService {
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
         let picks = picks_tracks(&settings);
-        // The join DM and the picker read the same bound, so a person never
-        // sees two different numbers for one event.
-        let maximum = maximum_tracks(&settings);
+        // D-125: the join DM and the picker read the same bound. In queue
+        // mode that is the real claim cap, not the rounds bound.
+        let tracks_in_event = {
+            let db = self.lock();
+            TrackRepo::list_for_event(db.conn(), &event.id)
+                .map_err(|error| error.to_string())?
+                .len()
+        };
+        let maximum = crate::preferences::join_cap(&settings, tracks_in_event);
         let max_handoffs = participant
             .as_ref()
             .map(|participant| participant.max_handoffs)
-            .unwrap_or(if picks { maximum } else { MAX_TRACKS });
+            .unwrap_or(maximum.unwrap_or(MAX_TRACKS));
         // D-090: a person that a restored backup does not know may have had
         // tracks after the backup. Read their DMs before the join.
         let late_read = if participant.is_none() {
@@ -1990,7 +2077,7 @@ impl InboundService {
         };
         // The pack DM owns the one seed ask, so the join DM must not repeat it.
         // This keeps the pack and its ask ahead of any seed receipt.
-        let pack_ask = self.enqueue_pack_after_join(&event.id, user_id, self.now())?;
+        let pack_ask = self.enqueue_pack_after_join(&event.id, user_id, false, self.now())?;
         // The join DM names the seed deadline of the open seed round. The host
         // closes joining, so the DM does not promise a start time.
         let seed_due = {
@@ -2003,16 +2090,17 @@ impl InboundService {
         // One control, and no question (MSW-251). The person decides later,
         // from this DM or from /swap status. A strict event with a fixed cap
         // has nothing to change, so the control and the change sentence go.
-        let can_change = picks && maximum > crate::preferences::minimum_tracks(&settings);
+        let can_change = picks
+            && maximum
+                .is_some_and(|maximum| maximum > crate::preferences::minimum_tracks(&settings));
         let buttons = if can_change {
             change_limit_button(&event.id, user_id)
         } else {
             Vec::new()
         };
-        let cap = if !picks {
-            "The host sets how many tracks you claim. A claim is one track you take when it is offered.".to_string()
-        } else {
-            crate::delivery::change_limit_line(maximum, can_change)
+        let cap = match maximum {
+            Some(maximum) => crate::delivery::change_limit_line(maximum, can_change),
+            None => "The number of tracks you can claim follows the tracks in the event. The host sets this number.".to_string(),
         };
         let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
         let seed_due_passed = seed_due.is_some_and(|at| at < self.now());
@@ -2222,6 +2310,7 @@ impl InboundService {
                 "You already asked the host. You get a message here when the host decides."
             }
             Err(EngineError::ParticipantLeft) => "You are back in this swap. Nothing changed.",
+            Err(EngineError::ParticipantRemoved) => crate::leave::REMOVED_REPLY,
             Err(EngineError::ParticipantNotFound(_)) => {
                 "You are not in this swap event. Nothing changed."
             }
@@ -2481,7 +2570,8 @@ impl InboundService {
         Ok(())
     }
 
-    /// The Name the track button opens a modal with one field.
+    /// The Name the track button opens a modal with one field. D-125: a final
+    /// editor can name or rename the track until the reveal.
     async fn title_button(
         &self,
         interaction: &InteractionRef,
@@ -2501,18 +2591,55 @@ impl InboundService {
             return Ok(());
         };
         let track_code = track_code.as_str();
-        let waiting = {
+        let (candidates, _) = {
             let db = self.lock();
-            crate::engine::titles_waiting(&db, custom_id.event_id(), user_id)
-                .map(|(codes, _)| codes)
-                .unwrap_or_default()
+            crate::engine::title_candidates(&db, custom_id.event_id(), user_id).unwrap_or_default()
         };
-        if !waiting.iter().any(|code| code == track_code) {
-            self.reply(interaction, crate::copy::TITLE_NOT_YET, Vec::new())
-                .await;
+        if !candidates.iter().any(|code| code == track_code) {
+            let (queue, final_editor) = {
+                let db = self.lock();
+                let queue = EventRepo::get(db.conn(), custom_id.event_id())
+                    .ok()
+                    .flatten()
+                    .and_then(|event| {
+                        serde_json::from_str::<EventSettings>(&event.settings_json).ok()
+                    })
+                    .is_some_and(|settings| settings.mode == crate::settings::Mode::Queue);
+                let final_editor =
+                    crate::engine::is_final_editor(&db, custom_id.event_id(), track_code, user_id)
+                        .unwrap_or(false);
+                (queue, final_editor)
+            };
+            let content = if queue && final_editor {
+                crate::copy::QUEUE_TITLE_NOT_YET
+            } else {
+                let earlier = {
+                    let db = self.lock();
+                    crate::engine::holds_earlier_edit(
+                        &db,
+                        custom_id.event_id(),
+                        track_code,
+                        user_id,
+                    )
+                    .unwrap_or(false)
+                };
+                if earlier {
+                    crate::copy::TITLE_NOT_YOU
+                } else {
+                    "No track waits for a title from you."
+                }
+            };
+            self.reply(interaction, content, Vec::new()).await;
             return Ok(());
         }
-        let modal = title_modal(&custom_id.to_string(), turn);
+        let current = {
+            let db = self.lock();
+            swap_db::TrackTitleRepo::get(db.conn(), custom_id.event_id(), track_code)
+                .ok()
+                .flatten()
+                .map(|title| title.title)
+        };
+        let modal = title_modal(&custom_id.to_string(), turn, current.as_deref());
         if let Err(error) = self.discord.show_modal(interaction, modal).await {
             eprintln!("title modal failed: {error}");
         }
@@ -3392,7 +3519,14 @@ impl InboundService {
                 &view,
                 event.state,
                 seed_open,
-                settings.mode == crate::settings::Mode::Queue
+                settings.mode == crate::settings::Mode::Queue,
+                if settings.mode == crate::settings::Mode::Queue {
+                    let db = self.lock();
+                    crate::engine::queue_phase_in(db.conn(), &event.id, event.state, self.now())
+                        .ok()
+                } else {
+                    None
+                },
             )
         );
         let message = OutboundMessage {
@@ -3506,6 +3640,50 @@ impl InboundService {
         self.reply(interaction, "You left this swap.", Vec::new())
             .await;
         Ok(true)
+    }
+
+    /// Answer a removed person with the removal truth (D-058, D-125). The
+    /// person never reads "You left", and no path promises a restore ask.
+    async fn removed_gate(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+    ) -> Result<bool, String> {
+        let removed = {
+            let db = self.lock();
+            swap_db::ParticipantRepo::get(db.conn(), event_id, user_id)
+                .map_err(|error| error.to_string())?
+                .is_some_and(|participant| participant.membership == swap_core::Membership::Removed)
+        };
+        if !removed {
+            return Ok(false);
+        }
+        if self.blocked_in(event_id, user_id)? {
+            self.reply(interaction, crate::blocks::BLOCKED_TEXT, Vec::new())
+                .await;
+            return Ok(true);
+        }
+        self.reply(interaction, crate::leave::REMOVED_REPLY, Vec::new())
+            .await;
+        Ok(true)
+    }
+
+    /// The removed event of a person who has no other open event. A slash
+    /// command has no event id, so an active or pending membership elsewhere
+    /// keeps the command on its normal path (D-058, D-125).
+    fn removed_command_event(&self, user_id: &str) -> Result<Option<swap_db::EventRecord>, String> {
+        let db = self.lock();
+        if EventRepo::active_for_user(db.conn(), user_id)
+            .map_err(|error| error.to_string())?
+            .is_some()
+            || EventRepo::open_for_user(db.conn(), user_id)
+                .map_err(|error| error.to_string())?
+                .is_some()
+        {
+            return Ok(None);
+        }
+        EventRepo::removed_for_user(db.conn(), user_id).map_err(|error| error.to_string())
     }
 
     fn blocked_everywhere(&self, user_id: &str) -> Result<bool, String> {
@@ -4295,252 +4473,278 @@ impl InboundService {
                 user_id,
                 custom_id,
                 ..
-            } => match custom_id.action() {
-                Action::Leave => {
-                    self.leave_prompt(&interaction, &user_id.0, Some(custom_id.event_id()))
-                        .await
-                }
-                Action::ConfirmLeave => {
-                    self.confirm_leave(
-                        &interaction,
-                        &user_id.0,
-                        custom_id.event_id(),
-                        custom_id.token(),
-                    )
-                    .await
-                }
-                Action::ConfirmRestore | Action::DeclineRestore => {
-                    self.restore_answer(
-                        &interaction,
-                        &user_id.0,
-                        custom_id.event_id(),
-                        custom_id.action() == Action::ConfirmRestore,
-                    )
-                    .await
-                }
-                Action::CoHostAccept | Action::CoHostDecline => {
-                    self.cohost_answer(
-                        &interaction,
-                        &user_id.0,
-                        custom_id.event_id(),
-                        custom_id.action() == Action::CoHostAccept,
-                    )
-                    .await
-                }
-                Action::CoHostDecide => {
-                    self.cohost_card_press(
-                        &interaction,
-                        &user_id.0,
-                        custom_id.event_id(),
-                        custom_id.token(),
-                    )
-                    .await
-                }
-                Action::HostDecide => {
-                    self.host_card_press(&interaction, custom_id.event_id(), custom_id.token())
-                        .await
-                }
-                _ if self
-                    .left_gate(&interaction, &user_id.0, Some(custom_id.action()))
-                    .await? =>
+            } => {
+                if self
+                    .removed_gate(&interaction, &user_id.0, custom_id.event_id())
+                    .await?
                 {
-                    Ok(())
+                    return Ok(());
                 }
-                Action::OfferHelp => {
-                    if let Some(assignment_id) = custom_id.token()
-                        && !self.offer_is_open(custom_id.event_id(), &user_id.0, assignment_id)?
+                match custom_id.action() {
+                    Action::Leave => {
+                        self.leave_prompt(&interaction, &user_id.0, Some(custom_id.event_id()))
+                            .await
+                    }
+                    Action::ConfirmLeave => {
+                        self.confirm_leave(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            custom_id.token(),
+                        )
+                        .await
+                    }
+                    Action::ConfirmRestore | Action::DeclineRestore => {
+                        self.restore_answer(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            custom_id.action() == Action::ConfirmRestore,
+                        )
+                        .await
+                    }
+                    Action::CoHostAccept | Action::CoHostDecline => {
+                        self.cohost_answer(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            custom_id.action() == Action::CoHostAccept,
+                        )
+                        .await
+                    }
+                    Action::CoHostDecide => {
+                        self.cohost_card_press(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            custom_id.token(),
+                        )
+                        .await
+                    }
+                    Action::HostDecide => {
+                        self.host_card_press(&interaction, custom_id.event_id(), custom_id.token())
+                            .await
+                    }
+                    _ if self
+                        .left_gate(&interaction, &user_id.0, Some(custom_id.action()))
+                        .await? =>
                     {
-                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
-                        return Ok(());
+                        Ok(())
                     }
-                    // Private answer. The offer itself stays one line.
-                    self.reply(&interaction, OFFER_EXPLANATION, Vec::new())
-                        .await;
-                    Ok(())
-                }
-                Action::Claim => {
-                    if let Some(assignment_id) = custom_id.token()
-                        && !self.offer_is_open(custom_id.event_id(), &user_id.0, assignment_id)?
-                    {
-                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
-                        return Ok(());
+                    Action::OfferHelp => {
+                        if let Some(assignment_id) = custom_id.token()
+                            && !self.offer_is_open(
+                                custom_id.event_id(),
+                                &user_id.0,
+                                assignment_id,
+                            )?
+                        {
+                            self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                            return Ok(());
+                        }
+                        // Private answer. The offer itself stays one line.
+                        self.reply(&interaction, OFFER_EXPLANATION, Vec::new())
+                            .await;
+                        Ok(())
                     }
-                    // The answer is ephemeral until the claim commits. The
-                    // offer card keeps its buttons if the claim fails.
-                    self.reply(&interaction, "Checking this offer…", Vec::new())
-                        .await;
-                    self.handle_claim(
-                        &interaction,
-                        custom_id.event_id(),
-                        &user_id.0,
-                        custom_id.token(),
-                    )
-                    .await
-                }
-                Action::Skip => {
-                    if let Some(assignment_id) = custom_id.token()
-                        && !self.offer_is_open(custom_id.event_id(), &user_id.0, assignment_id)?
-                    {
-                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
-                        return Ok(());
+                    Action::Claim => {
+                        if let Some(assignment_id) = custom_id.token()
+                            && !self.offer_is_open(
+                                custom_id.event_id(),
+                                &user_id.0,
+                                assignment_id,
+                            )?
+                        {
+                            self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                            return Ok(());
+                        }
+                        // The answer is ephemeral until the claim commits. The
+                        // offer card keeps its buttons if the claim fails.
+                        self.reply(&interaction, "Checking this offer…", Vec::new())
+                            .await;
+                        self.handle_claim(
+                            &interaction,
+                            custom_id.event_id(),
+                            &user_id.0,
+                            custom_id.token(),
+                        )
+                        .await
                     }
-                    self.reply(&interaction, "Checking this skip…", Vec::new())
-                        .await;
-                    self.handle_skip(
-                        &interaction,
-                        custom_id.event_id(),
-                        &user_id.0,
-                        custom_id.token(),
-                    )
-                    .await
-                }
-                Action::SkipAsk => {
-                    let Some(assignment_id) = custom_id.token() else {
-                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
-                        return Ok(());
-                    };
-                    if !self.turn_is_open(custom_id.event_id(), &user_id.0, assignment_id)? {
-                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
-                        return Ok(());
+                    Action::Skip => {
+                        if let Some(assignment_id) = custom_id.token()
+                            && !self.offer_is_open(
+                                custom_id.event_id(),
+                                &user_id.0,
+                                assignment_id,
+                            )?
+                        {
+                            self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                            return Ok(());
+                        }
+                        self.reply(&interaction, "Checking this skip…", Vec::new())
+                            .await;
+                        self.handle_skip(
+                            &interaction,
+                            custom_id.event_id(),
+                            &user_id.0,
+                            custom_id.token(),
+                        )
+                        .await
                     }
-                    let turn = {
-                        let db = self.lock();
-                        AssignmentRepo::get(db.conn(), assignment_id)
-                            .map_err(|error| error.to_string())?
-                            .map(|turn| crate::copy::turn_name(db.conn(), &turn))
-                    };
-                    let Some(turn) = turn else {
-                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
-                        return Ok(());
-                    };
-                    let confirm = CustomId::new(
-                        custom_id.event_id(),
-                        Action::SkipConfirm,
-                        Some(assignment_id.to_string()),
-                    )
-                    .map_err(|error| error.to_string())?;
-                    let keep = CustomId::new(custom_id.event_id(), Action::SkipCancel, None)
+                    Action::SkipAsk => {
+                        let Some(assignment_id) = custom_id.token() else {
+                            self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                            return Ok(());
+                        };
+                        if !self.turn_is_open(custom_id.event_id(), &user_id.0, assignment_id)? {
+                            self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                            return Ok(());
+                        }
+                        let turn = {
+                            let db = self.lock();
+                            AssignmentRepo::get(db.conn(), assignment_id)
+                                .map_err(|error| error.to_string())?
+                                .map(|turn| crate::copy::turn_name(db.conn(), &turn))
+                        };
+                        let Some(turn) = turn else {
+                            self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                            return Ok(());
+                        };
+                        let confirm = CustomId::new(
+                            custom_id.event_id(),
+                            Action::SkipConfirm,
+                            Some(assignment_id.to_string()),
+                        )
                         .map_err(|error| error.to_string())?;
-                    self.reply(
-                        &interaction,
-                        &crate::copy::skip_confirm(turn),
-                        vec![
-                            Button {
-                                custom_id: confirm.to_string(),
-                                label: "Skip the track".to_string(),
-                                style: ButtonStyle::Danger,
-                            },
-                            Button {
-                                custom_id: keep.to_string(),
-                                label: "Keep it".to_string(),
-                                style: ButtonStyle::Secondary,
-                            },
-                        ],
-                    )
-                    .await;
-                    Ok(())
-                }
-                Action::SkipConfirm => {
-                    let Some(assignment_id) = custom_id.token() else {
-                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
-                        return Ok(());
-                    };
-                    if !self.turn_is_open(custom_id.event_id(), &user_id.0, assignment_id)? {
-                        self.reply(&interaction, OLD_OFFER, Vec::new()).await;
-                        return Ok(());
+                        let keep = CustomId::new(custom_id.event_id(), Action::SkipCancel, None)
+                            .map_err(|error| error.to_string())?;
+                        self.reply(
+                            &interaction,
+                            &crate::copy::skip_confirm(turn),
+                            vec![
+                                Button {
+                                    custom_id: confirm.to_string(),
+                                    label: "Skip the track".to_string(),
+                                    style: ButtonStyle::Danger,
+                                },
+                                Button {
+                                    custom_id: keep.to_string(),
+                                    label: "Keep it".to_string(),
+                                    style: ButtonStyle::Secondary,
+                                },
+                            ],
+                        )
+                        .await;
+                        Ok(())
                     }
-                    self.reply(&interaction, "Checking this skip…", Vec::new())
-                        .await;
-                    self.handle_skip(
-                        &interaction,
-                        custom_id.event_id(),
-                        &user_id.0,
-                        Some(assignment_id),
-                    )
-                    .await
-                }
-                Action::SkipCancel => {
-                    self.reply(&interaction, "Nothing changed.", Vec::new())
-                        .await;
-                    Ok(())
-                }
-                Action::AskRestore => {
-                    self.ask_restore(&interaction, &user_id.0, custom_id.event_id())
+                    Action::SkipConfirm => {
+                        let Some(assignment_id) = custom_id.token() else {
+                            self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                            return Ok(());
+                        };
+                        if !self.turn_is_open(custom_id.event_id(), &user_id.0, assignment_id)? {
+                            self.reply(&interaction, OLD_OFFER, Vec::new()).await;
+                            return Ok(());
+                        }
+                        self.reply(&interaction, "Checking this skip…", Vec::new())
+                            .await;
+                        self.handle_skip(
+                            &interaction,
+                            custom_id.event_id(),
+                            &user_id.0,
+                            Some(assignment_id),
+                        )
                         .await
-                }
-                Action::ExtendAsk => {
-                    self.extend_ask(
-                        &interaction,
-                        &user_id.0,
-                        custom_id.event_id(),
-                        custom_id.token(),
-                    )
-                    .await
-                }
-                Action::ExtendConfirm => {
-                    self.extend_confirm(
-                        &interaction,
-                        &user_id.0,
-                        custom_id.event_id(),
-                        custom_id.token(),
-                    )
-                    .await
-                }
-                Action::ExtendCancel => {
-                    self.answer(&interaction, "Nothing changed.", Vec::new(), Vec::new())
-                        .await;
-                    Ok(())
-                }
-                Action::Pause => {
-                    self.pause_ask(&interaction, &user_id.0, custom_id.event_id())
+                    }
+                    Action::SkipCancel => {
+                        self.reply(&interaction, "Nothing changed.", Vec::new())
+                            .await;
+                        Ok(())
+                    }
+                    Action::AskRestore => {
+                        self.ask_restore(&interaction, &user_id.0, custom_id.event_id())
+                            .await
+                    }
+                    Action::ExtendAsk => {
+                        self.extend_ask(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            custom_id.token(),
+                        )
                         .await
-                }
-                Action::PauseConfirm => {
-                    self.pause_button(&interaction, &user_id.0, custom_id.event_id(), true)
+                    }
+                    Action::ExtendConfirm => {
+                        self.extend_confirm(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            custom_id.token(),
+                        )
                         .await
-                }
-                Action::Resume => {
-                    self.pause_button(&interaction, &user_id.0, custom_id.event_id(), false)
+                    }
+                    Action::ExtendCancel => {
+                        self.answer(&interaction, "Nothing changed.", Vec::new(), Vec::new())
+                            .await;
+                        Ok(())
+                    }
+                    Action::Pause => {
+                        self.pause_ask(&interaction, &user_id.0, custom_id.event_id())
+                            .await
+                    }
+                    Action::PauseConfirm => {
+                        self.pause_button(&interaction, &user_id.0, custom_id.event_id(), true)
+                            .await
+                    }
+                    Action::Resume => {
+                        self.pause_button(&interaction, &user_id.0, custom_id.event_id(), false)
+                            .await
+                    }
+                    Action::StepIn => {
+                        let text = self.step_in(&user_id.0, Some(custom_id.event_id())).await?;
+                        self.reply(&interaction, &text, Vec::new()).await;
+                        Ok(())
+                    }
+                    Action::Extend => {
+                        self.extend_button(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            custom_id.token(),
+                        )
                         .await
-                }
-                Action::StepIn => {
-                    let text = self.step_in(&user_id.0, Some(custom_id.event_id())).await?;
-                    self.reply(&interaction, &text, Vec::new()).await;
-                    Ok(())
-                }
-                Action::Extend => {
-                    self.extend_button(
-                        &interaction,
-                        &user_id.0,
-                        custom_id.event_id(),
-                        custom_id.token(),
-                    )
-                    .await
-                }
-                // D-117: the timezone picker is gone. An old button answers
-                // once and changes nothing.
-                Action::Region | Action::Zone => {
-                    self.reply(&interaction, crate::copy::TIMEZONE_GONE, Vec::new())
-                        .await;
-                    Ok(())
-                }
-                Action::Tracks => {
-                    let Some(value) = self
-                        .owned_value(&interaction, &user_id.0, custom_id.token())
+                    }
+                    // D-117: the timezone picker is gone. An old button answers
+                    // once and changes nothing.
+                    Action::Region | Action::Zone => {
+                        self.reply(&interaction, crate::copy::TIMEZONE_GONE, Vec::new())
+                            .await;
+                        Ok(())
+                    }
+                    Action::Tracks => {
+                        let Some(value) = self
+                            .owned_value(&interaction, &user_id.0, custom_id.token())
+                            .await
+                        else {
+                            return Ok(());
+                        };
+                        self.tracks_choice(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            value,
+                            None,
+                        )
                         .await
-                    else {
-                        return Ok(());
-                    };
-                    self.tracks_choice(&interaction, &user_id.0, custom_id.event_id(), value, None)
-                        .await
+                    }
+                    Action::Title => {
+                        self.title_button(&interaction, &user_id.0, &custom_id)
+                            .await
+                    }
+                    Action::Note => self.note_button(&interaction, &user_id.0, &custom_id).await,
+                    _ => Ok(()),
                 }
-                Action::Title => {
-                    self.title_button(&interaction, &user_id.0, &custom_id)
-                        .await
-                }
-                Action::Note => self.note_button(&interaction, &user_id.0, &custom_id).await,
-                _ => Ok(()),
-            },
+            }
             InboundEvent::SelectMenu {
                 interaction,
                 user_id,
@@ -4548,6 +4752,12 @@ impl InboundService {
                 values,
                 ..
             } => {
+                if self
+                    .removed_gate(&interaction, &user_id.0, custom_id.event_id())
+                    .await?
+                {
+                    return Ok(());
+                }
                 if self.left_gate(&interaction, &user_id.0, None).await? {
                     return Ok(());
                 }
@@ -4582,6 +4792,12 @@ impl InboundService {
                 fields,
                 ..
             } => {
+                if self
+                    .removed_gate(&interaction, &user_id.0, custom_id.event_id())
+                    .await?
+                {
+                    return Ok(());
+                }
                 if self.left_gate(&interaction, &user_id.0, None).await? {
                     return Ok(());
                 }
@@ -4628,6 +4844,17 @@ impl InboundService {
                 command,
                 ..
             } => {
+                // D-058/D-125: a removed person reads the removal truth for
+                // every command, not a leave sentence or a stranger answer.
+                // `/swap join` keeps its path: it can join a new event, and
+                // the join handler names a removal in the event in hand.
+                if command != swap_discord::SlashCommand::Join
+                    && self.removed_command_event(&user_id.0)?.is_some()
+                {
+                    self.reply(&interaction, crate::leave::REMOVED_REPLY, Vec::new())
+                        .await;
+                    return Ok(());
+                }
                 if command == swap_discord::SlashCommand::Leave {
                     return self.leave_prompt(&interaction, &user_id.0, None).await;
                 }
@@ -4816,9 +5043,9 @@ impl InboundHandler for InboundService {
         // the per-person queue, so the person's button presses never wait
         // behind it; Discord drops a press that gets no answer in 3 seconds.
         // One link at a time for each person keeps the order of their links.
-        if let InboundEvent::DmAttachment { attachment, .. } = &event
-            && attachment.is_link()
-        {
+        // R6 participant M4: a link in the private thread takes the same
+        // path, so Claim and Extend never wait behind it there either.
+        if is_link_event(&event) {
             let first = self
                 .links_in_flight
                 .lock()
@@ -4885,8 +5112,17 @@ impl InboundHandler for InboundService {
     }
 }
 
-const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
+/// True when the event is a file link that downloads off the serial queue
+/// (D-125). A private-thread link is the same download as a DM link.
+fn is_link_event(event: &InboundEvent) -> bool {
+    match event {
+        InboundEvent::DmAttachment { attachment, .. }
+        | InboundEvent::ThreadAttachment { attachment, .. } => attachment.is_link(),
+        _ => false,
+    }
+}
 
+const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
 /// How long the channel backfill may run before the tick moves on.
 const BACKFILL_TIMEOUT_SECS: u64 = 60;
 
@@ -4972,6 +5208,7 @@ fn terminal_join(error: &EngineError) -> bool {
         error,
         EngineError::AlreadySeeded
             | EngineError::ParticipantLeft
+            | EngineError::ParticipantRemoved
             | EngineError::SeedRoundClosed
             | EngineError::SeedDeadlinePassed
             | EngineError::SeedRoundNotOpen
@@ -5301,6 +5538,7 @@ fn join_message(error: &EngineError, settings: &EventSettings) -> String {
     match error {
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
         EngineError::ParticipantLeft => "You left this swap.".to_string(),
+        EngineError::ParticipantRemoved => crate::leave::REMOVED_REPLY.to_string(),
         EngineError::SeedRoundClosed | EngineError::WrongEventState { .. } => {
             seed_round_closed(settings.mode == crate::settings::Mode::Queue)
         }
@@ -5345,23 +5583,7 @@ fn terminal_submit(error: &EngineError) -> bool {
 }
 
 fn title_message(error: &EngineError) -> String {
-    match error {
-        EngineError::EmptyTitle | EngineError::TitleTooLong => {
-            "Use a title between 1 and 80 characters.".to_string()
-        }
-        EngineError::NotTitleHolder => {
-            "Only the person who last edited it, the person who submitted it, or the host can name the track."
-                .to_string()
-        }
-        EngineError::TitleTrackChoice(_) => {
-            "More than one track waits for a title from you. Press Title and pick one.".to_string()
-        }
-        EngineError::TitleAlreadySet => {
-            "The track already has a title. Ask the host to change it.".to_string()
-        }
-        EngineError::WrongEventState { .. } => "Titles are closed for this event now.".to_string(),
-        _ => "The title was not saved. Try again or ask the host.".to_string(),
-    }
+    crate::engine::title_error_text(error)
 }
 
 fn extension_message(error: &EngineError) -> String {
@@ -5426,6 +5648,7 @@ fn status_text(
     state: swap_core::EventState,
     seed_open: bool,
     queue: bool,
+    queue_phase: Option<crate::engine::QueuePhase>,
 ) -> String {
     let plural = if view.edited == 1 { "" } else { "s" };
     let mut content = format!("You have edited {} track{plural}.", view.edited);
@@ -5433,6 +5656,15 @@ fn status_text(
     // wait, in the order that the person needs them.
     if view.readiness == swap_core::Readiness::Paused {
         content.push_str(" Your offers are paused. Press Resume on your track card, or open /swap status and press Resume.");
+        // D-125: a stopped or finished queue is still the truth while the
+        // person is paused.
+        if queue
+            && let Some(phase) = queue_phase
+            && phase != crate::engine::QueuePhase::Running
+        {
+            content.push(' ');
+            content.push_str(crate::copy::queue_phase_text(phase, ""));
+        }
     }
     let working = view.own.iter().any(|turn| {
         matches!(
@@ -5457,9 +5689,17 @@ fn status_text(
                     content.push_str(" The host is building the schedule.");
                 }
                 // S4: the queue has no plan, so an offer never names one.
-                _ if queue => content.push_str(
-                    " No track is yours now. The next offer arrives here when the queue has a track for you.",
-                ),
+                _ if queue => match queue_phase {
+                    Some(crate::engine::QueuePhase::Stopped) => content.push_str(
+                        " No track is yours now. The host stopped the queue, so you get no more offers.",
+                    ),
+                    Some(crate::engine::QueuePhase::Done) => content.push_str(
+                        " No track is yours now. The queue is finished, so you get no more offers.",
+                    ),
+                    _ => content.push_str(
+                        " No track is yours now. The next offer arrives here when the queue has a track for you.",
+                    ),
+                },
                 _ => content.push_str(
                     " No track is yours now. The next offer, if the plan gives you one, arrives here.",
                 ),
@@ -5519,6 +5759,25 @@ fn status_text(
     for turn in &view.future {
         content.push_str(&format!("Round {}: planned\n", turn.round_no));
     }
+    if let Some(history) = &view.queue_history {
+        // D-125: the open schedule shows the live edit history of a queue.
+        // "Track N" is a stable position, never a code.
+        content.push_str("\nWho edited what so far:\n");
+        for track in history.iter().take(30) {
+            if track.editors.is_empty() {
+                content.push_str(&format!("- Track {}: no edits yet\n", track.track_no));
+            } else {
+                content.push_str(&format!(
+                    "- Track {}: {}\n",
+                    track.track_no,
+                    track.editors.join(" → ")
+                ));
+            }
+        }
+        if history.len() > 30 {
+            content.push_str("Ask the host for the full list.\n");
+        }
+    }
     if view.open
         && let Some(full) = &view.full
     {
@@ -5564,6 +5823,49 @@ mod tests {
 
     fn snowflake(seconds: i64) -> String {
         ((((seconds * 1000) - DISCORD_EPOCH_MS) as u64) << 22).to_string()
+    }
+
+    // R6 participant M4: a thread link downloads off the serial queue, like
+    // a DM link.
+    // scenario: A thread link downloads off the serial queue
+    #[test]
+    fn a_thread_link_takes_the_off_queue_path() {
+        let link = swap_discord::DmAttachment::link("https://files.example.com/edit.it");
+        let file = swap_discord::DmAttachment {
+            id: "a1".to_string(),
+            filename: "edit.it".to_string(),
+            size: 10,
+            url: "https://cdn.example/edit.it".to_string(),
+        };
+        for event in [
+            InboundEvent::DmAttachment {
+                user_id: swap_discord::DiscordUserId::new("u1"),
+                channel_id: swap_discord::DiscordChannelId::new("dm"),
+                message_id: swap_discord::MessageId::new("m1"),
+                author_name: None,
+                author_handle: None,
+                attachment: link.clone(),
+            },
+            InboundEvent::ThreadAttachment {
+                user_id: swap_discord::DiscordUserId::new("u1"),
+                channel_id: swap_discord::DiscordChannelId::new("thread"),
+                message_id: swap_discord::MessageId::new("m2"),
+                author_name: None,
+                author_handle: None,
+                attachment: link,
+            },
+        ] {
+            assert!(is_link_event(&event));
+        }
+        let file = InboundEvent::ThreadAttachment {
+            user_id: swap_discord::DiscordUserId::new("u1"),
+            channel_id: swap_discord::DiscordChannelId::new("thread"),
+            message_id: swap_discord::MessageId::new("m3"),
+            author_name: None,
+            author_handle: None,
+            attachment: file,
+        };
+        assert!(!is_link_event(&file));
     }
 
     #[test]
@@ -5975,6 +6277,50 @@ mod tests {
         );
     }
 
+    // scenario: A queue status reports a stopped or finished queue
+    #[test]
+    fn the_queue_status_reports_a_stopped_or_finished_queue() {
+        let view = crate::ParticipantScheduleView {
+            open: false,
+            own: Vec::new(),
+            future: Vec::new(),
+            full: None,
+            queue_history: None,
+            seen: 0,
+            edited: 0,
+            days_remaining: 3,
+            current_offer: None,
+            readiness: swap_core::Readiness::Ready,
+        };
+        let stopped = status_text(
+            &view,
+            swap_core::EventState::Active,
+            false,
+            true,
+            Some(crate::engine::QueuePhase::Stopped),
+        );
+        assert!(stopped.contains("The host stopped the queue"), "{stopped}");
+        assert!(!stopped.contains("next offer arrives"), "{stopped}");
+        let done = status_text(
+            &view,
+            swap_core::EventState::Active,
+            false,
+            true,
+            Some(crate::engine::QueuePhase::Done),
+        );
+        assert!(done.contains("The queue is finished"), "{done}");
+        let mut paused = view;
+        paused.readiness = swap_core::Readiness::Paused;
+        let paused = status_text(
+            &paused,
+            swap_core::EventState::Active,
+            false,
+            true,
+            Some(crate::engine::QueuePhase::Stopped),
+        );
+        assert!(paused.contains("The host stopped the queue"), "{paused}");
+    }
+
     // scenario: A paused participant reads the state and the way back
     #[test]
     fn the_status_names_a_pause_and_the_resume_command() {
@@ -5983,13 +6329,14 @@ mod tests {
             own: Vec::new(),
             future: Vec::new(),
             full: None,
+            queue_history: None,
             seen: 0,
             edited: 0,
             days_remaining: 3,
             current_offer: None,
             readiness: swap_core::Readiness::Paused,
         };
-        let text = status_text(&view, swap_core::EventState::Active, false, false);
+        let text = status_text(&view, swap_core::EventState::Active, false, false, None);
         assert!(text.contains("Your offers are paused."), "{text}");
         assert!(text.contains("/swap status"), "{text}");
         assert!(!text.contains("strike"), "{text}");
@@ -6015,13 +6362,14 @@ mod tests {
             ],
             future: Vec::new(),
             full: None,
+            queue_history: None,
             seen: 0,
             edited: 1,
             days_remaining: 3,
             current_offer: None,
             readiness: swap_core::Readiness::Ready,
         };
-        let text = status_text(&view, swap_core::EventState::Active, false, true);
+        let text = status_text(&view, swap_core::EventState::Active, false, true, None);
         assert!(text.contains("You passed on an offer.\n"), "{text}");
         assert!(text.contains("Your turn 1: done\n"), "{text}");
         assert!(text.contains("Your turn 2: working\n"), "{text}");

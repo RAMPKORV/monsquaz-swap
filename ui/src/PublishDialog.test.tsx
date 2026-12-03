@@ -88,20 +88,51 @@ describe("the queue publish gate (D-124)", () => {
       within(dialog).getByRole("button", { name: "Open mission control" }),
     ).toBeInTheDocument();
   });
+
+  // scenario: Hide names masks the Publish dialog blockers
+  it("masks each blocker while names are hidden", () => {
+    const dialog = renderDialog({
+      mode: "Queue",
+      names: {
+        owners: { S7F3A: "Mira" },
+        people: ["Mira", "Noor"],
+        hidden: true,
+      },
+      maskPosts: true,
+      blockers: [
+        {
+          message: "Mira's track still needs a turn.",
+          trackCode: null,
+          roundNo: null,
+        },
+        {
+          message: "Noor's track still needs a turn.",
+          trackCode: null,
+          roundNo: null,
+        },
+      ],
+    });
+    expect(dialog).toHaveTextContent("A track still needs a turn.");
+    expect(dialog).not.toHaveTextContent(/Mira|Noor/);
+  });
 });
 
 describe("the publish dialog untitled copy", () => {
   // D-113: the host never reads a track code. The dialog asks for a name.
   it("asks for a name for one untitled track and shows no code", () => {
     const dialog = renderDialog({ album: [track(1, "S4K2M", null)] });
-    expect(dialog).toHaveTextContent("1 track has no title. Name it here before you publish.");
+    expect(dialog).toHaveTextContent(
+      "1 track has no title. You can name it here before you publish.",
+    );
     expect(dialog).not.toHaveTextContent("S4K2M");
+    // D-125: the missing title is advisory, so Publish stays available.
+    expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeEnabled();
   });
 
   it("prints no placeholder when two or more tracks have no title", () => {
     const dialog = renderDialog();
     expect(dialog).not.toHaveTextContent(/\bCODE\b/);
-    expect(dialog).toHaveTextContent("Name each one here before you publish.");
+    expect(dialog).toHaveTextContent("You can name each one here before you publish.");
   });
 
   it("names each fix row by its position alone", () => {

@@ -3,9 +3,10 @@
 
 use std::io::{Cursor, Write};
 
-use swap_db::{Db, PackRepo};
+use swap_db::{Db, DeliveryRepo, PackRepo};
 use swap_engine::{
-    EngineError, EventSettings, create_event_with_secret, open_seed_round, upload_pack,
+    EngineError, EventSettings, PendingDelivery, create_event_with_secret, open_seed_round,
+    upload_pack,
 };
 use swap_files::{BlobStore, FileError};
 
@@ -98,6 +99,7 @@ fn a_template_zip_with_two_module_formats_is_refused() {
     ));
 }
 
+// scenario: The pack stays locked after the seed round opens
 #[test]
 fn a_locked_pack_is_refused_with_the_lock_time() {
     let fixture = pack_fixture();
@@ -115,7 +117,30 @@ fn a_locked_pack_is_refused_with_the_lock_time() {
         Err(EngineError::PackLocked { locked_at: at }) if at == locked_at
     ));
 }
-// scenario: The pack stays locked after the seed round opens
+// scenario: The starter pack is posted in the announcement channel
+#[test]
+fn the_starter_pack_is_posted_in_the_announcement_channel() {
+    let fixture = pack_fixture();
+    let pack = zip_of(&["song.mod"]);
+    upload_pack(&fixture.db, &fixture.store, EVENT, "pack.zip", &pack, T0).unwrap();
+    open_seed_round(&fixture.db, EVENT, T0 + 100_000, Some("announce-1"), T0).unwrap();
+    let pending = DeliveryRepo::pending_of_kind(fixture.db.conn(), "channel_pack", 10).unwrap();
+    assert_eq!(pending.len(), 1, "one public pack post");
+    match PendingDelivery::decode(&pending[0].payload).unwrap() {
+        PendingDelivery::ChannelPack {
+            channel_id,
+            filename,
+            content,
+            ..
+        } => {
+            assert_eq!(channel_id, "announce-1");
+            assert_eq!(filename, "pack.zip");
+            assert!(content.contains("Starter pack pack.zip"), "{content}");
+            assert!(content.contains("/swap join"), "{content}");
+        }
+        other => panic!("expected a channel pack, got {other:?}"),
+    }
+}
 
 #[test]
 fn a_pack_upload_after_the_seed_round_opens_is_refused() {

@@ -33,7 +33,9 @@ const NAME_FAILURE = "Add an event name to continue.";
  * closes Round 1; the queue closes joining.
  */
 function lockSentence(mode: EventDraft["mode"]): string {
-  return `The settings lock when you ${closeVerb({ mode })}. After that you can still change the round length, the extension rule, and auto-skip.`;
+  return mode === "Queue"
+    ? `The settings lock when you ${closeVerb({ mode })}. After that you can still change the claim and edit windows, the extension rule, and auto-skip.`
+    : `The settings lock when you ${closeVerb({ mode })}. After that you can still change the round lengths, the extension rule, and auto-skip.`;
 }
 
 /** What the engine lets the host change on a locked event (MSW-202). */
@@ -303,8 +305,12 @@ export function SetupView({
   }
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("focus") === "queue-settings") {
+    const focus = new URLSearchParams(window.location.search).get("focus");
+    if (focus === "queue-settings") {
       document.getElementById("queue-settings")?.scrollIntoView?.({ block: "start" });
+    }
+    if (focus === "visibility") {
+      document.getElementById("visibility")?.scrollIntoView?.({ block: "center" });
     }
   }, [draft.mode]);
   const steps = createSteps(editing);
@@ -378,7 +384,7 @@ export function SetupView({
             : locked && editable.size === 0
               ? "The event is revealed."
               : locked
-                ? `You closed ${draft.mode === "Queue" ? "joining" : "Round 1"}, so most settings are locked. You can still change the round lengths, the extension rule, and auto-skip.`
+                ? `You closed ${draft.mode === "Queue" ? "joining" : "Round 1"}, so most settings are locked. You can still change the ${draft.mode === "Queue" ? "claim and edit windows" : "round lengths"}, the extension rule, and auto-skip.`
                 : `Change the settings of ${data.event?.name}. These choices lock when you ${closeStep}.`
         }
         actions={editing ? null : <span className="page-header__note">New event draft</span>}
@@ -550,7 +556,8 @@ function LockedRoundWindow({
     ? draft.mode === "Queue"
       ? `Hours to edit and submit after a claim. The shortest is ${countOf(minHours, "hour")}. A claim that is open keeps its deadline.`
       : `New rounds use this length. The shortest is ${countOf(minHours, "hour")}: the claim window. A round that is open keeps its deadline.`
-    : (data.roundLengthLockedReason ?? "The round length is locked.");
+    : (data.roundLengthLockedReason ??
+      (draft.mode === "Queue" ? "The edit window is locked." : "The round length is locked."));
   return (
     <>
       <Field
@@ -930,9 +937,15 @@ function BasicsFields({
           helpId="visibility-help"
           help={
             draft.scheduleVisibility === "Hidden"
-              ? "Participants see only their own assignments. Group names and which group seeded a track stay hidden."
+              ? draft.mode === "Queue"
+                ? "Participants see only the tracks they edit. Who seeded a track stays hidden."
+                : "Participants see only their own assignments. Group names and which group seeded a track stay hidden."
               : // D-114: the one setting without participant anonymity.
-                "This turns off anonymity between participants: people can work out who made what."
+                `This turns off anonymity between participants: people can work out who made what.${
+                  draft.mode === "Queue"
+                    ? " In queue mode, people see a live list of who edited what so far."
+                    : ""
+                }`
           }
         >
           <select
@@ -1406,7 +1419,16 @@ function CreateStartStep({
         {shapeFailure ? "Fix the field marked in Advanced." : shapeSummary(draft)}
       </p>
 
-      <details className="advanced-settings" open={shapeError || locked || undefined}>
+      <details
+        className="advanced-settings"
+        open={
+          shapeError ||
+          locked ||
+          new URLSearchParams(window.location.search).get("advanced") === "1"
+            ? true
+            : undefined
+        }
+      >
         <summary>
           <Icon name="chevron-down" size={16} /> Advanced
         </summary>
@@ -1429,7 +1451,7 @@ function CreateStartStep({
           lock={lock}
         />
         <h3>Starter pack and files</h3>
-        <FilesStep maxMib={maxMib} />
+        <FilesStep maxMib={maxMib} mode={draft.mode} />
         <h3>Groups</h3>
         {draft.mode === "Queue" ? (
           <p className="field-help">
@@ -1446,14 +1468,16 @@ function CreateStartStep({
   );
 }
 
-function FilesStep({ maxMib }: { maxMib: number }) {
+function FilesStep({ maxMib, mode }: { maxMib: number; mode: EventDraft["mode"] }) {
   return (
     <div className="wizard-grid">
       {/* D-117: pack or no pack. An upload on mission control means a pack;
           no upload means none, and Round 1 never waits for one. */}
       <p className="field-help" id="pack-help">
-        A starter pack is optional. Upload one on mission control before Round 1 opens, or skip it
-        and people start from nothing.
+        {mode === "Queue"
+          ? "A starter pack is optional. Upload one on mission control before you close joining, or skip it and people start from nothing."
+          : "A starter pack is optional. Upload one on mission control before Round 1 opens, or skip it and people start from nothing."}{" "}
+        The bot posts it in the announcement channel so anyone can download it.
       </p>
       <p className="field-help">
         The app takes the default formats: {DEFAULT_FORMATS.map((item) => `.${item}`).join(", ")}.
@@ -1909,7 +1933,7 @@ function CreateReviewStep({
         )}
         <ReviewRow
           label="Starter pack"
-          value="Optional. Upload one on mission control after you create the event."
+          value="Optional. Add one on mission control. The bot posts it in the announcement channel."
         />
         <ReviewRow label="Lock" value={lockSentence(draft.mode)} />
         <ReviewRow

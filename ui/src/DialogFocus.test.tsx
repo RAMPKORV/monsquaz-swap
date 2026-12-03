@@ -43,7 +43,7 @@ beforeEach(() => {
 /** MSW-278: Escape on a dialog that the URL opened returns focus into the page. */
 describe("Dialog focus returns to the page", () => {
   const urlDialogs = [
-    { query: "view=people&dialog=away", title: /^Away dates for / },
+    { query: "view=people&state=not-started&dialog=away", title: /^Away dates for / },
     { query: "view=people&dialog=claim", title: /^Tracks to edit for / },
     { query: "view=people&dialog=remove", title: /^Remove / },
     { query: "view=people&dialog=link", title: /^Link another account to / },
@@ -73,7 +73,7 @@ describe("Dialog focus returns to the page", () => {
   });
 
   it("restores the button that opened the dialog", async () => {
-    setUrl("?demo=1&state=dense&view=people");
+    setUrl("?demo=1&state=not-started&view=people");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     const open = (await screen.findAllByRole("button", { name: /^Actions for/ }))[0]!;

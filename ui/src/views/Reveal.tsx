@@ -15,8 +15,9 @@ import { countOf } from "../i18n";
 import { HOST_COMMENT_AUTHOR } from "../types";
 import { PublishDialog, shortBlocker } from "../PublishDialog";
 import type { PublishResult } from "../PublishDialog";
+import { StopQueueDialog } from "../StopQueueDialog";
 import { trackLabel } from "../untitled";
-import { maskNames } from "../trackNames";
+import { maskNames, trackOf } from "../trackNames";
 import type {
   AudioStatus,
   ChangeSummary,
@@ -109,6 +110,7 @@ export function RevealView({
   onAction,
   onExport,
   onGoToMission,
+  onStopQueue,
   decisions = [],
   onDecision,
   mode,
@@ -131,6 +133,8 @@ export function RevealView({
   onAction: (message: string) => void;
   onExport: () => Promise<void>;
   onGoToMission: (blocker: PublishBlocker) => void;
+  /** D-125: stop the queue from the blocked card. */
+  onStopQueue?: () => Promise<void>;
   decisions?: Decision[];
   onDecision?: (decision: Decision, action: "extend" | "missed" | "wait", hours?: number) => void;
   mode?: EventSummary["mode"];
@@ -178,6 +182,10 @@ export function RevealView({
   const [confirmPublishRequested, setConfirmPublish] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
+  const [confirmStopQueue, setConfirmStopQueue] = useState(
+    () => new URLSearchParams(window.location.search).get("dialog") === "stop-queue",
+  );
+  const [stopBusy, setStopBusy] = useState(false);
   // While publishing is blocked, the banner explains; no dialog opens.
   const confirmPublish = confirmPublishRequested && publishBlocked.length === 0;
   const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() => {
@@ -274,6 +282,19 @@ export function RevealView({
       ]),
     ),
   ].filter(Boolean);
+  const maskBlocker = (text: string) => {
+    if (!streamSafe) {
+      return text;
+    }
+    let out = text;
+    // D-124/D-125: keep each track distinct while names are hidden.
+    for (const track of [...data.album].sort(
+      (left, right) => right.seedOwnerName.length - left.seedOwnerName.length,
+    )) {
+      out = out.split(trackOf(track.seedOwnerName)).join(`Track ${track.position}`);
+    }
+    return maskNames({ owners: albumOwners, people: albumPeople, hidden: true }, out);
+  };
 
   function roleFor(participantId: string, realName: string) {
     if (participantId === HOST_COMMENT_AUTHOR) {
@@ -939,10 +960,7 @@ export function RevealView({
                 return (
                   <li key={blocked.message} className="publish-blocker">
                     <span className="publish-blocker__text">
-                      {maskNames(
-                        { owners: albumOwners, people: albumPeople, hidden: streamSafe },
-                        shortBlocker(blocked.message),
-                      )}
+                      {maskBlocker(shortBlocker(blocked.message))}
                     </span>
                     {blocked.trackCode ? (
                       <span className="publish-blocker__actions">
@@ -989,6 +1007,22 @@ export function RevealView({
                 </Button>
               </p>
             ))}
+          {event?.mode === "Queue" && event.stage === "Active" && onStopQueue ? (
+            <div className="reveal-blockers__stop">
+              <Button
+                variant="danger"
+                actionId="stop-queue"
+                icon="stop"
+                onClick={() => setConfirmStopQueue(true)}
+                describedBy="stop-queue-help"
+              >
+                Stop the queue
+              </Button>
+              <span className="field-help" id="stop-queue-help">
+                Ends the offers and starts no new batch. Tracks that are out now finish.
+              </span>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -1077,12 +1111,30 @@ export function RevealView({
         </Dialog>
       ) : null}
 
+      {confirmStopQueue && onStopQueue ? (
+        <StopQueueDialog
+          tracksOut={publishBlocked.length}
+          busy={stopBusy}
+          onClose={() => setConfirmStopQueue(false)}
+          onStop={async () => {
+            setStopBusy(true);
+            try {
+              await onStopQueue();
+              setConfirmStopQueue(false);
+            } finally {
+              setStopBusy(false);
+            }
+          }}
+        />
+      ) : null}
+
       {confirmPublish ? (
         <PublishDialog
           album={data.album}
           blockers={publishBlocked}
           posts={data.posts}
           maskPosts={streamSafe}
+          names={{ owners: albumOwners, people: albumPeople, hidden: streamSafe }}
           pendingLateSeeds={pendingLateSeeds}
           albumBytes={data.albumBytes ?? null}
           uploadLimit={data.uploadLimit ?? null}

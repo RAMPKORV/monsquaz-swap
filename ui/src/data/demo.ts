@@ -192,6 +192,11 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
   }
   // Review-only state: seeds that differ from the starter pack (MSW-124).
   if (query.get("packReview") === "1" && mission.event) {
+    const blocked = mission.event.seedRoundOpen
+      ? null
+      : mission.event.mode === "Queue"
+        ? "Joining is closed. Reopen joining before you ask for a new seed."
+        : "Round 1 is closed. Reopen Round 1 before you ask for a new seed.";
     mission.seedReviews = [
       {
         trackCode: "SP6SB8",
@@ -202,6 +207,7 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
         ],
         fix: "Ask for a file that uses only the pack, or keep it.",
         flaggedAt: Math.floor(nowSecs()) - 3 * 3600,
+        resendBlockedReason: blocked,
       },
       {
         trackCode: "SV76T6",
@@ -209,6 +215,7 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
         reasons: ["It changes the level of the hi-hat sample."],
         fix: "Ask for the unedited sample, or keep it.",
         flaggedAt: Math.floor(nowSecs()) - 40 * 60,
+        resendBlockedReason: blocked,
       },
     ];
   }
@@ -224,12 +231,18 @@ export async function demoMissionControl(scenario: Scenario): Promise<MissionCon
       },
     ];
   }
+  // Review-only state for MSW-201: show the missed deadline card first.
   if (new URLSearchParams(window.location.search).get("addFile") === "card") {
     // Review-only state for MSW-201: show the missed deadline card first.
     const index = mission.decisions.findIndex((decision) => decision.kind === "Deadline");
     if (index > 0) {
       mission.decisions.unshift(mission.decisions.splice(index, 1)[0]!);
     }
+  }
+  // D-125: an older fixture has no tracksOut. The stop confirmation still
+  // names the tracks the queue shows.
+  if (mission.queueOverview && mission.queueOverview.tracksOut === undefined) {
+    mission.queueOverview.tracksOut = mission.queueOverview.done ? 0 : mission.queueOverview.tracks;
   }
   // MSW-277: the state the preview applied to the last host action comes last,
   // so a screenshot query can never mask it.
@@ -332,6 +345,10 @@ export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   // engine fixture keeps a queue event before the roster lock.
   if (params.get("mode") === "Queue") {
     setup.draft.mode = "Queue";
+  }
+  const visibility = params.get("visibility");
+  if (visibility === "Open" || visibility === "Hidden") {
+    setup.draft.scheduleVisibility = visibility;
   }
   // The engine sends the exchange rounds that a plan or an open round needs.
   setup.minExchangeRounds = Math.max(

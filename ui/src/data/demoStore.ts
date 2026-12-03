@@ -19,6 +19,8 @@ type DemoEventState = {
   decidedLateSeeds: string[];
   /** The assignments whose decision the host resolved in the preview. */
   resolvedAssignments: string[];
+  /** D-125: the preview stopped the queue. */
+  queueStopped: boolean;
 };
 
 function blank(): DemoEventState {
@@ -30,6 +32,7 @@ function blank(): DemoEventState {
     shiftSecs: 0,
     decidedLateSeeds: [],
     resolvedAssignments: [],
+    queueStopped: false,
   };
 }
 
@@ -83,6 +86,11 @@ export function demoResolveAssignment(assignmentId: string): void {
   state.resolvedAssignments.push(assignmentId);
 }
 
+/** D-125: the preview stops the queue, so the stop control goes away. */
+export function demoStopQueue(): void {
+  state.queueStopped = true;
+}
+
 /** Apply the store to the fixture snapshot. The preview never edits the file. */
 export function applyDemoEventState(mission: MissionControl): MissionControl {
   const event = mission.event;
@@ -133,6 +141,11 @@ export function applyDemoEventState(mission: MissionControl): MissionControl {
       (decision) =>
         !decision.assignmentId || !state.resolvedAssignments.includes(decision.assignmentId),
     );
+  }
+  if (state.queueStopped && mission.queueOverview) {
+    mission.queueOverview.done = true;
+    mission.queueOverview.tracksOut = 0;
+    mission.queueOverview.nextReleaseAt = 0;
   }
   return mission;
 }

@@ -396,6 +396,7 @@ impl E2eHost {
             "host_start_queue_event" => {
                 (|| -> Result<Value, String> { to_value(start_host_queue(db)?) })()
             }
+            "host_stop_queue" => (|| -> Result<Value, String> { to_value(stop_host_queue(db)?) })(),
             _ => return None,
         })
     }

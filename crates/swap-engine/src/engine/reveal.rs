@@ -943,7 +943,9 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
         if mode == Mode::Queue {
             entry["wave"] = serde_json::json!(credit.round + 1);
         } else {
-            entry["round"] = serde_json::json!(credit.round);
+            // D-116: Round 1 is the seed round, so the first exchange round
+            // is Round 2. The reveal post and the credits agree.
+            entry["round"] = serde_json::json!(credit.round + 2);
         }
         entry
     };
@@ -1067,7 +1069,12 @@ fn reveal_cover(package: &RevealPackage) -> String {
     let mut rows = String::new();
     let mut y = 260;
     for track in &package.album {
-        let title = escape_xml(track.title.as_deref().unwrap_or(&track.track_code));
+        // D-113/D-125: the code stays internal, so an untitled track reads
+        // as "<owner>'s track" on the cover, never as a code.
+        let title = match track.title.as_deref() {
+            Some(title) => escape_xml(title),
+            None => escape_xml(&crate::copy::possessive_track(&track.seed_owner_name)),
+        };
         let editors = track
             .credits
             .iter()

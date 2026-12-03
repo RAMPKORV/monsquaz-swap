@@ -4,7 +4,7 @@ import { Button, Dialog, Field } from "./components";
 import { countOf } from "./i18n";
 import type { EventMode, PublishBlocker, RevealAlbumTrack } from "./types";
 import { untitledTracks } from "./untitled";
-import { trackOf } from "./trackNames";
+import { maskNames, trackOf, type TrackNames } from "./trackNames";
 import { lateSeedWait } from "./views/mission/lateSeeds";
 
 export interface PublishResult {
@@ -52,6 +52,7 @@ export function PublishDialog({
   blockers = [],
   posts,
   maskPosts = false,
+  names,
   pendingLateSeeds = 0,
   albumBytes = null,
   uploadLimit = null,
@@ -67,6 +68,8 @@ export function PublishDialog({
   posts?: string[];
   /** True while the stream is shared: the posts stay masked. */
   maskPosts?: boolean;
+  /** D-124: Hide names masks the blocker lines too, not only the posts. */
+  names?: TrackNames;
   pendingLateSeeds?: number;
   /** The size of the reveal ZIP in bytes, when the app can build it (D-106). */
   albumBytes?: number | null;
@@ -88,6 +91,23 @@ export function PublishDialog({
   // The album is the one source: a saved title arrives in the new album.
   const untitled = untitledTracks(album);
   const queue = mode === "Queue";
+  const maskBlocker = (text: string) => {
+    if (!names) {
+      return text;
+    }
+    let out = text;
+    if (names.hidden) {
+      // D-124/D-125: keep each track distinct while the owner names are
+      // hidden. An owner phrase becomes the album position, so ten blockers
+      // never read as ten identical lines.
+      for (const track of [...album].sort(
+        (left, right) => right.seedOwnerName.length - left.seedOwnerName.length,
+      )) {
+        out = out.split(trackOf(track.seedOwnerName)).join(`Track ${track.position}`);
+      }
+    }
+    return maskNames(names, out);
+  };
   const queueBlocked = blockers.length;
   const blockedTurns = blockers.filter((blocker) => blocker.trackCode).length;
   const albumTooLarge = albumBytes !== null && uploadLimit !== null && albumBytes > uploadLimit;
@@ -195,7 +215,7 @@ export function PublishDialog({
           {queue ? (
             <ul className="dialog-list">
               {blockers.map((blocker) => (
-                <li key={blocker.message}>{blocker.message}</li>
+                <li key={blocker.message}>{maskBlocker(blocker.message)}</li>
               ))}
             </ul>
           ) : null}
@@ -251,8 +271,9 @@ export function PublishDialog({
               {countOf(untitled.length, "track")} {untitled.length === 1 ? "has" : "have"} no title.
             </strong>{" "}
             {/* D-113: the host never reads a track code. The post preview
-                below shows exactly what the bot sends. */}
-            Name {untitled.length === 1 ? "it" : "each one"} here before you publish.
+                below shows exactly what the bot sends. D-125: a missing title
+                is advisory, so the sentence never promises a gate. */}
+            You can name {untitled.length === 1 ? "it" : "each one"} here before you publish.
           </p>
           <ul className="reveal-publish__fixes" role="list" ref={listRef}>
             {untitled.map((track) => (

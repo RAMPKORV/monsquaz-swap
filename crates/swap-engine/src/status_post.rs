@@ -221,6 +221,18 @@ fn render(
     let open = rounds
         .iter()
         .find(|round| round.status == RoundStatus::Open);
+    let queue_phase = if settings.mode == Mode::Queue
+        && matches!(event.state, EventState::Active | EventState::Paused)
+    {
+        Some(crate::engine::queue_phase_in(
+            conn,
+            &event.id,
+            event.state,
+            now,
+        )?)
+    } else {
+        None
+    };
     let exchanges_closed = !rounds.is_empty()
         && rounds
             .iter()
@@ -239,12 +251,19 @@ fn render(
             "Joining is closed".to_string()
         }
         EventState::ScheduleReview => "Schedule review".to_string(),
-        EventState::Paused if settings.mode == Mode::Queue => "Paused".to_string(),
+        EventState::Paused if settings.mode == Mode::Queue => match queue_phase {
+            Some(crate::engine::QueuePhase::Stopped) => "Queue stopped".to_string(),
+            _ => "Paused".to_string(),
+        },
         EventState::Paused => match open {
             Some(round) => format!("Paused · {}", round_label("Round", round.round_no, total)),
             None => "Paused".to_string(),
         },
-        EventState::Active if settings.mode == Mode::Queue => "Queue running".to_string(),
+        EventState::Active if settings.mode == Mode::Queue => match queue_phase {
+            Some(crate::engine::QueuePhase::Stopped) => "Queue stopped".to_string(),
+            Some(crate::engine::QueuePhase::Done) => "Queue finished".to_string(),
+            _ => "Queue running".to_string(),
+        },
         EventState::Active => match open {
             Some(round) => round_label("Round", round.round_no, total),
             None if exchanges_closed => "All rounds are in".to_string(),

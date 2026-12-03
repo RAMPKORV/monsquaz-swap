@@ -170,6 +170,14 @@ export const actions: readonly ActionSpec[] = [
     irreversible: false,
   },
   {
+    id: "stop-queue",
+    command: "stopQueueEvent",
+    view: "mission",
+    offeredIn: "queue running",
+    consequenceKey: "actions.stopQueue",
+    irreversible: true,
+  },
+  {
     id: "extend-turn-deadline",
     command: "decideDeadline",
     view: "mission",
@@ -375,7 +383,7 @@ export function durationOf(id: string): DurationSpec {
  * themselves (MSW-289: the deadline card is in mission/Queue.tsx). Their
  * literals count as rendered; their primaries are not the scan's subject.
  */
-export const componentViews: readonly string[] = ["views/mission/Queue.tsx"];
+export const componentViews: readonly string[] = ["views/mission/Queue.tsx", "StopQueueDialog.tsx"];
 
 /**
  * Primaries that run no host command: they open a view, close a dialog, move

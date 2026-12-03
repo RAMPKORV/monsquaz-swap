@@ -92,7 +92,7 @@ describe("the reveal preview while rounds remain", () => {
     expect(screen.getByText(/· Latest/)).toBeInTheDocument();
     expect(screen.queryByText(/· Final/)).toBeNull();
     // D-113: an untitled track names its seed owner, never its code.
-    expect(screen.getAllByText("Untitled · Ari's track").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Ari's track").length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toContain("S7F3A");
   });
 

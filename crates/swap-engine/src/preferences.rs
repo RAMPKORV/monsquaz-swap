@@ -62,6 +62,30 @@ pub fn picks_tracks(settings: &EventSettings) -> bool {
     settings.mode != Mode::Queue
 }
 
+/// The cap that a join DM names (D-125). A queue names its claim cap when
+/// the host set one. Without a queue cap the number follows the tracks that
+/// arrive, so no fixed number exists at join time. Rounds mode names the
+/// largest cap that the plan can use.
+pub fn join_cap(settings: &EventSettings, tracks: usize) -> Option<u32> {
+    if settings.mode == Mode::Queue {
+        match settings.queue_claims_per_participant {
+            Some(cap) => Some(cap),
+            None => (tracks >= 2).then(|| (tracks - 1) as u32),
+        }
+    } else {
+        Some(maximum_tracks(settings))
+    }
+}
+
+/// The claim cap that a queue applies now (D-125). A late seed can claim one
+/// more, so this is the base cap.
+pub fn queue_claim_cap(settings: &EventSettings, tracks: usize) -> Option<u32> {
+    match settings.queue_claims_per_participant {
+        Some(cap) => Some(cap),
+        None => (tracks >= 2).then(|| (tracks - 1) as u32),
+    }
+}
+
 fn button(
     event_id: &str,
     action: Action,
@@ -383,10 +407,23 @@ pub fn mark_step_in(buttons: &mut [Button], stepped_in: bool) {
     }
 }
 
-/// The card after the file is in. It keeps the title and the explanation.
-/// The Title token is the turn, never the code (D-113).
-pub fn track_card_closed_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> {
+/// The card after the file is in. It keeps the title, the pause control, and
+/// the explanation (R6 participant S8: a submitted person can still stop
+/// offers). The Title token is the turn, never the code (D-113).
+pub fn track_card_closed_buttons(event_id: &str, assignment_id: &str, paused: bool) -> Vec<Button> {
+    let (pause_action, pause_label) = if paused {
+        (Action::Resume, "Resume")
+    } else {
+        (Action::Pause, "Pause new offers")
+    };
     [
+        button(
+            event_id,
+            pause_action,
+            None,
+            pause_label,
+            ButtonStyle::Secondary,
+        ),
         button(
             event_id,
             Action::Title,
@@ -439,8 +476,13 @@ pub fn title_buttons(event_id: &str, turns: &[(String, crate::copy::TurnName)]) 
 /// The field of the title modal.
 pub const TITLE_FIELD: &str = "title";
 
-/// The one-field modal that names a track. Discord allows 45 characters.
-pub fn title_modal(custom_id: &str, turn: crate::copy::TurnName) -> ModalRequest {
+/// The one-field modal that names a track. Discord allows 45 characters. A
+/// rename starts with the current title (D-125).
+pub fn title_modal(
+    custom_id: &str,
+    turn: crate::copy::TurnName,
+    value: Option<&str>,
+) -> ModalRequest {
     ModalRequest {
         custom_id: custom_id.to_string(),
         title: format!("Name {}", turn.your()),
@@ -448,7 +490,7 @@ pub fn title_modal(custom_id: &str, turn: crate::copy::TurnName) -> ModalRequest
         label: "Track title".to_string(),
         max_length: 80,
         numeric: false,
-        value: None,
+        value: value.map(str::to_string),
         required: true,
     }
 }
@@ -460,11 +502,10 @@ fn member(
 ) -> Result<swap_db::ParticipantRecord, EngineError> {
     let participant = ParticipantRepo::get(db.conn(), event_id, user_id)?
         .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
-    if matches!(
-        participant.membership,
-        Membership::Left | Membership::Removed
-    ) {
-        return Err(EngineError::ParticipantLeft);
+    match participant.membership {
+        Membership::Left => return Err(EngineError::ParticipantLeft),
+        Membership::Removed => return Err(EngineError::ParticipantRemoved),
+        _ => {}
     }
     Ok(participant)
 }
@@ -546,14 +587,16 @@ fn apply_claim_cap(
 mod tests {
     use super::*;
 
+    // scenario: A submitted card keeps the pause control
     // scenario: The Step in label shows the opt-in state
     #[test]
     fn the_step_in_label_shows_the_state() {
-        let mut buttons = track_card_closed_buttons("evt", "a-1");
+        let mut buttons = track_card_closed_buttons("evt", "a-1", false);
         mark_step_in(&mut buttons, true);
         let labels: Vec<&str> = buttons.iter().map(|button| button.label.as_str()).collect();
         assert!(labels.contains(&"Stepped in"), "{labels:?}");
         assert!(labels.contains(&"Title"), "{labels:?}");
+        assert!(labels.contains(&"Pause new offers"), "{labels:?}");
         mark_step_in(&mut buttons, false);
         assert!(buttons.iter().any(|button| button.label == "Step in"));
     }

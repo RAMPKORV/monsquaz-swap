@@ -267,6 +267,8 @@ pub(crate) fn block_list(db: &Db) -> Result<BlockListDto, String> {
 pub struct BlockRequestDto {
     account: String,
     display_name: String,
+    /// D-125: an omitted scope means this event, never every event.
+    #[serde(default)]
     every_event: bool,
     hide_credit: bool,
     #[serde(default)]

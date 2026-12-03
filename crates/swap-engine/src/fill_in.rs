@@ -15,7 +15,7 @@ use crate::delivery::enqueue_effect;
 use crate::effects::Effect;
 use crate::engine::{
     EngineError, begin, commit, insert_offer, load_event, move_track, parse_settings,
-    require_open_event,
+    require_open_event, require_state,
 };
 use crate::ids::assignment_id;
 
@@ -416,7 +416,9 @@ pub fn fill_in_available(
     round_no: u32,
 ) -> Result<bool, EngineError> {
     let event = load_event(db, event_id)?;
-    if !matches!(event.state, EventState::Active | EventState::Paused) || round_no < 2 {
+    // D-125: a pause freezes manual fill-in appointment. Automatic offers
+    // are frozen too, so no offer starts during the pause.
+    if event.state != EventState::Active || round_no < 2 {
         return Ok(false);
     }
     if open_round_deadline(db.conn(), event_id, round_no).is_err() {
@@ -444,7 +446,7 @@ pub fn assign_fill_in(
     now: i64,
 ) -> Result<FillInOutcome, EngineError> {
     let event = load_event(db, event_id)?;
-    require_open_event(&event, "fill-in assignment")?;
+    require_state(&event, EventState::Active, "fill-in assignment", "active")?;
     let settings = parse_settings(&event)?;
     if round_no < 2 {
         return Err(EngineError::RoundNotOpen { round: round_no });

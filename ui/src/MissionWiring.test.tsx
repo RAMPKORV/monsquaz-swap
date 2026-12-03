@@ -57,7 +57,7 @@ describe("event pause and resume (MSW-113)", () => {
     await openMission("?demo=1&static=1&view=mission");
     const pause = screen.getByRole("button", { name: "Pause the event" });
     expect(pause).toHaveAccessibleDescription(
-      "No offers, reminders, or expiries run. Each deadline moves later by the length of the pause.",
+      "No offers, reminders, expiries, or fill-in appointments run. Each deadline moves later by the length of the pause.",
     );
     fireEvent.click(pause);
     expect(vi.mocked(pauseEvent)).toHaveBeenCalledTimes(1);
@@ -106,8 +106,23 @@ describe("starter pack review (MSW-124)", () => {
     expect(vi.mocked(decideSeedReview)).toHaveBeenCalledWith("SP6SB8", true);
   });
 
-  it("asks for a resend and states what the person gets", async () => {
+  // scenario: The pack review ask is disabled after Round 1 closes
+  it("disables the resend ask after Round 1 closes and names the reason", async () => {
     await openMission("?demo=1&static=1&view=mission&state=quiet&packReview=1");
+    const card = screen.getByRole("region", {
+      name: "2 seeds differ from the starter pack",
+    });
+    const resend = within(card).getAllByRole("button", {
+      name: "Ask for a new file",
+    })[0]!;
+    expect(resend).toBeDisabled();
+    expect(card).toHaveTextContent(
+      "Round 1 is closed. Reopen Round 1 before you ask for a new seed.",
+    );
+  });
+
+  it("asks for a resend before Round 1 closes and states what the person gets", async () => {
+    await openMission("?demo=1&static=1&view=mission&state=join-phase&packReview=1");
     const card = screen.getByRole("region", {
       name: "2 seeds differ from the starter pack",
     });

@@ -68,6 +68,7 @@ import {
   postJoinMessage,
   answerRestore,
   resumeEvent,
+  stopQueueEvent,
   extendAfterOutage,
   sendOutageNote,
   decideExtension,
@@ -1250,7 +1251,7 @@ export default function App() {
   ) {
     try {
       setPeople(await addAvailability(participantId, startsAt, endsAt, note));
-      setToast("Away range saved. Regenerate the draft schedule to apply it.");
+      setToast("Away range saved. Planned turns stay; move one in the schedule if they overlap.");
     } catch (error) {
       showError(`Could not save the away range. ${errorDetail(error)}`);
     }
@@ -1703,6 +1704,41 @@ export default function App() {
     }
   }
 
+  /** D-125: stop the queue. Open offers and claimed turns finish. */
+  async function handleStopQueue() {
+    try {
+      const result = await stopQueueEvent();
+      if (result.alreadyStopped) {
+        setToast("The queue was already stopped.");
+        void refreshMission();
+        return;
+      }
+      const stopped =
+        result.tracksOut > 0
+          ? `${countOf(result.tracksOut, "track")} ${
+              result.tracksOut === 1 ? "was" : "were"
+            } still out; their open turns finish.`
+          : null;
+      const titles =
+        result.titlesAsked > 0
+          ? `${countOf(result.titlesAsked, "final editor")} ${
+              result.titlesAsked === 1 ? "was" : "were"
+            } asked to name a track${
+              result.titleDueAt
+                ? ` by ${formatInstant(
+                    result.titleDueAt,
+                    mission?.event?.hostTimezone ?? settings?.timezone,
+                  )}`
+                : ""
+            }.`
+          : null;
+      setToast(["Queue stopped.", stopped, titles].filter(Boolean).join(" "));
+      void refreshMission();
+    } catch (error) {
+      showError(`Could not stop the queue. ${errorDetail(error)}`);
+    }
+  }
+
   /** MSW-124: keep a seed, or ask that person for a new one. */
   async function handleDecideSeedReview(trackCode: string, keep: boolean) {
     try {
@@ -1847,6 +1883,7 @@ export default function App() {
         onMoveRoundDeadline={handleMoveRoundDeadline}
         onPauseEvent={handlePauseEvent}
         onResumeEvent={handleResumeEvent}
+        onStopQueue={handleStopQueue}
         onDecideSeedReview={handleDecideSeedReview}
         onPostJoinMessage={postJoinMessage}
         onLoadFillInReview={handleLoadFillInReview}
@@ -1900,6 +1937,7 @@ export default function App() {
         onNudgeNeeding={handleNudgeNeeding}
         onCheckAddPerson={handleCheckAddPerson}
         onAddPerson={handleAddPerson}
+        onOpenSettings={() => setView("settings")}
         timezone={settings?.timezone}
       />
     ) : view === "plan" && plan ? (
@@ -1972,6 +2010,7 @@ export default function App() {
           };
           requestAnimationFrame(focusTurn);
         }}
+        onStopQueue={handleStopQueue}
         mode={mission?.event?.mode}
         event={mission?.event}
         pendingLateSeeds={mission?.lateSeeds.length ?? 0}

@@ -92,6 +92,12 @@
   color: var(--muted);
 }
 
+.reveal-blockers__stop {
+  @include mx.row(var(--space-2));
+
+  margin-top: var(--space-3);
+}
+
 .reveal-publish__untitled {
   margin-top: var(--space-2);
   padding: var(--space-2);

@@ -288,9 +288,17 @@ async fn the_full_queue_journey_reaches_a_reveal() {
     // Two people still hold the wave's offer and never claim it. An unclaimed
     // queue offer cannot be marked missed, so the host stops the queue and
     // lets both claim windows close. An unclaimed offer is not seen, so the tracks stay
-    // free for the reveal. D-118: the expiries open no card.
-    app.with_db(|db| swap_engine::stop_queue_event(db, &event, app.now()))
+    // free for the reveal. D-118: the expiries open no card. D-125: the host
+    // stops through the app, and the stop reports what it stops.
+    let stop = app
+        .stop_queue(&event)
         .expect("the host must stop the queue");
+    assert_eq!(stop.open_turns, 2, "the stop reports the open turns");
+    assert!(!stop.already_stopped);
+    assert!(
+        stop.tracks_out >= 1,
+        "the stop reports the tracks still out"
+    );
     let open = app.with_db(|db| swap_db::AssignmentRepo::list_active(db.conn(), &event).unwrap());
     assert_eq!(
         open.len(),

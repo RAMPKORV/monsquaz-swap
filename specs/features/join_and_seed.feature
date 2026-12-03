@@ -487,7 +487,46 @@ Feature: Joining and seeding
     When the bot reconnects
     Then the bot sends no second starter pack
 
-  # D-110: kick, ban, and block people in advance (REQ-JOIN-008).
+  # D-058/D-125: removal is not a leave, and only the host can add back.
+  Scenario: A removed person reads the removal truth and is not offered a restore
+    Given a participant that the host removed
+    When the person uses the join command
+    Then the answer says that the host removed them
+    And the answer says that only the host can add them back
+    And the answer does not say that the person left
+    When the person sends a file
+    Then the bot does not store the file
+    And the answer offers no restore ask
+
+  Scenario: A removed person cannot ask for a restore
+    Given a participant that the host removed
+    When the person presses an old restore button
+    Then the app raises no restore card
+    And the answer says that only the host can add them back
+
+  # D-125: the pack review ask closes with the first step.
+  Scenario: The pack review ask is disabled after the first step closes
+    Given a seed that the host has not reviewed
+    When the host closes Round 1
+    Then the app refuses the ask for a new seed
+    And the refusal says to reopen Round 1 first
+    And the host can still keep the seed
+
+  # D-125: the starter pack is public, and a file join still gets it once.
+  Scenario: The starter pack is posted in the announcement channel
+    Given an event with a starter pack
+    When the host opens joining
+    Then the bot posts the starter pack in the announcement channel
+    And the post tells people to run the join command
+
+  Scenario: A person who joins by file still gets the starter pack once
+    Given an open event with a starter pack
+    When a person sends a seed file without the join command
+    Then the person joins the event
+    And the bot sends the starter pack in the direct messages
+    When the person uses the join command
+    Then the bot sends no second starter pack
+
 
   Scenario: The host removes a participant (kick)
     Given a participant who holds a claimed track in an open round
@@ -523,6 +562,13 @@ Feature: Joining and seeding
     When the host pastes the Discord profile link of the person and blocks them for every event
     Then the block list shows the person for every event
     And a typed name that is not an ID blocks nobody
+
+  # D-125: a block covers this event unless the host chooses every event.
+  Scenario: A block defaults to this event
+    Given a person who is in this event
+    When the host blocks the person without a scope choice
+    Then the block covers this event only
+    And the host can choose to block the person in every event
 
   Scenario: A blocked person cannot join or store a seed
     Given a person on the block list of the open event

@@ -3941,6 +3941,14 @@ select.input {
   color: var(--muted);
 }
 
+.reveal-blockers__stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 .reveal-publish__untitled {
   margin-top: var(--space-2);
   padding: var(--space-2);
@@ -5642,6 +5650,11 @@ select.input {
 /* ---------------------------------------------------- people row actions */
 .row-menu {
   position: relative;
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+.row-action-note {
   display: inline-flex;
   justify-content: flex-end;
 }

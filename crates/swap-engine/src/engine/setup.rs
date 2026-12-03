@@ -2,8 +2,8 @@
 
 use swap_core::{EventState, Membership, Readiness, Role, RoundKind, RoundStatus};
 use swap_db::{
-    AuditRepo, AvailabilityRecord, AvailabilityRepo, Connection, Db, EventRecord, EventRepo,
-    EventRoundRecord, LateSeedRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord,
+    AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, Connection, Db, EventRecord,
+    EventRepo, EventRoundRecord, LateSeedRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord,
     ParticipantRepo, PlanRepo, RoundRepo, TrackRepo,
 };
 use swap_files::{BlobStore, FileError, MODULE_EXTENSIONS};
@@ -11,7 +11,8 @@ use swap_files::{BlobStore, FileError, MODULE_EXTENSIONS};
 use super::{
     EngineError, QueueWaveOutcome, begin, begin_transition, commit, dispatch_queue_wave_in,
     is_safe_id, load_event, parse_settings, plan_roster, queue_release_stop_key,
-    require_seed_state, require_state, validate_plan_assignments,
+    queue_tracks_out_in, require_seed_state, require_state, start_queue_title_round_in,
+    validate_plan_assignments,
 };
 use crate::delivery::enqueue_effect;
 use crate::effects::Effect;
@@ -139,7 +140,8 @@ pub fn signup(
                 return Ok(());
             }
             Membership::Seeded | Membership::Active => return Err(EngineError::AlreadySeeded),
-            Membership::Left | Membership::Removed => return Err(EngineError::ParticipantLeft),
+            Membership::Left => return Err(EngineError::ParticipantLeft),
+            Membership::Removed => return Err(EngineError::ParticipantRemoved),
         }
     }
     ParticipantRepo::upsert(
@@ -385,6 +387,26 @@ pub(crate) fn fill_in_pack_caption(filename: &str, extensions: &[String]) -> Str
         filename,
         extensions,
         "Send the file here, not the zip, when your track arrives.",
+    )
+}
+
+/// The pack caption for a person who joined by sending the seed first
+/// (D-125). The seed is in, so the third step waits for the next track.
+pub(crate) fn pack_after_file_caption(filename: &str, extensions: &[String]) -> String {
+    pack_steps(
+        filename,
+        extensions,
+        "Send the file here, not the zip, when the next track arrives.",
+    )
+}
+
+/// The caption of the pack post in the announcement channel (D-125). It
+/// names the file and how to join, and it asks nobody for a seed in public.
+pub(crate) fn pack_channel_caption(filename: &str, extensions: &[String]) -> String {
+    pack_steps(
+        filename,
+        extensions,
+        "Run /swap join here, then send your track to the bot in a direct message.",
     )
 }
 
@@ -953,10 +975,32 @@ pub fn start_queue_event(
     Ok(wave)
 }
 
+/// What one stop of the queue did (D-125). The host shows the counts on
+/// Mission control and on the blocked reveal card.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QueueStopOutcome {
+    /// Turns that stay open after the stop; their people were told.
+    pub open_turns: usize,
+    /// Tracks that never reached the end of the queue.
+    pub tracks_out: usize,
+    /// Final editors that got a title ask.
+    pub titles_asked: usize,
+    /// The deadline of the title round.
+    pub title_due_at: Option<i64>,
+    /// True when the queue was already stopped; nothing changed.
+    pub already_stopped: bool,
+    pub effects: Vec<Effect>,
+}
+
 /// Stop the queue. The host keeps the event active, but the queue sends
 /// no further offers until a new start. Open offers and claimed turns finish
-/// (D-033).
-pub fn stop_queue_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineError> {
+/// (D-033). D-125: the stop tells the people with open turns, starts the short
+/// title round, and reports what it stopped.
+pub fn stop_queue_event(
+    db: &Db,
+    event_id: &str,
+    now: i64,
+) -> Result<QueueStopOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(&event, EventState::Active, "queue stop", "active")?;
     if parse_settings(&event)?.mode != Mode::Queue {
@@ -972,7 +1016,43 @@ pub fn stop_queue_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineE
             expected: "active",
         });
     }
+    let open = AssignmentRepo::list_active(&transaction, event_id)?;
+    let tracks_out = queue_tracks_out_in(&transaction, event_id)?.len();
+    // A second stop changes nothing and sends no second message.
+    if MetaRepo::get(&transaction, &queue_release_stop_key(event_id))?.is_some() {
+        commit(transaction)?;
+        return Ok(QueueStopOutcome {
+            open_turns: open.len(),
+            tracks_out,
+            already_stopped: true,
+            title_due_at: super::titles::queue_title_deadline(db, event_id)?,
+            ..QueueStopOutcome::default()
+        });
+    }
     MetaRepo::set(&transaction, &queue_release_stop_key(event_id), "1")?;
+    let mut effects = Vec::new();
+    for assignment in &open {
+        let turn = crate::copy::turn_name(&transaction, assignment);
+        let effect = Effect::Dm {
+            user_id: assignment.participant_id.clone(),
+            content: crate::copy::queue_stopped_turn(
+                turn,
+                assignment.status,
+                assignment
+                    .claim_deadline_at
+                    .or(assignment.due_at)
+                    .unwrap_or(now),
+            ),
+            file_ask: false,
+        };
+        enqueue_effect(&transaction, event_id, &effect, now)?;
+        effects.push(effect);
+    }
+    // D-125: each track's final editor is asked to name it with a short
+    // deadline before Publish.
+    let title_effects = start_queue_title_round_in(&transaction, event_id, now)?;
+    let title_due_at = super::titles::queue_title_deadline_in(&transaction, event_id)?;
+    effects.extend(title_effects.iter().cloned());
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -980,10 +1060,24 @@ pub fn stop_queue_event(db: &Db, event_id: &str, now: i64) -> Result<(), EngineE
         "Host",
         "Async queue stopped",
         None,
-        "{}",
+        &serde_json::json!({
+            "openTurns": open.len(),
+            "tracksOut": tracks_out,
+            "titlesAsked": title_effects.len(),
+            "titleDueAt": title_due_at,
+        })
+        .to_string(),
     )?;
     commit(transaction)?;
-    Ok(())
+    status_post::refresh_quietly(db, event_id, None, now);
+    Ok(QueueStopOutcome {
+        open_turns: open.len(),
+        tracks_out,
+        titles_asked: title_effects.len(),
+        title_due_at,
+        already_stopped: false,
+        effects,
+    })
 }
 
 #[cfg(test)]

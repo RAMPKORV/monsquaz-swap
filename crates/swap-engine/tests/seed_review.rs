@@ -7,8 +7,8 @@
 use swap_db::{AuditRepo, Db, DeliveryRepo};
 use swap_engine::{
     EngineError, EventSettings, JoinRequest, PassthroughPreparer, create_event_with_secret,
-    decide_seed_review, join_with_seed, open_seed_round, record_seed_review, review_card,
-    seed_reviews, upload_pack,
+    decide_seed_review, join_with_seed, lock_roster, open_seed_round, record_seed_review,
+    review_card, seed_reviews, upload_pack,
 };
 use swap_files::{BlobStore, FileError, FileKind, module_profile};
 
@@ -266,6 +266,40 @@ fn a_resend_ask_is_audited_and_carries_no_review_mark() {
             "the participant ask must not name the mark: {text}"
         );
     }
+}
+
+// scenario: The pack review ask is disabled after the first step closes
+#[test]
+fn a_resend_ask_is_disabled_after_round_one_closes() {
+    let fixture = pack_fixture();
+    let seed = it_module(&["Bass", "Lead"], "kick", b"1234");
+    let track = submit_seed(&fixture, "user-hana", "Hana", &seed);
+    review(&fixture, &track, "user-hana", "Hana", &seed).expect("a review mark");
+    submit_seed(
+        &fixture,
+        "user-bea",
+        "Bea",
+        &it_module(&["Bass"], "kick", b"5678"),
+    );
+    lock_roster(&fixture.db, EVENT, 2_000).unwrap();
+    let reason = swap_engine::seed_review::resend_blocked_reason(&fixture.db, EVENT)
+        .unwrap()
+        .expect("the closed step names a reason");
+    assert!(reason.contains("Round 1 is closed"), "{reason}");
+    assert!(reason.contains("Reopen Round 1"), "{reason}");
+    assert!(matches!(
+        decide_seed_review(&fixture.db, EVENT, &track, false, "Robin", 2_010),
+        Err(swap_engine::seed_review::SeedReviewError::ResendBlocked(_))
+    ));
+    assert!(
+        seed_reviews(&fixture.db, EVENT)
+            .unwrap()
+            .iter()
+            .any(|review| review.track_code == track),
+        "the blocked ask keeps the card open"
+    );
+    // The host can still keep the seed after the close.
+    decide_seed_review(&fixture.db, EVENT, &track, true, "Robin", 2_020).unwrap();
 }
 
 #[test]

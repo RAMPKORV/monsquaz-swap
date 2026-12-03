@@ -203,7 +203,7 @@ Feature: Claim and submit delivery
   Scenario: A thread message with no visible file gets one hint
     Given a participant with a private thread
     When the participant sends a thread message in which the bot sees no file
-    Then the bot sends one hint to mention the bot with the file
+    Then the bot sends one hint to send the file or the link alone with the mention
     And the bot sends no second hint for a later message on the same day
     And the bot sends a new hint for a message on a later day
     And the bot does not answer in another channel

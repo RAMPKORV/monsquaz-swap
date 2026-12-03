@@ -336,6 +336,13 @@ impl HeadlessApp {
             .map_err(|error| error.to_string())
     }
 
+    /// D-125: the host stops the queue through the app, not the engine
+    /// directly. Returns what the stop reported.
+    pub fn stop_queue(&self, event_id: &str) -> Result<swap_engine::QueueStopOutcome, String> {
+        swap_engine::stop_queue_event(&self.db(), event_id, self.now())
+            .map_err(|error| error.to_string())
+    }
+
     pub fn dispatch_queue_wave(&self, event_id: &str) -> Result<usize, String> {
         swap_engine::dispatch_queue_wave(&self.db(), event_id, self.now())
             .map(|outcome| outcome.offers)

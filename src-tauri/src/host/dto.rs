@@ -111,6 +111,8 @@ pub struct SeedReviewDto {
     /// One line that tells the host what to do.
     pub(super) fix: String,
     pub(super) flagged_at: i64,
+    /// D-125: why the ask for a new seed is disabled, or None while it is open.
+    pub(super) resend_blocked_reason: Option<String>,
 }
 
 /// One hole in the open round that has no assignment row (MSW-259).
@@ -179,6 +181,9 @@ pub struct QueueOverviewDto {
     /// D-124: the host stopped the queue, or no offer can be made and no turn
     /// is open.
     pub(super) done: bool,
+    /// D-125: the tracks the stop confirmation names. Zero once the queue is
+    /// done or the host stopped it.
+    pub(super) tracks_out: usize,
 }
 
 #[derive(Debug, Serialize)]

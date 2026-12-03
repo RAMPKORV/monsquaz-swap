@@ -611,6 +611,65 @@ pub(crate) fn queue_wave_offers_in(
     Ok(offers)
 }
 
+/// What a queue can still do, for participant and host copy (D-125).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueuePhase {
+    /// The queue can still send an offer now or later.
+    Running,
+    /// The host stopped the queue.
+    Stopped,
+    /// Every track is resolved and no offer can go out.
+    Done,
+}
+
+/// Read the queue phase. A stopped queue is stopped even while it is paused.
+/// A paused queue that is not stopped reads as running: the state says that
+/// the host paused it.
+pub fn queue_phase(db: &Db, event_id: &str, now: i64) -> Result<QueuePhase, EngineError> {
+    let event = load_event(db, event_id)?;
+    queue_phase_in(db.conn(), event_id, event.state, now)
+}
+
+/// [`queue_phase`] on a connection.
+pub(crate) fn queue_phase_in(
+    conn: &Connection,
+    event_id: &str,
+    state: EventState,
+    now: i64,
+) -> Result<QueuePhase, EngineError> {
+    if queue_stopped(conn, event_id)? {
+        return Ok(QueuePhase::Stopped);
+    }
+    if state != EventState::Active
+        || !AssignmentRepo::list_active(conn, event_id)?.is_empty()
+        || queue_has_paused_people(conn, event_id)?
+    {
+        return Ok(QueuePhase::Running);
+    }
+    if queue_wave_offers_in(conn, event_id, now)? == 0 {
+        return Ok(QueuePhase::Done);
+    }
+    Ok(QueuePhase::Running)
+}
+
+/// True when an active queue participant paused their own offers. The queue
+/// can resume them, so it is not done (D-125).
+fn queue_has_paused_people(conn: &Connection, event_id: &str) -> Result<bool, EngineError> {
+    Ok(ParticipantRepo::list_for_event(conn, event_id)?
+        .iter()
+        .any(|p| {
+            p.membership == Membership::Active
+                && p.role == Role::Participant
+                && p.readiness == Readiness::Paused
+        }))
+}
+
+/// True when the host stopped the queue (D-125). The stop stays until the
+/// host starts a new queue.
+pub(crate) fn queue_stopped_in(conn: &Connection, event_id: &str) -> Result<bool, EngineError> {
+    queue_stopped(conn, event_id)
+}
+
 /// True when the queue can take no more offers now: the host stopped it, or
 /// no wave can offer a track and no turn is open (D-124). A paused queue is
 /// not done, because the host can resume it.
@@ -633,7 +692,10 @@ pub(crate) fn queue_done_in(
     if queue_stopped(conn, event_id)? {
         return Ok(true);
     }
-    if state != EventState::Active || !AssignmentRepo::list_active(conn, event_id)?.is_empty() {
+    if state != EventState::Active
+        || !AssignmentRepo::list_active(conn, event_id)?.is_empty()
+        || queue_has_paused_people(conn, event_id)?
+    {
         return Ok(false);
     }
     Ok(queue_wave_offers_in(conn, event_id, now)? == 0)

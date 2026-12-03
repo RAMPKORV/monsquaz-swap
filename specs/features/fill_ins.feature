@@ -219,7 +219,21 @@ Feature: Skips and fill-ins
     Then the app refuses the file
     And the fill-in keeps the track
 
+  # D-125: a pause freezes manual fill-in appointment.
+  Scenario: A pause freezes a manual fill-in
+    Given a stranded track in an active round
+    And a paused event
+    When the host opens the fill-in review
+    Then the review offers no appointment
+    And the app refuses the appointment with a state error
+
   Scenario: The empty fill-in review does not pass on Enter
+    Given a stranded track
+    And no person can take a fill-in turn
+    When the host opens the fill-in review
+    And the host presses Enter
+    Then the app does not pass the track
+
     Given a stranded track
     And no person can take a fill-in turn
     When the host opens the fill-in review

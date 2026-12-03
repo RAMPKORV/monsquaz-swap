@@ -7,7 +7,7 @@ use swap_db::{
 };
 use swap_engine::{
     EventSettings, Mode, fill_in_candidates, next_queue_release, paused_since, pending_late_seeds,
-    queue_coverage, queue_done, queue_release_wall_times, unresolved_turns,
+    queue_coverage, queue_done, queue_release_wall_times, queue_tracks_out, unresolved_turns,
     unresolved_turns_for_rounds,
 };
 use tauri::{AppHandle, Manager, State};
@@ -1154,6 +1154,11 @@ pub(super) fn mission_control_with_health(
         // D-124: the page knows when the queue is done, so it never says a
         // batch is next after the last turn.
         let done = queue_done(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+        // D-125: the stop confirmation names what stops. The list is empty
+        // once the queue is done, so the action never reads "0 tracks".
+        let tracks_out = queue_tracks_out(db, &event.id, now_secs())
+            .map_err(|error| error.to_string())?
+            .len();
         let mut counts: std::collections::BTreeMap<String, usize> =
             std::collections::BTreeMap::new();
         for gap in &coverage.gaps {
@@ -1190,6 +1195,7 @@ pub(super) fn mission_control_with_health(
             next_wave: release.map(|release| release.batch).unwrap_or(0),
             next_release_at: release.map(|release| release.next_at).unwrap_or(0),
             done,
+            tracks_out,
         })
     } else {
         None
@@ -1256,6 +1262,10 @@ pub(super) fn mission_control_with_health(
 
 /// The open starter pack review marks of one event (MSW-124).
 pub(super) fn seed_reviews(db: &Db, event_id: &str) -> Result<Vec<SeedReviewDto>, String> {
+    // D-125: after the first step closes, the ask is disabled and names the
+    // step that the host must reopen. The engine owns the sentence.
+    let blocked = swap_engine::seed_review::resend_blocked_reason(db, event_id)
+        .map_err(|error| error.to_string())?;
     Ok(swap_engine::seed_reviews(db, event_id)
         .map_err(|error| error.to_string())?
         .into_iter()
@@ -1265,6 +1275,7 @@ pub(super) fn seed_reviews(db: &Db, event_id: &str) -> Result<Vec<SeedReviewDto>
             reasons: review.reasons,
             fix: review.fix,
             flagged_at: review.flagged_at,
+            resend_blocked_reason: blocked.clone(),
         })
         .collect())
 }

@@ -190,6 +190,15 @@ pub enum PendingDelivery {
         content: String,
         buttons: Vec<Button>,
     },
+    /// The starter pack in the announcement channel (D-125), so anyone can
+    /// download it. The worker reads the bytes from the store at send time.
+    /// It is last, because the payload encodes the variant index.
+    ChannelPack {
+        channel_id: String,
+        filename: String,
+        sha256: String,
+        content: String,
+    },
 }
 
 /// The Meta key that holds the message id of one person's track card.
@@ -272,6 +281,8 @@ pub fn track_card_state(
             )
         }
         AssignmentStatus::Submitted => {
+            let paused = ParticipantRepo::get(conn, event_id, user_id)?
+                .is_some_and(|participant| participant.readiness == swap_core::Readiness::Paused);
             let waiting = crate::engine::titles_waiting_in(conn, event_id, user_id)
                 .map(|(codes, _)| codes.contains(&assignment.track_code))
                 .unwrap_or(false);
@@ -285,7 +296,7 @@ pub fn track_card_state(
             };
             (
                 content,
-                crate::preferences::track_card_closed_buttons(event_id, &assignment.id),
+                crate::preferences::track_card_closed_buttons(event_id, &assignment.id, paused),
             )
         }
         // A turn that ended after the claim retires its card. Without this
@@ -500,6 +511,7 @@ impl PendingDelivery {
             | Self::CoHostCard { user_id, .. } => Some(user_id),
             Self::Channel { .. }
             | Self::ChannelFile { .. }
+            | Self::ChannelPack { .. }
             | Self::StatusPost { .. }
             | Self::HostAlert { .. } => None,
         }
@@ -521,6 +533,7 @@ impl PendingDelivery {
             Self::CoHostCard { .. } => "cohost_card",
             Self::ClaimReminder { .. } => "claim_reminder",
             Self::ChannelFile { .. } => "channel_file",
+            Self::ChannelPack { .. } => "channel_pack",
             Self::RevealDm { .. } => "reveal_dm",
             Self::TrackCard { .. } | Self::TurnCard { .. } => "track_card",
             Self::StatusPost { .. } => "status_post",
@@ -593,6 +606,9 @@ impl PendingDelivery {
                 bytes,
                 ..
             } => format!("channel_file:{channel_id}:{filename}:{}", sha256_hex(bytes)),
+            Self::ChannelPack {
+                channel_id, sha256, ..
+            } => format!("channel_pack:{channel_id}:{sha256}"),
             Self::Left { user_id, event_id } => format!("left:{event_id}:{user_id}:{now}"),
             Self::Removed { user_id, event_id } => {
                 format!("removed:{event_id}:{user_id}:{now}")
@@ -929,7 +945,7 @@ pub fn change_limit_line(maximum: u32, can_change: bool) -> String {
 /// `phase` names the open round or the state between rounds.
 pub fn fill_in_welcome(
     event_name: &str,
-    maximum: u32,
+    maximum: Option<u32>,
     phase: &str,
     pack: bool,
     open_schedule: bool,
@@ -939,12 +955,16 @@ pub fn fill_in_welcome(
     } else {
         ""
     };
+    let cap_line = match maximum {
+        Some(maximum) => crate::delivery::change_limit_line(maximum, false),
+        None => "The number of tracks you can claim follows the tracks in the event. The host sets this number.".to_string(),
+    };
     crate::copy::name_event(
         event_name,
         &format!(
             "You're in. {phase}{pack_line} {}\n{}\n{}\n{}",
             crate::copy::fill_in_notice(),
-            change_limit_line(maximum, false),
+            cap_line,
             crate::copy::join_rules(open_schedule),
             crate::copy::second_account_rule()
         ),
@@ -1571,6 +1591,7 @@ impl DeliveryWorker {
             }
             PendingDelivery::Channel { .. }
             | PendingDelivery::ChannelFile { .. }
+            | PendingDelivery::ChannelPack { .. }
             | PendingDelivery::StatusPost { .. }
             | PendingDelivery::CoHostCard { .. }
             | PendingDelivery::HostAlert { .. } => {
@@ -2539,6 +2560,29 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::ChannelPack {
+            channel_id,
+            filename,
+            sha256,
+            content,
+        } => {
+            let bytes = store
+                .read(sha256)
+                .map_err(|error| DiscordError::Other(error.to_string()))?;
+            discord
+                .send_file_to_channel(
+                    &DiscordChannelId::new(channel_id.clone()),
+                    OutboundFile {
+                        nonce: nonce.clone(),
+                        buttons: Vec::new(),
+                        filename: filename.clone(),
+                        bytes,
+                        caption: content.clone(),
+                    },
+                )
+                .await
+                .map(Some)
+        }
         PendingDelivery::Prompt {
             user_id,
             event_id,
@@ -2847,6 +2891,7 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::CoHostCard { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
+        | PendingDelivery::ChannelPack { .. }
         | PendingDelivery::StatusPost { .. }
         | PendingDelivery::HostAlert { .. } => None,
     }

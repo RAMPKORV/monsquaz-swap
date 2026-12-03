@@ -284,6 +284,24 @@ fn a_leaver_can_ask_the_host_to_restore_them_one_time() {
     );
 }
 
+// scenario: A removed person cannot ask for a restore
+#[test]
+fn a_removed_person_cannot_ask_for_a_restore() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let person = user(0);
+    remove_event(&fixture.db, EVENT, &person, RemoveReason::Other, T4 + 2).unwrap();
+    assert!(matches!(
+        swap_engine::leave::ask_restore(&fixture.db, EVENT, &person, T4 + 3),
+        Err(EngineError::ParticipantRemoved)
+    ));
+    assert!(
+        swap_db::HostDecisionRepo::get(fixture.db.conn(), &format!("restore:{person}"))
+            .unwrap()
+            .is_none(),
+        "a removed person raises no restore card"
+    );
+}
+
 // A host restores a person who asked to come back.
 #[test]
 fn the_host_restore_button_works_after_the_person_asked() {

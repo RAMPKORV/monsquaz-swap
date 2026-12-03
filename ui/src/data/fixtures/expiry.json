@@ -1370,6 +1370,7 @@
         "possiblePairs": 90,
         "targetHandoffs": 40,
         "tracks": 10,
+        "tracksOut": 10,
         "waitingClaims": 40
       },
       "rounds": [],

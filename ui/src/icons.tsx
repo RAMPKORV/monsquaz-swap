@@ -24,6 +24,7 @@ export type IconName =
   | "download"
   | "pause"
   | "play"
+  | "stop"
   | "lock"
   | "file"
   | "copy"
@@ -151,6 +152,12 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M10 9v6M14 9v6" />
+    </>
+  ),
+  stop: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <rect x="9" y="9" width="6" height="6" rx="1" />
     </>
   ),
   lock: (

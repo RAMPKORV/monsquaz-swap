@@ -100,6 +100,24 @@ pub fn open_seed_round(
     if pack.is_some() {
         PackRepo::lock(&transaction, event_id, now)?;
     }
+    // D-125: the starter pack is posted in the announcement channel, so
+    // anyone can download it, including a person who joins by sending a file.
+    if let (Some(pack), Some(channel_id)) = (&pack, channel_id) {
+        enqueue_pending(
+            &transaction,
+            event_id,
+            &PendingDelivery::ChannelPack {
+                channel_id: channel_id.to_string(),
+                filename: pack.filename.clone(),
+                sha256: pack.sha256.clone(),
+                content: crate::engine::pack_channel_caption(
+                    &pack.filename,
+                    &settings.track_extensions(),
+                ),
+            },
+            now,
+        )?;
+    }
     // Item 21: every early signup hears once that Round 1 started, with the
     // action and the deadline. With a pack, the pack is that message. A person
     // whose seed the host already added needs to do nothing.
@@ -424,7 +442,8 @@ pub fn add_seeded_person_as(
     let existing = ParticipantRepo::get(db.conn(), request.event_id, request.user_id)?;
     if let Some(existing) = &existing {
         match existing.membership {
-            Membership::Left | Membership::Removed => return Err(EngineError::ParticipantLeft),
+            Membership::Left => return Err(EngineError::ParticipantLeft),
+            Membership::Removed => return Err(EngineError::ParticipantRemoved),
             // A signed-up person may receive a host-added seed before joining
             // closes. A seeded or active person already has one.
             Membership::SignedUp => {}
@@ -666,10 +685,12 @@ pub fn join_with_seed_from(
     let secret_hex = EventRepo::secret_hex(db.conn(), request.event_id)?;
 
     let existing = ParticipantRepo::get(db.conn(), request.event_id, request.user_id)?;
-    if let Some(existing) = &existing
-        && matches!(existing.membership, Membership::Left | Membership::Removed)
-    {
-        return Err(EngineError::ParticipantLeft);
+    if let Some(existing) = &existing {
+        match existing.membership {
+            Membership::Left => return Err(EngineError::ParticipantLeft),
+            Membership::Removed => return Err(EngineError::ParticipantRemoved),
+            _ => {}
+        }
     }
 
     let tracks = TrackRepo::list_for_event(db.conn(), request.event_id)?;

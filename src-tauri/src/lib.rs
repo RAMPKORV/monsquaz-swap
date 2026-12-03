@@ -276,6 +276,7 @@ pub fn run() {
             host::host_decide_expiry,
             host::host_start_event,
             host::host_start_queue_event,
+            host::host_stop_queue,
             host::host_create_event,
             host::host_delete_event,
             host::host_update_event,

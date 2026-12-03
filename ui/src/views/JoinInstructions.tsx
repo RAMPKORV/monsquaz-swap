@@ -41,8 +41,11 @@ export function joinMessageText({
       seedStep,
     ),
     openSchedule
-      ? // D-114: no participant message promises secrecy in the open schedule.
-        "Open schedule: this event is not anonymous. Everyone can see who edits which track in each round."
+      ? // D-114, D-125: no participant message promises secrecy in the open
+        // schedule. Queue mode shows who edited what so far.
+        mode === "Queue"
+        ? "Open schedule: this event is not anonymous. Everyone can see who edited which track so far."
+        : "Open schedule: this event is not anonymous. Everyone can see who edits which track in each round."
       : "",
   ]
     .filter(Boolean)
@@ -166,7 +169,9 @@ export function JoinInstructions({
       {showOpenBanner ? (
         <div className="banner banner--warn" role="status">
           This event uses an open schedule. It is not anonymous between participants: everyone can
-          see who edits which track in each round.
+          {mode === "Queue"
+            ? " see who edited which track so far."
+            : " see who edits which track in each round."}
         </div>
       ) : null}
       {note ? (

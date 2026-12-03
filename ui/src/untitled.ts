@@ -11,13 +11,14 @@ export function untitledTracks(album: RevealAlbumTrack[]): RevealAlbumTrack[] {
 }
 
 /**
- * The album label for a track, titled or not. An untitled track names its seed
- * owner (D-113), or its album position while names are hidden, so two seeds
- * never read the same.
+ * The album label for a track, titled or not. D-125: an untitled track reads
+ * as its seed owner's track, the same label that the reveal post and the cover
+ * use. With names hidden it keeps the album position, so two seeds never read
+ * the same.
  */
 export function trackLabel(track: RevealAlbumTrack, hideNames = false): string {
   return (
     track.title?.trim() ||
-    (hideNames ? `Untitled track ${track.position}` : `Untitled · ${trackOf(track.seedOwnerName)}`)
+    (hideNames ? `Untitled track ${track.position}` : trackOf(track.seedOwnerName))
   );
 }

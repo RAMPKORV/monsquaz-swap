@@ -411,8 +411,10 @@ The reveal model checks:
 - `StreamSafeDefault`: stream-safe is on at Init. While it is on, the presenter
   has no identity or assignment fact. It turns off only after host
   confirmation, before or after publish.
-- `PublishedImpliesPlanComplete`: a reveal is published only after the plan is
-  complete.
+- `PublishedImpliesPlanComplete`: in rounds mode, a reveal is published only
+  after the plan is complete.
+- `PublishedImpliesQueueDone`: in queue mode, a reveal is published only after
+  every turn is resolved and the queue is stopped or finished (D-124, D-125).
 - `PublishedImpliesCommitmentVerified`: a reveal is published only after the
   commitment is verified.
 - `TypeOK`: every variable has the expected shape.
@@ -741,7 +743,8 @@ the exchange matching), `NoRepeat`, `NoOwnTrack`, `GroupContainment`, and
 `NoIdentityBeforeReveal` (a hidden-mode assignment leak, open-mode owner,
 title, and comment leaks, and a seed owner as an open assignment),
 `StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
-`NoBlockedPressPublishes`, `PublishedImpliesPlanComplete`, and
+`NoBlockedPressPublishes`, `PublishedImpliesPlanComplete`,
+`PublishedImpliesQueueDone`, and
 `PublishedImpliesCommitmentVerified`.
 
 The fill-in set has 29 distinct mutations and breaks `TypeOK`, `NoRepeat`

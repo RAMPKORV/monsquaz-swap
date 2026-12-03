@@ -60,7 +60,16 @@ Also capture:
 - the Reopen Round 1 confirmation over a draft schedule, and the same card
   with Reopen as a secondary action (D-124);
 - the queue reveal preview while tracks are still out, with Publish off and
-  each track named (D-124).
+  each track named (D-124);
+- the Stop the queue confirmation on mission control and on the blocked reveal
+  card, with the still-out count (D-125);
+- the participant menu after the lock, with away dates as a pointer to Pause
+  offers (D-125);
+- Hide names in the Publish dialog blockers and in the restore preview, with
+  no person name and distinct labels (D-125);
+- queue setup with the open schedule history copy, the pack post in the
+  announcement channel, and the pack review ask disabled after the close
+  (D-125).
 
 ## Deterministic gate
 

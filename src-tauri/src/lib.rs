@@ -335,6 +335,15 @@ mod tests {
         let sources = [
             ("lib.rs", include_str!("lib.rs")),
             ("host.rs", include_str!("host.rs")),
+            ("host/audit.rs", include_str!("host/audit.rs")),
+            ("host/decisions.rs", include_str!("host/decisions.rs")),
+            ("host/dto.rs", include_str!("host/dto.rs")),
+            ("host/mission.rs", include_str!("host/mission.rs")),
+            ("host/people.rs", include_str!("host/people.rs")),
+            ("host/planner.rs", include_str!("host/planner.rs")),
+            ("host/proxy.rs", include_str!("host/proxy.rs")),
+            ("host/reveal.rs", include_str!("host/reveal.rs")),
+            ("host/setup.rs", include_str!("host/setup.rs")),
             ("backup_host.rs", include_str!("backup_host.rs")),
             ("setup_host.rs", include_str!("setup_host.rs")),
         ];

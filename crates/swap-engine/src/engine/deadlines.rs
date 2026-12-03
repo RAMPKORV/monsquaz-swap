@@ -1,0 +1,1370 @@
+//! Deadlines: extensions, host decisions, expiry policy, and the deadline tick.
+
+use swap_core::{AssignmentStatus, EventState, TrackState};
+use swap_db::{
+    AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, DeadlineRepo, EventRepo,
+    ExpiredPairRecord, ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, HostDecisionRecord,
+    HostDecisionRepo, ParticipantRepo, RoundRepo, SeenRepo, TrackRepo,
+};
+
+use super::{
+    EngineError, begin, commit, deadline_clock, dispatch_queue_release, expired_offer_text,
+    is_held, load_event, move_track, open_event_in, outage_holds, parse_settings, require_actor,
+    require_open_event, skip_in, with_actor,
+};
+use crate::delivery::enqueue_effect;
+use crate::effects::{Effect, PromptAction};
+use crate::fill_in::is_fill_in_turn;
+use crate::settings::{EventSettings, ExtensionPolicy, Mode};
+use crate::status_post;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DeadlineReport {
+    pub overdue: usize,
+    pub reminders: usize,
+    pub decisions: usize,
+    pub expired_offers: usize,
+    /// Claimed queue turns that the tick resolved as seen (MSW-280).
+    pub missed_edits: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtensionStatus {
+    Approved,
+    PendingHost,
+    Refused,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtensionOutcome {
+    pub status: ExtensionStatus,
+    pub due_at: Option<i64>,
+    pub decision_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeadlineDecisionOutcome {
+    pub action: String,
+    pub due_at: Option<i64>,
+}
+
+/// The number of extensions one turn can receive.
+pub const MAX_EXTENSIONS: i64 = 2;
+
+/// The lengths a host can extend one turn by: whole hours, from 1 hour to
+/// 7 days (D-098). The deadline card offers 1, 3, 6, 12, and 24 hours and a
+/// field for another length. A participant's own request stays at the fixed
+/// lengths in `request_extension`.
+pub const HOST_EXTENSION_HOURS: std::ops::RangeInclusive<i64> = 1..=168;
+
+pub fn request_extension(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    hours: i64,
+    now: i64,
+    notify: bool,
+) -> Result<ExtensionOutcome, EngineError> {
+    if !matches!(hours, 1 | 6 | 12) {
+        return Err(EngineError::InvalidExtensionHours);
+    }
+    let event = load_event(db, event_id)?;
+    require_open_event(&event, "extension")?;
+    let transaction = begin(db)?;
+    open_event_in(&transaction, event_id, "extension")?;
+    let assignment = AssignmentRepo::latest_for_participant(&transaction, event_id, user_id)?
+        .ok_or(EngineError::NoActiveAssignment)?;
+    if !matches!(
+        assignment.status,
+        AssignmentStatus::Claimed | AssignmentStatus::Overdue
+    ) {
+        return Err(EngineError::NoActiveAssignment);
+    }
+    let track = TrackRepo::get(&transaction, event_id, &assignment.track_code)?
+        .ok_or_else(|| EngineError::NoFile(assignment.track_code.clone()))?;
+    if track.state != TrackState::InCustody {
+        return Err(EngineError::WrongAssignmentState(assignment.status));
+    }
+    let due_at = assignment.due_at.ok_or(EngineError::NoDeadline)?;
+    DeadlineRepo::ensure(&transaction, &assignment.id)?;
+    let deadline =
+        DeadlineRepo::get(&transaction, &assignment.id)?.ok_or_else(|| EngineError::NoDeadline)?;
+    if deadline.extension_count >= MAX_EXTENSIONS {
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            "worker",
+            "Extension refused",
+            None,
+            &serde_json::json!({ "reason": "The bot refused the extension request.", "assignmentId": assignment.id })
+                .to_string(),
+        )?;
+        if notify {
+            enqueue_effect(
+                &transaction,
+                event_id,
+                &Effect::Dm {
+                    user_id: user_id.to_string(),
+                    content: crate::copy::no_more_extensions(
+                        crate::copy::turn_name(&transaction, &assignment),
+                        due_at,
+                        now,
+                    ),
+                },
+                now,
+            )?;
+        }
+        commit(transaction)?;
+        return Ok(ExtensionOutcome {
+            status: ExtensionStatus::Refused,
+            due_at: None,
+            decision_id: None,
+        });
+    }
+    if let Some(open) =
+        HostDecisionRepo::open_for_assignment(&transaction, &assignment.id, "extension")?
+    {
+        commit(transaction)?;
+        return Ok(ExtensionOutcome {
+            status: ExtensionStatus::PendingHost,
+            due_at: Some(due_at),
+            decision_id: Some(open.id),
+        });
+    }
+    // D-118: the first request of up to 6 hours is approved at once only when
+    // the host chose that policy. By default every request asks the host.
+    let auto_first = EventRepo::get(&transaction, event_id)?
+        .map(|event| parse_settings(&event))
+        .transpose()?
+        .is_some_and(|settings| settings.extension_policy == ExtensionPolicy::AutoFirstSixHours);
+    if auto_first
+        && assignment.status == AssignmentStatus::Claimed
+        && deadline.extension_count == 0
+        && hours <= 6
+    {
+        let base = due_at.max(deadline_clock(&transaction, event_id, now)?);
+        let new_due = base + hours * 3_600;
+        if !AssignmentRepo::extend(&transaction, &assignment.id, new_due, now)? {
+            return Err(EngineError::NoActiveAssignment);
+        }
+        DeadlineRepo::increment_extension(&transaction, &assignment.id)?;
+        if let Some(open) =
+            HostDecisionRepo::open_for_assignment(&transaction, &assignment.id, "overdue")?
+        {
+            HostDecisionRepo::close(
+                &transaction,
+                &open.id,
+                "addressed",
+                now,
+                "extension approved",
+            )?;
+        }
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            "worker",
+            "Extension approved",
+            None,
+            &serde_json::json!({
+                "hours": hours,
+                "assignmentId": assignment.id,
+                "reason": "The bot approved the extension request."
+            })
+            .to_string(),
+        )?;
+        // The host hears about every confirmed request, also when the first
+        // extension is approved without a decision card.
+        enqueue_effect(
+            &transaction,
+            event_id,
+            &Effect::HostAlert {
+                key: format!("extension-approved:{}:{now}", assignment.id),
+                content: format!(
+                    "A participant took {hours} more hours for a track. The new deadline is <t:{new_due}:f>."
+                ),
+            },
+            now,
+        )?;
+        if notify {
+            enqueue_effect(
+                &transaction,
+                event_id,
+                &Effect::Dm {
+                    user_id: user_id.to_string(),
+                    content: format!(
+                        "You have {hours} more hours for {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
+                        crate::copy::turn_name(&transaction, &assignment).your()
+                    ),
+                },
+                now,
+            )?;
+        }
+        commit(transaction)?;
+        return Ok(ExtensionOutcome {
+            status: ExtensionStatus::Approved,
+            due_at: Some(new_due),
+            decision_id: None,
+        });
+    }
+    if let Some(open) =
+        HostDecisionRepo::open_for_assignment(&transaction, &assignment.id, "extension")?
+    {
+        commit(transaction)?;
+        return Ok(ExtensionOutcome {
+            status: ExtensionStatus::PendingHost,
+            due_at: Some(due_at),
+            decision_id: Some(open.id),
+        });
+    }
+    let decision_id = format!("{}:extension:{now}", assignment.id);
+    HostDecisionRepo::insert(
+        &transaction,
+        &HostDecisionRecord {
+            id: decision_id.clone(),
+            event_id: event_id.to_string(),
+            assignment_id: Some(assignment.id.clone()),
+            kind: "extension".to_string(),
+            status: "open".to_string(),
+            requested_hours: Some(hours),
+            created_at: now,
+            decided_at: None,
+            reason: None,
+        },
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        user_id,
+        "Extension requested",
+        None,
+        &serde_json::json!({ "hours": hours, "assignmentId": assignment.id }).to_string(),
+    )?;
+    crate::cohost_card::open_cards(
+        &transaction,
+        event_id,
+        &decision_id,
+        &crate::cohost_card::CardDecision::Extension {
+            decision_id: decision_id.clone(),
+            assignment_id: assignment.id.clone(),
+            track_code: assignment.track_code.clone(),
+            hours,
+        },
+        now,
+    )?;
+    enqueue_effect(
+        &transaction,
+        event_id,
+        &Effect::HostAlert {
+            key: decision_id.clone(),
+            content: "A participant requested an extension. Open the host decision card."
+                .to_string(),
+        },
+        now,
+    )?;
+    if notify {
+        enqueue_effect(
+            &transaction,
+            event_id,
+            &Effect::Dm {
+                user_id: user_id.to_string(),
+                content: format!(
+                    "You asked for {hours} more hours. You get a message here when the host decides."
+                ),
+            },
+            now,
+        )?;
+    }
+    commit(transaction)?;
+    Ok(ExtensionOutcome {
+        status: ExtensionStatus::PendingHost,
+        due_at: Some(due_at),
+        decision_id: Some(decision_id),
+    })
+}
+
+pub fn decide_extension(
+    db: &Db,
+    decision_id: &str,
+    approve: bool,
+    reason: &str,
+    now: i64,
+) -> Result<ExtensionOutcome, EngineError> {
+    decide_extension_as(
+        db,
+        decision_id,
+        approve,
+        reason,
+        now,
+        &crate::cohost::Actor::Host,
+    )
+}
+
+/// The audited form (MSW-266). A co-host approves or refuses an extension
+/// request through the same executor as every other decision.
+pub fn decide_extension_as(
+    db: &Db,
+    decision_id: &str,
+    approve: bool,
+    reason: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<ExtensionOutcome, EngineError> {
+    let transaction = begin(db)?;
+    let decision = HostDecisionRepo::get(&transaction, decision_id)?
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    if decision.status != "open" {
+        return Err(EngineError::DecisionNotOpen);
+    }
+    if decision.kind != "extension" {
+        return Err(EngineError::WrongDecisionKind(decision.kind));
+    }
+    let event = EventRepo::get(&transaction, &decision.event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(decision.event_id.clone()))?;
+    require_open_event(&event, "extension decision")?;
+    require_actor(&transaction, &decision.event_id, actor, now)?;
+    let assignment_id = decision
+        .assignment_id
+        .clone()
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    let assignment = AssignmentRepo::get(&transaction, &assignment_id)?
+        .ok_or_else(|| EngineError::AssignmentNotFound(assignment_id.clone()))?;
+    let track = TrackRepo::get(&transaction, &assignment.event_id, &assignment.track_code)?
+        .ok_or_else(|| EngineError::NoFile(assignment.track_code.clone()))?;
+    if track.state != TrackState::InCustody {
+        return Err(EngineError::WrongAssignmentState(assignment.status));
+    }
+    let due_at = assignment.due_at.ok_or(EngineError::NoDeadline)?;
+    if approve {
+        DeadlineRepo::ensure(&transaction, &assignment_id)?;
+        let deadline = DeadlineRepo::get(&transaction, &assignment_id)?
+            .ok_or_else(|| EngineError::NoDeadline)?;
+        if deadline.extension_count >= MAX_EXTENSIONS {
+            HostDecisionRepo::close(&transaction, decision_id, "refused", now, "extension limit")?;
+            AuditRepo::insert(
+                &transaction,
+                &decision.event_id,
+                now,
+                &actor.label(),
+                "Extension refused",
+                None,
+                &with_actor(
+                    serde_json::json!({ "reason": "extension limit", "assignmentId": assignment_id }),
+                    actor,
+                ),
+            )?;
+            enqueue_effect(
+                &transaction,
+                &decision.event_id,
+                &Effect::Dm {
+                    user_id: assignment.participant_id.clone(),
+                    content: crate::copy::no_more_extensions(
+                        crate::copy::turn_name(&transaction, &assignment),
+                        due_at,
+                        now,
+                    ),
+                },
+                now,
+            )?;
+            commit(transaction)?;
+            return Ok(ExtensionOutcome {
+                status: ExtensionStatus::Refused,
+                due_at: Some(due_at),
+                decision_id: Some(decision_id.to_string()),
+            });
+        }
+        let hours = decision.requested_hours.unwrap_or(6);
+        let clock = deadline_clock(&transaction, &decision.event_id, now)?;
+        let new_due = due_at.max(clock) + hours * 3_600;
+        if !AssignmentRepo::extend(&transaction, &assignment_id, new_due, now)? {
+            return Err(EngineError::NoActiveAssignment);
+        }
+        DeadlineRepo::increment_extension(&transaction, &assignment_id)?;
+        HostDecisionRepo::close(&transaction, decision_id, "approved", now, reason)?;
+        if let Some(open) =
+            HostDecisionRepo::open_for_assignment(&transaction, &assignment_id, "overdue")?
+        {
+            HostDecisionRepo::close(&transaction, &open.id, "addressed", now, reason)?;
+        }
+        AuditRepo::insert(
+            &transaction,
+            &decision.event_id,
+            now,
+            &actor.label(),
+            "Extension approved",
+            None,
+            &with_actor(
+                serde_json::json!({ "hours": hours, "assignmentId": assignment_id }),
+                actor,
+            ),
+        )?;
+        enqueue_effect(
+            &transaction,
+            &decision.event_id,
+            &Effect::Dm {
+                user_id: assignment.participant_id.clone(),
+                content: if actor.is_cohost() {
+                    format!(
+                        "You got {hours} more hours for {}. New deadline: <t:{new_due}:f>. Send the file here before then.",
+                        crate::copy::turn_name(&transaction, &assignment).your()
+                    )
+                } else {
+                    format!(
+                        "The host approved your extension for {}. New deadline: <t:{new_due}:f>. Send the file here before then.",
+                        crate::copy::turn_name(&transaction, &assignment).your()
+                    )
+                },
+            },
+            now,
+        )?;
+        commit(transaction)?;
+        return Ok(ExtensionOutcome {
+            status: ExtensionStatus::Approved,
+            due_at: Some(new_due),
+            decision_id: Some(decision_id.to_string()),
+        });
+    }
+    HostDecisionRepo::close(&transaction, decision_id, "refused", now, reason)?;
+    AuditRepo::insert(
+        &transaction,
+        &decision.event_id,
+        now,
+        &actor.label(),
+        "Extension refused",
+        None,
+        &with_actor(serde_json::json!({ "assignmentId": assignment_id }), actor),
+    )?;
+    enqueue_effect(
+        &transaction,
+        &decision.event_id,
+        &Effect::Dm {
+            user_id: assignment.participant_id.clone(),
+            content: if actor.is_cohost() {
+                if due_at > now {
+                    format!("You got no more time. Your deadline stays <t:{due_at}:f>.")
+                } else {
+                    "You got no more time. The edit deadline has passed. Send your file here now."
+                        .to_string()
+                }
+            } else if due_at > now {
+                format!("The host said no to more time. Your deadline stays <t:{due_at}:f>.")
+            } else {
+                "The host said no to more time. The edit deadline has passed. Send your file here now."
+                    .to_string()
+            },
+        },
+        now,
+    )?;
+    commit(transaction)?;
+    Ok(ExtensionOutcome {
+        status: ExtensionStatus::Refused,
+        due_at: Some(due_at),
+        decision_id: Some(decision_id.to_string()),
+    })
+}
+
+pub fn decide_deadline(
+    db: &Db,
+    assignment_id: &str,
+    action: &str,
+    hours: i64,
+    reason: &str,
+    now: i64,
+) -> Result<DeadlineDecisionOutcome, EngineError> {
+    decide_deadline_as(
+        db,
+        assignment_id,
+        action,
+        hours,
+        reason,
+        now,
+        &crate::cohost::Actor::Host,
+    )
+}
+
+/// Where a track goes after a missed turn. The host-appoints flow leaves an
+/// empty spot for the host; saying "the next person" there is false.
+fn missed_track_line(settings: &EventSettings) -> &'static str {
+    if settings.mode == crate::settings::Mode::Queue {
+        "The track goes back to the queue."
+    } else if settings.fill_in_flow == crate::settings::FillInFlow::AutoChain {
+        "The track goes on to its next person."
+    } else {
+        "The host chooses who takes the track next, or it goes on unchanged."
+    }
+}
+
+pub fn decide_deadline_as(
+    db: &Db,
+    assignment_id: &str,
+    action: &str,
+    hours: i64,
+    reason: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<DeadlineDecisionOutcome, EngineError> {
+    let transaction = begin(db)?;
+    let assignment = AssignmentRepo::get(&transaction, assignment_id)?
+        .ok_or_else(|| EngineError::AssignmentNotFound(assignment_id.to_string()))?;
+    let event = EventRepo::get(&transaction, &assignment.event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(assignment.event_id.clone()))?;
+    require_open_event(&event, "deadline decision")?;
+    require_actor(&transaction, &assignment.event_id, actor, now)?;
+    if !matches!(
+        assignment.status,
+        AssignmentStatus::Claimed | AssignmentStatus::Overdue
+    ) {
+        return Err(EngineError::WrongAssignmentState(assignment.status));
+    }
+    let track = TrackRepo::get(&transaction, &assignment.event_id, &assignment.track_code)?
+        .ok_or_else(|| EngineError::NoFile(assignment.track_code.clone()))?;
+    if track.state != TrackState::InCustody {
+        return Err(EngineError::WrongAssignmentState(assignment.status));
+    }
+    let due_at = assignment.due_at.ok_or(EngineError::NoDeadline)?;
+    let decision = HostDecisionRepo::open_for_assignment(&transaction, assignment_id, "overdue")?;
+    match action {
+        "extend" => {
+            if !HOST_EXTENSION_HOURS.contains(&hours) {
+                return Err(EngineError::InvalidExtensionHours);
+            }
+            DeadlineRepo::ensure(&transaction, assignment_id)?;
+            let deadline = DeadlineRepo::get(&transaction, assignment_id)?
+                .ok_or_else(|| EngineError::NoDeadline)?;
+            if deadline.extension_count >= MAX_EXTENSIONS {
+                return Err(EngineError::ExtensionLimit);
+            }
+            let round_model = EventRepo::round_model(&transaction, &assignment.event_id)?;
+            let clock = deadline_clock(&transaction, &assignment.event_id, now)?;
+            let extra = hours * 3_600;
+            let extension_secs = assignment.extension_secs + extra;
+            let new_due = if round_model == 1 && !is_fill_in_turn(&assignment.event_id, &assignment)
+            {
+                // MSW-243: a deadline that passed days ago must not stay in the
+                // past. The extension always gives at least its hours from now.
+                RoundRepo::get(&transaction, &assignment.event_id, assignment.round + 2)?
+                    .and_then(|round| round.deadline_at)
+                    .map(|deadline_at| {
+                        (deadline_at + extension_secs)
+                            .max(due_at + extra)
+                            .max(clock + extra)
+                    })
+                    .unwrap_or(due_at.max(clock) + extra)
+            } else {
+                due_at.max(clock) + extra
+            };
+            if !AssignmentRepo::set_due(&transaction, assignment_id, new_due, extension_secs, now)?
+            {
+                return Err(EngineError::NoActiveAssignment);
+            }
+            // A per-turn extension moves only this turn. The round clock is
+            // derived from the latest open turn, so it never claims a new end
+            // for turns that did not move.
+            // MSW-212: an extension reopens the turn. Return it to claimed so
+            // the next passed deadline opens a fresh decision, and reset the
+            // reminders so the holder hears about the new deadline.
+            AssignmentRepo::revert_overdue(&transaction, assignment_id, now)?;
+            DeadlineRepo::reset_reminders(&transaction, assignment_id)?;
+            DeadlineRepo::increment_extension(&transaction, assignment_id)?;
+            if let Some(decision) = decision {
+                HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, reason)?;
+            }
+            AuditRepo::insert(
+                &transaction,
+                &assignment.event_id,
+                now,
+                &actor.label(),
+                "Deadline extended",
+                None,
+                &with_actor(
+                    serde_json::json!({
+                        "hours": hours,
+                        "assignmentId": assignment_id,
+                        "changes": [{ "label": "Due date", "before": due_at, "after": new_due }],
+                    }),
+                    actor,
+                ),
+            )?;
+            let unit = if hours == 1 { "hour" } else { "hours" };
+            enqueue_effect(
+                &transaction,
+                &assignment.event_id,
+                &Effect::Dm {
+                    user_id: assignment.participant_id.clone(),
+                    content: if actor.is_cohost() {
+                        // MSW-117: the participant never learns who decided.
+                        format!(
+                            "You got {hours} more {unit} for {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
+                            crate::copy::turn_name(&transaction, &assignment).your()
+                        )
+                    } else {
+                        format!(
+                            "The host gave you {hours} more {unit} for {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
+                            crate::copy::turn_name(&transaction, &assignment).your()
+                        )
+                    },
+                },
+                now,
+            )?;
+            commit(transaction)?;
+            Ok(DeadlineDecisionOutcome {
+                action: "extend".to_string(),
+                due_at: Some(new_due),
+            })
+        }
+        "missed" => {
+            if assignment.status != AssignmentStatus::Overdue {
+                return Err(EngineError::WrongAssignmentState(assignment.status));
+            }
+            SeenRepo::record(
+                &transaction,
+                &assignment.event_id,
+                &assignment.track_code,
+                &assignment.participant_id,
+                &assignment.id,
+                "deadline_missed",
+                now,
+            )?;
+            AssignmentRepo::update_status(
+                &transaction,
+                assignment_id,
+                AssignmentStatus::SkippedAfterClaim,
+                now,
+            )?;
+            move_track(
+                &transaction,
+                &assignment.event_id,
+                &assignment.track_code,
+                TrackState::AwaitingHandoff,
+            )?;
+            crate::fill_in_chain::on_slot_stranded(&transaction, &assignment, now)?;
+            if let Some(decision) = decision {
+                HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, reason)?;
+            }
+            // A request that arrived after the deadline belongs to the same
+            // turn. Marking it missed closes the request; its buttons would
+            // otherwise fail on the next press.
+            if let Some(open) =
+                HostDecisionRepo::open_for_assignment(&transaction, assignment_id, "extension")?
+            {
+                HostDecisionRepo::close(&transaction, &open.id, "addressed", now, reason)?;
+            }
+            AuditRepo::insert(
+                &transaction,
+                &assignment.event_id,
+                now,
+                &actor.label(),
+                "Turn marked missed",
+                None,
+                &with_actor(
+                    serde_json::json!({
+                        "assignmentId": assignment_id,
+                        "changes": [{ "label": "Turn status", "before": "Open", "after": "Missed" }],
+                    }),
+                    actor,
+                ),
+            )?;
+            let next = missed_track_line(&parse_settings(&event)?);
+            enqueue_effect(
+                &transaction,
+                &assignment.event_id,
+                &Effect::Dm {
+                    user_id: assignment.participant_id.clone(),
+                    content: if actor.is_cohost() {
+                        format!(
+                            "{} was marked missed. You do not need to send a file for it. {next}",
+                            crate::copy::turn_name(&transaction, &assignment).your_start()
+                        )
+                    } else {
+                        format!(
+                            "The host marked {} as missed. You do not need to send a file for it. {next}",
+                            crate::copy::turn_name(&transaction, &assignment).your()
+                        )
+                    },
+                },
+                now,
+            )?;
+            commit(transaction)?;
+            Ok(DeadlineDecisionOutcome {
+                action: "missed".to_string(),
+                due_at: None,
+            })
+        }
+        "wait" => {
+            AuditRepo::insert(
+                &transaction,
+                &assignment.event_id,
+                now,
+                &actor.label(),
+                "Deadline kept open",
+                None,
+                &with_actor(serde_json::json!({ "assignmentId": assignment_id }), actor),
+            )?;
+            commit(transaction)?;
+            Ok(DeadlineDecisionOutcome {
+                action: "wait".to_string(),
+                due_at: Some(due_at),
+            })
+        }
+        _ => Err(EngineError::WrongAssignmentState(assignment.status)),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpiryDecisionOutcome {
+    pub action: String,
+    pub assignment_id: Option<String>,
+}
+
+/// Close one expired-offer decision from before D-117. Only "ignore" is left:
+/// an expiry no longer opens a decision.
+pub fn decide_expiry(
+    db: &Db,
+    decision_id: &str,
+    action: &str,
+    now: i64,
+) -> Result<ExpiryDecisionOutcome, EngineError> {
+    decide_expiry_as(db, decision_id, action, now, &crate::cohost::Actor::Host)
+}
+
+/// The audited form (MSW-266). A co-host decides an expired offer through the
+/// same executor as every other decision.
+pub fn decide_expiry_as(
+    db: &Db,
+    decision_id: &str,
+    action: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<ExpiryDecisionOutcome, EngineError> {
+    let transaction = begin(db)?;
+    let decision = HostDecisionRepo::get(&transaction, decision_id)?
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    if decision.kind != "expiry" {
+        return Err(EngineError::WrongDecisionKind(decision.kind));
+    }
+    if decision.status != "open" {
+        return Err(EngineError::DecisionNotOpen);
+    }
+    let assignment_id = decision
+        .assignment_id
+        .clone()
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    let assignment = AssignmentRepo::get(&transaction, &assignment_id)?
+        .ok_or_else(|| EngineError::AssignmentNotFound(assignment_id.clone()))?;
+    let event = EventRepo::get(&transaction, &assignment.event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(assignment.event_id.clone()))?;
+    require_open_event(&event, "expiry decision")?;
+    require_actor(&transaction, &assignment.event_id, actor, now)?;
+    // D-117: an expiry opens no new decision; a decision from before closes
+    // with "ignore". Cooldown, pause, and a host re-offer are gone.
+    match action {
+        "ignore" => {
+            HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, action)?;
+        }
+        _ => {
+            return Err(EngineError::WrongDecisionKind(format!(
+                "unknown expiry action {action}"
+            )));
+        }
+    }
+    AuditRepo::insert(
+        &transaction,
+        &assignment.event_id,
+        now,
+        "Host",
+        "Expiry decided",
+        Some(&assignment.participant_id),
+        &serde_json::json!({
+            "action": action,
+            "assignmentId": assignment.id,
+            "changes": [{ "label": "Expiry decision", "before": "No decision", "after": action }],
+        })
+        .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(ExpiryDecisionOutcome {
+        action: action.to_string(),
+        assignment_id: None,
+    })
+}
+
+pub fn open_decisions(db: &Db, event_id: &str) -> Result<Vec<HostDecisionRecord>, EngineError> {
+    Ok(HostDecisionRepo::list_open(db.conn(), event_id)?)
+}
+
+fn record_expired_pair(
+    conn: &Connection,
+    assignment: &AssignmentRecord,
+    now: i64,
+) -> Result<(), EngineError> {
+    ExpiredPairRepo::record(
+        conn,
+        &ExpiredPairRecord {
+            event_id: assignment.event_id.clone(),
+            track_code: assignment.track_code.clone(),
+            participant_id: assignment.participant_id.clone(),
+            expiries: 1,
+            last_expired_at: now,
+            last_assignment_id: Some(assignment.id.clone()),
+        },
+    )?;
+    Ok(())
+}
+
+/// The fixed expiry behaviour (D-117, D-118). The offer returns to the queue,
+/// the pair comes back to this person only as a last resort, the person moves
+/// down the fill-in ranking (the expiry count), and the host is told. Nothing
+/// blocks the person's next offer: no cooldown, no pause, no penalty gate.
+pub(crate) fn apply_expiry_policy(
+    conn: &Connection,
+    assignment: &AssignmentRecord,
+    _settings: &EventSettings,
+    now: i64,
+) -> Result<(), EngineError> {
+    let event_id = assignment.event_id.as_str();
+    record_expired_pair(conn, assignment, now)?;
+    let mut state = ExpiryStateRepo::get(conn, event_id, &assignment.participant_id)?
+        .unwrap_or_else(|| ExpiryStateRecord {
+            event_id: event_id.to_string(),
+            participant_id: assignment.participant_id.clone(),
+            updated_at: now,
+            ..ExpiryStateRecord::default()
+        });
+    // The count only lowers the fill-in priority of the person.
+    state.expiries = state.expiries.saturating_add(1);
+    state.updated_at = now;
+    ExpiryStateRepo::upsert(conn, &state)?;
+    let name = ParticipantRepo::get(conn, event_id, &assignment.participant_id)?
+        .map(|participant| participant.display_name)
+        .unwrap_or_else(|| "A participant".to_string());
+    enqueue_effect(
+        conn,
+        event_id,
+        &Effect::HostAlert {
+            key: format!("{}expiry:{}", crate::delivery::NOTICE_PREFIX, assignment.id),
+            content: format!(
+                "{name} let the offer of {} expire. The track goes back to the queue, and {name} moves down the fill-in list.",
+                crate::copy::seed_label(conn, event_id, &assignment.track_code)
+            ),
+        },
+        now,
+    )?;
+    enqueue_effect(
+        conn,
+        event_id,
+        &Effect::Dm {
+            user_id: assignment.participant_id.clone(),
+            content: expired_offer_text(),
+        },
+        now,
+    )?;
+    Ok(())
+}
+
+pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> {
+    let mut report = DeadlineReport::default();
+    let mut first_error = None;
+    for event in EventRepo::list_active(db.conn())? {
+        let queue_mode = parse_settings(&event).map(|settings| settings.mode == Mode::Queue);
+        let results = [
+            match queue_mode {
+                Ok(true) => dispatch_queue_release(db, &event.id, now).map(|_| ()),
+                Ok(false) => Ok(()),
+                Err(error) => Err(error),
+            },
+            tick_event(db, &event.id, now).map(|tick| report.add(tick)),
+        ];
+        for error in results.into_iter().filter_map(Result::err) {
+            first_error.get_or_insert(error);
+        }
+        status_post::refresh_quietly(db, &event.id, None, now);
+    }
+    first_error.map_or(Ok(report), Err)
+}
+
+impl DeadlineReport {
+    fn add(&mut self, other: Self) {
+        self.overdue += other.overdue;
+        self.reminders += other.reminders;
+        self.decisions += other.decisions;
+        self.expired_offers += other.expired_offers;
+        self.missed_edits += other.missed_edits;
+    }
+}
+
+/// The deadline work of one event in one write transaction. The state check
+/// runs before BEGIN, so an event that is no longer active takes no write
+/// lock; the check repeats under the lock.
+fn tick_event(db: &Db, event_id: &str, now: i64) -> Result<DeadlineReport, EngineError> {
+    if load_event(db, event_id)?.state != EventState::Active {
+        return Ok(DeadlineReport::default());
+    }
+    let transaction = begin(db)?;
+    let current = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if current.state != EventState::Active {
+        return Ok(DeadlineReport::default());
+    }
+    let settings = parse_settings(&current)?;
+    let tick = EventTick {
+        conn: &transaction,
+        event_id,
+        round_model: EventRepo::round_model(&transaction, event_id)?,
+        // D-054: a deadline inside an outage waits for the host.
+        holds: &outage_holds(&transaction, event_id)?,
+        settings: &settings,
+        now,
+    };
+    let mut report = DeadlineReport::default();
+    let assignments = AssignmentRepo::list_active(&transaction, event_id)?;
+    let classic_seeded = settings.mode == Mode::Classic && tick.round_model == 1;
+    for assignment in &assignments {
+        if assignment.status == AssignmentStatus::Offered {
+            if classic_seeded || settings.mode == Mode::Queue {
+                tick.offer(assignment, &mut report)?;
+            }
+        } else {
+            tick.due(assignment, &mut report)?;
+        }
+    }
+    if classic_seeded {
+        crate::fill_in_chain::resume_waiting(&transaction, event_id, now)?;
+    }
+    commit(transaction)?;
+    Ok(report)
+}
+
+/// The inputs of one event tick, read inside its write transaction.
+struct EventTick<'a> {
+    conn: &'a Connection,
+    event_id: &'a str,
+    round_model: u32,
+    holds: &'a [(String, i64, i64)],
+    settings: &'a EventSettings,
+    now: i64,
+}
+
+impl EventTick<'_> {
+    /// Expire an open offer at its claim deadline, or send the queue claim
+    /// reminder.
+    fn offer(
+        &self,
+        assignment: &AssignmentRecord,
+        report: &mut DeadlineReport,
+    ) -> Result<(), EngineError> {
+        let Some(claim_deadline_at) = assignment.claim_deadline_at.or(assignment.due_at) else {
+            return Ok(());
+        };
+        if is_held(self.holds, Some(claim_deadline_at)) {
+            return Ok(());
+        }
+        let classic = self.settings.mode == Mode::Classic;
+        if self.now >= claim_deadline_at {
+            AssignmentRepo::update_status(
+                self.conn,
+                &assignment.id,
+                AssignmentStatus::Expired,
+                self.now,
+            )?;
+            move_track(
+                self.conn,
+                self.event_id,
+                &assignment.track_code,
+                TrackState::AwaitingHandoff,
+            )?;
+            let mut detail = serde_json::json!({
+                "assignmentId": assignment.id,
+                "trackCode": assignment.track_code,
+                "participantId": assignment.participant_id,
+            });
+            if classic {
+                detail["round"] = serde_json::json!(assignment.round + 2);
+            }
+            AuditRepo::insert(
+                self.conn,
+                self.event_id,
+                self.now,
+                "worker",
+                "Offer expired",
+                None,
+                &detail.to_string(),
+            )?;
+            report.expired_offers += 1;
+            apply_expiry_policy(self.conn, assignment, self.settings, self.now)?;
+            if classic {
+                crate::fill_in_chain::on_slot_stranded(self.conn, assignment, self.now)?;
+            }
+        } else if !classic
+            && let Some(reminder_secs) = self.settings.claim_reminder_secs
+            && claim_deadline_at - self.now <= reminder_secs
+            && AssignmentRepo::mark_claim_reminder(self.conn, &assignment.id, self.now)?
+        {
+            enqueue_effect(
+                self.conn,
+                self.event_id,
+                &Effect::ClaimReminder {
+                    user_id: assignment.participant_id.clone(),
+                    event_id: self.event_id.to_string(),
+                    assignment_id: assignment.id.clone(),
+                    content: format!(
+                        "Your offer is still unclaimed. Press Claim to take it, or Skip to pass it on. The claim window ends at <t:{claim_deadline_at}:f>."
+                    ),
+                },
+                self.now,
+            )?;
+            report.reminders += 1;
+        }
+        Ok(())
+    }
+
+    /// Resolve a claimed queue turn whose edit deadline passed (MSW-280).
+    /// Seen means seen: the pair is recorded, the turn becomes a claimed skip,
+    /// and the track goes back to the queue for the next holder.
+    fn miss_claimed(
+        &self,
+        assignment: &AssignmentRecord,
+        report: &mut DeadlineReport,
+    ) -> Result<(), EngineError> {
+        SeenRepo::record(
+            self.conn,
+            self.event_id,
+            &assignment.track_code,
+            &assignment.participant_id,
+            &assignment.id,
+            "deadline_missed",
+            self.now,
+        )?;
+        AssignmentRepo::update_status(
+            self.conn,
+            &assignment.id,
+            AssignmentStatus::SkippedAfterClaim,
+            self.now,
+        )?;
+        move_track(
+            self.conn,
+            self.event_id,
+            &assignment.track_code,
+            TrackState::AwaitingHandoff,
+        )?;
+        AuditRepo::insert(
+            self.conn,
+            self.event_id,
+            self.now,
+            "worker",
+            "Claimed deadline missed",
+            None,
+            &serde_json::json!({
+                "assignmentId": assignment.id,
+                "trackCode": assignment.track_code,
+                "participantId": assignment.participant_id,
+            })
+            .to_string(),
+        )?;
+        enqueue_effect(
+            self.conn,
+            self.event_id,
+            &Effect::Dm {
+                user_id: assignment.participant_id.clone(),
+                content: match self.settings.queue_claims_per_participant {
+                    Some(cap) => format!(
+                        "Your time on this track ran out, so the queue offers it to the next person. You do not need to send a file. This turn counts as one of your {cap} tracks."
+                    ),
+                    None => "Your time on this track ran out, so the queue offers it to the next person. You do not need to send a file.".to_string(),
+                },
+            },
+            self.now,
+        )?;
+        enqueue_effect(
+            self.conn,
+            self.event_id,
+            &Effect::HostAlert {
+                key: assignment.id.clone(),
+                content: format!(
+                    "{} missed the edit deadline on {}. They cannot get it again; the queue offers it to someone else.",
+                    ParticipantRepo::get(self.conn, self.event_id, &assignment.participant_id)?
+                        .map(|person| person.display_name)
+                        .unwrap_or_else(|| "A participant".to_string()),
+                    crate::copy::seed_label(self.conn, self.event_id, &assignment.track_code)
+                ),
+            },
+            self.now,
+        )?;
+        report.missed_edits += 1;
+        Ok(())
+    }
+
+    /// Skip one missed turn after the host's grace (D-117). The host gets a
+    /// notice and the person one DM.
+    fn auto_skip(
+        &self,
+        assignment: &AssignmentRecord,
+        grace: u32,
+        report: &mut DeadlineReport,
+    ) -> Result<(), EngineError> {
+        skip_in(
+            self.conn,
+            assignment,
+            "the auto-skip grace after the deadline passed",
+            self.now,
+        )?;
+        let name = ParticipantRepo::get(self.conn, self.event_id, &assignment.participant_id)?
+            .map(|person| person.display_name)
+            .unwrap_or_else(|| "A participant".to_string());
+        AuditRepo::insert(
+            self.conn,
+            self.event_id,
+            self.now,
+            "worker",
+            "Missed turn auto-skipped",
+            Some(&name),
+            &serde_json::json!({
+                "assignmentId": assignment.id,
+                "trackCode": assignment.track_code,
+                "participantId": assignment.participant_id,
+                "graceHours": grace,
+                "reason": "The host chose to skip a missed turn after a grace period.",
+            })
+            .to_string(),
+        )?;
+        enqueue_effect(
+            self.conn,
+            self.event_id,
+            &Effect::HostAlert {
+                key: format!(
+                    "{}auto-skip:{}",
+                    crate::delivery::NOTICE_PREFIX,
+                    assignment.id
+                ),
+                content: format!(
+                    "{name} did not send {} in time. The bot skipped the turn {grace} hours after the deadline, as your auto-skip setting says.",
+                    crate::copy::seed_label(self.conn, self.event_id, &assignment.track_code)
+                ),
+            },
+            self.now,
+        )?;
+        enqueue_effect(
+            self.conn,
+            self.event_id,
+            &Effect::Dm {
+                user_id: assignment.participant_id.clone(),
+                content: crate::copy::auto_skipped(crate::copy::turn_name(self.conn, assignment)),
+            },
+            self.now,
+        )?;
+        report.missed_edits += 1;
+        Ok(())
+    }
+
+    /// Mark a claimed track overdue at its edit deadline, or send the
+    /// progress reminder.
+    fn due(
+        &self,
+        assignment: &AssignmentRecord,
+        report: &mut DeadlineReport,
+    ) -> Result<(), EngineError> {
+        let Some(due_at) = assignment.due_at else {
+            return Ok(());
+        };
+        if is_held(self.holds, Some(due_at)) {
+            return Ok(());
+        }
+        DeadlineRepo::ensure(self.conn, &assignment.id)?;
+        let extensions_left = DeadlineRepo::get(self.conn, &assignment.id)?
+            .map(|deadline| MAX_EXTENSIONS - deadline.extension_count)
+            .unwrap_or(MAX_EXTENSIONS);
+        let claimed_at = if self.round_model == 1 && self.settings.mode == Mode::Classic {
+            assignment.offered_at
+        } else {
+            assignment.claimed_at.unwrap_or(assignment.offered_at)
+        };
+        if self.now >= due_at {
+            // MSW-280: a queue claimed miss ends the turn at the deadline.
+            // The pair counts as seen and the track returns to the pool. The
+            // host hears about it, but no open decision holds the track.
+            if self.settings.mode == Mode::Queue && assignment.status == AssignmentStatus::Claimed {
+                self.miss_claimed(assignment, report)?;
+                return Ok(());
+            }
+            // D-117: the one host-chosen exception to invariant 5 (no silent
+            // auto-advance). Only when the host set a grace, a missed claimed
+            // or overdue turn is skipped that many hours after its deadline.
+            // It counts as seen, like a skip after a claim.
+            if let Some(grace) = self.settings.auto_skip_grace_hours
+                && self.now >= due_at + i64::from(grace) * 3_600
+            {
+                self.auto_skip(assignment, grace, report)?;
+                return Ok(());
+            }
+            // An overdue turn stays open. When the host extends it, the moved
+            // deadline can pass again and the turn needs a fresh decision
+            // (MSW-212). A closed decision never means a resolved turn.
+            if matches!(
+                assignment.status,
+                AssignmentStatus::Claimed | AssignmentStatus::Overdue
+            ) {
+                if assignment.status == AssignmentStatus::Claimed {
+                    AssignmentRepo::update_status(
+                        self.conn,
+                        &assignment.id,
+                        AssignmentStatus::Overdue,
+                        self.now,
+                    )?;
+                    report.overdue += 1;
+                }
+                if HostDecisionRepo::open_for_assignment(self.conn, &assignment.id, "overdue")?
+                    .is_none()
+                {
+                    let decision_id = format!("{}:overdue:{}", assignment.id, self.now);
+                    HostDecisionRepo::insert(
+                        self.conn,
+                        &HostDecisionRecord {
+                            id: decision_id.clone(),
+                            event_id: self.event_id.to_string(),
+                            assignment_id: Some(assignment.id.clone()),
+                            kind: "overdue".to_string(),
+                            status: "open".to_string(),
+                            requested_hours: None,
+                            created_at: self.now,
+                            decided_at: None,
+                            reason: None,
+                        },
+                    )?;
+                    AuditRepo::insert(
+                        self.conn,
+                        self.event_id,
+                        self.now,
+                        "worker",
+                        "Deadline passed",
+                        None,
+                        &serde_json::json!({ "assignmentId": assignment.id }).to_string(),
+                    )?;
+                    enqueue_effect(
+                        self.conn,
+                        self.event_id,
+                        &Effect::HostAlert {
+                            key: assignment.id.clone(),
+                            content: "A track deadline needs a host decision.".to_string(),
+                        },
+                        self.now,
+                    )?;
+                    crate::cohost_card::open_cards(
+                        self.conn,
+                        self.event_id,
+                        &decision_id,
+                        &crate::cohost_card::CardDecision::MissedTurn {
+                            decision_id: decision_id.clone(),
+                            assignment_id: assignment.id.clone(),
+                            track_code: assignment.track_code.clone(),
+                        },
+                        self.now,
+                    )?;
+                    report.decisions += 1;
+                }
+            }
+            if DeadlineRepo::mark_reminder(self.conn, &assignment.id, "deadline_reminded")? {
+                let content = if extensions_left > 0 {
+                    format!(
+                        "The edit deadline for {} has passed. Send your file here to finish, or press Extend for more time.",
+                        crate::copy::turn_name(self.conn, assignment).your()
+                    )
+                } else {
+                    crate::copy::no_more_extensions(
+                        crate::copy::turn_name(self.conn, assignment),
+                        due_at,
+                        self.now,
+                    )
+                };
+                let action = (extensions_left > 0).then(|| PromptAction::Extend {
+                    assignment_id: assignment.id.clone(),
+                    due_at,
+                });
+                enqueue_effect(
+                    self.conn,
+                    self.event_id,
+                    &Effect::Prompt {
+                        user_id: assignment.participant_id.clone(),
+                        event_id: self.event_id.to_string(),
+                        content,
+                        action,
+                    },
+                    self.now,
+                )?;
+                report.reminders += 1;
+            }
+            return Ok(());
+        }
+        let total = due_at - claimed_at;
+        if total <= 0 || self.now < claimed_at {
+            return Ok(());
+        }
+        let percent = ((self.now - claimed_at) * 100) / total;
+        let mut pending = Vec::new();
+        for (step, column) in [
+            (50_i64, "reminded_50"),
+            (80, "reminded_80"),
+            (95, "reminded_95"),
+        ] {
+            if percent >= step {
+                pending.push((step, column));
+            }
+        }
+        // A tick can find more than one step due: a restart or
+        // a slow clock. A phone gets the latest step once, not a burst of
+        // stale ones (MSW-251).
+        if pending.len() > 1
+            && let Some(latest) = pending.last().copied()
+        {
+            for (step, column) in &pending {
+                if *step != latest.0 {
+                    DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)?;
+                }
+            }
+            pending = vec![latest];
+        }
+        let turn = crate::copy::turn_name(self.conn, assignment);
+        for (_step, column) in &pending {
+            if !DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)? {
+                continue;
+            }
+            // The hour buttons disappear when the budget is used up. The
+            // reminder that would offer them says why, once, and keeps no
+            // action. A stale press is still refused by the engine.
+            let (content, action) = if extensions_left > 0 {
+                (
+                    format!(
+                        "{} is due <t:{due_at}:F> (<t:{due_at}:R>). Send your edited file here.",
+                        turn.your_start()
+                    ),
+                    Some(PromptAction::Extend {
+                        assignment_id: assignment.id.clone(),
+                        due_at,
+                    }),
+                )
+            } else {
+                // Say it once: mark the later ladder steps so the sentence
+                // does not arrive again at 80% and 95%.
+                DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_80")?;
+                DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_95")?;
+                (
+                    crate::copy::no_more_extensions(turn, due_at, self.now),
+                    None,
+                )
+            };
+            enqueue_effect(
+                self.conn,
+                self.event_id,
+                &Effect::Prompt {
+                    user_id: assignment.participant_id.clone(),
+                    event_id: self.event_id.to_string(),
+                    content,
+                    action,
+                },
+                self.now,
+            )?;
+            report.reminders += 1;
+        }
+        Ok(())
+    }
+}

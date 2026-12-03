@@ -1,0 +1,685 @@
+//! The audit log view.
+
+use serde::Serialize;
+use swap_db::{AssignmentRepo, AuditRecord, AuditRepo, Db, EventRepo, PackRepo, ParticipantRepo};
+use swap_engine::{EventSettings, Mode};
+use tauri::AppHandle;
+
+use super::{
+    AuditChangeDto, AuditEntryDto, AuditFieldDto, SettingsDto, current_event, format_local_time,
+    open_db_read, read_settings,
+};
+
+/// The audit action as the host reads it. The stored action keeps its old
+/// text, so a backup and an older app still match it; only the label says
+/// "queue" (D-119).
+pub(super) fn audit_action_label(action: &str) -> String {
+    let rest = action
+        .strip_prefix("Async queue ")
+        .or_else(|| action.strip_prefix("Async "));
+    match rest {
+        Some(rest) => format!("Queue {rest}"),
+        None => action.to_string(),
+    }
+}
+
+#[tauri::command]
+pub async fn host_audit_log(
+    app: AppHandle,
+    limit: Option<u32>,
+    before_id: Option<i64>,
+) -> Result<AuditPageDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db_read(&app)?;
+        let settings = read_settings(&app).unwrap_or_default();
+        audit_page(
+            &db,
+            &settings,
+            limit.map(|limit| limit as usize).unwrap_or(AUDIT_PAGE_SIZE),
+            before_id,
+        )
+    })
+    .await
+}
+
+/// The default page of the audit log. The view loads older pages on request,
+/// so it never renders or transfers the whole log (MSW-261).
+pub(super) const AUDIT_PAGE_SIZE: usize = 200;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditPageDto {
+    pub(super) entries: Vec<AuditEntryDto>,
+    pub(super) has_more: bool,
+    pub(super) total: usize,
+    /// Pass this to `host_audit_log` as `before_id` for the next older page.
+    pub(super) next_before_id: Option<i64>,
+}
+
+pub(super) fn audit_page(
+    db: &Db,
+    settings: &SettingsDto,
+    limit: usize,
+    before_id: Option<i64>,
+) -> Result<AuditPageDto, String> {
+    let Some(event) = current_event(db)? else {
+        return Ok(AuditPageDto {
+            entries: Vec::new(),
+            has_more: false,
+            total: 0,
+            next_before_id: None,
+        });
+    };
+    // One extra row tells whether an older page exists, with no count query.
+    // The repository caps a page at 1000 rows, so the probe fits.
+    let limit = limit.clamp(1, 999);
+    let mut records = AuditRepo::page(db.conn(), &event.id, limit + 1, before_id)
+        .map_err(|error| error.to_string())?;
+    let has_more = records.len() > limit;
+    records.truncate(limit);
+    let next_before_id = records.last().map(|record| record.id);
+    let total = AuditRepo::count(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    Ok(AuditPageDto {
+        entries: audit_entries(db, settings, &event.id, records)?,
+        has_more,
+        total,
+        next_before_id,
+    })
+}
+
+/// Every entry of the current event. The e2e driver and the tests use it; the
+/// audit view loads one page at a time through `audit_page`.
+#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
+pub(super) fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, String> {
+    let Some(event) = current_event(db)? else {
+        return Ok(Vec::new());
+    };
+    let records =
+        AuditRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    audit_entries(db, settings, &event.id, records)
+}
+
+fn audit_entries(
+    db: &Db,
+    settings: &SettingsDto,
+    event_id: &str,
+    entries: Vec<AuditRecord>,
+) -> Result<Vec<AuditEntryDto>, String> {
+    let names: std::collections::HashMap<String, String> =
+        ParticipantRepo::list_for_event(db.conn(), event_id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|participant| (participant.user_id, participant.display_name))
+            .collect();
+    let pack_id = PackRepo::get_for_event(db.conn(), event_id)
+        .ok()
+        .flatten()
+        .map(|pack| pack.id);
+    // A queue event has batches, not rounds: its detail rows drop the round.
+    let queue_event = EventRepo::get(db.conn(), event_id)
+        .ok()
+        .flatten()
+        .and_then(|event| serde_json::from_str::<EventSettings>(&event.settings_json).ok())
+        .is_some_and(|settings| settings.mode == Mode::Queue);
+    // A deadline row names its assignment: the track, the holder, and the round.
+    let assignment_subjects: std::collections::HashMap<String, String> =
+        AssignmentRepo::list_for_event(db.conn(), event_id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|assignment| {
+                let name = names
+                    .get(&assignment.participant_id)
+                    .cloned()
+                    .unwrap_or_else(|| assignment.participant_id.clone());
+                (
+                    assignment.id,
+                    format!(
+                        "{} · {} (R{})",
+                        assignment.track_code,
+                        name,
+                        assignment.round + 2
+                    ),
+                )
+            })
+            .collect();
+    Ok(entries
+        .into_iter()
+        .map(|entry| {
+            let detail = serde_json::from_str::<serde_json::Value>(&entry.detail_json)
+                .unwrap_or(serde_json::Value::Null);
+            let subject = entry
+                .subject
+                .or_else(|| audit_subject(&entry.detail_json))
+                .unwrap_or_default();
+            let subject = detail
+                .get("assignmentId")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|id| assignment_subjects.get(id))
+                .cloned()
+                .or_else(|| {
+                    // A skipped turn carries the participant in the detail,
+                    // not the assignment. Name the person next to the track.
+                    let participant_id = detail
+                        .get("participantId")
+                        .and_then(serde_json::Value::as_str)?;
+                    let name = names.get(participant_id)?;
+                    if subject.is_empty()
+                        || subject == participant_id
+                        || names.values().any(|candidate| candidate == &subject)
+                    {
+                        Some(name.clone())
+                    } else {
+                        Some(format!("{subject} · {name}"))
+                    }
+                })
+                .unwrap_or_else(|| readable_subject(&subject, &names, pack_id.as_deref()));
+            AuditEntryDto {
+                id: format!("audit-{}", entry.id),
+                at: format_local_time(entry.at, &settings.timezone),
+                at_seconds: entry.at,
+                actor: audit_actor(&entry.actor, &names),
+                action: audit_action_label(&entry.action),
+                subject,
+                reason: audit_reason(&entry.detail_json),
+                changes: audit_changes(&detail, &settings.timezone, &names),
+                details: audit_details(&detail, &settings.timezone, &names, queue_event),
+                code: format!("A-{:04}", entry.id),
+            }
+        })
+        .collect())
+}
+
+/// The worker stores the offer or skip reason in the audit detail. The host
+/// log and the CSV export show it in the Reason column.
+fn audit_subject(detail_json: &str) -> Option<String> {
+    let detail = serde_json::from_str::<serde_json::Value>(detail_json).ok()?;
+    ["trackCode", "track_code", "track"]
+        .into_iter()
+        .find_map(|key| detail.get(key).and_then(serde_json::Value::as_str))
+        .map(str::to_string)
+}
+
+/// The background worker acts as the bot. The host knows "Bot", not "worker".
+/// A participant is named when the roster knows the display name.
+fn audit_actor(actor: &str, names: &std::collections::HashMap<String, String>) -> String {
+    match actor {
+        "worker" | "engine" | "system" => "Bot".to_string(),
+        "host" | "Host" => "Host".to_string(),
+        other => names
+            .get(other)
+            .cloned()
+            .unwrap_or_else(|| other.to_string()),
+    }
+}
+
+/// An audit subject the host can read: a participant name instead of a
+/// Discord ID, "Starter pack" instead of the pack ID.
+pub(super) fn readable_subject(
+    subject: &str,
+    names: &std::collections::HashMap<String, String>,
+    pack_id: Option<&str>,
+) -> String {
+    if let Some(name) = names.get(subject) {
+        return name.clone();
+    }
+    if pack_id == Some(subject) {
+        return "Starter pack".to_string();
+    }
+    subject.to_string()
+}
+
+fn audit_reason(detail_json: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(detail_json)
+        .ok()
+        .and_then(|detail| {
+            detail
+                .get("reason")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_default()
+}
+
+/// The before and after values of the action, when it changed a value.
+fn audit_changes(
+    detail: &serde_json::Value,
+    timezone: &str,
+    names: &std::collections::HashMap<String, String>,
+) -> Vec<AuditChangeDto> {
+    let mut changes = Vec::new();
+    if let Some(list) = detail.get("changes").and_then(serde_json::Value::as_array) {
+        for change in list {
+            let label = change
+                .get("label")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("Value");
+            changes.push(AuditChangeDto {
+                label: label.to_string(),
+                before: audit_value(change.get("before"), timezone),
+                after: audit_value(change.get("after"), timezone),
+            });
+        }
+    }
+    // Older rows store the moved deadlines as two keys. Read them the same way.
+    if changes.is_empty()
+        && let (Some(before), Some(after)) =
+            (detail.get("oldDeadlineAt"), detail.get("newDeadlineAt"))
+    {
+        changes.push(AuditChangeDto {
+            label: "Deadline".to_string(),
+            before: audit_value(Some(before), timezone),
+            after: audit_value(Some(after), timezone),
+        });
+    }
+    // A schedule edit records the old and the new holder. Show their names.
+    if changes.is_empty()
+        && let Some(after) = detail.get("to").and_then(serde_json::Value::as_str)
+    {
+        let name = |id: &str| {
+            names
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| "Nobody".to_string())
+        };
+        let before = detail
+            .get("from")
+            .and_then(serde_json::Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(name)
+            .unwrap_or_else(|| "Nobody".to_string());
+        changes.push(AuditChangeDto {
+            label: "Holder".to_string(),
+            before,
+            after: name(after),
+        });
+    }
+    changes
+}
+
+/// The other recorded values, as text. A tooltip never carries information
+/// that the detail view does not show (MSW-218).
+fn audit_details(
+    detail: &serde_json::Value,
+    timezone: &str,
+    names: &std::collections::HashMap<String, String>,
+    queue_event: bool,
+) -> Vec<AuditFieldDto> {
+    let Some(object) = detail.as_object() else {
+        return Vec::new();
+    };
+    object
+        .iter()
+        .filter(|(key, value)| {
+            !value.is_null()
+                && (!queue_event || key.as_str() != "round")
+                && !matches!(
+                    key.as_str(),
+                    "reason"
+                        | "subject"
+                        | "changes"
+                        | "oldDeadlineAt"
+                        | "newDeadlineAt"
+                        | "from"
+                        | "to"
+                        | "commitment"
+                )
+        })
+        .map(|(key, value)| {
+            let label = audit_label(key);
+            // D-077: a person reads as a name, never as a Discord ID.
+            let person = matches!(
+                key.as_str(),
+                "participant" | "participantId" | "participant_id" | "userId" | "user_id"
+            );
+            let value = value
+                .as_str()
+                .filter(|_| person)
+                .and_then(|id| names.get(id).cloned())
+                .unwrap_or_else(|| audit_value(Some(value), timezone));
+            AuditFieldDto { label, value }
+        })
+        .filter(|field| !field.value.is_empty())
+        .collect()
+}
+
+fn audit_value(value: Option<&serde_json::Value>, timezone: &str) -> String {
+    match value {
+        None | Some(serde_json::Value::Null) => String::new(),
+        Some(serde_json::Value::String(text)) => text.clone(),
+        Some(serde_json::Value::Bool(flag)) => {
+            if *flag {
+                "Yes".to_string()
+            } else {
+                "No".to_string()
+            }
+        }
+        Some(serde_json::Value::Number(number)) => match number.as_i64() {
+            // A time is an epoch second. A small number is a count.
+            Some(seconds) if seconds >= 1_000_000_000 => format_local_time(seconds, timezone),
+            _ => number.to_string(),
+        },
+        Some(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|item| audit_value(Some(item), timezone))
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        Some(other) => other.to_string(),
+    }
+}
+
+/// A key from the detail JSON as a plain label.
+fn audit_label(key: &str) -> String {
+    let known = match key {
+        "assignmentId" => "Assignment",
+        "trackCode" => "Track",
+        "claimCap" => "Claim cap",
+        "hours" => "Extra hours",
+        "sha256" => "File hash",
+        "size" => "File size",
+        "filename" => "File",
+        "userId" => "Participant",
+        "deadlineAt" => "Deadline",
+        "round" => "Round",
+        "wave" => "Batch",
+        "action" => "Decision",
+        "moved" => "Turns moved",
+        "announced" => "Posted in the channel",
+        "acceptedHoles" => "Empty spots that the host confirmed",
+        "kind" => "Kind",
+        "key" => "Alert key",
+        // Settings rows are stored with their engine keys. Name the unit and
+        // the plain word, so the audit never shows a raw field name.
+        "round_window_secs" => "Round length (seconds)",
+        "final_round_window_secs" => "Final round length (seconds)",
+        "claim_window_secs" => "Claim window (seconds)",
+        "seed_window_secs" => "Seed window (seconds)",
+        "fill_in_window_secs" => "Fill-in window (seconds)",
+        "fill_in_claim_window_secs" => "Fill-in claim window (seconds)",
+        "max_file_bytes" => "Maximum file size (bytes)",
+        // The queue settings keep their stored `async_` keys (D-119).
+        "async_wave_offset_secs" => "Batch offset (seconds)",
+        "async_release_time" => "Release time",
+        "async_expected_songs" => "Expected tracks",
+        "async_claims_per_participant" => "Claim cap",
+        "pack_id" => "Starter pack",
+        "participant_id" => "Participant",
+        "fill_ins" => "Fill-ins",
+        "fill_in_flow" => "Fill-in flow",
+        "handoff_policy" => "Handoff policy",
+        "swap_cadence" => "Release cadence",
+        "async_late_seeds" => "Late seeds in batch events",
+        "reoffer_after_expiry" => "Reoffer after an expired offer",
+        "track_format" => "Track format",
+        "roundWindowSecs" => "Round length (seconds)",
+        "finalRoundWindowSecs" => "Final round length (seconds)",
+        "claimWindowSecs" => "Claim window (seconds)",
+        "seedWindowSecs" => "Seed window (seconds)",
+        "fillInWindowSecs" => "Fill-in window (seconds)",
+        "fillInClaimWindowSecs" => "Fill-in claim window (seconds)",
+        "maxFileBytes" => "Maximum file size (bytes)",
+        "asyncWaveOffsetSecs" => "Batch offset (seconds)",
+        "packId" => "Starter pack",
+        "participantId" => "Participant",
+        "fillIns" => "Fill-ins",
+        "fillInFlow" => "Fill-in flow",
+        "handoffPolicy" => "Handoff policy",
+        "swapCadence" => "Release cadence",
+        "asyncLateSeeds" => "Late seeds in batch events",
+        "reofferAfterExpiry" => "Reoffer after an expired offer",
+        "trackFormat" => "Track format",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.to_string();
+    }
+    let mut label = String::new();
+    for (index, character) in key.chars().enumerate() {
+        if character == '_' {
+            label.push(' ');
+            continue;
+        }
+        if character.is_uppercase() && index > 0 {
+            label.push(' ');
+        }
+        if label.is_empty() {
+            for upper in character.to_uppercase() {
+                label.push(upper);
+            }
+        } else {
+            label.push(character);
+        }
+    }
+    label
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::host::tests::{seed_person, seed_track, synthetic_event, test_db};
+    use crate::host::{
+        EventDraftDto, SettingsDto, create_host_event, default_draft, mission_control, now_secs,
+        set_participant_paused,
+    };
+    use std::fs;
+    use swap_db::AuditRepo;
+    use swap_engine::extend_seed_deadline;
+
+    #[test]
+    fn the_audit_log_names_the_bot_and_readable_subjects() {
+        let names = std::collections::HashMap::from([
+            ("284019376583657203".to_string(), "Mira".to_string()),
+            ("u-2".to_string(), "Kwame".to_string()),
+        ]);
+        assert_eq!(audit_actor("worker", &names), "Bot");
+        assert_eq!(audit_actor("Host", &names), "Host");
+        assert_eq!(audit_actor("host", &names), "Host");
+        // A participant action is named, not called "Bot".
+        assert_eq!(audit_actor("u-2", &names), "Kwame");
+        assert_eq!(audit_actor("Participant", &names), "Participant");
+        assert_eq!(readable_subject("284019376583657203", &names, None), "Mira");
+        assert_eq!(
+            readable_subject("p2ca5cdf90a43e080", &names, Some("p2ca5cdf90a43e080")),
+            "Starter pack"
+        );
+        assert_eq!(readable_subject("SCZ7MH", &names, None), "SCZ7MH");
+    }
+
+    #[test]
+    fn audit_details_name_the_person_and_drop_the_queue_round() {
+        // R1 #9 / D-077: a detail row never shows a Discord ID, and a queue
+        // event has batches, not rounds.
+        let names = std::collections::HashMap::from([(
+            "284019376583657203".to_string(),
+            "Noor".to_string(),
+        )]);
+        let detail = serde_json::json!({
+            "participantId": "284019376583657203",
+            "round": 0,
+        });
+        let queue = audit_details(&detail, "UTC", &names, true);
+        assert!(
+            queue
+                .iter()
+                .any(|field| field.label == "Participant" && field.value == "Noor")
+        );
+        assert!(!queue.iter().any(|field| field.label == "Round"));
+        let rounds = audit_details(&detail, "UTC", &names, false);
+        assert!(rounds.iter().any(|field| field.label == "Round"));
+        assert!(!rounds.iter().any(|field| field.value.contains("2840193")));
+    }
+
+    // D-119: the audit names a stored `async_` key in queue words.
+    #[test]
+    fn the_audit_names_the_stored_queue_keys_without_async() {
+        for key in [
+            "async_wave_offset_secs",
+            "async_release_time",
+            "async_expected_songs",
+            "async_claims_per_participant",
+        ] {
+            let label = audit_label(key);
+            assert!(!label.to_lowercase().contains("async"), "{key}: {label}");
+        }
+    }
+
+    // scenario: The audit log shows the offer reason
+    #[test]
+    fn the_audit_log_shows_the_offer_reason() {
+        let (db, directory) = test_db("audit-reason");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Audit Reason".to_string(),
+                mode: "Queue".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        AuditRepo::insert(
+            db.conn(),
+            &created.id,
+            100,
+            "worker",
+            "Async offer",
+            Some("T01"),
+            &serde_json::json!({
+                "round": 0,
+                "trackCode": "T01",
+                "participantId": "u-01",
+                "reason": "re-offer as a last resort",
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.action == "Queue offer")
+            .expect("the audit row is shown to the host");
+        assert_eq!(entry.reason, "re-offer as a last resort");
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// MSW-218: every audited action writes a subject and a reason, and a
+    /// changed value writes its before and after values.
+    #[test]
+    fn every_audited_action_records_what_and_why() {
+        let (db, directory) = test_db("audit-text");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Audit Text".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-alice", "Alice");
+        seed_track(&db, &created.id, "A1", "u-alice");
+        let now = now_secs();
+        extend_seed_deadline(&db, &created.id, now + 8 * 86_400, now).unwrap();
+        swap_engine::preferences::set_participant_tracks(&db, &created.id, "u-alice", 3, now)
+            .unwrap();
+        set_participant_paused(&db, "u-alice", true).unwrap();
+        set_participant_paused(&db, "u-alice", false).unwrap();
+
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        assert!(entries.len() >= 6, "{} entries", entries.len());
+        for entry in &entries {
+            assert!(
+                !entry.subject.trim().is_empty(),
+                "{} has no subject",
+                entry.action
+            );
+            assert!(
+                !entry.reason.trim().is_empty(),
+                "{} has no reason",
+                entry.action
+            );
+        }
+        let moved = entries
+            .iter()
+            .find(|entry| entry.action == "Seed deadline moved")
+            .expect("the deadline move is audited");
+        assert_eq!(moved.changes.len(), 1);
+        assert_eq!(moved.changes[0].label, "Deadline");
+        assert_ne!(moved.changes[0].before, moved.changes[0].after);
+        assert!(!moved.changes[0].before.is_empty());
+        let cap = entries
+            .iter()
+            .find(|entry| entry.action == "Claim cap set")
+            .expect("the claim cap is audited");
+        assert_eq!(cap.changes[0].label, "Claim cap");
+        assert_ne!(cap.changes[0].before, cap.changes[0].after);
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    /// MSW-261: the audit log loads a page, and older pages continue where
+    /// the last one stopped. The mission activity never loads the whole log.
+    #[test]
+    fn the_audit_log_loads_a_page_and_older_pages_continue() {
+        let (db, directory) = test_db("msw261-audit-page");
+        let event_id = synthetic_event(&db, 2);
+        let now = now_secs();
+        for index in 0..250 {
+            AuditRepo::insert(
+                db.conn(),
+                &event_id,
+                now + 100 + index,
+                "Host",
+                "Deadline kept",
+                None,
+                &serde_json::json!({ "note": format!("entry {index}") }).to_string(),
+            )
+            .unwrap();
+        }
+        let settings = SettingsDto::default();
+        let total = AuditRepo::count(db.conn(), &event_id).unwrap();
+        assert!(total > AUDIT_PAGE_SIZE && total <= 2 * AUDIT_PAGE_SIZE);
+        let first = audit_page(&db, &settings, AUDIT_PAGE_SIZE, None).unwrap();
+        assert_eq!(first.entries.len(), AUDIT_PAGE_SIZE);
+        assert!(first.has_more);
+        assert_eq!(first.total, total);
+        let older = audit_page(&db, &settings, AUDIT_PAGE_SIZE, first.next_before_id).unwrap();
+        assert_eq!(older.entries.len(), total - AUDIT_PAGE_SIZE);
+        assert!(!older.has_more);
+
+        // The pages are the newest rows, in the same order and content as the
+        // full log, with no row repeated or lost.
+        let all = audit_log(&db, &settings).unwrap();
+        assert_eq!(all.len(), total);
+        let mut pages: Vec<String> = first
+            .entries
+            .iter()
+            .chain(older.entries.iter())
+            .map(|entry| entry.id.clone())
+            .collect();
+        let all_ids: Vec<String> = all.iter().map(|entry| entry.id.clone()).collect();
+        assert_eq!(pages, all_ids);
+        pages.sort();
+        pages.dedup();
+        assert_eq!(pages.len(), total);
+
+        let mission = mission_control(&db, &settings).unwrap();
+        assert_eq!(mission.activity.len(), 6);
+        assert_eq!(
+            mission.activity[0].action,
+            all.first()
+                .map(|entry| entry.action.clone())
+                .unwrap_or_default()
+        );
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_audit_label_says_queue_for_an_old_async_action() {
+        assert_eq!(audit_action_label("Async offer"), "Queue offer");
+        assert_eq!(audit_action_label("Async queue stopped"), "Queue stopped");
+        assert_eq!(audit_action_label("Round opened"), "Round opened");
+    }
+}

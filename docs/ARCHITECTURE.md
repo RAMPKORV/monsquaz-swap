@@ -65,6 +65,32 @@ restart recovery, classic production loop, and gateway health are in place. The
 queue, deadline automation, reveal presenter and exports, and remaining
 UI screens land with their issues.
 
+### Module map (D-119)
+
+`swap-engine/src/engine.rs` keeps `EngineError` and the shared transaction,
+state, and storage helpers. The `engine/` modules hold one feature each:
+
+| Module | Feature |
+|---|---|
+| `setup` | create, sign-up, pack, roster lock, availability, start |
+| `join` | seed round, join by seed, host-added people, late seeds |
+| `plan` | schedule generation, group repair, plan edits, seen checks |
+| `queue` | queue readiness, coverage, release times, offer waves |
+| `rounds` | open round, holes, round deadlines, unresolved turns, status views |
+| `turns` | claim, submit, rewind, skip, offer expiry |
+| `deadlines` | extensions, host decisions, expiry policy, deadline tick |
+| `outage` | pause, resume, outage recovery |
+| `reveal` | album delivery, reveal messages, package, ZIP |
+| `titles` | track titles and notes |
+
+`src-tauri/src/host.rs` keeps the data folder, the database and settings
+helpers, and the tray. The `host/` modules hold one view or action group each:
+`dto` (UI data shapes), `mission` (mission control), `setup` (event setup,
+pack, seed round, start), `people`, `proxy` (actions for a participant),
+`planner`, `decisions` (deadlines, extensions, expiry, outage, pause, fill-in),
+`reveal` (reveal and exports), and `audit`. The root re-exports every module,
+so `swap_engine::...` and `host::...` paths do not change.
+
 ## Data flow
 
 A handoff:

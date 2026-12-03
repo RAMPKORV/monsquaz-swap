@@ -6,7 +6,7 @@ import { touchedModels, touchedTrace } from "../formal/changed.mjs";
 const mapping = JSON.parse(readFileSync(new URL("../../specs/tla/mapping.json", import.meta.url), "utf8"));
 
 test("an engine change runs the claim model", () => {
-  assert.ok(touchedModels(mapping, ["crates/swap-engine/src/engine.rs"]).includes("SwapClaim"));
+  assert.ok(touchedModels(mapping, ["crates/swap-engine/src/engine/turns.rs"]).includes("SwapClaim"));
 });
 
 test("a delivery change runs the delivery model only", () => {
@@ -42,7 +42,7 @@ test("a trace file change runs the trace gate", () => {
 });
 
 test("a mapped engine change runs the trace gate", () => {
-  assert.ok(touchedTrace(mapping, ["crates/swap-engine/src/engine.rs"]).includes("SwapClaim"));
+  assert.ok(touchedTrace(mapping, ["crates/swap-engine/src/engine/turns.rs"]).includes("SwapClaim"));
 });
 
 test("every mapped path exists", async () => {

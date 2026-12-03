@@ -23,8 +23,28 @@
       "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "PassDue", "SubmitByHost", "SubmitLate", "HostMiss", "AutoSkip", "Pause", "Resume", "Tick"],
       "covers": [
         {
+          "path": "crates/swap-engine/src/engine/rounds.rs",
+          "functions": ["open_round"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/queue.rs",
+          "functions": ["dispatch_queue_wave", "dispatch_queue_wave_in", "dispatch_queue_release", "record_failed_wave"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/turns.rs",
+          "functions": ["claim", "submit", "submit_attachment", "submit_for_participant", "submit_inner", "skip", "expire_offer", "skip_in"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/deadlines.rs",
+          "functions": ["tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::auto_skip", "decide_deadline", "apply_expiry_policy", "record_expired_pair", "decide_expiry"]
+        },
+        {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "dispatch_queue_wave", "dispatch_queue_wave_in", "dispatch_queue_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_for_participant", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::auto_skip", "skip_in", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry", "pause_event", "resume_event"]
+          "functions": ["assign_fill_in", "move_track"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/outage.rs",
+          "functions": ["pause_event", "resume_event"]
         },
         {
           "path": "crates/swap-core/src/ledger.rs",
@@ -59,8 +79,16 @@
       "actions": ["Offer", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "DeadlinePassed", "HostExtend", "HostResolve", "PassUnchanged", "OpenRound", "Reveal", "Tick"],
       "covers": [
         {
-          "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["tick_deadlines", "tick_event", "EventTick::due", "decide_deadline", "open_round", "unresolved_turns", "host_passed_slots", "reveal_with_channel"]
+          "path": "crates/swap-engine/src/engine/deadlines.rs",
+          "functions": ["tick_deadlines", "tick_event", "EventTick::due", "decide_deadline"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/rounds.rs",
+          "functions": ["open_round", "unresolved_turns", "host_passed_slots"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/reveal.rs",
+          "functions": ["reveal_with_channel"]
         },
         {
           "path": "crates/swap-engine/src/fill_in_chain.rs",
@@ -71,8 +99,12 @@
           "functions": ["AssignmentRepo::revert_overdue", "DeadlineRepo::reset_reminders", "HostDecisionRepo::open_for_assignment"]
         },
         {
-          "path": "src-tauri/src/host.rs",
-          "functions": ["publish_blockers", "round_rows", "event_phase"]
+          "path": "src-tauri/src/host/reveal.rs",
+          "functions": ["publish_blockers"]
+        },
+        {
+          "path": "src-tauri/src/host/mission.rs",
+          "functions": ["round_rows", "event_phase"]
         },
         {
           "path": "ui/src/views/mission/phase.ts",
@@ -132,7 +164,7 @@
           "functions": ["EventSettings::rotation", "EventSettings::validate"]
         },
         {
-          "path": "crates/swap-engine/src/engine.rs",
+          "path": "crates/swap-engine/src/engine/plan.rs",
           "functions": ["generate_schedule_internal"]
         }
       ]
@@ -156,8 +188,12 @@
           "functions": ["RoundKind"]
         },
         {
+          "path": "crates/swap-engine/src/engine/plan.rs",
+          "functions": ["generate_schedule", "generate_schedule_internal"]
+        },
+        {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["generate_schedule", "generate_schedule_internal", "settings_update::update_event_settings (MSW-202 plan void and round length)"]
+          "functions": ["settings_update::update_event_settings (MSW-202 plan void and round length)"]
         },
         {
           "path": "crates/swap-engine/tests/classic_flow.rs",
@@ -196,7 +232,7 @@
           "functions": ["EventSettings::levels", "EventSettings::validate"]
         },
         {
-          "path": "crates/swap-engine/src/engine.rs",
+          "path": "crates/swap-engine/src/engine/plan.rs",
           "functions": ["generate_schedule_internal"]
         },
         {
@@ -213,8 +249,12 @@
       "actions": ["HostPress", "Publish", "Reject", "Claim", "Resolve", "CompletePlan", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
       "covers": [
         {
-          "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["reveal", "reveal_with_channel", "participant_schedule"]
+          "path": "crates/swap-engine/src/engine/reveal.rs",
+          "functions": ["reveal", "reveal_with_channel"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/rounds.rs",
+          "functions": ["participant_schedule"]
         },
         {
           "path": "crates/swap-engine/src/inbound.rs",
@@ -237,7 +277,7 @@
           "functions": ["events.state", "assignments.status", "plans table", "plan_assignments table"]
         },
         {
-          "path": "src-tauri/src/host.rs",
+          "path": "src-tauri/src/host/reveal.rs",
           "functions": ["host_reveal"]
         }
       ]
@@ -265,8 +305,20 @@
           "functions": ["leave_confirm_token", "leave_confirm_expired", "leave_event", "request_restore", "answer_restore"]
         },
         {
+          "path": "crates/swap-engine/src/engine/rounds.rs",
+          "functions": ["open_round", "open_hole", "round_holes", "planned_turns_worked", "audit_planned_turn_skipped"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/turns.rs",
+          "functions": ["claim", "submit", "submit_attachment", "submit_inner", "skip", "skip_in", "expire_offer"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/deadlines.rs",
+          "functions": ["tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due"]
+        },
+        {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "open_hole", "round_holes", "planned_turns_worked", "audit_planned_turn_skipped", "claim", "submit", "submit_attachment", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "move_track"]
+          "functions": ["move_track"]
         }
       ]
     },
@@ -317,8 +369,16 @@
       "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "MissClaimed", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
       "covers": [
         {
-          "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["dispatch_queue_wave", "dispatch_queue_wave_in", "claims_by_person", "dispatch_queue_release", "record_failed_wave", "queue_coverage", "set_participant_ready", "claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::miss_claimed", "apply_expiry_policy", "decide_expiry"]
+          "path": "crates/swap-engine/src/engine/queue.rs",
+          "functions": ["dispatch_queue_wave", "dispatch_queue_wave_in", "claims_by_person", "dispatch_queue_release", "record_failed_wave", "queue_coverage", "set_participant_ready"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/turns.rs",
+          "functions": ["claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/deadlines.rs",
+          "functions": ["tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "EventTick::miss_claimed", "apply_expiry_policy", "decide_expiry"]
         },
         {
           "path": "crates/swap-core/src/queue.rs",
@@ -393,12 +453,24 @@
           "functions": ["InboundService::reconnected", "InboundService::disconnected", "welcome_back", "InboundService::tick_deadlines", "InboundService::startup_recovery", "InboundService::record_online", "InboundService::mark_backfill_pending", "InboundService::backfill_users", "InboundService::retry_backfill", "InboundService::wait_for_backfill", "InboundService::attachment", "terminal_submit", "message_sent_at", "message_is_current"]
         },
         {
-          "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["submit_inner", "record_online", "record_gateway_offline", "recover_outage", "extend_after_outage", "outage_held_tracks", "outage_holds", "is_held", "held_deadline", "shifted_times", "shift_short_window", "reoffer_queued_offers", "undelivered_lines", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due"]
+          "path": "crates/swap-engine/src/engine/turns.rs",
+          "functions": ["submit_inner"]
         },
         {
-          "path": "src-tauri/src/host.rs",
-          "functions": ["host_extend_after_outage", "host_mission_control (outage undelivered lines)"]
+          "path": "crates/swap-engine/src/engine/outage.rs",
+          "functions": ["record_online", "record_gateway_offline", "recover_outage", "extend_after_outage", "outage_held_tracks", "outage_holds", "is_held", "held_deadline", "shifted_times", "shift_short_window", "reoffer_queued_offers", "undelivered_lines"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/deadlines.rs",
+          "functions": ["tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due"]
+        },
+        {
+          "path": "src-tauri/src/host/decisions.rs",
+          "functions": ["host_extend_after_outage"]
+        },
+        {
+          "path": "src-tauri/src/host/mission.rs",
+          "functions": ["host_mission_control (outage undelivered lines)"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",
@@ -449,8 +521,24 @@
           "functions": ["extend_buttons"]
         },
         {
-          "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "claim", "submit_inner", "skip", "tick_deadlines (overdue prompt and host alert)", "start_event", "reveal_with_channel"]
+          "path": "crates/swap-engine/src/engine/rounds.rs",
+          "functions": ["open_round"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/turns.rs",
+          "functions": ["claim", "submit_inner", "skip"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/deadlines.rs",
+          "functions": ["tick_deadlines (overdue prompt and host alert)"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/setup.rs",
+          "functions": ["start_event"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/reveal.rs",
+          "functions": ["reveal_with_channel"]
         },
         {
           "path": "crates/swap-engine/src/leave.rs",
@@ -461,7 +549,7 @@
           "functions": ["open_decision", "close_decisions", "on_round_open"]
         },
         {
-          "path": "src-tauri/src/host.rs",
+          "path": "src-tauri/src/host/mission.rs",
           "functions": ["host_mission_control (next_action)", "host_mission_control (seed refusal card)", "event_phase"]
         },
         {
@@ -521,8 +609,20 @@
           "functions": ["Actor", "CoHostDecision", "invite_cohost", "accept_cohost_invite", "decline_cohost_invite", "revoke_cohost", "execute_decision", "require_active"]
         },
         {
+          "path": "crates/swap-engine/src/engine/rounds.rs",
+          "functions": ["open_round_as", "move_round_deadline_as"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/deadlines.rs",
+          "functions": ["decide_deadline_as"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine/join.rs",
+          "functions": ["accept_late_seed_as", "reject_late_seed_as"]
+        },
+        {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round_as", "decide_deadline_as", "move_round_deadline_as", "accept_late_seed_as", "reject_late_seed_as", "require_actor", "with_actor"]
+          "functions": ["require_actor", "with_actor"]
         },
         {
           "path": "crates/swap-engine/src/mid_event.rs",

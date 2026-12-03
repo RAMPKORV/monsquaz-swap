@@ -289,9 +289,9 @@ Rules:
   extraction. It is one consistent heuristic, not Clippy's cognitive metric.
 - Do not add another match arm to a function that is already over the limit.
   Extract the new behaviour first.
-- `crates/swap-engine/src/engine.rs` is 6,438 lines and
-  `src-tauri/src/host.rs` is 4,181 lines. Do not grow them. Add a module and
-  wire it from the existing entry point.
+- `crates/swap-engine/src/engine/` and `src-tauri/src/host/` hold one module
+  per feature (D-119). Keep each module below about 2,500 lines. Put a new
+  feature in a new module and re-export it from `engine.rs` or `host.rs`.
 
 ## Testing
 
@@ -467,8 +467,8 @@ These refactors are decided. Do not hide them with an allow or a larger file.
 
 | Item | Current | Target |
 |---|---|---|
-| engine split | `engine.rs` 6,438 lines | modules by use case: event, roster, plan, round, deadline, reveal, commitment |
-| host split | `host.rs` 4,181 lines | modules by view and DTO: setup, people, plan, round, reveal, audit, settings |
+| engine split | done (D-119): ten modules in `engine/` | modules by use case: event, roster, plan, round, deadline, reveal, commitment |
+| host split | done (D-119): nine modules in `host/` | modules by view and DTO: setup, people, plan, round, reveal, audit, settings |
 | settings enums | eight `Option<String>` fields; seven are modes and one is a wall-clock time | typed enums for the seven modes and a validated local time for `queue_release_time` |
 | clock | engine `Clock` and Discord `Clock` | one `Clock` port for `now` and sleep |
 | delivery | `drain` is split into `decode_row`, `send_row`, and `record_row`; `send_row` 158 lines, `record_row` 137 lines | one delivery path with small steps |

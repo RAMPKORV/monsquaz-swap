@@ -1,0 +1,1153 @@
+//! Joins and seeds: the seed round, join by seed, host-added people, and late seeds.
+
+use swap_core::{EventState, Membership, Readiness, Role, RoundKind, RoundStatus, TrackState};
+use swap_db::{
+    AssignmentRepo, AuditRepo, Connection, Db, EventRepo, EventRoundRecord, FileRecord, FileRepo,
+    LateSeedRecord, LateSeedRepo, MetaRepo, PackRepo, ParticipantRecord, ParticipantRepo, PlanRepo,
+    RoundRepo, TrackRecord, TrackRepo,
+};
+use swap_files::{BlobStore, NameGuard};
+
+use super::{
+    EngineError, PauseRecord, StoredVersion, begin, begin_transition, commit, event_pack,
+    file_record, load_event, pack_caption, parse_settings, pause_key, require_actor, require_state,
+    require_track_format, store_facts, unique_track_code, with_actor,
+};
+use crate::delivery::{PendingDelivery, enqueue_effect, enqueue_pending};
+use crate::effects::Effect;
+use crate::prepare::DeliveryPreparer;
+use crate::settings::{Mode, format_phrase};
+use crate::status_post;
+
+#[derive(Debug, Clone)]
+pub struct JoinRequest<'a> {
+    pub event_id: &'a str,
+    pub user_id: &'a str,
+    pub display_name: &'a str,
+    pub timezone: &'a str,
+    pub max_handoffs: u32,
+    pub filename: &'a str,
+    pub bytes: &'a [u8],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinOutcome {
+    pub track_code: String,
+    pub sha256: String,
+    pub original_sha256: String,
+    pub effects: Vec<Effect>,
+    pub held: bool,
+    pub late_seed_id: Option<String>,
+    pub replaced: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeedOpenOutcome {
+    pub deadline_at: i64,
+    pub pack_id: Option<String>,
+    pub effects: Vec<Effect>,
+}
+
+/// Open Round 1, the seed round. The host must upload the required pack and
+/// set the seed deadline before this action. The event moves from Draft to
+/// Signup.
+pub fn open_seed_round(
+    db: &Db,
+    event_id: &str,
+    deadline_at: i64,
+    channel_id: Option<&str>,
+    now: i64,
+) -> Result<SeedOpenOutcome, EngineError> {
+    let event = load_event(db, event_id)?;
+    require_state(&event, EventState::Draft, "seed round open", "draft")?;
+    let settings = parse_settings(&event)?;
+    if deadline_at <= now {
+        return Err(EngineError::SeedRoundNotOpen);
+    }
+    let pack = event_pack(db.conn(), event_id)?;
+
+    let transaction = begin_transition(db, event_id)?;
+    let current = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if current.state != EventState::Draft {
+        return Err(EngineError::WrongEventState {
+            action: "seed round open",
+            state: current.state,
+            expected: "draft",
+        });
+    }
+    if let Some(existing) = RoundRepo::get(&transaction, event_id, 1)?
+        && existing.status == RoundStatus::Open
+    {
+        return Err(EngineError::SeedRoundNotOpen);
+    }
+    RoundRepo::insert(
+        &transaction,
+        &EventRoundRecord {
+            event_id: event_id.to_string(),
+            round_no: 1,
+            kind: RoundKind::Seed,
+            status: RoundStatus::Open,
+            opened_at: Some(now),
+            closed_at: None,
+            deadline_at: Some(deadline_at),
+            original_deadline_at: Some(deadline_at),
+            final_round: false,
+            deadline_moves: 0,
+        },
+    )?;
+    if pack.is_some() {
+        PackRepo::lock(&transaction, event_id, now)?;
+    }
+    // Item 21: every early signup hears once that Round 1 started, with the
+    // action and the deadline. With a pack, the pack is that message. A person
+    // whose seed the host already added needs to do nothing.
+    let format_line = match settings.track_extensions().as_slice() {
+        [only] => format!("Use {}.", format_phrase(only)),
+        _ => String::new(),
+    };
+    for participant in ParticipantRepo::list_for_event(&transaction, event_id)? {
+        let delivery = match (participant.membership, &pack) {
+            (Membership::Seeded, _) => PendingDelivery::Dm {
+                user_id: participant.user_id.clone(),
+                content: crate::copy::ROUND_ONE_STARTED_SEEDED.to_string(),
+            },
+            (Membership::SignedUp, Some(pack)) => PendingDelivery::Pack {
+                user_id: participant.user_id.clone(),
+                filename: pack.filename.clone(),
+                sha256: pack.sha256.clone(),
+                caption: format!(
+                    "Round 1 has started. {}",
+                    pack_caption(
+                        &pack.filename,
+                        deadline_at,
+                        now,
+                        &settings.track_extensions(),
+                    )
+                ),
+            },
+            (Membership::SignedUp, None) => PendingDelivery::Dm {
+                user_id: participant.user_id.clone(),
+                content: crate::copy::round_one_started(deadline_at, &format_line),
+            },
+            _ => continue,
+        };
+        enqueue_pending(&transaction, event_id, &delivery, now)?;
+    }
+    EventRepo::set_state(&transaction, event_id, EventState::Signup, now)?;
+    EventRepo::set_seed_round_closed_at(&transaction, event_id, None)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        if settings.mode == Mode::Queue {
+            "Seed intake opened"
+        } else {
+            "Seed round opened"
+        },
+        None,
+        &serde_json::json!({
+            "round": 1,
+            "deadlineAt": deadline_at,
+            "packId": pack.as_ref().map(|pack| pack.id.clone()),
+        })
+        .to_string(),
+    )?;
+    let mut effects = Vec::new();
+    if let Some(channel_id) = channel_id.filter(|channel| !channel.trim().is_empty()) {
+        let pack_line = pack
+            .as_ref()
+            .map(|pack| format!(" Pack: {}.", pack.filename))
+            .unwrap_or_default();
+        let make = if pack.is_some() {
+            "The bot sends your starter pack in a DM. Make one track with it"
+        } else {
+            "Make one track"
+        };
+        let format_line = match settings.track_extensions().as_slice() {
+            [only] => format!(" Use {}.", format_phrase(only)),
+            _ => String::new(),
+        };
+        let about =
+            crate::copy::about_line(settings.schedule_visibility.as_deref() == Some("Open"));
+        // D-116: Round 1 is a normal round; the queue has no rounds.
+        let opening = if settings.mode == Mode::Queue {
+            "Joining is open."
+        } else {
+            "Round 1 is open."
+        };
+        effects.push(Effect::Channel {
+            channel_id: channel_id.to_string(),
+            content: format!(
+                "{opening} {about} Run /swap join in this server. {make} and send it to the bot in a DM before <t:{deadline_at}:F>.{format_line}{pack_line}"
+            ),
+        });
+        for effect in &effects {
+            enqueue_effect(&transaction, event_id, effect, now)?;
+        }
+    }
+    commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, channel_id, now);
+    Ok(SeedOpenOutcome {
+        deadline_at,
+        pack_id: pack.map(|pack| pack.id),
+        effects,
+    })
+}
+
+/// Extend the seed deadline while Round 1 is open.
+pub fn extend_seed_deadline(
+    db: &Db,
+    event_id: &str,
+    deadline_at: i64,
+    now: i64,
+) -> Result<i64, EngineError> {
+    let event = load_event(db, event_id)?;
+    require_state(&event, EventState::Signup, "seed deadline move", "signup")?;
+    if deadline_at <= now {
+        return Err(EngineError::SeedRoundNotOpen);
+    }
+    let transaction = begin(db)?;
+    let round = RoundRepo::get(&transaction, event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
+    if round.status != RoundStatus::Open || round.kind != RoundKind::Seed {
+        return Err(EngineError::SeedRoundClosed);
+    }
+    RoundRepo::set_deadline(&transaction, event_id, 1, deadline_at)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Seed deadline moved",
+        None,
+        &serde_json::json!({ "oldDeadlineAt": round.deadline_at, "newDeadlineAt": deadline_at })
+            .to_string(),
+    )?;
+    // MSW-298: every seed DM froze the old deadline, and a pack that is
+    // already in the outbox carries the old caption. The people who joined
+    // hear the new one in their own DM, so no participant keeps a stale time.
+    let participants = ParticipantRepo::list_for_event(&transaction, event_id)?;
+    for participant in participants.iter().filter(|participant| {
+        matches!(
+            participant.membership,
+            Membership::SignedUp | Membership::Seeded | Membership::Active
+        ) && participant.role == Role::Participant
+    }) {
+        let seeded = matches!(
+            participant.membership,
+            Membership::Seeded | Membership::Active
+        );
+        enqueue_effect(
+            &transaction,
+            event_id,
+            &Effect::Dm {
+                user_id: participant.user_id.clone(),
+                content: if seeded {
+                    format!(
+                        "The seed deadline moved to <t:{deadline_at}:f>. Your seed is in; you can send a new file before then."
+                    )
+                } else {
+                    format!(
+                        "The seed deadline moved. Send one track file in this DM before <t:{deadline_at}:f>."
+                    )
+                },
+            },
+            now,
+        )?;
+    }
+    commit(transaction)?;
+    Ok(deadline_at)
+}
+
+/// Reopen Round 1 before the schedule starts. Draft plans are void. Existing
+/// seeds stay. The host sets a new deadline.
+pub fn reopen_seed_round(
+    db: &Db,
+    event_id: &str,
+    deadline_at: i64,
+    now: i64,
+) -> Result<(), EngineError> {
+    let event = load_event(db, event_id)?;
+    let settings = parse_settings(&event)?;
+    require_state(
+        &event,
+        EventState::ScheduleReview,
+        "seed round reopen",
+        "schedule review",
+    )?;
+    if deadline_at <= now {
+        return Err(EngineError::SeedRoundNotOpen);
+    }
+    if !AssignmentRepo::list_active(db.conn(), event_id)?.is_empty() {
+        return Err(EngineError::RoundNotResolved { round: 1 });
+    }
+    let transaction = begin_transition(db, event_id)?;
+    let current = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if current.state != EventState::ScheduleReview {
+        return Err(EngineError::WrongEventState {
+            action: "seed round reopen",
+            state: current.state,
+            expected: "schedule review",
+        });
+    }
+    if let Some(plan) = PlanRepo::latest(&transaction, event_id)? {
+        PlanRepo::void(&transaction, event_id, plan.version, now)?;
+    }
+    let participants = ParticipantRepo::list_for_event(&transaction, event_id)?;
+    for mut participant in participants {
+        if participant.membership != Membership::Active {
+            continue;
+        }
+        participant.membership = if participant.role == Role::FillIn {
+            Membership::SignedUp
+        } else {
+            Membership::Seeded
+        };
+        participant.updated_at = now;
+        ParticipantRepo::upsert(&transaction, &participant)?;
+    }
+    let round = RoundRepo::get(&transaction, event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
+    if round.status == RoundStatus::Closed {
+        RoundRepo::set_status(&transaction, event_id, 1, RoundStatus::Open, now)?;
+    }
+    RoundRepo::set_deadline(&transaction, event_id, 1, deadline_at)?;
+    EventRepo::set_state(&transaction, event_id, EventState::Signup, now)?;
+    EventRepo::set_seed_round_closed_at(&transaction, event_id, None)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        if settings.mode == Mode::Queue {
+            "Seed intake reopened"
+        } else {
+            "Seed round reopened"
+        },
+        None,
+        &serde_json::json!({ "oldDeadlineAt": round.deadline_at, "newDeadlineAt": deadline_at })
+            .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(())
+}
+
+/// The host adds a person with a seed file on their behalf. This works in
+/// Draft, in an open seed round, and before a queue starts. It does not
+/// use the participant join path, so the audit names the host.
+pub fn add_seeded_person_as(
+    db: &Db,
+    store: &BlobStore,
+    preparer: &dyn DeliveryPreparer,
+    request: &JoinRequest<'_>,
+    now: i64,
+) -> Result<JoinOutcome, EngineError> {
+    if crate::blocks::is_blocked(db.conn(), request.event_id, request.user_id)? {
+        return Err(EngineError::Blocked);
+    }
+    let event = load_event(db, request.event_id)?;
+    let settings = parse_settings(&event)?;
+    let paused_signup = event.state == EventState::Paused
+        && MetaRepo::get(db.conn(), &pause_key(request.event_id))?
+            .and_then(|raw| serde_json::from_str::<PauseRecord>(&raw).ok())
+            .is_some_and(|record| record.previous_state == EventState::Signup);
+    let allowed = match event.state {
+        EventState::Draft | EventState::Signup => true,
+        EventState::ScheduleReview => settings.mode == crate::settings::Mode::Queue,
+        EventState::Paused => paused_signup,
+        _ => false,
+    };
+    if !allowed {
+        return Err(EngineError::WrongEventState {
+            action: "add a seeded person",
+            state: event.state,
+            expected: "draft, signup, schedule review for a queue event, or a paused signup",
+        });
+    }
+    if event.state == EventState::Signup {
+        let round =
+            RoundRepo::get(db.conn(), request.event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
+        if round.status != RoundStatus::Open {
+            return Err(EngineError::SeedRoundClosed);
+        }
+    }
+    let existing = ParticipantRepo::get(db.conn(), request.event_id, request.user_id)?;
+    if let Some(existing) = &existing {
+        match existing.membership {
+            Membership::Left | Membership::Removed => return Err(EngineError::ParticipantLeft),
+            // A signed-up person may receive a host-added seed before joining
+            // closes. A seeded or active person already has one.
+            Membership::SignedUp => {}
+            _ => return Err(EngineError::AlreadySeeded),
+        }
+    }
+    let tracks = TrackRepo::list_for_event(db.conn(), request.event_id)?;
+    if tracks.iter().any(|track| track.owner_id == request.user_id) {
+        return Err(EngineError::AlreadySeeded);
+    }
+    require_track_format(&settings, request.filename)?;
+    let validated = settings
+        .file_policy()
+        .validate(request.filename, request.bytes)?;
+    let guard = NameGuard::for_sender(std::iter::once(request.display_name));
+    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension, &guard)?;
+    let original_blob = store.store(request.bytes)?;
+    let delivery_blob = if prepared.delivery == request.bytes {
+        original_blob.clone()
+    } else {
+        store.store(&prepared.delivery)?
+    };
+    store_facts(db, request.event_id, &delivery_blob, &prepared, now)?;
+    let pending: Vec<String> = LateSeedRepo::list_pending(db.conn(), request.event_id)?
+        .into_iter()
+        .map(|seed| seed.track_code)
+        .collect();
+    let secret_hex = EventRepo::secret_hex(db.conn(), request.event_id)?;
+    let code = unique_track_code(&tracks, &pending, event.seed, secret_hex.as_deref());
+    let mut file = file_record(
+        request.event_id,
+        &code,
+        1,
+        request.user_id,
+        &validated,
+        StoredVersion {
+            delivery: &delivery_blob,
+            original: &original_blob,
+            prepared: &prepared,
+        },
+        now,
+    );
+    file.source = "host_added".to_string();
+    let membership = if settings.mode == crate::settings::Mode::Queue {
+        Membership::Active
+    } else {
+        Membership::Seeded
+    };
+    let queue_mode = settings.mode == crate::settings::Mode::Queue;
+    let next = match event.state {
+        EventState::Draft => "Round 1 has not started yet. The bot tells you here when it starts.",
+        EventState::ScheduleReview => "The host starts the queue when the intake is ready.",
+        _ => crate::copy::what_happens_next(queue_mode),
+    };
+    let can_change = crate::preferences::picks_tracks(&settings)
+        && request.max_handoffs > crate::preferences::minimum_tracks(&settings);
+    let cap = if crate::preferences::picks_tracks(&settings) {
+        crate::delivery::change_limit_line(request.max_handoffs, can_change)
+    } else {
+        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
+            .to_string()
+    };
+    let receipt = format!(
+        "The host added you to {}. {} {next}\n{cap}\n{}\n{}\n{}",
+        event.name,
+        crate::copy::seed_in(request.filename),
+        "If your name is in the file, tell the host.",
+        crate::copy::join_rules(settings.schedule_visibility.as_deref() == Some("Open")),
+        crate::copy::second_account_rule()
+    );
+    let transaction = begin(db)?;
+    ParticipantRepo::upsert(
+        &transaction,
+        &ParticipantRecord {
+            event_id: request.event_id.to_string(),
+            user_id: request.user_id.to_string(),
+            display_name: request.display_name.to_string(),
+            role: Role::Participant,
+            membership,
+            // A signed-up person keeps the timezone, readiness, cap, and join
+            // time that they already chose. Only a new row takes the defaults.
+            readiness: existing
+                .as_ref()
+                .map(|person| person.readiness)
+                .unwrap_or(Readiness::Ready),
+            timezone: existing
+                .as_ref()
+                .map(|person| person.timezone.clone())
+                .unwrap_or_else(|| request.timezone.to_string()),
+            max_handoffs: existing
+                .as_ref()
+                .map(|person| person.max_handoffs)
+                .unwrap_or(request.max_handoffs),
+            created_at: existing
+                .as_ref()
+                .map(|person| person.created_at)
+                .unwrap_or(now),
+            updated_at: now,
+        },
+    )?;
+    TrackRepo::insert(
+        &transaction,
+        &TrackRecord {
+            event_id: request.event_id.to_string(),
+            code: code.clone(),
+            owner_id: request.user_id.to_string(),
+            state: TrackState::Seeded,
+            created_at: now,
+        },
+    )?;
+    FileRepo::insert(&transaction, &file)?;
+    AuditRepo::insert(
+        &transaction,
+        request.event_id,
+        now,
+        "Host",
+        "Seed added for participant",
+        Some(request.display_name),
+        &serde_json::json!({
+            "participantId": request.user_id,
+            "trackCode": code,
+            "sha256": delivery_blob.sha256,
+            "onBehalf": true,
+        })
+        .to_string(),
+    )?;
+    enqueue_effect(
+        &transaction,
+        request.event_id,
+        &Effect::Dm {
+            user_id: request.user_id.to_string(),
+            content: receipt,
+        },
+        now,
+    )?;
+    if let Some(pack) = event_pack(&transaction, request.event_id)? {
+        let deadline = RoundRepo::get(&transaction, request.event_id, 1)?
+            .and_then(|round| round.deadline_at)
+            .unwrap_or(now);
+        let caption = if deadline > now {
+            pack_caption(&pack.filename, deadline, now, &settings.track_extensions())
+        } else {
+            format!(
+                "Starter pack {}. The host opens joining later.",
+                pack.filename
+            )
+        };
+        enqueue_pending(
+            &transaction,
+            request.event_id,
+            &PendingDelivery::Pack {
+                user_id: request.user_id.to_string(),
+                filename: pack.filename.clone(),
+                sha256: pack.sha256.clone(),
+                caption,
+            },
+            now,
+        )?;
+    }
+    commit(transaction)?;
+    status_post::refresh_quietly(db, request.event_id, None, now);
+    Ok(JoinOutcome {
+        track_code: code,
+        sha256: delivery_blob.sha256,
+        original_sha256: original_blob.sha256,
+        effects: Vec::new(),
+        held: false,
+        late_seed_id: None,
+        replaced: false,
+    })
+}
+
+pub fn join_with_seed(
+    db: &Db,
+    store: &BlobStore,
+    preparer: &dyn DeliveryPreparer,
+    request: &JoinRequest<'_>,
+    now: i64,
+) -> Result<JoinOutcome, EngineError> {
+    join_with_seed_from(db, store, preparer, request, &[], now)
+}
+
+/// The seed intake with the names that the message gave for its author. The
+/// scrub guards them with the display name of the request (D-108).
+pub fn join_with_seed_from(
+    db: &Db,
+    store: &BlobStore,
+    preparer: &dyn DeliveryPreparer,
+    request: &JoinRequest<'_>,
+    sender_names: &[&str],
+    now: i64,
+) -> Result<JoinOutcome, EngineError> {
+    // D-110: a blocked person stores no seed. The check comes first, so the
+    // file is never prepared or written.
+    if crate::blocks::is_blocked(db.conn(), request.event_id, request.user_id)? {
+        return Err(EngineError::Blocked);
+    }
+    let event = load_event(db, request.event_id)?;
+    let settings = parse_settings(&event)?;
+    // D-055: a pause freezes the clock, not the seed round. A seed still
+    // arrives while the paused event was in signup.
+    let paused_signup = event.state == EventState::Paused
+        && MetaRepo::get(db.conn(), &pause_key(request.event_id))?
+            .and_then(|raw| serde_json::from_str::<PauseRecord>(&raw).ok())
+            .is_some_and(|record| record.previous_state == EventState::Signup);
+    // D-117: a late Round 1 track waits for the host in both modes, until the
+    // host closes Round 1. After that no seed is taken.
+    if event.state != EventState::Signup && !paused_signup {
+        require_state(&event, EventState::Signup, "joining", "signup")?;
+    }
+    require_track_format(&settings, request.filename)?;
+    let validated = settings
+        .file_policy()
+        .validate(request.filename, request.bytes)?;
+    let seed_deadline;
+    let late = {
+        let round =
+            RoundRepo::get(db.conn(), request.event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
+        if round.status != RoundStatus::Open {
+            return Err(EngineError::SeedRoundClosed);
+        }
+        seed_deadline = round.deadline_at;
+        now > round.deadline_at.ok_or(EngineError::SeedRoundNotOpen)?
+    };
+    let secret_hex = EventRepo::secret_hex(db.conn(), request.event_id)?;
+
+    let existing = ParticipantRepo::get(db.conn(), request.event_id, request.user_id)?;
+    if let Some(existing) = &existing
+        && matches!(existing.membership, Membership::Left | Membership::Removed)
+    {
+        return Err(EngineError::ParticipantLeft);
+    }
+
+    let tracks = TrackRepo::list_for_event(db.conn(), request.event_id)?;
+    let owned = tracks
+        .iter()
+        .find(|track| track.owner_id == request.user_id)
+        .cloned();
+    if owned.is_some() && late {
+        return Err(EngineError::SeedRoundClosed);
+    }
+
+    let guard = NameGuard::for_sender(
+        std::iter::once(request.display_name).chain(sender_names.iter().copied()),
+    );
+    let prepared = preparer.prepare(request.bytes, validated.kind, &validated.extension, &guard)?;
+    let original_blob = store.store(request.bytes)?;
+    let delivery_blob = if prepared.delivery == request.bytes {
+        original_blob.clone()
+    } else {
+        store.store(&prepared.delivery)?
+    };
+    store_facts(db, request.event_id, &delivery_blob, &prepared, now)?;
+
+    if let Some(track) = owned {
+        let file = file_record(
+            request.event_id,
+            &track.code,
+            1,
+            request.user_id,
+            &validated,
+            StoredVersion {
+                delivery: &delivery_blob,
+                original: &original_blob,
+                prepared: &prepared,
+            },
+            now,
+        );
+        let receipt = Effect::Dm {
+            user_id: request.user_id.to_string(),
+            content: format!(
+                "{} It replaces your earlier file. The newest file before the seed deadline counts.",
+                crate::copy::seed_in(request.filename)
+            ),
+        };
+        let transaction = begin(db)?;
+        let current = EventRepo::get(&transaction, request.event_id)?
+            .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
+        if current.state != EventState::Signup {
+            return Err(EngineError::WrongEventState {
+                action: "seed replacement",
+                state: current.state,
+                expected: "signup",
+            });
+        }
+        let current_round = RoundRepo::get(&transaction, request.event_id, 1)?
+            .ok_or(EngineError::SeedRoundNotOpen)?;
+        if current_round.status != RoundStatus::Open
+            || current_round
+                .deadline_at
+                .is_some_and(|deadline| now > deadline)
+        {
+            return Err(EngineError::SeedRoundClosed);
+        }
+        if !FileRepo::replace_v1(&transaction, request.event_id, &track.code, &file)? {
+            return Err(EngineError::NoFile(track.code.clone()));
+        }
+        AuditRepo::insert(
+            &transaction,
+            request.event_id,
+            now,
+            "Participant",
+            "Seed replaced",
+            Some(&track.code),
+            &serde_json::json!({ "userId": request.user_id, "sha256": original_blob.sha256 })
+                .to_string(),
+        )?;
+        enqueue_effect(&transaction, request.event_id, &receipt, now)?;
+        commit(transaction)?;
+        status_post::refresh_quietly(db, request.event_id, None, now);
+        return Ok(JoinOutcome {
+            track_code: track.code,
+            sha256: delivery_blob.sha256,
+            original_sha256: original_blob.sha256,
+            effects: vec![receipt],
+            held: false,
+            late_seed_id: None,
+            replaced: true,
+        });
+    }
+
+    let pending: Vec<String> = LateSeedRepo::list_pending(db.conn(), request.event_id)?
+        .into_iter()
+        .map(|seed| seed.track_code)
+        .collect();
+    let code = unique_track_code(&tracks, &pending, event.seed, secret_hex.as_deref());
+    let file = file_record(
+        request.event_id,
+        &code,
+        1,
+        request.user_id,
+        &validated,
+        StoredVersion {
+            delivery: &delivery_blob,
+            original: &original_blob,
+            prepared: &prepared,
+        },
+        now,
+    );
+
+    if late {
+        let late_id = format!(
+            "l{}",
+            &swap_files::sha256_hex(format!("msw-late-seed:{now}:{}", request.user_id).as_bytes())
+                [..16]
+        );
+        let arrived = "after the deadline";
+        let receipt = Effect::Dm {
+            user_id: request.user_id.to_string(),
+            content: format!(
+                "Your seed arrived {arrived}: `{}`. The host must approve it. You get a message here when the host decides.",
+                request.filename.replace('`', "")
+            ),
+        };
+        let transaction = begin(db)?;
+        let current = EventRepo::get(&transaction, request.event_id)?
+            .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
+        if current.state != EventState::Signup {
+            return Err(EngineError::WrongEventState {
+                action: "late seed",
+                state: current.state,
+                expected: "signup",
+            });
+        }
+        let current_round = RoundRepo::get(&transaction, request.event_id, 1)?
+            .ok_or(EngineError::SeedRoundNotOpen)?;
+        if current_round.status != RoundStatus::Open {
+            return Err(EngineError::SeedRoundClosed);
+        }
+        LateSeedRepo::insert(
+            &transaction,
+            &LateSeedRecord {
+                id: late_id.clone(),
+                event_id: request.event_id.to_string(),
+                user_id: request.user_id.to_string(),
+                display_name: request.display_name.to_string(),
+                timezone: request.timezone.to_string(),
+                max_handoffs: request.max_handoffs,
+                track_code: code.clone(),
+                filename: request.filename.to_string(),
+                sha256: delivery_blob.sha256.clone(),
+                original_sha256: original_blob.sha256.clone(),
+                size: delivery_blob.size,
+                extension: validated.extension.clone(),
+                storage_path: delivery_blob.relative_path.clone(),
+                original_storage_path: Some(original_blob.relative_path.clone()),
+                audio_verified: prepared.audio_verified,
+                scrub_summary_json: prepared.scrub_summary_json.clone(),
+                status: "pending".to_string(),
+                created_at: now,
+                decided_at: None,
+            },
+        )?;
+        AuditRepo::insert(
+            &transaction,
+            request.event_id,
+            now,
+            "Participant",
+            "Late seed held",
+            Some(&code),
+            &serde_json::json!({ "userId": request.user_id, "lateSeedId": late_id }).to_string(),
+        )?;
+        crate::cohost_card::open_cards(
+            &transaction,
+            request.event_id,
+            &late_id,
+            &crate::cohost_card::CardDecision::LateSeed {
+                late_seed_id: late_id.clone(),
+                track_code: code.clone(),
+            },
+            now,
+        )?;
+        enqueue_effect(&transaction, request.event_id, &receipt, now)?;
+        commit(transaction)?;
+        status_post::refresh_quietly(db, request.event_id, None, now);
+        return Ok(JoinOutcome {
+            track_code: code,
+            sha256: delivery_blob.sha256,
+            original_sha256: original_blob.sha256,
+            effects: vec![receipt],
+            held: true,
+            late_seed_id: Some(late_id),
+            replaced: false,
+        });
+    }
+
+    let participant = ParticipantRecord {
+        event_id: request.event_id.to_string(),
+        user_id: request.user_id.to_string(),
+        display_name: request.display_name.to_string(),
+        role: Role::Participant,
+        membership: Membership::Seeded,
+        readiness: Readiness::Ready,
+        timezone: request.timezone.to_string(),
+        max_handoffs: request.max_handoffs,
+        created_at: now,
+        updated_at: now,
+    };
+    let track = TrackRecord {
+        event_id: request.event_id.to_string(),
+        code: code.clone(),
+        owner_id: request.user_id.to_string(),
+        state: TrackState::Seeded,
+        created_at: now,
+    };
+    // A person who joins by sending a file never read the join DM. The
+    // receipt carries the rules, the name rule, the cap, and the deadline
+    // (MSW-299): the seed-by-file path is a real way in, not a shortcut.
+    let can_change = crate::preferences::picks_tracks(&settings)
+        && request.max_handoffs > crate::preferences::minimum_tracks(&settings);
+    let cap = if !crate::preferences::picks_tracks(&settings) {
+        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
+            .to_string()
+    } else {
+        crate::delivery::change_limit_line(request.max_handoffs, can_change)
+    };
+    let replace_due = seed_deadline
+        .map(|at| format!(" before <t:{at}:f>"))
+        .unwrap_or_else(|| " before the seed deadline".to_string());
+    let open_schedule = settings.schedule_visibility.as_deref() == Some("Open");
+    let receipt = Effect::Dm {
+        user_id: request.user_id.to_string(),
+        content: format!(
+            "{} If your name is in the file, send a fixed file{replace_due}. A new file replaces the old one.\n{}\n{cap}\n{}\n{}",
+            crate::copy::seed_in(request.filename),
+            crate::copy::what_happens_next(settings.mode == crate::settings::Mode::Queue),
+            crate::copy::join_rules(open_schedule),
+            crate::copy::second_account_rule()
+        ),
+    };
+    let transaction = begin(db)?;
+    let current = EventRepo::get(&transaction, request.event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
+    if current.state != EventState::Signup {
+        return Err(EngineError::WrongEventState {
+            action: "seed intake",
+            state: current.state,
+            expected: "signup",
+        });
+    }
+    let current_round =
+        RoundRepo::get(&transaction, request.event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
+    if current_round.status != RoundStatus::Open
+        || current_round
+            .deadline_at
+            .is_some_and(|deadline| now > deadline)
+    {
+        return Err(EngineError::SeedRoundClosed);
+    }
+    ParticipantRepo::upsert(&transaction, &participant)?;
+    TrackRepo::insert(&transaction, &track)?;
+    FileRepo::insert(&transaction, &file)?;
+    enqueue_effect(&transaction, request.event_id, &receipt, now)?;
+    commit(transaction)?;
+    status_post::refresh_quietly(db, request.event_id, None, now);
+
+    Ok(JoinOutcome {
+        track_code: code,
+        sha256: delivery_blob.sha256,
+        original_sha256: original_blob.sha256,
+        effects: vec![receipt],
+        held: false,
+        late_seed_id: None,
+        replaced: false,
+    })
+}
+
+pub fn pending_late_seeds(db: &Db, event_id: &str) -> Result<Vec<LateSeedRecord>, EngineError> {
+    Ok(LateSeedRepo::list_pending(db.conn(), event_id)?)
+}
+
+/// The host review of one held seed (MSW-091). `reason_code` is
+/// `signup_closed` when Round 1 is closed. The quota fields stay for the host
+/// DTO and are empty since D-117.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LateSeedFeasibility {
+    pub allowed: bool,
+    pub reason_code: Option<&'static str>,
+    pub reason: Option<&'static str>,
+    /// The event claim cap, when the event has one. The screen shows it with
+    /// the quota so the host can read "cap plus one allowance".
+    pub claim_cap: Option<u32>,
+    /// The claims of the late joiner in a capped queue event: the claim cap
+    /// plus one.
+    pub late_joiner_quota: Option<u32>,
+    /// The minimum number of other people who edit the late track in a
+    /// capped queue event.
+    pub track_min_editors: Option<u32>,
+}
+
+pub fn late_seed_feasibility(
+    db: &Db,
+    event_id: &str,
+    late_seed_id: &str,
+    now: i64,
+) -> Result<LateSeedFeasibility, EngineError> {
+    late_seed_feasibility_on(db.conn(), event_id, late_seed_id, now)
+}
+
+fn late_seed_feasibility_on(
+    conn: &Connection,
+    event_id: &str,
+    late_seed_id: &str,
+    _now: i64,
+) -> Result<LateSeedFeasibility, EngineError> {
+    let event = EventRepo::get(conn, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    let settings = parse_settings(&event)?;
+    let seed = LateSeedRepo::get(conn, event_id, late_seed_id)?
+        .ok_or_else(|| EngineError::LateSeedNotFound(late_seed_id.to_string()))?;
+    if seed.status != "pending" {
+        return Err(EngineError::LateSeedNotPending);
+    }
+    let refuse = |code: &'static str, reason: &'static str| LateSeedFeasibility {
+        allowed: false,
+        reason_code: Some(code),
+        reason: Some(reason),
+        claim_cap: settings.queue_claims_per_participant,
+        late_joiner_quota: None,
+        track_min_editors: None,
+    };
+    // D-117: in both modes a late Round 1 track waits for the host until the
+    // host closes Round 1. After that no late seed is taken.
+    Ok(if event.state == EventState::Signup {
+        LateSeedFeasibility {
+            allowed: true,
+            reason_code: None,
+            reason: None,
+            claim_cap: settings.queue_claims_per_participant,
+            late_joiner_quota: None,
+            track_min_editors: None,
+        }
+    } else {
+        refuse("signup_closed", "The seed round is closed.")
+    })
+}
+
+/// Accept a held seed while Round 1 is open. It becomes a normal v1 seed in
+/// both modes (D-117).
+pub fn accept_late_seed(
+    db: &Db,
+    event_id: &str,
+    late_seed_id: &str,
+    now: i64,
+) -> Result<LateSeedRecord, EngineError> {
+    accept_late_seed_as(db, event_id, late_seed_id, now, &crate::cohost::Actor::Host)
+}
+
+pub fn accept_late_seed_as(
+    db: &Db,
+    event_id: &str,
+    late_seed_id: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<LateSeedRecord, EngineError> {
+    let transaction = begin(db)?;
+    require_actor(&transaction, event_id, actor, now)?;
+    // Read the event in the write transaction: a reveal or a pause can land
+    // while the host dialog is open.
+    let event = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    let settings = parse_settings(&event)?;
+    require_state(&event, EventState::Signup, "late seed accept", "signup")?;
+    let round = RoundRepo::get(&transaction, event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
+    if round.status != RoundStatus::Open {
+        return Err(EngineError::SeedRoundClosed);
+    }
+    let feasibility = late_seed_feasibility_on(&transaction, event_id, late_seed_id, now)?;
+    if !feasibility.allowed {
+        return Err(EngineError::LateSeedInfeasible(
+            feasibility.reason.unwrap_or_default().to_string(),
+        ));
+    }
+    let seed = LateSeedRepo::get(&transaction, event_id, late_seed_id)?
+        .ok_or_else(|| EngineError::LateSeedNotFound(late_seed_id.to_string()))?;
+    let tracks = TrackRepo::list_for_event(&transaction, event_id)?;
+    if tracks.iter().any(|track| track.owner_id == seed.user_id)
+        || tracks.iter().any(|track| track.code == seed.track_code)
+    {
+        return Err(EngineError::AlreadySeeded);
+    }
+    ParticipantRepo::upsert(
+        &transaction,
+        &ParticipantRecord {
+            event_id: event_id.to_string(),
+            user_id: seed.user_id.clone(),
+            display_name: seed.display_name.clone(),
+            role: Role::Participant,
+            membership: Membership::Seeded,
+            readiness: Readiness::Ready,
+            timezone: seed.timezone.clone(),
+            max_handoffs: feasibility.late_joiner_quota.unwrap_or(seed.max_handoffs),
+            created_at: now,
+            updated_at: now,
+        },
+    )?;
+    TrackRepo::insert(
+        &transaction,
+        &TrackRecord {
+            event_id: event_id.to_string(),
+            code: seed.track_code.clone(),
+            owner_id: seed.user_id.clone(),
+            state: TrackState::Seeded,
+            created_at: now,
+        },
+    )?;
+    FileRepo::insert(
+        &transaction,
+        &FileRecord {
+            id: format!("{event_id}:{}:1", seed.track_code),
+            event_id: event_id.to_string(),
+            track_code: seed.track_code.clone(),
+            version: 1,
+            holder_id: seed.user_id.clone(),
+            sha256: seed.sha256.clone(),
+            size: seed.size,
+            extension: seed.extension.clone(),
+            storage_path: seed.storage_path.clone(),
+            original_sha256: Some(seed.original_sha256.clone()),
+            original_storage_path: seed.original_storage_path.clone(),
+            audio_verified: seed.audio_verified,
+            scrub_summary_json: seed.scrub_summary_json.clone(),
+            created_at: now,
+            source: "participant".to_string(),
+            basis_version: None,
+            extra_material: false,
+        },
+    )?;
+    LateSeedRepo::set_status(&transaction, event_id, late_seed_id, "accepted", now)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        &actor.label(),
+        "Late seed accepted",
+        Some(&seed.track_code),
+        &with_actor(
+            serde_json::json!({ "lateSeedId": late_seed_id, "userId": seed.user_id }),
+            actor,
+        ),
+    )?;
+    // D-113: the receipt names the seed, never the track code.
+    let lead = if actor.is_cohost() {
+        "Your late seed is in."
+    } else {
+        "The host accepted your late seed."
+    };
+    let max = seed.max_handoffs;
+    let can_change = crate::preferences::picks_tracks(&settings)
+        && max > crate::preferences::minimum_tracks(&settings);
+    let cap = if !crate::preferences::picks_tracks(&settings) {
+        "The host sets how many tracks you claim. A claim is one track you take when it is offered."
+            .to_string()
+    } else {
+        crate::delivery::change_limit_line(max, can_change)
+    };
+    let rules = crate::copy::join_rules(settings.schedule_visibility.as_deref() == Some("Open"));
+    enqueue_effect(
+        &transaction,
+        event_id,
+        &Effect::Dm {
+            user_id: seed.user_id.clone(),
+            content: format!(
+                "{} You're in. {}\n{cap}\n{}\n{rules}\n{}",
+                lead,
+                crate::copy::what_happens_next(settings.mode == Mode::Queue),
+                crate::copy::NAME_RULE,
+                crate::copy::second_account_rule(),
+            ),
+        },
+        now,
+    )?;
+    commit(transaction)?;
+    Ok(seed)
+}
+
+pub fn reject_late_seed(
+    db: &Db,
+    event_id: &str,
+    late_seed_id: &str,
+    reason: &str,
+    now: i64,
+) -> Result<(), EngineError> {
+    reject_late_seed_as(
+        db,
+        event_id,
+        late_seed_id,
+        reason,
+        now,
+        &crate::cohost::Actor::Host,
+    )
+}
+
+pub fn reject_late_seed_as(
+    db: &Db,
+    event_id: &str,
+    late_seed_id: &str,
+    reason: &str,
+    now: i64,
+    actor: &crate::cohost::Actor,
+) -> Result<(), EngineError> {
+    let event = load_event(db, event_id)?;
+    require_state(&event, EventState::Signup, "late seed reject", "signup")?;
+    let transaction = begin(db)?;
+    require_actor(&transaction, event_id, actor, now)?;
+    let seed = LateSeedRepo::get(&transaction, event_id, late_seed_id)?
+        .ok_or_else(|| EngineError::LateSeedNotFound(late_seed_id.to_string()))?;
+    if seed.status != "pending" {
+        return Err(EngineError::LateSeedNotPending);
+    }
+    LateSeedRepo::set_status(&transaction, event_id, late_seed_id, "rejected", now)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        &actor.label(),
+        "Late seed rejected",
+        Some(&seed.track_code),
+        &with_actor(
+            serde_json::json!({ "lateSeedId": late_seed_id, "reason": reason }),
+            actor,
+        ),
+    )?;
+    enqueue_effect(
+        &transaction,
+        event_id,
+        &Effect::Dm {
+            user_id: seed.user_id.clone(),
+            content: crate::copy::SEED_NOT_ADDED.to_string(),
+        },
+        now,
+    )?;
+    commit(transaction)?;
+    Ok(())
+}

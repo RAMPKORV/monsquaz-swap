@@ -134,13 +134,13 @@ describe("action registry (MSW-141)", () => {
   // offer a length that fails after the press.
   it("keeps the duration range of the deadline card equal to the engine's", () => {
     const engine = readFileSync(
-      join(ui, "..", "crates", "swap-engine", "src", "engine.rs"),
+      join(ui, "..", "crates", "swap-engine", "src", "engine", "deadlines.rs"),
       "utf8",
     );
     const range = /HOST_EXTENSION_HOURS: std::ops::RangeInclusive<i64> = (\d+)\.\.=(\d+);/.exec(
       engine,
     );
-    expect(range, "HOST_EXTENSION_HOURS is not in engine.rs").not.toBeNull();
+    expect(range, "HOST_EXTENSION_HOURS is not in engine/deadlines.rs").not.toBeNull();
     const spec = actions.find((action) => action.id === "extend-turn-deadline");
     expect(spec?.durationRange).toEqual([Number(range![1]), Number(range![2])]);
     for (const hours of spec?.alternatives ?? []) {

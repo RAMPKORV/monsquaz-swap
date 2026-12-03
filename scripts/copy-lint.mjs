@@ -32,9 +32,20 @@ const allowed = (file, term) =>
   (allow[`${file}:${term}`]?.expires ?? "") >= new Date().toISOString().slice(0, 10);
 
 const roots = ["ui/src"];
-// Host copy built in Rust. Only this file: other crates carry participant copy.
-const extraFiles = ["src-tauri/src/host.rs"];
-const files = extraFiles.filter((file) => fs.existsSync(file));
+// Host copy built in Rust. Only these files: other crates carry participant copy.
+const hostFiles = [
+  "src-tauri/src/host.rs",
+  "src-tauri/src/host/audit.rs",
+  "src-tauri/src/host/decisions.rs",
+  "src-tauri/src/host/dto.rs",
+  "src-tauri/src/host/mission.rs",
+  "src-tauri/src/host/people.rs",
+  "src-tauri/src/host/planner.rs",
+  "src-tauri/src/host/proxy.rs",
+  "src-tauri/src/host/reveal.rs",
+  "src-tauri/src/host/setup.rs",
+];
+const files = hostFiles.filter((file) => fs.existsSync(file));
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -151,7 +162,7 @@ const retired = [
 
 // Participant copy and the host error text live in Rust.
 const retiredFiles = [
-  "src-tauri/src/host.rs",
+  ...hostFiles,
   "src-tauri/src/backup_host.rs",
   "crates/swap-engine/src/inbound.rs",
   "crates/swap-engine/src/delivery.rs",
@@ -182,6 +193,16 @@ function tokenWord(text) {
 const plainFiles = [
   ...retiredFiles,
   "crates/swap-engine/src/engine.rs",
+  "crates/swap-engine/src/engine/deadlines.rs",
+  "crates/swap-engine/src/engine/join.rs",
+  "crates/swap-engine/src/engine/outage.rs",
+  "crates/swap-engine/src/engine/plan.rs",
+  "crates/swap-engine/src/engine/queue.rs",
+  "crates/swap-engine/src/engine/reveal.rs",
+  "crates/swap-engine/src/engine/rounds.rs",
+  "crates/swap-engine/src/engine/setup.rs",
+  "crates/swap-engine/src/engine/titles.rs",
+  "crates/swap-engine/src/engine/turns.rs",
   "crates/swap-engine/src/leave.rs",
   "crates/swap-engine/src/plan_check.rs",
   "crates/swap-engine/src/cohost_card.rs",

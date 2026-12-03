@@ -176,6 +176,9 @@ pub struct QueueOverviewDto {
     pub(super) gaps: Vec<QueueGapDto>,
     pub(super) next_wave: u32,
     pub(super) next_release_at: i64,
+    /// D-124: the host stopped the queue, or no offer can be made and no turn
+    /// is open.
+    pub(super) done: bool,
 }
 
 #[derive(Debug, Serialize)]

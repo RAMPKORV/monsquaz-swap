@@ -149,9 +149,9 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({ page
   await expect(page.getByRole("heading", { name: "Schedule planner" })).toBeVisible();
   // D-113: the cell names the track by its seed owner, never by the code.
   const stranded = page.getByRole("button", {
-    name: /^Assign a fill-in for R02 .+'s track, person theo, skipped after claim/,
+    name: /^Assign a fill-in for R02 .+'(s)? track, person theo, skipped after claim/,
   });
-  const seedLabel = /R02 (.+'s track),/.exec(
+  const seedLabel = /R02 (.+'(?:s)? track),/.exec(
     (await stranded.getAttribute("aria-label")) ?? "",
   )?.[1];
   expect(seedLabel).toBeTruthy();
@@ -174,7 +174,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({ page
   await expect(page.locator(".toast")).toContainText("Handover CSV saved");
   const csv = readFileSync(bridge.handoverCsvPath, "utf8");
   const columns =
-    "round,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count,length,change,new_names";
+    "turn,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count,length,change,new_names,late";
   expect(csv.split("\r\n")).toContain(columns);
   expect(csv).toContain(skippedTrack);
   expect(csv).toMatch(/,[0-9a-f]{64},/);

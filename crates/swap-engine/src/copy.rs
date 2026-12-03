@@ -280,12 +280,30 @@ pub const PAUSE_NOT_RUNNING: &str = "This swap is not running now. Nothing chang
 pub const PAUSE_NOT_IN: &str = "You are not in this swap. Nothing changed.";
 pub const PAUSE_FAILED: &str = "That did not work. Nothing changed. Try again in a minute.";
 
-/// The DM when the host sets away dates (D-117, R3 M4). Away dates exist
-/// only in rounds mode. The schedule is not set yet, so the DM states the
-/// plan rule; the DM at the start names the rounds.
-pub fn away_text(starts_at: i64, ends_at: i64) -> String {
+/// The DM when the host sets away dates (D-117, R3 M4, D-124). Away dates
+/// exist only in rounds mode. When a plan already exists, the edit stays and
+/// the DM tells the truth: which planned rounds already hold the person's
+/// turn, and that the host can move it. Without a plan, the schedule rule
+/// stands and the start DM names the rounds.
+pub fn away_text(starts_at: i64, ends_at: i64, planned_rounds: Option<&[u32]>) -> String {
+    let Some(planned_rounds) = planned_rounds else {
+        return format!(
+            "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. You get no turn in a round that overlaps these dates. When the schedule starts, the bot tells you which rounds those are. Ask the host if the dates are wrong."
+        );
+    };
+    let current = match planned_rounds {
+        [] => "The current schedule gives you no turn in those dates.".to_string(),
+        [only] => format!("The current schedule still gives you a turn in Round {only}."),
+        [rest @ .., last] => format!(
+            "The current schedule still gives you a turn in Round {} and Round {last}.",
+            rest.iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", Round ")
+        ),
+    };
     format!(
-        "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. You get no turn in a round that overlaps these dates. When the schedule starts, the bot tells you which rounds those are. Ask the host if the dates are wrong."
+        "The host marked you away from <t:{starts_at}:f> to <t:{ends_at}:f>. {current} The host can move that turn. Ask the host if the dates are wrong."
     )
 }
 
@@ -455,6 +473,88 @@ pub fn seed_already_in(replace_until: Option<i64>, now: i64, queue_mode: bool) -
     }
 }
 
+/// The facts that shape the answer to `/swap join` from a person already in
+/// the event (D-124).
+pub struct JoinPhase<'a> {
+    pub state: swap_core::EventState,
+    pub open_round: Option<&'a swap_db::EventRoundRecord>,
+    pub queue: bool,
+    pub has_seed: bool,
+    /// A `Seeded` person can replace the seed before the first deadline.
+    pub replaceable: bool,
+    /// A fill-in never sends a seed.
+    pub may_seed: bool,
+    pub now: i64,
+}
+
+/// The answer to `/swap join` from a person who is already in the event
+/// (D-124). It names the real phase, never a phase from another state, and
+/// points at the one screen that shows the person's turns.
+pub fn joined_phase(phase: JoinPhase<'_>) -> String {
+    let JoinPhase {
+        state,
+        open_round,
+        queue,
+        has_seed,
+        replaceable,
+        may_seed,
+        now,
+    } = phase;
+    let paused = state == swap_core::EventState::Paused;
+    let phase = match open_round {
+        Some(round) if round.kind == swap_core::RoundKind::Seed => {
+            let step = if queue { "Joining" } else { "Round 1" };
+            if has_seed {
+                let replace = round
+                    .deadline_at
+                    .filter(|_| replaceable)
+                    .filter(|due| *due > now)
+                    .map(|due| format!(" A new file before <t:{due}:f> replaces it."))
+                    .unwrap_or_default();
+                format!("{step} is open. Your seed is in.{replace}")
+            } else if !may_seed {
+                format!("{step} is open.")
+            } else {
+                match round.deadline_at {
+                    Some(due) if due <= now => format!(
+                        "{step} is open. The {} passed, so a seed you send now waits for the host.",
+                        first_deadline(queue)
+                    ),
+                    Some(due) => {
+                        format!(
+                            "{step} is open. Send one track file in this chat before <t:{due}:f>."
+                        )
+                    }
+                    None => format!("{step} is open. Send one track file in this chat."),
+                }
+            }
+        }
+        Some(round) => format!("Round {} has arrived.", round.round_no),
+        None => match state {
+            swap_core::EventState::Draft if queue => "Joining has not opened yet.".to_string(),
+            swap_core::EventState::Draft => "Round 1 has not opened yet.".to_string(),
+            swap_core::EventState::ScheduleReview if queue => {
+                "Joining is closed. The host starts the queue soon.".to_string()
+            }
+            swap_core::EventState::ScheduleReview => {
+                let seed = if has_seed { " Your seed is in." } else { "" };
+                format!("The host is building the schedule.{seed}")
+            }
+            swap_core::EventState::Active if queue => "The queue is running.".to_string(),
+            swap_core::EventState::Active => "No round is open now.".to_string(),
+            swap_core::EventState::Paused if queue => "The queue is paused now.".to_string(),
+            swap_core::EventState::Paused => "The swap is paused between rounds now.".to_string(),
+            _ => "You're in this event.".to_string(),
+        },
+    };
+    let paused_line = if paused {
+        " The swap is paused now."
+    } else {
+        ""
+    };
+    format!("You're in. {phase}{paused_line} /swap status shows your turns.")
+}
+
 /// The join DM with the event mode (S3). It starts with what the swap is,
 /// then the one action and its time, then the short rules.
 #[allow(clippy::fn_params_excessive_bools)]
@@ -611,8 +711,15 @@ pub fn dropped_at_lock(queue: bool) -> &'static str {
     }
 }
 
-/// The answer when the host does not take a seed.
-pub(crate) const SEED_NOT_ADDED: &str = "The host did not add your seed. Without a Round 1 track you are not in the swap when Round 1 closes. Ask the host if you think this is a mistake.";
+/// The answer when the host does not take a seed. Queue mode has no rounds
+/// (D-116, D-122), so the drop rule follows the event mode.
+pub fn seed_not_added(queue: bool) -> &'static str {
+    if queue {
+        "The host did not add your seed. Without a track by the time joining closes, you are not in this swap. Ask the host if you think this is a mistake."
+    } else {
+        "The host did not add your seed. Without a Round 1 track you are not in the swap when Round 1 closes. Ask the host if you think this is a mistake."
+    }
+}
 
 /// The three rules that every join-shaped DM states (D-104): the join DM, the
 /// welcome of a person the host adds, and the late-seed receipt. One short
@@ -1268,14 +1375,31 @@ mod tests {
             "{}",
             paused_text(&[3, 4, 5])
         );
-        assert!(away_text(10, 20).contains("<t:10:f> to <t:20:f>"));
-        // R3 M4: the plan rule, not a deadline rule.
+        assert!(away_text(10, 20, None).contains("<t:10:f> to <t:20:f>"));
+        // R3 M4: before a plan the schedule rule stands.
         assert!(
-            away_text(10, 20).contains("You get no turn in a round that overlaps these dates."),
-            "{}",
-            away_text(10, 20)
+            away_text(10, 20, None)
+                .contains("You get no turn in a round that overlaps these dates.")
         );
-        assert!(!away_text(10, 20).contains("deadline"));
+        // D-124: after a plan the current turn is named, and the host can move it.
+        assert!(
+            away_text(10, 20, Some(&[]))
+                .contains("The current schedule gives you no turn in those dates."),
+            "{}",
+            away_text(10, 20, Some(&[]))
+        );
+        assert!(
+            away_text(10, 20, Some(&[2])).contains("still gives you a turn in Round 2"),
+            "{}",
+            away_text(10, 20, Some(&[2]))
+        );
+        assert!(
+            away_text(10, 20, Some(&[2, 4])).contains("Round 2 and Round 4"),
+            "{}",
+            away_text(10, 20, Some(&[2, 4]))
+        );
+        assert!(away_text(10, 20, Some(&[])).contains("The host can move that turn."));
+        assert!(!away_text(10, 20, None).contains("deadline"));
         assert!(away_rounds(&[4]).contains("no turn in Round 4,"));
         assert!(away_rounds(&[3, 5]).contains("no turn in Round 3 and Round 5,"));
     }

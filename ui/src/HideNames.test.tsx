@@ -63,17 +63,71 @@ describe("one Hide names switch (R2 S2)", () => {
     expect(screen.queryByRole("button", { name: /Hide names \(for screen sharing\)/ })).toBeNull();
   });
 
-  it("keeps the names hidden after the reveal view hid them", async () => {
-    window.history.pushState({}, "", "/?demo=1&state=default&view=reveal");
+  // scenario: Leaving the reveal restores the pre-reveal Hide names value
+  it("restores the pre-reveal Hide names value when the host leaves Reveal", async () => {
+    window.history.pushState({}, "", "/?demo=1&state=default");
     render(<App />);
-    expect(await screen.findByText("Names hidden")).toBeInTheDocument();
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     const rail = screen.getByRole("navigation", { name: "Event" });
-    fireEvent.click(within(rail).getByRole("button", { name: "Participants" }));
     const topbar = document.querySelector<HTMLElement>(".topbar")!;
+    expect(within(topbar).getByRole("button", { name: "Hide names" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    fireEvent.click(within(rail).getByRole("button", { name: "Reveal" }));
+    expect(await screen.findByText("Names hidden")).toBeInTheDocument();
+    fireEvent.click(within(rail).getByRole("button", { name: "Participants" }));
     expect(await within(topbar).findByRole("button", { name: "Hide names" })).toHaveAttribute(
       "aria-pressed",
-      "true",
+      "false",
     );
+  });
+});
+
+describe("Hide names masks bare names on mission control (R5 M2, D-124)", () => {
+  // scenario: Hide names masks every person the mission names
+  it("masks seed owners and editors in the facts, the pack review, and the decisions", async () => {
+    window.history.pushState({}, "", "/?demo=1&state=default&packReview=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const topbar = document.querySelector<HTMLElement>(".topbar")!;
+    fireEvent.click(within(topbar).getByRole("button", { name: "Hide names" }));
+    const main = document.querySelector<HTMLElement>("main")!;
+    const names = ["Kwame", "Hana", "Priya", "Zeynep", "Tove", "Jonas"];
+    const checkNoNames = () => {
+      const text = main.textContent ?? "";
+      for (const name of names) {
+        expect(text, name).not.toMatch(new RegExp(`\\b${name}\\b`));
+      }
+      return text;
+    };
+    // The open deadline card keeps its consequence line masked too.
+    expect(checkNoNames()).toContain("A person never gets this track again.");
+    // Open the pack review row, so its per-person rows render.
+    const packRow = screen.getByText("Pack review").closest("li") as HTMLElement;
+    fireEvent.click(within(packRow).getByRole("button", { name: /Open:/ }));
+    expect(
+      await screen.findByText(/differs from the starter pack|differ from the starter pack/),
+    ).toBeInTheDocument();
+    const text = checkNoNames();
+    expect(text).toContain("A track (a person, late)");
+    // The review rows keep the two choices, and the person reads "a person".
+    expect(screen.getAllByRole("button", { name: "Keep" }).length).toBeGreaterThan(0);
+    expect(main.textContent).toContain("a person");
+  });
+
+  // scenario: Hide names masks every person the mission names
+  it("masks the late seed name and its title", async () => {
+    window.history.pushState({}, "", "/?demo=1&state=join-late");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const topbar = document.querySelector<HTMLElement>(".topbar")!;
+    expect(await screen.findByText("Hana sent a late seed")).toBeInTheDocument();
+    fireEvent.click(within(topbar).getByRole("button", { name: "Hide names" }));
+    expect(await screen.findByText("A person sent a late seed")).toBeInTheDocument();
+    const main = document.querySelector<HTMLElement>("main")!;
+    expect(main.textContent ?? "").not.toMatch(/\bHana\b/);
+    expect(main.textContent ?? "").not.toMatch(/late seed from Hana/);
   });
 });
 

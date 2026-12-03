@@ -170,6 +170,17 @@ Feature: Claim and submit delivery
     Then the message tells the participant to mention the bot in the same message as the file
     And a message that does not ask for a file has no mention line
 
+  # R5 participant M4: a track card and a claim-cap answer are file asks.
+  Scenario: A track card in the private thread mentions the bot
+    Given a participant with a claimed track in a private thread
+    When the bot sends the track card in the thread
+    Then the card tells the participant to mention the bot in the same message as the file
+
+  Scenario: Every file ask in the private thread mentions the bot
+    Given a participant in a private thread
+    When the bot asks for a claim cap or for a seed in the thread
+    Then each file ask tells the participant to mention the bot in the same message as the file
+
   Scenario: A participant sends a file in the private thread by mentioning the bot
     Given a participant with a private thread
     When the participant sends a file in a thread message that mentions the bot
@@ -181,6 +192,13 @@ Feature: Claim and submit delivery
     When the participant sends a thread message that mentions the bot and holds only a link
     Then the bot reads the link like a link in a DM
     And the bot does not move the read position of the DM
+
+  # D-124: a link sent while the app is off is not lost.
+  Scenario: A link in the private thread is read after a restart
+    Given a participant with a private thread and a claimed track
+    When the participant sends a link in a thread message that mentions the bot while the app is off
+    Then the bot reads the link at the next start
+    And the link does not move the read position of the DM
 
   Scenario: A thread message with no visible file gets one hint
     Given a participant with a private thread

@@ -8,6 +8,7 @@ import {
   statusCounts,
   statusTone,
 } from "../peopleStatus";
+import { TrackNamesContext } from "../trackNames";
 import { addPersonRefusal, PeopleView } from "./People";
 
 function event(over: Partial<EventSummary> = {}): EventSummary {
@@ -182,6 +183,62 @@ describe("the leave dialog for a fill-in", () => {
     expect(within(dialog).getByText("This person has no personal seed track.")).toBeInTheDocument();
     expect(within(dialog).queryByText(/seed track stays in the event/)).not.toBeInTheDocument();
     window.history.pushState({}, "", "/");
+  });
+});
+
+// R5 S1/S9, D-124: queue turns read Step N in every destructive dialog.
+describe("queue-mode destructive dialogs name the step and the track", () => {
+  // The engine stores a one-based round number for every turn. Queue Step 1
+  // is the first edit after the seed: Round 2 in that stored numbering.
+  const queueHeld = { ...held, roundNo: 2 };
+  function renderQueuePeople(rows: PersonRow[]) {
+    return render(
+      <TrackNamesContext.Provider
+        value={{ owners: { SUENNZ: "Mira" }, hidden: false, mode: "Queue" }}
+      >
+        <PeopleView
+          data={{ ...people(rows), event: event({ mode: "Queue" }) }}
+          onAction={vi.fn()}
+          onSetPaused={vi.fn()}
+          onAddAvailability={vi.fn()}
+          onRemoveAvailability={vi.fn()}
+          timezone="Europe/Stockholm"
+        />
+      </TrackNamesContext.Provider>,
+    );
+  }
+
+  // scenario: Queue destructive dialogs name the step
+  it("names the leave dialog track as Step 1, never Round 2", () => {
+    window.history.pushState({}, "", "/?dialog=leave&person=dee");
+    renderQueuePeople([row({ id: "dee", displayName: "Dee", holding: queueHeld })]);
+    const dialog = screen.getByRole("dialog", { name: /Mark Dee as left/ });
+    expect(dialog).toHaveTextContent("Dee is editing Mira's track · Step 1.");
+    expect(dialog).not.toHaveTextContent(/Round/);
+    expect(dialog).toHaveTextContent("goes back to the queue unchanged");
+    window.history.pushState({}, "", "/");
+  });
+
+  // scenario: The skip confirmation names the track and the step
+  it("names the exact track and step in the skip confirmation", () => {
+    window.history.pushState({}, "", "/");
+    renderQueuePeople([row({ id: "dee", displayName: "Dee", holding: queueHeld })]);
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Dee" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Skip their turn…" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Skip Dee's turn on Mira's track · Step 1?",
+    });
+    expect(dialog).toHaveTextContent("Dee never gets Mira's track · Step 1 again.");
+  });
+
+  it("names the remove dialog track as Step 1", () => {
+    window.history.pushState({}, "", "/");
+    renderQueuePeople([row({ id: "dee", displayName: "Dee", holding: queueHeld })]);
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Dee" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove from the event…" }));
+    const dialog = screen.getByRole("dialog", { name: /Remove Dee from the event/ });
+    expect(dialog).toHaveTextContent("Their turn on Mira's track · Step 1 is revoked.");
+    expect(dialog).not.toHaveTextContent(/Round/);
   });
 });
 

@@ -624,10 +624,13 @@ impl E2eHost {
                 {
                     let deadline_at = i64_arg(args, "deadlineAt")?;
                     let event = current(db)?;
-                    reopen_seed_round(db, &event.id, deadline_at, now_secs())
+                    let outcome = reopen_seed_round(db, &event.id, deadline_at, now_secs())
                         .map_err(|error| error.to_string())?;
                     let event = current(db)?;
-                    to_value(summary(db, &event)?)
+                    to_value(serde_json::json!({
+                        "event": summary(db, &event)?,
+                        "voidedPlan": outcome.voided_plan,
+                    }))
                 }
             })(),
             "host_pending_late_seeds" => (|| -> Result<Value, String> {
@@ -972,7 +975,9 @@ impl E2eHost {
                     let event = current(db)?;
                     let sheet = super::reveal::host_handover(db, &event.id, now_secs())?;
                     let text = match format.as_str() {
-                        "csv" => crate::handover_export::handover_csv(&sheet.sheet),
+                        "csv" => {
+                            crate::handover_export::handover_csv(&sheet.sheet, &sheet.late_cells)
+                        }
                         "html" => crate::handover_export::handover_html(
                             &sheet.sheet,
                             &self.settings.timezone,

@@ -34,5 +34,6 @@
   "settings-block-dialog-dark-1280|settings-block-search-dark-1280": "Both captures use the same query (view=settings&dialog=block); the block dialog opens on its search field.",
   "settings-bot-search-dark-1024|settings-bot-test-picker-dark-1024": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker.",
   "settings-bot-search-dark-1280|settings-bot-test-picker-dark-1280": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker.",
-  "settings-bot-search-light-1280|settings-bot-test-picker-light-1280": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker."
+  "settings-bot-search-light-1280|settings-bot-test-picker-light-1280": "Both captures use the same query since D-117 removed the intent-on owner state; the bot dialog opens on its member picker.",
+  "mission-outage-dark-zoom200|mission-populated-dark-zoom200": "D-124: the taller phase stepper fills the 400 px 200% zoom viewport, so the next call sits below the fold in both captures. The 1280 captures show the outage card. The zoom capture guards the stepper and the shell."
 }

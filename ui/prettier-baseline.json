@@ -38,12 +38,6 @@
       "count": 1
     },
     {
-      "file": "ui/e2e/playtests/wave1-queue-and-errors.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
       "file": "ui/e2e/playtests/writer-takeover.spec.ts",
       "rule": "format",
       "text": "not formatted with Prettier",
@@ -51,18 +45,6 @@
     },
     {
       "file": "ui/e2e/playtests/wrong-content.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/e2e/queue.spec.ts",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/AuditLog.test.tsx",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1
@@ -87,12 +69,6 @@
     },
     {
       "file": "ui/src/components/help/HelpView.tsx",
-      "rule": "format",
-      "text": "not formatted with Prettier",
-      "count": 1
-    },
-    {
-      "file": "ui/src/data/demo.test.ts",
       "rule": "format",
       "text": "not formatted with Prettier",
       "count": 1

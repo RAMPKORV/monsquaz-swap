@@ -310,24 +310,25 @@ export function MissionControlView({
   // MSW-240: the phases with the real times they turn, from the same event
   // snapshot that the header and the chips read.
   const timeline = timelineLine(event, zone);
-  const setupPhase = event.phase === "setup";
-  // D-117: the pack is optional, so setup has no upload step.
-  const stepAction = setupPhase
-    ? null
-    : data.nextAction
-      ? {
-          label: data.nextAction.actionLabel,
-          detail: data.nextAction.detail,
-          title: data.nextAction.title,
-        }
-      : quietAction(event);
+  // D-124 (S5): Draft names the first host action on the card, not only in a
+  // line. The engine's Draft next action sets up the deadline on this page.
+  const stepAction = data.nextAction
+    ? {
+        label: data.nextAction.actionLabel,
+        detail: data.nextAction.detail,
+        title: data.nextAction.title,
+      }
+    : quietAction(event);
   // A join card and this next step would offer the same Close control.
   const joinCardOwnsClose =
     stepAction?.label === closeLabel(event) &&
     (data.decisions.some((decision) => decision.kind === "Seeds") || data.lateSeeds.length > 0);
   // R1 #8: the queue sends each batch by itself. "Send now" is optional, so
-  // the card reads as the quiet line with a secondary button.
-  const optionalStep = event.mode === "Queue" && stepAction?.label === "Send now";
+  // the card reads as the quiet line with a secondary button. D-124: in Draft
+  // the seed card's Open Round 1 stays the page's one primary, so the card's
+  // shortcut is secondary.
+  const optionalStep =
+    (event.mode === "Queue" && stepAction?.label === "Send now") || event.phase === "setup";
   const stepHeadline = optionalStep
     ? quiet
     : stepAction && quiet.startsWith("Nothing needs you")
@@ -694,7 +695,7 @@ export function MissionControlView({
                 .map((fact) => (
                   <div className="facts__row" key={fact.label}>
                     <dt>{fact.label}</dt>
-                    <dd>{fact.value}</dd>
+                    <dd>{track.mask(fact.value)}</dd>
                   </div>
                 ))}
               {event.revealEstimateAt && event.mode !== "Queue" ? (
@@ -741,7 +742,8 @@ export function MissionControlView({
         >
           <p>
             Missed turn{confirmMiss.trackCode ? ` on ${track.name(confirmMiss.trackCode)}` : ""}:{" "}
-            {confirmMiss.decision?.holderName ?? "this person"} never gets this track again;{" "}
+            {track.mask(confirmMiss.decision?.holderName ?? "this person")} never gets this track
+            again;{" "}
             {event.mode === "Queue"
               ? "it goes back to the queue."
               : event.fillInFlow === "host_appoints"
@@ -788,6 +790,8 @@ export function MissionControlView({
           albumBytes={publish.albumBytes ?? null}
           uploadLimit={publish.uploadLimit ?? null}
           pendingLateSeeds={data.lateSeeds.length}
+          mode={event.mode}
+          maskPosts={names.hidden}
           onSetTitle={publish.onSetTitle}
           onPublish={publish.onPublish}
           onClose={() => setConfirmReveal(false)}
@@ -1218,6 +1222,7 @@ function SeedRoundCard({
   /** R4 M2: with too few seeds, the way out is to delete the event. */
   onOpenSettings: () => void;
 }) {
+  const track = useTrackName();
   const [pack, setPack] = useState<PackInfo | null>(null);
   // `null` means the field shows the default, which is computed at render and
   // can never be in the past. A stored deadline that passed starts the
@@ -1231,6 +1236,13 @@ function SeedRoundCard({
   const [busy, setBusy] = useState(false);
   const [extending, setExtending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  // The design matrix opens the reopen confirmation with one query (D-124).
+  const [confirmReopen, setConfirmReopen] = useState(
+    () =>
+      new URLSearchParams(window.location.search).get("dialog") === "reopen" &&
+      event.stage === "Schedule review" &&
+      event.mode !== "Queue",
+  );
   const [problem, setProblem] = useState<HostProblem | null>(() =>
     new URLSearchParams(window.location.search).get("seedError") === "1"
       ? {
@@ -1393,11 +1405,13 @@ function SeedRoundCard({
     : seedClosed || lateSeeds.length > 0
       ? "warn"
       : "muted";
-  const lateSeedNames = lateSeeds.map((seed) => seed.displayName).join(", ");
+  const lateSeedNames = track.mask(lateSeeds.map((seed) => seed.displayName).join(", "));
   const reopen = async () => {
     setBusy(true);
     try {
       await onReopenSeedRound(seedDeadlineAt);
+      setConfirmReopen(false);
+      focusTitle();
     } finally {
       setBusy(false);
     }
@@ -1424,7 +1438,7 @@ function SeedRoundCard({
             <p className="card__subtitle">
               {queueMode
                 ? "Reopen joining to take more first tracks before the queue starts."
-                : "Reopen Round 1 to take more first tracks before the schedule starts."}{" "}
+                : "Reopen Round 1 to take more first tracks before the schedule starts. Reopening sets the draft schedule aside."}{" "}
               People who left need to join again.
             </p>
           ) : (
@@ -1530,10 +1544,15 @@ function SeedRoundCard({
                 </Field>
                 {event.stage === "Schedule review" ? (
                   <Button
-                    actionId="reopen-seed-round"
-                    variant="primary"
+                    variant="secondary"
                     icon="play"
-                    onClick={() => void reopen()}
+                    onClick={() => {
+                      if (queueMode) {
+                        void reopen();
+                      } else {
+                        setConfirmReopen(true);
+                      }
+                    }}
                     disabled={busy || !seedDeadlineValid}
                   >
                     {queueMode ? "Reopen joining" : "Reopen Round 1"}
@@ -1693,6 +1712,35 @@ function SeedRoundCard({
           </dl>
         </>
       )}
+
+      {confirmReopen ? (
+        <Dialog
+          title="Reopen Round 1?"
+          onClose={() => setConfirmReopen(false)}
+          footer={
+            <>
+              <Button variant="quiet" onClick={() => setConfirmReopen(false)}>
+                Keep the schedule
+              </Button>
+              <Button
+                variant="primary"
+                actionId="reopen-seed-round"
+                icon="play"
+                onClick={() => void reopen()}
+                disabled={busy}
+              >
+                Reopen Round 1
+              </Button>
+            </>
+          }
+        >
+          <p>
+            The draft schedule is set aside, and your manual changes go with it. Round 1 takes first
+            tracks again until {formatStamp(seedDeadlineAt, zone)}. People who left need to join
+            again.
+          </p>
+        </Dialog>
+      ) : null}
 
       {confirmClose ? (
         <Dialog

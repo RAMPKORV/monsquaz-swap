@@ -318,6 +318,14 @@ pwshot mission-split-dark-640 "view=mission&split=1" 640 900
 shot handover-dark-1280 "view=mission&dialog=handover" 1280 800
 shot handover-dark-1024 "view=mission&dialog=handover" 1024 700
 shot handover-light-1280 "view=mission&dialog=handover&theme=light" 1280 800
+# D-124: Hide names masks the facts, the decisions, and the pack review.
+shot mission-hide-names-dark-1280 "view=mission&state=default&packReview=1&hideNames=1" 1280 800
+shot mission-hide-names-light-1280 "view=mission&state=default&packReview=1&hideNames=1&theme=light" 1280 800
+# D-124: Reopen is a secondary action and asks before it voids the draft plan.
+shot mission-schedule-review-dark-1280 "view=mission&state=not-started" 1280 800
+shot mission-schedule-review-light-1280 "view=mission&state=not-started&theme=light" 1280 800
+shot mission-reopen-dark-1280 "view=mission&state=not-started&dialog=reopen" 1280 800
+shot mission-reopen-light-1280 "view=mission&state=not-started&dialog=reopen&theme=light" 1280 800
 # D-123: the A/B compare player, and the Host files card under the activity.
 shot compare-dark-1280 "view=mission&dialog=compare" 1280 800
 shot compare-light-1280 "view=mission&dialog=compare&theme=light" 1280 800
@@ -326,6 +334,10 @@ shot compare-empty-dark-1024 "view=mission&state=join-phase&dialog=compare" 1024
 pwshot compare-reveal-dark-1280 "view=reveal" 1280 800 "" '[["click","Compare before/after, v2"]]'
 pwshot mission-host-files-dark-1280 "view=mission" 1280 800 bottom
 pwshot mission-host-files-light-1280 "view=mission&theme=light" 1280 800 bottom
+# D-124: a queue host can download the runbook without a schedule.
+pwshot mission-queue-host-files-dark-1280 "view=mission&state=queue" 1280 1000 bottom
+pwshot mission-queue-host-files-light-1280 "view=mission&state=queue&theme=light" 1280 1000 bottom
+pwshot mission-queue-host-files-dark-1024 "view=mission&state=queue" 1024 900 bottom
 shot mission-fill-in-dark-1280 "view=mission&dialog=fillin" 1280 800
 shot mission-missed-dark-1280 "view=mission&dialog=missed" 1280 800
 shot mission-fill-in-dark-1024 "view=mission&dialog=fillin" 1024 700
@@ -939,6 +951,12 @@ shot reveal-dense-light-1280 "view=reveal&stream=0&state=dense" 1280 800
 shot reveal-dense-light-1024 "view=reveal&stream=0&state=dense" 1024 700
 shot reveal-dense-dark-640 "view=reveal&stream=0&state=dense" 640 900
 shot reveal-dense-light-640 "view=reveal&stream=0&state=dense" 640 900
+# D-124: a queue reveal stays blocked and names the tracks that are still out.
+shot reveal-queue-blocked-dark-1280 "view=reveal&state=queue&stream=0" 1280 1400
+shot reveal-queue-blocked-light-1280 "view=reveal&state=queue&stream=0&theme=light" 1280 1400
+shot reveal-queue-blocked-dark-1024 "view=reveal&state=queue&stream=0" 1024 1200
+pwshot reveal-queue-blockers-dark-1280 "view=reveal&state=queue&stream=0" 1280 900 bottom
+pwshot reveal-queue-blockers-light-1280 "view=reveal&state=queue&stream=0&theme=light" 1280 900 bottom
 shot reveal-dense-dark-zoom200 "view=reveal&stream=0&state=dense" 640 1600
 shot reveal-dense-light-zoom200 "view=reveal&stream=0&state=dense" 640 1600
 shot reveal-long-dark-1280 "view=reveal&stream=0&state=long" 1280 800
@@ -1107,3 +1125,8 @@ assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "
 assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" "Choose Paste a new key."
 assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" ">Paste a new key<"
 assert_text help-what "view=help&help=what" "How separate tracks become one album."
+# D-124: the new review states show the copy they prove.
+assert_text mission-hide-names "view=mission&state=default&packReview=1&hideNames=1" "A track (a person, late)"
+assert_text mission-reopen "view=mission&state=not-started&dialog=reopen" "The draft schedule is set aside"
+assert_text reveal-queue-blocked "view=reveal&state=queue&stream=0" "Publish opens when the queue is done"
+assert_text mission-queue-host-files "view=mission&state=queue" "Download runbook"

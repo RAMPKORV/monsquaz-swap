@@ -623,8 +623,12 @@ impl PendingDelivery {
                 user_id,
                 event_id,
                 assignment_id,
+                content,
                 ..
-            } => format!("turn_card:{event_id}:{user_id}:{assignment_id}"),
+            } => format!(
+                "turn_card:{event_id}:{user_id}:{assignment_id}:{}",
+                sha256_hex(content.as_bytes())
+            ),
             Self::StatusPost {
                 event_id, content, ..
             } => format!(
@@ -1398,14 +1402,29 @@ impl DeliveryWorker {
             String::new()
         };
         // D-121, D-122: every thread message that asks for a file says how
-        // to send one here. The sender marks a file ask explicitly; a file or
-        // a pack caption always asks (R4 participant M2).
+        // to send one here. The sender marks a file ask explicitly; a file, a
+        // pack caption, and a track card that still holds a due always ask
+        // (R4 participant M2, R5 participant M4).
         let file_ask = match delivery {
             PendingDelivery::Dm { file_ask, .. }
             | PendingDelivery::Prompt { file_ask, .. }
             | PendingDelivery::ActionPrompt { file_ask, .. }
             | PendingDelivery::ButtonDm { file_ask, .. } => *file_ask,
             PendingDelivery::File { .. } | PendingDelivery::Pack { .. } => true,
+            PendingDelivery::TurnCard { assignment_id, .. } => {
+                let db = db_guard(self);
+                AssignmentRepo::get(db.conn(), assignment_id)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|assignment| {
+                        matches!(
+                            assignment.status,
+                            AssignmentStatus::Claimed | AssignmentStatus::Overdue
+                        )
+                    })
+            }
+            // The legacy card carries a due in its text.
+            PendingDelivery::TrackCard { content, .. } => content.contains(" is due <t:"),
             _ => false,
         };
         let named = |content: &str| {
@@ -3936,6 +3955,37 @@ mod worker_alerts {
                 message.message.content
             );
         }
+    }
+
+    // R5 participant M4: a track card that still holds a due is a file ask.
+    // scenario: A track card in the private thread mentions the bot
+    #[tokio::test]
+    async fn a_thread_track_card_carries_the_mention_line() {
+        let directory = tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("blobs"));
+        let db = database();
+        let assignment = host_turn(&db);
+        let delivery = PendingDelivery::TurnCard {
+            user_id: "u-mira".to_string(),
+            event_id: "evt-1".to_string(),
+            assignment_id: assignment.id.clone(),
+            content: "Test Swap: Your Round 3 track is due <t:10:F> (<t:10:R>). Send the edited file in this chat.".to_string(),
+            buttons: Vec::new(),
+        };
+        enqueue_pending(db.conn(), "evt-1", &delivery, 10).unwrap();
+        let db = Arc::new(Mutex::new(db));
+        let discord = FakeDiscord::new();
+        discord.set_bot_id("99");
+        discord.close_dms(DiscordUserId::new("u-mira"));
+        let worker = DeliveryWorker::new(db, store).with_fallback_channel("announcements");
+        worker.drain(&discord, 20, 10).await.unwrap();
+        let messages = discord.channel_messages();
+        let line = "Mention <@99> in the same message as your file or link.";
+        assert!(
+            messages[0].message.content.contains(line),
+            "{}",
+            messages[0].message.content
+        );
     }
 
     // R4 participant S7: a queue has no planned turns, so the restore DM

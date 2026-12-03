@@ -725,16 +725,28 @@ pub async fn host_extend_seed_deadline(
 pub async fn host_reopen_seed_round(
     app: AppHandle,
     deadline_at: i64,
-) -> Result<EventSummaryDto, String> {
+) -> Result<ReopenSeedRoundDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        reopen_seed_round(&db, &event.id, deadline_at, now_secs())
+        let outcome = reopen_seed_round(&db, &event.id, deadline_at, now_secs())
             .map_err(|error| error.to_string())?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        summary(&db, &event)
+        Ok(ReopenSeedRoundDto {
+            event: summary(&db, &event)?,
+            voided_plan: outcome.voided_plan,
+        })
     })
     .await
+}
+
+/// D-124: the reopen answer names the draft plan that the engine voided, so
+/// the host sees which schedule was set aside.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReopenSeedRoundDto {
+    event: EventSummaryDto,
+    voided_plan: Option<u32>,
 }
 
 #[tauri::command]

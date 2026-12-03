@@ -9,7 +9,7 @@ use swap_files::BlobStore;
 
 use super::{
     EngineError, HOST_COMMENT_AUTHOR, begin_transition, commit, load_event, parse_settings,
-    pass_stranded_round,
+    pass_stranded_round, queue_done_in, queue_tracks_out_in,
 };
 use crate::delivery::enqueue_effect;
 use crate::effects::Effect;
@@ -266,6 +266,13 @@ fn reveal_with_album(
     // person can take is stranded, and the reveal passes it unchanged
     // (MSW-253).
     let settings = parse_settings(&current)?;
+    // D-124: a queue reveal waits until every track is finished or the host
+    // stopped the queue. The page names the tracks that are still out.
+    if settings.mode == Mode::Queue && !queue_done_in(&transaction, event_id, current.state, now)? {
+        return Err(EngineError::QueueNotDone {
+            tracks: queue_tracks_out_in(&transaction, event_id)?,
+        });
+    }
     if let Some(plan) = PlanRepo::latest(&transaction, event_id)? {
         for round in 0..plan.rounds {
             pass_stranded_round(&transaction, event_id, round, now)?;

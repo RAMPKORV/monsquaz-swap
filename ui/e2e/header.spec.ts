@@ -117,3 +117,22 @@ test("the action row stays beside the title above 1180 px", async ({ page, demo 
   expect(actions!.y).toBeLessThan(title!.y + title!.height);
   expect(actions!.x).toBeGreaterThan(title!.x + title!.width);
 });
+
+// scenario: The phase stepper labels stay visible at 640 px and 200% zoom
+test("the phase stepper labels stay visible at 640 px and 200% zoom", async ({ page, demo }) => {
+  // 640 px is the CSS width of a 1280 px window at 200% zoom.
+  await page.setViewportSize({ width: 640, height: 400 });
+  await page.goto(`${demo}/?demo=1&static=1&view=mission&state=join-late`);
+  const steps = page.locator(".phase-stepper__step");
+  await expect(steps).toHaveCount(4);
+  await expect(steps.nth(1)).toHaveText(/Round 1 · joining/);
+  for (let index = 0; index < 4; index += 1) {
+    const step = steps.nth(index);
+    await expect(step).toBeVisible();
+    const box = await step.boundingBox();
+    expect(box!.width).toBeGreaterThan(0);
+    expect(box!.height).toBeGreaterThan(20);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(640.5);
+  }
+});

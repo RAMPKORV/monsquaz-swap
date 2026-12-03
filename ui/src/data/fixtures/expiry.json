@@ -1027,13 +1027,13 @@
         "lateSeedCount": 0,
         "mode": "Queue",
         "name": "Autumn Queue",
-        "nextRound": 3,
+        "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
         "participants": 10,
         "pausedAt": null,
         "pausedSecs": null,
-        "phase": "between-rounds",
+        "phase": "exchange-round",
         "revealEstimateAt": 1797019200,
         "rotation": "Participants",
         "round": 2,
@@ -1097,6 +1097,7 @@
       "passedTurns": [],
       "queueOverview": {
         "claimedHandoffs": 0,
+        "done": false,
         "exposedPairs": 0,
         "gapCount": 90,
         "gapReasons": [
@@ -1445,13 +1446,13 @@
         "lateSeedCount": 0,
         "mode": "Queue",
         "name": "Autumn Queue",
-        "nextRound": 3,
+        "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
         "participants": 10,
         "pausedAt": null,
         "pausedSecs": null,
-        "phase": "between-rounds",
+        "phase": "exchange-round",
         "revealEstimateAt": 1797019200,
         "rotation": "Participants",
         "round": 2,
@@ -1765,13 +1766,13 @@
         "lateSeedCount": 0,
         "mode": "Queue",
         "name": "Autumn Queue",
-        "nextRound": 3,
+        "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
         "participants": 10,
         "pausedAt": null,
         "pausedSecs": null,
-        "phase": "between-rounds",
+        "phase": "exchange-round",
         "revealEstimateAt": 1797019200,
         "rotation": "Participants",
         "round": 2,
@@ -2184,7 +2185,58 @@
       "posts": [
         "Autumn Queue — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep\n**Untitled · Sofía's track**\nStarted by Sofía\n**Untitled · Lena K's track**\nStarted by Lena K\n**Untitled · Ilya's track**\nStarted by Ilya\n**Untitled · Kwame's track**\nStarted by Kwame\n**Untitled · Noor's track**\nStarted by Noor\n**Untitled · Priya's track**\nStarted by Priya\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Jonas' track**\nStarted by Jonas\n**Untitled · Aiko's track**\nStarted by Aiko"
       ],
-      "publishBlockers": [],
+      "publishBlockers": [
+        {
+          "message": "Aiko's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Ilya's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Noor's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Priya's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Jonas' track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Kwame's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Lena K's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Zeynep's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Sofía's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Mateus' track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        }
+      ],
       "published": false,
       "uploadLimit": 10485760
     },
@@ -2258,13 +2310,13 @@
         "lateSeedCount": 0,
         "mode": "Queue",
         "name": "Autumn Queue",
-        "nextRound": 3,
+        "nextRound": null,
         "openSchedule": false,
         "packId": "pc1b1548da9c0cfa9",
         "participants": 10,
         "pausedAt": null,
         "pausedSecs": null,
-        "phase": "between-rounds",
+        "phase": "exchange-round",
         "revealEstimateAt": 1797019200,
         "rotation": "Participants",
         "round": 2,

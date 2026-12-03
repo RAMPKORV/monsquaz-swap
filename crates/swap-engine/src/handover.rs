@@ -46,6 +46,9 @@ pub struct HandoverHeader {
 pub struct HandoverRow {
     /// The round as people see it. R1 is the seed round.
     pub round: u32,
+    /// The queue step, 1-based. `None` for the seed row and for rounds mode
+    /// (D-124). The export prints "seed" or "Step N" from this field.
+    pub step: Option<u32>,
     pub track_code: String,
     /// The title, when the host has set one.
     pub title: Option<String>,
@@ -152,6 +155,7 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
         let file = file_for(&track.code, &track.owner_id);
         rows.push(HandoverRow {
             round: 1,
+            step: None,
             track_code: track.code.clone(),
             title: titles.get(&track.code).cloned(),
             holder: Some(owner.clone()),
@@ -186,6 +190,7 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
                     let row = match (planned_cell, actual) {
                         (Some(cell), Some(assignment)) => holder_row(
                             round_no,
+                            None,
                             track_code,
                             &titles,
                             &name_for(&assignment.participant_id),
@@ -205,6 +210,7 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
                             } else {
                                 HandoverRow {
                                     round: round_no,
+                                    step: None,
                                     track_code: track_code.to_string(),
                                     title: titles.get(*track_code).cloned(),
                                     holder: Some(planned_name.clone()),
@@ -222,6 +228,7 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
                         }
                         (None, Some(assignment)) => holder_row(
                             round_no,
+                            None,
                             track_code,
                             &titles,
                             &name_for(&assignment.participant_id),
@@ -252,6 +259,7 @@ pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet
             for assignment in live {
                 rows.push(holder_row(
                     assignment.round + 2,
+                    Some(assignment.round + 1),
                     &assignment.track_code,
                     &titles,
                     &name_for(&assignment.participant_id),
@@ -370,6 +378,7 @@ fn round_opened(assignments: &[AssignmentRecord], round: u32) -> bool {
 #[allow(clippy::too_many_arguments)]
 fn holder_row(
     round: u32,
+    step: Option<u32>,
     track_code: &str,
     titles: &HashMap<String, String>,
     holder: &str,
@@ -381,6 +390,7 @@ fn holder_row(
 ) -> HandoverRow {
     HandoverRow {
         round,
+        step,
         track_code: track_code.to_string(),
         title: titles.get(track_code).cloned(),
         holder: Some(holder.to_string()),
@@ -404,6 +414,7 @@ fn gap_row(
 ) -> HandoverRow {
     HandoverRow {
         round,
+        step: None,
         track_code: track_code.to_string(),
         title: titles.get(track_code).cloned(),
         holder: None,
@@ -439,7 +450,8 @@ mod tests {
     use super::*;
     use crate::engine::{
         JoinRequest, SubmitRequest, claim, create_event_with_secret, generate_schedule,
-        join_with_seed, lock_roster, open_round, open_seed_round, start_event, submit,
+        join_with_seed, lock_roster, open_round, open_seed_round, start_event, start_queue_event,
+        submit,
     };
     use crate::prepare::PassthroughPreparer;
     use crate::settings::EventSettings;
@@ -842,6 +854,47 @@ mod tests {
             Some(fill_in.display_name.as_str())
         );
         assert_eq!(sheet.header.fill_ins, 1);
+    }
+
+    // D-124: the queue sheet uses Step N rows, and the seed row has no step.
+    #[test]
+    fn a_queue_sheet_uses_step_rows() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        let settings = EventSettings {
+            mode: crate::settings::Mode::Queue,
+            handoff_policy: Some("Flexible".to_string()),
+            queue_claims_per_participant: Some(2),
+            ..EventSettings::default()
+        };
+        create_event_with_secret(
+            &db,
+            "evt-1",
+            "Queue Swap",
+            42,
+            &settings,
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        open_seed_round(&db, "evt-1", 2_000, None, 1_000).unwrap();
+        for index in 0..3 {
+            seed(&db, &store, index, 1_100);
+        }
+        lock_roster(&db, "evt-1", 1_500).unwrap();
+        start_queue_event(&db, "evt-1", 1_600).unwrap();
+        let sheet = handover_sheet(&db, "evt-1", 9_000).unwrap();
+        assert!(
+            sheet
+                .rows
+                .iter()
+                .filter(|row| row.round == 1)
+                .all(|row| row.step.is_none()),
+            "the seed rows have no step"
+        );
+        let steps: Vec<u32> = sheet.rows.iter().filter_map(|row| row.step).collect();
+        assert_eq!(steps, vec![1, 1, 1], "the first wave is Step 1");
     }
 
     #[test]

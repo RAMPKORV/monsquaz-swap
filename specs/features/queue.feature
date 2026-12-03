@@ -62,6 +62,30 @@ Feature: Queue mode per-person queue
     When the release sends batch 2
     Then the queue card names batch 3
 
+  # R5 participant M3: a link merges the seen and own-track sets.
+  Scenario: A linked pair does not stall the queue
+    Given a queue event with two linked accounts and two seeds
+    When the host starts the queue
+    Then the wave ends without an own-track error
+    And neither linked account gets the other account's seed
+    And a later wave still goes out
+
+  # D-124: the reveal waits for the queue or the host stop.
+  Scenario: The queue reveal waits for the queue
+    Given a started queue with tracks that can still take an editor
+    When the host publishes the reveal
+    Then the app refuses the publish
+    And the app names the tracks that are still out
+    When the host stops the queue
+    Then the host can publish the reveal
+
+  # R5 participant S4: the queue has no plan.
+  Scenario: The queue status names no plan
+    Given a queue participant with no offer and no claimed track
+    When the participant uses the status command
+    Then the bot says that the next offer arrives when the queue has a track
+    And the status does not name a plan
+
   Scenario: The global queue prefers social diversity
     Given an idle participant and two eligible tracks
     And one track has an owner the participant has worked with before

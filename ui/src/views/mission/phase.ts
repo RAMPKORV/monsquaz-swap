@@ -236,7 +236,11 @@ export function missionPhaseLine(
         : `Joining is open · closes ${relative(event.seedDeadlineAt)}`;
     }
     if (overview) {
-      // R3 #10: the next call states the release time; say it once.
+      // R3 #10: the next call states the release time; say it once. D-124:
+      // after the last turn the queue is done, not "batch 4 is next".
+      if (overview.done) {
+        return "Queue done · the reveal is ready";
+      }
       return `Queue · batch ${overview.nextWave} is next`;
     }
     return "Queue";
@@ -354,6 +358,9 @@ export function quietLine(
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return `Nothing needs you. Joining closes ${instant(event.seedDeadlineAt)}.`;
+    }
+    if (overview?.done) {
+      return "Nothing needs you. The queue is done. Reveal the event when you are.";
     }
     return overview
       ? `Nothing needs you. Batch ${overview.nextWave} goes out by itself on ${instant(overview.nextReleaseAt)}.`

@@ -6,8 +6,9 @@ use swap_db::{AssignmentRepo, Db, PackRecord, PackRepo, SeenRepo, TrackRepo};
 use swap_engine::{
     Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, RoundLengthReason, claim,
     create_event_with_secret, dispatch_queue_release, dispatch_queue_wave, join_with_seed,
-    lock_roster, next_queue_release, open_decisions, open_seed_round, queue_coverage,
-    start_queue_event, stop_queue_event, tick_deadlines, update_event_settings,
+    link_accounts, lock_roster, next_queue_release, open_decisions, open_seed_round,
+    queue_coverage, queue_tracks_out, reveal, start_queue_event, stop_queue_event, tick_deadlines,
+    update_event_settings,
 };
 use swap_files::BlobStore;
 
@@ -534,4 +535,62 @@ fn the_wave_preview_counts_the_batch_and_changes_nothing() {
     // A stopped queue sends no batch, so the preview counts none.
     stop_queue_event(&fixture.db, EVENT, T3 + 30).unwrap();
     assert_eq!(queue_wave_preview(&fixture.db, EVENT, T3 + 40).unwrap(), 0);
+}
+
+// scenario: A linked pair does not stall the queue
+#[test]
+fn a_linked_pair_does_not_roll_back_the_queue_wave() {
+    let fixture = Fixture::locked(2, queue_settings());
+    link_accounts(&fixture.db, EVENT, &user(0), &user(1), T1).unwrap();
+    // Both seeds are own tracks for the linked pair, so the wave has no
+    // candidate. It must end cleanly, not roll back on OwnTrackOffer.
+    let wave = start_queue_event(&fixture.db, EVENT, T2)
+        .expect("a linked pair must not fail the whole wave");
+    assert_eq!(wave.offers, 0);
+    assert!(fixture.active().is_empty(), "no own track reaches the link");
+}
+
+// scenario: The queue reveal waits for the queue
+#[test]
+fn the_reveal_waits_for_the_queue_or_the_host_stop() {
+    let fixture = Fixture::locked(3, queue_settings());
+    start_queue_event(&fixture.db, EVENT, T2).unwrap();
+    for (index, turn) in fixture.active().into_iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &turn.id,
+            &turn.participant_id,
+            T3,
+        )
+        .unwrap();
+        swap_engine::submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &swap_engine::SubmitRequest {
+                event_id: EVENT,
+                user_id: &turn.participant_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(120 + index as u8),
+            },
+            T3 + 10,
+        )
+        .unwrap();
+    }
+    assert!(fixture.active().is_empty(), "every turn was submitted");
+    let out = queue_tracks_out(&fixture.db, EVENT, T3 + 20).unwrap();
+    assert_eq!(out.len(), 3, "the page names the tracks still out: {out:?}");
+    match reveal(&fixture.db, EVENT, T3 + 20) {
+        Err(EngineError::QueueNotDone { tracks }) => assert_eq!(tracks, out),
+        other => panic!("expected QueueNotDone, got {other:?}"),
+    }
+    stop_queue_event(&fixture.db, EVENT, T3 + 30).unwrap();
+    assert!(
+        queue_tracks_out(&fixture.db, EVENT, T3 + 30)
+            .unwrap()
+            .is_empty()
+    );
+    reveal(&fixture.db, EVENT, T3 + 30).expect("a stopped queue can reveal");
 }

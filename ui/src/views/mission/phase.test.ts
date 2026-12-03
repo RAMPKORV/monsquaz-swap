@@ -455,6 +455,17 @@ describe("queue wave lines", () => {
       /^Queue · batch 2 is next$/,
     );
   });
+
+  // D-124: after the last turn the queue is done, not "batch 3 is next".
+  it("says the queue is done instead of naming another batch", () => {
+    const done = { ...overview, done: true };
+    expect(quietLine(queue, "Europe/Stockholm", done)).toBe(
+      "Nothing needs you. The queue is done. Reveal the event when you are.",
+    );
+    expect(missionPhaseLine(queue, "Europe/Stockholm", done)).toBe(
+      "Queue done · the reveal is ready",
+    );
+  });
 });
 
 describe("queue turn counts (R1 #7)", () => {

@@ -93,18 +93,43 @@ export function CompareDialog({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement) {
+    // Text entry keeps every key: typing into the Turn select or a title
+    // field must never switch a side. Buttons keep their native Space press.
+    const target = event.target;
+    const textEntry =
+      target instanceof HTMLSelectElement ||
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+    if (textEntry) {
       return;
     }
     const pressed = event.key.toLowerCase();
     if (pressed === "a" || pressed === "b") {
       event.preventDefault();
       choose(pressed === "a" ? "A" : "B");
-    } else if (pressed === " " && !(event.target instanceof HTMLButtonElement)) {
+    } else if (
+      pressed === " " &&
+      (!(target instanceof HTMLButtonElement) ||
+        (target instanceof HTMLElement && target.id === "compare-play"))
+    ) {
+      // The Play control is the open focus: Space starts playback here. Other
+      // buttons keep their native Space press.
       event.preventDefault();
       toggle();
     }
   }
+
+  // The play control takes focus once the turns arrive, so the advertised
+  // Space key starts playback on open (D-124).
+  const focusedPlay = useRef(false);
+  useEffect(() => {
+    if (focusedPlay.current || !turn) {
+      return;
+    }
+    focusedPlay.current = true;
+    document.getElementById("compare-play")?.focus();
+  }, [turn]);
 
   const person = (name: string) => (hidden ? "a person" : name);
   const label = (item: CompareTurn) =>
@@ -117,13 +142,15 @@ export function CompareDialog({
       labelledBy="compare-dialog-title"
       onClose={onClose}
       describedBy={helpId}
+      initialFocusId="compare-play"
+      onKeyDown={onKeyDown}
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
         </Button>
       }
     >
-      <div className="compare" onKeyDown={onKeyDown}>
+      <div className="compare">
         <p className="field-help" id={helpId}>
           A plays the version before the turn, B the version after. Both play from the same
           position. Press A or B to switch, Space to play or pause.
@@ -180,6 +207,7 @@ export function CompareDialog({
                 </Button>
               </div>
               <Button
+                id="compare-play"
                 variant="primary"
                 icon={playing ? "pause" : "play"}
                 onClick={toggle}

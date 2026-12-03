@@ -84,6 +84,10 @@ test("a round with stranded tracks opens the next round and reveals", async ({ p
     await waitAssignment(bridge, user, "SkippedAfterClaim");
   }
   await advancePastDeadline(bridge);
+  // The engine expires the open offer on its next tick. Wait for it, so the
+  // round is complete before the reload (the screenshot and next step read
+  // one settled state).
+  await waitAssignment(bridge, "selma", "Expired");
 
   // The round is complete apart from the empty tracks. The next step is the
   // next round, not a stranded track card.
@@ -93,7 +97,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({ p
   await expect(page.getByText(/will stay empty\./)).toBeVisible();
   const primary = page.getByRole("button", { name: "Open Round 3" });
   await expect(primary).toBeVisible();
-  const pass = page.getByRole("button", { name: /^Pass .+'s track unchanged$/ });
+  const pass = page.getByRole("button", { name: /^Pass .+ track unchanged$/ });
   await expect(pass).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/stranded-next-step-1280.png",
@@ -103,7 +107,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({ p
   // The pass sits on the same card, and the round card still shows the gaps.
   await pass.click();
   await page
-    .getByRole("dialog", { name: /^Pass .+'s track unchanged\?$/ })
+    .getByRole("dialog", { name: /^Pass .+ track unchanged\?$/ })
     .getByRole("button", { name: "Pass the track unchanged" })
     .click();
   await expect(page.locator(".toast")).toContainText("Track passed unchanged");

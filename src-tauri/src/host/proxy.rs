@@ -517,7 +517,7 @@ mod tests {
             "evt-host-add",
             &holder.participant_id,
             path.to_str().unwrap(),
-            due_at + 500,
+            due_at + 3_600,
         )
         .unwrap();
         assert_eq!(turn.state, "submitted");
@@ -525,7 +525,7 @@ mod tests {
         assert_eq!(turn.track_code, holder.track_code);
         assert!(turn.late_added_by_host, "the add is late");
         assert_eq!(turn.due_at, Some(due_at), "the deadline stays");
-        assert_eq!(turn.submitted_at, Some(due_at + 500));
+        assert_eq!(turn.submitted_at, Some(due_at + 3_600));
 
         // The person row carries a live turn for the fallback control; a
         // submitted turn is resolved, so the row holds none.

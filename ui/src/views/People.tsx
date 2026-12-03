@@ -1693,7 +1693,11 @@ export function PeopleView({
 
       {skipTarget ? (
         <Dialog
-          title={`Skip ${skipTarget.displayName}'s turn?`}
+          title={`Skip ${skipTarget.displayName}'s turn${
+            skipTarget.holding
+              ? ` on ${track.name(skipTarget.holding.trackCode, skipTarget.holding.roundNo)}`
+              : ""
+          }?`}
           onClose={() => setSkipTarget(null)}
           footer={
             <>
@@ -1711,8 +1715,11 @@ export function PeopleView({
           }
         >
           <p>
-            {skipTarget.displayName} never gets this track again. The turn is burned, and work they
-            have not sent is lost. This cannot be undone.
+            {skipTarget.displayName} never gets{" "}
+            {skipTarget.holding
+              ? track.name(skipTarget.holding.trackCode, skipTarget.holding.roundNo)
+              : "this track"}{" "}
+            again. The turn is burned, and work they have not sent is lost. This cannot be undone.
           </p>
         </Dialog>
       ) : null}

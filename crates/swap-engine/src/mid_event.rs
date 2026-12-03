@@ -190,10 +190,10 @@ fn nudge_text(conn: &swap_db::Connection, assignment: &AssignmentRecord) -> Stri
     let track = crate::copy::turn_name(conn, assignment).your();
     match assignment.due_at {
         Some(due_at) => format!(
-            "A nudge for {track}. Your edited file is due <t:{due_at}:f>. Send the file in this DM. This is the one action."
+            "A nudge for {track}. Your edited file is due <t:{due_at}:f>. Send the file in this chat. This is the one action."
         ),
         None => format!(
-            "A nudge for {track}. Send your edited file in this DM. This is the one action."
+            "A nudge for {track}. Send your edited file in this chat. This is the one action."
         ),
     }
 }

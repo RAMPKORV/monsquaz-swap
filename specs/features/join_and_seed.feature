@@ -176,6 +176,28 @@ Feature: Joining and seeding
     When the bot sends the join message or the Round 1 start message
     Then the message states that a person with no track when Round 1 closes is not in the swap
 
+  # D-124: the command answers the real phase, never a phase from another state.
+  Scenario: The join command names the real phase
+    Given a participant who is already in the event
+    When the participant uses the join command again
+    Then the bot names the current phase: Round 1 open, a round arrived, the queue running, or paused
+    And the bot points to the status command
+    And a paused signup keeps the seed ask and its deadline
+
+  # R5 participant S1: the queue has no rounds.
+  Scenario: A queue late-seed refusal names joining
+    Given a queue event with a held late seed
+    When the host rejects the late seed
+    Then the bot says that the person is not in the swap when joining closes
+    And the bot does not name Round 1
+
+  # D-124: reopen reports the draft plan it sets aside.
+  Scenario: Reopen Round 1 reports the draft plan it voids
+    Given a classic event in schedule review with a draft plan
+    When the host reopens Round 1
+    Then the app voids the plan and reports the plan version
+    And the host app asks for the confirmation first
+
   # R3 S3: the outbox key is the file, not the text of the receipt.
   Scenario: Join after a seed names the replace window
     Given a participant whose seed is in while Round 1 is open

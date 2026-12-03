@@ -1215,13 +1215,16 @@ fn tell_affected(
                     )
                 })
                 .and_then(|turn| turn.due_at);
+        // The line that asks for the file again must carry the @mention line
+        // in a private fallback thread (D-122, R5 participant M4).
+        let asks_for_file = loss_asks_for_file(&own);
         enqueue_pending(
             conn,
             event_id,
             &PendingDelivery::Dm {
                 user_id: person.user_id.clone(),
                 content: loss_dm_text(&own, due_at),
-                file_ask: false,
+                file_ask: asks_for_file,
             },
             now,
         )?;
@@ -1260,6 +1263,13 @@ fn loss_line(entry: &swap_db::backup::LossEntry, due_at: Option<i64>) -> String 
     } else {
         format!("{what} went back. {next}")
     }
+}
+
+/// True when the loss DM asks the person to send a file, so the thread copy
+/// must carry the @mention line (D-122).
+fn loss_asks_for_file(own: &[&swap_db::backup::LossEntry]) -> bool {
+    own.iter()
+        .any(|entry| matches!(entry.kind.as_str(), "skip" | "turn" | "quarantine"))
 }
 
 /// The one DM to a person that a restore touched (MSW-272).
@@ -1383,6 +1393,10 @@ mod tests {
         );
         assert!(text.contains("Your track title went back."), "{text}");
         assert!(!text.contains("S7F3A"), "{text}");
+        // Only a line that asks for a file carries the thread mention line.
+        assert!(super::loss_asks_for_file(&[&skip]));
+        assert!(super::loss_asks_for_file(&[&turn]));
+        assert!(!super::loss_asks_for_file(&[&extension, &title]));
     }
 
     use super::*;

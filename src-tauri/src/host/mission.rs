@@ -7,7 +7,8 @@ use swap_db::{
 };
 use swap_engine::{
     EventSettings, Mode, fill_in_candidates, next_queue_release, paused_since, pending_late_seeds,
-    queue_coverage, queue_release_wall_times, unresolved_turns, unresolved_turns_for_rounds,
+    queue_coverage, queue_done, queue_release_wall_times, unresolved_turns,
+    unresolved_turns_for_rounds,
 };
 use tauri::{AppHandle, Manager, State};
 
@@ -125,14 +126,26 @@ pub(super) fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, S
         && !unresolved_turns(db, &event.id, current_exchange - 1)
             .map(|turns| turns.is_empty())
             .unwrap_or(true));
-    let (phase, next_round) = event_phase(
-        event.state,
-        seed_round_open,
-        seed_round.is_some(),
-        current_exchange,
-        exchange_rounds,
-        round_open,
-    );
+    // D-124: a queue has no rounds. A long queue can open more waves than the
+    // track count suggests, so the tracks-derived exchange count must never
+    // mark Reveal current while the queue still has a turn to offer.
+    let queue_done = if settings.mode == Mode::Queue && event.state == EventState::Active {
+        Some(queue_done(db, &event.id, now_secs()).map_err(|error| error.to_string())?)
+    } else {
+        None
+    };
+    let (phase, next_round) = match queue_done {
+        Some(true) => ("rounds-complete", None),
+        Some(false) => ("exchange-round", None),
+        None => event_phase(
+            event.state,
+            seed_round_open,
+            seed_round.is_some(),
+            current_exchange,
+            exchange_rounds,
+            round_open,
+        ),
+    };
     Ok(EventSummaryDto {
         id: event.id.clone(),
         name: event.name.clone(),
@@ -1138,6 +1151,9 @@ pub(super) fn mission_control_with_health(
     let queue_overview = if settings_json.mode == Mode::Queue {
         let coverage = queue_coverage(db, &event.id).map_err(|error| error.to_string())?;
         let release = next_queue_release(db, &event.id, now_secs()).ok();
+        // D-124: the page knows when the queue is done, so it never says a
+        // batch is next after the last turn.
+        let done = queue_done(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
         let mut counts: std::collections::BTreeMap<String, usize> =
             std::collections::BTreeMap::new();
         for gap in &coverage.gaps {
@@ -1173,6 +1189,7 @@ pub(super) fn mission_control_with_health(
                 .collect(),
             next_wave: release.map(|release| release.batch).unwrap_or(0),
             next_release_at: release.map(|release| release.next_at).unwrap_or(0),
+            done,
         })
     } else {
         None
@@ -1790,6 +1807,114 @@ mod tests {
             assert!(!round_word(&fact.value), "{}", fact.value);
         }
 
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // D-124: a long queue opens more waves than the tracks-derived exchange
+    // count. The phase must not claim Reveal while a turn is still out.
+    #[test]
+    fn a_long_queue_is_not_shown_as_reveal() {
+        let (db, directory) = test_db("queue-long-phase");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Long Queue".to_string(),
+                mode: "Queue".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id.clone();
+        let store = swap_files::BlobStore::new(directory.join("blobs"));
+        for index in 0..4 {
+            let id = format!("u-{index:02}");
+            let code = format!("T{index:02}");
+            seed_person(&db, &event_id, &id, &format!("Person {index:02}"));
+            seed_track(&db, &event_id, &code, &id);
+            let blob = store
+                .store(format!("IMPM-seed-{index}").as_bytes())
+                .unwrap();
+            swap_db::FileRepo::insert(
+                db.conn(),
+                &swap_db::FileRecord {
+                    id: format!("{event_id}:{code}:1"),
+                    event_id: event_id.clone(),
+                    track_code: code.clone(),
+                    version: 1,
+                    holder_id: id.clone(),
+                    sha256: blob.sha256.clone(),
+                    size: blob.size,
+                    extension: "it".to_string(),
+                    storage_path: blob.relative_path.clone(),
+                    original_sha256: Some(blob.sha256.clone()),
+                    original_storage_path: Some(blob.relative_path.clone()),
+                    audio_verified: false,
+                    scrub_summary_json: "{}".to_string(),
+                    created_at: 100,
+                    source: "participant".to_string(),
+                    basis_version: None,
+                    extra_material: false,
+                },
+            )
+            .unwrap();
+        }
+        lock_host_roster(&db).unwrap();
+        start_host_event_with_channel(&db, None, false).unwrap();
+
+        let skipper = "u-00";
+        let now = now_secs();
+        // Four waves: the skipper never claims, so a turn is still out after
+        // the assignment count passes the tracks-derived round count.
+        for wave in 0..4 {
+            let active = swap_db::AssignmentRepo::list_active(db.conn(), &event_id).unwrap();
+            for turn in &active {
+                if turn.participant_id == skipper {
+                    swap_engine::skip(&db, &event_id, skipper, now + i64::from(wave) * 10).unwrap();
+                } else {
+                    swap_engine::claim(
+                        &db,
+                        &store,
+                        &event_id,
+                        &turn.id,
+                        &turn.participant_id,
+                        now + i64::from(wave) * 10,
+                    )
+                    .unwrap();
+                    swap_engine::submit(
+                        &db,
+                        &store,
+                        &swap_engine::PassthroughPreparer,
+                        &swap_engine::SubmitRequest {
+                            event_id: &event_id,
+                            user_id: &turn.participant_id,
+                            filename: "edit.it",
+                            bytes: format!("IMPM-edit-{wave}-{}", turn.participant_id).as_bytes(),
+                        },
+                        now + i64::from(wave) * 10,
+                    )
+                    .unwrap();
+                }
+            }
+            if wave < 3 {
+                swap_engine::dispatch_queue_wave(&db, &event_id, now + i64::from(wave) * 10 + 1)
+                    .unwrap();
+            }
+        }
+        // The fourth wave left the skipper's offer, and the skipper skipped it.
+        for turn in swap_db::AssignmentRepo::list_active(db.conn(), &event_id).unwrap() {
+            if turn.participant_id == skipper {
+                swap_engine::skip(&db, &event_id, skipper, now + 100).unwrap();
+            }
+        }
+        let event = EventRepo::get(db.conn(), &event_id).unwrap().unwrap();
+        let summary = summary(&db, &event).unwrap();
+        assert!(
+            !swap_engine::queue_done(&db, &event_id, now + 200).unwrap(),
+            "the skipper can still take a turn"
+        );
+        assert_eq!(summary.phase, "exchange-round");
+        assert!(!summary.phase.contains("reveal"));
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

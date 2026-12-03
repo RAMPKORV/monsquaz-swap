@@ -63,6 +63,33 @@ describe("the publish dialog ordering", () => {
   });
 });
 
+describe("the queue publish gate (D-124)", () => {
+  it("counts and names the tracks that are still out", () => {
+    const dialog = renderDialog({
+      mode: "Queue",
+      blockers: [
+        {
+          message: "Mira's track still needs a turn.",
+          trackCode: null,
+          roundNo: null,
+        },
+        {
+          message: "Noor's track still needs a turn.",
+          trackCode: null,
+          roundNo: null,
+        },
+      ],
+    });
+    expect(dialog).toHaveTextContent("2 tracks are still out.");
+    expect(dialog).toHaveTextContent("Publish stays off until the queue is done.");
+    expect(within(dialog).getByText("Mira's track still needs a turn.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Publish reveal" })).toBeDisabled();
+    expect(
+      within(dialog).getByRole("button", { name: "Open mission control" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("the publish dialog untitled copy", () => {
   // D-113: the host never reads a track code. The dialog asks for a name.
   it("asks for a name for one untitled track and shows no code", () => {

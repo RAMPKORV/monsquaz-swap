@@ -779,6 +779,7 @@
       "passedTurns": [],
       "queueOverview": {
         "claimedHandoffs": 8,
+        "done": false,
         "exposedPairs": 8,
         "gapCount": 80,
         "gapReasons": [
@@ -2080,7 +2081,58 @@
       "posts": [
         "Autumn Queue — reveal\n**Untitled · Zeynep's track**\nStarted by Zeynep\n**Untitled · Sofía's track**\nStarted by Sofía · edited by Kwame\n**Untitled · Lena K's track**\nStarted by Lena K · edited by Ilya\n**Untitled · Ilya's track**\nStarted by Ilya\n**Untitled · Kwame's track**\nStarted by Kwame\n**Untitled · Noor's track**\nStarted by Noor · edited by Jonas\n**Untitled · Priya's track**\nStarted by Priya\n**Untitled · Mateus' track**\nStarted by Mateus\n**Untitled · Jonas' track**\nStarted by Jonas · edited by Zeynep\n**Untitled · Aiko's track**\nStarted by Aiko · edited by Sofía"
       ],
-      "publishBlockers": [],
+      "publishBlockers": [
+        {
+          "message": "Aiko's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Ilya's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Noor's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Priya's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Jonas' track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Kwame's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Lena K's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Zeynep's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Sofía's track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        },
+        {
+          "message": "Mateus' track still needs a turn.",
+          "roundNo": null,
+          "trackCode": null
+        }
+      ],
       "published": false,
       "uploadLimit": 10485760
     },

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CompareDialog } from "./CompareDialog";
 import { compareTurns } from "./compare";
 import { previewUrl } from "../data/client";
@@ -138,6 +138,32 @@ describe("the A/B compare player (D-123)", () => {
     expect(a).toHaveAttribute("aria-pressed", "true");
     fireEvent.keyDown(dialog.querySelector(".compare")!, { key: " " });
     expect(pause).toHaveBeenCalled();
+  });
+
+  // scenario: The compare view puts focus on Play
+  it("focuses Play on open and scopes A/B/Space to the dialog", async () => {
+    open();
+    const dialog = screen.getByRole("dialog");
+    const playButton = within(dialog).getByRole("button", { name: "Play A" });
+    await waitFor(() => expect(playButton).toHaveFocus());
+    // Space starts playback from the focused Play control.
+    fireEvent.keyDown(playButton, { key: " " });
+    expect(play).toHaveBeenCalled();
+    // A and B switch the side from any non-text control, including Play.
+    fireEvent.keyDown(playButton, { key: "b" });
+    expect(within(dialog).getByRole("button", { name: "B: version after, v2" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // A select keeps its own keys: the Turn picker type-ahead must win.
+    const select = within(dialog).queryByRole("combobox");
+    if (select) {
+      fireEvent.keyDown(select, { key: "a" });
+      expect(within(dialog).getByRole("button", { name: "B: version after, v2" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    }
   });
 
   it("hides the editor's name for screen sharing", () => {

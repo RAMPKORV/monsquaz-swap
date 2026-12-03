@@ -1552,13 +1552,22 @@ export async function extendSeedDeadline(deadlineAt: number): Promise<EventSumma
   return invoke<EventSummary>("host_extend_seed_deadline", { deadlineAt });
 }
 
-export async function reopenSeedRound(deadlineAt: number): Promise<EventSummary> {
+/** D-124: the reopen answer names the draft plan that the engine voided. */
+export type ReopenSeedRoundResult = {
+  event: EventSummary;
+  voidedPlan: number | null;
+};
+
+export async function reopenSeedRound(deadlineAt: number): Promise<ReopenSeedRoundResult> {
   if (isDemoMode()) {
     await pause(220);
     demoSetSeedDeadline(deadlineAt);
-    return demoEventSummary({ seedRoundOpen: true, seedDeadlineAt: deadlineAt, round: 1 });
+    return {
+      event: demoEventSummary({ seedRoundOpen: true, seedDeadlineAt: deadlineAt, round: 1 }),
+      voidedPlan: null,
+    };
   }
-  return invoke<EventSummary>("host_reopen_seed_round", { deadlineAt });
+  return invoke<ReopenSeedRoundResult>("host_reopen_seed_round", { deadlineAt });
 }
 
 export async function pendingLateSeeds(): Promise<LateSeed[]> {

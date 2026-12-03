@@ -737,7 +737,7 @@ async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
         .expect("the turn has a deadline");
 
     // The deadline passes and the overdue card opens.
-    app.advance(due_at - app.now() + 60);
+    app.advance(due_at - app.now() + 660);
     app.tick().expect("the deadline tick must run");
     assert!(
         app.with_db(|db| {

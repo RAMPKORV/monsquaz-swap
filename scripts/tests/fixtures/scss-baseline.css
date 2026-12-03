@@ -5913,10 +5913,17 @@ select.input {
   .app {
     grid-template-areas: "top" "band" "nav" "main" "toast";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 48px 3px auto minmax(0, 1fr) auto;
+    /* D-124: the phase stepper wraps instead of clipping at 640 px and 200%
+       zoom. The band row takes the height of its labels. */
+    grid-template-rows: 48px auto auto minmax(0, 1fr) auto;
   }
   .topbar {
     grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  /* D-124: four labels stay whole on two or more short rows; the row grows
+     and the labels never clip. */
+  .phase-stepper__step {
+    padding: var(--space-1) var(--space-2);
   }
   .brand {
     padding: 0 var(--space-3);

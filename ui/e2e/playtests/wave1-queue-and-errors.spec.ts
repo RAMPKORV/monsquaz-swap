@@ -3,25 +3,18 @@
 // every host step, and keeps the participant feed.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import {
   expect,
   test,
+  assignment,
   bridgeToken,
   runNextStep,
   waitAssignment,
   waitEvent,
 } from "../support";
 import type { Bridge } from "../support";
-import {
-  act,
-  advance,
-  dms,
-  PEOPLE,
-  shot,
-  shotsDir,
-  state,
-  transcript,
-} from "../playtest";
+import { act, advance, dms, PEOPLE, shot, shotsDir, state, transcript } from "../playtest";
 
 test.setTimeout(900_000);
 
@@ -37,11 +30,7 @@ async function read(page: import("@playwright/test").Page, label: string) {
 }
 
 /** Submit with a chosen filename, so the intake validator sees the extension. */
-async function submitAs(
-  bridge: Bridge,
-  user: string,
-  fileName: string,
-): Promise<void> {
+async function submitAs(bridge: Bridge, user: string, fileName: string): Promise<void> {
   const response = await fetch(`${bridge.url}/api/control/participant`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -65,15 +54,42 @@ async function waiter(bridge: Bridge, people: number, tracks: number) {
   throw new Error("the queue roster did not become ready");
 }
 
-test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
-  page,
-  bridge,
-}) => {
+/** D-124: the reveal waits until every queue turn is done. */
+async function finishQueue(page: Page, bridge: Bridge) {
+  for (let wave = 0; wave < 8; wave += 1) {
+    let offered = false;
+    for (const user of PEOPLE) {
+      const turn = await assignment(bridge, user);
+      if (turn.status !== "Offered") {
+        continue;
+      }
+      offered = true;
+      await act(bridge, user, "claim");
+      await waitAssignment(bridge, user, "Claimed");
+      await act(bridge, user, "submit");
+      await waitAssignment(bridge, user, "Submitted");
+    }
+    await page.reload();
+    // The app paints its skeleton before the data arrives. A Send now check
+    // against the skeleton is always false, which would stop the loop early.
+    await expect(page.locator('.view[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
+    const sendNow = page.getByRole("button", { name: "Send now" });
+    if (await sendNow.isVisible().catch(() => false)) {
+      await sendNow.click();
+      await expect(page.locator(".toast")).toContainText("Batch sent:");
+      await page.waitForTimeout(300);
+      continue;
+    }
+    if (!offered) {
+      return;
+    }
+  }
+}
+
+test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({ page, bridge }) => {
   const token = await bridgeToken(bridge);
   await page.goto(bridge.url);
-  await expect(
-    page.getByRole("heading", { name: "Set up Monsquaz Swap" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up Monsquaz Swap" })).toBeVisible();
   await shot(page, dir, 1, "first-run");
   await read(page, "first run");
 
@@ -83,9 +99,7 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   await page.locator("#bot-token").fill(token);
   await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
-  await page
-    .locator("#bot-guild")
-    .selectOption({ label: "Monsquaz Swap Test Guild" });
+  await page.locator("#bot-guild").selectOption({ label: "Monsquaz Swap Test Guild" });
   await expect(page.locator("#bot-announcement option")).toHaveCount(3);
   await page.locator("#bot-announcement").selectOption("900000000000000011");
   await page.locator("#bot-reveal").selectOption("900000000000000012");
@@ -117,9 +131,7 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   await shot(page, dir, 8, "setup-review");
   await read(page, "setup review");
   await page.getByRole("button", { name: "Create event" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Sunday Slow Swap", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sunday Slow Swap", exact: true })).toBeVisible();
   await shot(page, dir, 9, "event-created");
 
   // --- Seed intake -----------------------------------------------------
@@ -134,16 +146,11 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   }
   await waiter(bridge, 4, 4);
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Sunday Slow Swap", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sunday Slow Swap", exact: true })).toBeVisible();
   await shot(page, dir, 11, "seed-intake-four-seeds");
   await read(page, "seed intake with four seeds");
 
-  await page
-    .getByRole("button", { name: "Close joining" })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Close joining" }).first().click();
   await shot(page, dir, 12, "lock-roster-dialog");
   await page
     .getByRole("dialog")
@@ -294,51 +301,41 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
   await page.waitForTimeout(500);
   await shot(page, dir, 33, "reveal-studio");
   await read(page, "reveal before publish");
-  await page.getByRole("button", { name: "Publish reveal" }).click();
-  await shot(page, dir, 34, "reveal-publish-dialog");
-  await read(page, "reveal publish dialog");
-  // Click publish with a late seed still waiting and a claim still open.
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Publish reveal" })
-    .click();
-  await page.waitForTimeout(700);
-  await shot(page, dir, 35, "publish-refused-toast");
-  await read(page, "publish refused");
-  const cancelRefusal = page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Cancel" });
-  if (await cancelRefusal.isVisible().catch(() => false)) {
-    await cancelRefusal.click();
-  }
-  // Handle the late seed first.
+  // D-124: the queue still has turns out, so Publish stays off and the page
+  // names each track that is still out.
+  const blocked = page.getByRole("button", { name: "Publish reveal" });
+  await expect(blocked).toBeDisabled();
+  await shot(page, dir, 34, "reveal-publish-blocked");
+  await read(page, "reveal publish blocked");
+  // Handle a late seed if one still waits.
   await page.getByRole("button", { name: "Mission control", exact: true }).click();
   const lateAgain = page.getByRole("button", { name: /Open: .*late seed/i });
   if (await lateAgain.count()) {
     await lateAgain.first().click();
-    await shot(page, dir, 36, "late-seed-before-decline");
+    await shot(page, dir, 35, "late-seed-before-decline");
     await read(page, "late seed before decline");
     const queue = page.locator("section.next-call");
-    await queue.getByRole("button", { name: "Decline", exact: true }).click();
-    await page.waitForTimeout(400);
-    await shot(page, dir, 37, "late-seed-declined");
-    await read(page, "after late seed declined");
+    const declineAgain = queue.getByRole("button", { name: "Decline", exact: true });
+    if (await declineAgain.isVisible().catch(() => false)) {
+      await declineAgain.click();
+      await page.waitForTimeout(400);
+      await shot(page, dir, 36, "late-seed-declined");
+      await read(page, "after late seed declined");
+    }
   }
   // The refused file left theo's claim open. Give the host the honest next
-  // step: theo sends a valid file, then the host publishes.
+  // step: theo sends a valid file, then every remaining queue turn finishes.
   await act(bridge, "theo", "submit");
   await waitAssignment(bridge, "theo", "Submitted");
-  await page.reload();
+  await finishQueue(page, bridge);
   await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await page.waitForTimeout(400);
-  if (await page.getByRole("button", { name: "Publish reveal" }).isVisible()) {
-    await page.getByRole("button", { name: "Publish reveal" }).click();
-  }
+  const publishButton = page.getByRole("button", { name: "Publish reveal" });
+  await expect(publishButton).toBeEnabled();
+  await publishButton.click();
   await shot(page, dir, 38, "reveal-publish-dialog-ready");
   await read(page, "reveal publish dialog ready");
-  const publish = page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Publish reveal" });
+  const publish = page.getByRole("dialog").getByRole("button", { name: "Publish reveal" });
   if (await publish.isVisible()) {
     await publish.click();
   }
@@ -350,9 +347,7 @@ test("queue, expiry, pause, late seed, refused file, reveal and ZIP", async ({
     await showNames.click();
     await page.waitForTimeout(300);
     await shot(page, dir, 40, "reveal-names-confirm");
-    const confirm = page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Show names" });
+    const confirm = page.getByRole("dialog").getByRole("button", { name: "Show names" });
     if (await confirm.isVisible()) {
       await confirm.click();
       await page.waitForTimeout(400);

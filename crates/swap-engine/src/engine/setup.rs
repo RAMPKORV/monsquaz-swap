@@ -546,6 +546,44 @@ pub fn list_availability(db: &Db, event_id: &str) -> Result<Vec<AvailabilityReco
     Ok(AvailabilityRepo::list_for_event(db.conn(), event_id)?)
 }
 
+/// The planned rounds whose window overlaps an away range and that already
+/// hold this person's turn (D-124). The plan does not change when the host
+/// adds the range, so the DM says which planned turns still stand.
+fn planned_away_rounds(
+    conn: &Connection,
+    event_id: &str,
+    settings: &EventSettings,
+    participant_id: &str,
+    starts_at: i64,
+    ends_at: i64,
+) -> Result<Option<Vec<u32>>, EngineError> {
+    let Some(plan) = PlanRepo::latest(conn, event_id)? else {
+        return Ok(None);
+    };
+    let assignments = PlanRepo::list_assignments(conn, event_id, plan.version)?;
+    let mut cursor = plan.committed_at;
+    let mut rounds = Vec::new();
+    for index in 0..plan.rounds {
+        let duration = if index + 1 == plan.rounds {
+            settings.final_round_secs()
+        } else {
+            settings.round_window_secs
+        };
+        let start = cursor;
+        let end = cursor.saturating_add(duration);
+        cursor = end;
+        if starts_at < end
+            && ends_at > start
+            && assignments
+                .iter()
+                .any(|cell| cell.round == index && cell.participant_id == participant_id)
+        {
+            rounds.push(index + 2);
+        }
+    }
+    Ok(Some(rounds))
+}
+
 pub fn add_availability(
     db: &Db,
     event_id: &str,
@@ -569,8 +607,9 @@ pub fn add_availability(
     if starts_at >= ends_at {
         return Err(EngineError::InvalidAvailability);
     }
+    let settings = parse_settings(&event)?;
     // R3 M4: the queue reads no away dates. A pause is the queue tool.
-    if parse_settings(&event)?.mode == Mode::Queue {
+    if settings.mode == Mode::Queue {
         return Err(EngineError::AwayInQueue);
     }
     if ParticipantRepo::get(db.conn(), event_id, participant_id)?.is_none() {
@@ -595,13 +634,22 @@ pub fn add_availability(
     };
     let transaction = begin(db)?;
     AvailabilityRepo::insert(&transaction, &range)?;
-    // D-117: the person learns which turns the away dates take.
+    // D-117, D-124: the person learns which planned turns the away dates
+    // still hold, and that the host can move one.
+    let planned_rounds = planned_away_rounds(
+        &transaction,
+        event_id,
+        &settings,
+        participant_id,
+        starts_at,
+        ends_at,
+    )?;
     enqueue_effect(
         &transaction,
         event_id,
         &Effect::Dm {
             user_id: participant_id.to_string(),
-            content: crate::copy::away_text(starts_at, ends_at),
+            content: crate::copy::away_text(starts_at, ends_at, planned_rounds.as_deref()),
             file_ask: false,
         },
         now,

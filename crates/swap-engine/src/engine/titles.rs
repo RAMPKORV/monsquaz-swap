@@ -6,10 +6,7 @@ use swap_db::{
     TrackCommentRepo, TrackRepo, TrackTitleRecord, TrackTitleRepo,
 };
 
-use super::{
-    EngineError, HOST_COMMENT_AUTHOR, begin, commit, load_event, open_event_in,
-    title_fallback_holder,
-};
+use super::{EngineError, HOST_COMMENT_AUTHOR, begin, commit, load_event, open_event_in};
 
 pub fn set_track_title(
     db: &Db,
@@ -38,38 +35,23 @@ pub fn set_track_title(
     open_event_in(&transaction, event_id, "title")?;
     let track = TrackRepo::get(&transaction, event_id, track_code)?
         .ok_or_else(|| EngineError::TrackNotFound(track_code.to_string()))?;
-    let mut fallback = false;
-    let mut final_holder: Option<String> = None;
     if actor_id != "host" {
         if TrackTitleRepo::get(&transaction, event_id, track_code)?.is_some() {
             return Err(EngineError::TitleAlreadySet);
         }
+        // D-124: only the final editor names the track before the reveal.
         let assignments = AssignmentRepo::list_for_event(&transaction, event_id)?;
         let final_round = PlanRepo::latest(&transaction, event_id)?
             .map(|plan| plan.rounds.saturating_sub(1))
             .ok_or(EngineError::NoPlan)?;
-        final_holder = assignments
-            .iter()
-            .filter(|assignment| {
-                assignment.track_code == track_code
-                    && assignment.status == AssignmentStatus::Submitted
-                    && assignment.round == final_round
-            })
-            .max_by_key(|assignment| assignment.round)
-            .map(|assignment| assignment.participant_id.clone());
-        let previous = assignments
-            .iter()
-            .filter(|assignment| {
-                assignment.track_code == track_code
-                    && assignment.status == AssignmentStatus::Submitted
-                    && assignment.round < final_round
-            })
-            .max_by_key(|assignment| assignment.round)
-            .map(|assignment| assignment.participant_id.as_str());
-        match final_holder.as_deref() {
-            Some(holder) if holder == actor_id => {}
-            Some(_) if previous == Some(actor_id) => fallback = true,
-            _ => return Err(EngineError::NotTitleHolder),
+        let holds_final = assignments.iter().any(|assignment| {
+            assignment.track_code == track_code
+                && assignment.participant_id == actor_id
+                && assignment.status == AssignmentStatus::Submitted
+                && assignment.round == final_round
+        });
+        if !holds_final {
+            return Err(EngineError::NotTitleHolder);
         }
     }
     let record = TrackTitleRecord {
@@ -80,36 +62,19 @@ pub fn set_track_title(
         created_at: now,
     };
     TrackTitleRepo::upsert(&transaction, &record)?;
-    let (action, detail) = if fallback {
-        (
-            "Track title fallback",
-            serde_json::json!({
-                "trackCode": track_code,
-                "actor": actor_id,
-                "finalHolder": final_holder,
-                "fallback": true,
-                "reason": if actor_id == "host" {
-                    "The host named the track."
-                } else {
-                    "The person editing named the track."
-                }
-            }),
-        )
-    } else {
-        (
-            "Track title set",
-            serde_json::json!({
-                "trackCode": track_code,
-                "actor": actor_id,
-                "fallback": false,
-                "reason": if actor_id == "host" {
-                    "The host named the track."
-                } else {
-                    "The person editing named the track."
-                }
-            }),
-        )
-    };
+    let (action, detail) = (
+        "Track title set",
+        serde_json::json!({
+            "trackCode": track_code,
+            "actor": actor_id,
+            "fallback": false,
+            "reason": if actor_id == "host" {
+                "The host named the track."
+            } else {
+                "The person editing named the track."
+            }
+        }),
+    );
     AuditRepo::insert(
         &transaction,
         event_id,
@@ -133,8 +98,8 @@ pub fn set_track_title_for_user(
     set_track_title_for_user_on_track(db, event_id, user_id, None, title, now)
 }
 
-/// Set a title for a track from an earlier round. The optional track code
-/// lets a previous submitter name the track without a new plan version.
+/// Set a title for one of the person's final edits. The optional track code
+/// picks the track; the person must hold its final edit (D-124).
 pub fn set_track_title_for_user_on_track(
     db: &Db,
     event_id: &str,
@@ -158,8 +123,8 @@ pub fn set_track_title_for_user_on_track(
 }
 
 /// The tracks that wait for a title from this person, and whether the person
-/// holds a submitted final edit. A track waits when the person holds its
-/// final edit, or edited it before and its final edit is in.
+/// holds a submitted final edit. D-124: only the final editor is asked, so a
+/// track waits only when this person holds its final edit.
 pub fn titles_waiting(
     db: &Db,
     event_id: &str,
@@ -178,39 +143,19 @@ pub(crate) fn titles_waiting_in(
         .map(|plan| plan.rounds.saturating_sub(1))
         .ok_or(EngineError::NoPlan)?;
     let assignments = AssignmentRepo::list_for_event(conn, event_id)?;
-    let submitted = |round_ok: &dyn Fn(u32) -> bool| {
-        assignments
-            .iter()
-            .filter(|assignment| {
-                assignment.participant_id == user_id
-                    && assignment.status == AssignmentStatus::Submitted
-                    && round_ok(assignment.round)
-            })
-            .map(|assignment| assignment.track_code.clone())
-            .collect::<Vec<_>>()
-    };
-    let own = submitted(&|round| round == final_round);
-    let mut waiting = Vec::new();
-    for code in own
+    let own: Vec<String> = assignments
         .iter()
-        .cloned()
-        .chain(submitted(&|round| round < final_round))
-    {
-        let fallback = !own.contains(&code);
-        let finished = assignments.iter().any(|assignment| {
-            assignment.track_code == code
-                && assignment.round == final_round
+        .filter(|assignment| {
+            assignment.participant_id == user_id
                 && assignment.status == AssignmentStatus::Submitted
-        });
-        let may_name = !fallback
-            || (finished
-                && title_fallback_holder(conn, event_id, &code, final_round)?
-                    .is_some_and(|(holder, _)| holder == user_id));
-        if may_name
-            && !waiting.contains(&code)
-            && TrackTitleRepo::get(conn, event_id, &code)?.is_none()
-        {
-            waiting.push(code);
+                && assignment.round == final_round
+        })
+        .map(|assignment| assignment.track_code.clone())
+        .collect();
+    let mut waiting = Vec::new();
+    for code in &own {
+        if !waiting.contains(code) && TrackTitleRepo::get(conn, event_id, code)?.is_none() {
+            waiting.push(code.clone());
         }
     }
     Ok((waiting, !own.is_empty()))

@@ -176,6 +176,35 @@ describe("buildQueue", () => {
     expect(onLateSeed).toHaveBeenCalledWith(refused[0], false);
   });
 
+  // R5 S3: rounds mode has no queue. A late seed joins the event.
+  // scenario: A rounds late seed joins the event
+  it("sends a rounds late seed to the event, not to the queue", () => {
+    const base = mission([]);
+    const rounds: MissionControl = {
+      ...base,
+      event: { ...base.event!, stage: "Join phase", phase: "seed-round", seedRoundOpen: true },
+      lateSeeds: [
+        {
+          id: "late-1",
+          displayName: "Lou",
+          trackCode: "SLATE",
+          createdAt: 1,
+          feasibility: {
+            allowed: true,
+            reasonCode: null,
+            reason: null,
+            claimCap: 1,
+            lateJoinerQuota: 1,
+            trackMinEditors: 1,
+          },
+        },
+      ],
+    };
+    const item = build(rounds).find((entry) => entry.kind === "Late seed")!;
+    expect(item.consequence).toContain("Accept adds a track and Lou to the event.");
+    expect(item.consequence).not.toContain("to the queue");
+  });
+
   // MSW-253: a closing round has no rescue left. The gap cards go away and
   // the next step names the tracks that stay empty.
   it("asks for a gap only while the round is open", () => {

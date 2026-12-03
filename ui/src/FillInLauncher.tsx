@@ -41,12 +41,14 @@ const tierLabel = (tier: FillInCandidate["tier"]) =>
 
 /** Read-only subject. Round, track, holder or state, and the round deadline. */
 export function TargetSummary({ target, timezone }: { target: FillInTarget; timezone?: string }) {
-  const holder = target.holderName
-    ? target.holderState
-      ? `${target.holderName} · ${target.holderState}`
-      : target.holderName
-    : (target.holderState ?? "No one is editing this track");
   const track = useTrackName();
+  const holder = track.mask(
+    target.holderName
+      ? target.holderState
+        ? `${target.holderName} · ${target.holderState}`
+        : target.holderName
+      : (target.holderState ?? "No one is editing this track"),
+  );
   return (
     <dl className="target-summary" aria-label="Fill-in target" data-flow-step="review-target">
       <div>

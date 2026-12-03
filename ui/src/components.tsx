@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { reportProblem } from "./report";
 import { localZone, parseZonedField } from "./format";
@@ -406,6 +406,7 @@ export function Dialog({
   bodyClassName = "",
   busy = false,
   bodyRef,
+  onKeyDown,
 }: {
   title: string;
   children: ReactNode;
@@ -419,6 +420,8 @@ export function Dialog({
   bodyClassName?: string;
   busy?: boolean;
   bodyRef?: React.RefObject<HTMLDivElement | null>;
+  /** A dialog-level shortcut (D-124): text entry and buttons keep their keys. */
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -559,6 +562,7 @@ export function Dialog({
         aria-describedby={describedBy}
         aria-busy={busy || undefined}
         ref={dialogRef}
+        onKeyDown={onKeyDown}
       >
         <div className="dialog__header">
           <h2 id={labelledBy} tabIndex={-1}>

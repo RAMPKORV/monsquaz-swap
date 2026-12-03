@@ -535,7 +535,16 @@ impl InboundService {
         };
         let mut handled = 0;
         for message in messages {
-            for attachment in &message.attachments {
+            // D-123: in a thread the bot sees a link only when the message
+            // mentions it and holds nothing else. Read that link after a
+            // restart like the live path does (D-124).
+            let mut entries = message.attachments.clone();
+            if entries.is_empty()
+                && let Some(link) = swap_discord::link::thread_link(&message.content)
+            {
+                entries.push(swap_discord::DmAttachment::link(link));
+            }
+            for attachment in &entries {
                 if let Err(error) = self
                     .attachment(
                         user_id,
@@ -1798,22 +1807,27 @@ impl InboundService {
                             .into_iter()
                             .find(|track| track.owner_id == user_id)
                     };
-                    let content = match (participant.membership, owned) {
-                        (_, Some(_)) => {
-                            "You're in. Your seed is in. The host is building the schedule."
-                                .to_string()
-                        }
-                        (swap_core::Membership::SignedUp, None) => format!(
-                            "You're in. {} and your seed is not in, so you can step in when no one else can take a track.",
-                            crate::copy::first_step_closed(
-                                serde_json::from_str::<EventSettings>(&open.settings_json)
-                                    .is_ok_and(
-                                        |settings| settings.mode == crate::settings::Mode::Queue
-                                    )
-                            )
-                        ),
-                        _ => "You're in this event. /swap status shows your turns.".to_string(),
+                    let settings: EventSettings =
+                        serde_json::from_str(&open.settings_json).unwrap_or_default();
+                    let open_round = {
+                        let db = self.lock();
+                        RoundRepo::open_for_event(db.conn(), &open.id)
+                            .map_err(|error| error.to_string())?
                     };
+                    let fill_in = participant.role == swap_core::Role::FillIn;
+                    let mut content = crate::copy::joined_phase(crate::copy::JoinPhase {
+                        state: open.state,
+                        open_round: open_round.as_ref(),
+                        queue: settings.mode == crate::settings::Mode::Queue,
+                        has_seed: owned.is_some(),
+                        replaceable: participant.membership == swap_core::Membership::Seeded,
+                        may_seed: !fill_in,
+                        now: self.now(),
+                    });
+                    if fill_in && owned.is_none() {
+                        content.push(' ');
+                        content.push_str(crate::copy::fill_in_notice());
+                    }
                     self.notify(user_id, &crate::copy::name_event(&open.name, &content))
                         .await;
                     return Ok(());
@@ -1857,10 +1871,33 @@ impl InboundService {
             .map(|participant| participant.membership)
         {
             Some(membership @ (swap_core::Membership::Seeded | swap_core::Membership::Active)) => {
-                // R4 participant S1: Round 1 runs; a Seeded person can still
-                // replace the seed. A host-added seed (Active) stays.
-                let text = self.seed_already_in(&event, membership)?;
-                self.notify(user_id, &text).await;
+                // D-124: a seeded person who runs `/swap join` again reads
+                // the real phase, not a build state from another phase.
+                let owned = {
+                    let db = self.lock();
+                    TrackRepo::list_for_event(db.conn(), &event.id)
+                        .map_err(|error| error.to_string())?
+                        .into_iter()
+                        .any(|track| track.owner_id == user_id)
+                };
+                let settings: EventSettings =
+                    serde_json::from_str(&event.settings_json).unwrap_or_default();
+                let open_round = {
+                    let db = self.lock();
+                    RoundRepo::open_for_event(db.conn(), &event.id)
+                        .map_err(|error| error.to_string())?
+                };
+                let content = crate::copy::joined_phase(crate::copy::JoinPhase {
+                    state: event.state,
+                    open_round: open_round.as_ref(),
+                    queue: settings.mode == crate::settings::Mode::Queue,
+                    has_seed: owned,
+                    replaceable: membership == swap_core::Membership::Seeded,
+                    may_seed: true,
+                    now: self.now(),
+                });
+                self.notify_ask(user_id, &crate::copy::name_event(&event.name, &content))
+                    .await;
                 return Ok(());
             }
             Some(swap_core::Membership::Left | swap_core::Membership::Removed) => {
@@ -2018,8 +2055,10 @@ impl InboundService {
             }
             Err(swap_discord::DiscordError::DmClosed) => {
                 // The join text must not disappear with the DM. The outbox
-                // retries it, and the fallback thread carries it.
-                self.notify_with(user_id, &raw_content, buttons).await;
+                // retries it, and the fallback thread carries it. The join
+                // invite is a file ask, so the thread copy carries the line.
+                self.notify_keyed(user_id, &raw_content, buttons, None, true)
+                    .await;
             }
             Err(error) => eprintln!("join DM failed: {error}"),
         }
@@ -2353,6 +2392,26 @@ impl InboundService {
         }
     }
 
+    /// The @mention line for an interaction that answers in a private
+    /// fallback thread. A file ask in the thread always names the mention
+    /// (D-122); a DM answer adds nothing.
+    async fn thread_file_line_for(&self, interaction: &InteractionRef) -> Option<String> {
+        let channel = interaction.channel_id()?;
+        let in_thread = {
+            let db = self.lock();
+            FallbackThreadRepo::list_open(db.conn())
+                .map(|rows| rows.iter().any(|row| row.thread_id == channel))
+                .unwrap_or(false)
+        };
+        if !in_thread {
+            return None;
+        }
+        let bot = self.discord.current_user_id().await.ok();
+        Some(crate::copy::thread_file_line(
+            bot.as_ref().map(|bot| bot.0.as_str()),
+        ))
+    }
+
     /// Show the claim cap picker and keep the seed instruction visible.
     async fn limit_picker_message(
         &self,
@@ -2365,10 +2424,14 @@ impl InboundService {
     ) -> Result<(), String> {
         let maximum = maximum.clamp(minimum, MAX_TRACKS);
         let (buttons, selects) = limit_picker(event_id, user_id, minimum, maximum);
-        let content = format!(
-            "{}Send one track file in this DM when you are ready. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
+        let mut content = format!(
+            "{}Send one track file in this chat when you are ready. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
             error.map(|copy| format!("{copy}\n\n")).unwrap_or_default()
         );
+        if let Some(line) = self.thread_file_line_for(interaction).await {
+            content.push('\n');
+            content.push_str(&line);
+        }
         // A new message leaves the join message as the record.
         self.new_message(interaction, &content, buttons, selects)
             .await;
@@ -2391,10 +2454,14 @@ impl InboundService {
         };
         match outcome {
             Ok(count) => {
-                let content = format!(
-                    "{} Send one track file in this DM when you are ready.",
+                let mut content = format!(
+                    "{} Send one track file in this chat when you are ready.",
                     limit_confirmation(count)
                 );
+                if let Some(line) = self.thread_file_line_for(interaction).await {
+                    content.push('\n');
+                    content.push_str(&line);
+                }
                 if edit_picker {
                     self.answer(interaction, &content, Vec::new(), Vec::new())
                         .await;
@@ -3279,7 +3346,12 @@ impl InboundService {
                 .map_err(|error| error.to_string())?
                 .is_some_and(|round| round.status == RoundStatus::Open)
         };
-        let seed_line = if matches!(event.state, swap_core::EventState::Signup) && seed_open {
+        let has_seed = owned.is_some();
+        let seed_line = if matches!(
+            event.state,
+            swap_core::EventState::Signup | swap_core::EventState::Paused
+        ) && seed_open
+        {
             Some(match owned {
                 Some(_) => "Your seed is in. ".to_string(),
                 None => {
@@ -3298,9 +3370,9 @@ impl InboundService {
                             )
                         ),
                         Some(at) => {
-                            format!("Send one track file in this DM before <t:{at}:f>. ")
+                            format!("Send one track file in this chat before <t:{at}:f>. ")
                         }
-                        None => "Send one track file in this DM. ".to_string(),
+                        None => "Send one track file in this chat. ".to_string(),
                     }
                 }
             })
@@ -3312,13 +3384,15 @@ impl InboundService {
         } else {
             None
         };
+        let asks_file = seed_line.is_some() && !has_seed;
         let content = format!(
             "{}{}",
             seed_line.unwrap_or_default(),
             status_text(
                 &view,
-                event.state == swap_core::EventState::ScheduleReview,
-                settings.mode == crate::settings::Mode::Queue,
+                event.state,
+                seed_open,
+                settings.mode == crate::settings::Mode::Queue
             )
         );
         let message = OutboundMessage {
@@ -3375,8 +3449,10 @@ impl InboundService {
             }
             Err(swap_discord::DiscordError::DmClosed) => {
                 // The ACK said the answer is in the DMs. The outbox and its
-                // fallback thread make that true.
-                self.notify_with(user_id, &raw_content, buttons).await;
+                // fallback thread make that true. A seed ask is a file ask,
+                // so the thread copy carries the @mention line (D-122).
+                self.notify_keyed(user_id, &raw_content, buttons, None, asks_file)
+                    .await;
             }
             Err(error) => eprintln!("status DM failed: {error}"),
         }
@@ -3638,22 +3714,7 @@ impl InboundService {
         };
         let content = match outcome {
             Ok(RestoreAnswer::Restored) => {
-                // D-090: the return is a DM, so a restore check can read it.
-                let queue = self
-                    .event_settings(event_id)
-                    .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue);
-                let db = self.lock();
-                enqueue_pending(
-                    db.conn(),
-                    event_id,
-                    &PendingDelivery::Dm {
-                        user_id: user_id.to_string(),
-                        content: crate::restore_recovery::welcome_text(queue).to_string(),
-                        file_ask: false,
-                    },
-                    self.now(),
-                )
-                .map_err(|error| error.to_string())?;
+                // D-124: `answer_restore` sent the one mode-aware welcome.
                 "You are back in the swap."
             }
             Ok(RestoreAnswer::Declined) => {
@@ -4138,7 +4199,7 @@ const ACK_TEXT: &str = "Got it. The bot answers in your direct messages, or in y
 /// The field of the note form (D-117).
 const NOTE_FIELD: &str = "note";
 
-const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. A file too big to attach? Send a direct download link to it instead, alone in its message. If your DMs are closed, the bot uses a private thread: mention the bot in the same message as your file or link. The last file before the deadline counts. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns and starts your offers again after a pause.";
+const HELP_TEXT: &str = "Offers and files come here in this chat. When a track is offered, press Claim or Skip. Send the file here in this chat. A file too big to attach? Send a direct download link to it instead, alone in its message. If your DMs are closed, the bot uses a private thread: mention the bot in the same message as your file or link. The newest file counts while the track has not gone on to the next person, and a late file counts while the host decides. While you hold a track, its card stays in this chat. The card has Extend, Pause, Leave, Skip, Title, and Step in. /swap status shows your turns and starts your offers again after a pause.";
 
 /// The one answer to a file from a person who left (D-051). The button lets
 /// them ask to come back (idea 6).
@@ -4825,9 +4886,7 @@ impl InboundHandler for InboundService {
 }
 
 const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
-/// The host clock and the Discord clock can differ. Allow a short window so a
-/// real submission right after a claim is not treated as old.
-const CLOCK_SKEW_SECS: i64 = 600;
+
 /// How long the channel backfill may run before the tick moves on.
 const BACKFILL_TIMEOUT_SECS: u64 = 60;
 
@@ -4835,7 +4894,8 @@ const BACKFILL_TIMEOUT_SECS: u64 = 60;
 /// attachment from before the current claim. Accept it only when the id is
 /// numeric and not more than the skew window older than the claim.
 fn message_is_current(message_id: &str, cutoff_secs: i64) -> bool {
-    message_sent_at(message_id).is_none_or(|sent_at| sent_at + CLOCK_SKEW_SECS >= cutoff_secs)
+    message_sent_at(message_id)
+        .is_none_or(|sent_at| sent_at + crate::clock::CLOCK_SKEW_SECS >= cutoff_secs)
 }
 
 /// The send time of a Discord message in UTC seconds, from its snowflake id.
@@ -5363,7 +5423,8 @@ fn submit_message(error: &EngineError, settings: &EventSettings) -> String {
 
 fn status_text(
     view: &crate::ParticipantScheduleView,
-    waiting_for_host: bool,
+    state: swap_core::EventState,
+    seed_open: bool,
     queue: bool,
 ) -> String {
     let plural = if view.edited == 1 { "" } else { "s" };
@@ -5380,12 +5441,29 @@ fn status_text(
         )
     });
     if view.current_offer.is_none() && !working && view.readiness != swap_core::Readiness::Paused {
-        if waiting_for_host {
-            content.push_str(" The host is building the schedule.");
+        if seed_open {
+            // D-124: a paused signup keeps the seed ask and its deadline.
+            content.push_str(if queue {
+                " Joining is open."
+            } else {
+                " Round 1 is open."
+            });
         } else {
-            content.push_str(
-                " No track is yours now. The next offer, if the plan gives you one, arrives here.",
-            );
+            match state {
+                swap_core::EventState::ScheduleReview if queue => {
+                    content.push_str(" Joining is closed. The host starts the queue soon.");
+                }
+                swap_core::EventState::ScheduleReview => {
+                    content.push_str(" The host is building the schedule.");
+                }
+                // S4: the queue has no plan, so an offer never names one.
+                _ if queue => content.push_str(
+                    " No track is yours now. The next offer arrives here when the queue has a track for you.",
+                ),
+                _ => content.push_str(
+                    " No track is yours now. The next offer, if the plan gives you one, arrives here.",
+                ),
+            }
         }
     }
     if let Some(offer) = &view.current_offer {
@@ -5492,11 +5570,11 @@ mod tests {
     fn a_message_from_before_the_claim_is_not_current() {
         let claimed_at = 1_700_000_000;
         assert!(!message_is_current(
-            &snowflake(claimed_at - CLOCK_SKEW_SECS - 1),
+            &snowflake(claimed_at - crate::clock::CLOCK_SKEW_SECS - 1),
             claimed_at
         ));
         assert!(message_is_current(
-            &snowflake(claimed_at - CLOCK_SKEW_SECS),
+            &snowflake(claimed_at - crate::clock::CLOCK_SKEW_SECS),
             claimed_at
         ));
         assert!(message_is_current(&snowflake(claimed_at), claimed_at));
@@ -5911,7 +5989,7 @@ mod tests {
             current_offer: None,
             readiness: swap_core::Readiness::Paused,
         };
-        let text = status_text(&view, false, false);
+        let text = status_text(&view, swap_core::EventState::Active, false, false);
         assert!(text.contains("Your offers are paused."), "{text}");
         assert!(text.contains("/swap status"), "{text}");
         assert!(!text.contains("strike"), "{text}");
@@ -5943,7 +6021,7 @@ mod tests {
             current_offer: None,
             readiness: swap_core::Readiness::Ready,
         };
-        let text = status_text(&view, false, true);
+        let text = status_text(&view, swap_core::EventState::Active, false, true);
         assert!(text.contains("You passed on an offer.\n"), "{text}");
         assert!(text.contains("Your turn 1: done\n"), "{text}");
         assert!(text.contains("Your turn 2: working\n"), "{text}");

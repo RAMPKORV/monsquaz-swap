@@ -294,7 +294,7 @@ fn runbook_steps(
                 Mode::Queue => "Before joining opens.".to_string(),
             },
             bot: "Sends the test DM when you ask. It sends nothing else yet.".to_string(),
-            host: "Connect the bot. Map the channels. Create the event. Read the warnings."
+            host: "Connect the bot. Map the announcement, reveal, and host channels. Create the event. Read the warnings."
                 .to_string(),
         },
         RunbookStep {
@@ -394,7 +394,7 @@ fn runbook_steps(
             .map(|at| format!("At the planned reveal time {}.", utc_iso(at)))
             .unwrap_or_else(|| "When you finish the release stream.".to_string()),
         bot: "Posts the reveal to the whole server: tracks, titles, credits, comments, and the schedule. Sends each participant a reveal DM.".to_string(),
-        host: "Run the release stream first. Open the presenter. Turn on stream-safe mode. Then press Reveal.".to_string(),
+        host: "Run the release stream first. Open the Reveal show tab. Turn on stream-safe mode. Then press Reveal.".to_string(),
     });
     steps.push(RunbookStep {
         number: steps.len() as u32 + 1,

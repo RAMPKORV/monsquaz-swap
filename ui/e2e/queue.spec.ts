@@ -10,10 +10,7 @@ import {
 
 const PEOPLE = ["mira", "jonas", "selma", "theo"];
 
-test("the host runs a queue from intake to the reveal", async ({
-  page,
-  bridge,
-}) => {
+test("the host runs a queue from intake to the reveal", async ({ page, bridge }) => {
   const token = await bridgeToken(bridge);
   await page.goto(bridge.url);
 
@@ -23,9 +20,7 @@ test("the host runs a queue from intake to the reveal", async ({
   await page.locator("#bot-token").fill(token);
   await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
-  await page
-    .locator("#bot-guild")
-    .selectOption({ label: "Monsquaz Swap Test Guild" });
+  await page.locator("#bot-guild").selectOption({ label: "Monsquaz Swap Test Guild" });
   await expect(page.locator("#bot-announcement option")).toHaveCount(3);
   await page.locator("#bot-announcement").selectOption("900000000000000011");
   await page.locator("#bot-reveal").selectOption("900000000000000012");
@@ -44,9 +39,7 @@ test("the host runs a queue from intake to the reveal", async ({
   await page.locator("#queue-claims").fill("2");
   await page.getByRole("button", { name: "Review settings" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Browser Queue", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Browser Queue", exact: true })).toBeVisible();
 
   // Open seed intake and collect four seeds.
   await page.getByRole("button", { name: /Upload (a |the )?starter pack/ }).click();
@@ -58,9 +51,7 @@ test("the host runs a queue from intake to the reveal", async ({
   }
   await waitRoster(bridge, 4, 4);
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Browser Queue", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Browser Queue", exact: true })).toBeVisible();
 
   // Close joining and start the queue.
   // The Next step carries the close action; it opens the seed card's dialog.
@@ -76,9 +67,7 @@ test("the host runs a queue from intake to the reveal", async ({
   await runNextStep(page, "Start queue");
   await expect(page.locator(".toast")).toContainText("The first batch went out");
   await waitEvent(bridge, "Active");
-  await expect(
-    page.getByRole("heading", { name: "Queue", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
 
   // MSW-279: the start sends the first batch, so every ready person holds an
   // offer. No call asks for a batch that would send nothing, and the page
@@ -96,9 +85,7 @@ test("the host runs a queue from intake to the reveal", async ({
     for (const [width, height] of widths) {
       await page.setViewportSize({ width, height });
       await page.goto(`${bridge.url}?theme=${theme}&view=mission`);
-      await expect(
-        page.getByRole("heading", { name: "Queue", exact: true }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
       await page.screenshot({
         path: `../target/e2e/screens/queue-mission-${theme}-${width}.png`,
         fullPage: true,
@@ -112,12 +99,8 @@ test("the host runs a queue from intake to the reveal", async ({
       });
 
       await page.goto(`${bridge.url}?theme=${theme}&view=plan`);
-      await expect(
-        page.getByRole("button", { name: "Queue" }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("heading", { level: 1, name: "Queue" }),
-      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Queue" })).toBeVisible();
       await expect(page.getByText("The queue runs in batches")).toBeVisible();
       await page.screenshot({
         path: `../target/e2e/screens/queue-page-${theme}-${width}.png`,
@@ -127,9 +110,7 @@ test("the host runs a queue from intake to the reveal", async ({
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(bridge.url);
-  await expect(
-    page.getByRole("heading", { name: "Queue", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
 
   // Every person claims the offer of the first batch and submits.
   for (const user of PEOPLE) {
@@ -150,30 +131,39 @@ test("the host runs a queue from intake to the reveal", async ({
     fullPage: true,
   });
 
+  // D-124: the queue must be done before the reveal. Send the second batch
+  // and finish every turn, so the publish gate opens truthfully.
+  await runNextStep(page, "Send now");
+  for (const user of PEOPLE) {
+    await waitAssignment(bridge, user, "Offered");
+    await control(bridge, "claim", user);
+    await waitAssignment(bridge, user, "Claimed");
+    await control(bridge, "submit", user);
+    await waitAssignment(bridge, user, "Submitted");
+  }
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
+  await expect(
+    page.getByText(/8 claimed · 0 offered, not claimed yet · 0 still to offer · 8 in all/),
+  ).toBeVisible();
+
   // Publish the reveal.
   await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await page.getByRole("button", { name: "Publish reveal" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Publish reveal" })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish reveal" }).click();
   await expect(page.getByText("Published", { exact: true })).toBeVisible();
   await expect(page.getByText(/Browser Queue/).first()).toBeVisible();
 
   // The minimum width still fits the reveal screen.
   await page.setViewportSize({ width: 1024, height: 700 });
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Queue", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/queue-1024.png",
     fullPage: true,
   });
   await page.getByRole("button", { name: "Reveal", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Reveal show" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
@@ -192,9 +182,7 @@ test("the host runs a queue from intake to the reveal", async ({
     ] as Array<[number, number]>) {
       await page.setViewportSize({ width, height });
       await page.goto(`${bridge.url}?theme=${theme}&view=reveal`);
-      await expect(
-        page.getByRole("heading", { name: "Reveal show" }),
-      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
       await page.screenshot({
         path: `../target/e2e/screens/queue-reveal-${theme}-${width}.png`,
         fullPage: true,
@@ -208,11 +196,7 @@ test("the host runs a queue from intake to the reveal", async ({
   }
 });
 
-async function waitRoster(
-  bridge: { url: string },
-  people: number,
-  tracks: number,
-): Promise<void> {
+async function waitRoster(bridge: { url: string }, people: number, tracks: number): Promise<void> {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
     const response = await fetch(`${bridge.url}/api/control/state`);

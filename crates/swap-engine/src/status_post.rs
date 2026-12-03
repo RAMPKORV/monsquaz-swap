@@ -235,11 +235,16 @@ fn render(
         // D-116: Round 1 is a normal round; the queue has no rounds.
         EventState::Signup if settings.mode == Mode::Queue => "Joining".to_string(),
         EventState::Signup => format!("{} · joining open", round_label("Round", 1, total)),
+        EventState::ScheduleReview if settings.mode == Mode::Queue => {
+            "Joining is closed".to_string()
+        }
         EventState::ScheduleReview => "Schedule review".to_string(),
+        EventState::Paused if settings.mode == Mode::Queue => "Paused".to_string(),
         EventState::Paused => match open {
             Some(round) => format!("Paused · {}", round_label("Round", round.round_no, total)),
             None => "Paused".to_string(),
         },
+        EventState::Active if settings.mode == Mode::Queue => "Queue running".to_string(),
         EventState::Active => match open {
             Some(round) => round_label("Round", round.round_no, total),
             None if exchanges_closed => "All rounds are in".to_string(),

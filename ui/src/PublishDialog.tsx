@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Dialog, Field } from "./components";
 import { countOf } from "./i18n";
-import type { PublishBlocker, RevealAlbumTrack } from "./types";
+import type { EventMode, PublishBlocker, RevealAlbumTrack } from "./types";
 import { untitledTracks } from "./untitled";
 import { trackOf } from "./trackNames";
 import { lateSeedWait } from "./views/mission/lateSeeds";
@@ -55,6 +55,7 @@ export function PublishDialog({
   pendingLateSeeds = 0,
   albumBytes = null,
   uploadLimit = null,
+  mode = "Classic",
   onSetTitle,
   onPublish,
   onClose,
@@ -71,6 +72,8 @@ export function PublishDialog({
   albumBytes?: number | null;
   /** The server upload limit in bytes, from the transport adapter (D-106). */
   uploadLimit?: number | null;
+  /** D-124: a queue blocker names a track that is still out, not a turn. */
+  mode?: EventMode;
   onSetTitle: (trackCode: string, title: string) => Promise<void>;
   onPublish: (albumLink?: string) => Promise<PublishResult>;
   onClose: () => void;
@@ -84,6 +87,9 @@ export function PublishDialog({
   const listRef = useRef<HTMLUListElement | null>(null);
   // The album is the one source: a saved title arrives in the new album.
   const untitled = untitledTracks(album);
+  const queue = mode === "Queue";
+  const queueBlocked = blockers.length;
+  const blockedTurns = blockers.filter((blocker) => blocker.trackCode).length;
   const albumTooLarge = albumBytes !== null && uploadLimit !== null && albumBytes > uploadLimit;
   const albumLink = albumLinkDraft.trim();
   const albumLinkInvalid = albumLink.length > 0 && !ALBUM_LINK.test(albumLink);
@@ -174,16 +180,27 @@ export function PublishDialog({
         <div className="reveal-publish__untitled">
           <p>
             <strong>
-              {countOf(blockers.filter((blocker) => blocker.trackCode).length, "turn")}{" "}
-              {blockers.filter((blocker) => blocker.trackCode).length === 1
-                ? "still needs"
-                : "still need"}{" "}
-              a decision.
+              {queue
+                ? `${countOf(queueBlocked, "track")} ${
+                    queueBlocked === 1 ? "is" : "are"
+                  } still out.`
+                : `${countOf(blockedTurns, "turn")} ${
+                    blockedTurns === 1 ? "still needs" : "still need"
+                  } a decision.`}
             </strong>{" "}
-            Publish stays off until every turn is resolved.
+            {queue
+              ? "Publish stays off until the queue is done."
+              : "Publish stays off until every turn is resolved."}
           </p>
+          {queue ? (
+            <ul className="dialog-list">
+              {blockers.map((blocker) => (
+                <li key={blocker.message}>{blocker.message}</li>
+              ))}
+            </ul>
+          ) : null}
           <Button variant="secondary" onClick={onReviewTurns}>
-            Review the turns
+            {queue ? "Open mission control" : "Review the turns"}
           </Button>
         </div>
       ) : null}

@@ -211,6 +211,14 @@ fn the_runbook_carries_the_real_settings_and_deadlines() {
     assert!(markdown.contains(&format!("| R1 | Round 1 | {seed_iso} |")));
     assert!(!markdown.contains("Seed round"), "{markdown}");
 
+    // R5 host S8: the runbook names the three real channels and the tab.
+    assert!(
+        markdown.contains("Map the announcement, reveal, and host channels."),
+        "{markdown}"
+    );
+    assert!(html.contains("Map the announcement, reveal, and host channels."));
+    assert!(markdown.contains("Open the Reveal show tab."), "{markdown}");
+    assert!(!markdown.contains("Open the presenter"), "{markdown}");
     // D-117: the runbook names no schedule commitment.
     assert!(!markdown.contains("Commitment"));
     assert!(!html.contains("Commitment"));

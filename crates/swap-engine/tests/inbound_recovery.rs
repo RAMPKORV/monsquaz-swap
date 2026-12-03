@@ -258,10 +258,16 @@ async fn a_late_file_is_terminal_and_notified_once() {
     let discord = Arc::new(FakeDiscord::new());
     let fetcher = Arc::new(FakeAttachmentFetcher::new());
     push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE - 60));
-    push_file_with(&discord, &fetcher, &user_id, &snowflake(DEADLINE + 60), 91);
+    push_file_with(&discord, &fetcher, &user_id, &snowflake(DEADLINE + 660), 91);
     let store = setup.store.clone();
     let db = Arc::new(Mutex::new(setup.db));
-    let service = service(db.clone(), store, discord.clone(), fetcher, DEADLINE + 600);
+    let service = service(
+        db.clone(),
+        store,
+        discord.clone(),
+        fetcher,
+        DEADLINE + 1_200,
+    );
 
     service.mark_backfill_pending();
     let mut failed = Vec::new();

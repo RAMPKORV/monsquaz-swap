@@ -82,3 +82,10 @@ Feature: Handover sheet
     Given a published reveal
     When the host exports the album ZIP
     Then credits.json has the length and the change of each edit version
+
+  Scenario: A queue handover sheet uses Step rows
+    Given a queue event with a seed row and one open turn
+    When the host saves the handover sheet
+    Then the first column says "Step 1" for the turn
+    And the seed row says "seed"
+    And the sheet marks a late file late

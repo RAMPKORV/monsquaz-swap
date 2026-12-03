@@ -17,8 +17,8 @@ use swap_engine::{
     queue_release_wall_times, redact_track_comment, reject_late_seed, reopen_seed_round, reveal,
     reveal_package, reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
     set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_event,
-    start_event_accepting_gaps, start_event_with_channel, start_queue_event, submit,
-    tick_deadlines,
+    start_event_accepting_gaps, start_event_with_channel, start_queue_event, stop_queue_event,
+    submit, tick_deadlines,
 };
 use swap_files::{BlobStore, FileError, FileKind, NameGuard, PrepareError, sha256_hex};
 
@@ -2051,6 +2051,80 @@ async fn backfill_reads_a_thread_file_without_a_dm_cursor() {
     );
 }
 
+// D-124: a thread message that mentions the bot and holds only a link is a
+// file ask. The startup backfill reads it like the live path.
+// scenario: A link in the private thread is read after a restart
+#[tokio::test]
+async fn backfill_reads_a_thread_link_without_a_dm_cursor() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_db::{DmCursorRepo, FallbackThreadRepo};
+    use swap_discord::{
+        DiscordChannelId, DiscordUserId, FakeAttachmentFetcher, InboundDm, MessageId,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    open_test_event(&db, &store, EventSettings::default());
+    for index in 0..3 {
+        join(&db, &store, index);
+    }
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    start_event(&db, EVENT, T3).unwrap();
+    let offers = open_round(&db, EVENT, 0, T4).unwrap();
+    let (user_id, assignment_id, track_code) = match &offers.effects[0] {
+        Effect::Offer {
+            user_id,
+            assignment_id,
+            track_code,
+            ..
+        } => (user_id.clone(), assignment_id.clone(), track_code.clone()),
+        other => panic!("expected an offer, got {other:?}"),
+    };
+    claim(&db, &store, EVENT, &assignment_id, &user_id, T4).unwrap();
+    let thread = "thread-fallback-link";
+    FallbackThreadRepo::insert(db.conn(), EVENT, &user_id, thread, T4).unwrap();
+
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let edit = seed_bytes(79);
+    let url = "https://files.example.com/thread-backfill.it";
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &edit);
+    discord.close_dms(DiscordUserId::new(user_id.clone()));
+    discord.push_thread_inbound(
+        DiscordChannelId::new(thread.to_string()),
+        InboundDm {
+            message_id: MessageId::new("m-thread-link"),
+            content: format!("<@99> {url}"),
+            attachments: Vec::new(),
+        },
+    );
+    let db = Arc::new(Mutex::new(db));
+    let service = InboundService::new(
+        db.clone(),
+        store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    assert_eq!(service.backfill().await.unwrap().handled, 1);
+    let versions = {
+        let db = db.lock().unwrap();
+        FileRepo::list_for_track(db.conn(), EVENT, &track_code).unwrap()
+    };
+    assert_eq!(versions.len(), 2, "the link is stored after the restart");
+    assert!(
+        DmCursorRepo::get(db.lock().unwrap().conn(), &user_id)
+            .unwrap()
+            .is_none(),
+        "a thread message never moves the DM cursor"
+    );
+}
+
 #[tokio::test]
 async fn backfill_ignores_an_attachment_from_before_the_claim() {
     use std::sync::{Arc, Mutex};
@@ -4028,7 +4102,7 @@ fn the_final_holder_is_asked_for_a_title_once() {
         .unwrap();
     }
     let final_offers = fixture.open(1);
-    let (user_id, assignment_id, track_code) = final_offers[0].clone();
+    let (user_id, assignment_id, _track_code) = final_offers[0].clone();
     claim(
         &fixture.db,
         &fixture.store,
@@ -4052,28 +4126,15 @@ fn the_final_holder_is_asked_for_a_title_once() {
         T6,
     )
     .unwrap();
-    // The receipt and the title ask and fallback. The seed owner gets no
-    // progress DM before the reveal (D-113).
-    assert_eq!(first.effects.len(), 3);
+    // The receipt and the title ask. D-124: only the final editor is asked;
+    // the seed owner gets no progress DM before the reveal (D-113).
+    assert_eq!(first.effects.len(), 2);
     assert!(first.effects.iter().any(|effect| {
         matches!(effect, Effect::Prompt { content, action: Some(_), .. } if content.contains("Name the track"))
     }));
-    assert!(first.effects.iter().any(|effect| {
-        matches!(effect, Effect::Prompt { content, .. } if content.contains("your Round ") && !content.contains(&track_code))
+    assert!(!first.effects.iter().any(|effect| {
+        matches!(effect, Effect::Prompt { content, .. } if content.contains("If nobody names it"))
     }));
-    let fallback = first
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Prompt {
-                user_id, content, ..
-            } if content.contains("If nobody names it") => Some((user_id, content)),
-            _ => None,
-        })
-        .expect("the previous submitter gets the fallback prompt");
-    assert_ne!(fallback.0, &user_id);
-    assert!(!fallback.1.contains(&track_code));
-    assert!(fallback.1.contains("You edited your Round "));
     assert!(set_track_title_for_user(&fixture.db, EVENT, &user_id, "Final Name", T7).is_ok());
     let early_user = &first_round[0].0;
     assert!(matches!(
@@ -4098,9 +4159,9 @@ fn the_final_holder_is_asked_for_a_title_once() {
     assert_eq!(second.effects.len(), 1);
 }
 
-// scenario: The previous submitter names the final track when the final holder does not
+// scenario: Only the final editor is asked to name the track
 #[test]
-fn the_previous_submitter_can_name_the_final_track() {
+fn the_previous_submitter_is_not_asked_or_allowed_to_name_the_final_track() {
     let fixture = Fixture::new(3, 0);
     fixture.lock_and_schedule();
     fixture.start();
@@ -4139,18 +4200,6 @@ fn the_previous_submitter_can_name_the_final_track() {
         .unwrap();
     assert_ne!(previous, final_user);
 
-    assert!(matches!(
-        set_track_title_for_user_on_track(
-            &fixture.db,
-            EVENT,
-            &previous,
-            Some(&final_track),
-            "Too Early",
-            T7
-        ),
-        Err(EngineError::NotTitleHolder)
-    ));
-
     claim(
         &fixture.db,
         &fixture.store,
@@ -4173,19 +4222,26 @@ fn the_previous_submitter_can_name_the_final_track() {
         T6,
     )
     .unwrap();
-    let prompt = final_submit
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Prompt {
-                user_id, content, ..
-            } if user_id == &previous => Some(content),
-            _ => None,
-        })
-        .expect("the previous submitter gets the title prompt");
-    assert!(!prompt.contains(&final_track), "{prompt}");
-    assert!(prompt.starts_with("You edited your Round "), "{prompt}");
-    assert!(prompt.contains("Name the track"));
+    // D-124: the previous editor gets no simultaneous title prompt.
+    assert!(
+        !final_submit.effects.iter().any(|effect| matches!(
+            effect,
+            Effect::Prompt { user_id, .. } if user_id == &previous
+        )),
+        "{:?}",
+        final_submit.effects
+    );
+    assert!(matches!(
+        set_track_title_for_user_on_track(
+            &fixture.db,
+            EVENT,
+            &previous,
+            Some(&final_track),
+            "Fallback",
+            T7
+        ),
+        Err(EngineError::NotTitleHolder)
+    ));
 
     let untitled = reveal_package(&fixture.db, EVENT).unwrap();
     let untitled_track = untitled
@@ -4195,45 +4251,11 @@ fn the_previous_submitter_can_name_the_final_track() {
         .unwrap();
     assert_eq!(untitled_track.title, None);
 
-    assert!(matches!(
-        set_track_title_for_user_on_track(
-            &fixture.db,
-            EVENT,
-            "stranger",
-            Some(&final_track),
-            "Stolen",
-            T7
-        ),
-        Err(EngineError::NotTitleHolder)
-    ));
-
-    let record = set_track_title_for_user_on_track(
-        &fixture.db,
-        EVENT,
-        &previous,
-        Some(&final_track),
-        "Fallback Name",
-        T7,
-    )
-    .unwrap();
-    assert_eq!(record.title, "Fallback Name");
-    assert_eq!(record.set_by, previous);
-
-    let entries = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
-    let entry = entries
-        .iter()
-        .find(|entry| entry.action == "Track title fallback")
-        .expect("the fallback is in the audit log");
-    let detail: serde_json::Value = serde_json::from_str(&entry.detail_json).unwrap();
-    assert_eq!(detail["trackCode"], final_track);
-    assert_eq!(detail["actor"], previous);
-    assert_eq!(detail["finalHolder"], final_user);
-    assert_eq!(detail["fallback"], true);
-
-    assert!(matches!(
-        set_track_title_for_user(&fixture.db, EVENT, &final_user, "Late Name", T7),
-        Err(EngineError::TitleAlreadySet)
-    ));
+    // The host can name an untitled track before the reveal (D-124).
+    let record =
+        set_track_title(&fixture.db, EVENT, &final_track, "Host Name", "host", T7).unwrap();
+    assert_eq!(record.title, "Host Name");
+    assert_eq!(record.set_by, "host");
 }
 
 // scenario: A classic claimed deadline miss counts as seen
@@ -4494,7 +4516,7 @@ fn a_late_file_counts_and_is_marked_late_for_the_host() {
             filename: "edit.it",
             bytes: &seed_bytes(91),
         },
-        due + 60,
+        due + 660,
     )
     .unwrap();
     let receipt = outcome
@@ -4514,6 +4536,44 @@ fn a_late_file_counts_and_is_marked_late_for_the_host() {
         AssignmentRepo::late_ids(fixture.db.conn(), EVENT).unwrap(),
         vec![assignment_id]
     );
+}
+
+// R5 participant S7: a host clock a few minutes behind Discord must not mark
+// a file sent on time as late.
+// scenario: A file sent within the clock skew is not late
+#[test]
+fn a_file_sent_within_the_clock_skew_is_not_late() {
+    let (fixture, user_id, assignment_id, due) = one_late_turn(EventSettings::default());
+    tick_deadlines(&fixture.db, due + 1).unwrap();
+    let outcome = submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(92),
+        },
+        due + 120,
+    )
+    .unwrap();
+    let receipt = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .expect("a receipt");
+    assert!(!receipt.contains("late"), "{receipt}");
+    assert!(
+        AssignmentRepo::late_ids(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_empty(),
+        "the turn is not marked late"
+    );
+    assert!(AssignmentRepo::get(fixture.db.conn(), &assignment_id).is_ok());
 }
 
 fn deadline_prompts(fixture: &Fixture, user_id: &str) -> Vec<String> {
@@ -4608,6 +4668,46 @@ fn auto_skip_turned_on_mid_event_spares_an_overdue_turn() {
             .all(|prompt| !prompt.contains("skips")),
         "no skip time is promised"
     );
+}
+
+// R5 participant S5: the persistent card closes when the bot skips the turn.
+// scenario: An auto-skip closes the participant's card
+#[test]
+fn an_auto_skip_closes_the_participants_track_card() {
+    use swap_engine::tick_deadlines;
+
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: Some(100),
+        auto_skip_grace_hours: Some(1),
+        ..EventSettings::default()
+    };
+    let (fixture, user_id, assignment_id, due) = one_late_turn(settings);
+    tick_deadlines(&fixture.db, due + 3_600).unwrap();
+    let closed = DeliveryRepo::pending(fixture.db.conn(), 1_000)
+        .unwrap()
+        .into_iter()
+        .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+        .filter(|delivery| {
+            matches!(
+                delivery,
+                swap_engine::PendingDelivery::TurnCard {
+                    user_id: card_user,
+                    assignment_id: card_turn,
+                    ..
+                } if card_user == &user_id && card_turn == &assignment_id
+            )
+        })
+        .filter_map(|delivery| match delivery {
+            swap_engine::PendingDelivery::TurnCard {
+                content, buttons, ..
+            } => Some((content, buttons)),
+            _ => None,
+        })
+        .filter(|(content, _)| content.contains("is no longer yours."))
+        .collect::<Vec<_>>();
+    assert_eq!(closed.len(), 1, "one closed card is queued");
+    assert!(closed[0].1.is_empty(), "the closed card has no buttons");
 }
 
 // scenario: A round with an unresolved turn does not close
@@ -5352,6 +5452,61 @@ fn a_late_seed_is_held_and_the_host_can_accept_it() {
     assert_eq!(locked.active, 3);
 }
 
+// R5 participant S1: a queue has no rounds, so a rejected late seed says
+// that joining closes, not Round 1.
+// scenario: A queue late-seed refusal names joining
+#[test]
+fn a_queue_late_seed_refusal_names_joining() {
+    let fixture = Fixture::with_settings(
+        2,
+        0,
+        EventSettings {
+            mode: Mode::Queue,
+            ..EventSettings::default()
+        },
+    );
+    let late = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: "user-late",
+            display_name: "Late Person",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(24),
+        },
+        T0 + 2_000_000,
+    )
+    .unwrap();
+    assert!(late.held);
+    reject_late_seed(
+        &fixture.db,
+        EVENT,
+        late.late_seed_id.as_deref().unwrap(),
+        "the roster is full",
+        T0 + 2_000_001,
+    )
+    .unwrap();
+    let text = DeliveryRepo::pending(fixture.db.conn(), 1_000)
+        .unwrap()
+        .into_iter()
+        .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+        .find_map(|delivery| match delivery {
+            swap_engine::PendingDelivery::Dm { content, .. }
+                if content.contains("did not add your seed") =>
+            {
+                Some(content)
+            }
+            _ => None,
+        })
+        .expect("the refusal reaches the person");
+    assert!(text.contains("joining closes"), "{text}");
+    assert!(!text.contains("Round 1"), "{text}");
+}
+
 // scenario: One classic round has one shared deadline
 // scenario: The final exchange round uses the final duration
 #[test]
@@ -5636,6 +5791,82 @@ fn an_unclaimed_round_offer_gets_the_ladder_reminders() {
     }
 }
 
+// R5 host M4: the offer ladder and the edit ladder share the reminder marks,
+// so a claim after an offer reminder must reset them. Otherwise the claimed
+// turn gets no edit reminder.
+// scenario: A claim after an offer reminder starts its own edit ladder
+#[test]
+fn a_claim_after_an_offer_reminder_starts_the_edit_ladder() {
+    let fixture = Fixture::new(4, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, _) = offers[0].clone();
+    let offered_at = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .offered_at;
+    let deadline = T4 + 86_400;
+    let span = deadline - offered_at;
+
+    tick_deadlines(&fixture.db, offered_at + span * 50 / 100).unwrap();
+    assert_eq!(queued_claim_reminders(&fixture.db, &assignment_id).len(), 1);
+
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        offered_at + span * 60 / 100,
+    )
+    .unwrap();
+
+    tick_deadlines(&fixture.db, offered_at + span * 61 / 100).unwrap();
+    let edit_reminders = DeliveryRepo::pending(fixture.db.conn(), 1_000)
+        .unwrap()
+        .into_iter()
+        .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+        .filter_map(|delivery| match delivery {
+            swap_engine::PendingDelivery::Prompt {
+                user_id: to,
+                content,
+                ..
+            }
+            | swap_engine::PendingDelivery::ActionPrompt {
+                user_id: to,
+                content,
+                ..
+            } if to == user_id => Some(content),
+            _ => None,
+        })
+        .filter(|content| content.contains("is due <t:"))
+        .count();
+    assert_eq!(
+        edit_reminders, 1,
+        "the claimed turn gets its 50% edit reminder"
+    );
+}
+
+// D-124: a reopen with a draft plan is allowed and reports the plan it voids.
+// scenario: Reopen Round 1 reports the draft plan it voids
+#[test]
+fn reopen_reports_the_draft_plan_it_voids() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    let plan = PlanRepo::latest(fixture.db.conn(), EVENT)
+        .unwrap()
+        .expect("a draft plan exists");
+    let outcome = reopen_seed_round(&fixture.db, EVENT, T4 + 10_000, T4).unwrap();
+    assert_eq!(outcome.voided_plan, Some(plan.version));
+    assert!(
+        PlanRepo::latest(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_none(),
+        "the draft plan is set aside"
+    );
+}
+
 #[test]
 fn strict_participation_refuses_a_low_handoff_cap() {
     let fixture = Fixture::new(5, 0);
@@ -5857,6 +6088,49 @@ fn the_start_names_the_rounds_that_the_away_dates_take() {
         ]
     );
     assert!(queued_dms(&fixture.db, &user(1), "The schedule has started.").is_empty());
+}
+
+// D-124: away dates added after a plan keep the edit and name the planned
+// turns that still stand.
+// scenario: Away dates after a plan name the turns that still stand
+#[test]
+fn away_after_a_plan_names_the_turns_that_still_stand() {
+    let fixture = Fixture::new(4, 0);
+    fixture.lock_and_schedule();
+    let plan = PlanRepo::latest(fixture.db.conn(), EVENT)
+        .unwrap()
+        .expect("a plan exists");
+    let cells = PlanRepo::list_assignments(fixture.db.conn(), EVENT, plan.version).unwrap();
+    let rounds: Vec<u32> = cells
+        .iter()
+        .filter(|cell| cell.participant_id == user(0))
+        .map(|cell| cell.round + 2)
+        .collect();
+    assert!(!rounds.is_empty());
+
+    add_availability(
+        &fixture.db,
+        EVENT,
+        &user(0),
+        T2,
+        T2 + 10 * 86_400,
+        None,
+        T2 + 1,
+    )
+    .unwrap();
+    let away = queued_dms(&fixture.db, &user(0), "marked you away");
+    assert_eq!(away.len(), 1, "{away:?}");
+    assert!(
+        away[0].contains(&format!("still gives you a turn in Round {}", rounds[0])),
+        "{away:?}"
+    );
+    assert!(away[0].contains("The host can move that turn."), "{away:?}");
+    assert!(
+        PlanRepo::latest(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_some(),
+        "the edit keeps the plan"
+    );
 }
 
 // R3 M4: the queue reads no away dates, so the app does not take them.
@@ -6496,6 +6770,8 @@ fn the_queue_reveal_zip_uses_wave_language() {
             .unwrap();
         }
     }
+    // D-124: the host stops the queue before the reveal.
+    stop_queue_event(&fixture.db, EVENT, T7).unwrap();
     reveal(&fixture.db, EVENT, T7).unwrap();
     let bytes = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
     let credits = String::from_utf8(zip_entry(&bytes, "credits.json").unwrap()).unwrap();
@@ -7009,7 +7285,7 @@ fn the_host_adds_a_file_after_the_deadline_and_the_round_can_continue() {
             filename: "late-edit.it",
             bytes: &bytes,
         },
-        T4 + 300,
+        due_at + 700,
     )
     .unwrap();
     assert_eq!(outcome.version, 2);
@@ -7019,7 +7295,7 @@ fn the_host_adds_a_file_after_the_deadline_and_the_round_can_continue() {
         .unwrap();
     assert_eq!(assignment.status, AssignmentStatus::Submitted);
     assert_eq!(assignment.due_at, Some(due_at), "the deadline stays");
-    assert_eq!(assignment.submitted_at, Some(T4 + 300), "the real time");
+    assert_eq!(assignment.submitted_at, Some(due_at + 700), "the real time");
     assert!(assignment.late_by_host, "the turn is marked late by host");
     assert!(
         HostDecisionRepo::open_for_assignment(fixture.db.conn(), &assignment_id, "overdue")
@@ -7062,7 +7338,7 @@ fn the_host_adds_a_file_after_the_deadline_and_the_round_can_continue() {
         .iter()
         .find(|entry| entry.action == "File added by host")
         .expect("the audit records the host add");
-    assert_eq!(entry.at, T4 + 300, "the audit uses the real time");
+    assert_eq!(entry.at, T4 + 800, "the audit uses the real time");
     assert_eq!(entry.actor, "Host");
     let subject = entry.subject.clone().unwrap_or_default();
     let name = ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
@@ -8395,7 +8671,11 @@ fn the_roster_lock_activates_seeds_and_drops_signups_without_a_track() {
             .is_none()
     );
 
-    reopen_seed_round(&fixture.db, EVENT, T2 + 1_000_000, T2).unwrap();
+    let reopened = reopen_seed_round(&fixture.db, EVENT, T2 + 1_000_000, T2).unwrap();
+    assert_eq!(
+        reopened.voided_plan, None,
+        "a roster without a plan voids nothing"
+    );
     assert_eq!(
         RoundRepo::get(fixture.db.conn(), EVENT, 1)
             .unwrap()

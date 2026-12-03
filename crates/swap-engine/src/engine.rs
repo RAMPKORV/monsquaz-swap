@@ -219,6 +219,8 @@ pub enum EngineError {
     WrongTrackFormat { required: String, submitted: String },
     #[error("the reveal is blocked by {count} active assignments")]
     PendingAssignments { count: usize, ids: Vec<String> },
+    #[error("the queue is not done; these tracks still wait: {}", tracks.join(", "))]
+    QueueNotDone { tracks: Vec<String> },
     #[error("the reveal package could not be built: {0}")]
     RevealZip(String),
     #[error(

@@ -12,7 +12,7 @@ use super::{
     is_held, load_event, move_track, open_event_in, outage_holds, parse_settings, require_actor,
     require_open_event, skip_in, with_actor,
 };
-use crate::delivery::enqueue_effect;
+use crate::delivery::{enqueue_effect, enqueue_turn_card};
 use crate::effects::{Effect, PromptAction};
 use crate::fill_in::is_fill_in_turn;
 use crate::settings::{EventSettings, ExtensionPolicy, Mode};
@@ -700,6 +700,14 @@ pub fn decide_deadline_as(
                 },
                 now,
             )?;
+            // R5 participant S5: a host miss or a host-card reassign closes
+            // the person's card too.
+            enqueue_turn_card(
+                &transaction,
+                &assignment.event_id,
+                &assignment.participant_id,
+                now,
+            )?;
             commit(transaction)?;
             Ok(DeadlineDecisionOutcome {
                 action: "missed".to_string(),
@@ -1070,8 +1078,8 @@ impl EventTick<'_> {
 
     /// The 50/80/95% reminders of an unclaimed rounds-mode offer, with Claim
     /// and Skip (R4 participant M1, REQ-DEADLINE-002). The offer ends at the
-    /// round deadline, so it uses the same ladder and the same marks as the
-    /// edit reminders: a step sent before the claim does not repeat after it.
+    /// round deadline. A claim resets these marks, so the edit ladder then
+    /// runs its own 50/80/95 steps (R5 host M4).
     fn offer_ladder(
         &self,
         assignment: &AssignmentRecord,
@@ -1216,6 +1224,13 @@ impl EventTick<'_> {
             },
             self.now,
         )?;
+        // R5 participant S5: close the stale card in the same transaction.
+        enqueue_turn_card(
+            self.conn,
+            self.event_id,
+            &assignment.participant_id,
+            self.now,
+        )?;
         report.missed_edits += 1;
         Ok(())
     }
@@ -1277,6 +1292,13 @@ impl EventTick<'_> {
                 content: crate::copy::auto_skipped(crate::copy::turn_name(self.conn, assignment)),
                 file_ask: false,
             },
+            self.now,
+        )?;
+        // R5 participant S5: close the stale card in the same transaction.
+        enqueue_turn_card(
+            self.conn,
+            self.event_id,
+            &assignment.participant_id,
             self.now,
         )?;
         report.missed_edits += 1;

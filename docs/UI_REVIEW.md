@@ -52,7 +52,15 @@ Also capture:
 - a bot-offline state;
 - the compare before/after dialog from mission control (dark and light, 1280
   and 640 px) and from the reveal versions list, and the Host files card with
-  the handover sheet and the runbook (D-123).
+  the handover sheet and the runbook (D-123), in rounds and in queue mode
+  (D-124);
+- the phase stepper labels at 640 px and 200% zoom (D-124);
+- Hide names on mission control with the event facts, the pack review, and the
+  decision titles masked (D-124);
+- the Reopen Round 1 confirmation over a draft schedule, and the same card
+  with Reopen as a secondary action (D-124);
+- the queue reveal preview while tracks are still out, with Publish off and
+  each track named (D-124).
 
 ## Deterministic gate
 

@@ -162,10 +162,11 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-function lateSeedItem(seed: LateSeed, names: TrackNames): QueueItem {
+function lateSeedItem(seed: LateSeed, names: TrackNames, mode: "Classic" | "Queue"): QueueItem {
   const track = trackName(names, seed.trackCode);
   const { allowed, reason, claimCap, lateJoinerQuota, trackMinEditors } = seed.feasibility;
   const decline = `Decline sends ${seed.displayName} a short note.`;
+  const where = mode === "Queue" ? "the queue" : "the event";
   const quota =
     lateJoinerQuota === null
       ? ""
@@ -182,7 +183,7 @@ function lateSeedItem(seed: LateSeed, names: TrackNames): QueueItem {
     title: `${seed.displayName} sent a late seed`,
     summary: `${capital(track)} waits for your review`,
     consequence: allowed
-      ? `Accept adds ${track} and ${seed.displayName} to the queue.${quotas} ${decline}`
+      ? `Accept adds ${track} and ${seed.displayName} to ${where}.${quotas} ${decline}`
       : `${reason ?? "This seed cannot join."} You cannot accept this seed. ${decline}`,
     at: seed.createdAt,
     trackCode: seed.trackCode,
@@ -322,11 +323,11 @@ export function buildQueue(
   for (const seed of mission.lateSeeds ?? []) {
     if (event.mode === "Queue") {
       if (!event.seedRoundOpen) {
-        items.push(lateSeedItem(seed, names));
+        items.push(lateSeedItem(seed, names, event.mode));
       }
       continue;
     }
-    const item = lateSeedItem(seed, names);
+    const item = lateSeedItem(seed, names, event.mode);
     items.push({
       ...item,
       consequence: `${item.consequence} You can close Round 1 after you decide.`,
@@ -433,6 +434,9 @@ export function buildQueue(
             title: mask(item.title),
             summary: mask(item.summary),
             consequence: mask(item.consequence),
+            missedConsequence: item.missedConsequence
+              ? mask(item.missedConsequence)
+              : item.missedConsequence,
           }
         : item,
     );
@@ -588,7 +592,7 @@ function Actions({
       );
     }
     case "Restore": {
-      const name = item.decision?.holderName ?? "this person";
+      const name = track.mask(item.decision?.holderName ?? "this person");
       return (
         <ul className="queue__choices" role="list">
           <li>
@@ -729,8 +733,8 @@ function Actions({
               Decline
             </Button>
             <span className="field-help">
-              The seed is discarded. {item.personName ?? "The person"} gets a short note. The event
-              does not change.
+              The seed is discarded. {track.mask(item.personName ?? "The person")} gets a short
+              note. The event does not change.
             </span>
           </li>
         </ul>
@@ -794,7 +798,8 @@ function Actions({
                 </Button>
               </span>
               <span className="field-help" id={`review-${review.trackCode}-help`}>
-                <strong>{review.displayName}</strong> · {review.reasons.join(" ")} {review.fix}
+                <strong>{track.mask(review.displayName)}</strong> · {review.reasons.join(" ")}{" "}
+                {review.fix}
               </span>
             </li>
           ))}

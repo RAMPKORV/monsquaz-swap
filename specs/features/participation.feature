@@ -37,6 +37,14 @@ Feature: Participation, availability, and schedule visibility
     When the host starts the schedule
     Then the bot names each round in which the participant has no turn
 
+  # D-124: an away range after a plan keeps the edit and states the truth.
+  Scenario: Away dates after a plan name the turns that still stand
+    Given a participant with a plan that gives them a turn
+    When the host records an away range after the plan exists
+    Then the app keeps the plan
+    And the bot names the planned rounds that still hold the participant's turn
+    And the bot says that the host can move the turn
+
   # R3 M4: the queue has no rounds and reads no away dates.
   Scenario: Queue mode has no away dates
     Given a queue event

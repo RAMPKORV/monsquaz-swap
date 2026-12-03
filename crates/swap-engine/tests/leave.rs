@@ -1007,14 +1007,19 @@ async fn the_restore_dm_asks_for_consent_and_confirm_restores() {
         discord.ephemeral_replies().len() == 1 || !discord.updates().is_empty(),
         "the restore button answers once"
     );
-    // D-090: the return is a DM, so a restore check can read it.
-    let last = discord
+    // D-090: the return is a DM, so a restore check can read it. D-124:
+    // one mode-aware welcome, not a pair of them.
+    let welcomes: Vec<_> = discord
         .sent_dms()
         .into_iter()
-        .rfind(|dm| dm.user_id == DiscordUserId::new(user(0)))
-        .unwrap();
+        .filter(|dm| {
+            dm.user_id == DiscordUserId::new(user(0))
+                && dm.message.content.contains("Welcome back.")
+        })
+        .collect();
+    assert_eq!(welcomes.len(), 1, "one welcome: {welcomes:?}");
     assert_eq!(
-        last.message.content,
+        welcomes[0].message.content,
         "Leave Swap: Welcome back. You get your planned turns again from the next round that opens."
     );
 }

@@ -727,18 +727,17 @@ pub fn answer_restore(
         now,
         "the restore request is answered",
     )?;
-    // The ask promises one message when the host decides. Send it on both
-    // answers, so a decline is not a silent dead end.
+    // The ask promises one message when the host decides. A restore sends
+    // one mode-aware welcome (D-124); a decline still gets one answer.
+    let queue = crate::engine::parse_settings(&event)
+        .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue);
     enqueue_effect(
         &transaction,
         event_id,
         &Effect::Dm {
             user_id: user_id.to_string(),
             content: match answer {
-                RestoreAnswer::Restored => {
-                    "The host restored you. Your next offer arrives here if there is one."
-                        .to_string()
-                }
+                RestoreAnswer::Restored => crate::restore_recovery::welcome_text(queue).to_string(),
                 RestoreAnswer::Declined => {
                     "The host declined your request. You stay out of the event.".to_string()
                 }

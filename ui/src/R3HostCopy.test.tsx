@@ -121,12 +121,42 @@ function event(overrides: Partial<EventSummary>): EventSummary {
 }
 
 describe("#1 reopen Round 1 from schedule review", () => {
+  // scenario: Reopen Round 1 asks before it sets the draft schedule aside
   // scenario: The host reopens Round 1 from the schedule review
-  it("draws the reopen action in Schedule review and calls the engine", async () => {
+  it("asks before it sets the draft schedule aside, then calls the engine", async () => {
     await openMission("?demo=1&state=not-started&view=mission");
     const reopen = await screen.findByRole("button", { name: "Reopen Round 1" });
+    // Reopen is a secondary action beside the planning step (D-124).
+    expect(reopen).toHaveClass("button--secondary");
     fireEvent.click(reopen);
+    const dialog = await screen.findByRole("dialog", { name: "Reopen Round 1?" });
+    expect(within(dialog).getByText(/draft schedule is set aside/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/People who left need to join again/)).toBeInTheDocument();
+    // Nothing changes until the host confirms.
+    expect(vi.mocked(reopenSeedRound)).not.toHaveBeenCalled();
+    vi.mocked(reopenSeedRound).mockResolvedValueOnce({
+      event: event({ stage: "Join phase", seedRoundOpen: true }),
+      voidedPlan: 3,
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reopen Round 1" }));
     expect(vi.mocked(reopenSeedRound)).toHaveBeenCalledTimes(1);
+    // D-124: the host reads which draft plan was set aside.
+    expect(await screen.findByText(/draft schedule v3 was set aside/)).toBeInTheDocument();
+  });
+});
+
+describe("#5 the Draft card names its first action (R5 S5)", () => {
+  // scenario: The Draft next step opens Round 1 from the card
+  // scenario: The Draft next step opens Round 1 from the card
+  it("puts the Open Round 1 action on the What needs you card", async () => {
+    await openMission("?demo=1&state=seed-setup&view=mission");
+    const card = (
+      await screen.findByRole("heading", { name: /Choose the Round 1 deadline/ })
+    ).closest("section")!;
+    const action = within(card).getByRole("button", { name: "Set up Round 1" });
+    expect(action).toBeInTheDocument();
+    // The seed card's Open Round 1 stays the page's one primary.
+    expect(action).toHaveClass("button--secondary");
   });
 });
 
@@ -174,6 +204,22 @@ describe("#14 the bot asks how many tracks (D-117)", () => {
       /asks how many tracks you want to edit/,
     );
     expect(joinInstructions(["it"], 20)).toMatch(/asks how many tracks you want to edit/);
+  });
+
+  // D-117/D-118: the host sets the queue claim cap. A queue participant is
+  // never told that the bot asks them (R5 S2).
+  // scenario: A queue join message never asks for a track count
+  it("never tells a queue participant to choose a track count", () => {
+    const noPack = joinOptions("Queue", 0, "Strict", false);
+    expect(noPack).toBe(
+      "The bot then takes your first track. The host sets how many tracks you claim.",
+    );
+    expect(noPack).not.toMatch(/asks how many tracks you want/);
+    const withPack = joinOptions("Queue", 0, "Strict", true);
+    expect(withPack).toBe(
+      "The bot then sends your starter pack. The host sets how many tracks you claim.",
+    );
+    expect(withPack).not.toMatch(/asks how many tracks you want/);
   });
 });
 

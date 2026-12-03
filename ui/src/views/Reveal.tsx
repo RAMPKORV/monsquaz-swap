@@ -221,6 +221,9 @@ export function RevealView({
   );
   const previewOnly = !data.published;
   const blockedTurns = publishBlocked.filter((blocked) => blocked.trackCode !== null).length;
+  // D-124: a queue blocker names one track still out, so the count is the
+  // blocker count, not only the turn-linked ones.
+  const blockedCount = event?.mode === "Queue" ? publishBlocked.length : blockedTurns;
   // The album row carries its own state, so the gate above needs one line.
   const blockedCodes = new Set(
     publishBlocked.flatMap((blocked) => (blocked.trackCode ? [blocked.trackCode] : [])),
@@ -261,6 +264,16 @@ export function RevealView({
   const albumOwners = Object.fromEntries(
     data.album.map((track) => [track.trackCode, track.seedOwnerName]),
   );
+  // D-124: an editor name in a blocker line is a person name too.
+  const albumPeople = [
+    ...new Set(
+      data.album.flatMap((track) => [
+        track.seedOwnerName,
+        ...track.credits.map((credit) => credit.displayName),
+        ...track.comments.map((comment) => comment.authorName),
+      ]),
+    ),
+  ].filter(Boolean);
 
   function roleFor(participantId: string, realName: string) {
     if (participantId === HOST_COMMENT_AUTHOR) {
@@ -452,12 +465,23 @@ export function RevealView({
       </header>
 
       {roundsRemain ? (
-        <p className="reveal-gate" role="status">
-          <Icon name="clock" size={16} />
-          {event?.mode === "Queue"
-            ? "Preview. The queue is still running. You can check titles and credits now. Publish opens when the queue is done."
-            : `Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now. Publish opens after the last round.`}
-        </p>
+        event?.mode === "Queue" ? (
+          // D-124: the queue gate is true only while an offer or turn still
+          // blocks the reveal, and it names the tracks that are still out.
+          publishBlocked.length > 0 ? (
+            <p className="reveal-gate" role="status">
+              <Icon name="clock" size={16} />
+              {`Preview. The queue is still running. ${countOf(blockedCount, "track")} ${
+                blockedCount === 1 ? "is" : "are"
+              } still out; the list below names ${blockedCount === 1 ? "it" : "each one"}. Publish opens when the queue is done.`}
+            </p>
+          ) : null
+        ) : (
+          <p className="reveal-gate" role="status">
+            <Icon name="clock" size={16} />
+            {`Preview. Round ${Math.max(1, event?.round ?? 1)} of ${event?.totalRounds ?? "?"} is still running. You can check titles and credits now. Publish opens after the last round.`}
+          </p>
+        )
       ) : !data.published && publishBlocked.length > 0 ? (
         <p className="reveal-gate" role="status">
           <Icon name="clock" size={16} />
@@ -901,9 +925,11 @@ export function RevealView({
         >
           <div className="card__header">
             <h2 id="publish-blockers-title" tabIndex={-1}>
-              Turns to resolve
+              {event?.mode === "Queue" ? "Tracks to resolve" : "Turns to resolve"}
             </h2>
-            <span className="card__meta">{countOf(blockedTurns, "turn")}</span>
+            <span className="card__meta">
+              {countOf(blockedCount, event?.mode === "Queue" ? "track" : "turn")}
+            </span>
           </div>
           <ul className="publish-blockers" role="list">
             {publishBlocked
@@ -914,7 +940,7 @@ export function RevealView({
                   <li key={blocked.message} className="publish-blocker">
                     <span className="publish-blocker__text">
                       {maskNames(
-                        { owners: albumOwners, hidden: streamSafe },
+                        { owners: albumOwners, people: albumPeople, hidden: streamSafe },
                         shortBlocker(blocked.message),
                       )}
                     </span>
@@ -1060,6 +1086,7 @@ export function RevealView({
           pendingLateSeeds={pendingLateSeeds}
           albumBytes={data.albumBytes ?? null}
           uploadLimit={data.uploadLimit ?? null}
+          mode={mode ?? "Classic"}
           onSetTitle={onSetTitle}
           onPublish={publish}
           onClose={() => setConfirmPublish(false)}

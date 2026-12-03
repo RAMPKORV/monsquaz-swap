@@ -56,5 +56,22 @@ describe("host files on Mission control", () => {
     render(<HostFilesCard onOpenHandover={() => undefined} />);
     expect(await screen.findByText("The schedule is not generated yet.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download runbook" })).toBeDisabled();
+    // A real blocker has no Retry: only a failed load does.
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  // D-124 (R5 M3): the queue host can download the runbook, and a failed
+  // readiness load can be retried.
+  it("retries a failed readiness load and then lets the host download", async () => {
+    vi.mocked(loadExportReadiness)
+      .mockRejectedValueOnce(new Error("The app did not answer."))
+      .mockResolvedValueOnce({ revealZip: null, runbook: null, keepsakes: null });
+    render(<HostFilesCard onOpenHandover={() => undefined} />);
+    expect(await screen.findByText("The app did not answer.")).toBeInTheDocument();
+    const runbook = screen.getByRole("button", { name: "Download runbook" });
+    expect(runbook).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(runbook).toBeEnabled());
+    expect(loadExportReadiness).toHaveBeenCalledTimes(2);
   });
 });

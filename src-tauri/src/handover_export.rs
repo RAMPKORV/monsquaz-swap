@@ -26,14 +26,26 @@ fn is_late(late: &[LateCell], row: &HandoverRow) -> bool {
 }
 
 /// The exact column order. A tool that reads the sheet can rely on it.
-/// The three last columns are the host-only change summary (D-102). They are
-/// at the end, so a tool that reads the earlier columns by position still
-/// works.
-pub const CSV_HEADER: &str = "round,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count,length,change,new_names";
+/// `turn` reads "Round 2" in rounds mode and "Step 1" or "seed" in queue mode
+/// (D-124). The three columns before `late` are the host-only change summary
+/// (D-102). They keep their positions, so an earlier tool still finds them.
+pub const CSV_HEADER: &str = "turn,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count,length,change,new_names,late";
+
+/// The one cycle label: rounds keep their number, and a queue names its step
+/// with the seed row labelled "seed" (D-124).
+fn turn_label(sheet: &HandoverSheet, row: &HandoverRow) -> String {
+    if sheet.header.mode == "Queue" {
+        row.step
+            .map(|step| format!("Step {step}"))
+            .unwrap_or_else(|| "seed".to_string())
+    } else {
+        format!("Round {}", row.round)
+    }
+}
 
 /// The CSV has a small event block, one blank line, and the table. Every
 /// value that needs a comma or a quote is quoted the RFC 4180 way.
-pub fn handover_csv(sheet: &HandoverSheet) -> String {
+pub fn handover_csv(sheet: &HandoverSheet, late: &[LateCell]) -> String {
     let mut lines = vec![
         format!("event_name,{}", field(&sheet.header.event_name)),
         format!("mode,{}", field(&sheet.header.mode)),
@@ -48,13 +60,13 @@ pub fn handover_csv(sheet: &HandoverSheet) -> String {
         String::new(),
         CSV_HEADER.to_string(),
     ];
-    lines.extend(sheet.rows.iter().map(csv_row));
+    lines.extend(sheet.rows.iter().map(|row| csv_row(sheet, row, late)));
     lines.join("\r\n")
 }
 
-fn csv_row(row: &HandoverRow) -> String {
+fn csv_row(sheet: &HandoverSheet, row: &HandoverRow, late: &[LateCell]) -> String {
     [
-        row.round.to_string(),
+        field(&turn_label(sheet, row)),
         field(&row.track_code),
         field(row.title.as_deref().unwrap_or("")),
         field(row.holder.as_deref().unwrap_or("")),
@@ -82,6 +94,7 @@ fn csv_row(row: &HandoverRow) -> String {
                 .map(|summary| summary.new_names.join("; "))
                 .unwrap_or_default(),
         ),
+        if is_late(late, row) { "yes" } else { "" }.to_string(),
     ]
     .join(",")
 }
@@ -106,11 +119,11 @@ pub fn handover_html(sheet: &HandoverSheet, timezone: &str, late: &[LateCell]) -
             _ => "status",
         };
         rows.push_str(&format!(
-            "<tr><td class=\"num\">{}</td><td class=\"mono\">{}</td><td>{}</td>\
+            "<tr><td>{}</td><td class=\"mono\">{}</td><td>{}</td>\
              <td>{}</td><td>{}</td><td><span class=\"{status_class}\">{}</span>{}{}</td>\
              <td class=\"nowrap\">{}</td><td class=\"mono hash\">{}</td>\
              <td class=\"num\">{}</td>{}</tr>\n",
-            row.round,
+            escape(&turn_label(sheet, row)),
             escape(&row.track_code),
             escape(row.title.as_deref().unwrap_or("")),
             escape(row.holder.as_deref().unwrap_or("")),
@@ -196,7 +209,7 @@ footer {{ margin-top: 18px; color: #555; font-size: 12px; }}
 <p class=\"summary\">{tracks} tracks · {planned} planned cells · {gaps} empty spots · {fill_ins} {fill_in_word} · {row_count} rows</p>
 <table>
 <thead>
-<tr><th class=\"num\">Round</th><th>Track</th><th>Title</th><th>Person editing now</th>
+<tr><th>Turn</th><th>Track</th><th>Title</th><th>Person editing now</th>
 <th>Planned person</th><th>Status</th><th>Deadline</th><th>File SHA-256</th>
 <th class=\"num\">Version</th><th>Length</th><th>What changed</th></tr>
 </thead>
@@ -284,6 +297,7 @@ mod tests {
             rows: vec![
                 HandoverRow {
                     round: 2,
+                    step: None,
                     track_code: "SAAAA".to_string(),
                     title: Some("Icy, road".to_string()),
                     holder: Some("Mira".to_string()),
@@ -304,6 +318,7 @@ mod tests {
                 },
                 HandoverRow {
                     round: 3,
+                    step: None,
                     track_code: "SAAAA".to_string(),
                     title: Some("Icy, road".to_string()),
                     holder: Some("Theo".to_string()),
@@ -320,6 +335,7 @@ mod tests {
                 },
                 HandoverRow {
                     round: 2,
+                    step: None,
                     track_code: "SAAAB".to_string(),
                     title: None,
                     holder: None,
@@ -340,7 +356,7 @@ mod tests {
 
     #[test]
     fn the_csv_has_the_exact_header_and_no_locale_surprise() {
-        let csv = handover_csv(&sheet());
+        let csv = handover_csv(&sheet(), &[]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert!(lines.contains(&CSV_HEADER), "the column header is exact");
         assert_eq!(csv.matches(CSV_HEADER).count(), 1);
@@ -354,21 +370,21 @@ mod tests {
     // TODO(scenario): The handover sheet shows what each edit changed (D-102, proposal pending approval)
     #[test]
     fn the_csv_ends_with_the_length_the_change_and_the_new_names() {
-        assert!(CSV_HEADER.ends_with(",version_count,length,change,new_names"));
-        let csv = handover_csv(&sheet());
+        assert!(CSV_HEADER.ends_with(",version_count,length,change,new_names,late"));
+        let csv = handover_csv(&sheet(), &[]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
         let row = |hash: &str| *lines.iter().find(|line| line.contains(hash)).unwrap();
         // A measured file: its length, its change, and each new name.
         assert!(
             row(&"a".repeat(64))
-                .ends_with(",2,3:04,12 s longer · 1 sample added,\"Riser; Vox, lead\""),
+                .ends_with(",2,3:04,12 s longer · 1 sample added,\"Riser; Vox, lead\","),
             "{}",
             row(&"a".repeat(64))
         );
         // A file that the bot could not measure: the words, and no number.
-        assert!(row(&"b".repeat(64)).ends_with(",3,,not measured,"));
+        assert!(row(&"b".repeat(64)).ends_with(",3,,not measured,,"));
         // An empty spot has no file and no summary.
-        assert!(lines.last().unwrap().ends_with(",0,,,"));
+        assert!(lines.last().unwrap().ends_with(",0,,,,"));
     }
     // scenario: The printable page has no script
 
@@ -396,6 +412,35 @@ mod tests {
         let html = handover_html(&sheet(), "Europe/Stockholm", &late);
         assert_eq!(html.matches(">late</span>").count(), 1);
         assert!(!handover_html(&sheet(), "Europe/Stockholm", &[]).contains(">late</span>"));
+    }
+
+    // D-124: a queue handover sheet names Step N rows and the seed row, and
+    // both exports carry the late mark.
+    // scenario: A queue handover sheet uses Step rows
+    #[test]
+    fn a_queue_sheet_names_steps_and_marks_the_late_file_in_both_formats() {
+        let mut queue = sheet();
+        queue.header.mode = "Queue".to_string();
+        queue.rows[0].step = Some(1);
+        queue.rows[1].step = Some(2);
+        queue.rows[2].round = 1;
+        let late = [LateCell {
+            round: 2,
+            track_code: "SAAAA".to_string(),
+        }];
+        let csv = handover_csv(&queue, &late);
+        assert!(csv.contains("turn,track_code"));
+        assert!(csv.contains("\r\nStep 1,SAAAA,"));
+        assert!(csv.contains("\r\nStep 2,SAAAA,"));
+        assert!(csv.contains("\r\nseed,SAAAB,"));
+        assert!(csv.contains(",yes\r\n") || csv.contains(",yes"));
+        let html = handover_html(&queue, "Europe/Stockholm", &late);
+        assert!(html.contains("<th>Turn</th>"));
+        assert!(html.contains("<tr><td>Step 1</td>"));
+        assert!(html.contains("<tr><td>seed</td>"));
+        // Rounds keep the round number in the same column.
+        let rounds = handover_html(&sheet(), "Europe/Stockholm", &[]);
+        assert!(rounds.contains("<tr><td>Round 2</td>"));
     }
 
     #[test]

@@ -1,8 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PhaseStepper, phaseSteps } from "./PhaseStepper";
-import { phaseLabel } from "./App";
-import type { EventSummary } from "./types";
+import { lifecycleState, phaseLabel } from "./App";
+import type { EventSummary, MissionControl } from "./types";
 
 function event(overrides: Partial<EventSummary>): EventSummary {
   return {
@@ -109,5 +109,28 @@ describe("phase stepper (D-115)", () => {
     const { container } = render(<PhaseStepper event={null} />);
     expect(container.querySelector(".band--flat")).not.toBeNull();
     expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  // scenario: Queue mode marks no nav step current during the schedule review
+  it("keeps no nav step current in a queue schedule review", () => {
+    const states = (summary: EventSummary) =>
+      lifecycleState({
+        event: summary,
+        decisions: [],
+        nextAction: null,
+      } as unknown as MissionControl);
+    const queueReview = states(
+      event({ mode: "Queue", stage: "Schedule review", phase: "seed-complete" }),
+    );
+    // Setup and Participants are done; the Queue page has no Start action,
+    // which lives on Mission control, so no item is current (D-124).
+    expect(queueReview).toEqual(["done", "done", "next", "next"]);
+    // Rounds mode still points at the Schedule step.
+    expect(states(event({ stage: "Schedule review", phase: "seed-complete" }))).toEqual([
+      "done",
+      "done",
+      "current",
+      "next",
+    ]);
   });
 });

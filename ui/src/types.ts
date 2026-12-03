@@ -147,6 +147,8 @@ export type QueueOverview = {
   gaps: Array<{ trackCode: string; participantId: string; reason: string }>;
   nextWave: number;
   nextReleaseAt: number;
+  /** D-124: the queue can take no more offers. */
+  done?: boolean;
 };
 
 export type JoinInfo = {
@@ -823,7 +825,8 @@ export type PlanData = {
 
 export type HandoverHeader = {
   eventName: string;
-  mode: "Classic" | "Queue";
+  /** The host reads "Rounds", never the internal "Classic" (D-122). */
+  mode: EventMode | "Rounds";
   scheduleVersion: number;
   exportedAt: number;
   rounds: number;
@@ -837,6 +840,8 @@ export type HandoverHeader = {
 export type HandoverRow = {
   /** The round as people see it. R1 is the seed round. */
   round: number;
+  /** D-124: the queue step, 1-based. Null for the seed row and for rounds. */
+  step?: number | null;
   trackCode: string;
   title: string | null;
   holder: string | null;

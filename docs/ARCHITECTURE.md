@@ -310,11 +310,11 @@ are in `docs/SETUP.md`.
   Submission time never affects the order.
 - Migration 008 adds `track_titles` and `track_comments`. A redacted comment is
   excluded from the package. The host adds comments before the reveal.
-- The final holder names the track with `/swap title`. If the final holder
-  does not, the bot asks the previous submitter. The ask names the track code.
-  That person uses `/swap title`. The bot finds the track, and the optional
-  `track` option names it directly. The final holder keeps priority until a
-  title exists. The host can set or correct the title before the reveal.
+- The final holder names the track with `/swap title`. D-124: only the final
+  holder is asked before the reveal, and the previous submitter gets no title
+  prompt. The ask names the turn, never the track code. The final holder uses
+  `/swap title`; the optional `track` option names the track directly. The
+  host can name or correct an untitled track in the reveal preview.
 - The presenter plays audio through the `swap-preview` protocol. The URL
   contains an opaque file id. Module files render to cached WAV through
   openmpt123. Byte ranges are supported.

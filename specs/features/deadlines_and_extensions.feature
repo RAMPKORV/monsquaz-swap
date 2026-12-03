@@ -385,6 +385,27 @@ Feature: Deadlines, reminders, and extensions
     Then the bot states that the deadline stays until the host answers
     And the bot gives the time when it skips the turn if the host does not answer
 
+  # R5 participant S7: a host clock a few minutes behind Discord is not late.
+  Scenario: A file sent within the clock skew is not late
+    Given a claimed turn whose deadline is within the clock skew
+    When the participant sends the file after the deadline but inside the skew
+    Then the receipt does not mark the file late
+    And the host sees no late mark on the turn
+
+  # R5 host M4: a claim starts a fresh edit reminder ladder.
+  Scenario: A claim after an offer reminder starts its own edit ladder
+    Given an unclaimed offer that got its 50 percent reminder
+    When the participant claims the offer after that reminder
+    Then the claimed turn sends its own 50 percent edit reminder
+    And a reminder from the offer does not hide an edit reminder
+
+  # R5 participant S5: the persistent card follows the skip.
+  Scenario: An auto-skip closes the participant's card
+    Given a claimed turn that the bot skips after the grace
+    When the bot skips the turn
+    Then the bot queues the closed card for that turn
+    And the closed card has no buttons
+
   # R3 host #3: auto-skip acts only on deadlines after the change.
   Scenario: Auto-skip turned on mid-event spares a turn that is already overdue
     Given a participant whose edit deadline passed

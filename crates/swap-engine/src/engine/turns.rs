@@ -2,9 +2,9 @@
 
 use swap_core::{AssignmentStatus, EventState, Membership, TrackState};
 use swap_db::{
-    AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, EventRepo, FileRecord, FileRepo,
-    FillInChainRepo, HostDecisionRepo, ParticipantRepo, PlanRepo, ProcessedAttachmentRepo,
-    RoundRepo, SeenRepo, TrackRepo, TrackTitleRepo,
+    AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, DeadlineRepo, EventRepo,
+    FileRecord, FileRepo, FillInChainRepo, HostDecisionRepo, ParticipantRepo, PlanRepo,
+    ProcessedAttachmentRepo, RoundRepo, SeenRepo, TrackRepo, TrackTitleRepo,
 };
 use swap_files::{BlobStore, PolicyOverrides};
 
@@ -150,6 +150,11 @@ pub fn claim(
     if !AssignmentRepo::claim(&transaction, assignment.id.as_str(), now, next_due, now)? {
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
+    // R5 host M4: the offer ladder and the edit ladder share the reminder
+    // marks. A claim starts the edit ladder with its own 50/80/95 steps, so a
+    // reminder sent before the claim does not hide an edit reminder.
+    DeadlineRepo::ensure(&transaction, &assignment.id)?;
+    DeadlineRepo::reset_reminders(&transaction, &assignment.id)?;
     crate::fill_in_chain::on_claimed(&transaction, &assignment, now)?;
     SeenRepo::record(
         &transaction,
@@ -335,9 +340,13 @@ fn submit_inner(
     // A deadline is soft: a late file still counts while the overdue decision
     // is open (the host has not decided or chose to keep waiting) or while an
     // outage holds the deadline (D-054). A host add is accepted after the
-    // deadline; the turn is marked late instead (MSW-201).
+    // deadline; the turn is marked late instead (MSW-201). R5 participant S7:
+    // the same clock-skew tolerance as the claim cutoff, so a file sent on
+    // time is not marked late by a few minutes of host clock drift.
     let past_deadline = EventRepo::round_model(db.conn(), request.event_id)? == 1
-        && assignment.due_at.is_some_and(|due_at| sent_at > due_at);
+        && assignment
+            .due_at
+            .is_some_and(|due_at| sent_at > due_at + crate::clock::CLOCK_SKEW_SECS);
     // A claimed turn past its deadline has no host decision yet: the worker
     // opens it on its next tick. A file in that gap counts (R1 M6). Only a
     // turn whose decision the host closed refuses a late file.
@@ -449,7 +458,9 @@ fn submit_inner(
         },
         now,
     );
-    let late = assignment.due_at.is_some_and(|due_at| sent_at > due_at);
+    let late = assignment
+        .due_at
+        .is_some_and(|due_at| sent_at > due_at + crate::clock::CLOCK_SKEW_SECS);
     let mut file = file;
     file.source = match (submitter, applied) {
         (Submitter::Participant, _) => "participant".to_string(),
@@ -612,12 +623,14 @@ fn submit_inner(
         &format!("receipt:{}:v{version}", assignment.id),
         now,
     )?;
-    let (title_request, fallback_request) = if assignment.status != AssignmentStatus::Submitted
+    // D-124: only the final editor is asked to name the track before the
+    // reveal. The host can name an untitled track in the reveal preview.
+    let title_request = if assignment.status != AssignmentStatus::Submitted
         && let Some(plan) = PlanRepo::latest(&transaction, request.event_id)?
         && assignment.round + 1 == plan.rounds
         && TrackTitleRepo::get(&transaction, request.event_id, &assignment.track_code)?.is_none()
     {
-        let final_request = Effect::Prompt {
+        Some(Effect::Prompt {
             user_id: request.user_id.to_string(),
             event_id: request.event_id.to_string(),
             content: format!(
@@ -628,52 +641,17 @@ fn submit_inner(
                 track_code: assignment.id.clone(),
             }),
             file_ask: false,
-        };
-        let fallback = title_fallback_holder(
-            &transaction,
-            request.event_id,
-            &assignment.track_code,
-            assignment.round,
-        )?
-        .and_then(|(user_id, round)| {
-            AssignmentRepo::list_for_event(&transaction, request.event_id)
-                .ok()?
-                .into_iter()
-                .find(|turn| {
-                    turn.participant_id == user_id
-                        && turn.track_code == assignment.track_code
-                        && turn.round == round
-                })
         })
-        .map(|earlier| Effect::Prompt {
-            user_id: earlier.participant_id.clone(),
-            event_id: request.event_id.to_string(),
-            content: format!(
-                "You edited {}. If nobody names it, press Name the track.",
-                crate::copy::turn_name(&transaction, &earlier).your()
-            ),
-            action: Some(PromptAction::Title {
-                track_code: earlier.id.clone(),
-            }),
-            file_ask: false,
-        });
-        (Some(final_request), fallback)
     } else {
-        (None, None)
+        None
     };
     if let Some(effect) = &title_request {
-        enqueue_effect(&transaction, request.event_id, effect, now)?;
-    }
-    if let Some(effect) = &fallback_request {
         enqueue_effect(&transaction, request.event_id, effect, now)?;
     }
     commit(transaction)?;
 
     let mut effects = vec![receipt];
     if let Some(effect) = title_request {
-        effects.push(effect);
-    }
-    if let Some(effect) = fallback_request {
         effects.push(effect);
     }
     Ok(SubmitOutcome {
@@ -857,27 +835,6 @@ pub fn rewind_track(
         round,
         effects,
     })
-}
-
-/// Return the participant who submitted the same track in the round before
-/// the final round. That person can name the track when the final holder
-/// does not. The round number gives the recipient context for the track code.
-pub(super) fn title_fallback_holder(
-    conn: &Connection,
-    event_id: &str,
-    track_code: &str,
-    final_round: u32,
-) -> Result<Option<(String, u32)>, EngineError> {
-    let assignments = AssignmentRepo::list_for_event(conn, event_id)?;
-    Ok(assignments
-        .into_iter()
-        .filter(|assignment| {
-            assignment.track_code == track_code
-                && assignment.status == AssignmentStatus::Submitted
-                && assignment.round < final_round
-        })
-        .max_by_key(|assignment| assignment.round)
-        .map(|assignment| (assignment.participant_id, assignment.round)))
 }
 
 /// Queue a receipt DM with the sealed token of its track (D-090, D-113).

@@ -871,13 +871,13 @@ describe("App", () => {
     expect(screen.queryByText(/needs someone/)).not.toBeInTheDocument();
     // The next step is the next round, and it names what stays empty.
     expect(
-      screen.getByText(/Aiko's track, Noor's track and Mateus's track will stay empty\./),
+      screen.getByText(/Aiko's track, Noor's track and Mateus' track will stay empty\./),
     ).toBeInTheDocument();
     const primary = screen.getByRole("button", { name: "Open Round 3" });
     expect(primary).toHaveClass("button--primary");
     // The pass sits inline next to the statement: it is never the only way.
     const pass = screen.getByRole("button", {
-      name: /Pass (\S+'s track|a track) unchanged/,
+      name: /Pass .+ track unchanged/,
     });
     expect(pass).toHaveClass("button--secondary");
     expect(screen.getByText(/You cannot undo it\./)).toBeInTheDocument();
@@ -1198,6 +1198,25 @@ describe("App", () => {
     // The blocker leads to mission control.
     fireEvent.click(fixes[0]!);
     expect(await screen.findByRole("region", { name: "Rounds" })).toBeInTheDocument();
+  });
+
+  // scenario: A queue reveal is blocked while the queue still has turns
+  it("keeps Publish off in a running queue and names the tracks still out", async () => {
+    setUrl("?demo=1&view=reveal&state=queue&stream=0");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    await screen.findByRole("button", { name: "Publish reveal" });
+    const publish = screen.getByRole("button", { name: "Publish reveal" });
+    expect(publish).toBeDisabled();
+    const gate = await screen.findByText(
+      /Preview\. The queue is still running\. \d+ tracks are still out; the list below names each one\. Publish opens when the queue is done\./,
+    );
+    expect(gate).toBeInTheDocument();
+    // The blocker card names the tracks, not only their count.
+    expect(screen.getByRole("heading", { name: "Tracks to resolve" })).toBeInTheDocument();
+    const blockers = document.getElementById("publish-blockers")!;
+    expect(blockers).toHaveTextContent(/Aiko's track still needs a turn\./);
+    expect(blockers).not.toHaveTextContent(/Round \d/);
   });
 
   it("does not print a build note in place of audio", async () => {
@@ -2543,11 +2562,9 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
+    expect(screen.getByText("Before: Noor is editing Mateus' track · Step 1.")).toBeInTheDocument();
     expect(
-      screen.getByText("Before: Noor is editing Mateus's track · Round 2."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("After: Mateus's track goes back to the queue unchanged."),
+      screen.getByText("After: Mateus' track goes back to the queue unchanged."),
     ).toBeInTheDocument();
   });
 

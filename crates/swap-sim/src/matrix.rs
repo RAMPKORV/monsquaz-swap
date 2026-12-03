@@ -27,8 +27,8 @@ use swap_engine::{
     create_event_with_secret, dispatch_queue_release, expire_offer, fill_in_candidates,
     generate_schedule, join_with_seed, leave_event, lock_roster, open_round, open_seed_round,
     pass_fill_in_unchanged, queue_coverage, request_restore, reveal_with_channel, set_track_title,
-    skip, start_event, start_event_accepting_gaps, start_queue_event, submit, tick_deadlines,
-    unresolved_turns,
+    skip, start_event, start_event_accepting_gaps, start_queue_event, stop_queue_event, submit,
+    tick_deadlines, unresolved_turns,
 };
 use swap_files::BlobStore;
 use thiserror::Error;
@@ -1948,6 +1948,14 @@ impl<'a> CaseRunner<'a> {
     }
 
     fn finish_reveal(&mut self) -> Result<(), CaseError> {
+        // D-124: a queue reveal waits until the host stops the queue.
+        if self.spec.shape.is_queue() {
+            let db = self.db();
+            self.step(
+                "stop queue",
+                stop_queue_event(&db, &self.event_id, self.now),
+            )?;
+        }
         // A title for every other track. The rest use the host fallback (the
         // opaque code) in the reveal message.
         let titles: Vec<(String, String)> = self

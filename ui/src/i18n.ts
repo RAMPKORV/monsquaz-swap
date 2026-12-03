@@ -269,7 +269,10 @@ export function joinOptions(
 ): string {
   const packLine = joinPackLine(hasPack);
   if (mode === "Queue") {
-    return `${packLine}. The host sets how many tracks you claim.`;
+    // D-117/D-118: the participant is never asked how many tracks to claim.
+    // Without a pack there is no pack line, so step 2 names the first track.
+    const first = hasPack ? packLine : "The bot then takes your first track";
+    return `${first}. The host sets how many tracks you claim.`;
   }
   // Without a pack the pack line already names the cap; say it once.
   return hasPack ? `${packLine} and asks how many tracks you want to edit.` : `${packLine}.`;

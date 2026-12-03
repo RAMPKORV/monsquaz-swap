@@ -76,7 +76,7 @@ pub async fn host_export_handover(
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let sheet = host_handover(&db, &event.id, now_secs())?;
         let text = match format.as_str() {
-            "csv" => crate::handover_export::handover_csv(&sheet.sheet),
+            "csv" => crate::handover_export::handover_csv(&sheet.sheet, &sheet.late_cells),
             "html" => {
                 let timezone = read_settings(&app)
                     .map(|settings| settings.timezone)
@@ -120,7 +120,12 @@ pub(super) fn export_readiness(db: &Db) -> Result<ExportReadinessDto, String> {
         });
     };
     let plan = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    if plan.is_none() {
+    // D-124: a queue event has no schedule. The runbook and its offline plan
+    // work without one, so only rounds mode needs the plan first.
+    let mode = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .map(|settings| settings.mode)
+        .unwrap_or(Mode::Classic);
+    if plan.is_none() && mode == Mode::Classic {
         let reason = Some("The schedule is not generated yet.".to_string());
         return Ok(ExportReadinessDto {
             reveal_zip: None,
@@ -290,7 +295,8 @@ pub async fn host_reveal(app: AppHandle, album_url: Option<String>) -> Result<Re
             Err(
                 EngineError::PendingAssignments { .. }
                 | EngineError::PlanNotFinished { .. }
-                | EngineError::TurnUnresolved { .. },
+                | EngineError::TurnUnresolved { .. }
+                | EngineError::QueueNotDone { .. },
             ) => {
                 let titles: std::collections::HashMap<String, String> =
                     reveal_package(&db, &event.id)
@@ -431,6 +437,20 @@ pub(super) fn publish_blockers(
     titles: &std::collections::HashMap<String, String>,
     mode: &Mode,
 ) -> Result<Vec<PublishBlockerDto>, String> {
+    // D-124: a queue reveal waits until every track is finished or the host
+    // stopped the queue. The engine names the tracks that are still out.
+    if *mode == Mode::Queue {
+        let tracks = swap_engine::queue_tracks_out(db, event_id, now_secs())
+            .map_err(|error| error.to_string())?;
+        return Ok(tracks
+            .into_iter()
+            .map(|track| PublishBlockerDto {
+                message: format!("{track} still needs a turn."),
+                track_code: None,
+                round_no: None,
+            })
+            .collect());
+    }
     let Some(plan) = PlanRepo::latest(db.conn(), event_id).map_err(|error| error.to_string())?
     else {
         return Ok(Vec::new());
@@ -728,6 +748,87 @@ mod tests {
     use swap_core::AssignmentStatus;
     use swap_db::AssignmentRepo;
     use swap_engine::{Mode, generate_schedule, lock_roster, open_round, pass_fill_in_unchanged};
+
+    // scenario: A queue reveal is blocked while the queue still has turns
+    #[test]
+    fn a_queue_reveal_names_the_tracks_that_are_still_out() {
+        let (db, directory) = test_db("queue-publish-blockers");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Queue blockers".to_string(),
+                mode: "Queue".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id.clone();
+        for (id, name) in [("u-ana", "Ana"), ("u-bo", "Bo")] {
+            seed_person(&db, &event_id, id, name);
+        }
+        for (code, owner) in [("SAA", "u-ana"), ("SBB", "u-bo")] {
+            seed_track(&db, &event_id, code, owner);
+        }
+        crate::host::setup::lock_host_roster(&db).unwrap();
+        crate::host::setup::start_host_event_with_channel(&db, None, false).unwrap();
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Queue,
+        )
+        .unwrap();
+        assert!(!blockers.is_empty(), "the queue still holds an offer");
+        for blocker in &blockers {
+            assert!(blocker.message.contains("'s track"), "{}", blocker.message);
+            assert!(blocker.message.ends_with('.'));
+            assert!(blocker.track_code.is_none());
+        }
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: The queue host downloads the runbook without a schedule
+    #[test]
+    fn a_queue_event_can_download_the_runbook_without_a_plan() {
+        let (db, directory) = test_db("queue-runbook-no-plan");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Queue runbook".to_string(),
+                mode: "Queue".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let readiness = export_readiness(&db).unwrap();
+        // D-124: queue mode has no schedule, and the runbook does not need one.
+        assert_eq!(readiness.runbook, None);
+        assert_eq!(readiness.reveal_zip, None);
+        assert_eq!(readiness.keepsakes, None);
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_rounds_event_still_names_the_missing_schedule_for_the_runbook() {
+        let (db, directory) = test_db("rounds-runbook-needs-plan");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Rounds runbook".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let readiness = export_readiness(&db).unwrap();
+        assert_eq!(
+            readiness.runbook.as_deref(),
+            Some("The schedule is not generated yet.")
+        );
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn a_reveal_blocker_is_one_line_with_the_exact_turn() {

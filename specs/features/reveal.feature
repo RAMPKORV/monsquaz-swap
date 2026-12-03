@@ -110,15 +110,14 @@ Feature: Reveal and album
     Then the bot asks for the final title
     And the app stores the title for the reveal
 
-  Scenario: The previous submitter names the final track when the final holder does not
+  # D-124: only the final editor is asked, and the host names an untitled track.
+  Scenario: Only the final editor is asked to name the track
     Given a final track without a title
-    When the final holder does not provide a title
-    Then the bot asks the previous submitter for the title with the track code
-    And the DM has a "Name the track" button
-    And the title command shows one button for each track that waits for a title from that person
-    And the app records the fallback in the audit log
-    And the host can set the title before the reveal
-    And the app keeps the track code until a title is set
+    When the final holder submits the final edit
+    Then the bot asks only the final holder for the title
+    And the previous submitter gets no title prompt and cannot set the title
+    And the title command names only the track that the person holds as the final edit
+    And the host can name an untitled track before the reveal
 
   Scenario: The title button opens a form with one field
     Given a final holder who submitted the final edit

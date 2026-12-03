@@ -10,8 +10,8 @@ use swap_core::{
 };
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, DbError, EventRepo,
-    ExpiredPairRecord, ExpiredPairRepo, MetaRepo, ParticipantRecord, ParticipantRepo, SeenRepo,
-    TrackRecord, TrackRepo, Transaction, TransactionBehavior,
+    ExpiredPairRecord, ExpiredPairRepo, LinkRepo, MetaRepo, ParticipantRecord, ParticipantRepo,
+    SeenRepo, TrackRecord, TrackRepo, Transaction, TransactionBehavior,
 };
 
 use super::{
@@ -594,6 +594,73 @@ pub fn queue_wave_preview(db: &Db, event_id: &str, now: i64) -> Result<usize, En
     Ok(offers)
 }
 
+/// The same preview on a connection that already holds a write transaction
+/// (the reveal gate). A savepoint rolls the probe back, so the reveal and the
+/// probe share one lock (D-124, R5 host M5).
+pub(crate) fn queue_wave_offers_in(
+    conn: &Connection,
+    event_id: &str,
+    now: i64,
+) -> Result<usize, EngineError> {
+    conn.execute_batch("SAVEPOINT queue_preview")
+        .map_err(DbError::from)?;
+    let result = dispatch_queue_wave_in(conn, event_id, now, "preview").map(|wave| wave.offers);
+    let rolled_back = conn.execute_batch("ROLLBACK TO queue_preview; RELEASE queue_preview");
+    let offers = result?;
+    rolled_back.map_err(DbError::from)?;
+    Ok(offers)
+}
+
+/// True when the queue can take no more offers now: the host stopped it, or
+/// no wave can offer a track and no turn is open (D-124). A paused queue is
+/// not done, because the host can resume it.
+pub fn queue_done(db: &Db, event_id: &str, now: i64) -> Result<bool, EngineError> {
+    let event = load_event(db, event_id)?;
+    if parse_settings(&event)?.mode != Mode::Queue {
+        return Err(EngineError::NotQueueMode);
+    }
+    queue_done_in(db.conn(), event_id, event.state, now)
+}
+
+/// [`queue_done`] on a connection, for a caller that already holds the write
+/// transaction (the reveal gate).
+pub(crate) fn queue_done_in(
+    conn: &Connection,
+    event_id: &str,
+    state: EventState,
+    now: i64,
+) -> Result<bool, EngineError> {
+    if queue_stopped(conn, event_id)? {
+        return Ok(true);
+    }
+    if state != EventState::Active || !AssignmentRepo::list_active(conn, event_id)?.is_empty() {
+        return Ok(false);
+    }
+    Ok(queue_wave_offers_in(conn, event_id, now)? == 0)
+}
+
+/// The host labels of the tracks that the queue still waits on (D-124).
+/// Empty when the queue is done or the host stopped it.
+pub fn queue_tracks_out(db: &Db, event_id: &str, now: i64) -> Result<Vec<String>, EngineError> {
+    if queue_done(db, event_id, now)? {
+        return Ok(Vec::new());
+    }
+    queue_tracks_out_in(db.conn(), event_id)
+}
+
+/// [`queue_tracks_out`] on a connection.
+pub(crate) fn queue_tracks_out_in(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Vec<String>, EngineError> {
+    let tracks = TrackRepo::list_for_event(conn, event_id)?;
+    Ok(tracks
+        .iter()
+        .filter(|track| !matches!(track.state, TrackState::Final | TrackState::Retired))
+        .map(|track| crate::copy::track_label(conn, event_id, &track.code))
+        .collect())
+}
+
 /// The readiness pass of a queue wave: who can receive an offer now, and
 /// why each other person waits.
 struct ReadinessPass<'a> {
@@ -698,6 +765,32 @@ pub(super) fn dispatch_queue_wave_in(
     let locked_at = EventRepo::seed_round_closed_at(conn, event_id)?.unwrap_or(i64::MAX);
     let seen_pairs = SeenRepo::list_for_event(conn, event_id)?;
     let claims = claims_by_person(&seen_pairs);
+    // D-058: a linked account is the same person. The wave reads the union of
+    // the accounts for the seen set, the own-track set, and the expired set,
+    // so `insert_offer` never meets a pair that the filter allowed (R5
+    // participant M3). A whole wave must not roll back because of a link.
+    let mut linked: HashMap<String, Vec<String>> = HashMap::new();
+    for record in LinkRepo::list_for_event(conn, event_id)? {
+        if record.unlinked_at.is_some() {
+            continue;
+        }
+        linked
+            .entry(record.participant_id.clone())
+            .or_default()
+            .push(record.linked_id.clone());
+        linked
+            .entry(record.linked_id.clone())
+            .or_default()
+            .push(record.participant_id.clone());
+    }
+    let group_of = |user_id: &str| -> Vec<String> {
+        match linked.get(user_id) {
+            Some(others) => std::iter::once(user_id.to_string())
+                .chain(others.iter().cloned())
+                .collect(),
+            None => vec![user_id.to_string()],
+        }
+    };
     let (ready, mut skips) = ReadinessPass {
         conn,
         event_id,
@@ -827,10 +920,15 @@ pub(super) fn dispatch_queue_wave_in(
     let mut base: BTreeMap<ParticipantId, Vec<QueueCandidate>> = BTreeMap::new();
     for participant in &ready_people {
         let mut options = Vec::new();
+        let group = group_of(&participant.0);
         for track in &tracks {
-            if track.owner_id == participant.0
-                || seen.contains(&(track.code.as_str(), participant.0.as_str()))
-                || expired.contains_key(&(track.code.as_str(), participant.0.as_str()))
+            if group.iter().any(|account| account == &track.owner_id)
+                || group
+                    .iter()
+                    .any(|account| seen.contains(&(track.code.as_str(), account.as_str())))
+                || group
+                    .iter()
+                    .any(|account| expired.contains_key(&(track.code.as_str(), account.as_str())))
             {
                 continue;
             }
@@ -852,13 +950,19 @@ pub(super) fn dispatch_queue_wave_in(
     let mut candidates = base;
     for participant in &ready_people {
         let mut options = candidates.get(participant).cloned().unwrap_or_default();
+        let group = group_of(&participant.0);
         for track in &tracks {
-            if track.owner_id == participant.0
-                || seen.contains(&(track.code.as_str(), participant.0.as_str()))
+            if group.iter().any(|account| account == &track.owner_id)
+                || group
+                    .iter()
+                    .any(|account| seen.contains(&(track.code.as_str(), account.as_str())))
             {
                 continue;
             }
-            if !expired.contains_key(&(track.code.as_str(), participant.0.as_str())) {
+            if !group
+                .iter()
+                .any(|account| expired.contains_key(&(track.code.as_str(), account.as_str())))
+            {
                 continue;
             }
             let (allowed, reason) = (
@@ -939,7 +1043,18 @@ pub(super) fn dispatch_queue_wave_in(
                 late_by_host: false,
             },
         ) {
-            if matches!(error, EngineError::SeenPairOffer { .. }) {
+            // D-058: a link can make a pair that the per-account filter did
+            // not see. Skip that choice and keep the wave; one linked pair
+            // must never roll back every offer in the batch (R5 participant
+            // M3).
+            let reason = match &error {
+                EngineError::SeenPairOffer { .. } => Some("the seen ledger already has this pair"),
+                EngineError::OwnTrackOffer { .. } => {
+                    Some("the person or a linked account seeded this track")
+                }
+                _ => None,
+            };
+            if let Some(reason) = reason {
                 AuditRepo::insert(
                     conn,
                     event_id,
@@ -951,7 +1066,7 @@ pub(super) fn dispatch_queue_wave_in(
                         "round": round,
                         "trackCode": choice.track.0,
                         "participantId": choice.participant.0,
-                        "reason": "the seen ledger already has this pair",
+                        "reason": reason,
                     })
                     .to_string(),
                 )?;

@@ -14,7 +14,7 @@ use swap_engine::{
     Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
     SubmitRequest, claim, create_event_with_secret, decide_extension, generate_schedule,
     join_with_seed, lock_roster, open_round, open_seed_round, request_extension,
-    set_track_title_for_user_on_track, start_event, submit,
+    set_track_title_for_user_on_track, skip, start_event, start_queue_event, submit,
 };
 use swap_files::BlobStore;
 
@@ -356,7 +356,7 @@ async fn help_and_step_in_use_participant_words() {
     let user_id = user(0);
     command(&service, &user_id, SlashCommand::Help).await;
     let help = last_dm(&discord, &user_id);
-    assert!(help.contains("Send the file here in this DM."), "{help}");
+    assert!(help.contains("Send the file here in this chat."), "{help}");
     // R4 participant M2: a person with closed DMs reads the thread rule.
     assert!(
         help.contains("mention the bot in the same message as your file or link."),
@@ -649,9 +649,9 @@ async fn a_skip_on_the_card_asks_first_and_keeps_the_turn_on_cancel() {
     assert!(SeenRepo::has(db.lock().unwrap().conn(), EVENT, &track, &user_id).unwrap());
 }
 
-// scenario: The previous submitter names the final track when the final holder does not
+// scenario: Only the final editor is asked to name the track
 #[test]
-fn the_previous_submitter_names_the_track_without_a_track_code() {
+fn the_previous_submitter_is_not_asked_for_the_title() {
     let fixture = started();
     let first_round = open(&fixture.db, 0);
     for (index, (user_id, assignment_id, _)) in first_round.iter().enumerate() {
@@ -707,28 +707,28 @@ fn the_previous_submitter_names_the_track_without_a_track_code() {
         T6,
     )
     .unwrap();
-    let prompt = outcome
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Prompt {
-                user_id,
-                content,
-                action: Some(swap_engine::PromptAction::Title { track_code }),
-                ..
-            } if user_id == &previous && track_code != &final_track => Some(content.clone()),
-            _ => None,
-        })
-        .unwrap();
-    // D-113: the prompt names the person's own turn; the token is the turn.
-    assert_eq!(
-        prompt,
-        "You edited your Round 2 track. If nobody names it, press Name the track."
+    // D-124: the submission asks the final editor only. The previous editor
+    // gets no simultaneous prompt.
+    assert!(
+        !outcome.effects.iter().any(|effect| matches!(
+            effect,
+            Effect::Prompt { user_id, content, .. }
+                if user_id == &previous && content.contains("Name the track")
+        )),
+        "{:?}",
+        outcome.effects
     );
-    let record =
-        set_track_title_for_user_on_track(&fixture.db, EVENT, &previous, None, "Fallback", T7)
-            .unwrap();
-    assert_eq!(record.track_code, final_track);
+    assert!(matches!(
+        set_track_title_for_user_on_track(
+            &fixture.db,
+            EVENT,
+            &previous,
+            Some(&final_track),
+            "Fallback",
+            T7
+        ),
+        Err(swap_engine::EngineError::NotTitleHolder)
+    ));
 }
 
 fn edit(fixture: &Fixture, user_id: &str, assignment_id: &str, tag: u8) {
@@ -822,11 +822,11 @@ async fn the_seed_owner_gets_no_progress_message_before_the_reveal() {
     let _ = owner_due;
 }
 
-// scenario: The previous submitter names the final track when the final holder does not
-/// Every final holder submits, so each person has two tracks that wait for a
-/// title: their own final track and the track they edited before.
+// scenario: Only the final editor is asked to name the track
+/// Every final holder submits, so `/swap title` without a code names the
+/// person's own final track. An earlier edit waits for no one (D-124).
 #[tokio::test]
-async fn title_without_a_code_lists_two_waiting_tracks_and_picks_none() {
+async fn title_without_a_code_picks_the_only_waiting_track() {
     let fixture = started();
     for (index, (user_id, assignment_id, _)) in open(&fixture.db, 0).iter().enumerate() {
         edit(&fixture, user_id, assignment_id, 120 + index as u8);
@@ -836,20 +836,6 @@ async fn title_without_a_code_lists_two_waiting_tracks_and_picks_none() {
         edit(&fixture, user_id, assignment_id, 200 + index as u8);
     }
     let (user_id, _, own_track) = final_offers[0].clone();
-    let waiting = match set_track_title_for_user_on_track(
-        &fixture.db,
-        EVENT,
-        &user_id,
-        None,
-        "Ambiguous",
-        T7,
-    ) {
-        Err(swap_engine::EngineError::TitleTrackChoice(codes)) => codes,
-        other => panic!("expected a track choice, got {other:?}"),
-    };
-    assert_eq!(waiting.len(), 2);
-    assert!(waiting.contains(&own_track));
-
     let (service, discord, db, _directory) = service(fixture);
     service
         .process(InboundEvent::SlashCommand {
@@ -863,38 +849,25 @@ async fn title_without_a_code_lists_two_waiting_tracks_and_picks_none() {
         .await
         .unwrap();
     service.drain_pending().await.unwrap();
-    // No silent pick: one button per waiting track.
     let answer = dm_starting(
         &discord,
         &user_id,
-        "These tracks wait for a title from you.",
+        "Your Round 3 track waits for a title from you.",
     );
-    // D-113: each button names the person's own turn, never the code.
-    button(&answer.buttons, "Name your Round 2 track");
-    button(&answer.buttons, "Name your Round 3 track");
-    for code in &waiting {
-        assert!(
-            answer
-                .buttons
-                .iter()
-                .all(|button| !button.custom_id.contains(code.as_str())),
-            "{:?}",
-            answer.buttons
-        );
-    }
+    assert!(
+        answer
+            .buttons
+            .iter()
+            .all(|button| !button.custom_id.contains(own_track.as_str())),
+        "{:?}",
+        answer.buttons
+    );
     {
         let db = db.lock().unwrap();
-        assert!(
-            swap_db::TrackTitleRepo::list_for_event(db.conn(), EVENT)
-                .unwrap()
-                .is_empty()
-        );
+        let record =
+            set_track_title_for_user_on_track(&db, EVENT, &user_id, None, "Picked", T7).unwrap();
+        assert_eq!(record.track_code, own_track);
     }
-    let db = db.lock().unwrap();
-    let record =
-        set_track_title_for_user_on_track(&db, EVENT, &user_id, Some(&own_track), "Picked", T7)
-            .unwrap();
-    assert_eq!(record.track_code, own_track);
 }
 
 // scenario: The claim command acts on the open offer
@@ -1031,7 +1004,7 @@ async fn status_in_signup_names_the_seed_and_the_deadline() {
     // The open schedule has no plan in signup; the command still answers.
     assert!(text.contains("Your seed is in."), "{text}");
     assert!(text.contains("You have edited 0 tracks."), "{text}");
-    assert!(text.contains("No track is yours now."), "{text}");
+    assert!(text.contains("Round 1 is open."), "{text}");
 }
 
 // TODO(scenario): The status names a held late seed (participant review, proposal pending approval)
@@ -1445,7 +1418,12 @@ async fn join_after_a_seed_names_the_replace_window() {
         join.content
     );
     assert!(
-        join.content.contains("When Round 1 closes"),
+        join.content.contains("Round 1 is open."),
+        "{}",
+        join.content
+    );
+    assert!(
+        join.content.contains("/swap status shows your turns."),
         "{}",
         join.content
     );
@@ -1756,7 +1734,7 @@ async fn the_claim_cap_answer_keeps_the_join_message() {
     press(&service, user_id, &value).await;
     assert_eq!(
         last_answer(&discord).content,
-        "You will edit at most 4 tracks. Send one track file in this DM when you are ready."
+        "You will edit at most 4 tracks. Send one track file in this chat when you are ready."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 4);
     assert!(
@@ -1934,7 +1912,7 @@ async fn a_select_sets_the_claim_cap_and_says_at_most() {
     press_select(&service, user_id, &select, "6").await;
     assert_eq!(
         last_answer(&discord).content,
-        "You will edit at most 6 tracks. Send one track file in this DM when you are ready."
+        "You will edit at most 6 tracks. Send one track file in this chat when you are ready."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 6);
     assert_eq!(claim_cap_audits(&db), 1);
@@ -1967,7 +1945,7 @@ async fn other_number_opens_a_modal_and_sets_the_claim_cap() {
     .await;
     assert_eq!(
         last_answer(&discord).content,
-        "You will edit at most 7 tracks. Send one track file in this DM when you are ready."
+        "You will edit at most 7 tracks. Send one track file in this chat when you are ready."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 7);
 }
@@ -2000,7 +1978,7 @@ async fn a_bad_limit_shows_one_validation_message() {
     let answer = last_answer(&discord);
     assert_eq!(
         answer.content,
-        "Pick a whole number from 1 to 4.\n\nSend one track file in this DM when you are ready. How many tracks will you edit? Pick a number from 1 to 4."
+        "Pick a whole number from 1 to 4.\n\nSend one track file in this chat when you are ready. How many tracks will you edit? Pick a number from 1 to 4."
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 4);
 }
@@ -2498,9 +2476,9 @@ async fn an_empty_or_too_long_title_is_refused_with_the_limit() {
     assert!(titles(&db).is_empty());
 }
 
-// scenario: The previous submitter names the final track when the final holder does not
+// scenario: Only the final editor is asked to name the track
 #[tokio::test]
-async fn title_command_answers_with_one_button_per_waiting_track() {
+async fn title_command_names_the_final_editors_waiting_track() {
     let fixture = started();
     for (index, (user_id, assignment_id, _)) in open(&fixture.db, 0).iter().enumerate() {
         edit(&fixture, user_id, assignment_id, 120 + index as u8);
@@ -2515,19 +2493,10 @@ async fn title_command_answers_with_one_button_per_waiting_track() {
     let answer = dm_starting(
         &discord,
         &user_id,
-        "These tracks wait for a title from you.",
+        "Your Round 3 track waits for a title from you.",
     );
-    assert_eq!(
-        answer.content,
-        "Test Swap: These tracks wait for a title from you. Pick one."
-    );
-    assert_eq!(answer.buttons.len(), 2, "{answer:?}");
-    assert!(
-        answer
-            .buttons
-            .iter()
-            .all(|button| button.label.starts_with("Name your Round "))
-    );
+    assert_eq!(answer.buttons.len(), 1, "{answer:?}");
+    assert_eq!(answer.buttons[0].label, "Name the track");
 }
 
 /// A started event where user(0) holds a claimed track.
@@ -3575,4 +3544,250 @@ fn a_note_cannot_change_after_the_reveal() {
         swap_engine::set_turn_note(&fixture.db, EVENT, &user_id, &assignment_id, "Late", T5),
         Err(swap_engine::EngineError::WrongEventState { .. })
     ));
+}
+
+// scenario: The join command names the real phase
+#[tokio::test]
+async fn join_names_the_running_paused_and_queue_phases() {
+    let (service, discord, db, _directory) = service(started());
+    command(&service, &user(0), SlashCommand::Join).await;
+    let active = last_dm_message(&discord, &user(0)).content;
+    assert!(active.contains("No round is open now."), "{active}");
+    assert!(
+        active.contains("/swap status shows your turns."),
+        "{active}"
+    );
+
+    swap_engine::pause_event(&db.lock().unwrap(), EVENT, T5).unwrap();
+    command(&service, &user(0), SlashCommand::Join).await;
+    let paused = last_dm_message(&discord, &user(0)).content;
+    assert!(
+        paused.contains("The swap is paused between rounds now."),
+        "{paused}"
+    );
+    assert!(!paused.contains("building the schedule"), "{paused}");
+}
+
+// scenario: The join command names the real phase
+#[tokio::test]
+async fn join_in_queue_schedule_review_names_the_queue_start() {
+    let fixture = signup_open_with(EventSettings {
+        mode: swap_engine::Mode::Queue,
+        ..EventSettings::default()
+    });
+    for index in 0..3 {
+        join_with_seed(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &user(index),
+                display_name: &format!("User {index}"),
+                timezone: "UTC",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &seed_bytes(index as u8),
+            },
+            T0,
+        )
+        .unwrap();
+    }
+    lock_roster(&fixture.db, EVENT, T1).unwrap();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &user(0), SlashCommand::Join).await;
+    let join = last_dm_message(&discord, &user(0)).content;
+    assert!(
+        join.contains("Joining is closed. The host starts the queue soon."),
+        "{join}"
+    );
+    assert!(!join.contains("building the schedule"), "{join}");
+}
+
+// scenario: The join command names the real phase
+#[tokio::test]
+async fn a_paused_signup_keeps_the_seed_ask_and_its_deadline() {
+    let (service, discord, db, _directory) = service(signup_open());
+    command(&service, "user-09", SlashCommand::Join).await;
+    swap_engine::pause_event(&db.lock().unwrap(), EVENT, T5).unwrap();
+    command(&service, "user-09", SlashCommand::Join).await;
+    let join = last_dm_message(&discord, "user-09").content;
+    assert!(join.contains("Round 1 is open."), "{join}");
+    assert!(
+        join.contains("Send one track file in this chat before <t:"),
+        "{join}"
+    );
+    assert!(join.contains("The swap is paused now."), "{join}");
+
+    command(&service, "user-09", SlashCommand::Status).await;
+    let status = last_dm_message(&discord, "user-09").content;
+    assert!(
+        status.contains("Send one track file in this chat before <t:"),
+        "the status keeps the seed ask: {status}"
+    );
+}
+
+// scenario: Every file ask in the private thread mentions the bot
+#[tokio::test]
+async fn the_thread_claim_cap_answers_carry_the_mention_line() {
+    let (service, discord, db, _directory) = service(signup_open_flexible());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    {
+        let db = db.lock().unwrap();
+        FallbackThreadRepo::insert(db.conn(), EVENT, user_id, "thread-limit", T5).unwrap();
+    }
+    discord.set_bot_id("99");
+    let join = last_dm_message(&discord, user_id);
+    let open = button(&join.buttons, "Change limit").custom_id.clone();
+    service
+        .process(InboundEvent::Button {
+            interaction: InteractionRef::new("b-thread", "token").with_channel_id("thread-limit"),
+            user_id: DiscordUserId::new(user_id),
+            guild_id: None,
+            custom_id: swap_discord::CustomId::parse(&open).unwrap(),
+        })
+        .await
+        .unwrap();
+    let picker = last_answer(&discord);
+    let line = "Mention <@99> in the same message as your file or link.";
+    assert!(picker.content.contains(line), "{}", picker.content);
+
+    let select = picker.selects.first().expect("the picker lists numbers");
+    service
+        .process(InboundEvent::SelectMenu {
+            interaction: InteractionRef::new("s-thread", "token").with_channel_id("thread-limit"),
+            user_id: DiscordUserId::new(user_id),
+            guild_id: None,
+            custom_id: swap_discord::CustomId::parse(&select.custom_id).unwrap(),
+            values: vec!["4".to_string()],
+        })
+        .await
+        .unwrap();
+    let confirmation = last_answer(&discord);
+    assert!(
+        confirmation.content.contains(line),
+        "{}",
+        confirmation.content
+    );
+}
+
+// scenario: The queue status names no plan
+#[tokio::test]
+async fn the_queue_status_names_no_plan() {
+    let fixture = signup_open_with(EventSettings {
+        mode: swap_engine::Mode::Queue,
+        ..EventSettings::default()
+    });
+    for index in 0..3 {
+        join_with_seed(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &user(index),
+                display_name: &format!("User {index}"),
+                timezone: "UTC",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &seed_bytes(index as u8),
+            },
+            T0,
+        )
+        .unwrap();
+    }
+    lock_roster(&fixture.db, EVENT, T1).unwrap();
+    start_queue_event(&fixture.db, EVENT, T2).unwrap();
+    skip(&fixture.db, EVENT, &user(0), T2 + 1).unwrap();
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &user(0), SlashCommand::Status).await;
+    let status = dm_starting(&discord, &user(0), "Test Swap: You have edited").content;
+    assert!(
+        status.contains("The next offer arrives here when the queue has a track for you."),
+        "{status}"
+    );
+    assert!(!status.contains("plan"), "{status}");
+}
+
+// scenario: Every file ask in the private thread mentions the bot
+#[tokio::test]
+async fn the_status_seed_ask_marks_the_file_ask() {
+    let (service, discord, db, _directory) = service(signup_open());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    discord.close_dms(DiscordUserId::new(user_id));
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-2", "token"),
+            user_id: DiscordUserId::new(user_id),
+            guild_id: None,
+            author_name: None,
+            command: SlashCommand::Status,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let db = db.lock().unwrap();
+    let flagged = DeliveryRepo::pending(db.conn(), 100)
+        .unwrap()
+        .into_iter()
+        .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+        .any(|delivery| match delivery {
+            swap_engine::PendingDelivery::ButtonDm {
+                content, file_ask, ..
+            }
+            | swap_engine::PendingDelivery::Dm {
+                content, file_ask, ..
+            } => content.contains("Send one track file in this chat") && file_ask,
+            _ => false,
+        });
+    assert!(flagged, "the status seed ask is a file ask");
+}
+
+// scenario: Every file ask in the private thread mentions the bot
+#[tokio::test]
+async fn the_seed_replacement_replay_marks_the_file_ask() {
+    let fixture = signup_open();
+    join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            display_name: "User 0",
+            timezone: "UTC",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(0),
+        },
+        T0,
+    )
+    .unwrap();
+    let (service, discord, db, _directory) = service(fixture);
+    discord.close_dms(DiscordUserId::new(user(0)));
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-2", "token"),
+            user_id: DiscordUserId::new(user(0)),
+            guild_id: None,
+            author_name: None,
+            command: SlashCommand::Join,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let db = db.lock().unwrap();
+    let flagged = DeliveryRepo::pending(db.conn(), 100)
+        .unwrap()
+        .into_iter()
+        .filter_map(|row| swap_engine::PendingDelivery::decode(&row.payload).ok())
+        .any(|delivery| match delivery {
+            swap_engine::PendingDelivery::Dm {
+                content, file_ask, ..
+            } => content.contains("replaces it") && file_ask,
+            _ => false,
+        });
+    assert!(flagged, "the seed replacement replay is a file ask");
 }

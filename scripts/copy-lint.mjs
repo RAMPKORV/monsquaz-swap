@@ -136,7 +136,7 @@ const retired = [
   {
     id: "seed-ask",
     pattern: /Send your seed here/,
-    use: '"Send one track file in this DM"',
+    use: '"Send one track file in this chat"',
   },
   {
     id: "hours-unit",

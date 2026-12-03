@@ -16,6 +16,8 @@ import { Icon } from "../../icons";
  */
 export function HostFilesCard({ onOpenHandover }: { onOpenHandover: () => void }) {
   const [runbookReason, setRunbookReason] = useState<string | null>("Checking what is ready…");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [readinessAttempt, setReadinessAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -23,12 +25,21 @@ export function HostFilesCard({ onOpenHandover }: { onOpenHandover: () => void }
   useEffect(() => {
     let live = true;
     loadExportReadiness()
-      .then((next) => live && setRunbookReason(next.runbook ?? null))
-      .catch((error: unknown) => live && setRunbookReason(describeHostError(error).message));
+      .then((next) => {
+        if (live) {
+          setRunbookReason(next.runbook ?? null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (live) {
+          setRunbookReason(describeHostError(error).message);
+          setLoadFailed(true);
+        }
+      });
     return () => {
       live = false;
     };
-  }, []);
+  }, [readinessAttempt]);
 
   async function downloadRunbook() {
     setBusy(true);
@@ -87,7 +98,19 @@ export function HostFilesCard({ onOpenHandover }: { onOpenHandover: () => void }
           </p>
           {runbookReason ? (
             <p className="field-help" id="runbook-reason">
-              {runbookReason}
+              {runbookReason}{" "}
+              {loadFailed ? (
+                <Button
+                  variant="quiet"
+                  onClick={() => {
+                    setRunbookReason("Checking what is ready…");
+                    setLoadFailed(false);
+                    setReadinessAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  Retry
+                </Button>
+              ) : null}
             </p>
           ) : null}
         </div>

@@ -823,8 +823,16 @@ export async function demoHandover(scenario: Scenario): Promise<HandoverSheet> {
 export function demoHandoverFile(sheet: HandoverSheet, format: "csv" | "html"): string {
   const cell = (value: string | number | null) => (value === null ? "" : String(value));
   const time = (at: number | null) => (at === null ? "" : formatInstant(at));
+  const queue = sheet.header.mode === "Queue";
+  // D-124: a queue sheet names Step N rows and labels the seed row.
+  const turn = (row: HandoverSheet["rows"][number]) =>
+    queue ? (row.step != null ? `Step ${row.step}` : "seed") : `Round ${row.round}`;
+  const late = sheet.lateCells ?? [];
+  const isLate = (row: HandoverSheet["rows"][number]) =>
+    row.status === "submitted" &&
+    late.some((entry) => entry.round === row.round && entry.trackCode === row.trackCode);
   const columns = [
-    "Round",
+    "Turn",
     "Track",
     "Title",
     "Person editing now",
@@ -834,9 +842,10 @@ export function demoHandoverFile(sheet: HandoverSheet, format: "csv" | "html"): 
     "Deadline",
     "File SHA-256",
     "Versions",
+    "Late",
   ];
   const rows = sheet.rows.map((row) => [
-    row.round,
+    turn(row),
     row.trackCode,
     cell(row.title),
     cell(row.holder),
@@ -846,6 +855,7 @@ export function demoHandoverFile(sheet: HandoverSheet, format: "csv" | "html"): 
     time(row.deadlineAt),
     cell(row.fileSha256),
     row.versionCount,
+    isLate(row) ? "yes" : "",
   ]);
   if (format === "csv") {
     const escape = (value: string) =>

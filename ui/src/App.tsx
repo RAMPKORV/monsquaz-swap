@@ -246,9 +246,34 @@ export default function App() {
       setHideNamesState(false);
     }
   }, [revealPackage?.published]);
+  // D-124: leaving the reveal restores the host's pre-reveal choice. Only a
+  // change made inside the reveal stays.
+  const preRevealHidden = useRef<boolean | null>(null);
+  const revealHideChosen = useRef(false);
+  // D-124: Hide names masks bare names too, so the mission mask knows every
+  // person the snapshot names: holders, late seeds, and seed reviewers.
+  const missionPeople = useMemo(() => {
+    const found = new Set<string>();
+    for (const decision of mission?.decisions ?? []) {
+      if (decision.holderName) found.add(decision.holderName);
+    }
+    for (const seed of mission?.lateSeeds ?? []) found.add(seed.displayName);
+    for (const review of mission?.seedReviews ?? []) found.add(review.displayName);
+    for (const hole of mission?.holes ?? []) found.add(hole.displayName);
+    for (const entry of mission?.activity ?? []) {
+      for (const person of entry.people ?? []) found.add(person);
+    }
+    return [...found].filter(Boolean);
+  }, [mission]);
   const trackNames = useMemo<TrackNames>(
-    () => ({ owners: mission?.trackOwners ?? {}, hidden: hideNames, setHidden: setHideNames }),
-    [mission?.trackOwners, hideNames, setHideNames],
+    () => ({
+      owners: mission?.trackOwners ?? {},
+      people: missionPeople,
+      mode: mission?.event?.mode ?? "Classic",
+      hidden: hideNames,
+      setHidden: setHideNames,
+    }),
+    [mission?.trackOwners, mission?.event?.mode, missionPeople, hideNames, setHideNames],
   );
   const [settings, setSettings] = useState<HostSettings | null>(null);
   const [originalSettings, setOriginalSettings] = useState<HostSettings | null>(null);
@@ -584,10 +609,29 @@ export default function App() {
 
   // The reveal always opens stream-safe. An explicit `stream=0` is a review
   // override for the design gate; it is not a participant or host control.
+  // D-124: the pre-reveal value returns when the host leaves the reveal.
   useEffect(() => {
-    if (view === "reveal" && new URLSearchParams(window.location.search).get("stream") !== "0") {
-      setHideNamesState(true);
+    if (view === "reveal") {
+      if (preRevealHidden.current === null) {
+        preRevealHidden.current = hideNames;
+        revealHideChosen.current = false;
+        if (new URLSearchParams(window.location.search).get("stream") !== "0") {
+          setHideNamesState(true);
+        }
+      }
+      return;
     }
+    if (preRevealHidden.current !== null) {
+      const previous = preRevealHidden.current;
+      preRevealHidden.current = null;
+      if (!revealHideChosen.current) {
+        setHideNamesState(previous);
+      }
+      revealHideChosen.current = false;
+    }
+    // The entry value is captured once; a change inside Reveal is the host's
+    // own choice and stays.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
   useEffect(() => {
@@ -728,10 +772,15 @@ export default function App() {
     if (view !== "reveal" || isDemoMode()) {
       return;
     }
-    const timer = window.setInterval(() => {
+    const load = () =>
       loadRevealPackage(scenario)
         .then(setRevealPackage)
         .catch(() => undefined);
+    // Opening Reveal loads the package now, so a queue that just finished
+    // does not show yesterday's blockers for up to 30 seconds (D-124).
+    void load();
+    const timer = window.setInterval(() => {
+      void load();
     }, 30_000);
     return () => window.clearInterval(timer);
   }, [view, scenario]);
@@ -835,6 +884,7 @@ export default function App() {
     if (label === "Set up Round 1" || label === "Set up joining") {
       const heading = document.getElementById("seed-round-title");
       heading?.scrollIntoView({ block: "start" });
+      window.requestAnimationFrame(() => document.getElementById("seed-deadline")?.focus());
       setToast(
         label === "Set up joining"
           ? "Choose the starter pack and when joining closes, then open joining."
@@ -1561,8 +1611,12 @@ export default function App() {
   async function handleReopenSeedRound(deadlineAt: number) {
     const step = mission?.event?.mode === "Queue" ? "joining" : "Round 1";
     try {
-      await reopenSeedRound(deadlineAt);
-      setToast(`${capital(step)} is open again. The join message works until the new deadline.`);
+      const result = await reopenSeedRound(deadlineAt);
+      const setAside =
+        result.voidedPlan != null ? ` The draft schedule v${result.voidedPlan} was set aside.` : "";
+      setToast(
+        `${capital(step)} is open again.${setAside} The join message works until the new deadline.`,
+      );
       void refreshMission();
     } catch (error) {
       showError(`Could not reopen ${step}. ${errorDetail(error)}`);
@@ -1879,7 +1933,10 @@ export default function App() {
         data={revealPackage}
         streamSafe={hideNames}
         audio={mission?.audio}
-        onStreamSafeChange={setHideNames}
+        onStreamSafeChange={(hidden) => {
+          revealHideChosen.current = true;
+          setHideNames(hidden);
+        }}
         onAction={(message) => {
           if (message === "Open event setup") {
             void notify(message);
@@ -2410,6 +2467,9 @@ export function lifecycleState(mission: MissionControl | null, botConfigured = t
     return lifecycleItems.map(() => "next");
   }
   const stage = event?.stage;
+  // D-124: in queue mode the Schedule review step is the Queue page, but the
+  // Start queue action lives on Mission control. No nav item is current then.
+  const queueScheduleReview = stage === "Schedule review" && event?.mode === "Queue";
   const revealReady =
     stage === "Reveal" ||
     mission?.nextAction?.actionLabel === "Reveal event" ||
@@ -2426,12 +2486,15 @@ export function lifecycleState(mission: MissionControl | null, botConfigured = t
       : stage === "Join phase"
         ? 2
         : stage === "Schedule review"
-          ? 3
+          ? queueScheduleReview
+            ? null
+            : 3
           : revealReady && stage !== "Reveal"
             ? 4
             : null;
   // A published reveal finishes every step.
-  const doneThrough = stage === "Reveal" ? 4 : current === null ? 3 : current - 1;
+  const doneThrough =
+    stage === "Reveal" ? 4 : current === null ? (queueScheduleReview ? 2 : 3) : current - 1;
   return lifecycleItems.map((_, index) =>
     index + 1 === current ? "current" : index + 1 <= doneThrough ? "done" : "next",
   );

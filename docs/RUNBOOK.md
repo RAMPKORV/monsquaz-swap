@@ -22,7 +22,8 @@ does not have. Do not rely on that step. Use the workaround in the same step.
    bot name.
 4. Invite the bot with the generated link. Use the minimum permissions.
 5. Turn off "Public Bot" for a private host bot.
-6. Map the announcement, chat, reveal, and help channels.
+6. Map the announcement, reveal, and host channels. These are the three
+   channels that the app sends to.
 7. Send the test DM. Fix your own DM settings if it fails.
 
 The app stores the token in the OS keychain. It never shows the token again.
@@ -96,17 +97,19 @@ Queue mode:
    During the event it shows the actual holder.
 4. Keep one copy offline. The sheet rebuilds the event if a ZIP is lost.
 
-The last three columns are the change summary. Only the host sees it before
-the reveal. A participant message never has it.
+The first column is the turn. Rounds mode reads "Round 3". Queue mode reads
+"Step 1", and the seed row reads "seed" (D-124). The last column marks a file
+that arrived late. The three columns before it are the change summary. Only
+the host sees it before the reveal. A participant message never has it.
 
-The sheet has one row for each track and round. A gap row has no holder. A
+The sheet has one row for each track and turn. A gap row has no holder. A
 fill-in row names the fill-in and sets `fill_in` to `yes`.
 
 The CSV columns are, in order:
 
 | Column | Meaning |
 |---|---|
-| `round` | The round. R1 is Round 1. |
+| `turn` | The turn. Rounds mode: Round 1 to Round N. Queue mode: Step 1 to Step N, or seed. |
 | `track_code` | The track code. |
 | `title` | The title, when the host set one. |
 | `holder` | The person who holds the cell now, or the planned person. |
@@ -119,6 +122,7 @@ The CSV columns are, in order:
 | `length` | The length of the file as `m:ss`. Empty when the app did not measure it. |
 | `change` | What the edit changed: the length, the samples, and the patterns. `not measured` when the app has no facts for the file. |
 | `new_names` | The sample names and instrument names that are new in this file. Read them: a name can give a person away. |
+| `late` | yes when the file arrived after the turn deadline. |
 
 The event block before the table names the event, the mode, the schedule
 version, and the export time. The CSV uses UTC and a fixed
@@ -164,7 +168,7 @@ pages. It has no script.
 ## 7. Reveal
 
 1. Export the runbook from Mission control, beside the handover sheet.
-2. Open the presenter window. Turn on stream-safe mode.
+2. Open the Reveal show tab. Turn on stream-safe mode.
 3. Run the release stream. Show the lineage, play R1, then the final.
 4. Finish the stream.
 5. Press Reveal. The app publishes to the whole server.

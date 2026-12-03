@@ -278,7 +278,7 @@ pub fn extend_seed_deadline(
             ),
             _ => (
                 format!(
-                    "The {deadline} moved. Send one track file in this DM before <t:{deadline_at}:f>."
+                    "The {deadline} moved. Send one track file in this chat before <t:{deadline_at}:f>."
                 ),
                 true,
             ),
@@ -298,14 +298,22 @@ pub fn extend_seed_deadline(
     Ok(deadline_at)
 }
 
-/// Reopen Round 1 before the schedule starts. Draft plans are void. Existing
-/// seeds stay. The host sets a new deadline.
+/// What a reopened Round 1 changed that the host must confirm first (D-124).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReopenOutcome {
+    /// The plan version that the reopen voided, when a draft plan existed.
+    pub voided_plan: Option<u32>,
+}
+
+/// Reopen Round 1 before the schedule starts. A draft plan is void, and the
+/// outcome reports it so the host app asks for the confirmation first
+/// (D-124). Existing seeds stay. The host sets a new deadline.
 pub fn reopen_seed_round(
     db: &Db,
     event_id: &str,
     deadline_at: i64,
     now: i64,
-) -> Result<(), EngineError> {
+) -> Result<ReopenOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     let settings = parse_settings(&event)?;
     let action = first_step_action(&settings, "reopen Round 1", "reopen joining");
@@ -331,8 +339,10 @@ pub fn reopen_seed_round(
             expected: "schedule review",
         });
     }
+    let mut voided_plan = None;
     if let Some(plan) = PlanRepo::latest(&transaction, event_id)? {
         PlanRepo::void(&transaction, event_id, plan.version, now)?;
+        voided_plan = Some(plan.version);
     }
     let participants = ParticipantRepo::list_for_event(&transaction, event_id)?;
     for mut participant in participants {
@@ -369,7 +379,7 @@ pub fn reopen_seed_round(
             .to_string(),
     )?;
     commit(transaction)?;
-    Ok(())
+    Ok(ReopenOutcome { voided_plan })
 }
 
 /// The host adds a person with a seed file on their behalf. This works in
@@ -1211,6 +1221,7 @@ pub fn reject_late_seed_as(
     if seed.status != "pending" {
         return Err(EngineError::LateSeedNotPending);
     }
+    let queue = parse_settings(&event)?.mode == Mode::Queue;
     LateSeedRepo::set_status(&transaction, event_id, late_seed_id, "rejected", now)?;
     AuditRepo::insert(
         &transaction,
@@ -1229,7 +1240,7 @@ pub fn reject_late_seed_as(
         event_id,
         &Effect::Dm {
             user_id: seed.user_id.clone(),
-            content: crate::copy::SEED_NOT_ADDED.to_string(),
+            content: crate::copy::seed_not_added(queue).to_string(),
             file_ask: false,
         },
         now,

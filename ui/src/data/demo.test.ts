@@ -2,17 +2,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  demoHandover,
-  demoHandoverFile,
-  demoMissionControl,
-  type Fixture,
-} from "./demo";
-import {
-  demoPause,
-  demoResume,
-  resetDemoEvent,
-} from "./demoStore";
+import { demoHandover, demoHandoverFile, demoMissionControl, type Fixture } from "./demo";
+import { demoPause, demoResume, resetDemoEvent } from "./demoStore";
 import { nowSecs } from "../format";
 
 const directory = join(__dirname, "fixtures");
@@ -71,9 +62,7 @@ describe("engine fixtures", () => {
           if (!cell.participantId) {
             continue;
           }
-          expect(cell.participantId, `${fixture.state} own track`).not.toBe(
-            track.ownerId,
-          );
+          expect(cell.participantId, `${fixture.state} own track`).not.toBe(track.ownerId);
           const pair = `${track.trackCode}:${cell.participantId}`;
           expect(seen.has(pair), `${fixture.state} repeat ${pair}`).toBe(false);
           seen.add(pair);
@@ -86,10 +75,7 @@ describe("engine fixtures", () => {
     for (const fixture of fixtures) {
       for (const row of fixture.views.people.rows) {
         expect(["Participant", "Fill-in"], fixture.state).toContain(row.role);
-        expect(
-          ["Ready", "Paused", "Left", "Removed"],
-          fixture.state,
-        ).toContain(row.status);
+        expect(["Ready", "Paused", "Left", "Removed"], fixture.state).toContain(row.status);
         expect(row.joinedAt, `${fixture.state}: ${row.displayName}`).toBeGreaterThan(0);
         expect(row.handoffsUsed).toBeGreaterThanOrEqual(0);
         expect(row.handoffsUsed).toBeLessThanOrEqual(row.maxHandoffs);
@@ -139,14 +125,10 @@ describe("engine fixtures", () => {
     expect(
       mission.decisions.filter(
         (decision) =>
-          decision.dueAt != null &&
-          decision.dueAt > pausedAt &&
-          decision.dueAt <= nowSecs(),
+          decision.dueAt != null && decision.dueAt > pausedAt && decision.dueAt <= nowSecs(),
       ),
     ).toEqual([]);
-    expect(mission.decisions.some((decision) => decision.kind === "Deadline")).toBe(
-      false,
-    );
+    expect(mission.decisions.some((decision) => decision.kind === "Deadline")).toBe(false);
   });
 
   // MSW-113: the engine moves every open deadline by the pause length.
@@ -159,35 +141,69 @@ describe("engine fixtures", () => {
     demoPause(nowSecs());
     demoResume(shiftSecs);
     const after = await demoMissionControl("default");
-    expect(after.event?.roundDeadlineAt).toBe(
-      (before.event?.roundDeadlineAt ?? 0) + shiftSecs,
-    );
-    expect(after.event?.seedDeadlineAt).toBe(
-      (before.event?.seedDeadlineAt ?? 0) + shiftSecs,
-    );
-    const deadlineBefore = before.decisions.find(
-      (decision) => decision.kind === "Deadline",
-    );
-    const deadlineAfter = after.decisions.find(
-      (decision) => decision.id === deadlineBefore?.id,
-    );
-    expect(deadlineAfter?.dueAt).toBe(
-      (deadlineBefore?.dueAt ?? 0) + shiftSecs,
-    );
+    expect(after.event?.roundDeadlineAt).toBe((before.event?.roundDeadlineAt ?? 0) + shiftSecs);
+    expect(after.event?.seedDeadlineAt).toBe((before.event?.seedDeadlineAt ?? 0) + shiftSecs);
+    const deadlineBefore = before.decisions.find((decision) => decision.kind === "Deadline");
+    const deadlineAfter = after.decisions.find((decision) => decision.id === deadlineBefore?.id);
+    expect(deadlineAfter?.dueAt).toBe((deadlineBefore?.dueAt ?? 0) + shiftSecs);
   });
 
   // MSW-277: a preview build writes the sheet it shows, not an empty file.
-  it("writes the handover sheet as a CSV and as a printable page", async () => {    const sheet = await demoHandover("default");
+  it("writes the handover sheet as a CSV and as a printable page", async () => {
+    const sheet = await demoHandover("default");
     const lines = demoHandoverFile(sheet, "csv").trim().split("\r\n");
     expect(lines).toHaveLength(sheet.rows.length + 1);
     expect(lines[0]).toBe(
-      "Round,Track,Title,Person editing now,Planned person,Status,Fill-in,Deadline,File SHA-256,Versions",
+      "Turn,Track,Title,Person editing now,Planned person,Status,Fill-in,Deadline,File SHA-256,Versions,Late",
     );
     expect(lines[1]!.split(",")[1]).toBe(sheet.rows[0]!.trackCode);
     const page = demoHandoverFile(sheet, "html");
     expect(page.startsWith("<!doctype html>")).toBe(true);
     expect(page).toContain(sheet.header.eventName);
     expect(page).toContain(`${sheet.header.rows} rows`);
+  });
+
+  it("writes a queue sheet with Step rows and the late mark (D-124)", async () => {
+    const base = await demoHandover("default");
+    const sheet = {
+      ...base,
+      header: { ...base.header, mode: "Queue" as const },
+      rows: [
+        {
+          round: 1,
+          step: null,
+          trackCode: "S1",
+          title: null,
+          holder: "Mira",
+          plannedHolder: null,
+          status: "submitted" as const,
+          fillIn: false,
+          deadlineAt: null,
+          fileSha256: null,
+          versionCount: 1,
+        },
+        {
+          round: 2,
+          step: 1,
+          trackCode: "S2",
+          title: null,
+          holder: "Noor",
+          plannedHolder: null,
+          status: "submitted" as const,
+          fillIn: false,
+          deadlineAt: null,
+          fileSha256: null,
+          versionCount: 2,
+        },
+      ],
+      lateCells: [{ round: 2, trackCode: "S2" }],
+    };
+    const lines = demoHandoverFile(sheet, "csv").trim().split("\r\n");
+    expect(lines[0]).toContain("Turn,Track");
+    expect(lines[1]!.startsWith("seed,")).toBe(true);
+    expect(lines[2]!.startsWith("Step 1,")).toBe(true);
+    expect(lines[2]!.endsWith(",yes")).toBe(true);
+    expect(demoHandoverFile(sheet, "html")).toContain("<td>Step 1</td>");
   });
 
   it("uses realistic names", () => {

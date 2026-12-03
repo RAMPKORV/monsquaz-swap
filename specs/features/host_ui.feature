@@ -509,3 +509,87 @@ Feature: Host interface
     And a switch between A and B keeps the playback position
     And both versions play from opaque preview URLs
     And the dialog shows the change summary
+
+  Scenario: The phase stepper labels stay visible at 640 px and 200% zoom
+    Given an event in the join phase
+    When the host opens mission control at 640 px
+    Then the four phase labels stay visible
+    And each label stays inside the window
+    And no label clips
+
+  Scenario: Hide names masks every person the mission names
+    Given an active event with seed owners, editors, and a late seed
+    When the host turns on Hide names
+    Then the event facts name no person
+    And the pack review names no person
+    And the late seed title names no person
+    And the decision titles name no person
+
+  Scenario: Queue destructive dialogs name the step
+    Given a queue event where a person edits a track
+    When the host opens the leave, remove, or ban dialog
+    Then the dialog names the track as "Mira's track · Step 1"
+    And the dialog names no round
+
+  Scenario: The skip confirmation names the track and the step
+    Given a queue event where a person holds a track
+    When the host selects Skip their turn
+    Then the confirmation title names the track and the step
+    And the sentence names the track and the step
+
+  Scenario: A queue join message never asks for a track count
+    Given a queue event with no starter pack
+    When the host reads the join instructions
+    Then step 2 says that the bot takes the first track
+    And step 2 says that the host sets the track count
+    And step 2 does not ask the person how many tracks to edit
+
+  Scenario: A rounds late seed joins the event
+    Given a rounds event with a late seed
+    When the host opens mission control
+    Then the late seed card says that Accept adds the track and the person to the event
+    And the late seed card does not say "to the queue"
+
+  Scenario: The compare view puts focus on Play
+    Given a submitted turn
+    When the host opens Compare before/after
+    Then the Play control has focus
+    And Space starts playback
+    And A and B switch the version
+
+  Scenario: Leaving the reveal restores the pre-reveal Hide names value
+    Given mission control with Hide names off
+    When the host opens the reveal show and then leaves it
+    Then Hide names is off again
+
+  Scenario: Reopen Round 1 asks before it sets the draft schedule aside
+    Given a classic event in the schedule review with a draft schedule
+    When the host selects "Reopen Round 1"
+    Then the app asks for confirmation
+    And the confirmation says that the draft schedule is set aside
+    And the app sends the reopen only after the host confirms
+
+  Scenario: The Draft next step opens Round 1 from the card
+    Given a saved event that has not opened Round 1
+    When the host opens mission control
+    Then the What needs you card shows the next action for Round 1
+    And the action moves the host to the deadline field
+
+  Scenario: Queue mode marks no nav step current during the schedule review
+    Given a queue event whose joining is closed
+    When the host opens the schedule review
+    Then the Queue nav item is not current
+    And the sidebar keeps Mission control as the place to start the queue
+
+  Scenario: The queue host downloads the runbook without a schedule
+    Given a queue event with no schedule
+    When the host opens the host files
+    Then the runbook download is available
+    And the app names no missing schedule
+
+  Scenario: A queue reveal is blocked while the queue still has turns
+    Given a queue event with a turn still out
+    When the host opens the reveal preview
+    Then Publish reveal is not available
+    And the page names the tracks that are still out
+    And the page says that Publish opens when the queue is done

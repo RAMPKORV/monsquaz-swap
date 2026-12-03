@@ -151,7 +151,7 @@
   @include mx.stack(var(--space-2));
   margin: var(--space-1) 0 0;
   padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--line-strong);
-  border-radius: 4px;
+  border-left: var(--border-strong) solid var(--line-strong);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }

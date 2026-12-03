@@ -66,6 +66,14 @@ else
   skip prettier "ui/node_modules is empty; run pnpm install"
 fi
 
+# The SCSS lint runs in the UI CI job; run it here too, so a local lint run
+# catches a new raw value before CI does.
+if [ -f ui/node_modules/stylelint/package.json ]; then
+  pass scss node scripts/lint-scss.mjs
+else
+  skip scss "ui/node_modules is empty; run pnpm install"
+fi
+
 # --- Python: Ruff -----------------------------------------------------------
 if command -v ruff >/dev/null 2>&1; then
   pass ruff node scripts/lint-ruff.mjs "${mode_args[@]}"

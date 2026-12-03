@@ -21,8 +21,8 @@
 /* D-115: the band names the phase. Each step keeps a 3px bar of the band
    colour above its label: done and current fill it, a later step stays a line. */
 .phase-stepper {
-  background: var(--surface);
   border-bottom: var(--border-hairline) solid var(--line);
+  background: var(--surface);
 }
 
 .phase-stepper ol {
@@ -35,10 +35,10 @@
 
 .phase-stepper__step {
   padding: var(--space-1) var(--space-4);
-  border-top: 3px solid var(--line);
+  border-top: var(--border-strong) solid var(--line);
   color: var(--muted);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .phase-stepper__step--done {
@@ -46,9 +46,9 @@
 }
 
 .phase-stepper__step--current {
-  border-top-color: var(--action);
   color: var(--text);
-  font-weight: 800;
+  font-weight: var(--weight-bold);
+  border-top-color: var(--action);
 }
 
 .brand {

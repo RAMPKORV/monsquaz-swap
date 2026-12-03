@@ -9225,6 +9225,9 @@ pub struct UnresolvedTurn {
     pub participant_id: String,
     /// Why the turn still needs the host, in words.
     pub reason: &'static str,
+    /// True while a person still holds the turn (offered, claimed, or
+    /// overdue). A held turn never passes by itself: the host decides.
+    pub held: bool,
 }
 
 /// Every planned turn in one exchange round index that has no resolution yet
@@ -9330,12 +9333,14 @@ fn unresolved_in_round(
                 track_code: row.track_code.clone(),
                 participant_id: row.participant_id.clone(),
                 reason: "the offer expired",
+                held: false,
             }),
             Some(_) => unresolved.push(UnresolvedTurn {
                 round: round_index + 2,
                 track_code: row.track_code.clone(),
                 participant_id: row.participant_id.clone(),
                 reason: "no final file",
+                held: true,
             }),
         }
     }
@@ -9353,7 +9358,11 @@ pub(crate) fn pass_stranded_round(
     now: i64,
 ) -> Result<(), EngineError> {
     for turn in unresolved_turns_conn(conn, event_id, round_index)? {
-        if crate::fill_in::no_fill_in_candidates(conn, event_id, &turn.track_code, round_index)? {
+        // A person still holds this turn. Passing it would end their turn
+        // without a host decision (invariant 5), so it blocks instead.
+        if !turn.held
+            && crate::fill_in::no_fill_in_candidates(conn, event_id, &turn.track_code, round_index)?
+        {
             crate::fill_in_chain::pass_in(
                 conn,
                 event_id,

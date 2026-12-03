@@ -4931,9 +4931,12 @@ fn first_tracks_line(seeded: usize, missing: usize) -> String {
 /// True when no person can take this unresolved turn, so a pass is the only
 /// resolution (MSW-253).
 fn turn_is_stranded(db: &Db, event_id: &str, turn: &swap_engine::UnresolvedTurn) -> bool {
-    swap_engine::fill_in_candidates(db, event_id, &turn.track_code, turn.round, now_secs())
-        .map(|candidates| candidates.is_empty())
-        .unwrap_or(false)
+    // A held turn is never stranded: the person can still send the file, and
+    // only the host ends it.
+    !turn.held
+        && swap_engine::fill_in_candidates(db, event_id, &turn.track_code, turn.round, now_secs())
+            .map(|candidates| candidates.is_empty())
+            .unwrap_or(false)
         && swap_engine::fill_in_passable(db, event_id, &turn.track_code, turn.round)
             .unwrap_or(false)
 }
@@ -10851,6 +10854,40 @@ mod tests {
             .unwrap();
         assert_eq!(person.timezone, "America/New_York");
         assert_eq!(person.readiness, swap_core::Readiness::Paused);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // A turn that a person still holds always blocks the reveal, even when
+    // nobody else could take it: only the host ends a held turn.
+    #[test]
+    fn a_held_overdue_turn_blocks_the_reveal() {
+        let (db, directory, event_id) = running_event("held-blocks", "Strict");
+        let now = now_secs();
+        swap_engine::start_event(&db, &event_id, now).unwrap();
+        open_round(&db, &event_id, 0, now + 1).unwrap();
+        let active = AssignmentRepo::list_active(db.conn(), &event_id).unwrap();
+        for turn in &active {
+            AssignmentRepo::update_status(db.conn(), &turn.id, AssignmentStatus::Overdue, now + 2)
+                .unwrap();
+        }
+        let unresolved = swap_engine::unresolved_turns(&db, &event_id, 0).unwrap();
+        assert!(!unresolved.is_empty());
+        assert!(unresolved.iter().all(|turn| turn.held));
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Classic,
+        )
+        .unwrap();
+        for turn in &active {
+            assert!(
+                blockers
+                    .iter()
+                    .any(|blocker| blocker.track_code.as_deref() == Some(turn.track_code.as_str())),
+                "a held turn blocks the reveal: {blockers:?}"
+            );
+        }
         fs::remove_dir_all(directory).unwrap();
     }
 

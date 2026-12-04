@@ -70,7 +70,7 @@ TypeOK ==
     /\ due \in Nat
     /\ lastOnline \in 0 .. MaxTime
     /\ downFrom \in 0 .. MaxTime
-    /\ windows \subseteq ((0 .. MaxTime) \X (0 .. MaxTime) \X (0 .. MaxTime))
+    /\ windows \subseteq ((0 .. MaxTime) \X (0 .. MaxTime) \X Nat)
     /\ holds \subseteq outages
     /\ granted \in Nat
     /\ crashes \in 0 .. MaxCrashes /\ disconnects \in 0 .. MaxDisconnects

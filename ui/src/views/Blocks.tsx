@@ -148,6 +148,7 @@ export function BanDialog({
   eventName,
   fillInFlow = "host_appoints",
   mode = "Classic",
+  queueStopped = false,
   onClose,
   onBanned,
 }: {
@@ -156,6 +157,8 @@ export function BanDialog({
   /** What happens to a held track: the one sentence the dialogs share. */
   fillInFlow?: "host_appoints" | "auto_chain" | "host_list";
   mode?: "Classic" | "Queue";
+  /** D-126: a stopped queue sends no more offers. */
+  queueStopped?: boolean;
   onClose: () => void;
   onBanned: (people: PeopleData) => void;
 }) {
@@ -170,7 +173,9 @@ export function BanDialog({
   const turn = row.holding
     ? `Their turn on ${track.name(row.holding.trackCode, row.holding.roundNo)} is revoked. ${
         mode === "Queue"
-          ? "The track goes back to the queue."
+          ? queueStopped
+            ? "The queue is stopped, so the track stays out."
+            : "The track goes back to the queue."
           : fillInFlow === "auto_chain"
             ? "The track goes on to its next person unchanged."
             : "The track becomes an empty spot until you choose a fill-in, or pass the track on unchanged."
@@ -405,7 +410,14 @@ export function BlockDialog({
 }
 
 /** The Settings card: every block, one Unblock per entry, and a way to add one. */
-export function BlockedPeopleCard({ timezone }: { timezone?: string }) {
+export function BlockedPeopleCard({
+  timezone,
+  onUnblocked,
+}: {
+  timezone?: string;
+  /** D-127: refresh the roster, so a removed person's Restore is live. */
+  onUnblocked?: () => void;
+}) {
   const [entries, setEntries] = useState<BlockEntry[] | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [open, setOpen] = useState(
@@ -431,6 +443,9 @@ export function BlockedPeopleCard({ timezone }: { timezone?: string }) {
     setProblem(null);
     try {
       setEntries((await unblockPerson(entry.userId, entry.eventId)).entries);
+      // D-127: the removed row still carries the old blocked flag until the
+      // roster loads again, so the Restore action would stay out of reach.
+      onUnblocked?.();
     } catch (error) {
       setProblem(errorText(error, `${entry.displayName} was not unblocked. Try again.`));
     } finally {

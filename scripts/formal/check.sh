@@ -325,6 +325,14 @@ run_claim_mutation "auto-skip without the opt-in" "NoAutoSkipWithoutOptIn" \
     /\ autoSkipOn' \
   '    /\ AutoSkipGrace > 0
     /\ TRUE'
+# D-126: a pause also freezes the auto-skip.
+run_claim_mutation "the auto-skip ignores the pause" "NoAutoSkipWhilePaused" \
+  '    /\ AutoSkipGrace > 0
+    /\ autoSkipOn
+    /\ ~paused' \
+  '    /\ AutoSkipGrace > 0
+    /\ autoSkipOn
+    /\ TRUE'
 # Late files are marked, also when the host adds them.
 run_claim_mutation "a late file is not marked" "EveryLateFileMarked" \
   '/\ late'"'"' = late \cup {<<t, p>>}' '/\ late'"'"' = late'
@@ -521,6 +529,21 @@ run_reveal_queue_mutation "a paused event finishes its queue" "NoPausedFinish" \
     /\ settled = Tracks' \
   '    /\ eventState \in {"active", "paused"}
     /\ settled = Tracks'
+# D-124: a finished queue settles only tracks that a turn resolved.
+run_reveal_mutation "a track settles without work" "SettledWasWorked" \
+  'Settle(t) ==
+    /\ eventState = "active"
+    /\ t \in worked' \
+  'Settle(t) ==
+    /\ eventState = "active"
+    /\ TRUE'
+run_reveal_mutation "a settled track is claimed again" "SettledIsFinal" \
+  'Claim(t, p) ==
+    /\ eventState = "active"
+    /\ t \notin settled' \
+  'Claim(t, p) ==
+    /\ eventState = "active"
+    /\ TRUE'
 run_reveal_mutation "a blocked press publishes without a new press" "NoBlockedPressPublishes" \
   '    /\ hostEligible
     /\ ReadyToPublish' \
@@ -726,6 +749,14 @@ run_queue_mutation "a deadline opens a decision while paused" "NoDecisionWhilePa
 run_queue_mutation "auto-skip ignores the grace" "AutoSkipAfterGrace" \
   '    /\ now >= claim_at[t][p] + AutoSkipGrace' \
   '    /\ now >= claim_at[t][p]'
+# D-126: a pause also freezes the auto-skip.
+run_queue_mutation "the auto-skip fires while paused" "NoAutoSkipWhilePaused" \
+  'MissClaimed(t, p) ==
+    /\ autoSkip
+    /\ eventState = "active"' \
+  'MissClaimed(t, p) ==
+    /\ autoSkip
+    /\ TRUE'
 run_queue_mutation "a claim records the real clock while paused" "ClaimWithinWindow" \
   '    /\ claim_at'"'"' = [claim_at EXCEPT ![t][p] = Clock]' \
   '    /\ claim_at'"'"' = [claim_at EXCEPT ![t][p] = now]'

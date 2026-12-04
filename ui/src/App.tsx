@@ -1404,7 +1404,9 @@ export default function App() {
         setToast(
           action === "missed"
             ? mission?.event?.mode === "Queue"
-              ? `${track} goes back to the queue.`
+              ? mission.queueOverview?.stopped
+                ? `The queue is stopped, so ${track} stays out.`
+                : `${track} goes back to the queue.`
               : flow === "auto_chain"
                 ? `${track} moves on to its next person.`
                 : `${track} has no one now. Choose a fill-in, or pass the track on unchanged.`
@@ -1988,6 +1990,7 @@ export default function App() {
         onAddPerson={handleAddPerson}
         onOpenSettings={() => setView("settings")}
         timezone={settings?.timezone}
+        queueStopped={mission?.queueOverview?.stopped === true}
       />
     ) : view === "plan" && mission?.event?.mode === "Queue" && mission.queueOverview ? (
       <QueueView
@@ -2131,6 +2134,12 @@ export default function App() {
         onBotLock={handleBotLock}
         onOpenDecisions={() => setView("mission")}
         onOpenPeople={() => setView("people")}
+        onUnblocked={() => {
+          // D-127: the People rows cache the blocked flag, so reload the
+          // roster now and the Restore action is live when the host returns.
+          void refreshPeople();
+          void refreshMission({ quiet: true });
+        }}
         backupRefresh={backupRefresh}
         mode={mission?.event?.mode}
         eventName={mission?.event?.name}

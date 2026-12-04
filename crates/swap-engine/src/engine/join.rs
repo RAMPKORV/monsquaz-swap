@@ -563,6 +563,7 @@ pub fn add_seeded_person_as(
         },
     )?;
     FileRepo::insert(&transaction, &file)?;
+    crate::inbound::remember_file_source(&transaction, request.event_id, &code, now * 1_000)?;
     AuditRepo::insert(
         &transaction,
         request.event_id,
@@ -604,9 +605,10 @@ pub fn add_seeded_person_as(
         let clock = deadline_clock(&transaction, request.event_id, now)?;
         let shift = (now - clock).max(0);
         let caption = match deadline {
-            Some(at) if at + shift > clock => {
-                pack_caption(&filename, at + shift, clock, &settings.track_extensions())
-            }
+            // The caption names the shifted deadline. It judges it at the real
+            // clock, so a deadline that already passed before the pause still
+            // reads as passed (D-126).
+            Some(at) => pack_caption(&filename, at + shift, now, &settings.track_extensions()),
             _ if settings.mode == crate::settings::Mode::Queue => {
                 format!("Starter pack {filename}. The host opens joining later.")
             }
@@ -1000,6 +1002,7 @@ pub fn join_with_seed_from(
     ParticipantRepo::upsert(&transaction, &participant)?;
     TrackRepo::insert(&transaction, &track)?;
     FileRepo::insert(&transaction, &file)?;
+    crate::inbound::remember_file_source(&transaction, request.event_id, &code, now * 1_000)?;
     enqueue_effect(&transaction, request.event_id, &receipt, now)?;
     commit(transaction)?;
     status_post::refresh_quietly(db, request.event_id, None, now);
@@ -1190,6 +1193,7 @@ pub fn accept_late_seed_as(
             extra_material: false,
         },
     )?;
+    crate::inbound::remember_file_source(&transaction, event_id, &seed.track_code, now * 1_000)?;
     LateSeedRepo::set_status(&transaction, event_id, late_seed_id, "accepted", now)?;
     AuditRepo::insert(
         &transaction,

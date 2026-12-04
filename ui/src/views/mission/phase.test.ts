@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   canCloseJoin,
+  canStopQueue,
+  queueTitlePassed,
   emptyTracksLine,
   nextSeedDeadline,
   passOnLine,
@@ -12,7 +14,7 @@ import {
   timelineLine,
 } from "./phase";
 import { setNow } from "../../format";
-import type { EventSummary } from "../../types";
+import type { EventSummary, QueueOverview } from "../../types";
 
 function event(overrides: Partial<EventSummary>): EventSummary {
   return {
@@ -130,6 +132,35 @@ describe("mission phase line", () => {
     expect(quietLine(event({ mode: "Queue", phase: "paused", stage: "Paused" }))).toBe(
       "Nothing needs you. The event is paused.",
     );
+  });
+
+  // R9 #3: a paused stopped queue keeps the server's pause-aware window.
+  // scenario: The paused title window reads the server answer
+  it("keeps the paused title window on the phase line", () => {
+    const paused = event({ mode: "Queue", phase: "paused", stage: "Paused" });
+    const window = {
+      done: false,
+      stopped: true,
+      openTurns: 1,
+      titlesDueAt: 1_795_798_800 - 3_600,
+      titlesPassed: false,
+    } as QueueOverview;
+    expect(missionPhaseLine(paused, "Europe/Stockholm", window)).toBe(
+      "Paused · the queue is stopped · the title window waits until you resume",
+    );
+    expect(
+      missionPhaseLine(paused, "Europe/Stockholm", { ...window, titlesPassed: true }),
+    ).toContain("the title window ended at");
+  });
+
+  // R9 #4: a present server answer wins. The wall-clock fallback serves only
+  // an older snapshot without the flag, and only while the event is not paused.
+  it("falls back to the wall clock only without the flag and without a pause", () => {
+    const due = { titlesDueAt: 1_795_798_800 - 9 * 3600 } as QueueOverview;
+    expect(queueTitlePassed(event({ mode: "Queue" }), due)).toBe(true);
+    expect(queueTitlePassed(event({ mode: "Queue", stage: "Paused" }), due)).toBe(false);
+    expect(queueTitlePassed(event({ mode: "Queue" }), { ...due, titlesPassed: false })).toBe(false);
+    expect(queueTitlePassed(event({ mode: "Queue" }), { ...due, titlesPassed: true })).toBe(true);
   });
 
   it("uses the explicit phase after the seed round", () => {
@@ -465,6 +496,27 @@ describe("queue wave lines", () => {
     expect(missionPhaseLine(queue, "Europe/Stockholm", done)).toBe(
       "Queue done · the reveal is ready",
     );
+  });
+});
+
+// R9 #1: Stop is offered only after the queue starts. A paused signup still
+// takes people and seeds (D-126), so it has no offers to stop.
+describe("the queue stop offer", () => {
+  const active = event({ mode: "Queue", phase: "exchange-round" });
+  const overview = { done: false, stopped: false } as QueueOverview;
+
+  it("accepts a running or a paused started queue", () => {
+    expect(canStopQueue(active, overview)).toBe(true);
+    expect(canStopQueue({ ...active, stage: "Paused", phase: "paused" }, overview)).toBe(true);
+  });
+
+  it("refuses a paused signup and a finished or stopped queue", () => {
+    expect(
+      canStopQueue({ ...active, stage: "Paused", phase: "paused", seedRoundOpen: true }, overview),
+    ).toBe(false);
+    expect(canStopQueue(active, { ...overview, done: true })).toBe(false);
+    expect(canStopQueue(active, { ...overview, stopped: true })).toBe(false);
+    expect(canStopQueue(event({ mode: "Classic" }), null)).toBe(false);
   });
 });
 

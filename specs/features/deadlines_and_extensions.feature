@@ -413,3 +413,10 @@ Feature: Deadlines, reminders, and extensions
     And the grace period passes
     Then the turn stays overdue
     And the host decides the turn
+
+  # D-126/R9-1: an approval during a pause names the deadline after the resume.
+  Scenario: An extension approved during a pause names the deadline after the resume
+    Given a paused event with a claimed turn
+    When the host approves an extension
+    Then the approval message names the deadline after the resume
+    And the resume stores the same deadline once

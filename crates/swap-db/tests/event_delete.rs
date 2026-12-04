@@ -297,6 +297,7 @@ fn the_deletion_audit_entry_survives_the_event_and_names_no_person() {
 
 // D-127: the delete removes the event-scoped state that later features added,
 // and it filters the restore state instead of leaving the event name there.
+// scenario: The delete removes the event from the restore state
 #[test]
 fn the_delete_removes_event_scoped_meta_and_restore_state() {
     use swap_db::restore_recovery::{LAST_KEY, PENDING_KEY};
@@ -311,6 +312,8 @@ fn the_delete_removes_event_scoped_meta_and_restore_state() {
         "event.evt-1.auto_skip_since".to_string(),
         "async-stop:evt-1".to_string(),
         "queue_titles:evt-1".to_string(),
+        "file.source:evt-1:T01".to_string(),
+        "file.source:evt-2:T01".to_string(),
         "event-pause:evt-2".to_string(),
     ] {
         MetaRepo::set(db.conn(), &key, "1").unwrap();
@@ -323,10 +326,22 @@ fn the_delete_removes_event_scoped_meta_and_restore_state() {
             "backupAt": 1,
             "restoredAt": 2,
             "loss": {
-                "entries": [{"eventId": "evt-1", "participantId": "evt-1-owner"}],
-                "tracks": [],
+                "entries": [
+                    {"eventId": "evt-1", "participantId": "evt-1-owner", "trackCode": "T01"},
+                    {"eventId": "evt-2", "trackCode": "T02"}
+                ],
+                "tracks": ["T01", "T02"],
                 "people": [{"userId": "evt-1-owner", "displayName": "Owner"}]
-            }
+            },
+            "baseline": [
+                {"eventId": "evt-1", "trackCode": "T01", "version": 1, "sha256": "aa"},
+                {"eventId": "evt-2", "trackCode": "T02", "version": 1, "sha256": "bb"}
+            ],
+            "reconciliation": [
+                {"eventId": "evt-1", "trackCode": "T01", "direction": "behind"},
+                {"eventId": "evt-2", "trackCode": "T02", "direction": "behind"}
+            ],
+            "resurrected": ["T01", "T02"]
         })
         .to_string(),
     )
@@ -353,9 +368,14 @@ fn the_delete_removes_event_scoped_meta_and_restore_state() {
         "event.evt-1.auto_skip_since",
         "async-stop:evt-1",
         "queue_titles:evt-1",
+        "file.source:evt-1:T01",
     ] {
         assert_eq!(MetaRepo::get(db.conn(), key).unwrap(), None, "{key}");
     }
+    assert_eq!(
+        MetaRepo::get(db.conn(), "file.source:evt-2:T01").unwrap(),
+        Some("1".to_string())
+    );
     assert_eq!(
         MetaRepo::get(db.conn(), "event-pause:evt-2").unwrap(),
         Some("1".to_string())
@@ -363,7 +383,12 @@ fn the_delete_removes_event_scoped_meta_and_restore_state() {
     let pending = MetaRepo::get(db.conn(), PENDING_KEY).unwrap().unwrap();
     assert!(!pending.contains("evt-1"), "{pending}");
     assert!(!pending.contains("evt-1-owner"), "{pending}");
+    assert!(
+        !pending.contains("T01"),
+        "the deleted track stays out: {pending}"
+    );
     assert!(pending.contains("evt-2"), "{pending}");
+    assert!(pending.contains("T02"), "{pending}");
     assert_eq!(MetaRepo::get(db.conn(), LAST_KEY).unwrap(), None);
 }
 

@@ -1000,10 +1000,16 @@ pub fn stop_queue_event(
         });
     }
     MetaRepo::set(&transaction, &queue_release_stop_key(event_id), "1")?;
-    // D-126: a paused stop names the deadline that the resume stores, and
-    // never a time that already passed at the judgement clock.
+    // D-126/R9-3: a seed-only signup was never a queue. A stop there would
+    // mark it done and publish an album with no turns.
+    if !super::queue::queue_started_in(&transaction, event_id)? {
+        return Err(EngineError::QueueNotStarted);
+    }
+    // D-126: a paused stop names no absolute deadline, because the resume
+    // moves the stored one by a length that this call does not know.
     let clock = super::deadline_clock(&transaction, event_id, now)?;
     let shift = (now - clock).max(0);
+    let paused = current.state == EventState::Paused;
     let mut effects = Vec::new();
     for assignment in &open {
         let turn = crate::copy::turn_name(&transaction, assignment);
@@ -1019,7 +1025,7 @@ pub fn stop_queue_event(
             content: crate::copy::queue_stopped_turn(
                 turn,
                 assignment.status,
-                deadline + shift,
+                (!paused).then_some(deadline + shift),
                 deadline <= clock,
             ),
             // A claimed or overdue turn still asks for the file. An offer

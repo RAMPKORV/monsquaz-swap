@@ -94,6 +94,7 @@ export function PeopleView({
   onAddPerson,
   onOpenSettings,
   timezone,
+  queueStopped = false,
 }: {
   data: PeopleData;
   onAction: (label: string) => void;
@@ -132,6 +133,8 @@ export function PeopleView({
   /** D-125: the blocked row points to the block list in Settings. */
   onOpenSettings?: () => void;
   timezone?: string;
+  /** D-126: a stopped queue sends no more offers, so a lost track stays out. */
+  queueStopped?: boolean;
 }) {
   const [rows, setRows] = useState<PersonRow[]>(data.rows);
   const [query, setQuery] = useState("");
@@ -234,6 +237,11 @@ export function PeopleView({
   const hideNames = track.names.hidden;
   // D-126: while paused every deadline waits, so a due time reads as on hold.
   const paused = data.event?.stage === "Paused";
+  // D-127: a restore before the roster lock returns through the signup path.
+  const preLock =
+    data.event?.stage === "Setup" ||
+    data.event?.stage === "Join phase" ||
+    (data.event?.stage === "Paused" && data.event.seedRoundOpen === true);
   const [addOpen, setAddOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "add-person",
   );
@@ -248,6 +256,9 @@ export function PeopleView({
 
   const nudgeCount = rows.filter((row) => row.nudge.allowed).length;
   const addRefusal = addPersonRefusal(data.event);
+  // D-127: Restore is dead after the reveal, so the row does not offer it.
+  const restoreRefusal = restoreRemovedRefusal(data.event);
+  const canRestoreRemoved = onRestoreRemoved !== undefined && restoreRefusal === null;
   const excludedPeople = useMemo(
     () =>
       new Map(
@@ -1193,8 +1204,9 @@ export function PeopleView({
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
                       onRestoreRemoved={
-                        onRestoreRemoved ? () => setRestoreRemovedFor(row) : undefined
+                        canRestoreRemoved ? () => setRestoreRemovedFor(row) : undefined
                       }
+                      restoreRefusal={restoreRefusal}
                       onCancelRestore={() => void cancelRestoreAsk(row)}
                       trackLabel={track.name}
                       onAddSeed={
@@ -1322,7 +1334,9 @@ export function PeopleView({
                     </li>
                     <li>
                       {data.event?.mode === "Queue"
-                        ? `After: ${track.name(leaveFor.row.holding.trackCode)} goes back to the queue unchanged.`
+                        ? queueStopped
+                          ? `After: ${track.name(leaveFor.row.holding.trackCode)} stays out. The queue is stopped.`
+                          : `After: ${track.name(leaveFor.row.holding.trackCode)} goes back to the queue unchanged.`
                         : `After: ${track.name(leaveFor.row.holding.trackCode)} has no one editing it in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
                     </li>
                   </>
@@ -1350,7 +1364,13 @@ export function PeopleView({
                 The bot sends one DM with Confirm and Decline.{" "}
                 {data.event?.mode === "Queue"
                   ? "Only a confirm returns the person to the queue. Offers resume at the next batch. A skipped turn stays skipped."
-                  : "Only a confirm returns the person, with planned turns from the next round that opens. A skipped turn stays skipped."}{" "}
+                  : preLock
+                    ? `Only a confirm returns the person.${
+                        leaveFor.row.seedTrack === null
+                          ? " A person without a first track needs one to stay in the event."
+                          : ""
+                      } A skipped turn stays skipped.`
+                    : "Only a confirm returns the person, with planned turns from the next round that opens. A skipped turn stays skipped."}{" "}
                 The invitation expires after 7 days.
               </p>
             )
@@ -1392,7 +1412,11 @@ export function PeopleView({
         >
           <p>
             {restoreRemovedFor.displayName} returns to the event with their role, credits, and seen
-            tracks. The audit log records this.
+            tracks.
+            {preLock && restoreRemovedFor.seedTrack === null
+              ? " They need a first track to stay in the event."
+              : ""}{" "}
+            The audit log records this.
           </p>
           {personError ? (
             <p className="field-help field-help--danger" role="alert">
@@ -1652,7 +1676,9 @@ export function PeopleView({
                   {personDialog.row.holding
                     ? `Their turn on ${track.name(personDialog.row.holding.trackCode, personDialog.row.holding.roundNo)} is revoked. ${
                         data.event?.mode === "Queue"
-                          ? "The track goes back to the queue."
+                          ? queueStopped
+                            ? "The queue is stopped, so the track stays out."
+                            : "The track goes back to the queue."
                           : (data.event?.fillInFlow ?? "host_appoints") === "auto_chain"
                             ? "The track goes on to its next person unchanged."
                             : "The track becomes an empty spot until you choose a fill-in, or pass the track on unchanged."
@@ -1751,6 +1777,7 @@ export function PeopleView({
           eventName={data.event?.name ?? null}
           fillInFlow={data.event?.fillInFlow ?? "host_appoints"}
           mode={data.event?.mode ?? "Classic"}
+          queueStopped={queueStopped}
           onClose={() => setBanFor(null)}
           onBanned={(next) => {
             setRows(next.rows);
@@ -2016,6 +2043,14 @@ export function addPersonRefusal(event: PeopleData["event"]): string | null {
   return null;
 }
 
+/** D-127: the engine refuses a restore after the reveal. */
+export function restoreRemovedRefusal(event: PeopleData["event"]): string | null {
+  if (event?.stage === "Reveal") {
+    return "The event is revealed. A removed person cannot return.";
+  }
+  return null;
+}
+
 function RowActions({
   row,
   timezone,
@@ -2031,6 +2066,7 @@ function RowActions({
   onRestore,
   onRestoreRemoved,
   onCancelRestore,
+  restoreRefusal,
   trackLabel,
   onAddSeed,
   onClaimFor,
@@ -2062,6 +2098,8 @@ function RowActions({
   onRestore: () => void;
   /** D-127: restore an unblocked removed person. */
   onRestoreRemoved?: () => void;
+  /** D-127: why the engine refuses a restore now, or null. */
+  restoreRefusal?: string | null;
   onCancelRestore: () => void;
   /** D-113: the host label of a track, "Mira's seed" or "a track". */
   trackLabel: (code: string) => string;
@@ -2193,20 +2231,21 @@ function RowActions({
     // D-127: removal is reversible by the host. D-110 still wins: a blocked
     // person must be unblocked in Settings before any restore.
     const blocked = Boolean(row.blocked);
+    const refusal = blocked ? "Unblock first in Settings" : (restoreRefusal ?? null);
     return (
       <span className="row-action-note">
         <Button
           variant="quiet"
           icon={blocked ? "lock" : "users"}
           disabled={blocked ? !onOpenSettings : !onRestoreRemoved}
-          describedBy={blocked ? `removed-blocked-${row.id}` : undefined}
+          describedBy={refusal ? `removed-refusal-${row.id}` : undefined}
           onClick={blocked ? onOpenSettings : onRestoreRemoved}
         >
           {blocked ? "Unblock in Settings" : "Restore"}
         </Button>
-        {blocked ? (
-          <span className="visually-hidden" id={`removed-blocked-${row.id}`}>
-            Unblock first in Settings
+        {refusal ? (
+          <span className="visually-hidden" id={`removed-refusal-${row.id}`}>
+            {refusal}
           </span>
         ) : null}
       </span>

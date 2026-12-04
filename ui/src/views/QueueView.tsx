@@ -1,11 +1,16 @@
 import { useState } from "react";
 import { Button, PageHeader } from "../components";
 import { Icon } from "../icons";
-import { formatInstant, nowSecs } from "../format";
+import { formatInstant } from "../format";
 import { countOf } from "../i18n";
 import type { EventSummary, QueueOverview } from "../types";
 import { StopQueueDialog } from "../StopQueueDialog";
-import { missionPhaseLine, turnsLine } from "./mission/phase";
+import {
+  canStopQueue as queueCanStop,
+  missionPhaseLine,
+  queueTitlePassed,
+  turnsLine,
+} from "./mission/phase";
 
 /**
  * D-126: the Queue nav page is a real page, not a pointer back to Mission
@@ -37,18 +42,19 @@ export function QueueView({
   // D-127: the reveal ends the queue. An older overview that still says
   // "running" must not advertise a next batch on this page.
   const done = overview.done === true || revealed;
-  const canStop = !stopped && !done && (event.stage === "Active" || paused);
+  const canStop = onStopQueue !== undefined && queueCanStop(event, overview);
   const canSend = !paused && !stopped && !done && event.stage === "Active";
   const line = missionPhaseLine(event, timezone, overview);
-  // D-126/D-127: a paused clock has no live title time. The same branches as
-  // Mission control, so the two host pages agree about the 24-hour window.
-  const titlesPassed =
-    overview.titlesPassed === true ||
-    (overview.titlesDueAt != null && overview.titlesDueAt <= nowSecs());
+  // D-126/D-127: a paused clock has no live title time. The server answers at
+  // the pause clock, and an older snapshot falls back only when not paused.
+  const titlesPassed = queueTitlePassed(event, overview);
+  const clearToPublish = done && (overview.openTurns ?? 0) === 0;
   const titleLine =
     stopped && !revealed && overview.titlesDueAt
       ? titlesPassed
-        ? `The title window ended ${formatInstant(overview.titlesDueAt, timezone)}. You can publish.`
+        ? `The title window ended ${formatInstant(overview.titlesDueAt, timezone)}. ${
+            clearToPublish ? "You can publish." : "Publish opens when the last open turn ends."
+          }`
         : paused
           ? "The title window waits until you resume."
           : `Final editors have until ${formatInstant(
@@ -146,6 +152,7 @@ export function QueueView({
       {confirmStop ? (
         <StopQueueDialog
           tracksOut={overview.tracksOut ?? 0}
+          paused={paused}
           busy={stopBusy}
           onStop={stop}
           onClose={() => setConfirmStop(false)}

@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { RevealView } from "./views/Reveal";
-import type { EventSummary, RevealAlbumTrack, RevealPackage } from "./types";
+import type { EventSummary, QueueOverview, RevealAlbumTrack, RevealPackage } from "./types";
 
 const album: RevealAlbumTrack[] = [
   {
@@ -100,6 +100,82 @@ describe("the reveal preview while rounds remain", () => {
     renderReveal("rounds-complete");
     expect(screen.queryByText(/^Preview\./)).toBeNull();
     expect(screen.getByText(/· Final/)).toBeInTheDocument();
+  });
+});
+
+describe("the queue title window on the reveal preview", () => {
+  const dueAt = 1_700_000_000;
+  const queue = {
+    done: false,
+    stopped: true,
+    titlesDueAt: dueAt,
+  } as QueueOverview;
+
+  function renderQueue(
+    stage: EventSummary["stage"],
+    titlesPassed: boolean,
+    blockers: RevealPackage["publishBlockers"],
+    seedRoundOpen = false,
+  ) {
+    window.history.pushState({}, "", "/?demo=1");
+    render(
+      <RevealView
+        data={{ ...data, publishBlockers: blockers }}
+        event={
+          {
+            mode: "Queue",
+            phase: "exchange-round",
+            stage,
+            round: 3,
+            totalRounds: 12,
+            seedRoundOpen,
+          } as EventSummary
+        }
+        mode="Queue"
+        streamSafe={false}
+        queue={{ ...queue, titlesPassed }}
+        onStreamSafeChange={() => {}}
+        onSetTitle={vi.fn().mockResolvedValue(undefined)}
+        onAddComment={vi.fn().mockResolvedValue(undefined)}
+        onRedact={vi.fn().mockResolvedValue(undefined)}
+        onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
+        onAction={() => {}}
+        onExport={vi.fn().mockResolvedValue(undefined)}
+        onGoToMission={() => {}}
+      />,
+    );
+  }
+
+  // R9 #3: the server's pause-aware answer wins. A due time that passed on
+  // the wall clock while paused has not ended.
+  it("waits on a paused window after its stored due time", () => {
+    renderQueue("Paused", false, data.publishBlockers);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("The title window waits until you resume the event.");
+    expect(text).not.toContain("The title window ended");
+  });
+
+  // R9 #4: Publish opens after the last open turn, even after the window.
+  it("names the window end but no publish while a turn is open", () => {
+    renderQueue("Active", true, data.publishBlockers);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("The title window ended");
+    expect(text).toContain("Publish opens when the last open turn ends.");
+    expect(text).not.toContain("or publish");
+    expect(screen.getByRole("button", { name: "Publish reveal" })).toBeDisabled();
+  });
+
+  // R9 #1: a paused signup has no queue to stop, so the reveal card offers
+  // no stop that would publish a seed-only album.
+  it("offers no Stop during a paused signup", () => {
+    renderQueue("Paused", false, data.publishBlockers, true);
+    expect(screen.queryByRole("button", { name: "Stop the queue" })).toBeNull();
+  });
+
+  it("can say publish when no blocker remains", () => {
+    renderQueue("Active", true, []);
+    expect(document.body.textContent ?? "").toContain("or publish");
+    expect(screen.getByRole("button", { name: "Publish reveal" })).toBeEnabled();
   });
 });
 

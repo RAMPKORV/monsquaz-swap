@@ -104,12 +104,13 @@ Feature: Queue mode per-person queue
     Then the queue reads as done
     And the queue names no next batch
 
-  # D-126: a stop during a pause names the shifted deadline.
-  Scenario: The stop DM during a pause names the shifted deadline
+  # D-126/R9-3: a stop during a pause names no absolute deadline.
+  Scenario: The stop DM during a pause names no deadline
     Given a started queue with a claimed turn and an offered turn
     When the host pauses the event and stops the queue
     Then each open turn gets a stop message
-    And each message names the deadline after the resume
+    And each message says that the deadline moves with the resume
+    And no message names an absolute deadline
 
   Scenario: A stop after the claim window does not name a past time
     Given a started queue with an offer whose claim window passed
@@ -128,6 +129,13 @@ Feature: Queue mode per-person queue
     When the auto-skip grace ends
     Then the person hears that the track stays out
     And the bot does not say that the track goes to someone else
+
+  Scenario: A skip after a stop stays out
+    Given a stopped queue with an open offer
+    When the person presses Skip
+    Then the person hears that the queue is stopped
+    And the bot says that the track stays out
+    And the bot says that no more offers come
 
   # R5 participant S4: the queue has no plan.
   Scenario: The queue status names no plan
@@ -151,6 +159,20 @@ Feature: Queue mode per-person queue
     When the host asks whether the queue is done
     Then the queue reads as running
     And the title round does not start
+
+  # D-126/R9-3: a paused queue with every track settled can publish.
+  Scenario: A paused settled queue is done
+    Given a paused queue with no open turn and every track Final
+    When the host asks whether the queue is done
+    Then the queue reads as done
+    And the host can publish the reveal
+
+  # D-126/R9-3: a seed-only signup was never a started queue.
+  Scenario: A seed-only signup cannot be stopped
+    Given a paused signup with seeds and no started queue
+    When the host stops the queue
+    Then the app refuses the stop
+    And the app does not publish the reveal
 
   # D-125: the stop reports what it stops and starts the title round.
   Scenario: The host stops the queue and reports what it stops

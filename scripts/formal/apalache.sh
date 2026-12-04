@@ -144,11 +144,11 @@ spawn mutate "offer allows two tracks for one person" AtMostOneOfferPerPerson Sw
 spawn mutate "submit returns a seen pair to idle" NoRepeat SwapClaim.tla SwapClaimInductive.tla \
   'Submit(t, p) ==
     /\ phase[t][p] = "claimed"
-    /\ now <= due[t][p]
+    /\ Clock <= due[t][p]
     /\ phase'"'"' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]' \
   'Submit(t, p) ==
     /\ phase[t][p] = "claimed"
-    /\ now <= due[t][p]
+    /\ Clock <= due[t][p]
     /\ phase'"'"' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "idle"]]'
 spawn mutate "claim skips the offer guard" NoOwnTrack SwapClaim.tla SwapClaimInductive.tla \
   'Claim(t, p) ==

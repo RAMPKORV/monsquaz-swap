@@ -41,6 +41,7 @@ export function SettingsView({
   onBotLock,
   onOpenDecisions,
   onOpenPeople,
+  onUnblocked,
   backupRefresh,
   mode,
   eventName,
@@ -60,6 +61,8 @@ export function SettingsView({
   onBotLock: (writer: WriterStatus | "unknown") => void;
   onOpenDecisions: () => void;
   onOpenPeople: () => void;
+  /** D-127: reload the roster after an unblock. */
+  onUnblocked?: () => void;
   backupRefresh: number;
   mode?: EventSummary["mode"];
   /** D-126: the delete dialog asks the host to type this event name. */
@@ -469,7 +472,7 @@ export function SettingsView({
             </section>
           ) : null}
 
-          <BlockedPeopleCard timezone={settings.timezone} />
+          <BlockedPeopleCard timezone={settings.timezone} onUnblocked={onUnblocked} />
 
           <ExportsCard />
 

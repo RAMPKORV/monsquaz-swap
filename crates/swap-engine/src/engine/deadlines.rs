@@ -149,7 +149,9 @@ pub fn request_extension(
         && deadline.extension_count == 0
         && hours <= 6
     {
-        let base = due_at.max(deadline_clock(&transaction, event_id, now)?);
+        let clock = deadline_clock(&transaction, event_id, now)?;
+        let shift = (now - clock).max(0);
+        let base = due_at.max(clock);
         let new_due = base + hours * 3_600;
         if !AssignmentRepo::extend(&transaction, &assignment.id, new_due, now)? {
             return Err(EngineError::NoActiveAssignment);
@@ -191,7 +193,8 @@ pub fn request_extension(
             &Effect::HostAlert {
                 key: format!("extension-approved:{}:{now}", assignment.id),
                 content: format!(
-                    "A participant took {hours} more hours for a track. The new deadline is <t:{new_due}:f>."
+                    "A participant took {hours} more hours for a track. The new deadline is <t:{}:f>.",
+                    new_due + shift
                 ),
             },
             now,
@@ -203,8 +206,9 @@ pub fn request_extension(
                 &Effect::Dm {
                     user_id: user_id.to_string(),
                     content: format!(
-                        "You have {hours} more hours for {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
-                        crate::copy::turn_name(&transaction, &assignment).your()
+                        "You have {hours} more hours for {}. New deadline: <t:{}:f>. Send the edited file here before then.",
+                        crate::copy::turn_name(&transaction, &assignment).your(),
+                        new_due + shift
                     ),
                     file_ask: true,
                 },
@@ -427,13 +431,15 @@ pub fn decide_extension_as(
                 user_id: assignment.participant_id.clone(),
                 content: if actor.is_cohost() {
                     format!(
-                        "You got {hours} more hours for {}. New deadline: <t:{new_due}:f>. Send the file here before then.",
-                        crate::copy::turn_name(&transaction, &assignment).your()
+                        "You got {hours} more hours for {}. New deadline: <t:{}:f>. Send the file here before then.",
+                        crate::copy::turn_name(&transaction, &assignment).your(),
+                        new_due + shift
                     )
                 } else {
                     format!(
-                        "The host approved your extension for {}. New deadline: <t:{new_due}:f>. Send the file here before then.",
-                        crate::copy::turn_name(&transaction, &assignment).your()
+                        "The host approved your extension for {}. New deadline: <t:{}:f>. Send the file here before then.",
+                        crate::copy::turn_name(&transaction, &assignment).your(),
+                        new_due + shift
                     )
                 },
                 file_ask: true,
@@ -491,6 +497,21 @@ pub fn decide_extension_as(
         due_at: Some(due_at),
         decision_id: Some(decision_id.to_string()),
     })
+}
+
+/// The claim reminder for one offer. The delivery worker rebuilds the text
+/// at send time, so a held reminder names the deadline that the resume stored
+/// (D-127).
+pub(crate) fn claim_reminder_text(step: u8, deadline: i64) -> String {
+    if step == 0 {
+        format!(
+            "Your offer is still unclaimed. Press Claim to take it, or Skip to pass it on. The claim window ends at <t:{deadline}:f>."
+        )
+    } else {
+        format!(
+            "Your offer is still unclaimed. Press Claim to get the file. It ends <t:{deadline}:R>."
+        )
+    }
 }
 
 pub fn decide_deadline(
@@ -575,6 +596,7 @@ pub fn decide_deadline_as(
             }
             let round_model = EventRepo::round_model(&transaction, &assignment.event_id)?;
             let clock = deadline_clock(&transaction, &assignment.event_id, now)?;
+            let shift = (now - clock).max(0);
             let extra = hours * 3_600;
             let extension_secs = assignment.extension_secs + extra;
             let new_due = if round_model == 1 && !is_fill_in_turn(&assignment.event_id, &assignment)
@@ -633,13 +655,15 @@ pub fn decide_deadline_as(
                     content: if actor.is_cohost() {
                         // MSW-117: the participant never learns who decided.
                         format!(
-                            "You got {hours} more {unit} for {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
-                            crate::copy::turn_name(&transaction, &assignment).your()
+                            "You got {hours} more {unit} for {}. New deadline: <t:{}:f>. Send the edited file here before then.",
+                            crate::copy::turn_name(&transaction, &assignment).your(),
+                            new_due + shift
                         )
                     } else {
                         format!(
-                            "The host gave you {hours} more {unit} for {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
-                            crate::copy::turn_name(&transaction, &assignment).your()
+                            "The host gave you {hours} more {unit} for {}. New deadline: <t:{}:f>. Send the edited file here before then.",
+                            crate::copy::turn_name(&transaction, &assignment).your(),
+                            new_due + shift
                         )
                     },
                     file_ask: true,
@@ -911,7 +935,7 @@ pub(crate) fn apply_expiry_policy(
         event_id,
         &Effect::Dm {
             user_id: assignment.participant_id.clone(),
-            content: expired_offer_text(),
+            content: expired_offer_text(super::queue::queue_stopped_in(conn, event_id)?),
             file_ask: false,
         },
         now,
@@ -1116,9 +1140,7 @@ impl EventTick<'_> {
                     user_id: assignment.participant_id.clone(),
                     event_id: self.event_id.to_string(),
                     assignment_id: assignment.id.clone(),
-                    content: format!(
-                        "Your offer is still unclaimed. Press Claim to take it, or Skip to pass it on. The claim window ends at <t:{claim_deadline_at}:f>."
-                    ),
+                    content: claim_reminder_text(0, claim_deadline_at),
                     step: 0,
                 },
                 self.now,
@@ -1170,9 +1192,7 @@ impl EventTick<'_> {
                 user_id: assignment.participant_id.clone(),
                 event_id: self.event_id.to_string(),
                 assignment_id: assignment.id.clone(),
-                content: format!(
-                    "Your offer is still unclaimed. Press Claim to get the file. It ends <t:{claim_deadline_at}:R>."
-                ),
+                content: claim_reminder_text(step, claim_deadline_at),
                 step,
             },
             self.now,

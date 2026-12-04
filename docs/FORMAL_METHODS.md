@@ -347,6 +347,11 @@ The claim model checks:
 - `AtMostOneOfferPerTrack`: a track has at most one open offer.
 - `AtMostOneOfferPerPerson`: a participant has at most one open offer.
 - `NoExpiredReoffer`: an expired pair is never offered again.
+- `NoAutoSkipWithoutOptIn`: only the host's opt-in lets the auto-skip resolve a
+  turn.
+- `EveryLateFileMarked`: every late file is marked in `late`, including a host
+  add.
+- `NoAutoSkipWhilePaused`: a pause also freezes the auto-skip (D-126).
 - `TypeOK`: every variable has the expected shape.
 
 Claim windows use a bounded logical clock. Real time, DST, reminders, SQLite,
@@ -417,6 +422,8 @@ The reveal model checks:
   every turn is resolved and the queue is stopped or finished (D-124, D-125).
 - `PublishedImpliesCommitmentVerified`: a reveal is published only after the
   commitment is verified.
+- `SettledWasWorked`: a settled track had at least one turn resolved.
+- `SettledIsFinal`: a settled track is never claimed again.
 - `TypeOK`: every variable has the expected shape.
 
 The reveal model abstracts the participant projection to four fact kinds:
@@ -559,8 +566,9 @@ The queue model checks:
 - `NoSilentMove`: without the auto-skip opt-in, a deadline never moves a
   track.
 - `NoReplaceAfterMove`: a newer file never replaces the next holder's file.
-- `NoExpiryWhilePaused`, `NoDecisionWhilePaused`: a pause freezes the clock,
-  so no offer expires and no host decision opens while the event is paused.
+- `NoExpiryWhilePaused`, `NoDecisionWhilePaused`, `NoAutoSkipWhilePaused`: a
+  pause freezes the clock, so no offer expires, no host decision opens, and the
+  auto-skip does not run while the event is paused.
 - `AutoSkipAfterGrace`: the auto-skip waits for the host's grace after the
   deadline.
 - `TypeOK`: every variable has the expected shape.
@@ -705,7 +713,7 @@ has 87,712 distinct states (539,685 generated) and finishes in about two
 seconds. The queue nightly model has 3,413,280 distinct states (22,996,901
 generated) and finishes in 1 minute 4 seconds. The 29 fill-in mutations and the
 16 queue mutations finish in about 1 minute 20 seconds together. The full PR
-gate, including every model and all 84 mutations, finishes in 3 minutes 48
+gate, including every model and all 167 mutations, finishes in 3 minutes 48
 seconds at 4 workers. The full nightly gate finishes in 15 minutes 4 seconds
 at 4 workers, under the 30-minute CI job timeout.
 The guidance PR model has 34,874 distinct states and finishes in about 4
@@ -749,7 +757,8 @@ the exchange matching), `NoRepeat`, `NoOwnTrack`, `GroupContainment`, and
 title, and comment leaks, and a seed owner as an open assignment),
 `StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
 `NoBlockedPressPublishes`, `PublishedImpliesPlanComplete`,
-`PublishedImpliesQueueDone`, and
+`PublishedImpliesQueueDone`, `SettledWasWorked` (a track settles without work),
+`SettledIsFinal` (a settled track is claimed again), and
 `PublishedImpliesCommitmentVerified`.
 
 The fill-in set has 29 distinct mutations and breaks `TypeOK`, `NoRepeat`
@@ -772,9 +781,9 @@ The queue set breaks `TypeOK`, `ReadyGate`, `ClaimWithinWindow`,
 `AtMostOneClaimPerTrack`, `NoRepeat`, `EligibilityGate`,
 `LastResortOnlyNeeded`, `NoOwnOffer`, `NoExpiryPause`, `NoSilentMove`,
 `DecisionHoldsTrack`, `NoReplaceAfterMove`, `NoExpiryWhilePaused`,
-`NoDecisionWhilePaused`, and `AutoSkipAfterGrace`. The model has no policy
-set: D-117/D-118 fix the expiry rule to a last-resort re-offer with no
-cooldown.
+`NoDecisionWhilePaused`, `NoAutoSkipWhilePaused`, and `AutoSkipAfterGrace`.
+The model has no policy set: D-117/D-118 fix the expiry rule to a last-resort
+re-offer with no cooldown.
 
 The inbound set breaks `CursorSafe` (the backfill moves the cursor before it
 processes the message), `OnTimeAccepted` (lateness uses the processing time),
@@ -790,8 +799,8 @@ the track-file caption, and the extension DM without a resolving action),
 `HostTaskAnnounced` (a deadline decision without a host alert, no reveal
 step, and the old "Nothing needs you. R03 is ready when you are." line), and
 `HostNoDeadEnd` (a fill-in card without Pass, and a reveal card without the
-channel step). The TLC gate detects 106 mutations in total (counted from the 2026-11-29 run). The Apalache gate
-detects 14 more.
+channel step). The TLC gate detects 167 mutations in total (counted from the
+2026-12-04 run). The Apalache gate detects 14 more.
 
 ## Proof obligations (MSW-134)
 

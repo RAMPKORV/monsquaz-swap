@@ -9,12 +9,15 @@ import { countOf } from "./i18n";
  */
 export function StopQueueDialog({
   tracksOut,
+  paused = false,
   busy = false,
   onStop,
   onClose,
 }: {
   /** The tracks the queue still waits on, from the mission snapshot. */
   tracksOut: number;
+  /** D-126: a stop during a pause shifts the title deadline on resume. */
+  paused?: boolean;
   busy?: boolean;
   onStop: () => Promise<void>;
   onClose: () => void;
@@ -50,8 +53,9 @@ export function StopQueueDialog({
           : ""}
       </p>
       <p>
-        The queue cannot start again in this event. Each track&apos;s final editor gets 24 hours to
-        name it before you publish the reveal.
+        {paused
+          ? "The title deadline moves with the resume. Each track's final editor then gets 24 hours to name it before you publish the reveal."
+          : "Each track's final editor gets 24 hours to name it before you publish the reveal."}
       </p>
     </Dialog>
   );

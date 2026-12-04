@@ -366,6 +366,19 @@ Feature: Joining and seeding
     Then the DM does not promise planned turns
     And the DM says that Confirm brings offers again
 
+  # D-117/R9-6: a pre-lock return with no seed keeps the seed ask.
+  Scenario: A pre-lock restore of a no-seed person keeps the seed ask
+    Given a person with no Round 1 track who returns before the roster lock
+    When the restore completes
+    Then the restore message asks for a seed
+    And the message names the seed deadline
+
+  # D-127/R9-2: a withdrawn invitation never reaches the person.
+  Scenario: The host withdraws an unsent restore invitation
+    Given a restore invitation that waits in the outbox
+    When the host withdraws the invitation
+    Then the app cancels the invitation
+
   @leave
   Scenario: A confirmed restore starts at the next round
     Given a participant who pressed Confirm on the restore DM

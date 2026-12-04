@@ -324,15 +324,30 @@ fn the_host_restore_button_works_after_the_person_asked() {
 }
 
 // The host withdraws a restore invite.
+// scenario: The host withdraws an unsent restore invitation
 #[test]
 fn the_host_can_cancel_a_restore_invite() {
     let fixture = Fixture::started(4, EventSettings::default());
     let leaver = user(0);
     leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Participant, T4).unwrap();
     request_restore(&fixture.db, EVENT, &leaver, T4 + 1).unwrap();
+    assert!(
+        fixture
+            .pending_for(&leaver)
+            .iter()
+            .any(|row| row.kind == "restore"),
+        "the invite waits in the outbox"
+    );
 
     cancel_restore(&fixture.db, EVENT, &leaver, T4 + 2).unwrap();
     assert_eq!(fixture.membership(&leaver), Membership::Left);
+    assert!(
+        !fixture
+            .pending_for(&leaver)
+            .iter()
+            .any(|row| row.kind == "restore"),
+        "the withdrawn invite is cancelled"
+    );
     assert!(matches!(
         answer_restore(&fixture.db, EVENT, &leaver, true, T4 + 3),
         Err(EngineError::NoPendingRestore)
@@ -737,6 +752,7 @@ fn a_block_ends_a_pending_restore_and_keeps_the_person_out() {
 }
 
 // D-117/D-127: a restore before the roster lock goes through the signup path.
+// scenario: A pre-lock restore of a no-seed person keeps the seed ask
 #[test]
 fn a_pre_lock_restore_of_a_no_seed_signup_is_dropped_at_the_lock() {
     let mut fixture = Fixture::seeded(3, EventSettings::default());
@@ -756,6 +772,23 @@ fn a_pre_lock_restore_of_a_no_seed_signup_is_dropped_at_the_lock() {
         .unwrap()
         .unwrap();
     assert_eq!(participant.membership, Membership::SignedUp);
+    // R9-6: the restore carries the normal seed ask and its deadline, so the
+    // person can still send a seed before the lock.
+    let answer = fixture
+        .pending_for(signup_user)
+        .into_iter()
+        .filter_map(|row| PendingDelivery::decode(&row.payload).ok())
+        .find_map(|delivery| match delivery {
+            PendingDelivery::RestoreAnswer { content, .. } => Some(content),
+            _ => None,
+        })
+        .expect("the restore answer");
+    assert!(
+        answer.contains("Make one track and send it here before"),
+        "{answer}"
+    );
+    assert!(answer.contains("<t:"), "{answer}");
+    assert!(answer.contains("not in this swap"), "{answer}");
 
     fixture.lock_and_start();
 
@@ -1397,6 +1430,17 @@ fn a_new_restore_request_replaces_an_expired_pending_invitation() {
         .unwrap()
         .unwrap();
     assert_eq!(pending.requested_at, fresh);
+    // D-127: the expired invite is cancelled, so only the fresh one waits.
+    let restores: Vec<_> = fixture
+        .pending_for(&user(0))
+        .into_iter()
+        .filter(|row| row.kind == "restore")
+        .collect();
+    assert_eq!(restores.len(), 1, "the expired invite is cancelled");
+    match PendingDelivery::decode(&restores[0].payload).unwrap() {
+        PendingDelivery::Restore { issued_at, .. } => assert_eq!(issued_at, fresh),
+        other => panic!("expected a restore invite, got {other:?}"),
+    }
     assert!(
         fixture
             .audit_actions()

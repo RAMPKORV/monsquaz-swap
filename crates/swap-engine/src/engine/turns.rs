@@ -339,9 +339,12 @@ fn submit_inner(
     // event is paused the clock is frozen, so a file that arrives during the
     // pause is judged at the pause start.
     let clock = deadline_clock(db.conn(), request.event_id, now)?;
-    let sent_at = source
+    let shift = (now - clock).max(0);
+    let source_sent_ms = source
         .as_ref()
-        .and_then(|source| crate::inbound::message_sent_at(source.message_id))
+        .and_then(|source| crate::inbound::message_sent_at_ms(source.message_id));
+    let sent_at = source_sent_ms
+        .map(|sent_at| sent_at / 1_000)
         .map_or(now, |sent_at| sent_at.min(now))
         .min(clock);
     // A deadline is soft: a late file still counts while the overdue decision
@@ -478,18 +481,21 @@ fn submit_inner(
     };
     // The host add does not use "late": the host acts after the deadline on
     // purpose. The copy names a newer-file window only before the deadline.
+    // A pause moves the stored deadline at the resume, so every receipt names
+    // the shifted time (D-126).
     let turn = crate::copy::turn_name(db.conn(), &assignment);
+    let receipt_due = assignment.due_at.map(|due| due + shift);
     let receipt_content = match submitter {
         Submitter::Participant => {
-            crate::delivery::receipt_content(turn, resolved, assignment.due_at, late)
+            crate::delivery::receipt_content(turn, resolved, receipt_due, late)
         }
-        Submitter::Host => crate::delivery::host_added_file(turn, assignment.due_at, clock),
+        Submitter::Host => crate::delivery::host_added_file(turn, receipt_due, clock),
     };
     // D-122: a receipt that names a newer-file window is a file ask, so its
     // thread copy carries the @mention line.
     let receipt_file_ask = match submitter {
-        Submitter::Participant => !late && assignment.due_at.is_some(),
-        Submitter::Host => assignment.due_at.is_some_and(|due| due > clock),
+        Submitter::Participant => !late && receipt_due.is_some(),
+        Submitter::Host => receipt_due.is_some_and(|due| due > clock),
     };
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
@@ -521,6 +527,14 @@ fn submit_inner(
         )));
     }
     FileRepo::insert(&transaction, &file)?;
+    // The file order guard reads this time for every insert path, so a host
+    // correction or a rewind also blocks an older participant message (R9-6).
+    crate::inbound::remember_file_source(
+        &transaction,
+        request.event_id,
+        &assignment.track_code,
+        source_sent_ms.unwrap_or(now * 1_000),
+    )?;
     if !AssignmentRepo::submit(&transaction, &assignment.id, now, now, late_by_host)? {
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
@@ -654,8 +668,12 @@ fn submit_inner(
             let due_at = super::titles::queue_title_deadline_in(&transaction, request.event_id)?
                 .unwrap_or(clock + super::titles::QUEUE_TITLE_WINDOW_SECS);
             let stopped = super::queue_stopped_in(&transaction, request.event_id)?;
-            let passed = clock > due_at;
-            crate::copy::queue_title_ask(turn, due_at, stopped, passed)
+            if event.state == EventState::Paused {
+                crate::copy::queue_title_ask_paused(turn, stopped)
+            } else {
+                let passed = clock > due_at;
+                crate::copy::queue_title_ask(turn, due_at, stopped, passed)
+            }
         } else {
             format!(
                 "Your edit is the last one on {}. Press Name the track to give it a title.",
@@ -829,6 +847,7 @@ pub fn rewind_track(
         extra_material: false,
     };
     FileRepo::insert(&transaction, &rewind_file)?;
+    crate::inbound::remember_file_source(&transaction, event_id, track_code, now * 1_000)?;
     if let Some(pending) = &basis_pending {
         enqueue_pending(&transaction, event_id, pending, now)?;
     }
@@ -906,8 +925,14 @@ fn enqueue_receipt(
 }
 
 /// The DM when an offer expires and the participant has nothing to do.
-pub(crate) fn expired_offer_text() -> String {
-    "Your offer expired. Nothing to do. Your next offer arrives here if there is one.".to_string()
+pub(crate) fn expired_offer_text(stopped: bool) -> String {
+    if stopped {
+        "Your offer expired. The queue is stopped, so the track stays out and no more offers come. Nothing to do."
+            .to_string()
+    } else {
+        "Your offer expired. Nothing to do. Your next offer arrives here if there is one."
+            .to_string()
+    }
 }
 
 pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutcome, EngineError> {
@@ -964,6 +989,7 @@ pub fn skip_turn(
             crate::copy::turn_name(db.conn(), &assignment),
             assignment.status != AssignmentStatus::Offered,
             next_offer,
+            settings.mode == Mode::Queue && super::queue::queue_stopped_in(db.conn(), event_id)?,
         ),
         file_ask: false,
     };
@@ -1050,7 +1076,9 @@ pub fn skip_for_participant(
             crate::delivery::skip_receipt(
                 crate::copy::turn_name(db.conn(), &assignment),
                 assignment.status != AssignmentStatus::Offered,
-                next_offer
+                next_offer,
+                settings.mode == Mode::Queue
+                    && super::queue::queue_stopped_in(db.conn(), event_id)?,
             )
         ),
         file_ask: false,

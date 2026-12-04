@@ -645,6 +645,9 @@ pub(crate) fn queue_phase_in(
     if queue_stopped(conn, event_id)? {
         return Ok(QueuePhase::Stopped);
     }
+    if state == EventState::Paused && queue_done_in(conn, event_id, state, now)? {
+        return Ok(QueuePhase::Done);
+    }
     if state != EventState::Active
         || !AssignmentRepo::list_active(conn, event_id)?.is_empty()
         || queue_has_paused_people(conn, event_id)?
@@ -675,6 +678,12 @@ pub(crate) fn queue_stopped_in(conn: &Connection, event_id: &str) -> Result<bool
     queue_stopped(conn, event_id)
 }
 
+/// True when the queue sent its first wave. A paused signup is not started,
+/// so it cannot be stopped or published (D-126, R9-3).
+pub(crate) fn queue_started_in(conn: &Connection, event_id: &str) -> Result<bool, EngineError> {
+    Ok(batches_sent(conn, event_id)? > 0)
+}
+
 /// True when the queue can take no more offers now: the host stopped it, or
 /// no wave can offer a track and no turn is open (D-124). A paused queue is
 /// not done, because the host can resume it.
@@ -701,6 +710,21 @@ pub(crate) fn queue_done_in(
     let active = !AssignmentRepo::list_active(conn, event_id)?.is_empty();
     if queue_stopped(conn, event_id)? {
         return Ok(!active);
+    }
+    if state == EventState::Paused {
+        // A pause cannot preview a wave. A started queue whose turns are all
+        // resolved can still publish, but a paused signup cannot (D-126).
+        if active || !queue_started_in(conn, event_id)? {
+            return Ok(false);
+        }
+        if super::paused_signup_in(conn, event_id, state)? {
+            return Ok(false);
+        }
+        let tracks = TrackRepo::list_for_event(conn, event_id)?;
+        return Ok(!tracks.is_empty()
+            && tracks
+                .iter()
+                .all(|track| matches!(track.state, TrackState::Final | TrackState::Retired)));
     }
     if state != EventState::Active || active || queue_has_paused_people(conn, event_id)? {
         return Ok(false);

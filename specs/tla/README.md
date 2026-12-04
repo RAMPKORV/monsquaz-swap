@@ -284,7 +284,7 @@ mutation set breaks `NoExpiryPause`, `ReadyGate`, `ClaimWithinWindow`,
 `EligibilityGate`, and `NoOwnOffer`. The fill-in set adds 29 distinct mutations. The delivery set also
 breaks `NoDuplicateDelivery` (a send that ignores the nonce), `NoLostEffect`
 under a crash (a crash that drops in-flight rows), and the liveness property
-`EventuallyTerminal` (a spec without fairness). The gate detects 85 mutations
+`EventuallyTerminal` (a spec without fairness). The gate detects 167 mutations
 in total.
 
 ## Trace validation
@@ -518,7 +518,7 @@ The queue PR model is 2 participants × 2 tracks with 87,712 distinct states
 (539,685 generated) and finishes in about two seconds on 4 workers. The queue
 nightly model is 3 participants × 2 tracks with 3,413,280 distinct states
 (22,996,901 generated) and finishes in 1 minute 4 seconds on 4 workers. The
-full PR script, with all models and 85 mutations, finishes in 3 minutes 48
+full PR script, with all models and 167 mutations, finishes in 3 minutes 48
 seconds on a 4-core runner. The full nightly script finishes in 15 minutes 4
 seconds on 4 cores.
 

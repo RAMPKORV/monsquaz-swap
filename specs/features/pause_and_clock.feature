@@ -21,6 +21,20 @@ Feature: The paused clock and the edges of a stop
     When the person sends a file after the stored edit deadline
     Then the app stores the file
     And the app does not mark the turn late
+    And the receipt names the deadline after the resume
+
+  # D-126/R9-1: the bot intake finds the paused signup for a newcomer.
+  Scenario: A newcomer seed during a paused signup is stored
+    Given a paused signup
+    When a person with no participant row sends a seed
+    Then the app stores the seed
+    And the person joins the event
+
+  Scenario: A paused pack names a passed seed deadline as passed
+    Given a paused signup whose stored seed deadline has passed
+    When the host adds a seeded person
+    Then the pack says that the deadline has passed
+    And the pack names no time
 
   Scenario: The status names a paused event
     Given a paused event and a person who holds a track
@@ -139,9 +153,11 @@ Feature: The paused clock and the edges of a stop
     Then the app deletes the event
 
   Scenario: The title window moves with the pause
-    Given a paused queue
-    When the host stops the queue and resumes the event
-    Then the title window moves by the pause length
+    Given a paused queue that the host stops
+    Then the title round opens at the pause clock
+    And the ask names no absolute time
+    When the host resumes the event
+    Then the stored title window moves by the pause length
 
   Scenario: The queue claim window locks at the queue start
     Given a queue in schedule review

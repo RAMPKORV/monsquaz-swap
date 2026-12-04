@@ -13,9 +13,9 @@ use swap_discord::{
     FakeDiscord, InboundEvent, MessageId,
 };
 use swap_engine::{
-    Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer, claim,
-    create_event_with_secret, generate_schedule, join_with_seed, lock_roster, open_round,
-    open_seed_round, start_event,
+    Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
+    SubmitRequest, claim, create_event_with_secret, generate_schedule, join_with_seed, lock_roster,
+    open_round, open_seed_round, pause_event, start_event,
 };
 use swap_files::BlobStore;
 
@@ -334,6 +334,32 @@ async fn a_link_seed_joins_the_member() {
     assert_eq!(files[0].sha256, swap_files::sha256_hex(&seed_bytes(9)));
 }
 
+// R9-1: a newcomer's seed during a paused signup goes through the same seed
+// intake as a seed in an open signup. It is stored, not refused.
+// scenario: A newcomer seed during a paused signup is stored
+#[tokio::test]
+async fn a_newcomer_seed_during_a_paused_signup_is_stored() {
+    let harness = Harness::seed_round();
+    pause_event(&harness.db.lock().unwrap(), EVENT, T0 + 10).unwrap();
+    let url = "https://files.example.com/paused-seed.it";
+    harness.fetcher.add(url, &seed_bytes(9));
+    harness.send_link("user-new", "m-paused-seed", url).await;
+    let db = harness.db.lock().unwrap();
+    assert!(
+        ParticipantRepo::get(db.conn(), EVENT, "user-new")
+            .unwrap()
+            .is_some(),
+        "the paused signup takes the newcomer"
+    );
+    let track = TrackRepo::list_for_event(db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|track| track.owner_id == "user-new")
+        .expect("the paused seed is stored");
+    let files = FileRepo::list_for_track(db.conn(), EVENT, &track.code).unwrap();
+    assert_eq!(files[0].sha256, swap_files::sha256_hex(&seed_bytes(9)));
+}
+
 // scenario: The bot refuses a link that is not https
 #[tokio::test]
 async fn an_http_link_is_refused() {
@@ -628,8 +654,10 @@ impl swap_discord::AttachmentFetcher for RaceFetcher {
 async fn an_older_link_cannot_replace_a_newer_attachment() {
     use swap_discord::InboundHandler;
     let (harness, track) = Harness::claimed();
+    // Ten seconds apart: both come from Discord snowflakes, so no host-clock
+    // skew applies to their order (D-127).
     let older = snowflake(1_764_400_000);
-    let newer = snowflake(1_764_401_000);
+    let newer = snowflake(1_764_400_010);
     let link_bytes = seed_bytes(81);
     let attachment_bytes = seed_bytes(82);
     let fetcher = Arc::new(RaceFetcher {
@@ -698,6 +726,64 @@ async fn an_older_link_cannot_replace_a_newer_attachment() {
     let stored_bytes = harness.store.read(&files.last().unwrap().sha256).unwrap();
     assert_eq!(stored_bytes, attachment_bytes, "the newer bytes stay");
     service.stop_queues().await;
+}
+
+// R9-6: a newer host add also blocks an older participant link, because the
+// file order guard records every insert path.
+// scenario: An older link cannot replace a newer host file
+#[tokio::test]
+async fn an_older_link_cannot_replace_a_newer_host_file() {
+    let (harness, track) = Harness::claimed();
+    let host_bytes = seed_bytes(83);
+    let host_now = 1_764_401_000;
+    swap_engine::submit_for_participant(
+        &harness.db.lock().unwrap(),
+        &harness.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user(0),
+            filename: "host.it",
+            bytes: &host_bytes,
+        },
+        host_now,
+    )
+    .unwrap();
+    assert_eq!(harness.versions(&track), 2, "the host correction is in");
+    let meta = swap_db::MetaRepo::get(
+        harness.db.lock().unwrap().conn(),
+        &format!("file.source:{EVENT}:{track}"),
+    )
+    .unwrap();
+    let expected = format!("{}", host_now * 1_000);
+    assert_eq!(
+        meta.as_deref(),
+        Some(expected.as_str()),
+        "the host time is recorded"
+    );
+    let older = snowflake(host_now - 100);
+    let url = "https://files.example.com/older-host.it";
+    let older_bytes = seed_bytes(84);
+    harness.fetcher.add(url, &older_bytes);
+    harness
+        .send_link(&user(0), &older, &format!(" <{url}> "))
+        .await;
+    assert_eq!(
+        harness.versions(&track),
+        2,
+        "the older link does not replace the host file"
+    );
+    let files = FileRepo::list_for_track(harness.db.lock().unwrap().conn(), EVENT, &track).unwrap();
+    let stored_bytes = harness.store.read(&files.last().unwrap().sha256).unwrap();
+    assert_eq!(stored_bytes, host_bytes, "the host bytes stay");
+    assert!(
+        harness
+            .dms_to(&user(0))
+            .iter()
+            .any(|dm| dm.contains("older than the latest file")),
+        "{:?}",
+        harness.dms_to(&user(0))
+    );
 }
 
 // D-121: a submitted link after the deadline is not downloaded, and the

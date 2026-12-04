@@ -32,6 +32,7 @@ import type {
   RevealVersion,
 } from "../types";
 import { cycleLabel } from "./mission/terms";
+import { canStopQueue as queueCanStop, queueTitlePassed } from "./mission/phase";
 import { CompareDialog } from "../components/CompareDialog";
 import { compareTurns } from "../components/compare";
 
@@ -275,11 +276,8 @@ export function RevealView({
   // "stopped", not "running", and Stop is offered while the queue can stop.
   const queueStopped = event?.mode === "Queue" && queue?.stopped === true;
   const queuePaused = event?.mode === "Queue" && event.stage === "Paused";
-  const canStopQueue =
-    event?.mode === "Queue" &&
-    (event.stage === "Active" || event.stage === "Paused") &&
-    !queueStopped &&
-    onStopQueue !== undefined;
+  const titlesPassed = queueTitlePassed(event, queue);
+  const canStopQueue = onStopQueue !== undefined && queueCanStop(event, queue);
   const lastWord = roundsRemain ? "Latest" : "Final";
   const label = (track: RevealAlbumTrack) => trackLabel(track, streamSafe);
   // D-113: stream-safe masks "Mira's seed" in the server's blocker lines too.
@@ -561,13 +559,14 @@ export function RevealView({
       {!data.published && event?.mode === "Queue" && queue?.titlesDueAt ? (
         <p className="field-help" role="status">
           <Icon name="clock" size={16} />
-          {queuePaused
-            ? " The title window waits until you resume the event."
-            : queue.titlesPassed
-              ? ` The title window ended ${formatInstant(
-                  queue.titlesDueAt,
-                  event.hostTimezone,
-                )}. You can name any remaining track in Host tools, or publish.`
+          {titlesPassed
+            ? ` The title window ended ${formatInstant(queue.titlesDueAt, event.hostTimezone)}. ${
+                publishBlocked.length === 0
+                  ? "You can name any remaining track in Host tools, or publish."
+                  : "You can name any remaining track in Host tools. Publish opens when the last open turn ends."
+              }`
+            : queuePaused
+              ? " The title window waits until you resume the event."
               : ` Final editors can name tracks until ${formatInstant(
                   queue.titlesDueAt,
                   event.hostTimezone,
@@ -1108,7 +1107,9 @@ export function RevealView({
             Missed turn: {streamSafe ? "this person" : (missTarget.holderName ?? "this person")}{" "}
             never gets this track again;{" "}
             {mode === "Queue"
-              ? "it goes back to the queue."
+              ? queueStopped
+                ? "the queue is stopped, so the track stays out."
+                : "it goes back to the queue."
               : "it moves on unchanged or to a fill-in."}{" "}
             This cannot be undone.
           </p>
@@ -1158,6 +1159,7 @@ export function RevealView({
       {confirmStopQueue && onStopQueue ? (
         <StopQueueDialog
           tracksOut={publishBlocked.length}
+          paused={queuePaused}
           busy={stopBusy}
           onClose={() => setConfirmStopQueue(false)}
           onStop={async () => {

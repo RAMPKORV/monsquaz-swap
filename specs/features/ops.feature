@@ -337,7 +337,15 @@ Feature: Host operations and recovery
     Given a restore check that knows a fallback thread for a person who joined after the backup
     When the person joins after the restore
     Then the app reads the stored thread
+    And the app stores the thread for the live path
     And the app marks the track as seen for that person
+
+  # D-127/R9-2: a stored thread is usable before the first send.
+  Scenario: A stored fallback thread adds the member before its first use
+    Given a person with a stored fallback thread
+    When the bot sends a message in it
+    Then the bot adds the person as a member
+    And an archived thread is replaced by a fresh stored thread
 
   Scenario: A restore check finds a turn in a round that the backup does not have
     Given a backup from before a round opens
@@ -679,6 +687,13 @@ Feature: Host operations and recovery
     When the host confirms the delete
     Then the app deletes the event and its seeds
     And the app keeps every other event
+
+  # R9-6: a delete leaves no track code in the restore state or the file order.
+  Scenario: The delete removes the event from the restore state
+    Given restore state and file source times that name the event
+    When the app deletes the event
+    Then the restore state names no track of the event
+    And the app removes the file source times of the event
 
   Scenario: The runbook states the auto-skip opt-in honestly
     Given an event in which the host turned on auto-skip with a grace of 4 hours

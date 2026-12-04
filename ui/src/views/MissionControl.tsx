@@ -58,6 +58,7 @@ import {
   quietLine,
   roundName,
   timelineLine,
+  canStopQueue as queueCanStop,
   deadlineNoun,
   closeLabel,
   closeVerb,
@@ -372,14 +373,9 @@ export function MissionControlView({
     (row) => row.kind === "exchange" && row.cells.includes("submitted"),
   );
   const canPause = event.stage === "Active" || event.stage === "Join phase";
-  // D-126: the host can stop a running or a paused queue.
-  const canStopQueue =
-    event.mode === "Queue" &&
-    (event.stage === "Active" || event.stage === "Paused") &&
-    Boolean(data.queueOverview) &&
-    !data.queueOverview?.done &&
-    !data.queueOverview?.stopped &&
-    onStopQueue !== undefined;
+  // D-126: the host can stop a running or a paused queue. A paused signup
+  // has not started a queue, so it offers no stop.
+  const canStopQueue = onStopQueue !== undefined && queueCanStop(event, data.queueOverview);
 
   const handlers: QueueHandlers = {
     onNextStep: (item) => {
@@ -785,7 +781,9 @@ export function MissionControlView({
             {track.mask(confirmMiss.decision?.holderName ?? "this person")} never gets this track
             again;{" "}
             {event.mode === "Queue"
-              ? "it goes back to the queue."
+              ? data.queueOverview?.stopped
+                ? "the queue is stopped, so the track stays out."
+                : "it goes back to the queue."
               : event.fillInFlow === "host_appoints"
                 ? "it becomes an empty spot until you choose a fill-in, or pass the track on unchanged."
                 : "it moves on unchanged or to someone who will take it."}{" "}
@@ -846,6 +844,7 @@ export function MissionControlView({
       {confirmStopQueue && onStopQueue ? (
         <StopQueueDialog
           tracksOut={data.queueOverview?.tracksOut ?? 0}
+          paused={event.stage === "Paused"}
           busy={stopBusy}
           onClose={() => setConfirmStopQueue(false)}
           onStop={async () => {

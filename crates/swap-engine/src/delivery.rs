@@ -741,7 +741,9 @@ pub(crate) fn enqueue_effect(
     // is not deduped by the text.
     if matches!(
         effect,
-        Effect::Dm { content, .. } if content == &crate::engine::expired_offer_text()
+        Effect::Dm { content, .. }
+            if content == &crate::engine::expired_offer_text(false)
+                || content == &crate::engine::expired_offer_text(true)
     ) {
         return enqueue_pending_once(
             conn,
@@ -851,6 +853,104 @@ pub(crate) fn enqueue_pending_once(
         delivery.recipient_id().unwrap_or_default()
     );
     insert_pending(conn, event_id, delivery, &key, now)
+}
+
+/// The row id that [`enqueue_pending`] or [`enqueue_pending_once`] uses. The
+/// caller reads it to tell a pending row from a sent one.
+pub(crate) fn pending_row_id(
+    event_id: &str,
+    delivery: &PendingDelivery,
+    intent: Option<&str>,
+    now: i64,
+) -> String {
+    match intent {
+        Some(intent) => format!(
+            "{event_id}:{}:{}:{intent}",
+            delivery.kind(),
+            delivery.recipient_id().unwrap_or_default()
+        ),
+        None => format!("{event_id}:{}", delivery.dedupe_key(now)),
+    }
+}
+
+/// Queue a second occurrence of a static answer. The key keeps the time, so
+/// a sent row does not swallow the next command (D-127).
+pub(crate) fn enqueue_pending_occurrence(
+    conn: &Connection,
+    event_id: &str,
+    delivery: &PendingDelivery,
+    now: i64,
+) -> Result<bool, DeliveryError> {
+    if blocked_for_leaver(conn, event_id, delivery)? {
+        return Ok(false);
+    }
+    let key = format!("{}:{}", delivery.dedupe_key(now), now);
+    insert_pending(conn, event_id, delivery, &key, now)
+}
+
+/// Rebuild the deadline-bearing text of a held row at send time. A pause
+/// moves the stored deadline after the row was written, so the frozen text
+/// would name the old time (D-127).
+fn with_current_deadline(
+    conn: &Connection,
+    delivery: &PendingDelivery,
+    now: i64,
+) -> PendingDelivery {
+    match delivery {
+        PendingDelivery::ClaimReminder {
+            user_id,
+            event_id,
+            assignment_id,
+            content,
+            step,
+        } => {
+            let current = AssignmentRepo::get(conn, assignment_id)
+                .ok()
+                .flatten()
+                .and_then(|assignment| assignment.claim_deadline_at)
+                .map(|deadline| crate::engine::claim_reminder_text(*step, deadline))
+                .unwrap_or_else(|| content.clone());
+            PendingDelivery::ClaimReminder {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                assignment_id: assignment_id.clone(),
+                content: current,
+                step: *step,
+            }
+        }
+        PendingDelivery::ActionPrompt {
+            user_id,
+            event_id,
+            content,
+            action: PromptAction::Title { track_code },
+            file_ask,
+        } => {
+            let rebuilt = (|| {
+                let due = crate::engine::queue_title_deadline_in(conn, event_id).ok()??;
+                let assignment = AssignmentRepo::get(conn, track_code).ok().flatten()?;
+                let event = EventRepo::get(conn, event_id).ok().flatten()?;
+                let clock = crate::engine::deadline_clock(conn, event_id, now).ok()?;
+                let stopped = crate::engine::queue_stopped_in(conn, event_id).ok()?;
+                let turn = crate::copy::turn_name(conn, &assignment);
+                Some(if event.state == EventState::Paused {
+                    crate::copy::queue_title_ask_paused(turn, stopped)
+                } else {
+                    crate::copy::queue_title_ask(turn, due, stopped, clock > due)
+                })
+            })()
+            .unwrap_or_else(|| content.clone());
+            PendingDelivery::ActionPrompt {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                content: rebuilt,
+                action: PromptAction::Title {
+                    track_code: track_code.clone(),
+                },
+                file_ask: *file_ask,
+            }
+        }
+        _ => delivery.clone(),
+    }
 }
 
 fn insert_pending(
@@ -1033,7 +1133,23 @@ pub fn track_file_caption(turn: crate::copy::TurnName, due_at: i64) -> String {
 
 /// The receipt for a skip. Restore recovery reads the sealed token on its
 /// button (D-090, D-113); old text forms stay in the parser.
-pub fn skip_receipt(turn: crate::copy::TurnName, claimed: bool, next_offer: bool) -> String {
+pub fn skip_receipt(
+    turn: crate::copy::TurnName,
+    claimed: bool,
+    next_offer: bool,
+    stopped: bool,
+) -> String {
+    if stopped {
+        return if claimed {
+            format!(
+                "You skipped {}. You will not get it again. The queue is stopped, so the track stays out and no more offers come.",
+                turn.your()
+            )
+        } else {
+            "You passed on this track. The queue is stopped, so it stays out and no more offers come."
+                .to_string()
+        };
+    }
     // A skip before a claim writes no seen row, so the track can come back.
     // An offer never names the track, so its receipt does not either.
     let done = if claimed {
@@ -1363,6 +1479,22 @@ enum SendStep {
     Send(Result<Option<MessageId>, DiscordError>),
 }
 
+/// The name of a private fallback thread for one person.
+fn thread_label(event_name: &str, display_name: &str) -> String {
+    if display_name.is_empty() {
+        format!("{event_name} · private")
+    } else {
+        format!("{event_name} · {display_name}")
+    }
+}
+
+/// True when Discord refuses a thread action because the thread is archived.
+/// A fresh thread replaces an archived one (D-127).
+fn thread_archived(error: &DiscordError) -> bool {
+    matches!(error, DiscordError::Other(message)
+        if message.contains("50083") || message.contains("archived"))
+}
+
 impl DeliveryWorker {
     pub fn new(db: Arc<Mutex<Db>>, store: BlobStore) -> Self {
         Self {
@@ -1410,6 +1542,11 @@ impl DeliveryWorker {
         let Some(channel) = &self.fallback_channel else {
             return Ok(false);
         };
+        let delivery = {
+            let db = db_guard(self);
+            with_current_deadline(db.conn(), delivery, now)
+        };
+        let delivery = &delivery;
         let Some(user_id) = user_of(delivery) else {
             return Ok(false);
         };
@@ -1445,17 +1582,40 @@ impl DeliveryWorker {
             (name, display, thread)
         };
         let (thread, created) = match stored {
-            Some(thread) => (DiscordChannelId::new(thread), false),
+            Some(thread) => {
+                // D-127: a stored thread may come from an upgrade whose
+                // member add failed, or it may be archived. Ensure the person
+                // is in it before the first send; an archived thread is
+                // replaced by a fresh one that is stored only after the add.
+                let thread = DiscordChannelId::new(thread);
+                match discord
+                    .add_thread_member(&thread, &DiscordUserId::new(user_id.to_string()))
+                    .await
+                {
+                    Ok(()) => (thread, false),
+                    Err(error) if thread_archived(&error) => {
+                        let thread = discord
+                            .create_private_thread(
+                                &DiscordChannelId::new(channel.clone()),
+                                &thread_label(&event_name, &display_name),
+                            )
+                            .await?;
+                        discord
+                            .add_thread_member(&thread, &DiscordUserId::new(user_id.to_string()))
+                            .await?;
+                        (thread, true)
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
             None => {
                 // One thread per person, named so the host can tell them
                 // apart. Every later fallback reuses this row.
-                let label = if display_name.is_empty() {
-                    format!("{event_name} · private")
-                } else {
-                    format!("{event_name} · {display_name}")
-                };
                 let thread = discord
-                    .create_private_thread(&DiscordChannelId::new(channel.clone()), &label)
+                    .create_private_thread(
+                        &DiscordChannelId::new(channel.clone()),
+                        &thread_label(&event_name, &display_name),
+                    )
                     .await?;
                 // D-127: add the person before the first message. A thread
                 // that the person cannot open must never become the stored
@@ -1948,6 +2108,10 @@ impl DeliveryWorker {
                         offer_of(db.conn(), delivery),
                     )
                 };
+                let delivery = {
+                    let db = db_guard(self);
+                    with_current_deadline(db.conn(), delivery, now)
+                };
                 Ok(SendStep::Send(
                     deliver(
                         &self.store,
@@ -1956,7 +2120,7 @@ impl DeliveryWorker {
                         &name,
                         secret.as_deref(),
                         offer.as_deref(),
-                        delivery,
+                        &delivery,
                         &delivery_nonce(&row.id),
                     )
                     .await,
@@ -2992,6 +3156,19 @@ fn without_paused(
 
 /// True when a pause holds this row until the event resumes.
 fn pause_holds(conn: &Connection, row: &DeliveryRecord) -> Result<bool, DeliveryError> {
+    if row.kind == "prompt"
+        && matches!(
+            PendingDelivery::decode(&row.payload),
+            Ok(PendingDelivery::ActionPrompt {
+                action: PromptAction::Title { .. },
+                ..
+            })
+        )
+    {
+        // A title ask is advisory and can be answered during the pause
+        // (D-126). An offer, a reminder, and any other prompt wait.
+        return Ok(false);
+    }
     if !matches!(row.kind.as_str(), "offer" | "claim_reminder" | "prompt") {
         return Ok(false);
     }
@@ -3138,7 +3315,7 @@ mod tests {
         let db = database();
         let effect = Effect::Dm {
             user_id: "u1".to_string(),
-            content: crate::engine::expired_offer_text(),
+            content: crate::engine::expired_offer_text(false),
             file_ask: false,
         };
         assert!(enqueue_effect(db.conn(), "evt-1", &effect, 10).unwrap());
@@ -3484,15 +3661,15 @@ mod tests {
     #[test]
     fn a_skip_receipt_says_what_happens_next() {
         assert_eq!(
-            skip_receipt(crate::copy::TurnName::Round(2), true, true),
+            skip_receipt(crate::copy::TurnName::Round(2), true, true, false),
             "You skipped your Round 2 track. You will not get it again. Your next offer arrives here if there is one."
         );
         assert_eq!(
-            skip_receipt(crate::copy::TurnName::Turn(3), true, false),
+            skip_receipt(crate::copy::TurnName::Turn(3), true, false, false),
             "You skipped your turn 3. You will not get it again."
         );
         assert_eq!(
-            skip_receipt(crate::copy::TurnName::Round(2), false, false),
+            skip_receipt(crate::copy::TurnName::Round(2), false, false, false),
             "You passed on this track. It can come back to you later."
         );
     }
@@ -4479,11 +4656,29 @@ mod worker_alerts {
                 10,
             )
             .unwrap();
+            enqueue_pending(
+                db.conn(),
+                "evt-1",
+                &PendingDelivery::ActionPrompt {
+                    user_id: "u1".to_string(),
+                    event_id: "evt-1".to_string(),
+                    content: "A title ask.".to_string(),
+                    action: PromptAction::Title {
+                        track_code: "a1".to_string(),
+                    },
+                    file_ask: false,
+                },
+                10,
+            )
+            .unwrap();
         }
         let discord = FakeDiscord::new();
         let worker = DeliveryWorker::new(db.clone(), store);
         let report = worker.drain(&discord, 20, 10).await.unwrap();
-        assert_eq!(report.sent, 1, "the plain line goes out during the pause");
+        assert_eq!(
+            report.sent, 2,
+            "the plain line and the title ask go out during the pause"
+        );
         {
             let db = db.lock().unwrap();
             let pending = DeliveryRepo::pending(db.conn(), 10).unwrap();
@@ -4499,6 +4694,160 @@ mod worker_alerts {
             DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
             0
         );
+    }
+
+    #[tokio::test]
+    async fn a_held_claim_reminder_names_the_current_deadline() {
+        use swap_core::{AssignmentStatus, Membership, Readiness, Role};
+        use swap_db::{AssignmentRecord, ParticipantRecord};
+
+        let delivery = PendingDelivery::ClaimReminder {
+            user_id: "u1".to_string(),
+            event_id: "evt-1".to_string(),
+            assignment_id: "a1".to_string(),
+            content: "Your offer is still unclaimed. The claim window ends at <t:1000:f>."
+                .to_string(),
+            step: 0,
+        };
+        let (db, store, _directory) = worker_with(&delivery);
+        {
+            let db = db.lock().unwrap();
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Active, 5).unwrap();
+            ParticipantRepo::upsert(
+                db.conn(),
+                &ParticipantRecord {
+                    event_id: "evt-1".to_string(),
+                    user_id: "u1".to_string(),
+                    display_name: "Mira".to_string(),
+                    role: Role::Participant,
+                    membership: Membership::Active,
+                    readiness: Readiness::Ready,
+                    timezone: "UTC".to_string(),
+                    max_handoffs: 20,
+                    created_at: 1,
+                    updated_at: 1,
+                },
+            )
+            .unwrap();
+            swap_db::TrackRepo::insert(
+                db.conn(),
+                &swap_db::TrackRecord {
+                    event_id: "evt-1".to_string(),
+                    code: "SAAAA".to_string(),
+                    owner_id: "owner".to_string(),
+                    state: swap_core::TrackState::Offered,
+                    created_at: 1,
+                },
+            )
+            .unwrap();
+            AssignmentRepo::insert(
+                db.conn(),
+                &AssignmentRecord {
+                    id: "a1".to_string(),
+                    event_id: "evt-1".to_string(),
+                    track_code: "SAAAA".to_string(),
+                    participant_id: "u1".to_string(),
+                    round: 2,
+                    status: AssignmentStatus::Offered,
+                    offered_at: 10,
+                    claimed_at: None,
+                    due_at: None,
+                    submitted_at: None,
+                    created_at: 10,
+                    updated_at: 10,
+                    extension_secs: 0,
+                    claim_deadline_at: Some(5000),
+                    late_by_host: false,
+                },
+            )
+            .unwrap();
+        }
+        let discord = FakeDiscord::new();
+        DeliveryWorker::new(db, store)
+            .drain(&discord, 20, 10)
+            .await
+            .unwrap();
+        let sent = &discord.sent_dms()[0].message.content;
+        assert!(sent.contains("<t:5000:f>"), "{sent}");
+        assert!(!sent.contains("<t:1000:f>"), "{sent}");
+    }
+
+    #[tokio::test]
+    async fn a_held_title_ask_names_the_current_deadline() {
+        use swap_core::{AssignmentStatus, Membership, Readiness, Role};
+        use swap_db::{AssignmentRecord, ParticipantRecord};
+
+        let delivery = PendingDelivery::ActionPrompt {
+            user_id: "u1".to_string(),
+            event_id: "evt-1".to_string(),
+            content: "Press Name the track before <t:1000:f>.".to_string(),
+            action: PromptAction::Title {
+                track_code: "a1".to_string(),
+            },
+            file_ask: false,
+        };
+        let (db, store, _directory) = worker_with(&delivery);
+        {
+            let db = db.lock().unwrap();
+            EventRepo::set_state(db.conn(), "evt-1", EventState::Active, 5).unwrap();
+            MetaRepo::set(db.conn(), "queue_titles:evt-1", "5000").unwrap();
+            ParticipantRepo::upsert(
+                db.conn(),
+                &ParticipantRecord {
+                    event_id: "evt-1".to_string(),
+                    user_id: "u1".to_string(),
+                    display_name: "Mira".to_string(),
+                    role: Role::Participant,
+                    membership: Membership::Active,
+                    readiness: Readiness::Ready,
+                    timezone: "UTC".to_string(),
+                    max_handoffs: 20,
+                    created_at: 1,
+                    updated_at: 1,
+                },
+            )
+            .unwrap();
+            swap_db::TrackRepo::insert(
+                db.conn(),
+                &swap_db::TrackRecord {
+                    event_id: "evt-1".to_string(),
+                    code: "SAAAA".to_string(),
+                    owner_id: "owner".to_string(),
+                    state: swap_core::TrackState::Submitted,
+                    created_at: 1,
+                },
+            )
+            .unwrap();
+            AssignmentRepo::insert(
+                db.conn(),
+                &AssignmentRecord {
+                    id: "a1".to_string(),
+                    event_id: "evt-1".to_string(),
+                    track_code: "SAAAA".to_string(),
+                    participant_id: "u1".to_string(),
+                    round: 2,
+                    status: AssignmentStatus::Submitted,
+                    offered_at: 10,
+                    claimed_at: Some(10),
+                    due_at: Some(4000),
+                    submitted_at: Some(4000),
+                    created_at: 10,
+                    updated_at: 10,
+                    extension_secs: 0,
+                    claim_deadline_at: None,
+                    late_by_host: false,
+                },
+            )
+            .unwrap();
+        }
+        let discord = FakeDiscord::new();
+        DeliveryWorker::new(db, store)
+            .drain(&discord, 20, 10)
+            .await
+            .unwrap();
+        let sent = &discord.sent_dms()[0].message.content;
+        assert!(sent.contains("<t:5000:f>"), "{sent}");
+        assert!(!sent.contains("<t:1000:f>"), "{sent}");
     }
 
     #[tokio::test]
@@ -4576,6 +4925,37 @@ mod worker_alerts {
         let _ = worker.drain(&discord, now + 7_200, 10).await.unwrap();
         assert_eq!(row(&db, &delivery, 10).status, "sent");
         assert_eq!(discord.sent_dms().len(), 1);
+    }
+
+    // scenario: A stored fallback thread adds the member before its first use
+    #[tokio::test]
+    async fn an_archived_stored_thread_is_replaced_after_the_member_add() {
+        use swap_db::FallbackThreadRepo;
+
+        let delivery = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&delivery);
+        {
+            let db = db.lock().unwrap();
+            FallbackThreadRepo::insert(db.conn(), "evt-1", "u1", "thread-old", 10).unwrap();
+        }
+        let discord = FakeDiscord::new();
+        discord.close_dms(DiscordUserId::new("u1"));
+        discord.fail_next_member(DiscordError::Other("Discord API error 50083".to_string()));
+        let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
+        let report = worker.drain(&discord, 20, 10).await.unwrap();
+        assert_eq!(report.sent, 1);
+        assert_eq!(discord.created_threads().len(), 1, "a fresh thread");
+        assert_eq!(discord.thread_members().len(), 1, "the member is added");
+        assert_eq!(discord.channel_messages().len(), 1);
+        let stored = FallbackThreadRepo::get(db.lock().unwrap().conn(), "evt-1", "u1")
+            .unwrap()
+            .unwrap();
+        assert_ne!(stored.thread_id, "thread-old", "the fresh thread is stored");
+        assert_eq!(
+            stored.thread_id,
+            discord.created_threads()[0].channel_id.0,
+            "the stored thread is the one that got the member"
+        );
     }
 
     #[tokio::test]
@@ -4689,6 +5069,11 @@ mod worker_alerts {
         assert_eq!(report.sent, 1);
         assert_eq!(discord.created_threads().len(), 1);
         assert_eq!(discord.channel_messages().len(), 2);
+        assert_eq!(
+            discord.thread_members().len(),
+            2,
+            "a stored thread ensures the member before each use"
+        );
     }
 
     // scenario: A claim cancels the claim reminder

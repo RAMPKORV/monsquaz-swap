@@ -163,6 +163,7 @@ Feature: Claim and submit delivery
     Then the bot answers that the participant has no open offer
     When the participant uses the skip command
     Then the bot answers that the participant has no open offer
+    And the second command gets its own answer
 
   Scenario: The private thread tells the person to mention the bot with a file
     Given a participant with a blocked direct message

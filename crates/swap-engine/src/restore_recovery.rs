@@ -812,7 +812,10 @@ pub async fn read_before_join(
                 pending
                     .threads
                     .iter()
-                    .filter(|thread| thread.user_id == user_id)
+                    .filter(|thread| {
+                        thread.user_id == user_id
+                            && (thread.event_id.is_empty() || thread.event_id == event_id)
+                    })
                     .map(|thread| thread.thread_id.clone())
                     .collect()
             })
@@ -821,7 +824,10 @@ pub async fn read_before_join(
             threads.extend(
                 last.threads
                     .iter()
-                    .filter(|thread| thread.user_id == user_id)
+                    .filter(|thread| {
+                        thread.user_id == user_id
+                            && (thread.event_id.is_empty() || thread.event_id == event_id)
+                    })
                     .map(|thread| thread.thread_id.clone()),
             );
         }
@@ -836,6 +842,13 @@ pub async fn read_before_join(
         }
         threads.sort();
         threads.dedup();
+        // D-127: the live path must recognize the thread too. Store the
+        // carried thread for this event unless a row already exists.
+        if swap_db::FallbackThreadRepo::get(db.conn(), event_id, user_id)?.is_none()
+            && let Some(thread) = threads.first()
+        {
+            swap_db::FallbackThreadRepo::insert(db.conn(), event_id, user_id, thread, backup_at)?;
+        }
         (backup_at, threads)
     };
     Ok(Some(

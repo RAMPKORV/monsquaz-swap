@@ -304,6 +304,9 @@ pub enum EngineError {
     GroupRepairNotNeeded,
     #[error("the event is not in queue mode")]
     NotQueueMode,
+    /// D-126: a signup with no started queue cannot be stopped or published.
+    #[error("the queue has not started, so there is nothing to stop")]
+    QueueNotStarted,
     /// D-122: the queue starts with the tracks that arrived. Only an active
     /// participant without a track blocks the start; the text names them
     /// and the way out.

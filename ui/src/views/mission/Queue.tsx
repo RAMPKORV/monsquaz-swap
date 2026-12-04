@@ -111,6 +111,7 @@ function fromDecision(
   fillInFlow: "host_appoints" | "auto_chain" | "host_list",
   timezone?: string,
   paused = false,
+  queueStopped = false,
 ): QueueItem {
   const kind = (decision.kind in priority ? decision.kind : "Schedule") as QueueKind;
   let consequence = decision.detail;
@@ -157,7 +158,9 @@ function fromDecision(
         ? fillInFlow === "auto_chain"
           ? `${editor} never gets this track again. It moves on to its next person.`
           : `${editor} never gets this track again. It becomes an empty spot until you choose a fill-in, or pass the track on unchanged.`
-        : `${editor} never gets this track again. It goes back to the queue.`,
+        : queueStopped
+          ? `${editor} never gets this track again. The queue is stopped, so the track stays out.`
+          : `${editor} never gets this track again. It goes back to the queue.`,
     at: decision.dueAt ?? null,
     decision,
     trackCode: decision.trackCode,
@@ -333,8 +336,16 @@ export function buildQueue(
     });
   }
   const decided = new Set<string>();
+  const queueStopped = mission.queueOverview?.stopped === true;
   for (const decision of mission.decisions) {
-    const item = fromDecision(decision, event.mode, event.fillInFlow, input.timezone, paused);
+    const item = fromDecision(
+      decision,
+      event.mode,
+      event.fillInFlow,
+      input.timezone,
+      paused,
+      queueStopped,
+    );
     if (item.trackCode) {
       decided.add(`${item.trackCode}|${item.roundNo ?? 0}`);
     }

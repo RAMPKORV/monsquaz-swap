@@ -1120,7 +1120,10 @@ impl InboundService {
             caption: if seed_in {
                 crate::engine::pack_after_file_caption(&filename, &settings.track_extensions())
             } else {
-                pack_caption(&filename, deadline, clock, &settings.track_extensions())
+                // Judge the shifted deadline at the real clock, so a deadline
+                // that already passed before the pause still reads as passed
+                // (D-126).
+                pack_caption(&filename, deadline, now, &settings.track_extensions())
             },
             filename,
         };
@@ -1560,19 +1563,29 @@ impl InboundService {
                     }
                 }
                 // A paused signup still takes a seed. The clock is frozen,
-                // not the seed round (D-055).
+                // not the seed round (D-055). A newcomer has no participant
+                // row yet, so fall back to the host's current paused event
+                // with Round 1 open, the same lookup that `/swap join` uses
+                // (D-126, R9-1).
                 let paused_signup = {
                     let db = self.lock();
-                    EventRepo::open_for_user(db.conn(), user_id)
-                        .ok()
-                        .flatten()
-                        .filter(|event| event.state == swap_core::EventState::Paused)
-                        .filter(|event| {
-                            RoundRepo::get(db.conn(), &event.id, 1)
+                    let conn = db.conn();
+                    let open = EventRepo::open_for_user(conn, user_id)
+                        .map_err(|error| error.to_string())?;
+                    let is_paused_signup = |event: &swap_db::EventRecord| {
+                        event.state == swap_core::EventState::Paused
+                            && RoundRepo::get(conn, &event.id, 1)
                                 .ok()
                                 .flatten()
                                 .is_some_and(|round| round.status == RoundStatus::Open)
-                        })
+                    };
+                    match open {
+                        Some(event) => is_paused_signup(&event).then_some(event),
+                        None => MetaRepo::get(conn, "host.current_event")
+                            .map_err(|error| error.to_string())?
+                            .and_then(|id| EventRepo::get(conn, &id).ok().flatten())
+                            .filter(is_paused_signup),
+                    }
                 };
                 if let Some(event) = paused_signup {
                     let participant = {
@@ -1580,22 +1593,49 @@ impl InboundService {
                         swap_db::ParticipantRepo::get(db.conn(), &event.id, user_id)
                             .map_err(|error| error.to_string())?
                     };
-                    if participant.as_ref().is_some_and(|participant| {
-                        matches!(
-                            participant.membership,
-                            swap_core::Membership::SignedUp | swap_core::Membership::Seeded
-                        )
-                    }) {
-                        return self
-                            .join_seed(
-                                &event,
+                    match participant
+                        .as_ref()
+                        .map(|participant| participant.membership)
+                    {
+                        None
+                        | Some(swap_core::Membership::SignedUp)
+                        | Some(swap_core::Membership::Seeded) => {
+                            return self
+                                .join_seed(
+                                    &event,
+                                    user_id,
+                                    record_cursor.then_some(channel_id),
+                                    message_id,
+                                    author,
+                                    attachment,
+                                )
+                                .await;
+                        }
+                        Some(swap_core::Membership::Active) => {
+                            let text =
+                                self.seed_already_in(&event, swap_core::Membership::Active)?;
+                            self.notify(user_id, &text).await;
+                            self.mark_processed(user_id, message_id, &attachment.id)?;
+                            record(message_id)?;
+                            return Ok(());
+                        }
+                        Some(swap_core::Membership::Left) => {
+                            self.notify_with(
                                 user_id,
-                                record_cursor.then_some(channel_id),
-                                message_id,
-                                author,
-                                attachment,
+                                LEFT_FILE_TEXT,
+                                crate::delivery::restore_ask_button(&event.id),
                             )
                             .await;
+                            self.mark_processed(user_id, message_id, &attachment.id)?;
+                            record(message_id)?;
+                            return Ok(());
+                        }
+                        Some(swap_core::Membership::Removed) => {
+                            self.notify(user_id, crate::leave::REMOVED_FILE_TEXT).await;
+                            self.mark_processed(user_id, message_id, &attachment.id)?;
+                            record(message_id)?;
+                            return Ok(());
+                        }
                     }
                 }
                 // The seed round is closed, but the person is still in the
@@ -1778,7 +1818,7 @@ impl InboundService {
         // never by the time the download finished. An older message cannot
         // replace a newer file, so a slow link cannot overwrite a newer
         // attachment that arrived meanwhile.
-        let source_sent = message_sent_at(message_id);
+        let source_sent = message_sent_at_ms(message_id);
         let stale = {
             let db = self.lock();
             let latest = latest_file_source(db.conn(), &event.id, &assignment.track_code)
@@ -4400,7 +4440,7 @@ impl InboundService {
                 file_ask,
             }
         };
-        let (queued, event_name, has_event) = {
+        let (queued, event_id, event_name, has_event) = {
             let db = self.lock();
             let event = EventRepo::open_for_user(db.conn(), user_id)
                 .and_then(|event| match event {
@@ -4421,11 +4461,12 @@ impl InboundService {
                         None => enqueue_pending(db.conn(), &event.id, &delivery, self.now()),
                     }
                     .map_err(|error| error.to_string()),
+                    event.id,
                     event.name,
                     true,
                 ),
-                Ok(None) => (Ok(false), String::new(), false),
-                Err(error) => (Err(error), String::new(), true),
+                Ok(None) => (Ok(false), String::new(), String::new(), false),
+                Err(error) => (Err(error), String::new(), String::new(), true),
             }
         };
         match queued {
@@ -4436,9 +4477,48 @@ impl InboundService {
                 true
             }
             // An event exists but the row was already queued, or a leaver
-            // block refused it. Sending directly would duplicate the first
-            // or bypass the block.
-            Ok(false) if has_event => false,
+            // block refused it. A pending row must not duplicate. An intent
+            // names one occurrence, so a sent row suppresses it. A static
+            // answer with no intent is a new command: a sent row must not
+            // swallow it (D-127).
+            Ok(false) if has_event => {
+                if intent.is_some() {
+                    return false;
+                }
+                let sent = {
+                    let db = self.lock();
+                    let id =
+                        crate::delivery::pending_row_id(&event_id, &delivery, None, self.now());
+                    DeliveryRepo::get(db.conn(), &id)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|row| row.status == "sent")
+                };
+                if !sent {
+                    return false;
+                }
+                let queued = {
+                    let db = self.lock();
+                    crate::delivery::enqueue_pending_occurrence(
+                        db.conn(),
+                        &event_id,
+                        &delivery,
+                        self.now(),
+                    )
+                    .map_err(|error| error.to_string())
+                };
+                match queued {
+                    Ok(true) => {
+                        self.wake.notify_one();
+                        true
+                    }
+                    Ok(false) => false,
+                    Err(error) => {
+                        eprintln!("notice enqueue failed: {error}");
+                        false
+                    }
+                }
+            }
             queued => {
                 if let Err(error) = queued {
                     eprintln!("notice enqueue failed: {error}");
@@ -5331,7 +5411,7 @@ fn latest_file_source(
         .and_then(|raw| raw.parse::<i64>().ok()))
 }
 
-fn remember_file_source(
+pub(crate) fn remember_file_source(
     conn: &swap_db::Connection,
     event_id: &str,
     track_code: &str,
@@ -5344,19 +5424,26 @@ fn remember_file_source(
     Ok(())
 }
 
-/// True when this message is older than the newest stored file. A missing
-/// message time (a test id) has no order and is accepted.
-fn source_is_older(sent_at: Option<i64>, latest: Option<i64>) -> bool {
-    sent_at.is_some_and(|sent_at| {
-        latest.is_some_and(|latest| sent_at + crate::clock::CLOCK_SKEW_SECS < latest)
-    })
+/// True when this message is older than the newest stored file. Both times
+/// come from Discord message snowflakes, so they share one clock and need no
+/// host-clock skew allowance. A missing message time (a test id) has no order
+/// and is accepted.
+fn source_is_older(sent_at_ms: Option<i64>, latest_ms: Option<i64>) -> bool {
+    sent_at_ms.is_some_and(|sent_at| latest_ms.is_some_and(|latest| sent_at < latest))
+}
+
+/// The send time of a Discord message in UTC milliseconds, from its
+/// snowflake id. Message ids are ordered by this value with no host clock in
+/// the comparison.
+pub(crate) fn message_sent_at_ms(message_id: &str) -> Option<i64> {
+    let id = message_id.parse::<u64>().ok()?;
+    Some((id >> 22) as i64 + DISCORD_EPOCH_MS)
 }
 
 /// The send time of a Discord message in UTC seconds, from its snowflake id.
 /// A test id that is not numeric has no send time.
 pub(crate) fn message_sent_at(message_id: &str) -> Option<i64> {
-    let id = message_id.parse::<u64>().ok()?;
-    Some(((id >> 22) as i64 + DISCORD_EPOCH_MS) / 1000)
+    Some(message_sent_at_ms(message_id)? / 1_000)
 }
 
 /// The name a join stores. The Discord user ID is the identity key and never a

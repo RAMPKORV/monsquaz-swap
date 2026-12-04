@@ -544,6 +544,7 @@ struct FakeState {
     unreadable: Vec<DiscordUserId>,
     fail_next_dm: Option<DiscordError>,
     fail_next_thread: Option<DiscordError>,
+    fail_next_member: Option<DiscordError>,
     fail_next_fetch: Option<DiscordError>,
     fail_next_channel_message: Option<DiscordError>,
     fail_next_edit: Option<DiscordError>,
@@ -582,6 +583,11 @@ impl FakeDiscord {
 
     pub fn fail_next_thread(&self, error: DiscordError) {
         self.lock().fail_next_thread = Some(error);
+    }
+
+    /// Make the next thread member add fail, as when the thread is archived.
+    pub fn fail_next_member(&self, error: DiscordError) {
+        self.lock().fail_next_member = Some(error);
     }
 
     pub fn fail_next_fetch(&self, error: DiscordError) {
@@ -896,7 +902,11 @@ impl DiscordPort for FakeDiscord {
         thread_id: &DiscordChannelId,
         user_id: &DiscordUserId,
     ) -> Result<(), DiscordError> {
-        self.lock().thread_members.push(ThreadMember {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next_member.take() {
+            return Err(error);
+        }
+        state.thread_members.push(ThreadMember {
             thread_id: thread_id.clone(),
             user_id: user_id.clone(),
         });

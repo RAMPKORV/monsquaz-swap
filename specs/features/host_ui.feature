@@ -677,6 +677,42 @@ Feature: Host interface
     Then the app stops the queue without a resume first
     And the paused page says that the queue is stopped
 
+  Scenario: The paused stop moves the title deadline with the resume
+    Given a paused queue event with a turn still open
+    When the host chooses Stop the queue
+    Then the confirmation says that the title deadline moves with the resume
+    And the confirmation names no absolute time
+
+  Scenario: A paused signup offers no Stop the queue
+    Given a queue event that paused during joining
+    When the host opens mission control
+    Then the page offers no Stop the queue
+    And the Queue page offers no Stop the queue
+    And the reveal preview offers no Stop the queue
+
+  Scenario: The paused title window reads the server answer
+    Given a stopped queue that paused before its title deadline
+    And the stored title deadline is in the past
+    When the host opens the Queue page
+    Then the page says that the title window waits for the resume
+    And the page does not say that the title window ended
+
+  Scenario: The title window ends while an open turn still blocks Publish
+    Given a stopped queue whose title window has ended
+    And an open turn remains
+    When the host opens the Queue page
+    Then the page says that Publish opens when the last open turn ends
+    And the page does not say that the host can publish
+    When the host opens the reveal preview
+    Then the page says that Publish opens when the last open turn ends
+    And the page does not offer a publish
+
+  Scenario: Mark missed on a stopped queue keeps the track out
+    Given a stopped queue with an open turn
+    When the host chooses Mark missed
+    Then the confirmation says that the track stays out
+    And the confirmation does not say that the track goes back to the queue
+
   Scenario: The promoted queue blocker card offers Stop the queue
     Given a queue event whose reveal is blocked by tracks that are still out
     When the host opens the blocked reveal card
@@ -710,6 +746,24 @@ Feature: Host interface
     Then the person is active again
     And the audit log records the restore
     And a blocked removed person must be unblocked in Settings first
+
+  Scenario: The host unblocks a removed person and restores them
+    Given a removed person who is blocked in this event
+    When the host unblocks the person in Settings
+    Then the Participants page offers the Restore action
+    And the host restores the person without a reload
+
+  Scenario: A removed person cannot be restored after the reveal
+    Given a removed person and a published event
+    When the host opens the Participants page
+    Then the Restore action is disabled
+    And the row says that the event is revealed
+
+  Scenario: A pre-lock restore asks for a first track
+    Given a person who left before the roster lock with no first track
+    When the host asks the person to return
+    Then the confirmation names the first-track rule
+    And the confirmation does not promise planned turns
 
   Scenario: Hide names masks the Publish dialog blockers
     Given a queue event whose publish is blocked by tracks that are still out

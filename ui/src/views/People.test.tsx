@@ -184,6 +184,54 @@ describe("restoring a removed person", () => {
     expect(unblock).toBeDisabled();
     expect(screen.getByText("Unblock first in Settings")).toBeInTheDocument();
   });
+
+  // R9 #6: a pre-lock restore returns a signed-up person, so the dialog names
+  // the seed requirement the bot asks for.
+  it("names the seed rule for a pre-lock restore with no seed", () => {
+    renderPeople({
+      event: event({ stage: "Join phase", phase: "seed-round", seedRoundOpen: true }),
+      rows: [row({ id: "gus", displayName: "Gus", status: "Removed", seedTrack: null })],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    const dialog = screen.getByRole("dialog", { name: "Restore Gus?" });
+    expect(dialog).toHaveTextContent("They need a first track to stay in the event.");
+  });
+
+  // R9 #6: the engine refuses a restore after the reveal.
+  // scenario: A removed person cannot be restored after the reveal
+  it("disables Restore after the reveal", () => {
+    renderPeople(
+      {
+        event: event({ stage: "Reveal" }),
+        rows: [row({ id: "gus", displayName: "Gus", status: "Removed", seedTrack: null })],
+      },
+      vi.fn(),
+    );
+    const restore = screen.getByRole("button", { name: "Restore" });
+    expect(restore).toBeDisabled();
+    expect(
+      screen.getByText("The event is revealed. A removed person cannot return."),
+    ).toBeInTheDocument();
+  });
+});
+
+// R9 #7: before the roster lock a restore returns through the signup path.
+// It never promises planned turns and it names the first-track rule.
+describe("the restore copy before the roster lock", () => {
+  // scenario: A pre-lock restore asks for a first track
+  it("asks for a first track instead of promising planned turns", () => {
+    window.history.pushState({}, "", "/?dialog=restore&person=fay");
+    renderPeople({
+      event: event({ stage: "Join phase", phase: "seed-round", seedRoundOpen: true }),
+      rows: [row({ id: "fay", displayName: "Fay", status: "Left", seedTrack: null })],
+    });
+    const dialog = screen.getByRole("dialog", { name: "Restore Fay" });
+    expect(dialog).not.toHaveTextContent("planned turns");
+    expect(dialog).toHaveTextContent(
+      "A person without a first track needs one to stay in the event.",
+    );
+    window.history.pushState({}, "", "/");
+  });
 });
 
 // D-045: the open schedule shows assignments only: who edits which track. It
@@ -246,7 +294,7 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
   // The engine stores a one-based round number for every turn. Queue Step 1
   // is the first edit after the seed: Round 2 in that stored numbering.
   const queueHeld = { ...held, roundNo: 2 };
-  function renderQueuePeople(rows: PersonRow[]) {
+  function renderQueuePeople(rows: PersonRow[], queueStopped = false) {
     return render(
       <TrackNamesContext.Provider
         value={{ owners: { SUENNZ: "Mira" }, hidden: false, mode: "Queue" }}
@@ -257,6 +305,7 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
           onSetPaused={vi.fn()}
           onAddAvailability={vi.fn()}
           onRemoveAvailability={vi.fn()}
+          queueStopped={queueStopped}
           timezone="Europe/Stockholm"
         />
       </TrackNamesContext.Provider>,
@@ -294,6 +343,26 @@ describe("queue-mode destructive dialogs name the step and the track", () => {
     const dialog = screen.getByRole("dialog", { name: /Remove Dee from the event/ });
     expect(dialog).toHaveTextContent("Their turn on Mira's track · Step 1 is revoked.");
     expect(dialog).not.toHaveTextContent(/Round/);
+  });
+
+  // R9 #5: a stopped queue sends no more offers, so the track stays out.
+  it("says the track stays out when the queue is stopped", () => {
+    window.history.pushState({}, "", "/?dialog=leave&person=dee");
+    renderQueuePeople([row({ id: "dee", displayName: "Dee", holding: queueHeld })], true);
+    const dialog = screen.getByRole("dialog", { name: /Mark Dee as left/ });
+    expect(dialog).toHaveTextContent("stays out. The queue is stopped.");
+    expect(dialog).not.toHaveTextContent("goes back to the queue");
+    window.history.pushState({}, "", "/");
+  });
+
+  // R9 #5: the block dialog revokes the turn too, so it uses the same line.
+  it("says the track stays out in the block dialog when the queue is stopped", () => {
+    window.history.pushState({}, "", "/");
+    renderQueuePeople([row({ id: "dee", displayName: "Dee", holding: queueHeld })], true);
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Dee" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Block…/ }));
+    const dialog = screen.getByRole("dialog", { name: /Block Dee/ });
+    expect(dialog).toHaveTextContent("The queue is stopped, so the track stays out.");
   });
 });
 

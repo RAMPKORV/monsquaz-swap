@@ -76,7 +76,7 @@ GitHub Releases, built by GitHub Actions from a signed tag on `main`:
 ### Install from a release
 
 1. Open the latest release on GitHub and download the asset for your system:
-   `monsquaz-swap_<version>_x64-setup.exe` on Windows, or the `.deb` or
+   `Monsquaz.Swap_<version>_x64-setup.exe` on Windows, or the `.deb` or
    `.AppImage` on Linux.
 2. Run `sha256sum -c SHA256SUMS` (or `gh attestation verify <asset> --repo
    RAMPKORV/monsquaz-swap`) before you install.

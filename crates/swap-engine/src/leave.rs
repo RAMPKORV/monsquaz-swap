@@ -480,14 +480,21 @@ pub fn restore_removed(
     )?;
     // The person is active again, so the outbox accepts this one message. The
     // restore time is the occurrence, so a second removal and restore still
-    // sends a second message.
+    // sends a second message. A pre-lock return with no seed carries the
+    // normal seed ask and the drop rule (D-117, R9-6).
+    let seed_ask = pre_lock_seed_ask(&transaction, &event, &participant, now)?;
+    let has_seed_ask = seed_ask.is_some();
+    let content = match seed_ask {
+        Some(ask) => format!("{RESTORED_TEXT}\n{ask}"),
+        None => RESTORED_TEXT.to_string(),
+    };
     enqueue_pending_once(
         &transaction,
         event_id,
         &PendingDelivery::Dm {
             user_id: user_id.to_string(),
-            content: RESTORED_TEXT.to_string(),
-            file_ask: false,
+            content,
+            file_ask: has_seed_ask,
         },
         &format!("restored:{now}"),
         now,
@@ -655,6 +662,16 @@ pub fn request_restore(
             now,
             "the restore request expired",
         )?;
+        // The expired invite must not reach the person after its card closed
+        // (D-127).
+        DeliveryRepo::cancel_pending_of_kind_for_recipient(
+            &transaction,
+            event_id,
+            user_id,
+            "restore",
+            now,
+            "the restore request expired",
+        )?;
         AuditRepo::insert(
             &transaction,
             event_id,
@@ -708,6 +725,15 @@ pub fn cancel_restore(db: &Db, event_id: &str, user_id: &str, now: i64) -> Resul
         event_id,
         user_id,
         "cancelled",
+        now,
+        "the host withdrew the ask",
+    )?;
+    // A withdrawn invite must not arrive after the card closed (D-127).
+    DeliveryRepo::cancel_pending_of_kind_for_recipient(
+        &transaction,
+        event_id,
+        user_id,
+        "restore",
         now,
         "the host withdrew the ask",
     )?;
@@ -888,8 +914,16 @@ pub fn answer_restore(
     // message (D-127).
     let queue = crate::engine::parse_settings(&event)
         .is_ok_and(|settings| settings.mode == crate::settings::Mode::Queue);
+    let seed_ask = if answer == RestoreAnswer::Restored {
+        pre_lock_seed_ask(&transaction, &event, &participant, now)?
+    } else {
+        None
+    };
     let content = match answer {
-        RestoreAnswer::Restored => crate::restore_recovery::welcome_text(queue).to_string(),
+        RestoreAnswer::Restored => match seed_ask {
+            Some(ask) => format!("{}\n{ask}", crate::restore_recovery::welcome_text(queue)),
+            None => crate::restore_recovery::welcome_text(queue).to_string(),
+        },
         RestoreAnswer::Declined => {
             "The host declined your request. You stay out of the event.".to_string()
         }
@@ -952,6 +986,44 @@ pub(crate) fn cancel_restore_in(
     close_restore_decision(conn, event_id, user_id, "cancelled", now, reason)?;
     DeliveryRepo::cancel_pending_for_recipient(conn, event_id, user_id, now, reason)?;
     Ok(())
+}
+
+/// The seed ask that a pre-lock restore needs. A person who returns to
+/// Signup with no Round 1 track must hear the same ask that joining sends, or
+/// the roster lock drops them without a chance to send a seed (D-117).
+/// `None` when the ask does not apply or the seed window has passed.
+fn pre_lock_seed_ask(
+    conn: &Connection,
+    event: &swap_db::EventRecord,
+    participant: &swap_db::ParticipantRecord,
+    now: i64,
+) -> Result<Option<String>, EngineError> {
+    if participant.membership != Membership::SignedUp {
+        return Ok(None);
+    }
+    let Some(round) = swap_db::RoundRepo::get(conn, &event.id, 1)? else {
+        return Ok(None);
+    };
+    if round.status != swap_core::RoundStatus::Open {
+        return Ok(None);
+    }
+    let Some(deadline) = round.deadline_at else {
+        return Ok(None);
+    };
+    let clock = crate::engine::deadline_clock(conn, &event.id, now)?;
+    if deadline <= clock {
+        return Ok(None);
+    }
+    let settings = crate::engine::parse_settings(event)?;
+    let format_line = match settings.track_extensions().as_slice() {
+        [only] => format!("Use {}.", crate::settings::format_phrase(only)),
+        _ => String::new(),
+    };
+    Ok(Some(crate::copy::round_one_started(
+        deadline + (now - clock).max(0),
+        &format_line,
+        settings.mode == crate::settings::Mode::Queue,
+    )))
 }
 
 /// The membership that a restore gives back. Before the roster lock the

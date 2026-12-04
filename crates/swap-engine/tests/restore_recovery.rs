@@ -676,6 +676,7 @@ async fn a_deleted_fallback_thread_does_not_block_the_check() {
         pending.threads.push(restore_recovery::KnownThread {
             thread_id: "thread-gone".to_string(),
             user_id: offers[0].0.clone(),
+            event_id: EVENT.to_string(),
         });
         restore_recovery::set(db.conn(), &pending).unwrap();
     }
@@ -948,6 +949,13 @@ async fn a_late_join_reads_the_claim_in_the_stored_fallback_thread() {
     else {
         panic!("the read must succeed");
     };
+    // D-127: the carried thread is also stored in the restored database, so
+    // the live path knows the person behind it.
+    assert_eq!(
+        swap_db::FallbackThreadRepo::participant_for_thread(db.lock().unwrap().conn(), &thread.0)
+            .unwrap(),
+        Some((EVENT.to_string(), "late-1".to_string()))
+    );
     {
         let db = db.lock().unwrap();
         swap_engine::signup(&db, EVENT, "late-1", "Late", "UTC", 3, T0 + 40).unwrap();
@@ -1044,8 +1052,8 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
         swap_engine::delivery::track_file_caption(TurnName::Round(2), T0),
         swap_engine::delivery::receipt_content(TurnName::Round(2), false, Some(T0), false),
         swap_engine::delivery::receipt_content(TurnName::Turn(1), true, None, true),
-        swap_engine::delivery::skip_receipt(TurnName::Round(2), true, true),
-        swap_engine::delivery::skip_receipt(TurnName::Turn(2), false, false),
+        swap_engine::delivery::skip_receipt(TurnName::Round(2), true, true, false),
+        swap_engine::delivery::skip_receipt(TurnName::Turn(2), false, false, false),
     ] {
         assert_eq!(evidence(&current), None, "{current}");
     }

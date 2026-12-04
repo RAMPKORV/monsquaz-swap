@@ -271,6 +271,12 @@ Feature: Files, packs, and metadata
     When an older link finishes after a newer attachment
     Then the bot keeps the newer file
 
+  Scenario: An older link cannot replace a newer host file
+    Given a participant with a claimed track
+    And the host added a newer file for the participant
+    When an older link finishes
+    Then the bot keeps the host file
+
   Scenario: A submitted link before the deadline stores a newer version
     Given a participant whose turn is submitted and whose track waits
     When the participant sends a link before the deadline

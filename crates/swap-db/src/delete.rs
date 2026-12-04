@@ -149,7 +149,8 @@ pub fn purge_event(conn: &Connection, event_id: &str) -> Result<(), DbError> {
             OR key = 'event-pause-release:' || ?1
             OR key = 'event.' || ?1 || '.auto_skip_since'
             OR key = 'async-stop:' || ?1
-            OR key = 'queue_titles:' || ?1",
+            OR key = 'queue_titles:' || ?1
+            OR key LIKE 'file.source:' || ?1 || ':%'",
         params![event_id],
     )?;
     // The restore state names the events and the people of the replaced

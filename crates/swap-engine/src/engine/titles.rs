@@ -339,15 +339,14 @@ pub(crate) fn start_queue_title_round_in(
     if super::parse_settings(&event)?.mode != Mode::Queue {
         return Ok(Vec::new());
     }
-    // A paused stop holds the title round until the resume, so the ask names
-    // the same time that the resume stores.
-    if event.state == EventState::Paused {
-        return Ok(Vec::new());
-    }
     if queue_title_deadline_in(conn, event_id)?.is_some() {
         return Ok(Vec::new());
     }
-    let due_at = now + QUEUE_TITLE_WINDOW_SECS;
+    // D-126: a paused stop opens the same round now. The deal is 24 hours at
+    // the judgement clock, so the resume shift gives the final editors a full
+    // window after the resume.
+    let clock = super::deadline_clock(conn, event_id, now)?;
+    let due_at = clock + QUEUE_TITLE_WINDOW_SECS;
     MetaRepo::set(conn, &queue_title_key(event_id), &due_at.to_string())?;
     let stopped = super::queue_stopped_in(conn, event_id)?;
     let mut effects = Vec::new();
@@ -367,10 +366,15 @@ pub(crate) fn start_queue_title_round_in(
             continue;
         }
         let turn = crate::copy::turn_name(conn, &assignment);
+        let content = if event.state == EventState::Paused {
+            crate::copy::queue_title_ask_paused(turn, stopped)
+        } else {
+            crate::copy::queue_title_ask(turn, due_at, stopped, false)
+        };
         let effect = Effect::Prompt {
             user_id: assignment.participant_id.clone(),
             event_id: event_id.to_string(),
-            content: crate::copy::queue_title_ask(turn, due_at, stopped, false),
+            content,
             action: Some(PromptAction::Title {
                 track_code: assignment.id.clone(),
             }),

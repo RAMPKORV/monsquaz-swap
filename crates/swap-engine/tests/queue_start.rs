@@ -33,6 +33,14 @@ struct Fixture {
 impl Fixture {
     /// A locked queue roster in schedule review: the queue has not started.
     fn locked(people: usize, settings: EventSettings) -> Self {
+        let fixture = Self::signup(people, settings);
+        lock_roster(&fixture.db, EVENT, T1).unwrap();
+        fixture
+    }
+
+    /// An open signup with the seeds and no roster lock: a paused signup is
+    /// still not a started queue (D-126).
+    fn signup(people: usize, settings: EventSettings) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let db = Db::open(directory.path().join("swap.db")).unwrap();
         let store = BlobStore::new(directory.path().join("blobs"));
@@ -54,6 +62,7 @@ impl Fixture {
         )
         .unwrap();
         open_seed_round(&db, EVENT, T0 + 1_000_000, None, T0).unwrap();
+        swap_db::MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
         for index in 0..people {
             let user_id = user(index);
             let bytes = seed_bytes(index as u8);
@@ -74,7 +83,6 @@ impl Fixture {
             )
             .unwrap();
         }
-        lock_roster(&db, EVENT, T1).unwrap();
         Self {
             db,
             store,
@@ -414,6 +422,46 @@ fn a_paused_queue_is_not_done() {
         queue_phase(&fixture.db, EVENT, T2 + DAY + 2).unwrap(),
         swap_engine::QueuePhase::Running
     );
+}
+
+// D-126/R9-3: a paused queue whose turns are all resolved can publish.
+// scenario: A paused settled queue is done
+#[test]
+fn a_paused_settled_queue_is_done() {
+    let fixture = Fixture::started(2, queue_settings());
+    tick_deadlines(&fixture.db, T2 + DAY + 1).unwrap();
+    assert!(fixture.active().is_empty());
+    for track in TrackRepo::list_for_event(fixture.db.conn(), EVENT).unwrap() {
+        TrackRepo::set_state(fixture.db.conn(), EVENT, &track.code, TrackState::Final).unwrap();
+    }
+    pause_event(&fixture.db, EVENT, T2 + DAY + 2).unwrap();
+    assert!(
+        queue_done(&fixture.db, EVENT, T2 + DAY + 3).unwrap(),
+        "every track is settled and no turn is open"
+    );
+    assert_eq!(
+        queue_phase(&fixture.db, EVENT, T2 + DAY + 3).unwrap(),
+        swap_engine::QueuePhase::Done
+    );
+    reveal(&fixture.db, EVENT, T2 + DAY + 4).expect("the settled pause can publish");
+}
+
+// D-126/R9-3: a seed-only signup has no queue to stop. A stop there would
+// mark it done and reveal an album with no turns.
+// scenario: A seed-only signup cannot be stopped
+#[test]
+fn a_seed_only_signup_cannot_be_stopped() {
+    let fixture = Fixture::signup(2, queue_settings());
+    pause_event(&fixture.db, EVENT, T2).unwrap();
+    assert!(matches!(
+        stop_queue_event(&fixture.db, EVENT, T2 + 10),
+        Err(EngineError::QueueNotStarted)
+    ));
+    assert!(!queue_done(&fixture.db, EVENT, T2 + 10).unwrap());
+    assert!(matches!(
+        reveal(&fixture.db, EVENT, T2 + 10),
+        Err(EngineError::QueueNotDone { .. })
+    ));
 }
 
 // scenario: A finished queue asks its final editors for a title
@@ -1027,10 +1075,11 @@ fn the_host_can_stop_a_paused_queue() {
     );
 }
 
-// D-126: a stop during a pause names the deadline that the resume stores.
-// scenario: The stop DM during a pause names the shifted deadline
+// D-126/R9-3: a stop during a pause names no absolute deadline, because the
+// resume moves the stored one by a length that the stop cannot know.
+// scenario: The stop DM during a pause names no deadline
 #[test]
-fn the_stop_dm_during_a_pause_names_the_shifted_deadline() {
+fn the_stop_dm_during_a_pause_names_no_deadline() {
     let fixture = Fixture::started(3, queue_settings());
     let mut open = fixture.active();
     let claimed = open
@@ -1047,18 +1096,12 @@ fn the_stop_dm_during_a_pause_names_the_shifted_deadline() {
         T2 + 60,
     )
     .unwrap();
-    let claimed = AssignmentRepo::get(fixture.db.conn(), &claimed.id)
-        .unwrap()
-        .unwrap();
     let offered = open
         .into_iter()
         .find(|turn| turn.status == AssignmentStatus::Offered)
         .expect("an offered turn");
-    let pause_at = T2 + 120;
-    let stop_at = T2 + 1_000;
-    let shift = stop_at - pause_at;
-    pause_event(&fixture.db, EVENT, pause_at).unwrap();
-    let stop = stop_queue_event(&fixture.db, EVENT, stop_at).unwrap();
+    pause_event(&fixture.db, EVENT, T2 + 120).unwrap();
+    let stop = stop_queue_event(&fixture.db, EVENT, T2 + 1_000).unwrap();
     let dm_for = |user_id: &str| {
         stop.effects
             .iter()
@@ -1072,36 +1115,17 @@ fn the_stop_dm_during_a_pause_names_the_shifted_deadline() {
             })
             .expect("the holder gets one stop DM")
     };
-    let claimed_dm = dm_for(&claimed.participant_id);
-    let claimed_due = claimed.due_at.expect("the claim sets the edit deadline");
-    assert!(
-        claimed_dm.contains(&format!("<t:{}:f>", claimed_due + shift)),
-        "{claimed_dm}"
-    );
-    assert!(
-        !claimed_dm.contains(&format!("<t:{claimed_due}:f>")),
-        "{claimed_dm}"
-    );
-    let offered_dm = dm_for(&offered.participant_id);
-    let offered_due = offered
-        .claim_deadline_at
-        .or(offered.due_at)
-        .expect("the offer has a deadline");
-    assert!(
-        offered_dm.contains(&format!("<t:{}:f>", offered_due + shift)),
-        "{offered_dm}"
-    );
-    assert!(
-        stop.effects.iter().any(|effect| matches!(
-            effect,
-            Effect::Dm {
-                user_id,
-                file_ask: false,
-                ..
-            } if user_id == &offered.participant_id
-        )),
-        "an offered stop asks for a claim, not a file"
-    );
+    for turn in [&claimed, &offered] {
+        let dm = dm_for(&turn.participant_id);
+        assert!(
+            !dm.contains("<t:"),
+            "a paused stop names no absolute deadline: {dm}"
+        );
+        assert!(
+            dm.contains("moves with the resume"),
+            "the stop DM says the deadline moves: {dm}"
+        );
+    }
 }
 
 // D-126: a deadline that already passed at the judgement clock is not named
@@ -1258,6 +1282,49 @@ fn an_expired_offer_after_a_stop_says_the_queue_is_stopped() {
             .any(|payload| payload.contains("goes back to the queue")),
         "{queued:?}"
     );
+    assert!(
+        queued.iter().any(|payload| payload
+            .contains("The queue is stopped, so the track stays out and no more offers come")),
+        "{queued:?}"
+    );
+}
+
+// D-126/R9-3: a skip after a stop does not promise the track back or a next
+// offer.
+// scenario: A skip after a stop stays out
+#[test]
+fn a_skip_after_a_stop_says_the_queue_is_stopped() {
+    let fixture = Fixture::started(3, queue_settings());
+    let offered = fixture
+        .active()
+        .into_iter()
+        .find(|turn| turn.status == AssignmentStatus::Offered)
+        .expect("an offered turn");
+    stop_queue_event(&fixture.db, EVENT, T3).unwrap();
+    swap_engine::skip_turn(
+        &fixture.db,
+        EVENT,
+        &offered.participant_id,
+        Some(&offered.id),
+        T3 + 10,
+    )
+    .unwrap();
+    let queued: Vec<String> = swap_db::DeliveryRepo::pending(fixture.db.conn(), 500)
+        .unwrap()
+        .into_iter()
+        .map(|record| String::from_utf8_lossy(&record.payload).into_owned())
+        .collect();
+    assert!(
+        queued.iter().any(|payload| payload
+            .contains("The queue is stopped, so it stays out and no more offers come")),
+        "{queued:?}"
+    );
+    assert!(
+        !queued
+            .iter()
+            .any(|payload| payload.contains("can come back to you later")),
+        "{queued:?}"
+    );
 }
 
 // D-126: the auto-skip after a stop does not promise that the queue offers
@@ -1312,8 +1379,9 @@ fn an_auto_skip_after_a_stop_says_the_queue_is_stopped() {
     );
 }
 
-// D-126: a queue that the host stops while paused opens the title window at
-// the resume, so the ask and the stored deadline name resume + 24 hours.
+// D-126/R9-3: a queue that the host stops while paused opens the title round
+// during the pause at the judgement clock + 24 hours. The ask names no
+// absolute time, and the resume moves the stored deadline by the pause.
 // scenario: The title window moves with the pause
 #[test]
 fn the_title_window_moves_with_the_pause() {
@@ -1342,12 +1410,30 @@ fn the_title_window_moves_with_the_pause() {
         )
         .unwrap();
     }
-    pause_event(&fixture.db, EVENT, T3 + 20).unwrap();
-    stop_queue_event(&fixture.db, EVENT, T3 + 30).unwrap();
+    let pause_at = T3 + 20;
+    pause_event(&fixture.db, EVENT, pause_at).unwrap();
+    let stop = stop_queue_event(&fixture.db, EVENT, T3 + 30).unwrap();
+    assert_eq!(stop.titles_asked, 3, "the asks go out during the pause");
     assert_eq!(
         queue_title_deadline(&fixture.db, EVENT).unwrap(),
-        None,
-        "a paused stop waits for the resume"
+        Some(pause_at + DAY),
+        "the window starts at the judgement clock during the pause"
+    );
+    let asks_before: Vec<String> = swap_db::DeliveryRepo::pending(fixture.db.conn(), 500)
+        .unwrap()
+        .into_iter()
+        .map(|record| String::from_utf8_lossy(&record.payload).into_owned())
+        .filter(|payload| payload.contains("Name the track"))
+        .collect();
+    assert!(
+        asks_before.iter().all(|payload| !payload.contains("<t:")),
+        "a paused ask names no absolute time: {asks_before:?}"
+    );
+    assert!(
+        asks_before
+            .iter()
+            .any(|payload| payload.contains("moves with the resume")),
+        "{asks_before:?}"
     );
     let resumed = resume_event(&fixture.db, EVENT, T3 + 200).unwrap();
     assert_eq!(resumed.shift_secs, 180);
@@ -1355,18 +1441,18 @@ fn the_title_window_moves_with_the_pause() {
     assert_eq!(
         queue_title_deadline(&fixture.db, EVENT).unwrap(),
         Some(due),
-        "the full window starts after the resume"
+        "the stored window moves with the resume"
     );
-    let queued: Vec<String> = swap_db::DeliveryRepo::pending(fixture.db.conn(), 500)
+    let asks_after = swap_db::DeliveryRepo::pending(fixture.db.conn(), 500)
         .unwrap()
         .into_iter()
         .map(|record| String::from_utf8_lossy(&record.payload).into_owned())
-        .collect();
-    assert!(
-        queued
-            .iter()
-            .any(|payload| payload.contains(&format!("<t:{due}:f>"))),
-        "the ask names the stored deadline: {queued:?}"
+        .filter(|payload| payload.contains("Name the track"))
+        .count();
+    assert_eq!(
+        asks_after,
+        asks_before.len(),
+        "the resume sends no second ask"
     );
     assert!(!queue_title_window_passed(&fixture.db, EVENT, due).unwrap());
     assert!(queue_title_window_passed(&fixture.db, EVENT, due + 1).unwrap());

@@ -403,16 +403,48 @@ pub fn queue_title_ask(turn: TurnName, due_at: i64, stopped: bool, passed: bool)
     )
 }
 
+/// The title ask while the event is paused. The resume moves the stored
+/// deadline, so the pause copy names no absolute time (D-126).
+pub fn queue_title_ask_paused(turn: TurnName, stopped: bool) -> String {
+    let start = if stopped {
+        "The host stopped the queue."
+    } else {
+        "The queue has finished."
+    };
+    format!(
+        "{start} Your edit is the last one on {}. The event is paused, so the title window moves with the resume. Press Name the track when you can, before the reveal.",
+        turn.your()
+    )
+}
+
 /// The DM to a person with an open turn when the host stops the queue
 /// (D-125). The turn still finishes; the stop only ends new offers. `passed`
 /// means the pause-shifted deadline is at or before the judgement clock, so
-/// the message must not name it as a future time.
+/// the message must not name it as a future time. `deadline` is `None` while
+/// the event is paused: the resume moves the stored deadline, so the copy
+/// names no absolute time (D-126).
 pub fn queue_stopped_turn(
     turn: TurnName,
     status: swap_core::AssignmentStatus,
-    deadline: i64,
+    deadline: Option<i64>,
     passed: bool,
 ) -> String {
+    let Some(deadline) = deadline else {
+        return match status {
+            swap_core::AssignmentStatus::Offered => format!(
+                "The host stopped the queue. Your offer for {} stays open. Press Claim or Skip when you can. The claim window moves with the resume.",
+                turn.your()
+            ),
+            swap_core::AssignmentStatus::Overdue => format!(
+                "The host stopped the queue. {} is overdue; send the file as soon as you can. The host publishes after the open turns end. The deadline moves with the resume.",
+                turn.your_start()
+            ),
+            _ => format!(
+                "The host stopped the queue. Finish {} as soon as you can. The host publishes after the open turns end. The deadline moves with the resume.",
+                turn.your()
+            ),
+        };
+    };
     match status {
         swap_core::AssignmentStatus::Offered if passed => format!(
             "The host stopped the queue. Your offer for {} stays open. The claim window has passed; press Claim or Skip when you can.",

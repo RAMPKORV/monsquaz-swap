@@ -53,13 +53,13 @@ VARIABLES offered, claimed, seen, expired, due, claim_at, self_paused,
           readiness, bad_ready_offer, bad_paused_wave, bad_last_resort,
           eventState, now, autoSkip, decision, bad_silent_move,
           done, moved, bad_replace, pauseBegan, bad_expiry_paused,
-          bad_decision_paused, bad_skip_grace
+          bad_decision_paused, bad_skip_grace, bad_auto_skip_paused
 
 vars == <<offered, claimed, seen, expired, due, claim_at, self_paused,
           readiness, bad_ready_offer, bad_paused_wave, bad_last_resort,
           eventState, now, autoSkip, decision, bad_silent_move,
           done, moved, bad_replace, pauseBegan, bad_expiry_paused,
-          bad_decision_paused, bad_skip_grace>>
+          bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 \* D-126: every time judgement uses the pause start while the event is paused.
 Clock == IF eventState = "paused" THEN pauseBegan ELSE now
@@ -88,6 +88,7 @@ Init ==
     /\ bad_expiry_paused = FALSE
     /\ bad_decision_paused = FALSE
     /\ bad_skip_grace = FALSE
+    /\ bad_auto_skip_paused = FALSE
 
 \* The number of tracks that one participant has claimed or skipped after a
 \* claim. `seen` is the engine's seen ledger for the queue.
@@ -155,7 +156,7 @@ Wave(f) ==
              pair \in expired /\ OtherCanTake(pair[1], pair[2])))
     /\ moved' = moved \cup {f[p] : p \in {q \in Participants : f[q] /= NoTrack}}
     /\ UNCHANGED <<claimed, seen, expired, claim_at, self_paused, readiness, eventState, now, autoSkip, decision, bad_silent_move, done, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 Claim(t, p) ==
     /\ <<t, p>> \in offered
@@ -167,7 +168,7 @@ Claim(t, p) ==
     /\ UNCHANGED <<expired, due, self_paused, readiness,
                    bad_ready_offer, bad_paused_wave, bad_last_resort,
                    eventState, now, autoSkip, decision, bad_silent_move, done, moved, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 \* D-117: an expiry records the pair and nothing else. It never pauses the
 \* person and starts no cooldown. The track goes back to the pool.
@@ -181,7 +182,7 @@ Expire(t, p) ==
     /\ UNCHANGED <<claimed, seen, due, claim_at, self_paused, readiness,
                    bad_ready_offer, bad_paused_wave, bad_last_resort,
                    eventState, now, autoSkip, decision, bad_silent_move, done, moved,
-                   bad_replace, pauseBegan, bad_decision_paused, bad_skip_grace>>
+                   bad_replace, pauseBegan, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 \* A pre-claim skip is not seen. The pair can return through a later wave.
 SkipBefore(t, p) ==
@@ -189,7 +190,7 @@ SkipBefore(t, p) ==
     /\ offered' = offered \ {<<t, p>>}
     /\ UNCHANGED <<claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
                    bad_last_resort, eventState, now, autoSkip, decision, bad_silent_move, done, moved, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 \* A submission ends the turn. A late file also counts while the host
 \* decision is open (D-120), and it closes the decision.
@@ -201,7 +202,7 @@ Submit(t, p) ==
     /\ moved' = moved \ {t}
     /\ UNCHANGED <<offered, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
                    bad_last_resort, eventState, now, autoSkip, bad_silent_move, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 \* R3 M1: a newer file for a submitted turn. The engine refuses it once a
 \* later turn exists on the track, in any state. The history flag records a
@@ -213,7 +214,7 @@ Resubmit(t, p) ==
          (\E q \in Participants : <<t, q>> \in offered \/ <<t, q>> \in claimed))
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
                    bad_paused_wave, bad_last_resort, eventState, now, autoSkip, decision, bad_silent_move,
-                   done, moved, pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   done, moved, pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 \* A skip after the claim is a seen pair. It counts toward the claim target.
 SkipAfter(t, p) ==
@@ -222,7 +223,7 @@ SkipAfter(t, p) ==
     /\ decision' = decision \ {<<t, p>>}
     /\ UNCHANGED <<offered, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
                    bad_last_resort, eventState, now, autoSkip, bad_silent_move, done, moved, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 \* D-120: the edit deadline of a claimed turn passed. The turn becomes
 \* overdue and a host decision opens. The track stays with the person. The
@@ -237,12 +238,14 @@ Deadline(t, p) ==
     /\ bad_decision_paused' = (bad_decision_paused \/ eventState /= "active")
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
                    bad_paused_wave, bad_last_resort, eventState, now, autoSkip, bad_silent_move, done, moved,
-                   bad_replace, pauseBegan, bad_expiry_paused, bad_skip_grace>>
+                   bad_replace, pauseBegan, bad_expiry_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 \* MSW-280, D-120: only with the host's auto-skip opt-in, the grace after the
 \* deadline ends the turn. Seen means seen: the pair stays in the ledger and
 \* counts against the claim target, and the track returns to the pool for the
-\* next wave. The model lets any later tick end the grace.
+\* next wave. The model lets any later tick end the grace. A paused event
+\* skips nothing; the history flag records a skip that ran while paused
+\* (D-126).
 MissClaimed(t, p) ==
     /\ autoSkip
     /\ eventState = "active"
@@ -252,6 +255,7 @@ MissClaimed(t, p) ==
     /\ decision' = decision \ {<<t, p>>}
     /\ bad_silent_move' = (bad_silent_move \/ ~autoSkip)
     /\ bad_skip_grace' = (bad_skip_grace \/ now < claim_at[t][p] + AutoSkipGrace)
+    /\ bad_auto_skip_paused' = (bad_auto_skip_paused \/ eventState /= "active")
     /\ UNCHANGED <<offered, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
                    bad_last_resort, eventState, now, autoSkip, done, moved, bad_replace,
                    pauseBegan, bad_expiry_paused, bad_decision_paused>>
@@ -264,7 +268,7 @@ HostExtend(t, p) ==
     /\ decision' = decision \ {<<t, p>>}
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
                    bad_paused_wave, bad_last_resort, eventState, now, autoSkip, bad_silent_move, done, moved, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 \* The host skips the turn: the pair stays seen and the track goes back to
 \* the queue.
@@ -274,7 +278,7 @@ HostSkip(t, p) ==
     /\ decision' = decision \ {<<t, p>>}
     /\ UNCHANGED <<offered, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer, bad_paused_wave,
                    bad_last_resort, eventState, now, autoSkip, bad_silent_move, done, moved, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 Pause(p) ==
     /\ readiness[p] = "ready"
@@ -283,7 +287,7 @@ Pause(p) ==
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at,
                    bad_ready_offer, bad_paused_wave, bad_last_resort,
                    eventState, now, autoSkip, decision, bad_silent_move, done, moved, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 Resume(p) ==
     /\ readiness[p] = "paused"
@@ -292,7 +296,7 @@ Resume(p) ==
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at,
                    bad_ready_offer, bad_paused_wave, bad_last_resort,
                    eventState, now, autoSkip, decision, bad_silent_move, done, moved, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 EventPause ==
     /\ eventState = "active"
@@ -300,7 +304,7 @@ EventPause ==
     /\ pauseBegan' = now
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
                    bad_paused_wave, bad_last_resort, now, autoSkip, decision, bad_silent_move, done, moved,
-                   bad_replace, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   bad_replace, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 EventResume ==
     LET shift == now - pauseBegan
@@ -314,14 +318,14 @@ EventResume ==
         /\ UNCHANGED <<offered, claimed, seen, expired, self_paused, readiness, bad_ready_offer,
                        bad_paused_wave, bad_last_resort, now, autoSkip, decision, bad_silent_move,
                        done, moved, bad_replace, bad_expiry_paused, bad_decision_paused,
-                       bad_skip_grace>>
+                       bad_skip_grace, bad_auto_skip_paused>>
 
 Tick ==
     /\ now < MaxTime
     /\ now' = now + 1
     /\ UNCHANGED <<offered, claimed, seen, expired, due, claim_at, self_paused, readiness, bad_ready_offer,
                    bad_paused_wave, bad_last_resort, eventState, autoSkip, decision, bad_silent_move, done, moved, bad_replace,
-                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace>>
+                   pauseBegan, bad_expiry_paused, bad_decision_paused, bad_skip_grace, bad_auto_skip_paused>>
 
 Next ==
     \/ \E f \in [Participants -> Tracks \cup {NoTrack}] : Wave(f)
@@ -368,6 +372,7 @@ TypeOK ==
     /\ bad_expiry_paused \in BOOLEAN
     /\ bad_decision_paused \in BOOLEAN
     /\ bad_skip_grace \in BOOLEAN
+    /\ bad_auto_skip_paused \in BOOLEAN
 
 \* A seen pair is never offered again, and a pair is seen only by a claim or
 \* a skip after the claim. A pre-claim skip does not count.
@@ -444,6 +449,10 @@ NoDecisionWhilePaused == ~bad_decision_paused
 \* D-117/D-120: the auto-skip waits for the host grace after the deadline.
 AutoSkipAfterGrace == ~bad_skip_grace
 
+\* D-126: a pause also freezes the auto-skip. The real system never skips a
+\* turn while the event is paused.
+NoAutoSkipWhilePaused == ~bad_auto_skip_paused
+
 Inv ==
     /\ TypeOK
     /\ NoRepeat
@@ -465,4 +474,5 @@ Inv ==
     /\ NoExpiryWhilePaused
     /\ NoDecisionWhilePaused
     /\ AutoSkipAfterGrace
+    /\ NoAutoSkipWhilePaused
 =============================================================================

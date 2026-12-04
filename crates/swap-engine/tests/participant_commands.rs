@@ -352,6 +352,15 @@ async fn claim_and_skip_without_an_offer_say_so() {
         last_dm(&discord, &user_id),
         "Test Swap: You have no open offer."
     );
+    // D-127: a sent static answer must not swallow the next occurrence.
+    let answers = discord
+        .sent_dms()
+        .into_iter()
+        .filter(|dm| {
+            dm.user_id.0 == user_id && dm.message.content.contains("You have no open offer.")
+        })
+        .count();
+    assert_eq!(answers, 2, "both commands get one answer");
 }
 
 // scenario: The help text names only the current commands

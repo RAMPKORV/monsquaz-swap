@@ -7,7 +7,9 @@
 \* and the queue is done, either because every track finished or because the
 \* host stopped it (D-124, D-125).
 \* A finished queue has every track settled, and only an active event can
-\* finish it. The host can stop a queue while the event is paused (D-126).
+\* finish it. A track is settled only after a turn on it was resolved, and a
+\* settled track is never claimed again. The host can stop a queue while the
+\* event is paused (D-126).
 \* Before the gate, the participant projection never carries a seed owner,
 \* title, or comment. An open schedule can show the editor assignment.
 \* The presenter starts in stream-safe mode. The host must confirm before names
@@ -57,11 +59,11 @@ SafeProjection == IF OpenSchedule THEN AssignmentFacts ELSE {}
 FullProjection == OwnerTitleCommentFacts \cup AssignmentFacts
 
 VARIABLES eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-          confirmed, planComplete, queueDone, settled, stopped, bad_finish,
+          confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
           bad_stop, projection, presenter
 
 vars == <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-          confirmed, planComplete, queueDone, settled, stopped, bad_finish,
+          confirmed, planComplete, queueDone, settled, worked, stopped, bad_finish,
           bad_stop, projection, presenter>>
 
 Init ==
@@ -75,6 +77,7 @@ Init ==
     /\ planComplete = FALSE
     /\ queueDone = FALSE
     /\ settled = {}
+    /\ worked = {}
     /\ stopped = FALSE
     /\ bad_finish = FALSE
     /\ bad_stop = FALSE
@@ -86,27 +89,29 @@ Pause ==
     /\ eventState' = "paused"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter>>
+                   projection, presenter, worked>>
 
 Resume ==
     /\ eventState = "paused"
     /\ eventState' = "active"
     /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter>>
+                   projection, presenter, worked>>
 
 Claim(t, p) ==
     /\ eventState = "active"
+    /\ t \notin settled
     /\ <<t, p>> \notin active
     /\ active' = active \cup {<<t, p>>}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter>>
+                   projection, presenter, worked>>
 
 Resolve(t, p) ==
     /\ eventState \in {"active", "paused"}
     /\ <<t, p>> \in active
     /\ active' = active \ {<<t, p>>}
+    /\ worked' = worked \cup {t}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
                    projection, presenter>>
@@ -115,12 +120,13 @@ Resolve(t, p) ==
 \* is final or retired. Claiming an unsettled track makes it a live turn.
 Settle(t) ==
     /\ eventState = "active"
+    /\ t \in worked
     /\ t \notin settled
     /\ \A p \in Participants : <<t, p>> \notin active
     /\ settled' = settled \cup {t}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, planComplete, queueDone, stopped, bad_finish, bad_stop,
-                   projection, presenter>>
+                   projection, presenter, worked>>
 
 \* Rounds: the plan must have every round before the reveal (D-124 keeps this
 \* for rounds mode only).
@@ -131,7 +137,7 @@ CompletePlan ==
     /\ planComplete' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter>>
+                   projection, presenter, worked>>
 
 \* D-125, D-126: the host can stop a queue, also while the event is paused.
 \* It ends new offers, not the event.
@@ -143,7 +149,7 @@ StopQueue ==
     /\ stopped' = TRUE
     /\ bad_stop' = (bad_stop \/ eventState \notin {"active", "paused"})
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   confirmed, planComplete, settled, bad_finish, projection, presenter>>
+                   confirmed, planComplete, settled, bad_finish, projection, presenter, worked>>
 
 \* D-124: a queue is done when every track is settled and no offer is possible.
 \* Only an active event can finish its queue; a paused queue waits.
@@ -156,7 +162,7 @@ FinishQueue ==
     /\ stopped' = FALSE
     /\ bad_finish' = (bad_finish \/ eventState /= "active" \/ settled /= Tracks)
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
-                   confirmed, planComplete, settled, bad_stop, projection, presenter>>
+                   confirmed, planComplete, settled, bad_stop, projection, presenter, worked>>
 
 \* The one gate: no active assignment, and the mode's own finish condition.
 ReadyToPublish ==
@@ -171,7 +177,7 @@ HostPress ==
     /\ hostCommand' = TRUE
     /\ hostEligible' = ReadyToPublish
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, queueDone,
-                   settled, stopped, bad_finish, bad_stop, projection, presenter>>
+                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked>>
 
 \* One atomic publish. It checks the host command, the active assignments, and
 \* the mode's finish condition. The command token is consumed.
@@ -185,7 +191,7 @@ Publish ==
     /\ projection' = FullProjection
     /\ UNCHANGED <<hostAction, hostEligible, active, streamSafe, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   presenter>>
+                   presenter, worked>>
 
 \* A blocked host press is rejected. It consumes the command and the eligibility
 \* snapshot, so a later publish needs a new host press.
@@ -197,7 +203,7 @@ Reject ==
     /\ hostCommand' = FALSE
     /\ hostEligible' = FALSE
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete, queueDone,
-                   settled, stopped, bad_finish, bad_stop, projection, presenter>>
+                   settled, stopped, bad_finish, bad_stop, projection, presenter, worked>>
 
 \* Stream-safe can turn off before or after the publish, after a confirmation.
 ConfirmStreamSafeOff ==
@@ -206,7 +212,7 @@ ConfirmStreamSafeOff ==
     /\ confirmed' = TRUE
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection, presenter>>
+                   projection, presenter, worked>>
 
 DisableStreamSafe ==
     /\ streamSafe
@@ -215,7 +221,7 @@ DisableStreamSafe ==
     /\ presenter' = FullProjection
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, confirmed,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection>>
+                   projection, worked>>
 
 EnableStreamSafe ==
     /\ ~streamSafe
@@ -224,7 +230,7 @@ EnableStreamSafe ==
     /\ presenter' = {}
     /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active,
                    planComplete, queueDone, settled, stopped, bad_finish, bad_stop,
-                   projection>>
+                   projection, worked>>
 
 Next ==
     \/ Pause
@@ -287,6 +293,15 @@ PublishedImpliesQueueDone ==
 QueueDoneImpliesStoppedOrSettled ==
     queueDone => (stopped \/ settled = Tracks)
 
+\* D-124: a settled track was worked. Settling a track that no turn resolved
+\* would finish the queue with no work done.
+SettledWasWorked ==
+    settled \subseteq worked
+
+\* D-124: a settled track is final. A settled track is never claimed again.
+SettledIsFinal ==
+    \A t \in settled, p \in Participants : <<t, p>> \notin active
+
 \* D-124/D-126: only an active event can finish its queue, and the host can
 \* stop a queue only in an active or paused event.
 NoPausedFinish == ~bad_finish
@@ -304,6 +319,7 @@ TypeOK ==
     /\ planComplete \in BOOLEAN
     /\ queueDone \in BOOLEAN
     /\ settled \subseteq Tracks
+    /\ worked \subseteq Tracks
     /\ stopped \in BOOLEAN
     /\ bad_finish \in BOOLEAN
     /\ bad_stop \in BOOLEAN
@@ -320,6 +336,8 @@ Inv ==
     /\ PublishedImpliesPlanComplete
     /\ PublishedImpliesQueueDone
     /\ QueueDoneImpliesStoppedOrSettled
+    /\ SettledWasWorked
+    /\ SettledIsFinal
     /\ NoPausedFinish
     /\ NoStopOutsidePauseOrActive
 =============================================================================

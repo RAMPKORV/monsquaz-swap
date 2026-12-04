@@ -38,6 +38,10 @@ pub struct RecoveryBlock {
 pub struct KnownThread {
     pub thread_id: String,
     pub user_id: String,
+    /// The event that the thread belonged to. An older state has no value,
+    /// so it is ignored when the staged database is built (D-127).
+    #[serde(default)]
+    pub event_id: String,
 }
 
 /// The latest file version of one track in the backup (MSW-272).
@@ -283,6 +287,27 @@ pub fn mark_pending(
     threads.extend(known_threads(conn)?);
     threads.sort_by(|left, right| left.thread_id.cmp(&right.thread_id));
     threads.dedup_by(|left, right| left.thread_id == right.thread_id);
+    // D-127: the restored database must know the threaded claim of a person
+    // who joined after the backup. Carry each thread into the staged table
+    // only for an event that the backup holds.
+    for thread in &threads {
+        if thread.event_id.is_empty()
+            || thread.user_id.is_empty()
+            || !events.contains(&thread.event_id)
+        {
+            continue;
+        }
+        conn.execute(
+            "INSERT OR IGNORE INTO fallback_threads (event_id, user_id, thread_id, created_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                &thread.event_id,
+                &thread.user_id,
+                &thread.thread_id,
+                backup_at.min(now)
+            ],
+        )?;
+    }
     set(
         conn,
         &PendingRecovery {
@@ -304,9 +329,9 @@ pub fn mark_pending(
 /// database and a legacy row.
 pub fn known_threads(conn: &Connection) -> Result<Vec<KnownThread>, DbError> {
     let mut statement = conn.prepare(
-        "SELECT thread_id, user_id FROM fallback_threads
+        "SELECT thread_id, user_id, event_id FROM fallback_threads
          UNION
-         SELECT fallback_thread_id, recipient_id FROM deliveries
+         SELECT fallback_thread_id, recipient_id, event_id FROM deliveries
          WHERE fallback_thread_id IS NOT NULL AND fallback_thread_id <> ''
            AND recipient_id IS NOT NULL
          ORDER BY thread_id",
@@ -316,6 +341,7 @@ pub fn known_threads(conn: &Connection) -> Result<Vec<KnownThread>, DbError> {
             Ok(KnownThread {
                 thread_id: row.get(0)?,
                 user_id: row.get(1)?,
+                event_id: row.get(2)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -413,6 +439,30 @@ pub fn forget_event(conn: &Connection, event_id: &str) -> Result<(), DbError> {
                 entry.get("eventId").and_then(serde_json::Value::as_str) != Some(event_id)
             });
         }
+        // `loss.tracks` is derived from the entries. Rebuild it, so no
+        // deleted track code stays in the restore preview (R9-6).
+        let tracks: Vec<String> = state
+            .get("loss")
+            .and_then(|loss| loss.get("entries"))
+            .and_then(serde_json::Value::as_array)
+            .map(|entries| {
+                let mut tracks: Vec<String> = Vec::new();
+                for entry in entries {
+                    if let Some(code) = entry.get("trackCode").and_then(serde_json::Value::as_str)
+                        && !tracks.iter().any(|known| known == code)
+                    {
+                        tracks.push(code.to_string());
+                    }
+                }
+                tracks
+            })
+            .unwrap_or_default();
+        if let Some(loss) = state
+            .get_mut("loss")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            loss.insert("tracks".to_string(), serde_json::json!(tracks));
+        }
         let named: Vec<String> = state
             .get("loss")
             .and_then(|loss| loss.get("entries"))
@@ -450,6 +500,35 @@ pub fn forget_event(conn: &Connection, event_id: &str) -> Result<(), DbError> {
                     row.get("eventId").and_then(serde_json::Value::as_str) != Some(event_id)
                 });
             }
+        }
+        // A resurrected code stays only when a remaining track still names
+        // it. It is a flat list, so it must follow the rows (R9-6).
+        let remaining: Vec<String> = state
+            .get("baseline")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .chain(
+                state
+                    .get("reconciliation")
+                    .and_then(serde_json::Value::as_array)
+                    .into_iter()
+                    .flatten(),
+            )
+            .filter_map(|row| {
+                row.get("trackCode")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            })
+            .collect();
+        if let Some(resurrected) = state
+            .get_mut("resurrected")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            resurrected.retain(|code| {
+                code.as_str()
+                    .is_some_and(|code| remaining.iter().any(|known| known == code))
+            });
         }
         MetaRepo::set(conn, key, &serde_json::to_string(&state)?)?;
     }
@@ -498,6 +577,7 @@ mod tests {
         let thread = KnownThread {
             thread_id: "t-1".to_string(),
             user_id: "u-1".to_string(),
+            event_id: "live".to_string(),
         };
         assert!(
             mark_pending(
@@ -515,6 +595,14 @@ mod tests {
         assert_eq!(state.events, vec!["live".to_string()]);
         assert_eq!(state.backup_at, 5);
         assert_eq!(state.threads, vec![thread]);
+        assert_eq!(
+            crate::repos::FallbackThreadRepo::get(db.conn(), "live", "u-1")
+                .unwrap()
+                .unwrap()
+                .thread_id,
+            "t-1",
+            "the carried thread is in the staged table"
+        );
         assert!(holds(db.conn(), "anyone").unwrap());
         finish(
             db.conn(),

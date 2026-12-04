@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Decision, MissionControl, RoundRow } from "../../types";
+import type { Decision, MissionControl, QueueOverview, RoundRow } from "../../types";
 import { Queue, buildQueue, outageWindowLine, type QueueHandlers } from "./Queue";
 import { botState, type BotState } from "../../botState";
 
@@ -291,6 +291,35 @@ describe("buildQueue", () => {
       "Bo still has the track and can still send a file.",
     );
     expect(expiry?.consequence).toBe("Pause or re-offer.");
+  });
+
+  // R9 #5: a stopped queue sends no more offers, so a missed track stays out.
+  // scenario: Mark missed on a stopped queue keeps the track out
+  it("keeps a missed track out when the queue is stopped", () => {
+    const stopped = mission([decision({ id: "d", kind: "Deadline", holderName: "Ada" })]);
+    stopped.event = { ...stopped.event!, mode: "Queue" };
+    stopped.queueOverview = {
+      tracks: 2,
+      people: 2,
+      exposedPairs: 0,
+      possiblePairs: 2,
+      offeredPairs: 0,
+      claimedHandoffs: 0,
+      targetHandoffs: 2,
+      waitingClaims: 2,
+      paused: 0,
+      gapCount: 0,
+      gapReasons: [],
+      gaps: [],
+      nextWave: 2,
+      nextReleaseAt: 0,
+      stopped: true,
+      done: false,
+    } as QueueOverview;
+    const deadline = build(stopped).find((item) => item.id === "d");
+    expect(deadline?.missedConsequence).toBe(
+      "Ada never gets this track again. The queue is stopped, so the track stays out.",
+    );
   });
 
   it("names the kind of the expanded card, and Next step only for the phase step", () => {

@@ -222,6 +222,17 @@ describe("the Blocked people card (D-110)", () => {
     expect(await screen.findByText("No one is blocked.")).toBeInTheDocument();
   });
 
+  // R9 #2: the People snapshot holds the old blocked flag until it reloads.
+  it("refreshes the roster after an unblock", async () => {
+    vi.mocked(listBlocks).mockResolvedValue({ entries: [entry({})] });
+    vi.mocked(unblockPerson).mockResolvedValue({ entries: [] });
+    const onUnblocked = vi.fn();
+    render(<BlockedPeopleCard onUnblocked={onUnblocked} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Unblock nightjar (Every event)" }));
+    await waitFor(() => expect(unblockPerson).toHaveBeenCalled());
+    expect(onUnblocked).toHaveBeenCalledTimes(1);
+  });
+
   // scenario: The host blocks a person in advance with a pasted link
   // scenario: Blocking starts in this event and offers every event
   it("blocks a pasted link for a person outside the server", async () => {

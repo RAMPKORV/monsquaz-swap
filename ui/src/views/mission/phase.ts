@@ -205,6 +205,42 @@ export function canCloseJoin(event: EventSummary): boolean {
   return event.stage === "Join phase" && event.seedRoundOpen;
 }
 
+/**
+ * D-126: the host can stop a queue that has started, running or paused.
+ * A paused signup has no queue to stop: its offers never began.
+ */
+export function canStopQueue(
+  event: EventSummary | null | undefined,
+  overview?: QueueOverview | null,
+): boolean {
+  return (
+    event?.mode === "Queue" &&
+    (event.stage === "Active" || event.stage === "Paused") &&
+    !event.seedRoundOpen &&
+    overview != null &&
+    overview.done !== true &&
+    overview.stopped !== true
+  );
+}
+
+/**
+ * D-126: the title window answer. The server judges at the pause clock, so a
+ * present answer is the truth. An older snapshot without the flag falls back
+ * to the wall clock only while the event is not paused.
+ */
+export function queueTitlePassed(
+  event: EventSummary | null | undefined,
+  overview?: QueueOverview | null,
+): boolean {
+  if (!overview) {
+    return false;
+  }
+  return (
+    overview.titlesPassed ??
+    (event?.stage !== "Paused" && overview.titlesDueAt != null && overview.titlesDueAt <= nowSecs())
+  );
+}
+
 /** Every expected seed is in: the people without a track count is zero. */
 export function allSeedsIn(event: EventSummary): boolean {
   const expectedSeeders = Math.max(0, event.participants - event.fillIns);
@@ -219,7 +255,16 @@ export function missionPhaseLine(
   const relative = (at: number) => formatRelative(at);
   if (event.mode === "Queue") {
     if (event.phase === "paused") {
-      // D-126: the host can stop a paused queue, and the page says so.
+      // D-126: the host can stop a paused queue, and the page says so. The
+      // title window reads the server's pause-aware answer, as the Queue page
+      // and the reveal preview do.
+      if (overview?.stopped && overview.titlesDueAt) {
+        return `Paused · the queue is stopped · ${
+          queueTitlePassed(event, overview)
+            ? `the title window ended at ${formatInstant(overview.titlesDueAt, timezone)}`
+            : "the title window waits until you resume"
+        }`;
+      }
       return overview?.stopped ? "Paused · the queue is stopped" : "Paused · no deadline runs";
     }
     if (event.phase === "setup") {
@@ -244,9 +289,9 @@ export function missionPhaseLine(
       }
       // D-126: a stopped queue is not done while a turn is still open, and
       // the line keeps the title deadline on screen after the stop.
-      const passed =
-        overview.titlesPassed === true ||
-        (overview.titlesDueAt != null && overview.titlesDueAt <= nowSecs());
+      // D-126: the server answers at the pause clock. An older snapshot
+      // without the flag falls back to the wall clock only when not paused.
+      const passed = queueTitlePassed(event, overview);
       const titles = overview.titlesDueAt
         ? passed
           ? `final editors had until ${formatInstant(overview.titlesDueAt, timezone)}`
@@ -256,7 +301,7 @@ export function missionPhaseLine(
         : null;
       if (overview.stopped) {
         if (overview.done) {
-          if (titles && passed) {
+          if (titles && passed && (overview.openTurns ?? 0) === 0) {
             return `Queue stopped · the title window ended at ${formatInstant(
               overview.titlesDueAt!,
               timezone,
@@ -272,7 +317,7 @@ export function missionPhaseLine(
       // R3 #10: the next call states the release time; say it once. D-124:
       // after the last turn the queue is done, not "batch 4 is next".
       if (overview.done) {
-        if (titles && passed) {
+        if (titles && passed && (overview.openTurns ?? 0) === 0) {
           return `Queue done · the title window ended at ${formatInstant(
             overview.titlesDueAt!,
             timezone,

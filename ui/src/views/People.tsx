@@ -1792,6 +1792,7 @@ export function PeopleView({
         <BanDialog
           row={banFor}
           eventName={data.event?.name ?? null}
+          stage={data.event?.stage}
           fillInFlow={data.event?.fillInFlow ?? "host_appoints"}
           mode={data.event?.mode ?? "Classic"}
           queueStopped={queueStopped}

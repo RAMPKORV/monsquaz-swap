@@ -3,11 +3,11 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import App, { lifecycleState, mergeBotSettings, toastTone } from "./App";
 import type { HostSettings } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { demoMissionControl, demoPeople, demoSetup } from "./data/demo";
+import { demoMissionControl, demoSetup } from "./data/demo";
+import { resetDemoEvent } from "./data/demoStore";
 import { nowSecs, zonedEpoch } from "./format";
 import {
   loadMissionControl,
-  loadPeople,
   loadRevealPackage,
   resetDemoPlan,
   resetDemoReveal,
@@ -21,7 +21,6 @@ vi.mock("./data/client", async (importOriginal) => {
   return {
     ...original,
     loadMissionControl: vi.fn(original.loadMissionControl),
-    loadPeople: vi.fn(original.loadPeople),
     sendTestNotification: vi.fn(original.sendTestNotification),
   };
 });
@@ -106,6 +105,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
   resetDemoReveal();
   resetDemoPlan();
+  resetDemoEvent();
   Object.defineProperty(navigator, "clipboard", {
     configurable: true,
     value: {
@@ -971,8 +971,6 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Reveal event" }));
     const publish = await screen.findByRole("dialog", { name: "Publish the reveal?" });
-    const revealedPeople = await demoPeople("published");
-    vi.mocked(loadPeople).mockResolvedValueOnce(revealedPeople);
     fireEvent.click(within(publish).getByRole("button", { name: "Publish reveal" }));
     expect(await screen.findByText("Reveal published to the reveal channel.")).toBeInTheDocument();
 

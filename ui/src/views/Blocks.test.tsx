@@ -54,6 +54,15 @@ function people(rows: PersonRow[] = [row({})]): PeopleData {
   };
 }
 
+/** R14: after the reveal the block changes no removal and no credits. */
+function revealedPeople(rows: PersonRow[] = [row({})]): PeopleData {
+  const data = people(rows);
+  return {
+    ...data,
+    event: { ...data.event!, stage: "Reveal", phase: "revealed" } as EventSummary,
+  };
+}
+
 function entry(over: Partial<BlockEntry>): BlockEntry {
   return {
     userId: "391204857720193024",
@@ -136,6 +145,42 @@ describe("block from the Participants row (D-110)", () => {
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByText("Blocked")).toBeInTheDocument();
+  });
+
+  // R14: after the reveal the engine only writes the block. The dialog names
+  // future joins and asks for no credit.
+  // scenario: The revealed block dialog blocks future joins only
+  it("asks for no credit and names future joins after the reveal", async () => {
+    vi.mocked(blockPerson).mockResolvedValue({ entries: [] });
+    vi.mocked(loadPeople).mockResolvedValue(revealedPeople());
+    renderPeople(revealedPeople());
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: /Block…/ }));
+
+    const dialog = screen.getByRole("dialog", { name: "Block Noor" });
+    expect(dialog).toHaveTextContent("This blocks Noor from future joins.");
+    expect(dialog).toHaveTextContent(
+      "The event is revealed, so their name and credits stay in the album.",
+    );
+    expect(dialog).toHaveTextContent("Noor cannot join this event again.");
+    expect(dialog).not.toHaveTextContent(/leaves the event/);
+    expect(dialog).not.toHaveTextContent(/removal stays/);
+    expect(dialog).not.toHaveTextContent(/public credits/i);
+    expect(within(dialog).queryByRole("radio", { name: /Keep their name/ })).toBeNull();
+    expect(within(dialog).queryByRole("radio", { name: /Removed participant/ })).toBeNull();
+
+    const block = within(dialog).getByRole("button", { name: "Block Noor" });
+    expect(block).toBeEnabled();
+    fireEvent.click(block);
+    await waitFor(() =>
+      expect(blockPerson).toHaveBeenCalledWith({
+        account: "284019376512385024",
+        displayName: "Noor",
+        everyEvent: false,
+        hideCredit: false,
+        note: "",
+      }),
+    );
   });
 
   it("offers Remove and Block for a person who left", () => {

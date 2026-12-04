@@ -23,6 +23,8 @@ type DemoEventState = {
   queueStopped: boolean;
   /** D-126: when the preview stop opened the title round. */
   queueStoppedAt: number | null;
+  /** R14: the preview published the reveal in this session. */
+  revealed: boolean;
 };
 
 function blank(): DemoEventState {
@@ -36,6 +38,7 @@ function blank(): DemoEventState {
     resolvedAssignments: [],
     queueStopped: false,
     queueStoppedAt: null,
+    revealed: false,
   };
 }
 
@@ -93,6 +96,15 @@ export function demoResolveAssignment(assignmentId: string): void {
 export function demoStopQueue(): void {
   state.queueStopped = true;
   state.queueStoppedAt = Math.floor(Date.now() / 1000);
+}
+
+/** R14: the preview published the reveal. */
+export function demoRevealPublished(): void {
+  state.revealed = true;
+}
+
+export function demoIsRevealed(): boolean {
+  return state.revealed;
 }
 
 /** Apply the store to the fixture snapshot. The preview never edits the file. */

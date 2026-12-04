@@ -32,7 +32,7 @@ import type {
   SetupData,
 } from "../types";
 import { formatInstant, nowSecs, setNow } from "../format";
-import { applyDemoEventState } from "./demoStore";
+import { applyDemoEventState, demoIsRevealed } from "./demoStore";
 
 export type Fixture = {
   state: string;
@@ -441,6 +441,13 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
     people.event.phase = "paused";
     people.event.pausedAt = now - 2 * 3600;
     people.event.pausedSecs = 2 * 3600;
+  }
+  // R14: the preview's Participants page follows a publish in this session,
+  // so Leave, Remove, Link, and Add file close as the real engine does.
+  if (demoIsRevealed() && people.event) {
+    people.event.stage = "Reveal";
+    people.event.phase = "revealed";
+    people.event.seedRoundOpen = false;
   }
   if (scenario === "leave" && people.rows[0]) {
     // Review-only state. The engine fixture has no leaver; the command path

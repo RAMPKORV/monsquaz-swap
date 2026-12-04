@@ -5,7 +5,7 @@
 // credit, and the note read the same in both dialogs. The engine blocks every
 // account linked to the person; the dialogs say it once in the scope help.
 import { useEffect, useState } from "react";
-import type { BlockEntry, MemberOption, PeopleData, PersonRow } from "../types";
+import type { BlockEntry, EventSummary, MemberOption, PeopleData, PersonRow } from "../types";
 import { PersonPicker } from "../components/PersonPicker";
 import { Button, Dialog, Field } from "../components";
 import { formatDate } from "../format";
@@ -146,6 +146,7 @@ function BlockChoices({
 export function BanDialog({
   row,
   eventName,
+  stage,
   fillInFlow = "host_appoints",
   mode = "Classic",
   queueStopped = false,
@@ -154,6 +155,8 @@ export function BanDialog({
 }: {
   row: PersonRow;
   eventName: string | null;
+  /** R14: after the reveal the block changes no removal and no credits. */
+  stage?: EventSummary["stage"];
   /** What happens to a held track: the one sentence the dialogs share. */
   fillInFlow?: "host_appoints" | "auto_chain" | "host_list";
   mode?: "Classic" | "Queue";
@@ -162,6 +165,7 @@ export function BanDialog({
   onClose: () => void;
   onBanned: (people: PeopleData) => void;
 }) {
+  const revealed = stage === "Reveal";
   const [everyEvent, setEveryEvent] = useState(false);
   // D-115: no default. The host picks the credit before the block can run.
   const [hideCredit, setHideCredit] = useState<boolean | null>(null);
@@ -187,7 +191,7 @@ export function BanDialog({
       : "Their seed and their edits stay in the album.";
 
   async function ban() {
-    if (hideCredit === null) {
+    if (!revealed && hideCredit === null) {
       return;
     }
     setBusy(true);
@@ -197,7 +201,7 @@ export function BanDialog({
         account: row.id,
         displayName: name,
         everyEvent,
-        hideCredit,
+        hideCredit: revealed ? false : hideCredit === true,
         note,
       });
       onBanned(await currentPeople());
@@ -228,45 +232,62 @@ export function BanDialog({
             actionId="ban-participant"
             className="dialog__danger-action"
             onClick={() => void ban()}
-            disabled={busy || hideCredit === null}
-            describedBy={hideCredit === null ? "block-credit-needed" : undefined}
+            disabled={busy || (!revealed && hideCredit === null)}
+            describedBy={!revealed && hideCredit === null ? "block-credit-needed" : undefined}
           >
             {busy ? "Blocking…" : `Block ${name}`}
           </Button>
         </>
       }
     >
-      <ul className="dialog-list">
-        <li>
-          {name} leaves the event now. {turn}
-        </li>
-        <li>{keeps}</li>
-        <li>
-          {everyEvent
-            ? `${name} cannot join this event or any event you host later.`
-            : `${name} cannot join this event again.`}
-        </li>
-        <li>
-          {hideCredit === null
-            ? "You choose what the public credits show."
-            : hideCredit
-              ? "The public credits show “Removed participant” in place of their name."
-              : "The public credits keep their name."}
-        </li>
-        <li>The bot answers no more messages or files from them.</li>
-        <li>You can unblock them in Settings. The removal stays.</li>
-      </ul>
+      {revealed ? (
+        <>
+          <p className="block-dialog__lead">
+            This blocks {name} from future joins. The event is revealed, so their name and credits
+            stay in the album.
+          </p>
+          <ul className="dialog-list">
+            <li>
+              {everyEvent
+                ? `${name} cannot join this event or any event you host later.`
+                : `${name} cannot join this event again.`}
+            </li>
+            <li>You can unblock them in Settings.</li>
+          </ul>
+        </>
+      ) : (
+        <ul className="dialog-list">
+          <li>
+            {name} leaves the event now. {turn}
+          </li>
+          <li>{keeps}</li>
+          <li>
+            {everyEvent
+              ? `${name} cannot join this event or any event you host later.`
+              : `${name} cannot join this event again.`}
+          </li>
+          <li>
+            {hideCredit === null
+              ? "You choose what the public credits show."
+              : hideCredit
+                ? "The public credits show “Removed participant” in place of their name."
+                : "The public credits keep their name."}
+          </li>
+          <li>The bot answers no more messages or files from them.</li>
+          <li>You can unblock them in Settings. The removal stays.</li>
+        </ul>
+      )}
       <BlockChoices
         eventName={eventName}
         everyEvent={everyEvent}
         onEveryEvent={setEveryEvent}
         hideCredit={hideCredit}
         onHideCredit={setHideCredit}
-        showCredit
+        showCredit={!revealed}
         note={note}
         onNote={setNote}
       />
-      {hideCredit === null ? (
+      {!revealed && hideCredit === null ? (
         <p className="field-help" id="block-credit-needed">
           Choose what the public credits show.
         </p>

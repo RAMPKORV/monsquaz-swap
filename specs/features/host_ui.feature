@@ -874,6 +874,14 @@ Feature: Host interface
     When the host opens a linked person's row menu
     Then the menu offers no "Unlink" action
 
+  Scenario: The revealed block dialog blocks future joins only
+    Given a published event
+    When the host chooses Block on a person's row
+    Then the dialog says that the block stops future joins
+    And the dialog offers no public credit choice
+    And the dialog says that no credits change
+    And the dialog says that no one leaves the event
+
   Scenario: A link dialog after the reveal opens no dialog
     Given a published event
     When the host opens the link dialog link for a person

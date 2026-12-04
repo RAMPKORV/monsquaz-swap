@@ -1584,8 +1584,15 @@ export default function App() {
       }
       setToast("Reveal published to the reveal channel.");
       setView("reveal");
-      // R13: Participants must see the revealed stage at once, so Leave,
-      // Remove, and their deep links close without a reload.
+      // R13/R14: the revealed stage is known now. Apply it at once, so a host
+      // who opens Participants immediately never sees the pre-reveal actions.
+      setPeople((current) =>
+        current?.event
+          ? { ...current, event: { ...current.event, stage: "Reveal", phase: "revealed" } }
+          : current,
+      );
+      // R13: Participants must see the revealed stage, so Leave, Remove,
+      // Link, Add file, and their deep links close without a reload.
       void refreshPeople();
       // Mission control still shows the pre-reveal next step until it loads
       // again. Refresh it quietly; the reveal view is already current.

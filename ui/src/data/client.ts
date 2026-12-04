@@ -92,6 +92,7 @@ import {
   demoPause,
   demoResolveAssignment,
   demoResume,
+  demoRevealPublished,
   demoSetRoundDeadline,
   demoSetSeedDeadline,
   demoShiftRoundDeadline,
@@ -1492,6 +1493,7 @@ export async function revealEvent(albumLink?: string): Promise<RevealData> {
     if (demoRevealState) {
       demoRevealState.published = true;
     }
+    demoRevealPublished();
     return {
       published: true,
       blocked: [],

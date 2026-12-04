@@ -324,6 +324,10 @@ export function BlockDialog({
     currentPeople().then(setPeople, () => setPeople({ event: null, rows: [] }));
   }, []);
   const eventName = people?.event?.name ?? null;
+  // R15: derive the stage from the loaded roster. After the reveal the engine
+  // only writes the block, so the Settings dialog takes the same block-only
+  // path as the Participants dialog.
+  const revealed = people?.event?.stage === "Reveal";
   const target = picked?.id ?? null;
   const row = target ? (people?.rows.find((entry) => entry.id === target) ?? null) : null;
   const name = picked?.name ?? row?.displayName ?? null;
@@ -334,7 +338,7 @@ export function BlockDialog({
     ? "The block is being saved."
     : account === ""
       ? "Choose a member or paste an account first."
-      : row !== null && hideCredit === null
+      : !revealed && row !== null && hideCredit === null
         ? "Choose what the public credits show."
         : null;
 
@@ -346,7 +350,7 @@ export function BlockDialog({
         account,
         displayName: name ?? "",
         everyEvent: eventName === null ? true : everyEvent,
-        hideCredit: row !== null && hideCredit === true,
+        hideCredit: revealed ? false : row !== null && hideCredit === true,
         note,
       });
       onBlocked(list.entries);
@@ -386,8 +390,9 @@ export function BlockDialog({
       }
     >
       <p className="block-dialog__lead">
-        A blocked person cannot join. The bot tells them once and answers no more messages or files
-        from them.
+        {revealed
+          ? `This blocks ${shownName} from future joins. The event is revealed, so the block changes no credits.`
+          : "A blocked person cannot join. The bot tells them once and answers no more messages or files from them."}
       </p>
       <PersonPicker
         id="block-member"
@@ -405,7 +410,16 @@ export function BlockDialog({
           {problem}
         </p>
       ) : null}
-      {inEvent ? (
+      {revealed ? (
+        <ul className="dialog-list">
+          <li>
+            {everyEvent
+              ? `${shownName} cannot join this event or any event you host later.`
+              : `${shownName} cannot join this event again.`}
+          </li>
+          <li>You can unblock them in Settings.</li>
+        </ul>
+      ) : inEvent ? (
         <ul className="dialog-list">
           <li>{shownName} is in this event. The block removes them now.</li>
           <li>Their open turn is revoked. Their seed and their edits stay in the album.</li>
@@ -417,7 +431,7 @@ export function BlockDialog({
         onEveryEvent={setEveryEvent}
         hideCredit={hideCredit}
         onHideCredit={setHideCredit}
-        showCredit={row !== null}
+        showCredit={row !== null && !revealed}
         note={note}
         onNote={setNote}
       />

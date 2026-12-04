@@ -344,4 +344,56 @@ describe("the Blocked people card (D-110)", () => {
     fireEvent.click(within(dialog).getByRole("radio", { name: /Removed participant/ }));
     expect(within(dialog).getByRole("button", { name: "Block Noor" })).toBeEnabled();
   });
+
+  // R15: after the reveal the Settings block dialog is block-only, exactly as
+  // the Participants dialog, so no credit choice stands between the host and
+  // the block.
+  // scenario: The Settings block dialog blocks future joins only after the reveal
+  it("asks for no credit in the revealed Settings block dialog", async () => {
+    vi.mocked(loadPeople).mockResolvedValue(revealedPeople());
+    vi.mocked(searchBotMembers).mockResolvedValue({
+      members: [
+        {
+          id: "284019376512385024",
+          name: "Noor",
+          username: "noor",
+          bot: false,
+          pending: false,
+        },
+      ],
+      truncated: false,
+    });
+    vi.mocked(blockPerson).mockResolvedValue({ entries: [] });
+    render(<BlockedPeopleCard />);
+    fireEvent.click(await screen.findByRole("button", { name: "Block someone…" }));
+    const dialog = screen.getByRole("dialog", { name: "Block someone" });
+    const picker = within(dialog).getByRole("combobox", { name: "Person" });
+    fireEvent.change(picker, { target: { value: "No" } });
+    fireEvent.click(await within(dialog).findByRole("option", { name: /Noor/ }));
+
+    expect(
+      await within(dialog).findByText(
+        "This blocks Noor from future joins. The event is revealed, so the block changes no credits.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Noor cannot join this event again.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/removes them now/)).toBeNull();
+    expect(within(dialog).queryByText(/open turn is revoked/)).toBeNull();
+    expect(within(dialog).queryByText(/public credits/i)).toBeNull();
+    expect(within(dialog).queryByRole("radio", { name: /Keep their name/ })).toBeNull();
+    expect(within(dialog).queryByRole("radio", { name: /Removed participant/ })).toBeNull();
+
+    const block = within(dialog).getByRole("button", { name: "Block Noor" });
+    expect(block).toBeEnabled();
+    fireEvent.click(block);
+    await waitFor(() =>
+      expect(blockPerson).toHaveBeenCalledWith({
+        account: "284019376512385024",
+        displayName: "Noor",
+        everyEvent: false,
+        hideCredit: false,
+        note: "",
+      }),
+    );
+  });
 });

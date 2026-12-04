@@ -882,6 +882,14 @@ Feature: Host interface
     And the dialog says that no credits change
     And the dialog says that no one leaves the event
 
+  Scenario: The Settings block dialog blocks future joins only after the reveal
+    Given a published event
+    When the host chooses Block someone in Settings
+    Then the dialog says that the block stops future joins
+    And the dialog offers no public credit choice
+    And the dialog says that no credits change
+    And the dialog names no open turn
+
   Scenario: A link dialog after the reveal opens no dialog
     Given a published event
     When the host opens the link dialog link for a person
